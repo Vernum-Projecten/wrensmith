@@ -68,57 +68,96 @@ pub(crate) fn of_code(
     kinds: impl Iterator<Item = TypeId>,
     by_code: &mut Vec<Given>,
 ) -> HashSet<TypeId> {
+    let mut unsure = Vec::new();
     for kind in kinds {
         let Some(at) = by_code.iter().position(|given| given.kind == kind) else {
             continue;
         };
         let needed = by_code.get(at).and_then(|given| given.needed.clone());
-        if needed.is_some_and(|value| comes_by_itself(world, registry, thing, kind, &*value)) {
-            by_code.swap_remove(at);
-            continue;
+        match needed.map(|value| comes_by_itself(world, registry, thing, kind, &*value)) {
+            Some(Origin::Needed) => {
+                by_code.swap_remove(at);
+                continue;
+            }
+            Some(Origin::Unknown) => {
+                unsure.push(kind);
+                continue;
+            }
+            Some(Origin::Code) | None => {}
         }
         if let Some(given) = by_code.get_mut(at) {
             given.needed = None;
         }
     }
     let sure = by_code.iter().filter(|given| given.needed.is_none());
-    sure.map(|given| given.kind).collect()
+    sure.map(|given| given.kind).chain(unsure).collect()
 }
 
-/// Whether Bevy gives a thing this value by itself, because another component needs it. Only Bevy knows the
-/// value, so it makes the component once more.
+/// Where the value of a component around a file is from.
+enum Origin {
+    /// Another component needs it, and Bevy gives it this value.
+    Needed,
+    Code,
+    /// The game has a value that Bevy cannot copy, so it cannot be taken off to look. It stays as it is.
+    Unknown,
+}
+
+/// What a thing has of a component.
+enum Held {
+    Nothing,
+    /// It is there, and Bevy cannot copy it.
+    NotCopied,
+    Value(Box<dyn PartialReflect>),
+}
+
+impl Held {
+    fn value(self) -> Option<Box<dyn PartialReflect>> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Nothing | Self::NotCopied => None,
+        }
+    }
+}
+
+/// Finds whether Bevy gives a thing this value by itself, because another component needs it. Only Bevy knows
+/// the value, so it makes the component once more.
 fn comes_by_itself(
     world: &mut World,
     registry: &TypeRegistry,
     thing: Entity,
     kind: TypeId,
     value: &dyn PartialReflect,
-) -> bool {
+) -> Origin {
     let Some(component) = registry.get_type_data::<ReflectComponent>(kind) else {
-        return false;
+        return Origin::Code;
     };
-    let now = value_of(world, component, thing);
+    let now = match held(world, component, thing) {
+        Held::NotCopied => return Origin::Unknown,
+        now => now.value(),
+    };
     if let Ok(mut thing) = world.get_entity_mut(thing) {
         component.remove(&mut thing);
     }
     bring_back(world, registry, thing, kind);
-    let new = value_of(world, component, thing);
+    let new = held(world, component, thing).value();
     if new.is_some_and(|new| new.reflect_partial_eq(value) == Some(true)) {
-        return true;
+        return Origin::Needed;
     }
     if let (Some(now), Ok(mut thing)) = (now, world.get_entity_mut(thing)) {
         component.insert(&mut thing, &*now, registry);
     }
-    false
+    Origin::Code
 }
 
-fn value_of(
-    world: &World,
-    component: &ReflectComponent,
-    thing: Entity,
-) -> Option<Box<dyn PartialReflect>> {
-    let value = component.reflect(world.get_entity(thing).ok()?)?;
-    Some(value.reflect_clone().ok()?.into_partial_reflect())
+fn held(world: &World, component: &ReflectComponent, thing: Entity) -> Held {
+    let thing = world.get_entity(thing).ok();
+    let Some(value) = thing.and_then(|thing| component.reflect(thing)) else {
+        return Held::Nothing;
+    };
+    match value.reflect_clone() {
+        Ok(value) => Held::Value(value.into_partial_reflect()),
+        Err(_) => Held::NotCopied,
+    }
 }
 
 /// Brings back a component that was removed, with the value from Bevy, when something still needs it.
@@ -146,7 +185,7 @@ pub(crate) fn bring_back(world: &mut World, registry: &TypeRegistry, thing: Enti
 /// Puts a component on its thing once more, as it is. Bevy gives a component what it needs only then.
 fn put_again(world: &mut World, registry: &TypeRegistry, thing: Entity, kind: TypeId) {
     if let Some(component) = registry.get_type_data::<ReflectComponent>(kind)
-        && let Some(value) = value_of(world, component, thing)
+        && let Held::Value(value) = held(world, component, thing)
     {
         insert_with(world, registry, thing, component, &*value);
     }
@@ -195,12 +234,18 @@ pub(crate) fn follow_what_is_brought(
         if !before.contains_key(&kind) || before.get(&kind) == now.get(&kind) {
             continue;
         }
-        let of_game = registry.get_type_data::<ReflectComponent>(kind);
-        let of_game = of_game.and_then(|component| value_of(world, component, thing));
+        let component = registry.get_type_data::<ReflectComponent>(kind);
+        let of_game = component.map_or(Held::Nothing, |component| held(world, component, thing));
         // What the file itself said before is not what the game did.
         let is_only_brought = now.contains_key(&kind) && !gone.contains(&kind);
-        if is_only_brought && value.is_none() {
-            // Nobody can say whether the value is another one now, so the game keeps what it has.
+        let bringer = now.get(&kind).filter(|bringer| !is_changed(**bringer));
+        let bringer = bringer.and_then(|it| registry.get_type_data::<ReflectComponent>(*it));
+        let is_unknown = value.is_none()
+            || matches!(of_game, Held::NotCopied)
+            || bringer.is_some_and(|it| matches!(held(world, it, thing), Held::NotCopied));
+        if is_only_brought && is_unknown {
+            // Nobody can say whether the value is another one now, or nobody can give it back. So the game
+            // keeps what it has.
             continue;
         }
         if let Ok(mut thing) = world.get_entity_mut(thing) {
@@ -211,7 +256,7 @@ pub(crate) fn follow_what_is_brought(
             again.push(Again {
                 kind,
                 before: value.filter(|_| is_only_brought),
-                of_game,
+                of_game: of_game.value(),
             });
         }
     }
@@ -250,7 +295,7 @@ pub(crate) fn keep_what_the_game_did(
         else {
             continue;
         };
-        let now = value_of(world, component, thing);
+        let now = held(world, component, thing).value();
         let is_other = now.is_none_or(|now| now.reflect_partial_eq(&*before) == Some(false));
         if let Ok(mut thing) = world.get_entity_mut(thing)
             && !is_other
@@ -314,7 +359,7 @@ pub(crate) fn insert_with(
             .get_info(id)
             .and_then(ComponentInfo::type_id);
         let component = kind.and_then(|kind| registry.get_type_data::<ReflectComponent>(kind));
-        let value = component.and_then(|component| value_of(world, component, thing));
+        let value = component.and_then(|component| held(world, component, thing).value());
         (id, value.map(Arc::from))
     });
     let values: Vec<_> = values.collect();

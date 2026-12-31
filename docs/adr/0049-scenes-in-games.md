@@ -75,7 +75,10 @@ On a thing that stays, this means:
   One that points to another thing is also written again when that is a new thing. The name follows the same rule.
 - A component that no file writes and that another one needs, such as a `Transform`, stays as the game has it while
   something in the file still brings it with the same value. So a lamp that the game moved does not jump back when two
-  lines swap. With another value the file wins, and with the last one that needs it the component goes.
+  lines swap. With another value the file wins, and with the last one that needs it the component goes. A value
+  that Bevy cannot copy or compare stays as the game has it, and a component with such a value brings nothing again. One that never equals itself, such as a NaN or
+  `#[require(Id = next())]`, counts as another value, so the change of the game goes. A field with
+  `#[reflect(ignore, clone)]` goes back to its default.
 - A component that comes in the file goes over one that the game has put there.
 - Bevy gives a thing what a component needs, such as a `GlobalTransform` for a `Transform`. That belongs to the
   first component of the file that brings it. When this one goes, it goes too, or the next one that needs it brings

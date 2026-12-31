@@ -287,7 +287,7 @@ fn a_scene_in_a_scene_that_was_missing_shows_when_it_comes() -> Answer {
 }
 
 /// Changes the file, and waits until the thing at its top is the one of that file.
-fn save(game: &mut Game, top: Entity, text: &str) -> Answer {
+pub(super) fn save(game: &mut Game, top: Entity, text: &str) -> Answer {
     let old = Arc::clone(&game.app.world().get::<FileThing>(top).ok_or("a file")?.flat);
     game.change("a.bsn", &scene(text), |world| {
         let shown = world.get::<FileThing>(top);
