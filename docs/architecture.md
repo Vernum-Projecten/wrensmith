@@ -69,14 +69,13 @@ completion and errors ([ADR 0018](adr/0018-code-editor.md)). It starts
 
 The shell talks to it through a versioned protocol
 ([ADR 0012](adr/0012-process-protocol.md)). It is our own Bevy
-process without a window ([ADR 0013](adr/0013-own-engine.md)). It owns the open
-scene, draws the 3D view, and handles selection, editing and undo. The shell sends
-it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
-has one place to land.
+process without a window ([ADR 0013](adr/0013-own-engine.md)). It draws the 3D view and handles
+selection and the tools in the view. Today it also holds the open scenes with their lists of undo, and saves them. That
+moves into the app ([ADR 0048](adr/0048-scenes-in-the-app.md)). The shell sends it input and shows its frames. Only this crate
+uses Bevy, so a new Bevy version has one place to land.
 
-This is what is built. It opens scenes, draws them, changes them with undo, saves them, and keeps
-unsaved edits for a crash. The mouse moves the camera, selects, and moves things with handles. The app
-shows scenes, and has no screens for edits or the tools of the view yet.
+This is what is built. It draws scenes and follows their edits. The mouse moves the camera, selects, and moves
+things with handles. The app shows scenes, and has no screens for edits or the tools of the view yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -91,17 +90,20 @@ shows scenes, and has no screens for edits or the tools of the view yet.
   gets it, and hears `Preparing` until the view is complete. On Windows the compiler for DirectX 12
   makes the difference ([ADR 0040](adr/0040-directx-compiler.md)). A picture that cannot be read is
   drawn again.
-- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
-  one writes them, and a third looks whether a file changed outside. The view follows each edit, and
-  makes only what changed again. The app hears of it as `SceneChanged`. Each project that opens has an
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). The engine writes none of them. Today it
+  reads the scene that the app opens, and reads it again when another program changes the file. The other way is built
+  and the app does not use it yet ([issue 347](https://github.com/Vernum-Projecten/wrensmith/issues/347)):
+  the app gives the engine the scene in front in pieces, and then each change with the version it is made for. An
+  engine that misses a piece or has another version says so, and gets the whole scene again. In both ways the view
+  makes only what is different again. Each project that opens has an
   asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
 - **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
-  ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
-  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  ([ADR 0024](adr/0024-bevy-first.md)). A handle moves things in the picture only, and the app
+  makes one step of undo of the whole drag. The selection and the camera belong to an open scene and are not saved. After a crash the app
   sends the camera back with `CameraMove::Return`. Everything that the mouse does
-  is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
+  is a message too: `MoveCamera`, `ChangeView` and `Select`. The app hears
   `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
@@ -150,13 +152,14 @@ sequenceDiagram
   engine is far behind, it hears that no key and no button is down any more, so none stays down for
   ever. The newest size, focus, modifiers and place of the pointer still arrive.
 - **Problems** come by themselves and name the scene that has them, also when the file is a model.
-  The app forgets them when it asks for the scene again, and the engine then tells them all anew.
+  The app forgets them when the scene comes into the view again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
 - **When the engine dies,** every open question ends at once. The app knows which project and
   scenes were open. The next engine opens the scenes again one after the other, each after a
-  picture of the one before. So a scene that crashes it again is known, and the user can leave it
-  closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
+  picture of the one before, with the edits that were kept for a crash. When the app uses `wrensmith_desk`, no edit and
+  no step of undo goes with an engine, and it draws only the scene in front. So a scene that crashes it again is known,
+  and the user can leave it closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
   app opens the scene once more, and leaves it closed when the engine ends a second time in a row
@@ -272,24 +275,30 @@ what they may do. The app starts it with the project.
 ### Commands and undo
 
 Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
-The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
+The app runs them and keeps the lists for undo. Menus, shortcuts, the command
 palette and the MCP tools come from the same register.
 
 The crate `wrensmith_scene` does this for scenes, without Bevy
-([ADR 0042](adr/0042-scene-document.md)). The engine uses it, and the app and an agent send their commands
-over `wrensmith_link`: `EditScene`, `Undo`, `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a
-scene with `ListThings`, `ReadThing` and `ListSteps`.
+([ADR 0042](adr/0042-scene-document.md)). `wrensmith_desk` is built, and holds the open scenes in the app with it, on a
+thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). No screen uses that crate yet, so nobody can edit a
+scene in the app today. The engine refuses these questions with `NotUnderstood`. Two parts are in both until the screens
+use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
+(`disk/watch.rs`). A repair in one of the two belongs in the other as well. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
+`Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
+`ListSteps`.
 
 - **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
   the text in one place.
 - **A thing** has a number that stays the same through edits, undo, a crash and a file that is read
   again. It never stands in the file.
-- **After each command** the engine hears which things came, moved, changed and went, and brings the
-  world of Bevy along.
+- **After each command** the screens hear which things came, moved, changed and went, and the world of Bevy comes
+  along. What a system of the game does to that world never reaches the
+  scene.
+- **A drag in the view** moves the things in the picture only. The desk makes one command of the last state when you let go, and also when the engine ends in the middle.
 - **Each open scene** has its list of steps, with names and authors. A drag is one step. The list has a limit
   for memory.
-- **A crash** loses at most the edits of the last five seconds. The others are written as recovery data, in the
-  data folder of the user, as soon as the app names that folder with `KeepWork`.
+- **A crash** loses at most the edits of the last five seconds. The desk writes the others as recovery data, in the
+  data folder of the user. A crash of the engine loses none.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
@@ -671,6 +680,7 @@ sequenceDiagram
 | `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
+| `wrensmith_desk` | The open scenes in the app: commands, undo, saving, recovery, and the copy in the engine | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_update` | A new version of the app: the signed file about it, the download, one start to try it, and the swap when the app ends | No |

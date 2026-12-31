@@ -12595,6 +12595,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_desk"
+version = "0.0.0"
+dependencies = [
+ "async-channel",
+ "tempfile",
+ "tracing",
+ "wrensmith_bsn",
+ "wrensmith_link",
+ "wrensmith_project",
+ "wrensmith_scene",
+]
+
+[[package]]
 name = "wrensmith_desktop"
 version = "0.0.0"
 dependencies = [
@@ -12624,7 +12637,6 @@ dependencies = [
  "libproc",
  "percent-encoding",
  "proptest",
- "serde",
  "serde_json",
  "sysinfo 0.40.5",
  "tempfile",
@@ -12632,6 +12644,7 @@ dependencies = [
  "tracing-subscriber",
  "wgpu 30.0.2",
  "wrensmith_bsn",
+ "wrensmith_desk",
  "wrensmith_link",
  "wrensmith_loader",
  "wrensmith_project",

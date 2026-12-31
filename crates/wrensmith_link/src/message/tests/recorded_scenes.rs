@@ -4,11 +4,14 @@
 //! The messages about open scenes, for `recorded.rs`.
 
 use super::super::{
-    AnswerFileChange, CopiedThings, CopyThings, EditScene, Event, FileAnswer, ForgetWork, GoToStep,
-    KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, Question as _, ReadThing, Reason,
-    ReasonCode, Redo, Refusal, RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand,
-    SceneEdit, SceneEdited, SceneFile, SceneState, StepInfo, StepNumber, Steps, ThingContent,
-    ThingHolder, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, Undo, WorkFolder,
+    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
+    Dragged, EditScene, EndDrag, Event, FileAnswer, FindPlaces, FollowDrag, ForgetScene,
+    ForgetWork, FoundPlaces, GoToStep, HandleSpace, InputNumber, KeepWork, ListSteps, ListThings,
+    LookAtScene, PartInfo, Position, Question as _, ReadThing, Reason, ReasonCode, Redo, Refusal,
+    RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
+    SceneFile, SceneState, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent,
+    ThingHolder, ThingInfo, ThingMove, ThingNumber, ThingParts, ThingPlace, Things, Undo,
+    ValueInside, WorkFolder,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -160,6 +163,44 @@ fn questions() -> Vec<Sample> {
         }),
         question(KeepWork { folder }),
         question(ForgetWork { scene: scene() }),
+        question(ShowScene {
+            scene: scene(),
+            version: 7,
+            at: 1,
+            more: 2,
+            piece: vec![0, 200].into(),
+        }),
+        question(ChangeShown {
+            scene: scene(),
+            from: 7,
+            to: 8,
+            change: vec![1].into(),
+        }),
+        question(ForgetScene { scene: scene() }),
+        question(FindPlaces {
+            scene: scene(),
+            version: 8,
+            things: vec![DOOR],
+            by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a place")),
+            space: HandleSpace::World,
+        }),
+        question(FollowDrag {
+            scene: scene(),
+            press: InputNumber(12),
+            with_copies: true,
+            copies: Some(vec![DOOR]),
+        }),
+        question(EndDrag {
+            press: InputNumber(12),
+        }),
+        question(CompleteValues {
+            values: vec![ValueInside {
+                parts: vec![TRANSFORM.into()],
+                field: "translation.x".into(),
+                outer: 1,
+                value: "2.0".into(),
+            }],
+        }),
     ]
 }
 
@@ -210,15 +251,38 @@ fn answers() -> Vec<Sample> {
         steps: vec![step, changed_outside],
         all: 2,
     };
+    let completed = CompletedValues {
+        values: vec![Some("glam::Vec3 { x: 2.0 }".into()), None],
+    };
     let copied = CopiedThings {
         text: "#Door".into(),
     };
+    let places = vec![ThingAt {
+        thing: DOOR,
+        translation: Some([1.0, 0.0, -2.5]),
+        rotation: Some([0.0, 0.0, 0.0, 1.0]),
+        scale: None,
+    }];
+    let dragged = [
+        Dragged::Copy { things: vec![DOOR] },
+        Dragged::To {
+            places: places.clone(),
+        },
+        Dragged::LetGo {
+            places: places.clone(),
+        },
+        Dragged::Nothing {},
+    ];
+    let found = FoundPlaces { places };
     vec![
+        sample("dragged", Kind::Answer, &dragged.to_vec()),
+        sample("found_places", Kind::Answer, &found),
         sample("scene_edited", Kind::Answer, &edited),
         sample("things", Kind::Answer, &things),
         sample("thing_content", Kind::Answer, &content),
         sample("steps", Kind::Answer, &steps),
         sample("copied_things", Kind::Answer, &copied),
+        sample("completed_values", Kind::Answer, &completed),
         sample("scene_state", Kind::Answer, &SceneState::new(5)),
         sample(
             "answers_about_files",
@@ -280,5 +344,6 @@ fn from_the_engine() -> Vec<Sample> {
         sample("file_changed", Kind::Refusal, &Refusal::FileChanged),
         sample("not_saved", Kind::Refusal, &not_saved),
         sample("nothing_asked", Kind::Refusal, &Refusal::NothingAsked),
+        sample("other_version", Kind::Refusal, &Refusal::OtherVersion),
     ]
 }

@@ -7,14 +7,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 use wrensmith_project::{ProjectPath, SaveError};
 use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::{self, RecoverError, Recovery};
 
 use super::worker::Job;
-use crate::scene::{Opened, Scenes, describe};
-use crate::trouble::Trouble;
+use crate::open::{Opened, Scenes};
+use crate::read::describe;
 
 /// A scene is kept when nobody edits it for so long.
 const QUIET: Duration = Duration::from_secs(1);
@@ -41,6 +42,9 @@ pub(crate) enum Came {
 pub(super) struct Keeper {
     pub(super) folder: Option<PathBuf>,
     scenes: HashMap<PathInProject, Kept>,
+    /// Keeps edits only before a save, for a test that must not go by the clock.
+    #[cfg(test)]
+    pub(super) rests: bool,
 }
 
 #[derive(Debug, Default)]
@@ -54,6 +58,8 @@ struct Kept {
     /// Since when there are edits that the file does not have.
     behind: Option<Instant>,
     refused: Option<Instant>,
+    /// Why the last write failed.
+    why: Option<String>,
 }
 
 /// Returns the name of a scene in the folder for kept edits.
@@ -106,11 +112,15 @@ impl Keeper {
         })
     }
 
-    /// Returns what has to be written now. When the engine ends, that is everything.
+    /// Returns what has to be written now. When the desk closes, that is everything.
     pub(super) fn jobs(&mut self, scenes: &Scenes, is_the_end: bool) -> Vec<Job> {
         let Some(folder) = &self.folder else {
             return Vec::new();
         };
+        #[cfg(test)]
+        if self.rests && !is_the_end {
+            return Vec::new();
+        }
         let now = Instant::now();
         let mut jobs = Vec::new();
         for opened in scenes.iter() {
@@ -141,6 +151,16 @@ impl Keeper {
         jobs
     }
 
+    /// Notes that the thread that writes is gone. What was on its way is not written, and is tried again.
+    pub(super) fn lost(&mut self) {
+        for kept in self.scenes.values_mut().filter(|kept| kept.is_on_its_way) {
+            kept.is_on_its_way = false;
+            // An older file can still be there, so there is something to throw away later.
+            kept.revision = Some(u64::MAX);
+            kept.refused = Some(Instant::now());
+        }
+    }
+
     /// Notes how a write ended, and returns what the user has to hear of it.
     pub(super) fn is_kept(
         &mut self,
@@ -150,16 +170,45 @@ impl Keeper {
         let kept = self.scenes.get_mut(path)?;
         kept.is_on_its_way = false;
         let Err(error) = result else {
-            kept.refused = None;
+            (kept.refused, kept.why) = (None, None);
             return None;
         };
         kept.refused = Some(Instant::now());
         // An older file can still be there, so there is something to throw away later.
         kept.revision = Some(u64::MAX);
         let why = describe(&error);
-        let text = format!("The unsaved edits of this scene are not kept for a crash: {why}.");
-        Some(Trouble::new(ReasonCode::WorkNotKept, text).with(&why))
+        kept.why = Some(why.clone());
+        Some(not_kept(&why))
     }
+
+    /// Says why the unsaved edits of a scene are not in the folder. Returns nothing when they are, or when there are
+    /// none.
+    pub(super) fn is_missing(&self, opened: &Opened) -> Option<Trouble> {
+        if !opened.scene.has_unsaved_edits() {
+            return None;
+        }
+        if self.folder.is_none() {
+            return Some(not_kept("there is no folder for them"));
+        }
+        let kept = self.scenes.get(&opened.path);
+        let is_there =
+            |kept: &Kept| kept.revision == Some(opened.scene.revision()) && !kept.is_on_its_way;
+        match kept {
+            Some(kept) if is_there(kept) => None,
+            Some(kept) if kept.is_left_alone => {
+                Some(not_kept("others are there that this version cannot read"))
+            }
+            kept => {
+                let why = kept.and_then(|kept| kept.why.as_deref());
+                Some(not_kept(why.unwrap_or("the writing ended too early")))
+            }
+        }
+    }
+}
+
+fn not_kept(why: &str) -> Trouble {
+    let text = format!("The unsaved edits of this scene are not kept for a crash: {why}.");
+    Trouble::new(ReasonCode::WorkNotKept, text).with(why)
 }
 
 impl Kept {
@@ -244,5 +293,39 @@ pub(crate) fn look_for_work(
                 None => (None, Came::LeftAlone, Some(trouble)),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wrensmith_scene::{Author, Command, Edit};
+
+    use super::*;
+
+    /// Somebody who goes on editing gives the disk no quiet second.
+    #[test]
+    fn edits_without_a_pause_are_kept_after_five_seconds() {
+        let mut scene = OpenScene::from_file("#Door").expect("a scene");
+        let things = vec![scene.document().all_things()[0]];
+        let mut kept = Kept::default();
+        let start = Instant::now();
+        let mut written = Vec::new();
+        for tenths in 0..120 {
+            let edit = Edit::Duplicate {
+                things: things.clone(),
+            };
+            let command = Command::new(Author::Person, vec![edit]);
+            scene.run(&command).expect("an edit");
+            let now = start + Duration::from_millis(tenths * 100);
+            if kept.is_due(&scene, now, false) {
+                written.push(tenths);
+                kept.is_on_its_way = false;
+            }
+        }
+        assert_eq!(written, [50, 101]);
+        // The last edit came after 11.9 seconds, and then there is a pause.
+        let now = start + Duration::from_millis(12_899);
+        assert!(!kept.is_due(&scene, now, false));
+        assert!(kept.is_due(&scene, now + Duration::from_millis(1), false));
     }
 }

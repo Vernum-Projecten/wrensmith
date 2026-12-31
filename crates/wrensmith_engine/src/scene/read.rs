@@ -7,13 +7,13 @@ use std::error::Error;
 use std::io;
 
 use wrensmith_bsn::Limits;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode, Refusal};
 use wrensmith_project::{Kind, PathError, ProjectPath, ProjectRoot, WrongFolder};
 use wrensmith_scene::file::{self, ReadError};
 use wrensmith_scene::{Mistake, MistakeKind, OpenScene};
 
 use super::limits::{Beyond, LARGEST_SCENE};
-use crate::trouble::Trouble;
 
 /// Finds the file of a scene in the project. The file itself can be missing.
 pub(crate) fn find(path: &PathInProject, project: &ProjectRoot) -> Result<ProjectPath, Refusal> {
@@ -51,7 +51,7 @@ pub(crate) fn parse(text: &str) -> Result<OpenScene, Refusal> {
 }
 
 /// Explains what is wrong in the text of a scene.
-pub(crate) fn explain_mistake(mistake: &Mistake) -> Trouble {
+fn explain_mistake(mistake: &Mistake) -> Trouble {
     let limits = Limits::default();
     let sign = &mistake.sign;
     match mistake.kind {
@@ -81,13 +81,13 @@ pub(crate) fn explain_mistake(mistake: &Mistake) -> Trouble {
     }
 }
 
-pub(crate) fn too_large() -> Trouble {
+fn too_large() -> Trouble {
     let most = LARGEST_SCENE;
     Beyond::Size { most }.explain()
 }
 
 /// Explains why the file of a scene cannot be read.
-pub(crate) fn refuse_file(error: &ReadError) -> Refusal {
+fn refuse_file(error: &ReadError) -> Refusal {
     match error {
         ReadError::System { source, .. } if let Some(wrong) = WrongFolder::of(source) => {
             refuse_folder(wrong)
@@ -117,7 +117,7 @@ pub(crate) fn refuse_file(error: &ReadError) -> Refusal {
 }
 
 /// Refuses to work without the folder that the person trusted.
-pub(crate) const fn refuse_folder(wrong: WrongFolder) -> Refusal {
+const fn refuse_folder(wrong: WrongFolder) -> Refusal {
     match wrong {
         WrongFolder::Away => Refusal::FolderAway,
         WrongFolder::Another => Refusal::NotTheTrustedFolder,
