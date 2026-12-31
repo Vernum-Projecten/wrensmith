@@ -178,8 +178,9 @@ mod tests {
         let wishes = everything();
         let took = begun.elapsed();
         assert_eq!(Some(wishes), Wishes::like("en-NL-u-hc-h23"));
-        // The rest is for a busy computer.
-        assert!((LIMIT..LIMIT * 4).contains(&took), "{took:?}");
+        // It waits a second. The rest is for a busy computer.
+        let expected = Duration::from_secs(1)..Duration::from_secs(4);
+        assert!(expected.contains(&took), "{took:?}");
     }
 
     #[test]

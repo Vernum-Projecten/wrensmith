@@ -16,6 +16,8 @@ use crate::wishes::Wishes;
 #[cfg(test)]
 mod tests;
 
+/// The day that every language knows. The one with a time begins in the same way.
+const PLAIN_DAY: &str = "%Y-%m-%d";
 const MINUTE: Duration = Duration::from_mins(1);
 const HOUR: Duration = Duration::from_hours(1);
 
@@ -105,11 +107,13 @@ impl Writer {
     }
 
     fn write_day(&self, day: civil::Date) -> String {
-        self.write(day, |forms| Some(forms.day.format(&date(day)?).to_string()))
+        self.write(day.strftime(PLAIN_DAY), |forms| {
+            Some(forms.day.format(&date(day)?).to_string())
+        })
     }
 
     fn write_day_of_this_year(&self, day: civil::Date) -> String {
-        self.write(day, |forms| {
+        self.write(day.strftime(PLAIN_DAY), |forms| {
             Some(forms.day_of_this_year.format(&date(day)?).to_string())
         })
     }

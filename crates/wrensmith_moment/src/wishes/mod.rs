@@ -25,6 +25,7 @@ use windows as system;
 /// Is what the system knows about how the person writes a day and a time.
 ///
 /// What it does not say stays unknown, and then the usual form of the region or the language counts.
+/// It can go from one thread to another. A [`Writer`](crate::Writer) cannot, so make that in the interface thread.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wishes {
     region: Option<Region>,

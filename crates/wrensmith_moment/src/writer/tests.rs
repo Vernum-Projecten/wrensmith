@@ -223,7 +223,7 @@ fn every_language_writes_every_calendar_at_both_ends_of_time() {
             let writer = Writer::new(language, &wishes);
             assert!(writer.0.is_some(), "{language} {calendar}");
             for day in &days {
-                let plain = day.to_string();
+                let plain = day.strftime("%Y-%m-%d").to_string();
                 let written = writer.write_day(*day);
                 let is_far = !(1..=9999).contains(&day.year());
                 assert_eq!(written == plain, is_far, "{language} {calendar} {written}");
@@ -232,6 +232,17 @@ fn every_language_writes_every_calendar_at_both_ends_of_time() {
             }
         }
     }
+}
+
+/// The day and the full text name a far year in the same way.
+#[test]
+fn a_far_year_is_the_same_with_and_without_a_time() {
+    let writer = writer("en-NL");
+    let day = civil::date(-3761, 6, 30);
+    assert_eq!(writer.write_day(day), "-3761-06-30");
+    assert_eq!(writer.write_day_of_this_year(day), "-3761-06-30");
+    let full = writer.write_day_and_time(day.at(14, 5, 0, 0));
+    assert_eq!(full, "-3761-06-30 14:05");
 }
 
 /// Who asks again in time never shows words that are no longer right.
