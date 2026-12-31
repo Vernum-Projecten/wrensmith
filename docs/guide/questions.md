@@ -31,6 +31,15 @@ On Linux you need Ubuntu 24.04 or newer, or another Linux with glibc 2.39 or new
 Linux Mint 22, Fedora or openSUSE Leap 16. Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6
 are too old, and the download says so there. Each package is tried on Ubuntu 24.04 and 26.04.
 
+## Can I use the terminal with a screen reader?
+
+Yes. It says what a program answers. We tried it with NVDA on Windows and with Orca on Linux. Nobody has
+tried VoiceOver or Narrator yet.
+
+NVDA does not say the keys that you type in the terminal. To hear them, choose "Always" for "Speak typed
+characters" in the keyboard settings of NVDA. NVDA then also says a password letter by letter while you
+type it, so use headphones or switch it off before.
+
 ## Can I make games for phones or consoles?
 
 Wrensmith itself builds for Windows, macOS and Linux. Your game is a Bevy project, so you can

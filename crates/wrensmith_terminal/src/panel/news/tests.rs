@@ -311,15 +311,16 @@ fn a_password_is_not_said_and_not_kept(cx: &mut TestAppContext) {
     talk.writes("Password: ").says();
     talk.types("hunter2");
     assert_eq!(talk.says(), "");
-    // Some programs show a star for each sign.
-    assert_eq!(talk.writes("*******").says(), "");
+    // Some programs show a star for each sign, also in a line of its own.
+    assert_eq!(talk.writes("\r\n*******").says(), "");
     let is_kept = |talk: &mut Talk| {
         let reader = |panel: &TerminalPanel, _: &gpui_kit::App| panel.reader.remembers_typed_text();
         talk.panel.read_with(talk.cx, reader)
     };
     // It is wiped with the answer after it, or soon after the last key.
     assert!(is_kept(&mut talk));
-    talk.presses("enter").writes("\r\nwelcome\r\n$ ");
+    assert_eq!(talk.writes("\x1b[1;11H*******").says(), "");
+    talk.presses("enter").writes("\r\n\nwelcome\r\n$ ");
     assert_eq!(talk.says(), "welcome\n$");
     assert!(!is_kept(&mut talk));
     talk.types("hunter2");

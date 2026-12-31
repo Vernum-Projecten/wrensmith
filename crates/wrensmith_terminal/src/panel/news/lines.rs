@@ -228,8 +228,16 @@ impl Lines {
 /// Returns a new line up to the text in it that the person typed.
 fn without_typed<'a>(line: &'a Whole, typed: &mut Typed) -> Option<&'a str> {
     let is_here = line.cursor.is_some_and(|at| at >= line.text.len());
+    if is_here && line.text.chars().all(is_star) {
+        return None;
+    }
     let start = typed.start_of(&line.text, is_here);
     line.text.get(..start.unwrap_or(line.text.len()))
+}
+
+/// Says whether programs show this sign in place of each one of a password.
+const fn is_star(sign: char) -> bool {
+    matches!(sign, '*' | '•' | '●')
 }
 
 /// Says whether a line is one of before, or that one with an empty field, as in the box of a tool
