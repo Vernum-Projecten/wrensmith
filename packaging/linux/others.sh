@@ -4,7 +4,8 @@
 # Starts the app where something is missing or strange, and looks at what a person and other programs get.
 #   others.sh words <program>    without a driver for Vulkan, a message has to say what is wrong
 #   others.sh paths <program>    with library paths of a person, and small programs that stand for Git and Cargo
-# It needs xvfb and the tools of dbus.
+#   others.sh starts <program> <picture>    after two starts without a window, the third one asks the person
+# It needs xvfb and the tools of dbus, and the last one also zenity, jq, xdotool and imagemagick.
 set -euo pipefail
 
 if [[ -z "${TRY_INSIDE:-}" ]]; then
@@ -70,7 +71,53 @@ paths() {
   [[ "$wrong" = 0 ]] || { echo "a program got something of the package" >&2; exit 1; }
 }
 
+# has_count <number>   until so many starts without a window are written down
+has_count() {
+  for _ in $(seq 1200); do
+    [[ "$(jq -r .without_a_window "$XDG_DATA_HOME/wrensmith/starts.json" 2> /dev/null)" = "$1" ]] && return
+    sleep 0.05
+  done
+  echo "the app did not count $1 starts without a window. It said:" >&2
+  tail -30 "$work/said" >&2
+  exit 1
+}
+
+# window_of <class>   prints the window, or nothing after a minute
+window_of() {
+  for _ in $(seq 60); do
+    xdotool search --onlyvisible --class "$1" 2> /dev/null | head -1 | grep . && return
+    sleep 1
+  done
+}
+
+starts() {
+  local start window
+  for start in 1 2; do
+    "$1" >> "$work/said" 2>&1 &
+    app=$!
+    has_count "$start"
+    # As a crash before the window. It must not end well.
+    kill -KILL "$app"
+    wait "$app" 2> /dev/null || true
+    has_count "$start"
+  done
+  "$1" >> "$work/said" 2>&1 &
+  app=$!
+  window="$(window_of zenity)"
+  [[ -n "$window" ]] || { echo "the third start asks nothing" >&2; tail -30 "$work/said" >&2; exit 1; }
+  sleep 3
+  import -window root "$2"
+  [[ -z "$(xdotool search --onlyvisible --class wrensmith 2> /dev/null)" ]] || { echo "the app did not wait" >&2; exit 1; }
+  # "Not now" lets the app go on.
+  xdotool windowfocus --sync "$window"
+  xdotool key Escape
+  [[ -n "$(window_of wrensmith)" ]] || { echo "the app did not go on" >&2; tail -30 "$work/said" >&2; exit 1; }
+  has_count 0
+  echo "the third start asked, went on, and the count is back at 0"
+}
+
 case "${1:-}" in
+  starts) starts "${2:?which program}" "${3:?which picture}" ;;
   words | paths) "$1" "${2:?which program}" ;;
-  *) echo "usage: others.sh words|paths <program>" >&2; exit 2 ;;
+  *) echo "usage: others.sh words|paths|starts <program> [<picture>]" >&2; exit 2 ;;
 esac

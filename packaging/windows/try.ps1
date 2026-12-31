@@ -339,6 +339,41 @@ function Save-Screen([string] $Name) {
   $seen.Count
 }
 
+# Waits until so many starts without a window are written down.
+function Test-Count([int] $Wanted) {
+  for ($i = 0; $i -lt 1200; $i++) {
+    $file = Join-Path $env:LOCALAPPDATA 'Wrensmith\data\starts.json'
+    if ((Test-Path $file) -and (Get-Content $file -Raw | ConvertFrom-Json).without_a_window -eq $Wanted) { return $true }
+    Start-Sleep -Milliseconds 50
+  }
+  $false
+}
+
+# After two starts without a window the third one asks the person. "No" lets the app go on.
+function Test-Starts {
+  Write-Host '== third start'
+  foreach ($start in 1, 2) {
+    $run = Start-Process $app -PassThru
+    Check "start $start is counted" True (Test-Count $start)
+    # As a crash before the window.
+    Stop-Process -Id $run.Id -Force
+    $run.WaitForExit()
+    Check "start $start stays counted" True (Test-Count $start)
+  }
+  $run = Start-Process $app -PassThru
+  Start-Sleep 12
+  $keys = New-Object -ComObject WScript.Shell
+  Check 'the message is in front' True ($keys.AppActivate($run.Id))
+  $null = Save-Screen third-start
+  $keys.SendKeys('%n')
+  Check 'a start with a window sets the count back' True (Test-Count 0)
+  $run.Refresh()
+  Check 'the app goes on' False $run.HasExited
+  $null = Save-Screen third-start-after
+  Stop-Process -Id $run.Id -Force
+  Start-Sleep 3
+}
+
 # Goes through the page with the keyboard. The app starts from it.
 function Test-Page([string] $Package) {
   Write-Host '== page'
@@ -360,6 +395,7 @@ function Test-Page([string] $Package) {
     Check 'its window has a name' True ([bool]$started.MainWindowTitle)
     Check 'its window shows something' True ((Save-Screen app) -gt 100)
     if ($started) { Stop-Process -Id $started.Id; Start-Sleep 3 }
+    Test-Starts
   }
   Check-Removed $Package
 }
