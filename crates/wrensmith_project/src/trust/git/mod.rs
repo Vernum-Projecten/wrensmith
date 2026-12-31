@@ -28,7 +28,7 @@ use owner::{Found, refuses};
 use reader::Reader;
 
 use super::origin::Origin;
-use super::programs::{ProgramSetting, SettingKind};
+use super::programs::ProgramSetting;
 use super::question::OwnFolders;
 use crate::look::budget::Budget;
 use wrensmith_place::ProjectRoot;
@@ -45,16 +45,16 @@ pub(super) struct Repository {
     pub(super) refuses: Option<GitRefuses>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
     pub(super) programs: Vec<ProgramSetting>,
-    /// Files outside the repository that its settings include, with their whole text. They are not
+    /// Files outside the repository that its settings include, and the hooks in a folder there. They are not
     /// shown, because nobody asked us to look there.
-    pub(super) outside: Vec<(PathBuf, String)>,
+    pub(super) outside: Vec<(PathBuf, Vec<u8>)>,
 }
 
 impl Repository {
     /// Says whether every file could be read, so that a change in one would show.
     pub(super) fn is_known(&self) -> bool {
         let mut kinds = self.programs.iter().map(|setting| setting.kind);
-        kinds.all(|kind| kind != SettingKind::Unreadable)
+        kinds.all(|kind| !kind.is_unknown())
     }
 }
 
@@ -88,7 +88,7 @@ pub(super) fn look(
             if !is_there || !goes_on {
                 continue;
             }
-            let mut reader = Reader::new(root, folder, own, budget);
+            let mut reader = Reader::new(root, folder, asked, own, budget);
             let read = if is_bare {
                 reader.inside_of_git(folder, None)
             } else {

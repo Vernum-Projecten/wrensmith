@@ -7,7 +7,7 @@
 //! starts its engine, says that it is ready, and ends. The words and the answer never change, because every old
 //! version uses them.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -17,6 +17,8 @@ use semver::Version;
 use wrensmith_process::{Ended, Environment, Folder, Output, Program, Programs, Start, Word};
 
 use crate::Problem;
+use crate::downloads::TRIAL;
+use crate::own::OwnFolder;
 use crate::problem::Cause;
 
 /// What the app is asked.
@@ -69,7 +71,7 @@ pub fn answer_when_asked(
 }
 
 fn engine_starts(version: &str, around: &Path) -> Result<(), Cause> {
-    let records = tempfile::tempdir_in(around)?;
+    let records = OwnFolder::new(around, OsStr::new(TRIAL))?;
     let environment: Environment = std::env::vars_os().collect();
     let mut setup = wrensmith_process::Setup::new(
         environment,
@@ -112,7 +114,7 @@ pub(crate) fn starts(
 ) -> Result<(), Problem> {
     // A new app that is stopped leaves its files, and they go away with this folder. When this app is stopped
     // too, its next start removes what lies in `around`.
-    let temporary = tempfile::tempdir_in(around).map_err(Problem::of_the_system)?;
+    let temporary = OwnFolder::new(around, OsStr::new(TRIAL)).map_err(Problem::of_the_system)?;
     let ask = || -> Result<String, Cause> {
         let folder = app.parent().ok_or("no folder")?;
         // `TMPDIR` stays as it is, because an AppImage mounts itself there. Ubuntu 26.04 allows that below the

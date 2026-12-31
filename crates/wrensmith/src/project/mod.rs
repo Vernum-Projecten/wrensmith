@@ -7,6 +7,8 @@
 //! the disk for the next time.
 //!
 //! - `build`: the build from the first check to its end
+//! - `folder`: whether its folder is still the one that the person trusted
+//! - `ended`: the question when it is not
 //! - `play`: the game in its own window
 //! - `page`: the panel about the game
 //! - `card`: the build itself on that page
@@ -17,6 +19,8 @@
 
 mod build;
 mod card;
+mod ended;
+mod folder;
 mod notes;
 mod page;
 mod play;
@@ -34,13 +38,14 @@ use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
 use wrensmith_project::{Foreign, ProjectRoot};
 
 use crate::computer::{self, Computer};
-use crate::engine::Engine;
+use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
+pub(crate) use folder::look_again_with;
 pub(crate) use notes::support as about_bevy;
 pub(crate) use page::handle;
 
@@ -153,23 +158,31 @@ pub(crate) struct Project {
     /// Waits for tools, or listens to the build. Another one takes its place.
     work: Option<Task<()>>,
     computer: Entity<Computer>,
-    _follows: Subscription,
+    follows: folder::Follows,
+    _changes: [Subscription; 2],
 }
 
 impl Project {
     /// Makes a project of which only the folder is known.
     pub(crate) fn new(root: ProjectRoot, cx: &mut Context<Self>) -> Self {
         let computer = computer::the(cx);
+        let engine = cx.new(Engine::new);
         Self {
             root,
             game: None,
             agreed: None,
-            stage: Stage::NotTrusted,
+            stage: Stage::NotTrusted(None),
             build: build::Told::default(),
-            engine: cx.new(Engine::new),
             no_repository: None,
             work: None,
-            _follows: cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
+            follows: folder::Follows::default(),
+            _changes: [
+                cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
+                cx.subscribe(&engine, |this, _, _: &LacksTheFolder, cx| {
+                    this.engine_lacks_the_folder(cx);
+                }),
+            ],
+            engine,
             computer,
         }
     }
@@ -184,21 +197,22 @@ impl Project {
             self.engine
                 .update(cx, |engine, cx| engine.allow(project, game, cx));
             self.start_build(cx);
+            self.follow_the_folder(cx);
+            cx.notify();
         } else {
-            self.engine.update(cx, Engine::forbid);
-            self.let_go_of_the_build();
-            self.stage = Stage::NotTrusted;
+            self.forbid(None, cx);
         }
-        cx.notify();
     }
 
     /// Takes over another answer about Git. The build goes on.
     pub(crate) fn take_answer_about_git(&mut self, found: Found, cx: &mut Context<Self>) {
-        if found.agreed.is_some() {
+        if self.agreed.is_some() && found.agreed.is_some() {
             self.agreed = found.agreed;
+            self.follow_the_folder(cx);
             cx.notify();
         } else {
-            // The look at Git found more, and the person did not agree to that.
+            // The look at Git found more, and the person did not agree to that. Or the trust ended
+            // while they read the question.
             self.take(found, cx);
         }
     }
@@ -269,11 +283,7 @@ impl Project {
     }
 
     fn stop_trusting(&mut self, cx: &mut Context<Self>) {
-        self.let_go_of_the_build();
-        self.engine.update(cx, Engine::forbid);
-        self.agreed = None;
-        self.stage = Stage::NotTrusted;
-        cx.notify();
+        self.forbid(None, cx);
         opening::forget(self.root.clone(), cx);
     }
 

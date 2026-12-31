@@ -4,7 +4,6 @@
 # Checks which crate may use what. No specification governs this: our own design.
 #   - only the shell, the terminal and wrensmith_ui_* use GPUI, and only through gpui-kit
 #   - only the engine and wrensmith_loader use Bevy
-#   - only wrensmith_update uses the library for updates, which is part of no GPUI
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_place and wrensmith_bsn use none of our crates, wrensmith_project only the first of the
@@ -22,10 +21,7 @@ set -euo pipefail
 broken() {
   jq -r '
     .packages[] | .name as $crate | .dependencies[] | .name as $uses | .kind as $kind
-    | if $uses == "gpui-updater-core" then
-        if $crate == "wrensmith_update" then empty
-        else "\($crate) uses \($uses). Only wrensmith_update decides what the app installs" end
-      elif ($uses | test("^gpui")) and ($uses != "gpui-kit") then
+    | if ($uses | test("^gpui")) and ($uses != "gpui-kit") then
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
       elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
         "\($crate) uses \($uses). Only wrensmith, wrensmith_terminal and wrensmith_ui_* may"
@@ -78,7 +74,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_windows" "wrensmith_windows wrensmith_project" \
     "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
     "wrensmith_windows winsafe" "wrensmith_project wrensmith_test_disks" \
-    "wrensmith_test_disks wrensmith_project" "wrensmith gpui-updater-core" "wrensmith_update gpui-updater" \
+    "wrensmith_test_disks wrensmith_project" "wrensmith_update gpui-updater-core" \
     "wrensmith_update gpui-kit"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
@@ -89,7 +85,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
     "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader" \
-    "wrensmith_update gpui-updater-core" "wrensmith_project wrensmith_test_disks dev"; do
+    "wrensmith_project wrensmith_test_disks dev"; do
     read -r crate uses kind <<< "$pair"
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

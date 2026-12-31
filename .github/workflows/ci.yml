@@ -309,7 +309,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: app display driver fonts
+          lists: app display driver fonts disks
           cache: true
       - name: Toolchain
         run: rustup toolchain install
@@ -334,6 +334,13 @@ jobs:
         run: |
           cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast \
             -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
+      # The window of a project on a disk that somebody pulls out. The other tests with disks are in the job
+      # `disks`, which does not build the app.
+      - name: A project on a disk that goes away
+        if: ${{ !cancelled() }}
+        run: |
+          cargo nextest run --locked --workspace --exclude wrensmith_engine --run-ignored only \
+            --no-fail-fast -E 'package(wrensmith) & test(/^disks::/)'
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # The step with the tests has built both programs.
@@ -434,11 +441,11 @@ jobs:
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
-      - name: Files, trust and checkpoints on disks of other kinds
+      - name: Files, trust, checkpoints and updates on disks of other kinds
         run: |
           set -euo pipefail
-          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
-            --no-fail-fast -E 'test(/^disks::/)'
+          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint -p wrensmith_update \
+            --run-ignored only --no-fail-fast -E 'test(/^disks::/)'
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
   # and Windows with the processor.

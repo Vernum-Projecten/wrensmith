@@ -7,9 +7,12 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
 
+use wrensmith_project::trust::FolderMark;
 use wrensmith_project::trust::{Trust, TrustEnded, TrustFile, TrustedProject};
-use wrensmith_project::{Build, Folders, move_to_free_place, swap};
+use wrensmith_project::{Build, Folders, ProjectRoot, move_folder, move_to_free_place, swap};
 use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
 use crate::trust::place::{GAME, question};
@@ -163,6 +166,116 @@ fn a_disk_that_comes_back_is_asked_about_only_when_it_says_too_little() -> Outco
         assert_eq!(two.is_trusted_by(&two.file)?, lasts, "{kind:?} {at:?}");
         let next_start = TrustFile::new(&two.folders);
         assert_eq!(two.is_trusted_by(&next_start)?, lasts, "{kind:?} {at:?}");
+    }
+    Ok(())
+}
+
+/// Cargo and the app save a file by moving it into its folder. On exFAT Linux then calls the folder new.
+#[test]
+#[ignore = "it makes disks"]
+fn work_in_a_trusted_folder_ends_no_answer_on_any_kind_of_disk() -> Outcome {
+    for (kind, at) in all_places() {
+        let two = Two::make(kind, at)?;
+        let folder = two.disk.at.join(at);
+        let root = two.project.root();
+        let mark = String::from(two.project.mark_of(&root.resolve("")?)?);
+        let engine = ProjectRoot::open(&folder)?.trusted(FolderMark::try_from(mark)?)?;
+        let read = || engine.resolve("Cargo.toml").map(|file| file.open().is_ok());
+        let holds = |after: &str| -> Outcome {
+            two.disk.forget()?;
+            two.disk.forget()?;
+            let name = format!("{kind:?} {at:?} after {after}");
+            assert_eq!(two.project.still_holds(), Ok(()), "{name}");
+            assert!(two.is_trusted_by(&two.file)?, "{name}");
+            assert!(read()?, "{name}");
+            Ok(())
+        };
+        holds("nothing")?;
+        // FAT counts the moment in steps of two seconds.
+        thread::sleep(Duration::from_millis(2100));
+        fs::write(folder.join("part"), "")?;
+        holds("a new file")?;
+        fs::rename(folder.join("part"), folder.join("Cargo.lock"))?;
+        holds("a file that was moved")?;
+        fs::create_dir_all(folder.join("target"))?;
+        fs::rename(folder.join("Cargo.lock"), folder.join("target/a"))?;
+        fs::remove_dir_all(folder.join("target"))?;
+        holds("a folder that is gone")?;
+        // The engine knows the folder without the app.
+        let Two {
+            disk,
+            project,
+            file,
+            ..
+        } = two;
+        drop((project, file));
+        disk.forget()?;
+        assert!(read()?, "{kind:?} {at:?}");
+    }
+    Ok(())
+}
+
+/// The question says that the answer counts until the app ends or the disk goes away.
+#[test]
+#[ignore = "it makes disks"]
+fn an_answer_goes_on_after_the_project_closed_on_any_kind_of_disk() -> Outcome {
+    for (kind, at) in all_places() {
+        let Two {
+            disk,
+            project,
+            file,
+            around: _around,
+            ..
+        } = Two::make(kind, at)?;
+        drop(project);
+        disk.forget()?;
+        disk.forget()?;
+        let answer = file.look_up(&question(&disk.at.join(at))?)?;
+        assert!(matches!(answer, Trust::Trusted(_)), "{kind:?} {at:?}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "it makes disks"]
+fn two_folders_that_change_places_stay_two_on_any_kind_of_disk() -> Outcome {
+    for kind in all_kinds() {
+        let two = Two::make(kind, "game")?;
+        let [game, other, aside] = ["game", "other", "aside"].map(|name| two.disk.at.join(name));
+        copy_whole(&game, &other)?;
+        let change = || -> Outcome {
+            move_folder(&game, &aside)?;
+            move_folder(&other, &game)?;
+            move_folder(&aside, &other)?;
+            two.disk.forget()
+        };
+        change()?;
+        let ended = Err(TrustEnded::AnotherFolder);
+        assert_eq!(two.project.still_holds(), ended, "{kind:?}");
+        assert!(!two.is_trusted_by(&two.file)?, "{kind:?}");
+        change()?;
+        assert_eq!(two.project.still_holds(), Ok(()), "{kind:?}");
+        fs::remove_dir_all(&game)?;
+        move_folder(&other, &game)?;
+        assert_eq!(two.project.still_holds(), ended, "{kind:?}");
+    }
+    Ok(())
+}
+
+/// An open folder would keep the disk busy, and the system would say so to a person who wants to take it.
+#[cfg(unix)]
+#[test]
+#[ignore = "it makes disks"]
+fn a_person_can_take_a_disk_away_while_its_project_is_trusted() -> Outcome {
+    for kind in all_kinds() {
+        let two = Two::make(kind, "game")?;
+        let mark = two.project.mark_of(&two.project.root().resolve("")?)?;
+        let engine = ProjectRoot::open(two.disk.at.join("game"))?.trusted(mark)?;
+        two.disk
+            .eject()
+            .map_err(|error| format!("{kind:?}: {error}"))?;
+        assert_eq!(two.project.still_holds(), Err(TrustEnded::Away), "{kind:?}");
+        assert!(engine.resolve("Cargo.toml")?.open().is_err(), "{kind:?}");
     }
     Ok(())
 }
