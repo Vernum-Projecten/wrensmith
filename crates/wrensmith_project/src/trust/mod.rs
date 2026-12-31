@@ -36,8 +36,9 @@
 //!   `rustup` or `rust-analyzer` reads, and adapters for AI tools. A change in one asks again. When
 //!   we cannot read one of them, there is no proof and nothing starts.
 //! - **The folder itself.** Another folder in the same place asks again, also with the same id. A folder
-//!   that is away asks nothing, and nothing starts until it is back. On a disk with FAT or exFAT the answer
-//!   counts until the app ends or the disk goes away, because its marks say too little.
+//!   that is away asks nothing, and nothing starts until it is back. Some disks say too
+//!   little to be known again, such as those with FAT. There the answer counts until the app ends or the disk
+//!   goes away, see [`AnswerLasts`].
 //! - **The code** of the project, with its build scripts and macros. It changes all the time, and
 //!   a build script can do nothing that the game itself cannot do. A change asks nothing.
 //! - **Files for AI tools.** Those tools write them while they work and ask themselves. A new
@@ -83,7 +84,7 @@ pub use mark::{FolderMark, FolderNow, NotAMark};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
-pub use question::{OwnFolders, TrustQuestion};
+pub use question::{AnswerLasts, OwnFolders, TrustQuestion};
 
 use crate::path::ProjectRoot;
 
