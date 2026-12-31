@@ -33,7 +33,16 @@ $button.Text = 'Start it'
 $button.Dock = 'Fill'
 $form.Controls.Add($button)
 $button.Add_Click({
-    if ([Win.User]::GetForegroundWindow() -ne $form.Handle) { throw 'the click did not bring it to the front' }
+    # No window is in front while the last one still lets go.
+    $end = (Get-Date).AddSeconds(20)
+    while ([Win.User]::GetForegroundWindow() -ne $form.Handle) {
+        if ((Get-Date) -gt $end) {
+            [Console]::Error.WriteLine('the click did not bring the other program to the front')
+            [Environment]::Exit(1)
+        }
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 20
+    }
     $start = New-Object System.Diagnostics.ProcessStartInfo $env:WRENSMITH_CHECK_APP
     $start.Arguments = '"' + $env:WRENSMITH_CHECK_PROJECT + '"'
     $start.UseShellExecute = $false
