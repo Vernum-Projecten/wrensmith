@@ -133,6 +133,50 @@ What we met when it ran:
 - When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
   callback of the device for that comes first. After `destroy` it can be dropped without a call,
   when another callback panics beside it. So the engine takes that for the news too.
+- wgpu 30.0.2 gives the whole device up when the memory of the card runs out while it submits work or
+  is polled (`lose_if_oom`). The callback then gets the reason `Unknown`, and only its text, "Out of
+  memory", says why. A test compares that text with `wgpu::hal::DeviceError`. The option
+  `MemoryBudgetThresholds::for_device_loss` does the same on purpose, for DirectX 12 and Vulkan only.
+  A test uses it, so on a Mac **nobody saw a full card give up**.
+- With Vulkan, wgpu gives a small buffer from memory that it holds already, and `vkCreateBuffer` has no
+  answer for a lost device. So right after a panic the question of the engine can find nothing wrong
+  with a card that is gone. The app then hears of a mistake in the engine, and starts it again all the
+  same.
+- `wgpu::Error::Internal` comes only from the making of a shader or a pipeline, after wgpu found no
+  fault in it. MDN says of [`GPUInternalError`](https://developer.mozilla.org/en-US/docs/Web/API/GPUInternalError) that
+  "an operation failed for a system or implementation-specific reason, even when all validation
+  requirements were satisfied". So the engine names no scene for it. The app starts the engine again
+  after each of its pauses, and says this reason when it keeps failing.
+- `initialize_renderer` of Bevy 0.20.1 panics when it finds no graphics card, and also when wgpu does not
+  open the one that it found. Only the text of the first panic tells them apart, and Bevy keeps it for
+  itself, so a test notices when it changes. In a debug build wgpu makes a compute pipeline of its own
+  while it opens the card. The driver refused that one too, in the job of pull request 224, and our
+  engine then said that no graphics card can draw. Now the engine says that the card did not open, and
+  the app starts it again after each of its pauses. **Nobody saw yet that a second try helps.**
+- A refused shader has another meaning on each system, read in wgpu 30.0.2 on 31 December 2026:
+  - DirectX 12: `wgpu-hal/src/dx12/device.rs` turns every failure of the calls that make a pipeline
+    into `PipelineError::Linkage`, also a full or a lost card. So the engine asks the card for 32 MiB
+    before it blames the driver. **Nobody saw this with a card that was full.**
+  - Vulkan: `map_pipeline_err` tells a full card apart. Another failure of the driver becomes
+    `Unexpected`, and wgpu gives the card up. A person then reads that the connection was lost, and
+    `ShaderRefused` comes only from naga.
+  - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
+    memory.
+- On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
+  compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
+  from a file that was not open. Programs without a bundle share one such cache, the folder
+  `com.apple.metal` in the cache folder of the user, and many engines of our tests ran at that time.
+  **It is not proven that this is the reason.** For the app it is an end without a word, like any other.
+- Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
+  When no try of the app helps, it closes that scene until the person opens it again, and the others
+  open. A second scene with the same fault in between means that it belongs to none of them.
+- On 30 December 2026 a virtual Mac of GitHub ("Apple Paravirtual device") refused a compute pipeline
+  like that: domain `CompilerError`, code 2, "Compilation failed". The headers of Metal in the SDK name
+  `MTLLibraryErrorDomain`, where 2 is "internal" and 3 is a fault in the source. They do **not name
+  `CompilerError`**, so its 2 has no official meaning. Nothing official was found that says whether
+  it can go away. The same test passed on the same kind of Mac before. Whether a real Mac can have it
+  is **not known**. The tests get one more try after this one reason, and the engine logs the name of
+  the shader.
 - A file that is dropped is forgotten only after some rounds. A file with the same name in the
   next project would show the old one, so the engine waits for that.
 - `DynamicWorld` refuses a whole file for one unknown type.
@@ -1942,11 +1986,73 @@ documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/e
 
 The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
 covers the finished files, allows bringing them along in an app for Windows, and lists duties for
-that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+that. So we build it from the source ([ADR 0040](adr/0040-directx-compiler.md)).
 
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
+### Our own build of it
+
+Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
+`b6a4228f970e6900a4caaf54e8ba95bf0d22f939`.
+
+- **The hash that Windows checks.** Microsoft [announced its open source code](https://devblogs.microsoft.com/directx/open-sourcing-dxil-validator-hash/)
+  in July 2024. Since 1.8.2505 the compiler "will now always use the internal validator instead of searching for
+  an external DXIL.dll" ([release notes](https://github.com/microsoft/DirectXShaderCompiler/blob/v1.10.2611/docs/ReleaseNotes.md)).
+  A real hash needs no Agility SDK. Version 1.615 only adds a way to go without one
+  ([INF-0004](https://github.com/microsoft/hlsl-specs/blob/main/proposals/infra/INF-0004-validator-hashing.md)).
+- **Tried on Windows Server 2025 (build 26100) and 2022 (20348)**, without developer mode. The engine draws, and loads our file and
+  no `dxil.dll`. Windows takes our hash, and answers `E_INVALIDARG` when one bit of it changes. Nine small shaders
+  came out the same from our file and from that of Microsoft, but for the name of the compiler and the hash
+  that follows from it. Server 2022 offers shader model 6.2, and refuses 6.4 to 6.6 from both files.
+- **From which Windows on.** wgpu says Windows 10 1607 (`Dx12Compiler`), and the README of the compiler the
+  Creators Update. Nobody tried Windows 10 or 11 here.
+- **The time to the whole first picture**, in a release build, first start, four rounds on each computer:
+
+  | Computer of GitHub | FXC | Microsoft | Ours, 17.7 MB | Ours, 14.5 MB |
+  | --- | --- | --- | --- | --- |
+  | Server 2025, EPYC 9V74, two of them | 8.8 to 9.1 s | 2.3 to 3.4 s | 2.2 to 2.5 s | 2.3 to 3.7 s |
+  | Server 2025, EPYC 7763 | 11.2 to 11.6 s | 3.9 to 4.0 s | 3.9 s | 4.0 to 4.1 s |
+  | Server 2022, EPYC 7763 | 12.0 to 12.7 s | 2.1 s | 2.0 to 3.7 s | 2.2 to 3.9 s |
+
+- **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
+- **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
+  DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
+  Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
+  licences names RSA.
+- **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
+  (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
+  <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may make a tag.** With "Restrict creations", "only users with bypass permissions can create branches or tags whose name matches the
+  pattern". A bypass counts for "the rules in the ruleset", and the rules of several rulesets are aggregated. So making a tag and moving
+  it stand in two rulesets. Read on 31 December 2026.
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>
+- **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
+  An environment that a job names and that is missing gets made, and "will not have any protection rules".
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  A job can ask before that with its own token: both questions want "Actions" (read), and none for public resources.
+  <https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>.
+  Read on 31 December 2026.
+
+### The C++ libraries of Microsoft in our programs
+
+Read on 31 December 2026. An AI read it, and is no lawyer.
+
+- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
+  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
+  in our two programs. We did not make a map of those.
+- The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
+  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+- The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
+  packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
+  counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
+  `.lib` files in the folder `ucrt`, "when built as part of your program". The
+  [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
 ## Sprites with DirectX 12
 
@@ -2065,6 +2171,21 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### A second name for a file
+
+Read on 2026-12-31, for the copy of a store of checkpoints.
+
+- **Rust 1.101:** `std::fs::hard_link` calls `CreateHardLink` on Windows and `linkat` on macOS and Linux. Both
+  names have to be on one disk. <https://doc.rust-lang.org/std/fs/fn.hard_link.html>
+- **Windows:** NTFS has hard links, at most 1,023 for a file. FAT32, exFAT and ReFS have none. Deleting one name
+  leaves the others.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison>
+- **Linux:** a disk without them answers `EPERM`, and one with the most of them `EMLINK`.
+  <https://man7.org/linux/man-pages/man2/link.2.html>
+- **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
+  second.
+
 ### The number of a file on Windows
 
 Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
@@ -2125,6 +2246,24 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+## Scenes in a game
+
+Read on 30 December 2026 in the source of Bevy 0.20.1, and tried with it. [ADR 0049](adr/0049-scenes-in-games.md)
+has the decision.
+
+- `bevy_scene` spawns a file that `bsn!` names, or a `ScenePatchInstance`, when its `ScenePatch` is loaded. It has no
+  loader that makes one from a file. <https://docs.rs/bevy_scene/0.20.1/bevy_scene/>
+- After a file changed, Bevy loads it again and leaves the things that were spawned as they are.
+- `AssetServer` panics when it is asked for a file of a type whose plugin is missing, and has no question for it.
+  With `reflect_auto_register` the components of that plugin are known all the same.
+  `get_asset_loader_with_extension` says whether a kind of file has a loader.
+- A child gets its place on the screen only when everything around it has a `Transform`.
+  <https://bevy.org/learn/errors/b0004/>
+- The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
+  not show within 4 seconds. So only one of our tests uses the real watcher.
+- Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
+  <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
+
 ## The server of SonarQube Cloud for AI tools
 
 Checked on 30 December 2026. `.mcp.json` holds the address of Sonar's own server and no key. Each person
@@ -2148,6 +2287,33 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Numbers of folders on FAT and exFAT
+
+Read on 2026-12-30.
+
+- The source of Linux 6.12 for [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) and
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c): the first folder always has the
+  number 1, and the others get one with `iunique` when they are read. On exFAT the first folder is born
+  when the disk is connected. FAT gives it no moment.
+- On macOS the first folder of each such disk has the same number, and no moment that means anything.
+  Seen on real disks.
+
+## Disks for the tests
+
+Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
+
+- macOS: `hdiutil`. macOS 27 says that `diskutil image` takes its place. The computers of GitHub have
+  [macOS 26](https://github.com/actions/runner-images/blob/main/README.md), so the tests stay with it.
+- Linux: [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) with a file, which needs the
+  administrator.
+- Windows: [`diskpart`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart)
+  with `create vdisk` and
+  [`assign mount`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
+- GitHub gives `sudo` without a password on Linux and macOS, and the rights of an administrator on
+  [Windows](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- [nextest](https://nexte.st/docs/configuration/test-groups/) has test groups, and one of them lets one
+  disk test run at a time.
+
 ## Exchanging two files on macOS
 
 Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
@@ -2158,7 +2324,9 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 | 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
 | 27.2 | Refused | Refused | Refused | Done |
 
-- `RENAME_EXCL` never replaced a file, on all of them.
+- `RENAME_EXCL` refused a place where a file was already, on all of them. A file that comes in the same
+  moment was not tried this way. FAT before 27.2 does not promise the flag and still says that it moved the
+  file, so it possibly only looks first.
 - What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
   [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.

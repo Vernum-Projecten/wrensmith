@@ -7,6 +7,8 @@ publish = false
 
 [dependencies]
 bevy = "{{bevy}}"
+# Reads the scenes in `assets/`, until Bevy can do that itself.
+wrensmith_loader = {{loader}}
 
 [features]
 # Builds faster after a change: cargo run --features dev

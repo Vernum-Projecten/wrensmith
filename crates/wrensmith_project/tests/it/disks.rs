@@ -6,11 +6,11 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use wrensmith_project::trust::{Trust, TrustEnded, TrustFile, TrustedProject};
 use wrensmith_project::{Build, Folders, move_to_free_place, swap};
-use wrensmith_test_disks::{Disk, Kind};
+use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
 use crate::trust::place::{GAME, question};
 use crate::{Outcome, write};
@@ -43,7 +43,9 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
         let [new, target, aside] = ["new", "target", "aside"].map(|name| disk.at.join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
-        let old = swap(&new, &target, &aside).map_err(|error| format!("{kind:?}: {error:?}"))?;
+        let old = swap(&new, &target, &aside)
+            .old
+            .map_err(|error| format!("{kind:?}: {error:?}"))?;
         let text = fs::read(&old).map_err(|error| format!("{kind:?}: {error:?}"))?;
         assert_eq!(text, b"old", "{kind:?}");
         assert_eq!(fs::read(&target)?, b"new", "{kind:?}");
@@ -60,47 +62,6 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
         assert_eq!(fs::read(&target)?, b"new", "{kind:?}");
     }
     Ok(())
-}
-
-/// Copies a project as a person does it for a backup, with the moments of its folders.
-#[expect(clippy::disallowed_types, reason = "only these tools copy the moments")]
-fn copy_whole(from: &Path, to: &Path) -> Outcome {
-    // The first folder of a disk takes no attributes on Windows, so there only the files come over.
-    if cfg!(windows) && to.symlink_metadata().is_ok_and(|found| found.is_symlink()) {
-        for file in from.read_dir()? {
-            let file = file?;
-            fs::copy(file.path(), to.join(file.file_name()))?;
-        }
-        return Ok(());
-    }
-    let mut command = std::process::Command::new(if cfg!(windows) {
-        "robocopy"
-    } else if cfg!(target_os = "macos") {
-        "/usr/bin/ditto"
-    } else {
-        "cp"
-    });
-    if cfg!(target_os = "linux") {
-        command.args(["--archive", "--no-target-directory"]);
-        // FAT keeps no owner, and it says so.
-        command.arg("--no-preserve=ownership");
-    }
-    // `robocopy` stumbles over a separator at the end.
-    let to: PathBuf = to.components().collect();
-    command.arg(from).arg(&to);
-    if cfg!(windows) {
-        // It would try a million times.
-        command.args(["/E", "/COPY:DAT", "/DCOPY:DAT", "/R:1", "/W:1"]);
-    }
-    let done = command.output()?;
-    // `robocopy` says with 1 to 7 what it did.
-    let is_done = done
-        .status
-        .code()
-        .is_some_and(|code| code == 0 || cfg!(windows) && code < 8);
-    (is_done && to.join("Cargo.toml").is_file())
-        .then_some(())
-        .ok_or_else(|| format!("{done:?}").into())
 }
 
 /// A project on a disk, and a copy of it on another one. The first one is connected.

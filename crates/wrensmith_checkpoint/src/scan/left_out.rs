@@ -47,6 +47,9 @@ pub enum Why {
 /// <https://bford.info/cachedir/>
 const CACHE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
+/// The name of that file.
+const CACHE_TAG: &str = "CACHEDIR.TAG";
+
 /// How our folder for the files of a restore starts.
 pub(crate) const RESTORING: &str = ".wrensmith-restoring-";
 
@@ -110,13 +113,14 @@ pub(super) fn by_contents(folder: &Path, names: &[std::ffi::OsString]) -> Option
     if has(".git") || has("HEAD") && has("refs") && (has("objects") || has("commondir")) {
         return Some(Why::AnotherRepository);
     }
-    (has("CACHEDIR.TAG") && is_cache(&folder.join("CACHEDIR.TAG"))).then_some(Why::Cache)
+    (has(CACHE_TAG) && is_cache(folder)).then_some(Why::Cache)
 }
 
-fn is_cache(tag: &Path) -> bool {
+/// Says whether a program marked a folder as a cache.
+pub(crate) fn is_cache(folder: &Path) -> bool {
     use std::io::Read as _;
     let mut start = [0; CACHE.len()];
-    open_real_file(tag, Links::Refuse)
+    open_real_file(&folder.join(CACHE_TAG), Links::Refuse)
         .and_then(|mut file| file.read_exact(&mut start))
         .is_ok()
         && start == CACHE

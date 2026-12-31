@@ -90,6 +90,9 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NotComponents => Text::new("reason.not_components"),
         ReasonCode::Templates => Text::new("reason.templates"),
         ReasonCode::OtherScenes => Text::new("reason.other_scenes"),
+        ReasonCode::OtherSceneTooDeep => Text::new("reason.other_scene_too_deep"),
+        ReasonCode::OtherSceneTooLarge => Text::new("reason.other_scene_too_large"),
+        ReasonCode::OwnRelationships => Text::new("reason.own_relationships"),
         ReasonCode::ValueRefused => Text::new("reason.value_refused"),
         ReasonCode::TextTooLarge => Text::new("reason.text_too_large"),
         ReasonCode::OtherRelationships => Text::new("reason.other_relationships"),
@@ -104,6 +107,8 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::GraphicsHang => Text::new("reason.graphics_hang"),
         ReasonCode::GraphicsMemoryFull => Text::new("reason.graphics_memory_full"),
         ReasonCode::GraphicsFailed => Text::new("reason.graphics_failed"),
+        ReasonCode::ShaderRefused => Text::new("reason.shader_refused"),
+        ReasonCode::GraphicsNotOpened => Text::new("reason.graphics_not_opened"),
         ReasonCode::SystemRefused => Text::new("reason.system_refused"),
         _ => return None,
     })

@@ -87,7 +87,7 @@ fn another_scene_in_the_view_ends_a_drag() {
     drag_on(&mut table, start, 40.0);
     let before = table.text();
     let other = PathInProject::try_from("assets/b.bsn".to_owned()).expect("a path");
-    let text = format!("bevy_ecs::hierarchy::Children [ {} ]", camera());
+    let text = camera();
     scene::add(table.app.world_mut(), opened(&other, &text));
     drag_on(&mut table, start, 120.0);
     assert_eq!(table.text(), before, "the scene behind it moved");
@@ -114,8 +114,7 @@ fn a_scene_that_is_opened_again_ends_a_drag() {
         if closes != "nothing" {
             assert_eq!(*world.resource::<Hand>(), Hand::Idle, "{closes}");
         }
-        let things = [camera(), thing("Three", [0.0, 3.0, 0.0], "")].join(" -- ");
-        let text = format!("bevy_ecs::hierarchy::Children [ {things} ]");
+        let text = [camera(), thing("Three", [0.0, 3.0, 0.0], "")].join(" -- ");
         scene::add(world, opened(&path, &text));
         let before = table.text();
         drag_on(&mut table, start, 120.0);

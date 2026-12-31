@@ -7,6 +7,8 @@
 //! folder that a person trusted, a file is opened from that folder itself, whatever stands in its place
 //! at that moment ([`ProjectRoot::trusted`]).
 //!
+//! [`app`] has the folders that the app makes for itself, which nobody has to trust.
+//!
 //! It is a crate of its own because the engine needs it and becomes a part of a game. The app takes all of
 //! it from `wrensmith_project`.
 
@@ -17,8 +19,8 @@ mod path;
 mod readable;
 mod trusted;
 
-pub use folder::OpenFolder;
-pub use mark::{FolderMark, FolderNow, NotAMark, identity};
+pub use folder::{OpenFolder, app};
+pub use mark::{FolderMark, FolderNow, NotAMark, identity, number_of_disk};
 pub use nearby::leads_to_another_computer;
 pub use path::{PathError, ProjectPath, ProjectRoot};
 pub use readable::{is_clear, readable, without};

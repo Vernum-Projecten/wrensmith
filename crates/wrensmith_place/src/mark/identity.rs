@@ -56,6 +56,43 @@ pub(crate) fn hold(folder: &Path) -> io::Result<File> {
     options.open(folder)
 }
 
+/// Opens a folder as [`hold`] does, when it lies on the disk of the folder around it.
+#[cfg(unix)]
+pub(crate) fn hold_beside_its_parent(folder: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, fstat, openat};
+    let name = folder.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let around = folder.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let around = if around.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        around
+    };
+    let around = File::open(around)?;
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let folder: File = openat(&around, name, flags, Mode::empty())?.into();
+    if fstat(&folder)?.st_dev == fstat(&around)?.st_dev {
+        Ok(folder)
+    } else {
+        Err(io::ErrorKind::CrossesDevices.into())
+    }
+}
+
+/// Opens a folder as [`hold`] does, and no other disk that Windows shows there. For the system that is a link:
+/// <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+#[cfg(windows)]
+pub(crate) fn hold_beside_its_parent(folder: &Path) -> io::Result<File> {
+    if is_a_disk(folder) {
+        return Err(io::ErrorKind::CrossesDevices.into());
+    }
+    let folder = hold(folder)?;
+    // Windows opens a link itself.
+    if folder.metadata()?.is_dir() {
+        Ok(folder)
+    } else {
+        Err(io::ErrorKind::NotADirectory.into())
+    }
+}
+
 /// Says whether Windows shows a whole disk at this folder. For the system that looks like a link, but it
 /// belongs to the path.
 /// <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
@@ -197,6 +234,20 @@ fn uuid(folder: &File) -> Option<String> {
         let answer = found.ok()?.objectForKey(&key)?;
         Some(answer.downcast_ref::<NSString>()?.to_string())
     })
+}
+
+/// Returns the number of the disk that a folder lies on, as long as it is connected.
+#[cfg(unix)]
+pub(super) fn number_of_disk(folder: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt as _;
+    Some(folder.metadata().ok()?.dev())
+}
+
+/// Returns the number of the disk that a folder lies on.
+#[cfg(windows)]
+pub(super) fn number_of_disk(folder: &Path) -> Option<u64> {
+    let found = winapi_util::file::information(open(folder).ok()?).ok()?;
+    Some(found.volume_serial_number())
 }
 
 /// NOTE: statfs(2) of Linux, `MSDOS_SUPER_MAGIC` and `EXFAT_SUPER_MAGIC`.

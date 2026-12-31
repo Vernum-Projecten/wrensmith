@@ -14,11 +14,14 @@ path = [
     "Cargo.lock",
     "LICENSE-APACHE",
     "LICENSE-MIT",
+    "crates/*/LICENSE-APACHE",
+    "crates/*/LICENSE-MIT",
     "data/bevy/*.json",
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
     "packaging/oldest.json",
+    "packaging/windows/compiler/release.md",
     "packaging/tests/*.json",
     "scripts/checks/file-length-allow.txt",
 ]
@@ -48,6 +51,7 @@ SPDX-License-Identifier = "MIT OR Apache-2.0"
 path = "site/licences/*.txt"
 SPDX-FileCopyrightText = [
     "1993 Sun Microsystems, Inc.",
+    "2003-2015 University of Illinois at Urbana-Champaign, Microsoft Corporation and the makers of the parts of the DirectX Shader Compiler",
     "2011 Morten S. Mikkelsen",
     "2008-2024 the makers of the Wayland descriptions of KDE",
     "2015 Playdead",

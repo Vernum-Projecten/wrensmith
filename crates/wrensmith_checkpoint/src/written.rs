@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// A name as it stands in our files.
 ///
 /// Linux and Windows allow names that are no text. Those are kept as numbers, so they come back.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub(crate) enum Written {
     Text(String),

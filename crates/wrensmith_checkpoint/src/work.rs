@@ -22,6 +22,8 @@ pub enum Step {
     Preparing,
     /// It changes the project. This cannot be stopped, and takes a moment.
     Changing,
+    /// It gives a project a copy of the checkpoints that the user chose.
+    Copying,
     /// It removes what no checkpoint needs any more.
     Cleaning,
 }

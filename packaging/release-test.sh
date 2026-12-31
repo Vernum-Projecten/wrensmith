@@ -125,7 +125,7 @@ wrong "checks of somebody else" checks '{"check_runs": [{"app": {"slug": "x"}, "
 for one in v0.2.0 v0.10.0; do
   wrong "$one is out" releases "[{\"tag_name\": \"$one\", \"draft\": false}]" "is published already"
 done
-for one in $'# 0.2.0\n## New\n- One' $'Words\n## New\n- One' $'## Changed\n- One' '## New' ''; do
+for one in $'# 0.2.0\n## New\n- One' $'Words\n## New\n- One' $'## Changed\n- One' '## New' $'## New\n- One\n```\ncode' ''; do
   printf '%s\n' "$one" > docs/releases/0.2.0.md
   save text
   ok "a text like: $one" no answers 0.2.0 send
