@@ -49,6 +49,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // These get no answer.
     let mut open = Vec::new();
     let mut unreadable = 0;
+    let mut fading = None;
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
@@ -85,6 +86,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                         link.tell(problem)?;
                     }
                 }
+                if scene.contains("fading") {
+                    link.tell(wrong(&question.scene))?;
+                    fading = Some(question.scene.clone());
+                }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => {
@@ -112,18 +117,43 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
-                // It hangs until the test lets it go on.
-                if matches!(input, Input::Key { key, down: true, .. } if Key::of("z") == Some(key))
+                if let Input::Key {
+                    key, down: true, ..
+                } = input
                 {
-                    wait(&program.with_file_name("goes-on"));
-                }
-                if matches!(input, Input::Key { key, down: true, .. } if Key::of("x") == Some(key))
-                {
-                    end_as_wanted(&link, &program, Moment::Key)?;
+                    press(key, &link, &program, fading.as_ref())?;
                 }
             }
             FromApp::Gone(_) => break,
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Does what a test wants with a key.
+fn press(
+    key: Key,
+    link: &Link,
+    program: &Path,
+    fading: Option<&PathInProject>,
+) -> Result<(), Box<dyn Error>> {
+    let is = |name| Key::of(name) == Some(key);
+    // It hangs until the test lets it go on.
+    if is("z") {
+        wait(&program.with_file_name("goes-on"));
+    }
+    if is("x") {
+        end_as_wanted(link, program, Moment::Key)?;
+    }
+    if let Some(scene) = fading {
+        if is("g") {
+            let reason = ReasonCode::WrongWithDirectX12;
+            let scene = Some(scene.clone());
+            link.tell(Event::ProblemGone { scene, reason })?;
+        }
+        if is("c") {
+            link.tell(wrong(scene))?;
         }
     }
     Ok(())
@@ -272,6 +302,16 @@ fn odd(scene: &PathInProject) -> Vec<Event> {
             Some(Reason::new(ReasonCode::Unknown)),
         ),
     ]
+}
+
+/// A problem of a scene that goes with the key g and comes again with the key c.
+fn wrong(scene: &PathInProject) -> Event {
+    Event::Problem {
+        file: None,
+        scene: Some(scene.clone()),
+        text: Text::shortened("It is drawn wrong."),
+        reason: Some(Reason::new(ReasonCode::WrongWithDirectX12)),
+    }
 }
 
 /// Says whether nothing stands in the scene.

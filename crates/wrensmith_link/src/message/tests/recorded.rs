@@ -358,6 +358,14 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         sample(
+            "problem_gone",
+            Kind::Event,
+            &Event::ProblemGone {
+                scene: Some(path("assets/village.bsn")),
+                reason: ReasonCode::WrongWithDirectX12,
+            },
+        ),
+        sample(
             "preparing",
             Kind::Event,
             &Event::Preparing { goes_on: true },

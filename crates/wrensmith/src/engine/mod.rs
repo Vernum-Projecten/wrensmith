@@ -652,6 +652,11 @@ impl Engine {
                     return;
                 }
             }
+            News::Event(Event::ProblemGone { scene, reason }) => {
+                if !self.problems.is_over(scene.as_ref(), reason) {
+                    return;
+                }
+            }
             News::Gone { how, state } => return self.gone(how, &state, cx),
             _ => return,
         }

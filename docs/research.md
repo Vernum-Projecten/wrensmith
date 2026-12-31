@@ -2105,7 +2105,10 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
 - **What else it hits,** drawn on 31 December 2026 on `windows-latest` with only Bevy and two add-ons, 13
   pictures there and 13 on Linux:
   - Of eight sprites four were missing.
-  - Of eight models with morph targets one kept its old shape. `decompress_vertex` of Bevy reads the number
+  - Of eight models with morph targets one kept its old shape. They all had the same target at every point, so
+    this could not show a wrong shape. By reading, a model can get one: the number of its point is too small,
+    and `get_morph_target` in `morph.wesl` then reads a target that lies earlier, which can be that of another
+    model. `decompress_vertex` of Bevy reads the number
     of a point outside the entry of the shader, and there naga never adds the first one
     ([Bevy 26798](https://github.com/bevyengine/bevy/issues/26798), open). The repair for sprites does not
     change that.
@@ -2118,7 +2121,8 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
 - **Who sees it:** wgpu sorts by the kind of card first, and takes Vulkan before DirectX 12 for the same kind
   (`request_adapter` in `wgpu-core/src/instance.rs`). So it is a computer whose best card has no Vulkan
   driver. `WGPU_BACKEND=vulkan` brings no driver. It helps only when another card there has one.
-- **What we do:** the engine tells the user (`scene/directx.rs`). The test for several sprites is off on
+- **What we do:** the engine tells the user, and takes it back when the scene has no such thing any more
+  (`scene/directx.rs`). The test for several sprites is off on
   Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 

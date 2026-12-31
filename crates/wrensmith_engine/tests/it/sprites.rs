@@ -91,7 +91,7 @@ fn the_fault_with_directx_12_is_looked_at_with_each_new_version() {
          new version here."
     );
     assert!(
-        has("bevy", WRONG_BEVY),
+        has("bevy", WRONG_BEVY) && has("bevy_sprite_render", WRONG_BEVY),
         "Bevy is newer, with the old naga. Take `ignore` away from `sprites_stand_beside_each_other` and \
          run it on Windows. When it passes, take the sprites out of the message, which still holds for \
          models that change their shape and for outlines. Then write the new version here."

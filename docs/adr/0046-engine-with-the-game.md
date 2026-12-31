@@ -237,7 +237,8 @@ The outline of `bevy_mod_outline` 0.14.0 did not show there in 30 seconds. The m
 The shader of the outline has the same form that
 [#241](https://github.com/Vernum-Projecten/wrensmith/issues/241) found in the sprites of Bevy: it keeps `instance_index` in a `let`, and naga 30.0.2 then counts the
 first thing twice for DirectX 12. That is the cause: on 31 December 2026 every outline was there on Windows once the shader no longer kept the number in a `let`. The
-finished game lacks the outline as well, and it comes back with wgpu 31. Add-ons with a shader of their own have to be tried on Windows, also the ten of
+finished game lacks the outline as well, and it comes back with wgpu 31.
+A model that changes its shape can have the wrong one there. Add-ons with a shader of their own have to be tried on Windows, also the ten of
 [#212](https://github.com/Vernum-Projecten/wrensmith/issues/212).
 
 ## Consequences
