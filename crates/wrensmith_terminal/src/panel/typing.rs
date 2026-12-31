@@ -67,7 +67,7 @@ impl TerminalPanel {
     }
 
     fn press(&mut self, key: &Keystroke, cx: &mut Context<Self>) {
-        self.reader.pressed(key, cx);
+        self.reader.pressed(key);
         self.send(Command::Key(key.clone()));
         self.blink_again(cx);
     }

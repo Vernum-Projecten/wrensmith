@@ -9,6 +9,8 @@ use zeroize::Zeroizing;
 
 /// How many lines are remembered. A person does not type further ahead.
 const MOST_LINES: usize = 500;
+/// How many bytes of one text are remembered. A screen shows less, and it shows the end of a longer one.
+const MOST_BYTES: usize = 32 * 1024;
 
 /// Is what the last key did to the line that the person writes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,48 +25,101 @@ pub(super) enum Did {
     Other,
 }
 
-/// Is one line that the person typed, without its spaces, because a program can break it anywhere.
+/// Is the text of one key or one paste, without its spaces, because a program can break it anywhere.
+///
+/// It can be a password. It never grows, so it leaves no copy behind, and it is wiped when it is dropped.
+struct Piece {
+    /// The number of the key.
+    key: u64,
+    signs: Zeroizing<String>,
+}
+
+/// Is how a line that the person typed begins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Begins {
+    /// Behind the cursor.
+    #[default]
+    AtTheCursor,
+    /// Behind the line before it, from one paste.
+    BehindAnother,
+    /// Nobody knows, because it was too long to remember.
+    Unknown,
+}
+
+/// Is one line that the person typed.
 #[derive(Default)]
 struct Line {
-    /// This can be a password, so it is wiped when it is dropped.
-    signs: Zeroizing<String>,
-    /// How many bytes of it the program showed.
-    shown: usize,
+    /// What the program did not show yet.
+    hidden: VecDeque<Piece>,
+    /// What it did show, sign for sign.
+    shown: String,
     was_sent: bool,
     /// It was typed before the program asked, so a shell shows it again behind its next prompt.
     comes_again: bool,
+    begins: Begins,
 }
 
 impl Line {
-    fn rest(&self) -> &str {
-        self.signs.get(self.shown..).unwrap_or_default()
-    }
-
     fn is_over(&self) -> bool {
-        self.was_sent && self.rest().is_empty() && !self.comes_again
+        self.hidden.is_empty() && (self.shown.is_empty() || self.was_sent && !self.comes_again)
     }
 
-    /// Adds signs. A text that grows leaves its old bytes in memory, so they are wiped here.
-    fn push(&mut self, text: &str) {
-        let length = self.signs.len().saturating_add(text.len());
-        if length > self.signs.capacity() {
-            let mut larger =
-                Zeroizing::new(String::with_capacity(length.saturating_mul(2).max(256)));
-            larger.push_str(&self.signs);
-            self.signs = larger;
+    fn hidden(&self, from: usize) -> impl Iterator<Item = char> + '_ {
+        let from = from.min(self.hidden.len());
+        self.hidden
+            .range(from..)
+            .flat_map(|piece| piece.signs.chars())
+    }
+
+    /// Says whether this is all of the line.
+    fn is(&self, text: &str) -> bool {
+        self.begins != Begins::Unknown && self.shown.chars().chain(self.hidden(0)).eq(text.chars())
+    }
+
+    /// Hears that the program showed so many signs, after the first pieces that it kept hidden.
+    fn was_shown(&mut self, from: usize, mut signs: usize, are_stars: bool) {
+        self.hidden.drain(..from.min(self.hidden.len()));
+        while signs > 0
+            && let Some(mut piece) = self.hidden.pop_front()
+        {
+            let count = piece.signs.chars().count();
+            let end = piece.signs.char_indices().nth(signs).map(|(at, _)| at);
+            let (now, rest) = piece
+                .signs
+                .split_at_checked(end.unwrap_or(piece.signs.len()))
+                .unwrap_or_default();
+            if !are_stars {
+                self.shown.push_str(now);
+            }
+            if !rest.is_empty() {
+                piece.signs = Zeroizing::new(rest.to_owned());
+                self.hidden.push_front(piece);
+            }
+            signs = signs.saturating_sub(count);
         }
-        self.signs
-            .extend(text.chars().filter(|sign| !sign.is_whitespace()));
     }
 
-    fn keep(&mut self, length: usize) {
-        self.signs = Zeroizing::new(self.signs.get(..length).unwrap_or_default().to_owned());
-        self.shown = self.shown.min(length);
+    fn all_was_shown(&mut self) {
+        while let Some(piece) = self.hidden.pop_front() {
+            self.shown.push_str(&piece.signs);
+        }
+    }
+
+    fn take_the_last(&mut self) {
+        let Some(mut piece) = self.hidden.pop_back() else {
+            self.shown.pop();
+            return;
+        };
+        let length = piece.signs.char_indices().last().map_or(0, |(at, _)| at);
+        let left = piece.signs.get(..length).unwrap_or_default().to_owned();
+        if !left.is_empty() {
+            piece.signs = Zeroizing::new(left);
+            self.hidden.push_back(piece);
+        }
     }
 }
 
-/// Remembers what the person typed until the program showed it, because a screen reader says each
-/// key itself.
+/// Remembers what the person typed until the program showed it, because that is no answer.
 ///
 /// What the program does not show can be a password. It is wiped soon, and nothing says it or
 /// writes it down.
@@ -72,6 +127,9 @@ impl Line {
 pub(in crate::panel) struct Typed {
     lines: VecDeque<Line>,
     did: Did,
+    keys: u64,
+    /// The person sent a line since this was asked last.
+    has_sent: bool,
 }
 
 /// Tells nothing about the text.
@@ -82,17 +140,36 @@ impl fmt::Debug for Typed {
 }
 
 impl Typed {
-    /// Hears typed or pasted text.
-    pub(super) fn write(&mut self, text: &str) {
+    /// Hears typed or pasted text, and returns the number of the key.
+    pub(super) fn write(&mut self, text: &str) -> u64 {
         self.did = Did::Write;
-        for (number, part) in text.split(['\r', '\n']).enumerate() {
+        self.keys = self.keys.saturating_add(1);
+        let is_cut = text.len() > MOST_BYTES;
+        let start = text.ceil_char_boundary(text.len().saturating_sub(MOST_BYTES));
+        let end = text.get(start..).unwrap_or_default();
+        if is_cut {
+            // The screen can only show the end of this, and nothing from before it.
+            self.lines.clear();
+        }
+        for (number, part) in end.split(['\r', '\n']).enumerate() {
             if number > 0 {
                 self.send();
             }
-            if !part.is_empty() {
-                self.current().push(part);
+            let mut signs = Zeroizing::new(String::with_capacity(part.len()));
+            signs.extend(part.chars().filter(|sign| !sign.is_whitespace()));
+            if signs.is_empty() {
+                continue;
             }
+            let key = self.keys;
+            let line = self.current();
+            if number > 0 {
+                line.begins = Begins::BehindAnother;
+            } else if is_cut {
+                line.begins = Begins::Unknown;
+            }
+            line.hidden.push_back(Piece { key, signs });
         }
+        self.keys
     }
 
     /// Hears a key that is no text.
@@ -107,9 +184,7 @@ impl Typed {
             }
             "space" => Did::Write,
             "backspace" if !with => {
-                let line = self.current();
-                let length = line.signs.char_indices().last().map_or(0, |(at, _)| at);
-                line.keep(length);
+                self.current().take_the_last();
                 Did::TakeAway
             }
             "backspace" | "delete" => Did::TakeAway,
@@ -128,116 +203,144 @@ impl Typed {
         self.did
     }
 
+    /// Says whether the person sent a line since the last time.
+    pub(super) const fn has_sent(&mut self) -> bool {
+        std::mem::replace(&mut self.has_sent, false)
+    }
+
     pub(super) fn forget(&mut self) {
         *self = Self::default();
     }
 
-    #[cfg(test)]
-    pub(super) fn is_empty(&self) -> bool {
-        self.lines.is_empty()
-    }
-
-    /// Wipes what the program did not show.
-    pub(super) fn forget_the_hidden(&mut self) {
+    /// Wipes what the program did not show, up to the key with this number.
+    pub(super) fn forget_the_hidden(&mut self, key: u64) {
         for line in &mut self.lines {
-            line.keep(line.shown);
+            line.hidden.retain(|piece| piece.key > key);
         }
-        self.lines.retain(|line| line.shown > 0 && !line.is_over());
+        self.lines.retain(|line| !line.is_over());
     }
 
     /// Hears that the program answered, so it has read what was sent before.
     pub(super) fn was_answered(&mut self) {
-        self.lines.retain(|line| !line.was_sent || line.comes_again);
+        for line in self.lines.iter_mut().filter(|line| line.was_sent) {
+            line.hidden.clear();
+        }
+        self.lines.retain(|line| !line.is_over());
     }
 
-    /// Says whether all of this new text is what the person typed.
-    pub(super) fn is(&mut self, text: &str) -> bool {
-        let text = bare(text);
-        let found = self.lines.iter().enumerate().find_map(|(number, line)| {
-            let at = line.rest().find(&text)?;
-            Some((
-                number,
-                line.shown.saturating_add(at).saturating_add(text.len()),
-            ))
+    /// Returns how many bytes of a text behind the cursor are what the person typed there.
+    ///
+    /// `cursor` is where the cursor stands in it now. `is_first` says that nothing stands before it in its line.
+    pub(super) fn shown_at(
+        &mut self,
+        text: &str,
+        cursor: Option<usize>,
+        is_first: bool,
+    ) -> Option<usize> {
+        let is_loose = self.did == Did::Complete;
+        let all = self.lines.iter().enumerate();
+        let mut pieces =
+            all.flat_map(|(line, it)| (0..it.hidden.len()).map(move |piece| (line, piece)));
+        let found = pieces.find_map(|(number, piece)| {
+            let line = self.lines.get(number)?;
+            let (signs, end, is_all, are_stars) = same(line.hidden(piece), text);
+            let rest = text.get(end..)?;
+            let is_blank = |text: Option<&str>| text.is_some_and(|text| text.trim().is_empty());
+            let is_here = is_blank(cursor.and_then(|at| text.get(end..at)));
+            // The program can answer in the same line, and with a word that only begins like it.
+            let is_answered = is_all && (number, piece) == (0, 0);
+            let is_it = is_here
+                || rest.trim().is_empty()
+                || is_answered && (is_loose || is_border(text, end));
+            (signs > 0 && is_it).then_some((number, piece, signs, end, are_stars))
         });
-        let Some((number, shown)) = found else {
+        let (number, piece, signs, end, are_stars) = found?;
+        // Those before it were read, and not shown.
+        self.lines.drain(..number);
+        if let Some(line) = self.lines.front_mut() {
+            line.was_shown(piece, signs, are_stars);
+            line.comes_again |= is_first && !are_stars;
+        }
+        self.lines.retain(|line| !line.is_over());
+        Some(end)
+    }
+
+    /// Says whether this is a line that the person typed, such as one that a shell shows again.
+    pub(super) fn is_shown_again(&mut self, text: &str) -> bool {
+        let text = bare(text);
+        let mut all = self.lines.iter().enumerate();
+        let found = all.find_map(|(number, line)| {
+            // Keys before it can be ones that the program did not show, such as `j` in `less`.
+            let mut pieces = 0..line.hidden.len();
+            let is_end = |piece: &usize| line.hidden(*piece).eq(text.chars());
+            let piece = if line.is(&text) {
+                Some(0)
+            } else {
+                pieces.find(is_end)
+            };
+            piece.map(|piece| (number, piece))
+        });
+        let Some((number, piece)) = found else {
             return false;
         };
-        self.was_shown(number, shown);
+        self.lines.drain(..number);
+        if let Some(line) = self.lines.front_mut() {
+            line.was_shown(piece, usize::MAX, false);
+            line.comes_again = false;
+        }
+        self.lines.retain(|line| !line.is_over());
         true
     }
 
-    /// Returns where the text of the program begins, when typed text stands before it.
-    pub(super) fn end_of(&mut self, text: &str) -> usize {
-        let is_loose = self.did == Did::Complete;
+    /// Returns where one of several pasted lines begins in a line of the screen, behind what the program puts there.
+    pub(super) fn shown_at_the_end(&mut self, text: &str) -> Option<usize> {
         let whole = bare(text);
-        let found = self.lines.iter().enumerate().find_map(|(number, line)| {
-            let rest = line.rest();
-            let end = place_after(text, rest.chars().count());
-            let is_it = !rest.is_empty() && whole.starts_with(rest);
-            (is_it && (is_loose || is_border(text, end))).then(|| (number, line.signs.len(), end))
-        });
-        found.map_or(0, |(number, shown, end)| {
-            self.was_shown(number, shown);
-            end
-        })
-    }
-
-    /// Returns where typed text begins that ends this line, such as behind a prompt.
-    ///
-    /// `is_here` says that the cursor stands behind it. Only there can a text be typed in part.
-    pub(super) fn start_of(&mut self, text: &str, is_here: bool) -> Option<usize> {
-        let whole = bare(text);
-        let count = whole.chars().count();
-        let found = self.lines.iter().enumerate().find_map(|(number, line)| {
-            let starts = |part: &str| {
-                let before = count.checked_sub(part.chars().count())?;
-                let is_it = !part.is_empty() && whole.ends_with(part);
-                // The space behind a prompt belongs to the prompt.
-                let start = place_after(text, before);
-                (is_it && (before == 0 || is_border(text, start))).then_some((before, start))
-            };
-            let length = line.signs.len();
-            if line.was_sent {
-                let (before, start) = starts(&line.signs)?;
-                // The answer of a program such as `cat` is no line that comes again.
-                let is_again = line.rest().is_empty();
-                return (!is_again || before > 0).then_some((number, length, before, start));
-            }
-            if !is_here {
+        let mut all = self.lines.iter().enumerate();
+        let (number, start) = all.find_map(|(number, line)| {
+            let [piece] = line.hidden.as_slices().0 else {
                 return None;
-            }
-            let ends = line.signs.char_indices().map(|(at, _)| at).skip(1);
-            let ends: Vec<usize> = ends.chain([length]).collect();
-            ends.into_iter().rev().find_map(|end| {
-                let (before, start) = starts(line.signs.get(..end)?)?;
-                Some((number, end, before, start))
-            })
-        });
-        let (number, shown, before, start) = found?;
-        if let Some(line) = self.lines.get_mut(number) {
-            line.comes_again = before == 0;
+            };
+            let before = whole.strip_suffix(piece.signs.as_str())?;
+            let start = place_after(text, before.chars().count());
+            let is_it = line.begins == Begins::BehindAnother
+                && (before.is_empty() || is_border(text, start));
+            is_it.then_some((number, start))
+        })?;
+        self.lines.drain(..number);
+        if let Some(line) = self.lines.front_mut() {
+            line.all_was_shown();
         }
-        self.was_shown(number, shown);
+        self.lines.retain(|line| !line.is_over());
         Some(start)
     }
 
-    fn was_shown(&mut self, number: usize, shown: usize) {
-        if let Some(line) = self.lines.get_mut(number) {
-            line.shown = line.shown.max(shown);
-        }
-        let mut place = 0;
-        self.lines.retain(|line| {
-            let is_before = place < number && line.was_sent && !line.comes_again;
-            place = place.saturating_add(1);
-            !is_before && !line.is_over()
+    /// Says whether this is a part of a line that is longer than the screen.
+    pub(super) fn is_part_of_a_long_one(&mut self, text: &str) -> bool {
+        let text = bare(text);
+        let all = &mut self.lines.iter_mut();
+        let found = all.find_map(|line| {
+            let mut pieces = line.hidden.iter().enumerate();
+            let piece = pieces.find_map(|(number, piece)| {
+                let at = piece.signs.find(&text)?;
+                let end = at.saturating_add(text.len());
+                Some((number, piece.signs.get(..end)?.chars().count()))
+            });
+            (piece.is_some() || line.begins == Begins::Unknown).then_some((line, piece))
         });
+        let Some((line, piece)) = found else {
+            return false;
+        };
+        if let Some((piece, signs)) = piece {
+            line.was_shown(piece, signs, false);
+        }
+        self.lines.retain(|line| !line.is_over());
+        true
     }
 
     fn send(&mut self) {
+        self.has_sent = true;
         self.current().was_sent = true;
-        self.lines
-            .retain(|line| !line.signs.is_empty() && !line.is_over());
+        self.lines.retain(|line| !line.is_over());
         while self.lines.len() > MOST_LINES {
             self.lines.pop_front();
         }
@@ -253,15 +356,51 @@ impl Typed {
             }
         }
     }
+
+    #[cfg(test)]
+    pub(super) fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// Returns what is remembered and was not shown.
+    #[cfg(test)]
+    pub(super) fn all_hidden(&self) -> String {
+        self.lines.iter().flat_map(|line| line.hidden(0)).collect()
+    }
+}
+
+/// Compares typed signs with a text of the screen. Returns how many are the same, the end of them in the text,
+/// whether it was all of them, and whether the program showed stars in their place.
+fn same(mut signs: impl Iterator<Item = char>, text: &str) -> (usize, usize, bool, bool) {
+    let (mut count, mut end, mut are_stars) = (0_usize, 0, false);
+    let mut next = signs.next();
+    for (at, seen) in text
+        .char_indices()
+        .filter(|(_, sign)| !sign.is_whitespace())
+    {
+        match next {
+            Some(sign) if sign == seen || is_star(seen) => are_stars |= sign != seen,
+            _ => break,
+        }
+        count = count.saturating_add(1);
+        end = at.saturating_add(seen.len_utf8());
+        next = signs.next();
+    }
+    (count, end, next.is_none(), are_stars)
+}
+
+/// Says whether programs show this sign in place of each one of a password.
+pub(super) const fn is_star(sign: char) -> bool {
+    matches!(sign, '*' | '•' | '●')
 }
 
 /// Returns a text without its spaces.
-fn bare(text: &str) -> String {
+pub(super) fn bare(text: &str) -> String {
     text.chars().filter(|sign| !sign.is_whitespace()).collect()
 }
 
 /// Returns the place in the text behind so many signs that are no spaces.
-fn place_after(text: &str, signs: usize) -> usize {
+pub(super) fn place_after(text: &str, signs: usize) -> usize {
     if signs == 0 {
         return 0;
     }
@@ -284,38 +423,66 @@ mod tests {
 
     fn typed(text: &str) -> Typed {
         let mut typed = Typed::default();
-        typed.write(text);
+        for sign in text.chars() {
+            typed.write(&sign.to_string());
+        }
         typed
     }
 
     #[test]
     fn a_text_is_found_in_parts_and_once() {
         let mut typed = typed("git status");
-        assert!(typed.is("git s") && typed.is("tatus"));
-        assert!(!typed.is("status"));
+        assert_eq!(typed.shown_at("git s", Some(5), false), Some(5));
+        assert_eq!(typed.shown_at("tatus", Some(5), false), Some(5));
+        assert_eq!(typed.shown_at("status", Some(6), false), None);
         typed.write("\n");
-        assert!(typed.lines.is_empty());
+        assert!(typed.is_empty());
     }
 
     #[test]
     fn a_word_that_only_begins_like_it_is_not_typed() {
-        assert_eq!(typed("y").end_of("yes, done"), 0);
-        assert_eq!(typed("y").end_of("y Really?"), 1);
-        assert_eq!(typed("ls\n").start_of("all tools", false), None);
-        assert_eq!(typed("ls\n").start_of("$ ls", false), Some(1));
+        assert_eq!(typed("y").shown_at("yes, done", Some(9), false), None);
+        assert_eq!(typed("y").shown_at("y Really?", Some(9), false), Some(1));
+        // Here the shell suggests the rest behind the cursor.
+        assert_eq!(typed("y").shown_at("yes, done", Some(1), false), Some(1));
     }
 
     #[test]
-    fn a_hidden_text_is_wiped_and_never_told() {
-        let mut typed = typed("secret");
+    fn a_hidden_text_is_wiped_by_its_age_and_never_told() {
+        let mut typed = Typed::default();
+        let old = typed.write("secret");
+        typed.write("new");
         assert!(!format!("{typed:?}").contains("secret"));
-        typed.forget_the_hidden();
-        assert!(typed.lines.is_empty());
-
-        typed.write("secret\nnext");
+        typed.forget_the_hidden(old);
+        assert_eq!(typed.all_hidden(), "new");
+        typed.write("er\nnext");
         typed.was_answered();
-        let left: Vec<&str> = typed.lines.iter().map(|line| line.signs.as_str()).collect();
-        assert_eq!(left, ["next"]);
+        assert_eq!(typed.all_hidden(), "next");
+    }
+
+    #[test]
+    fn a_text_in_memory_never_grows() {
+        let mut typed = typed("secret");
+        let pieces = |typed: &Typed| -> Vec<usize> {
+            let lines = typed.lines.iter().flat_map(|line| &line.hidden);
+            lines.map(|piece| piece.signs.len()).collect()
+        };
+        assert_eq!(pieces(&typed), [1; 6]);
+        typed.press(&Keystroke::parse("backspace").unwrap());
+        typed.write("more");
+        assert_eq!(pieces(&typed), [1, 1, 1, 1, 1, 4]);
+    }
+
+    #[test]
+    fn a_huge_text_is_only_remembered_at_its_end() {
+        let mut typed = Typed::default();
+        typed.write("before");
+        typed.write(&format!("{}end", "ab,".repeat(1_000_000)));
+        assert!(typed.all_hidden().len() <= MOST_BYTES);
+        assert!(typed.is_part_of_a_long_one("ab, ab, end"));
+        assert!(typed.is_part_of_a_long_one("anything while it still comes"));
+        typed.write(&"line\n".repeat(100_000));
+        assert!(typed.lines.len() <= MOST_LINES);
     }
 
     #[test]
@@ -323,6 +490,6 @@ mod tests {
         let mut typed = typed("ab");
         typed.press(&Keystroke::parse("backspace").unwrap());
         typed.write("c");
-        assert!(typed.is("ac"));
+        assert_eq!(typed.all_hidden(), "ac");
     }
 }

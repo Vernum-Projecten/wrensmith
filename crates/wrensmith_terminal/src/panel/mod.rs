@@ -285,7 +285,15 @@ impl Render for TerminalPanel {
                     ),
             )
             .children(self.note(cx))
-            .child(self.reader.region(self.is_here(window)))
+            .child({
+                let listener = match (window.is_a11y_active(), self.is_here(window)) {
+                    (false, _) => news::Hears::Nobody,
+                    (true, true) => news::Hears::Here,
+                    (true, false) => news::Hears::Elsewhere,
+                };
+                let frame = self.frame.as_deref();
+                self.reader.region(frame, listener)
+            })
     }
 }
 

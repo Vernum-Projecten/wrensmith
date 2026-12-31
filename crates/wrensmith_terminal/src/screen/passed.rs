@@ -25,6 +25,10 @@ pub(super) struct Passed {
     pub(super) is_below: bool,
     /// The line behind the part that scrolls, when it is not the whole screen.
     end: Option<usize>,
+    /// How often the program cleared the whole screen.
+    pub(super) cleared: usize,
+    /// How many lines were above the first screen when the other one took its place.
+    above: usize,
 }
 
 impl Passed {
@@ -86,6 +90,24 @@ impl Passed {
             &mut self.first
         };
         *count = count.saturating_add(lines);
+    }
+
+    /// Does what can bring the first screen or the other one.
+    ///
+    /// The window can get another size while the other one is there, and then lines move out of the first one or back.
+    pub(super) fn changes(
+        &mut self,
+        term: &mut Term<Listener>,
+        act: impl FnOnce(&mut Term<Listener>),
+    ) {
+        let is_other = |term: &Term<Listener>| term.mode().contains(TermMode::ALT_SCREEN);
+        let (was_other, above) = (is_other(term), term.grid().history_size());
+        act(term);
+        match (was_other, is_other(term)) {
+            (false, true) => self.above = above,
+            (true, false) => self.resized(self.above, term.grid().history_size()),
+            _ => {}
+        }
     }
 
     /// Hears how many lines were above the first screen before it got another size, and are now.

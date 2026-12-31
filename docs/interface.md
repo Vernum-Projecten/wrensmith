@@ -377,7 +377,8 @@ shell, and `--example pictures` draws every state.
   after five seconds when it does not.
   - An answer is said however late it comes, and the same answer twice is said twice. When a program
     adds to a line, only that is said, such as "Really? [y/n]" behind the first question.
-  - What the person types is left out where the program shows it. So is pasted text. VS Code and Windows
+  - What the person types is left out where the program shows it, in the line in which it was typed. The
+    same word in an answer is said, such as "Hello ruben". Pasted text is left out too. VS Code and Windows
     Terminal do say pasted text. Saying each key is up to the screen reader. Orca does it. NVDA only
     does it with its setting "Speak typed characters: Always", and then it also says a password. The
     guide says so.
@@ -385,7 +386,9 @@ shell, and `--example pictures` draws every state.
   - A command that `Arrow up` brings back is said, and so is what `Tab` adds. What a shell suggests in
     grey is said once the person takes it.
   - Text that the program does not show, such as a password, is never said. The terminal forgets it when
-    the program answers, or five seconds after the last key. Stars in its place are not said either.
+    the program answers, and at the latest five seconds after its key. Stars in its place are not said
+    either. What a program does show in its answer is said, also when it is the password.
+  - Without a screen reader nothing is compared, and typed text is forgotten after the same five seconds.
   - When much text comes, only its last 1,500 signs are said.
 
 The text of a terminal can be read by a screen reader, but not walked through with its own cursor,

@@ -40,6 +40,9 @@ NVDA does not say the keys that you type in the terminal. To hear them, choose "
 characters" in the keyboard settings of NVDA. NVDA then also says a password letter by letter while you
 type it, so use headphones or switch it off before.
 
+A password that the program hides is never said. When a program shows it in its answer, such as
+"Password: hunter2", the screen reader says that line.
+
 ## Can I make games for phones or consoles?
 
 Wrensmith itself builds for Windows, macOS and Linux. Your game is a Bevy project, so you can

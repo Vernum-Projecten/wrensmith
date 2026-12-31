@@ -246,6 +246,9 @@ impl Handler for Guard<'_> {
         {
             return;
         }
+        if matches!(mode, ClearMode::All) {
+            self.passed.cleared = self.passed.cleared.saturating_add(1);
+        }
         self.term.clear_screen(mode);
         self.mend_the_line();
     }
@@ -255,12 +258,14 @@ impl Handler for Guard<'_> {
             *self.asked_for_pasting = true;
         }
         self.forget_the_part(mode);
-        self.term.set_private_mode(mode);
+        self.passed
+            .changes(self.term, |term| term.set_private_mode(mode));
     }
 
     fn unset_private_mode(&mut self, mode: PrivateMode) {
         self.forget_the_part(mode);
-        self.term.unset_private_mode(mode);
+        self.passed
+            .changes(self.term, |term| term.unset_private_mode(mode));
     }
 
     fn bell(&mut self) {

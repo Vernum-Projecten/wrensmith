@@ -39,15 +39,28 @@ const MOST: usize = 1_500;
 /// <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
 const FINDS_NEWS: bool = cfg!(target_os = "linux");
 
+/// Is who listens, such as a screen reader.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Hears {
+    /// Nothing is compared, and typed text is only wiped.
+    #[default]
+    Nobody,
+    /// The person is in this terminal.
+    Here,
+    Elsewhere,
+}
+
 /// Collects new lines for a screen reader.
 #[derive(Debug, Default)]
 pub(super) struct Reader {
-    /// What the first screen and the other one had the last time.
+    /// What the first screen and the other one had the last time that something was said.
     known: [Lines; 2],
+    /// The last screen, with what the person typed on it.
+    last: Lines,
+    is_other: bool,
     typed: Typed,
     steps: Steps,
-    /// The person is in this terminal.
-    is_here: bool,
+    listener: Hears,
     news: SharedString,
     /// The number of the news. The same words again are only said under another one.
     number: usize,
@@ -55,13 +68,19 @@ pub(super) struct Reader {
     was_given: bool,
     since: Option<Instant>,
     speaks: Option<Task<()>>,
-    forgets: Option<Task<()>>,
 }
 
 impl Reader {
     /// Returns what a screen reader says next. It shows nothing.
-    pub(super) fn region(&mut self, is_here: bool) -> LiveRegion {
-        self.is_here = is_here;
+    pub(super) fn region(&mut self, frame: Option<&Frame>, listener: Hears) -> LiveRegion {
+        let begins = self.listener == Hears::Nobody && listener != Hears::Nobody;
+        if begins {
+            // What is there when somebody begins to listen is no news.
+            self.last = frame.map_or_default(Lines::of);
+            self.is_other = frame.is_some_and(|frame| frame.modes.fills_the_screen());
+            self.known = [self.last.clone(), self.last.clone()];
+        }
+        self.listener = listener;
         self.was_given = true;
         LiveRegion::new(("terminal-news", self.number), self.news.clone())
             .absolute()
@@ -80,21 +99,28 @@ impl Reader {
     }
 
     pub(super) fn forget(&mut self) {
-        let number = self.number;
-        *self = Self::default();
-        self.number = number;
+        *self = Self {
+            number: self.number,
+            listener: self.listener,
+            ..Self::default()
+        };
     }
 
     /// Hears typed or pasted text on its way to the program.
     pub(super) fn wrote(&mut self, text: &str, cx: &mut Context<TerminalPanel>) {
-        self.typed.write(text);
-        self.forget_later(cx);
+        let key = self.typed.write(text);
+        // Each text has a time of its own, so that a later key does not keep a password.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HIDDEN).await;
+            // NOTE: a terminal that was closed has wiped it.
+            drop(this.update(cx, |this, _| this.reader.typed.forget_the_hidden(key)));
+        })
+        .detach();
     }
 
     /// Hears a key on its way to the program.
-    pub(super) fn pressed(&mut self, key: &Keystroke, cx: &mut Context<TerminalPanel>) {
+    pub(super) fn pressed(&mut self, key: &Keystroke) {
         self.typed.press(key);
-        self.forget_later(cx);
     }
 
     /// The program did not get the text after all.
@@ -103,20 +129,19 @@ impl Reader {
     }
 
     #[cfg(test)]
-    fn remembers_typed_text(&self) -> bool {
-        !self.typed.is_empty()
-    }
-
-    fn forget_later(&mut self, cx: &mut Context<TerminalPanel>) {
-        self.forgets = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(HIDDEN).await;
-            // NOTE: a terminal that was closed has wiped it.
-            drop(this.update(cx, |this, _| this.reader.typed.forget_the_hidden()));
-        }));
+    fn hidden(&self) -> String {
+        self.typed.all_hidden()
     }
 
     /// Tells that the screen changed. The text is only looked at after a pause.
-    pub(super) fn has_news(&mut self, cx: &mut Context<TerminalPanel>) {
+    pub(super) fn has_news(&mut self, frame: &Frame, cx: &mut Context<TerminalPanel>) {
+        if self.listener == Hears::Nobody {
+            return;
+        }
+        // Somebody who only looks at older lines did not make anything new.
+        if frame.below == 0 {
+            self.look_at(frame);
+        }
         let since = *self.since.get_or_insert_with(Instant::now);
         let rest = LONGEST.saturating_sub(since.elapsed()).min(PAUSE);
         // A newer change takes the place of the last one, up to the longest time.
@@ -143,32 +168,44 @@ impl Reader {
         self.news = text.chars().skip(skipped).collect::<String>().into();
         self.number = self.number.wrapping_add(1);
         self.was_given = false;
-        self.typed.was_answered();
+    }
+}
+
+impl Reader {
+    /// Finds what the person typed in a new screen. That is only certain with each screen after the last one.
+    fn look_at(&mut self, frame: &Frame) {
+        let mut lines = Lines::of(frame);
+        let is_other = frame.modes.fills_the_screen();
+        if is_other == self.is_other {
+            lines.find_typed(&self.last, &mut self.typed);
+        } else if is_other {
+            // A program that takes the other screen again begins with an empty one.
+            self.known = [std::mem::take(&mut self.known[0]), Lines::default()];
+        } else {
+            lines.find_typed(&self.known[0], &mut self.typed);
+        }
+        self.is_other = is_other;
+        self.last = lines;
+    }
+
+    /// Returns what came since the last time.
+    fn news(&mut self) -> Vec<String> {
+        let [first, other] = &mut self.known;
+        let known = if self.is_other { other } else { first };
+        let news = self.last.since(known, &mut self.typed);
+        known.clone_from(&self.last);
+        if !news.is_empty() {
+            self.typed.was_answered();
+        }
+        news
     }
 }
 
 impl TerminalPanel {
     fn say_the_news(&mut self, cx: &mut Context<Self>) {
         self.reader.since = None;
-        let Some(frame) = &self.frame else {
-            return;
-        };
-        // Somebody who only looks at older lines did not make anything new.
-        if frame.below > 0 {
-            return;
-        }
-        let mut lines = Lines::of(frame);
-        let [first, other] = &mut self.reader.known;
-        let known = if frame.modes.fills_the_screen() {
-            other
-        } else {
-            // A program that takes the other screen again begins with an empty one.
-            *other = Lines::default();
-            first
-        };
-        let news = lines.since(known, &mut self.reader.typed);
-        *known = lines;
-        let is_said = FINDS_NEWS && self.reader.is_here;
+        let news = self.reader.news();
+        let is_said = FINDS_NEWS && self.reader.listener == Hears::Here;
         if !news.is_empty() && !is_said {
             self.reader.say(&news);
             cx.notify();
