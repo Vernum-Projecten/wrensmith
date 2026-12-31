@@ -65,6 +65,8 @@ pub(super) struct Reader<'a> {
     root: &'a ProjectRoot,
     /// The project, or a folder above it.
     folder: &'a Path,
+    /// The folder where Git would run.
+    asked: &'a Path,
     own: &'a OwnFolders,
     budget: &'a Budget<'a>,
     /// Folders elsewhere that belong to this repository.
@@ -83,12 +85,14 @@ impl<'a> Reader<'a> {
     pub(super) fn new(
         root: &'a ProjectRoot,
         folder: &'a Path,
+        asked: &'a Path,
         own: &'a OwnFolders,
         budget: &'a Budget<'a>,
     ) -> Self {
         Self {
             root,
             folder,
+            asked,
             own,
             budget,
             belongs: Vec::new(),
@@ -239,6 +243,30 @@ impl<'a> Reader<'a> {
         is_head && may_enter("objects") && may_enter("refs")
     }
 
+    /// Returns the folders where Git can work with this repository. It sees a relative folder for hooks from there.
+    ///
+    /// A working folder in the settings counts when Git runs inside it, and otherwise Git stays where it is.
+    /// It also does so without a working folder, and some of its commands go into the repository then.
+    /// <https://github.com/git/git/blob/v2.98.0/setup.c>
+    fn works_in(&mut self, place: &Path, common: &Path, tree: Option<&Path>) -> Vec<PathBuf> {
+        if let (GitTree::At(_), Some(tree)) = (self.tree(place, common, tree), tree) {
+            return vec![tree.to_owned()];
+        }
+        let mut folders = vec![self.asked.to_owned(), place.to_owned()];
+        folders.extend(tree.map(Path::to_owned));
+        for file in [common.join("config"), place.join("config.worktree")] {
+            let Some(Some(named)) = self.last(&file, "core", "worktree") else {
+                continue;
+            };
+            // Git sees it from the repository, whichever file says it.
+            match self.named(&place.join("config"), Path::new(&named)) {
+                Some(folder) => folders.push(folder),
+                None => self.unknown(&file),
+            }
+        }
+        folders
+    }
+
     /// Says which working folder Git finds for this repository.
     fn tree(&self, place: &Path, common: &Path, tree: Option<&Path>) -> GitTree {
         let Some(tree) = tree else {
@@ -331,16 +359,15 @@ impl<'a> Reader<'a> {
             self.belongs.push(common.clone());
         }
         self.hooks(&common.join("hooks"));
-        // Without a working folder Git works in the repository itself.
-        let works_in = tree.unwrap_or(place);
-        self.hooks_of_the_user(works_in);
+        let works_in = self.works_in(place, &common, tree);
+        self.hooks_of_the_user(&works_in);
         let mut remotes = Vec::new();
-        let is_known = self.settings(&common.join("config"), works_in, &mut remotes);
+        let is_known = self.settings(&common.join("config"), &works_in, &mut remotes);
         // Git reads it only with `extensions.worktreeConfig`, which can come later.
         for folder in [&*common, place] {
             let file = folder.join("config.worktree");
             if file.symlink_metadata().is_ok() {
-                self.settings(&file, works_in, &mut remotes);
+                self.settings(&file, &works_in, &mut remotes);
             }
             self.modules.push(folder.join("modules"));
         }
@@ -362,7 +389,7 @@ impl<'a> Reader<'a> {
 
     /// Reads the settings that the user has for every project, only for their folder for hooks. The
     /// rest of them is known to the user, and a change there is no change in the project.
-    fn hooks_of_the_user(&mut self, works_in: &Path) {
+    fn hooks_of_the_user(&mut self, works_in: &[PathBuf]) {
         let mut waiting = self.own.git.clone();
         let mut seen = BTreeSet::new();
         while let Some(path) = waiting.pop() {
@@ -396,8 +423,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Lists the hooks in a folder that a setting names, when it lies in the project, where it can come with a
-    /// pull. Returns whether the setting leads somewhere else. Git sees the folder from `works_in`.
-    fn hooks_elsewhere(&mut self, setting: &Path, works_in: &Path, named: &str) -> bool {
+    /// pull. Returns whether the setting leads somewhere else. Git sees the folder from one of `works_in`.
+    fn hooks_elsewhere(&mut self, setting: &Path, works_in: &[PathBuf], named: &str) -> bool {
         // NOTE: `git_config_pathname` of Git 2.54 and 2.56 takes this word off. An older Git reads the whole
         // value as a name, which Windows allows for no folder.
         let optional = named.strip_prefix(":(optional)");
@@ -415,15 +442,17 @@ impl<'a> Reader<'a> {
                 leads_out = true;
                 continue;
             }
-            match self.included(&works_in.join(".git"), named) {
-                Some(folder)
-                    if self.is_ours(&folder)
-                        || self.real(&folder).is_some_and(|real| self.is_ours(&real)) =>
-                {
-                    self.hooks(&folder);
+            for from in works_in {
+                match self.included(&from.join(".git"), named) {
+                    Some(folder)
+                        if self.is_ours(&folder)
+                            || self.real(&folder).is_some_and(|real| self.is_ours(&real)) =>
+                    {
+                        self.hooks(&folder);
+                    }
+                    Some(_elsewhere) => leads_out = true,
+                    None => self.unknown(setting),
                 }
-                Some(_elsewhere) => leads_out = true,
-                None => self.unknown(setting),
             }
         }
         leads_out
@@ -519,7 +548,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads a settings file with all files that it includes, and says whether it can be read.
-    fn settings(&mut self, config: &Path, works_in: &Path, remotes: &mut Vec<Remote>) -> bool {
+    fn settings(&mut self, config: &Path, works_in: &[PathBuf], remotes: &mut Vec<Remote>) -> bool {
         let mut waiting = vec![config.to_owned()];
         let mut is_known = true;
         while let Some(path) = waiting.pop() {

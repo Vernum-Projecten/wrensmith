@@ -595,14 +595,14 @@ fn a_new_hook_is_noticed_when_another_file_names_the_folder() -> Outcome {
 /// The folder for hooks can lie among the files that everyone shares.
 #[test]
 fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
-    let mut layouts = vec![
+    let layouts = [
         (".husky", ".husky"),
         // A newer Git takes the first word off, and an older one reads all of it.
         (":(optional).husky", ".husky"),
+        // Windows allows no folder with a `:`.
+        #[cfg(unix)]
+        (":(optional).husky", ":(optional).husky"),
     ];
-    // Windows allows no folder with a `:`.
-    #[cfg(unix)]
-    layouts.push((":(optional).husky", ":(optional).husky"));
     for (named, folder) in layouts {
         let place = Place::new()?;
         place.write(".git/config", &format!("[core]\n\thooksPath = {named}\n"))?;

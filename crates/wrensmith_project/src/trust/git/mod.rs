@@ -88,7 +88,7 @@ pub(super) fn look(
             if !is_there || !goes_on {
                 continue;
             }
-            let mut reader = Reader::new(root, folder, own, budget);
+            let mut reader = Reader::new(root, folder, asked, own, budget);
             let read = if is_bare {
                 reader.inside_of_git(folder, None)
             } else {

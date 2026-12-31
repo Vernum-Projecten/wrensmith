@@ -243,12 +243,12 @@ fn a_setting_of_git_that_leads_out_says_so(cx: &mut TestAppContext) {
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    repository(&folder, "[include]\n\tpath = ../../more\n");
+    open_folder(&folder, cx);
     wait_work("The game is built", cx);
-    let config = folder.join(".git/config");
-    let text = std::fs::read_to_string(&config).unwrap();
-    write(&config, &format!("{text}[include]\npath = ../../more\n")).unwrap();
-    let window = cx.windows()[0];
-    crate::scenes::activate(window, cx);
     click("look-at-git", cx);
     wait_words("include.path = ../../more", cx);
     wait_words(

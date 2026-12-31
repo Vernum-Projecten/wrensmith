@@ -428,8 +428,8 @@ struct Ours(Vec<PathBuf>);
 impl Ours {
     fn new(game: &Path, found: &Path, common: &Path) -> std::io::Result<Self> {
         let mut folders = vec![game.canonicalize()?, found.to_owned(), common.to_owned()];
-        // Git found it higher up.
-        if game.join(".git").symlink_metadata().is_err() {
+        // Git found it higher up. A repository without a working folder ends at itself.
+        if game.join(".git").symlink_metadata().is_err() && found.ends_with(".git") {
             folders.extend(found.parent().map(Path::to_owned));
         }
         Ok(Self(folders))
@@ -632,6 +632,19 @@ fn we_find_the_repository_that_git_finds_in_known_layouts() {
             vec![config(
                 whole("game"),
                 "[core]\nbare = true\nhooksPath = deep/hooks\n",
+            )],
+        ),
+        // It stands higher up, and Git sees them from the folder where it runs.
+        (
+            None,
+            vec![config(whole("."), "[core]\nhooksPath = hooks\n")],
+        ),
+        // The settings name another working folder.
+        (
+            None,
+            vec![config(
+                whole(".git"),
+                "[core]\nworktree = ../game\nhooksPath = hooks\n",
             )],
         ),
     ];
