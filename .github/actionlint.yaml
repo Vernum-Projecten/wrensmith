@@ -8,11 +8,11 @@
 # exclusion the workflows need is passed at invoke time through SHELLCHECK_OPTS
 # (see .github/workflows/ci.yml), which this file has no key for.
 
-# No self-hosted runners: every job runs on a GitHub-hosted runner. actionlint does not know this label
-# of GitHub yet, which is the only one with macOS 27:
-# https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
+# No self-hosted runners: every job runs on a GitHub-hosted runner. actionlint 1.7.12 does not know these
+# two of GitHub yet, and the second is the only one with macOS 27:
+# https://github.com/actions/runner-images#available-images
 self-hosted-runner:
-  labels: [xcode-27]
+  labels: [ubuntu-26.04, xcode-27]
 
 # null disables the configuration-variables check, so any `vars.*` used later
 # is accepted without being listed here.

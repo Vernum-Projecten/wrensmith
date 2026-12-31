@@ -79,7 +79,9 @@ fn visual_studio(
                 .ok_or(WhyUnknown::StrangeAnswer),
         },
         Answer::Said { .. } => Err(WhyUnknown::StrangeAnswer),
-        Answer::NotFound | Answer::NotStarted => Err(WhyUnknown::DidNotStart),
+        Answer::NotFound | Answer::NotStarted | Answer::ChosenDoesNotStart(_) => {
+            Err(WhyUnknown::DidNotStart)
+        }
         Answer::TookTooLong => Err(WhyUnknown::TookTooLong),
     }
 }

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- The pages of the installer, after docs/design/install-windows.jpg. The questions in small windows come
+     from WiX. The part beside the picture has the colour of Windows, also with high contrast. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <WixVariable Id="WixUIDialogBmp" Value="$(Pictures)\side.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(Pictures)\banner.bmp" />
+    <UI Id="Pages">
+      <!-- The names that the windows of WiX use. -->
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="15" Bold="yes" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <UIRef Id="WixUI_Common" />
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="OutOfDiskDlg" />
+
+      <Dialog Id="InstallPage" Width="370" Height="270" Title="Install Wrensmith">
+        <Control Id="Install" Type="PushButton" X="236" Y="246" Width="60" Height="17" Default="yes" Text="&amp;Install">
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Condition="OutOfDiskSpace = 1" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="302" Y="246" Width="60" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Install Wrensmith [ProductVersion]" />
+        <Control Id="What" Type="Text" X="128" Y="48" Width="234" Height="24" NoPrefix="yes" Text="Make games with Bevy, by hand and with your own AI." />
+        <Control Id="Who" Type="Text" X="128" Y="76" Width="234" Height="36" NoPrefix="yes" Text="It is installed for you only, so Windows does not ask for an administrator. It needs $(Size) MB." />
+        <Control Id="Desktop" Type="CheckBox" X="128" Y="118" Width="234" Height="16" Property="WRENSMITH_DESKTOP" CheckBoxValue="1" Text="Show it on the &amp;desktop" />
+        <Control Id="Start" Type="CheckBox" X="128" Y="138" Width="234" Height="16" Property="WRENSMITH_START" CheckBoxValue="1" Text="&amp;Start Wrensmith when it is ready" />
+        <Control Id="Licence" Type="Hyperlink" X="128" Y="164" Width="234" Height="16" Text="&lt;a href=&quot;https://wrensmith.eu/licences/&quot;&gt;Licence: MIT or Apache-2.0&lt;/a&gt;" />
+      </Dialog>
+
+      <!-- For somebody who opens the same file again. -->
+      <Dialog Id="AgainPage" Width="370" Height="270" Title="Wrensmith">
+        <Control Id="Repair" Type="PushButton" X="170" Y="246" Width="60" Height="17" Default="yes" Text="&amp;Repair">
+          <Publish Event="ReinstallMode" Value="amus" />
+          <Publish Event="Reinstall" Value="ALL" />
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Remove" Type="PushButton" X="236" Y="246" Width="60" Height="17" Text="Re&amp;move">
+          <Publish Event="Remove" Value="ALL" />
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="302" Y="246" Width="60" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Wrensmith [ProductVersion]" />
+        <Control Id="What" Type="Text" X="128" Y="48" Width="234" Height="48" NoPrefix="yes" Text="This version is already installed. Repair puts all its files back. Your projects and settings stay in both cases." />
+      </Dialog>
+
+      <Dialog Id="WorkPage" Width="370" Height="270" Title="Wrensmith" Modeless="yes">
+        <Control Id="Cancel" Type="PushButton" X="302" Y="246" Width="60" Height="17" Default="yes" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}One moment" />
+        <Control Id="Bar" Type="ProgressBar" X="128" Y="56" Width="234" Height="10" ProgressBlocks="yes" Text="Progress">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+        <Control Id="Doing" Type="Text" X="128" Y="74" Width="234" Height="24">
+          <Subscribe Event="ActionText" Attribute="Text" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="DonePage" Width="370" Height="270" Title="Wrensmith">
+        <Control Id="Close" Type="PushButton" X="302" Y="246" Width="60" Height="17" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Done" />
+        <Control Id="Installed" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Hidden="yes" ShowCondition="NOT (REMOVE = &quot;ALL&quot;)" Text="Wrensmith [ProductVersion] is ready. You find it in the Start menu." />
+        <Control Id="Removed" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Hidden="yes" ShowCondition="REMOVE = &quot;ALL&quot;" Text="Wrensmith is removed. Your projects and settings are still there." />
+      </Dialog>
+
+      <Dialog Id="FailedPage" Width="370" Height="270" Title="Wrensmith">
+        <Control Id="Close" Type="PushButton" X="302" Y="246" Width="60" Height="17" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}It did not work" />
+        <Control Id="What" Type="Text" X="128" Y="48" Width="234" Height="48" NoPrefix="yes" Text="Windows could not finish, and put everything back as it was. Your projects and settings are untouched." />
+      </Dialog>
+
+      <Dialog Id="StoppedPage" Width="370" Height="270" Title="Wrensmith">
+        <Control Id="Close" Type="PushButton" X="302" Y="246" Width="60" Height="17" Default="yes" Cancel="yes" Text="Close">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Stopped" />
+        <Control Id="What" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Text="You stopped it, and nothing changed on this computer." />
+      </Dialog>
+
+      <InstallUISequence>
+        <Show Dialog="InstallPage" Before="WorkPage" Condition="NOT Installed" />
+        <Show Dialog="AgainPage" Before="InstallPage" Condition="Installed AND NOT RESUME AND NOT Preselected" />
+        <Show Dialog="WorkPage" Before="ExecuteAction" />
+        <Show Dialog="DonePage" OnExit="success" Condition="Installed OR NOT (WRENSMITH_START = 1)" />
+        <Show Dialog="FailedPage" OnExit="error" />
+        <Show Dialog="StoppedPage" OnExit="cancel" />
+      </InstallUISequence>
+      <!-- Windows wants an end for "msiexec /a" too, which only unpacks the files. -->
+      <AdminUISequence>
+        <Show Dialog="DonePage" OnExit="success" />
+        <Show Dialog="FailedPage" OnExit="error" />
+        <Show Dialog="StoppedPage" OnExit="cancel" />
+      </AdminUISequence>
+    </UI>
+  </Fragment>
+</Wix>

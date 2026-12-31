@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::Foreign;
 use crate::look::Look;
 use crate::look::budget::Budget;
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// A file or folder that an AI tool reads by itself when it starts in the project.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]

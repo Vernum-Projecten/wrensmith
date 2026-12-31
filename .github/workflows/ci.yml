@@ -157,6 +157,18 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
+      - name: What a release has to know
+        run: |
+          set -euo pipefail
+          packaging/protected.sh --self-test
+          packaging/version.sh --self-test
+          packaging/linux/start.sh
+      - name: What a Linux desktop shows about the app
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
+          packaging/linux/check.sh
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).
@@ -234,6 +246,13 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+      - name: The answers of the script for the download
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh --self-test
+          packaging/macos/keychain.sh --self-test
+          packaging/owner-keys-test.sh
 
   test:
     name: test (${{ matrix.os }})
@@ -276,6 +295,32 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      # The tests of updates fill it. On macOS they make one themselves.
+      - name: A small disk on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o "size=40m,uid=$(id -u)" small "$RUNNER_TEMP/small"
+          echo "WRENSMITH_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
+      - name: A small disk on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $place = Join-Path $env:RUNNER_TEMP 'small'
+          New-Item -ItemType Directory $place | Out-Null
+          $script = Join-Path $env:RUNNER_TEMP 'small.txt'
+          @(
+            "create vdisk file=`"$place.vhd`" maximum=48 type=fixed"
+            'attach vdisk'
+            'create partition primary'
+            'format fs=ntfs quick label=small'
+            "assign mount=`"$place`""
+          ) | Set-Content $script
+          diskpart /s $script
+          if ($LASTEXITCODE -ne 0) { throw 'no small disk' }
+          "WRENSMITH_SMALL_DISK=$place" | Add-Content $env:GITHUB_ENV
       - name: Tests
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
       # FAT and exFAT, copies of a disk, and a disk that goes away. Some versions of macOS write over a file
@@ -482,7 +527,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: mdbook@0.5.4
+          tool: mdbook@0.5.4,cargo-about@0.9.3
       - name: Build, and check every link inside it
         run: |
           set -euo pipefail

@@ -6,9 +6,9 @@ use std::path::Path;
 use super::book::Book;
 use super::file::Entry;
 use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
-use super::mark::{FolderMark, FolderNow};
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
-use crate::path::{ProjectPath, ProjectRoot};
+use super::{FolderMark, FolderNow};
+use wrensmith_place::{ProjectPath, ProjectRoot};
 
 /// The proof that the user trusts a project.
 ///

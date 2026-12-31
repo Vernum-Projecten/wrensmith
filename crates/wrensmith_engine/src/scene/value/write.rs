@@ -11,6 +11,8 @@ use bevy::reflect::enums::{Enum, VariantType};
 use bevy::reflect::{PartialReflect, ReflectRef, TypeRegistry};
 use wrensmith_bsn::{is_name, quote};
 
+use crate::scene::source::as_written;
+
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
 /// cannot hold, such as a list.
 pub(in crate::scene) fn write(
@@ -26,7 +28,7 @@ fn write_into(registry: &TypeRegistry, value: &dyn PartialReflect, out: &mut Str
     let info = value.get_represented_type_info()?;
     if let Some(handle) = registry.get_type_data::<ReflectHandle>(info.type_id()) {
         let handle = handle.downcast_handle_untyped(value.try_as_reflect()?.as_any())?;
-        let path = handle.path().map(ToString::to_string);
+        let path = handle.path().map(|path| as_written(path).to_string());
         out.push_str(&quote(&path.unwrap_or_default()));
         return Some(());
     }

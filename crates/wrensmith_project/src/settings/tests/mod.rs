@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 mod levels;
+mod shortcuts;
+mod text;
 
 use std::path::PathBuf;
 
@@ -102,13 +104,17 @@ fn the_last_level_with_a_good_value_wins() {
 /// These names stand in files of users. Add to the list, and never change it.
 #[test]
 fn the_names_and_reach_of_settings_are_permanent() {
-    use super::{CHECK_FOR_UPDATES, CONTRAST, LANGUAGE, THEME};
+    use super::{CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, THEME};
     let named = [
         (THEME.name(), THEME.reach()),
         (CONTRAST.name(), CONTRAST.reach()),
         (TEXT_SIZE.name(), TEXT_SIZE.reach()),
         (LANGUAGE.name(), LANGUAGE.reach()),
         (CHECK_FOR_UPDATES.name(), CHECK_FOR_UPDATES.reach()),
+        (GIT.name(), GIT.reach()),
+        (CARGO.name(), CARGO.reach()),
+        // The table of the shortcuts, which a project may not have.
+        (super::shortcuts::TABLE, Reach::UserOnly),
     ];
     let permanent = [
         ("interface.theme", Reach::UserOnly),
@@ -116,6 +122,9 @@ fn the_names_and_reach_of_settings_are_permanent() {
         ("interface.text_size", Reach::UserOnly),
         ("interface.language", Reach::UserOnly),
         ("updates.check", Reach::UserOnly),
+        ("programs.git", Reach::UserOnly),
+        ("programs.cargo", Reach::UserOnly),
+        ("shortcuts", Reach::UserOnly),
     ];
     assert_eq!(named, permanent);
     assert_eq!(ALL.len(), permanent.len());

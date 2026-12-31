@@ -57,7 +57,6 @@
 //! - `git`: finds the Git folder and reads its settings and hooks, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
-//! - `mark`: tells the folder apart from another one in its place
 //! - `id`: the id of a project in `wrensmith.toml`
 //! - `file`: the remembered answers
 //! - `book`: where they stand, in a file or until the app ends
@@ -68,7 +67,6 @@ mod book;
 mod file;
 mod git;
 pub(crate) mod id;
-mod mark;
 mod origin;
 mod programs;
 mod proof;
@@ -82,13 +80,13 @@ pub use file::{
     TrustFile, Trusted,
 };
 pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger, both_sides};
-pub use mark::{FolderMark, FolderNow, NotAMark};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
 pub use question::{AnswerLasts, OwnFolders, TrustQuestion};
+pub use wrensmith_place::{FolderMark, FolderNow, NotAMark};
 
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.
 pub const ADAPTERS: &str = "wrensmith-adapters";
@@ -111,15 +109,15 @@ pub struct Marks {
 /// then the last folder above it that is there counts.
 #[must_use]
 pub fn is_on_the_disk_of(place: &Path, folder: &ProjectRoot) -> bool {
-    let there = place.ancestors().find_map(mark::number_of_disk);
-    there.is_some() && there == mark::number_of_disk(folder.folder())
+    let there = place.ancestors().find_map(wrensmith_place::number_of_disk);
+    there.is_some() && there == wrensmith_place::number_of_disk(folder.folder())
 }
 
 impl Marks {
     /// Reads the marks of a project.
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
-        let found = mark::identity(root.folder());
+        let found = wrensmith_place::identity(root.folder());
         Self {
             is_sure: found.as_ref().is_some_and(|(_, is_sure)| *is_sure),
             folder: found.map(|(folder, _)| folder),

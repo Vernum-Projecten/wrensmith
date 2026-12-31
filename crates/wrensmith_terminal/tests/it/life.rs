@@ -3,14 +3,17 @@
 
 //! From the start of a program to its end.
 
+use std::error::Error;
+use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use wrensmith_process::{Ended, StartError, Word};
+use wrensmith_process::{Ended, Start, StartError, Word};
 use wrensmith_terminal::{State, TerminalEvent};
 
-use super::support::{draw, draw_a_while, helper, open, press, show};
+use super::support::{Terminal, draw, draw_a_while, helper, open, press, show};
 
 #[gpui_kit::test]
 fn a_program_shows_its_text_and_hears_the_person(cx: &mut TestAppContext) {
@@ -86,12 +89,64 @@ fn a_program_that_never_stops_writing_can_be_stopped_at_once(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_program_that_is_done_with_its_work_is_quiet(cx: &mut TestAppContext) {
-    let (terminal, cx) = open(cx, |folder| show(folder, "\x07ready"));
+    let (terminal, cx) = open(cx, |folder| show(folder, "ready"));
     terminal.has(cx, "ready");
-    terminal.until(cx, "the bell", |_| terminal.has_event(TerminalEvent::Bell));
-    assert!(cx.read_entity(&terminal.panel, |panel, _| panel.wants_attention()));
     // One word is no work.
     assert!(!terminal.has_event(TerminalEvent::Busy));
+}
+
+#[gpui_kit::test]
+fn a_bell_calls_somebody_who_is_not_there(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, ring);
+    terminal.has(cx, "ready");
+    cx.update(gpui_kit::Window::blur);
+    ring_now(&terminal, cx);
+    draw(cx);
+    assert!(is_called(&terminal, cx));
+
+    cx.update(|window, cx| {
+        let focus = gpui_kit::Focusable::focus_handle(terminal.panel.read(cx), cx);
+        window.focus(&focus, cx);
+    });
+    draw(cx);
+    assert!(!is_called(&terminal, cx));
+}
+
+#[gpui_kit::test]
+fn a_bell_calls_somebody_who_is_in_another_app(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, ring);
+    terminal.has(cx, "ready");
+    cx.deactivate_window();
+    ring_now(&terminal, cx);
+    draw(cx);
+    assert!(is_called(&terminal, cx));
+
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    assert!(!is_called(&terminal, cx));
+}
+
+#[gpui_kit::test]
+fn a_bell_does_not_call_somebody_who_is_there(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, ring);
+    terminal.has(cx, "ready");
+    ring_now(&terminal, cx);
+    draw(cx);
+    assert!(!is_called(&terminal, cx));
+}
+
+/// Describes a program that rings its bell as soon as the test says so.
+fn ring(folder: &Path) -> Result<Start, Box<dyn Error>> {
+    Ok(helper(folder, "ring")?.argument(Word::path(&folder.join("ring"))?))
+}
+
+fn ring_now(terminal: &Terminal, cx: &mut gpui_kit::VisualTestContext) {
+    fs::write(terminal.folder.path().join("ring"), "").unwrap();
+    terminal.until(cx, "the bell", |_| terminal.has_event(TerminalEvent::Bell));
+}
+
+fn is_called(terminal: &Terminal, cx: &mut gpui_kit::VisualTestContext) -> bool {
+    cx.read_entity(&terminal.panel, |panel, _| panel.wants_attention())
 }
 
 /// Text is only lost when nobody can keep it any more, and the person sees it.

@@ -9,7 +9,7 @@ use glob::{MatchOptions, Pattern};
 use super::budget::Budget;
 use super::manifest::{Manifest, Source};
 use super::read::{self, FileProblem, FileProblemKind, WRITTEN};
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 pub(super) const MANIFEST: &str = "Cargo.toml";
 

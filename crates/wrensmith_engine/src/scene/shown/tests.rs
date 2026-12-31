@@ -3,6 +3,7 @@
 
 //! The view follows each edit, and then has the same as a view that was made anew.
 
+use std::any::TypeId;
 use std::collections::BTreeMap;
 
 use bevy::app::App;
@@ -26,6 +27,7 @@ use wrensmith_scene::{Author, Command, Done, Edit, Holder, OpenScene, Place, Ste
 use super::{ShownScene, show, take};
 use crate::desk;
 use crate::scene::problems::Problems;
+use crate::scene::source::Loader;
 use crate::scene::{KnownTypes, Scenes, add, edit, opened, split_done};
 
 /// Points to another thing, as a component of a game does.
@@ -44,17 +46,22 @@ const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 #[derive(Resource)]
 struct Models(#[expect(dead_code, reason = "it keeps them")] Vec<Handle<WorldAsset>>);
 
+/// Returns the model that a scene gets for this name.
+fn model(app: &App, name: &'static str) -> Handle<WorldAsset> {
+    let loader = Loader::of(app.world());
+    loader.load(TypeId::of::<WorldAsset>(), name.into()).typed()
+}
+
 fn app() -> App {
     let mut app = desk::app();
     app.add_plugins(WorldSerializationPlugin);
     app.register_type::<Link>()
         .register_type::<Sprite>()
         .register_type::<WorldAssetRoot>();
-    let server = app.world().resource::<AssetServer>().clone();
     let models = ["one.model", "two.model"].map(|path| {
         let mut world = World::new();
         world.spawn((Name::new(format!("in {path}")), Transform::default()));
-        let model = server.load(path);
+        let model = model(&app, path);
         let mut all = app.world_mut().resource_mut::<Assets<WorldAsset>>();
         all.insert(&model, WorldAsset::new(world)).expect("a place");
         model
@@ -368,8 +375,7 @@ fn a_model_goes_with_its_part_and_never_stands_there_twice() {
     app.update();
     assert!(run(&mut app, set("one.model")));
     // This one was asked for and is only there now.
-    let server = app.world().resource::<AssetServer>().clone();
-    let late = server.load("late.model");
+    let late = model(&app, "late.model");
     let mut world = World::new();
     world.spawn(Name::new("late"));
     let mut all = app.world_mut().resource_mut::<Assets<WorldAsset>>();

@@ -8,14 +8,14 @@ use std::{fmt, thread};
 
 use toml_edit::DocumentMut;
 
+use super::FolderMark;
 use super::file::{Entry, FOLDER, find, table};
 use super::id::hex;
-use super::mark::FolderMark;
 use super::proof::TrustEnded;
 use crate::document::{self, ChangeError, Changed};
 use crate::kept::{self, FIRST, ListError};
-use crate::path::ProjectRoot;
 use crate::save::{Access, ChangeLock, StillHeld};
+use wrensmith_place::ProjectRoot;
 
 /// Where answers of the user stand.
 #[derive(Clone)]

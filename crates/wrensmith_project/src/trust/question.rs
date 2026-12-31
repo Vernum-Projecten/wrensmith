@@ -18,7 +18,7 @@ use crate::folders::Folders;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
 use crate::look::{FileProblem, FileProblemKind, LocalCode, Look};
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// The folders of the user whose settings do not belong to a project.
 ///

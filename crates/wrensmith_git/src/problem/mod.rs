@@ -11,7 +11,7 @@ mod reader;
 
 use std::io;
 
-use wrensmith_process::{NotForGit, RequestError, StartError};
+use wrensmith_process::{FindError, NotForGit, RequestError, StartError};
 use wrensmith_project::SaveError;
 use wrensmith_project::trust::TrustEnded;
 
@@ -112,6 +112,9 @@ impl From<RequestError> for GitError {
 impl From<StartError> for GitError {
     fn from(error: StartError) -> Self {
         match error {
+            StartError::Find(FindError::ChosenIsNoProgram(place)) => {
+                Problem::ChosenGitIsNotThere(place)
+            }
             StartError::Find(_) => Problem::NoGit,
             StartError::Git(NotForGit::Ended(ended)) => Problem::AskAboutTrust(ended),
             StartError::Git(_) => Problem::AskAboutTrust(TrustEnded::GitChanged),

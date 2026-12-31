@@ -75,8 +75,8 @@ it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
 This is what is built. It opens scenes, draws them, changes them with undo, saves them, and keeps
-unsaved edits for a crash. Selection and moving the camera of the view are not built. The app shows
-scenes, and has no screens for edits yet.
+unsaved edits for a crash. The mouse moves the camera, selects, and moves things with handles. The app
+shows scenes, and has no screens for edits or the tools of the view yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -93,9 +93,16 @@ scenes, and has no screens for edits yet.
   drawn again.
 - **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
   one writes them, and a third looks whether a file changed outside. The view follows each edit, and
-  makes only what changed again. The app hears of it as `SceneChanged`. The
+  makes only what changed again. The app hears of it as `SceneChanged`. Each project that opens has an
+  asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
+- **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
+  ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
+  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  sends the camera back with `CameraMove::Return`. Everything that the mouse does
+  is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
+  `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
@@ -421,7 +428,10 @@ has the reasons.
   that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
   proofs hold for the last ten answers about the folder. `TrustedProject::is_the_folder` is a quick look
   whether the folder is still the trusted one, is away, or is another one. A `FolderMark` lets another
-  process compare an open folder in the same way. The app and the engine do not ask them yet.
+  process compare an open folder in the same way. The engine gets one with `OpenProject`, and `ProjectPath`
+  then opens, lists and saves each file from the compared folder. With another folder it answers
+  `Refusal::NotTheTrustedFolder`, and `FolderAway` when nothing is there. It tells `Event::FolderMissing`
+  as soon as one of its threads sees that. The scenes stay open with their edits. The app does not ask again yet.
   `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
@@ -604,12 +614,14 @@ sequenceDiagram
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |
+| `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
+| `wrensmith_update` | A new version of the app: the signed file about it, the download, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
