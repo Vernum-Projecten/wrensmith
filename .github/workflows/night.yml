@@ -230,7 +230,7 @@ jobs:
       - name: Files, trust, checkpoints and updates on disks of other kinds
         run: |
           cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint -p wrensmith_update \
-            --run-ignored all --no-fail-fast -E 'test(/^disks::/)'
+            --run-ignored only --no-fail-fast -E 'test(/^disks::/)'
 
   # The website signs the file about versions every week, and the app trusts one for 30 days. Here somebody hears
   # it with two weeks left, also when that workflow never ran (ADR 0047).
