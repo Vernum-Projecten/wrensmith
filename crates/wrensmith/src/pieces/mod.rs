@@ -287,8 +287,7 @@ pub(crate) fn command(
 /// GPUI breaks a long path only after a `:` or a `-`, or in the middle of a name.
 pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) -> impl IntoElement {
     let path = path.into();
-    let parts: Vec<_> = path
-        .split_inclusive(['/', '\\'])
+    let parts: Vec<_> = parts_of_path(&path)
         .map(|part| div().max_w_full().child(part.to_owned()))
         .collect();
     // A path begins at the left in every language.
@@ -303,6 +302,11 @@ pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) ->
         .text_small()
         .font_family(cx.theme().mono_font_family.clone())
         .children(parts)
+}
+
+/// Cuts a path after each separator. Nothing of it gets lost.
+fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
+    path.split_inclusive(['/', '\\'])
 }
 
 /// Makes a mark at the start of a row, as wide as every other one.
@@ -328,6 +332,22 @@ mod tests {
 
     use super::*;
     use crate::theme::{InterfaceSize, Look, set_look};
+
+    #[test]
+    fn a_path_breaks_only_after_a_separator() {
+        for (path, expected) in [
+            (
+                r"C:\Users\a-b c\cache",
+                &[r"C:\", r"Users\", r"a-b c\", "cache"][..],
+            ),
+            ("/Users/ann/", &["/", "Users/", "ann/"]),
+            (r"\\server\games", &[r"\", r"\", r"server\", "games"]),
+            ("cache", &["cache"]),
+        ] {
+            let parts: Vec<_> = parts_of_path(path).collect();
+            assert_eq!(parts, expected);
+        }
+    }
 
     struct Corner(SharedString);
 
