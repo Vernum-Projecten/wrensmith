@@ -5,8 +5,8 @@
 # https://wrensmith.eu/updates/0.x.json is one (ADR 0047).
 #   versions.sh make <new folder>            from the published releases, after a look at every package
 #   versions.sh sign <folder>                with the key in UPDATE_VERSIONS_KEY
-#   versions.sh gather <site> <new> <old>    put them in the site. The website, or else the folder of an earlier
-#                                            run, gives what is not new. Ends with 3 when the website lost one
+#   versions.sh gather <site> <new> <old> <keep>   put them in the site. The website, or else what an earlier
+#                                            run kept, gives what is not new. Ends with 3 when the website lost one
 #   versions.sh earlier <artifact> <folder>  fetch what an earlier run on this branch kept
 #   versions.sh check <days>                 the website has them, and they count for so many days more
 #   versions.sh tool <new folder>            fetch minisign by its hash, and print where it is
@@ -140,12 +140,14 @@ fetch() {
   mv "$work/$1.json" "$work/$1.json.minisig" "$2/"
 }
 
-# gather_files <site> <new files> <files of an earlier run>   says 3 when a line lost its file
+# gather_files <site> <new files> <what an earlier run kept> <what to keep>   says 3 when a line lost its file
 gather_files() {
-  local target="$1/updates" all line lost=0
+  local target="$1/updates" all line lost=0 had="$4/lines.txt"
   [[ -d "$1" ]] || fail "there is no site in $1"
   [[ ! -e "$target" ]] || fail "the site has a folder updates of its own"
-  mkdir "$target"
+  mkdir "$target" "$4"
+  # Each line that ever had a file. So a loss stays an error in every later run, until there is a file again.
+  if [[ -f "$3/lines.txt" ]]; then cp "$3/lines.txt" "$had"; else : > "$had"; fi
   all="$(mktemp)"
   releases "$all"
   # Each line stands alone, so that one with a wrong release never holds back another.
@@ -156,13 +158,17 @@ gather_files() {
     # A new site takes the place of the whole old one, so what is there now has to come along.
     elif (fetch "$line" "$target"); then
       echo "$line.json stays as it is" >&2
-    elif [[ -f "$3/$line.json" ]]; then
+    elif grep -qxF "$line" "$had"; then
       echo "::error::$site gives no $line.json. The one of an earlier run takes its place" >&2
       lost=3
-      (put "$line" "$3" "$target") || true
+      (put "$line" "$3" "$target") || echo "::error::That one is not right either, so there is no $line.json" >&2
     else
       # Its first release was never right, or could not be signed.
       echo "::warning::$line.json is not there. This line never had a file" >&2
+    fi
+    if [[ -f "$target/$line.json" ]]; then
+      cp "$target/$line.json" "$target/$line.json.minisig" "$4/"
+      grep -qxF "$line" "$had" || echo "$line" >> "$had"
     fi
   done < <(lines "$all")
   rmdir "$target" 2> /dev/null || true
@@ -218,7 +224,8 @@ check_site() {
     left="$(days_left "$work/$line.json")"
     echo "$line.json names $(jq -r .version "$work/$line.json") and counts for $left days more"
     if ((left < $1)); then
-      echo "::error::$line.json was not signed again. After $left days no app hears about a new version" >&2
+      # Without the number, so that the same trouble has the same words each night.
+      echo "::error::$line.json was not signed again, and counts for less than $1 days" >&2
       bad=1
     fi
   done < <(lines "$work/all.json")
@@ -283,7 +290,7 @@ case "${1:-}" in
   make) make_files "${2:?which folder}" ;;
   make-line) make_line "$2" "$3" "$4" ;;
   sign) sign_files "${2:?which folder}" ;;
-  gather) gather_files "${2:?which site}" "${3:?which folder}" "${4:?which folder of an earlier run}" ;;
+  gather) gather_files "${2:?which site}" "${3:?which folder}" "${4:?what an earlier run kept}" "${5:?where to keep}" ;;
   earlier) earlier "${2:?which artifact}" "${3:?which folder}" ;;
   check) check_site "${2:?how many days}" ;;
   tool) tool "${2:?which folder}" ;;

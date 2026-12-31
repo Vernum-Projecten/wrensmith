@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Each job that runs all tests needs this first:
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+name: A small disk
+description: Gives the tests of updates a disk that they can fill. On macOS they make one themselves.
+
+outputs:
+  place:
+    description: The folder of the disk, for WRENSMITH_SMALL_DISK. Nothing on macOS.
+    value: ${{ steps.linux.outputs.place || steps.windows.outputs.place }}
+
+runs:
+  using: composite
+  steps:
+    - name: On Linux
+      id: linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir "$RUNNER_TEMP/small"
+        sudo mount -t tmpfs -o "size=40m,uid=$(id -u)" small "$RUNNER_TEMP/small"
+        echo "place=$RUNNER_TEMP/small" >> "$GITHUB_OUTPUT"
+    - name: On Windows
+      id: windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $place = Join-Path $env:RUNNER_TEMP 'small'
+        New-Item -ItemType Directory $place | Out-Null
+        $script = Join-Path $env:RUNNER_TEMP 'small.txt'
+        @(
+          "create vdisk file=`"$place.vhd`" maximum=48 type=fixed"
+          'attach vdisk'
+          'create partition primary'
+          'format fs=ntfs quick label=small'
+          "assign mount=`"$place`""
+        ) | Set-Content $script
+        diskpart /s $script
+        if ($LASTEXITCODE -ne 0) { throw 'no small disk' }
+        "place=$place" | Add-Content $env:GITHUB_OUTPUT

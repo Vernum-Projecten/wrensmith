@@ -48,6 +48,11 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         ("orphan", [childs]) => drop(start_holding(childs, false)?),
         ("app", [folder, guard]) => app(folder, guard, None)?,
         ("app", [folder, guard, program]) => app(folder, guard, Some(program))?,
+        #[cfg(windows)]
+        ("after", [script]) => {
+            wrensmith_process::run_after_this(script)?;
+            thread::sleep(Duration::from_secs(2));
+        }
         _ => return Ok(ExitCode::from(99)),
     }
     Ok(ExitCode::SUCCESS)
