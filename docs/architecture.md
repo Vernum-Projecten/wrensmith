@@ -563,7 +563,9 @@ project names, and the repository of the project is never written to.
 - **`check`** reads the whole store and returns the damaged checkpoints. Call it when nothing else happens.
   Stopping it forgets nothing that it found.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
-  middle goes on or back with `finish`.
+  middle goes on or back with `finish`. `began_in` names the folder in which it began, when that is another one
+  than now. The project moved then, or got the checkpoints of another one. The question names it, and says that
+  both answers replace files in this project.
 - **`fetch_from_disks`** belongs after that, whenever a disk comes back, and right after a `finish` that names
   a disk in `not_connected`, because that one can be there by now. `Restored::not_connected` names
   the disks that were away when a restore looked for them, and `not_found` our folders that are nowhere in

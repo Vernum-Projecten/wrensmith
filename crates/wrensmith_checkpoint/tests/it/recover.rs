@@ -6,7 +6,7 @@
 use std::fs;
 use std::time::SystemTime;
 
-use wrensmith_checkpoint::{Checkpoints, RestoreError, Rule, StoreError, Way};
+use wrensmith_checkpoint::{Checkpoints, Choice, Recovered, RestoreError, Rule, StoreError, Way};
 
 use crate::stopped::{is_somewhere, with_a_held_file};
 use crate::support::{Answer, World, later, quiet};
@@ -121,5 +121,63 @@ fn the_folder_of_another_restore_stays_as_it_is() -> Answer {
     let inner = world.open()?;
     inner.finish(Way::Back, SystemTime::now(), &quiet())?;
     assert!(is_somewhere(&world, HELD)?);
+    Ok(())
+}
+
+/// The user said that this is another project, so the earlier store knows the folder and does not look any more.
+#[test]
+fn a_text_comes_back_after_a_new_start() -> Answer {
+    let world = with_a_held_file(HELD)?;
+    let new = world.choose(&world.game(), Choice::StartNew)?;
+    let recovered = new.recover(&quiet())?;
+    has_come_back(&world, &recovered)
+}
+
+/// Another project has a copy of the checkpoints, and its note is whole.
+#[test]
+fn a_note_in_a_copy_hides_no_text() -> Answer {
+    let world = with_a_held_file(HELD)?;
+    let castle = world.path("castle");
+    fs::create_dir_all(&castle)?;
+    let note = world.store()?.join("restoring.json");
+    let stores = world.stores().list()?.stores;
+    let store = stores.first().ok_or("no store")?;
+    let copied = world.choose(&castle, Choice::ByHand(store))?;
+    // The question there names the project in which the restore began.
+    let unfinished = copied.unfinished(&quiet())?.ok_or("no restore")?;
+    let began_in = unfinished.began_in.ok_or("it does not say where")?;
+    assert_eq!(began_in.raw().canonicalize()?, world.game().canonicalize()?);
+    let checkpoints = world.open()?;
+    let unfinished = checkpoints.unfinished(&quiet())?.ok_or("no restore")?;
+    assert_eq!(unfinished.began_in, None);
+    fs::write(note, "{")?;
+    let recovered = checkpoints.recover(&quiet())?;
+    has_come_back(&world, &recovered)
+}
+
+fn has_come_back(world: &World, recovered: &Recovered) -> Answer {
+    // A store without a checkpoint knows no text, so an earlier one can come with it.
+    let texts = recovered.given_back.iter();
+    let texts = texts.map(|back| fs::read(world.game().join(back.raw())));
+    let texts = texts.collect::<Result<Vec<_>, _>>()?;
+    let count = texts.iter().filter(|text| text.starts_with(HELD)).count();
+    assert_eq!(count, 1, "{recovered:?}");
+    assert!(recovered.stays.is_empty(), "{recovered:?}");
+    assert_eq!(ours(world)?, Vec::<String>::new());
+    Ok(())
+}
+
+/// Nobody knows whether the project of that restore still needs the folder, so it is only told.
+#[test]
+fn the_folder_of_a_project_that_moved_is_told() -> Answer {
+    let world = with_a_held_file(HELD)?;
+    let before = ours(&world)?;
+    let around = world.open_at(world.around())?;
+    fs::rename(world.game(), world.path("moved"))?;
+    let recovered = around.recover(&quiet())?;
+    assert!(recovered.given_back.is_empty(), "{recovered:?}");
+    assert_eq!(recovered.stays.len(), 1, "{recovered:?}");
+    fs::rename(world.path("moved"), world.game())?;
+    assert_eq!(ours(&world)?, before);
     Ok(())
 }

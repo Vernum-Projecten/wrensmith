@@ -99,9 +99,13 @@ enum IfDamaged {
 /// A restore that stopped in the middle, for example when the computer went out.
 ///
 /// A part of the project is from now and a part from then. Ask the user which way to go.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Unfinished {
+    /// The folder of the project in which it began, when that is another one than now. The project moved
+    /// since then, or it got the checkpoints of another project. Name it in the question, and say that both
+    /// answers replace files in this project.
+    pub began_in: Option<Foreign<PathBuf>>,
     /// The state before the restore, for [`Way::Back`].
     pub before: CheckpointId,
     /// The state that the user asked for, for [`Way::On`].
@@ -181,6 +185,7 @@ impl Checkpoints {
         // Without the lock, a restore that another session makes right now would look like one.
         let _open = self.hold(work)?;
         Ok(self.stopped()?.map(|journal| Unfinished {
+            began_in: journal.began_in(self.root().folder()).map(Foreign::from),
             before: journal.before,
             to: journal.to,
         }))
@@ -367,7 +372,7 @@ impl Checkpoints {
         let (present_id, present, mut plan) =
             self.record_whole(open, &wanted, &also, clock, work)?;
         // Both ways of an earlier restore stay as they are, however often it stops.
-        let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
+        let mut journal = earlier.unwrap_or_else(|| Journal::new(root, present_id, to));
         if journal.has_given(present_id, &present.entries) {
             journal.save(self.folder())?;
         }

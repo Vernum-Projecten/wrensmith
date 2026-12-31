@@ -26,6 +26,9 @@ const WAITING: &str = "waiting.json";
 /// The note about a restore that is going on. It stands in the store, so it survives a crash.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Journal {
+    /// The folder of the project in which it began. An older note does not say it.
+    #[serde(default)]
+    project: Option<Written>,
     /// The project as it was before the first try.
     pub(super) before: CheckpointId,
     /// Where it goes.
@@ -162,14 +165,21 @@ pub(super) struct Found {
 }
 
 impl Journal {
-    pub(super) fn new(before: CheckpointId, to: CheckpointId) -> Self {
+    pub(super) fn new(root: &Path, before: CheckpointId, to: CheckpointId) -> Self {
         Self {
+            project: Some(root.as_os_str().into()),
             before,
             to,
             tries: Vec::new(),
             changes: false,
             given: Vec::new(),
         }
+    }
+
+    /// Returns the folder in which it began, when that is not the one of the project now.
+    pub(super) fn began_in(&self, root: &Path) -> Option<PathBuf> {
+        let folder = self.project.as_ref()?.name().map(PathBuf::from)?;
+        (folder != root).then_some(folder)
     }
 
     /// Notes where a text stands again.

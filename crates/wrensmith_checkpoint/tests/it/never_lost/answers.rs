@@ -23,6 +23,11 @@ pub(super) fn lose_note(guard: &Guard<'_>) -> Answer {
     if !matches!(answer, Err(StoreError::DamagedNote(_))) {
         return Err(format!("the damaged note gave {answer:?}").into());
     }
+    recover(guard, &checkpoints)
+}
+
+/// Goes on without what the restore left.
+fn recover(guard: &Guard<'_>, checkpoints: &Checkpoints) -> Answer {
     if let Err(error) = checkpoints.recover(&quiet()) {
         if !*lock(&guard.is_closed) {
             return Err(error.into());
@@ -77,6 +82,7 @@ pub(super) fn start_new(guard: &Guard<'_>) -> Answer {
     let store = own_store(guard)?;
     let game = guard.world.game();
     let new = guard.world.choose(&game, Choice::StartNew)?;
+    recover(guard, &new)?;
     new.record(asked("new"), &quiet())?;
     clean_up(guard, &new)?;
     guard.world.choose(&game, Choice::ByHand(&store))?;

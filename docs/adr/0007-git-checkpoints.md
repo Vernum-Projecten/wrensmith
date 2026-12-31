@@ -88,8 +88,11 @@ starts no program.
    `recovered`, the next `recovered 1` and so on, because only the note had their names. A folder with
    something else in it stays, and the answer names it.
    Then the note gets another name in the store, so somebody can still look at it. The checkpoint with the
-   state before that restore is in the list as before. A folder that the note of another project knows is
-   left alone. One on a disk that is away is found when you ask again with the disk.
+   state before that restore is in the list as before. One on a disk that is away is found when you ask again
+   with the disk. A folder is left alone when a restore still needs it: this store waits for it, or it lies in
+   another project that is in its place. An earlier store of this project and a copy of it elsewhere know the
+   same folders, and do not count. When the project of such a store is not in its place, nobody knows, so the
+   folder stays and the answer names it.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
@@ -221,7 +224,9 @@ others.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
 - A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.
   Many programs empty a small file before they save it. So a file that changed in the last 20 milliseconds
-  is read again a little later. A disk with FAT keeps the time too roughly for this.
+  is read again a little later, and an empty one until half a second has passed. A program that needs longer
+  leaves an empty file in the checkpoint, and the next checkpoint reads it again. A disk with FAT keeps the
+  time too roughly for this.
 - Reading the whole store takes about as long as reading the project. It lets a new checkpoint go first after
   64 MB at most, or after one file that is larger.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not

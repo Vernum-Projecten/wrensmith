@@ -395,6 +395,12 @@ impl Checkpoints {
         &self.store
     }
 
+    /// Returns the folder of the project that a store belongs to, when it is there.
+    pub(crate) fn project_of(store: &Path) -> Option<PathBuf> {
+        let about = About::open(store).ok().flatten()?;
+        about.folder()?.canonicalize().ok()
+    }
+
     /// Returns the files that nobody has to read again.
     ///
     /// Another disk can stand in the place of one whose mark is not sure, and without numbers of files two of

@@ -4,7 +4,7 @@
 //! Goes on without a note that is damaged, and loses nothing that the restore left.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -37,9 +37,28 @@ pub struct Recovered {
     /// Texts that no checkpoint has, and that stand in the project again as `recovered`, `recovered 1` and so on. Only
     /// the note had their own names. One can also be an earlier file that was only half ready.
     pub given_back: Vec<Foreign<PathBuf>>,
-    /// Folders of ours that stay in the project, because something in them is not ours or cannot be read.
-    /// Their names begin with a dot, so show the user where they are.
+    /// Folders of ours that stay in the project. Something in them is not ours or cannot be read, or they belong
+    /// to a restore of another project that is not in its place. Their names begin with a dot, so show the user
+    /// where they are.
     pub stays: Vec<Foreign<PathBuf>>,
+}
+
+/// Who has a store whose note knows a folder of ours.
+enum Owner {
+    ThisStore,
+    /// The project in this folder.
+    Project(PathBuf),
+    /// A project that is not in its place.
+    Missing,
+}
+
+/// Who still needs a folder of ours.
+enum Whose {
+    /// A restore that goes on or waits, here or in another project.
+    Restore,
+    /// Possibly the restore of a project that is not in its place.
+    Unknown,
+    Nobody,
 }
 
 /// What the checkpoints of a project have.
@@ -66,21 +85,30 @@ impl Checkpoints {
     pub fn recover(&self, work: &Work<'_>) -> Result<Recovered, RestoreError> {
         let open = self.hold(work)?;
         let root = self.root().folder();
-        let mut found = search_all(root, work)?;
-        // Another project can lie in this one, with a restore that goes on. Its note knows those folders.
-        for store in entries(self.all())?.iter().filter(|store| store.is_dir()) {
-            for name in Journal::known_folders(store) {
-                found.remove(&name);
-            }
-        }
+        let found = search_all(root, work)?;
         let mut recovered = Recovered::default();
         if !found.is_empty() {
+            let known = self.known()?;
+            // Windows has two ways to write a path, and the stores have this one.
+            let real = root
+                .canonicalize()
+                .map_err(|error| StoreError::at(root, error))?;
             let recorded = self.recorded(&open, work)?;
-            for folder in found.into_values().flatten() {
+            for (name, folder) in found
+                .iter()
+                .flat_map(|(name, folders)| folders.iter().map(move |folder| (name, folder)))
+            {
                 work.check()?;
-                let is_empty = empty(root, &folder, &open, &recorded, &mut recovered, work)?;
-                if !is_empty || fs::remove_dir(root.join(&folder)).is_err() {
-                    recovered.stays.push(folder.into());
+                let stays = match whose(&real, name, folder, &known) {
+                    Whose::Restore => false,
+                    Whose::Unknown => true,
+                    Whose::Nobody => {
+                        let is_empty = empty(root, folder, &open, &recorded, &mut recovered, work)?;
+                        !is_empty || fs::remove_dir(root.join(folder)).is_err()
+                    }
+                };
+                if stays {
+                    recovered.stays.push(folder.clone().into());
                 }
             }
         }
@@ -90,6 +118,20 @@ impl Checkpoints {
         }
         flush_folder(self.folder());
         Ok(recovered)
+    }
+
+    /// Lists the folders of ours that the notes of all stores know.
+    fn known(&self) -> Result<Vec<(Owner, BTreeSet<OsString>)>, StoreError> {
+        let stores = entries(self.all())?;
+        let known = stores.iter().filter(|store| store.is_dir()).map(|store| {
+            let owner = if store.file_name() == self.folder().file_name() {
+                Owner::ThisStore
+            } else {
+                Self::project_of(store).map_or(Owner::Missing, Owner::Project)
+            };
+            (owner, Journal::known_folders(store))
+        });
+        Ok(known.collect())
     }
 
     /// Collects what the checkpoints have. One that cannot be read makes us keep more, and never less.
@@ -110,6 +152,30 @@ impl Checkpoints {
             }
         }
         Ok(recorded)
+    }
+}
+
+/// Says who needs a folder of ours.
+///
+/// Another project can lie in this one or around it. An earlier store of this project and a copy of it in
+/// another one know the same folders, and neither of them would give back what is in there.
+fn whose(root: &Path, name: &OsStr, folder: &Path, known: &[(Owner, BTreeSet<OsString>)]) -> Whose {
+    let full = root.join(folder);
+    let owners = known.iter().filter(|(_, names)| names.contains(name));
+    let (mut is_of_this_one, mut is_unknown) = (false, false);
+    for (owner, _) in owners {
+        match owner {
+            Owner::ThisStore => return Whose::Restore,
+            Owner::Project(project) if project == root => is_of_this_one = true,
+            Owner::Project(project) if full.starts_with(project) => return Whose::Restore,
+            Owner::Project(_) => {}
+            Owner::Missing => is_unknown = true,
+        }
+    }
+    if is_unknown && !is_of_this_one {
+        Whose::Unknown
+    } else {
+        Whose::Nobody
     }
 }
 
