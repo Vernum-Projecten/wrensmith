@@ -31,8 +31,9 @@
 ![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
 
 > [!IMPORTANT]
-> Wrensmith is being built, and there is nothing to download yet. The pictures on this
-> page are drawings of the plan. [Where it stands](#where-it-stands) says what works today.
+> Wrensmith is being built. You can [install the first version](docs/guide/install.md) for macOS, Windows and
+> Linux. Windows warns about it, because it has no signature yet. The pictures on this page are drawings of the plan,
+> and [Where it stands](#where-it-stands) says what works today.
 
 ## What it will be
 

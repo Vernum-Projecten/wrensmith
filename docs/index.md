@@ -11,8 +11,8 @@ It has what you know from other game editors: a 3D view, a list of everything in
 an inspector for values, an asset browser and a play button. An AI tool that you already
 use can work in the same project, with the same tools as you.
 
-> **Wrensmith is being built, and there is nothing to download yet.** These pages describe
-> the plan. Where something was tested, the page says so.
+> **Wrensmith is being built.** You can [install the first version](guide/install.md) and look around in your
+> project. These pages also describe the plan. Where something was tested, the page says so.
 
 ## Who it is for
 
