@@ -44,5 +44,6 @@ for name in scene several-things review-pictures code scene-2d terrain light-and
   cp "$root/docs/design/$name.jpg" "$dist/img/"
 done
 # The app links to this page, and every package has the same one.
+rm -rf "$dist/licences"
 "$root/scripts/licences.sh" "$dist/licences"
 echo "built: $dist"
