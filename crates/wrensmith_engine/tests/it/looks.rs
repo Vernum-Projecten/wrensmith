@@ -12,8 +12,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, End, HandleTool, Input, Position, SelectHow, SelectWhat,
-    Shading, ThingNumber, ViewChange,
+    Button, CameraMove, CameraStand, Dragged, End, EndDrag, FollowDrag, HandleTool, Input,
+    Position, SelectHow, SelectWhat, Shading, ThingNumber, ViewChange,
 };
 
 use wrensmith_scene::OpenScene;
@@ -21,7 +21,7 @@ use wrensmith_scene::OpenScene;
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, pointer, start, view};
 use crate::measure::save;
-use crate::project::{Project, TRANSFORM, write_cube};
+use crate::project::{Project, TRANSFORM, scene as scene_of, write_cube};
 
 const SCENE: &str = "assets/island.bsn";
 
@@ -301,15 +301,27 @@ fn drag(scene: &Shooting<'_>) -> Outcome {
     let engine = &scene.running.engine;
     let (x, y) = (1120_u16, 600_u16);
     engine.input(pointer(f32::from(x), f32::from(y)));
-    engine.input(left(true));
+    let press = engine.input(left(true));
     for (number, x) in [x, x + 120, x + 300, x + 480, x + 1000, x - 400, x - 900]
         .into_iter()
         .enumerate()
     {
         engine.input(pointer(f32::from(x), f32::from(y)));
+        if number == 1 {
+            // Nothing follows the handles before the app asked once.
+            let question = FollowDrag {
+                scene: scene_of(SCENE),
+                press,
+                with_copies: false,
+                copies: None,
+            };
+            let news = scene.running.ask(question)?;
+            assert!(matches!(news, Dragged::To { .. }), "{news:?}");
+        }
         scene.shoot(&format!("3{number}-pointer-at-{x}-{y}"))?;
     }
     engine.input(left(false));
+    scene.running.ask(EndDrag { press })?;
     // The same as before on a screen with one pixel for each unit.
     engine.input(view(1000, 600, 1.0));
     scene.stand(USUAL.0, USUAL.1)?;
