@@ -32,6 +32,7 @@ const LIMIT: Duration = Duration::from_secs(60);
 const STEP: Duration = Duration::from_millis(50);
 
 const OPEN: &str = "the first window is open";
+const HANDED_OVER: &str = "a later start handed over";
 const HEARS: &str = "the app hears signals";
 #[cfg(unix)]
 const HANGUP: &str = "the signal SIGHUP";
@@ -72,7 +73,7 @@ fn check() -> Checked {
     let mut second = home.app().arg(PROJECT).spawn()?;
     let ended = wait(&mut second, "the second start")?;
     demand(ended, "the second start did not hand over")?;
-    home.until_logged("a later start handed over", 1)?;
+    home.until_logged(HANDED_OVER, 1)?;
     first.end()?;
     demand(
         home.unfinished_runs() == 0,
