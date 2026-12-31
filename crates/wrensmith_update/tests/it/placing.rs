@@ -111,7 +111,7 @@ fn an_app_that_was_replaced_meanwhile_stays() -> Answer {
             fs::rename(other, &world.app)?;
             let ended = app.updates.put_in_place(next);
             assert!(
-                matches!(ended.as_deref(), Err(Problem::Replaced)),
+                matches!(&ended, Err(problem) if matches!(**problem, Problem::Replaced)),
                 "{ended:?}"
             );
             assert_eq!(world.installed()?, put);

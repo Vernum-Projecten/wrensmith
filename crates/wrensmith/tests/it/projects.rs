@@ -281,20 +281,22 @@ fn a_missing_project_is_shown_as_missing_and_can_go(cx: &mut TestAppContext) {
 }
 
 /// Returns every file and folder in a folder, with the bytes of the files.
-fn everything_in(folder: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+fn everything_in(folder: &Path) -> io::Result<BTreeMap<PathBuf, Option<Vec<u8>>>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            let bytes = path.is_file().then(|| fs::read(&path).unwrap());
-            if bytes.is_none() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            let bytes = if path.is_file() {
+                Some(fs::read(&path)?)
+            } else {
                 folders.push(path.clone());
-            }
+                None
+            };
             found.insert(path, bytes);
         }
     }
-    found
+    Ok(found)
 }
 
 /// Only a person moves a game to another version of Bevy.
@@ -316,12 +318,13 @@ fn a_game_with_another_bevy_stays_as_it_is(cx: &mut TestAppContext) {
              source = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
         );
         write(&folder.join("Cargo.lock"), &lock).unwrap();
-        let before = everything_in(&folder);
+        let before = everything_in(&folder).unwrap();
         open_folder(&folder, cx);
         wait_words(&format!("“{name}” uses another version of Bevy"), cx);
         wait_words(&format!("The game uses Bevy {bevy}."), cx);
         wait_words(helps, cx);
-        assert_eq!(everything_in(&folder), before);
+        assert_eq!(everything_in(&folder).unwrap(), before);
+        press(cx.windows()[0], "escape", cx);
     }
 }
 
