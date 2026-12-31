@@ -11,6 +11,8 @@ use wrensmith_update::{Asked, Next, Problem, State, Step};
 #[cfg(target_os = "macos")]
 use crate::disk::Disk;
 use crate::support::{Answer, App, NEW, OLD, World, failed};
+#[cfg(target_os = "macos")]
+use wrensmith_test_disks::Kind;
 
 const AT: &str = "WRENSMITH_TEST_AT";
 const WORLD: &str = "WRENSMITH_TEST_WORLD";
@@ -142,14 +144,14 @@ fn an_end_while_it_takes_its_place_leaves_one_whole_app() -> Answer {
 #[cfg(target_os = "macos")]
 #[test]
 fn an_end_on_a_disk_without_the_swap_loses_no_app() -> Answer {
-    for kind in ["HFS+", "ExFAT", "MS-DOS"] {
-        let disk = Disk::find(kind)?.ok_or("no disk")?;
+    for &kind in Kind::COARSE {
+        let disk = Disk::make(kind)?;
         let mut world = World::new()?;
         let place = disk.place.join("Applications");
         std::fs::create_dir_all(&place)?;
         world.app = crate::package::app(&place, "0.1.0")?;
         goes_on_in(&world, &[("placing", &[500, 5_000])])
-            .map_err(|error| format!("{kind}: {error}"))?;
+            .map_err(|error| format!("{kind:?}: {error}"))?;
     }
     Ok(())
 }

@@ -34,7 +34,7 @@ fn fill(disk: &Path, left: usize) -> Result<PathBuf, Box<dyn std::error::Error>>
 
 #[test]
 fn a_full_disk_is_named_and_the_app_stays_whole() -> Answer {
-    let Some(disk) = Disk::find("HFS+")? else {
+    let Some(disk) = Disk::find()? else {
         eprintln!("not tested: {VARIABLE} does not name a small disk");
         return Ok(());
     };

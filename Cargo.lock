@@ -12603,6 +12603,7 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "wrensmith_project",
+ "wrensmith_test_disks",
 ]
 
 [[package]]
@@ -12670,6 +12671,7 @@ dependencies = [
  "wrensmith_link",
  "wrensmith_process",
  "wrensmith_project",
+ "wrensmith_test_disks",
 ]
 
 [[package]]
@@ -12839,6 +12841,7 @@ dependencies = [
  "winsafe",
  "wrensmith_process",
  "wrensmith_project",
+ "wrensmith_test_disks",
 ]
 
 [[package]]
