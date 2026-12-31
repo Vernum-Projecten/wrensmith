@@ -83,6 +83,12 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "MIT"
 
+# Our own words.
+[[annotations]]
+path = "site/licences/microsoft-runtime.txt"
+SPDX-FileCopyrightText = "2026 Wrensmith contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
 [[annotations]]
 path = "crates/wrensmith/fonts/Inter-*"
 SPDX-FileCopyrightText = "2016 The Inter Project Authors (https://github.com/rsms/inter)"

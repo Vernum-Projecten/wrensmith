@@ -168,8 +168,11 @@ function Invoke-Case {
       Check-Removed (Msi $newest)
       return
     }
-    # Test-Asks presses the keys. The page starts the app, and so does the script of the updater.
+    # Test-Asks presses the keys: first Cancel, and then it agrees. The page starts the app, and so does the script of the updater.
     'asks' {
+      Check 'after an update to whose terms nobody agreed' "wrensmith $old" (Update-Itself (Msi $asking) again $asking)
+      Check 'what msiexec says then' 1602 $script:ended
+      Check-Version 'after it' $old
       Check 'after an update with other terms' "wrensmith $asking and wrensmith $asking" (Update-Itself (Msi $asking) again $asking)
       Check-Version 'after it' $asking
       Check-Removed (Msi $asking)
@@ -404,6 +407,12 @@ function Test-Asks {
   $null = $case.Handle
   $asked = Wait-Page 180
   Check 'other terms open the page' True $asked
+  if ($asked) {
+    # Cancel asks whether it is meant, and "Yes" is Alt+Y there. The last page has only "Close".
+    foreach ($key in '{ESC}', '%y', '{ENTER}') { $keys.SendKeys($key); Start-Sleep 3 }
+    $asked = Wait-Page 180
+    Check 'and once more with the next try' True $asked
+  }
   if ($asked) { Send-Agreement asks }
   if (-not $case.WaitForExit(240000)) { Stop-Process -Id $case.Id }
   Check 'the update with other terms' 0 $case.ExitCode

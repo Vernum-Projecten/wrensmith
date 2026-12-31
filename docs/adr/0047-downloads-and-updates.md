@@ -49,7 +49,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    packages on Ubuntu 24.04 and 26.04, and that both refuse Debian 12.
 5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
    it works in CI. Its names are readable in light and in dark. Windows shows one page and asks for no
-   administrator. The `.deb` has AppStream data that `appstreamcli validate` accepts.
+   administrator. A person ticks there that they agree to the terms for the parts of Microsoft, and an update asks that again only when
+   the text changed ([ADR 0040](0040-directx-compiler.md#the-c-libraries-of-microsoft)). The `.deb` has AppStream data that `appstreamcli validate` accepts.
 6. **A package is installed and started before the version file names it.** On Linux nothing else
    looks inside a file with our signature.
 
