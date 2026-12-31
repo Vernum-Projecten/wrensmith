@@ -50,7 +50,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0037](0037-pictures-without-shared-memory.md) | Pictures go over a socket of their own, and messages are MessagePack | Accepted |
 | [0038](0038-open-trust-and-create.md) | How a project is looked at, trusted, made and built | Accepted |
 | [0039](0039-scene-files.md) | Scenes are `.bsn` files | Accepted |
-| [0040](0040-directx-compiler.md) | The compiler for DirectX 12 lies beside the engine | Proposed, licence |
+| [0040](0040-directx-compiler.md) | We build the compiler for DirectX 12 ourselves, and it lies beside the engine | Accepted, one open question |
 | [0041](0041-no-jackdaw.md) | No parts of another editor in our engine | Accepted |
 | [0042](0042-scene-document.md) | A scene is a document that keeps every byte, and a thing has a number in memory | Accepted |
 | [0043](0043-terminal.md) | What the terminal lets a program do | Accepted |

@@ -3,6 +3,8 @@
 
 //! How the engine and the app find each other.
 
+use std::env;
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -21,6 +23,32 @@ fn the_engine_says_what_it_is() -> Outcome {
     assert_eq!(introduction.bevy.to_string(), wrensmith_engine::BEVY);
     assert_eq!(introduction.engine.to_string(), env!("CARGO_PKG_VERSION"));
     assert_eq!(introduction.abilities, Abilities::all());
+    Ok(())
+}
+
+/// The compiler for DirectX 12 beside the engine has to be the one that it uses. When that one cannot be
+/// loaded, the engine takes the slow one of Windows, and every other test still passes.
+///
+/// `WRENSMITH_COMPILER` is what a check wants, so that a file in the wrong folder is noticed too.
+#[test]
+fn the_engine_uses_the_compiler_beside_it_and_says_so() -> Outcome {
+    let process = Process::start(ENGINE, |engine| {
+        if cfg!(windows) {
+            engine.env("WGPU_BACKEND", "dx12");
+        }
+    })?;
+    let running = let_in(process)?;
+    let line = running
+        .process
+        .wait_for_line("the engine draws with this")?;
+    let is_there = Path::new(ENGINE).with_file_name("dxcompiler.dll").is_file();
+    let beside = match (cfg!(windows), is_there) {
+        (true, true) => "dxcompiler.dll",
+        (true, false) => "FXC",
+        (false, _) => "the driver",
+    };
+    let wanted = env::var("WRENSMITH_COMPILER").unwrap_or_else(|_| beside.into());
+    assert!(line.contains(&format!("compiler=\"{wanted}\"")), "{line}");
     Ok(())
 }
 
