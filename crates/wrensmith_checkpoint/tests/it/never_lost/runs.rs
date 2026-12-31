@@ -231,23 +231,61 @@ fn a_text_that_no_checkpoint_has_is_told_as_it_is() -> Answer {
     Ok(())
 }
 
-/// A person makes a checkpoint while the restore is unfinished, and then deletes the text. The store can lose
-/// that checkpoint too.
+/// A person makes a checkpoint while the restore is unfinished, and then deletes the text. The disk can have
+/// damaged it in the store by then.
 #[test]
 fn a_checkpoint_of_a_person_with_the_text_is_named() -> Answer {
-    for is_lost in [false, true] {
-        let mut phases = vec![
-            held("f/x.log", 2, Some(4)),
-            Phase::Damage("a"),
-            Phase::Record { is_fresh: false },
-            Phase::Act(vec![Do::Remove("f/x.log")]),
-        ];
-        if is_lost {
-            phases.push(Phase::LosePack);
+    for stops_after in [0, 4, 8, 11] {
+        let mut crash = held("f/x.log", 2, Some(stops_after));
+        if let Phase::CrashWithHeld { place, .. } = &mut crash {
+            *place = (Lies::Usual, true);
         }
-        run(&phases).map_err(|error| format!("{is_lost}: {error}"))?;
+        for damaged in ["a", "f/x.log"] {
+            let phases = [
+                crash.clone(),
+                Phase::LosePack,
+                Phase::Record { is_fresh: false },
+                Phase::Damage(damaged),
+                Phase::Act(vec![Do::Remove("f/x.log")]),
+            ];
+            run(&phases).map_err(|error| format!("{stops_after} {damaged}: {error}"))?;
+        }
     }
     Ok(())
+}
+
+/// The disk damages a checkpoint after the restore noted that it has the text.
+#[test]
+fn a_checkpoint_that_lost_the_text_is_not_named() -> Answer {
+    let hidden = |name| Do::Write {
+        name,
+        is_large: false,
+        is_hidden: true,
+    };
+    let mut crash = held("b/c", 2, None);
+    if let Phase::CrashWithHeld { around, .. } = &mut crash {
+        around.during = vec![(Step::Reading, 0, Do::Remove("b"))];
+    }
+    let restore = Phase::Restore {
+        to: 914,
+        around: Around {
+            during: vec![
+                (Step::Changing, 0, hidden("f/g")),
+                (Step::Changing, 1, Do::Remove(".env")),
+                (Step::Checking, 4, hidden("a")),
+                (Step::Changing, 4, Do::Rename("b/c", "b")),
+            ],
+            stops_after: None,
+            is_fresh: true,
+        },
+    };
+    run(&[
+        crash,
+        Phase::CleanUp(3),
+        Phase::LosePack,
+        restore,
+        Phase::LosePack,
+    ])
 }
 
 /// The note is damaged, and nobody may look into the folder that the text lies in.
