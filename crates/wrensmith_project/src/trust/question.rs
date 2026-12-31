@@ -384,7 +384,7 @@ fn fingerprint_of_git(repository: &Repository) -> Option<String> {
     for (path, text) in outside {
         all.add(b"outside");
         all.add(path.as_os_str().as_encoded_bytes());
-        all.add(text.as_bytes());
+        all.add(text);
     }
     Some(hex(&all.0.finalize()))
 }

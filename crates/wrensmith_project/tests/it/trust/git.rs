@@ -615,6 +615,51 @@ fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
     Ok(())
 }
 
+/// Another project can fill a folder that this one names. It is compared as an included file is.
+#[test]
+fn a_change_in_a_folder_for_hooks_outside_is_noticed() -> Outcome {
+    let place = Place::new()?;
+    let hooks = place.around.path().join("hooks");
+    place.write(".git/config", "[core]\nhooksPath = ../hooks\n")?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(!asks_for_git(&place.trusted()?), "there is no folder yet");
+    // A compiled hook is no text.
+    for (name, text) in [
+        ("pre-commit", &b"one"[..]),
+        ("pre-commit", b"two"),
+        ("post-checkout", b"\xff\xfe"),
+    ] {
+        fs::create_dir_all(&hooks)?;
+        fs::write(hooks.join(name), text)?;
+        assert!(asks_for_git(&place.trusted()?), "{name}");
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{name}");
+    }
+    // Git runs none of these.
+    fs::write(hooks.join("pre-push.sample"), "")?;
+    fs::create_dir_all(hooks.join("more"))?;
+    assert!(!asks_for_git(&place.trusted()?));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let hook = hooks.join("pre-commit");
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+        assert!(asks_for_git(&place.trusted()?), "Git runs it now");
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?));
+        // Nobody knows what is in it.
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o000))?;
+        assert!(asks_for_git(&place.trusted()?));
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    }
+    for number in 0..100 {
+        fs::write(hooks.join(format!("hook{number}")), "")?;
+    }
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(asks_for_git(&place.trusted()?), "that is too much to read");
+    Ok(())
+}
+
 /// What stands there is not shown, so the person has to hear that.
 #[test]
 fn a_setting_that_leads_out_of_the_repository_says_so() -> Outcome {

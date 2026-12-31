@@ -45,9 +45,9 @@ pub(super) struct Repository {
     pub(super) refuses: Option<GitRefuses>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
     pub(super) programs: Vec<ProgramSetting>,
-    /// Files outside the repository that its settings include, with their whole text. They are not
+    /// Files outside the repository that its settings include, and the hooks in a folder there. They are not
     /// shown, because nobody asked us to look there.
-    pub(super) outside: Vec<(PathBuf, String)>,
+    pub(super) outside: Vec<(PathBuf, Vec<u8>)>,
 }
 
 impl Repository {

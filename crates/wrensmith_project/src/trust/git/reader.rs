@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use gix_config::File;
@@ -30,6 +31,10 @@ const PARTS: [&str; 7] = [
     "worktrees",
     "lfs",
 ];
+
+/// More hooks than Git has, by far. A folder with more files is for something else, and reading all of them
+/// before each command would take long.
+const MOST_HOOKS: usize = 100;
 
 /// Why a file or folder was read. One can be read for more than one reason.
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -78,7 +83,7 @@ pub(super) struct Reader<'a> {
     /// What was read already, by its real path.
     seen: BTreeSet<(What, PathBuf)>,
     programs: Vec<ProgramSetting>,
-    outside: Vec<(PathBuf, String)>,
+    outside: Vec<(PathBuf, Vec<u8>)>,
 }
 
 impl<'a> Reader<'a> {
@@ -105,7 +110,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads the submodules too, because Git works in them for a command in the project.
-    pub(super) fn finish(mut self) -> (Vec<ProgramSetting>, Vec<(PathBuf, String)>) {
+    pub(super) fn finish(mut self) -> (Vec<ProgramSetting>, Vec<(PathBuf, Vec<u8>)>) {
         loop {
             // The working folders come first, because only they tell where a relative hook lies.
             if let Some(tree) = self.trees.pop() {
@@ -411,7 +416,7 @@ impl<'a> Reader<'a> {
                 }
                 if section == "core" && key.eq_ignore_ascii_case("hookspath") {
                     // The user knows where their own setting leads.
-                    let _is_known = self.hooks_elsewhere(&path, works_in, &value);
+                    let _is_known = self.hooks_elsewhere(&path, works_in, &value, Whose::User);
                 } else if section.starts_with("include") && key.eq_ignore_ascii_case("path") {
                     match self.included(&path, &value) {
                         Some(file) => waiting.push(file),
@@ -424,7 +429,13 @@ impl<'a> Reader<'a> {
 
     /// Lists the hooks in a folder that a setting names, when it lies in the project, where it can come with a
     /// pull. Returns whether the setting leads somewhere else. Git sees the folder from one of `works_in`.
-    fn hooks_elsewhere(&mut self, setting: &Path, works_in: &[PathBuf], named: &str) -> bool {
+    fn hooks_elsewhere(
+        &mut self,
+        setting: &Path,
+        works_in: &[PathBuf],
+        named: &str,
+        whose: Whose,
+    ) -> bool {
         // NOTE: `git_config_pathname` of Git 2.54 and 2.56 takes this word off. An older Git reads the whole
         // value as a name, which Windows allows for no folder.
         let optional = named.strip_prefix(":(optional)");
@@ -450,12 +461,62 @@ impl<'a> Reader<'a> {
                     {
                         self.hooks(&folder);
                     }
-                    Some(_elsewhere) => leads_out = true,
+                    Some(folder) => {
+                        leads_out = true;
+                        if whose == Whose::Project {
+                            self.hooks_outside(&folder);
+                        }
+                    }
                     None => self.unknown(setting),
                 }
             }
         }
         leads_out
+    }
+
+    /// Takes what Git can run in a folder outside the repository, to notice a change. It is not shown, because
+    /// nobody asked us to look there. Another project can fill that folder.
+    fn hooks_outside(&mut self, folder: &Path) {
+        if leads_to_another_computer(self.folder, folder) {
+            return self.unknown(folder);
+        }
+        let entries = match folder.read_dir() {
+            Ok(entries) => entries,
+            // Git passes over it too.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return;
+            }
+            Err(_) => return self.unknown(folder),
+        };
+        let mut count = 0_usize;
+        for entry in entries {
+            count = count.saturating_add(1);
+            let Ok(entry) = entry else {
+                return self.unknown(folder);
+            };
+            if count > MOST_HOOKS || !self.budget.step() {
+                return self.unknown(folder);
+            }
+            let hook = entry.path();
+            if hook.extension() == Some(OsStr::new("sample")) || hook.is_dir() {
+                continue;
+            }
+            match read::bytes_above(self.folder, &hook, WRITTEN) {
+                Ok(Some(mut program)) => {
+                    // Git runs only what may run.
+                    program.push(u8::from(may_run(&hook)));
+                    self.outside.push((hook, program));
+                }
+                // A link that leads nowhere.
+                Ok(None) => {}
+                Err(_) => return self.unknown(folder),
+            }
+        }
     }
 
     /// Reads the repositories of submodules. The name of a submodule can be anything, and can have
@@ -596,7 +657,8 @@ impl<'a> Reader<'a> {
                         }
                     }
                     if setting.is("core", "hookspath") {
-                        leads_out = self.hooks_elsewhere(&path, works_in, &setting.value);
+                        leads_out =
+                            self.hooks_elsewhere(&path, works_in, &setting.value, Whose::Project);
                     }
                     if may_show {
                         self.take(&path, setting, leads_out, remotes);
@@ -605,7 +667,7 @@ impl<'a> Reader<'a> {
             }
             if !may_show {
                 let label = self.label(&path);
-                self.outside.push((label, text));
+                self.outside.push((label, text.into_bytes()));
             }
         }
         is_known
@@ -687,6 +749,26 @@ impl<'a> Reader<'a> {
             }
         }
     }
+}
+
+/// Whose setting names a folder for hooks. The user knows where their own one leads.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Whose {
+    Project,
+    User,
+}
+
+#[cfg(unix)]
+fn may_run(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    file.metadata()
+        .is_ok_and(|found| found.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows has no such right, and Git asks for none there.
+#[cfg(windows)]
+const fn may_run(_: &Path) -> bool {
+    true
 }
 
 /// One setting. The section is in small letters.
