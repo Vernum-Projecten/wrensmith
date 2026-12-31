@@ -92,6 +92,24 @@ fn an_app_that_was_removed_does_not_come_back() -> Answer {
     Ok(())
 }
 
+/// A person puts a newer app there while the old one still runs.
+#[test]
+fn an_app_that_was_replaced_meanwhile_stays() -> Answer {
+    let world = World::new()?;
+    let app = world.start(OLD)?;
+    let state = app.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    let by_hand = world.path().join("by hand");
+    fs::create_dir_all(&by_hand)?;
+    let newer = crate::package::app(&by_hand, "0.3.0")?;
+    fs::rename(&world.app, world.path().join("trash"))?;
+    fs::rename(newer, &world.app)?;
+    let put = app.updates.put_in_place(Next::End);
+    assert_eq!(world.installed()?, "0.3.0", "{put:?}");
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    Ok(())
+}
+
 #[test]
 fn a_folder_that_cannot_be_written_is_known_before_the_download() -> Answer {
     let world = World::new()?;
