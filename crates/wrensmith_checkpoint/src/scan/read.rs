@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tempfile::TempPath;
 use wrensmith_project::{Links, Stamp, open_real_file};
@@ -19,8 +19,8 @@ use crate::work::{Step, in_threads};
 use crate::{StoreError, Work};
 
 /// A file that another program writes gets this many chances to stand still, with these pauses in
-/// milliseconds.
-const PAUSES: [u64; 6] = [5, 20, 80, 160, 320, 640];
+/// milliseconds. A text that first shows after the longest one needs two more looks.
+const PAUSES: [u64; 8] = [5, 20, 80, 160, 320, 640, 40, 40];
 
 /// A file to read, or one whose content is known already.
 #[derive(Debug)]
@@ -136,12 +136,17 @@ fn read_file(
         let read = read_once(place, &full, keeps, work)?;
         let now = Stamp::at(&full, &full.symlink_metadata()?);
         if now == read.stamp && read.size == read.stamp.size {
-            // Two changes in one moment have the same stamp, so a fresh file is read twice.
+            // Two changes in one moment have the same stamp, so a fresh file is read twice. Both can fall
+            // into the moment in which a program emptied the file to save it, so that has to be over.
             let is_sure = place.now.is_none_or(|now| read.stamp.is_settled(now));
-            if is_sure || before == Some(read.hash) {
+            let is_calm = !read.stamp.is_just_written(SystemTime::now());
+            if is_sure || is_calm && before == Some(read.hash) {
                 return Ok(read);
             }
             before = Some(read.hash);
+            if !is_calm {
+                thread::sleep(Duration::from_millis(pause));
+            }
         } else {
             before = None;
             thread::sleep(Duration::from_millis(pause));
@@ -205,4 +210,82 @@ fn read_once(
         stamp,
         got: Got::Copied(copy),
     })
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test may fail with an assertion or with an error"
+)]
+mod tests {
+    use std::fs;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Instant;
+
+    use wrensmith_project::ProjectRoot;
+    use wrensmith_project::trust::OwnFolders;
+
+    use super::*;
+
+    /// Many programs empty a file before they write it, and several looks can fall in between.
+    #[test]
+    fn a_file_that_is_empty_while_it_is_saved_is_read_again()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // The first is a usual save, and the next ones take about a tenth and half a second.
+        fills_between(0, 1)?;
+        fills_between(0, 3)?;
+        fills_between(0, 4)?;
+        // The text comes in the longest pause.
+        fills_between(3, 5)
+    }
+
+    /// Lets a program save after each look, then empty the file after one, and fill it after another one.
+    fn fills_between(empties: u32, fills: u32) -> Result<(), Box<dyn std::error::Error>> {
+        const TEXT: &[u8] = b"the whole text";
+        let around = tempfile::tempdir()?;
+        let project = ProjectRoot::open(around.path())?;
+        let rules = OwnFolders::default().ignore_rules(&project);
+        let full = project.folder().join("scene");
+        // A busy computer can need longer than the moment that a save may take, and then it says nothing.
+        for _ in 0..100 {
+            let moment = Mutex::new(Instant::now());
+            fs::write(&full, "before")?;
+            let looks = AtomicU32::new(0);
+            let goes_on = || match looks.fetch_add(1, Ordering::Relaxed) {
+                now if now == empties => {
+                    let _empty = File::create(&full);
+                    moment.lock().is_ok_and(|mut at| {
+                        *at = Instant::now();
+                        true
+                    })
+                }
+                // Windows takes no notice when an empty file is emptied, so it has a text until then.
+                now if now < empties => fs::write(&full, format!("before {now}")).is_ok(),
+                now if now == fills => fs::write(&full, TEXT).is_ok(),
+                _ => true,
+            };
+            let place = Place {
+                project: &project,
+                all: around.path(),
+                store: around.path(),
+                rules: &rules,
+                now: Some(SystemTime::now()),
+            };
+            let file = Wanted {
+                path: "scene".into(),
+                stamp: Stamp::of(&full.metadata()?),
+                rights: None,
+                known: None,
+            };
+            let done = read_file(&place, &file, false, &Work::new(&|_| {}, &goes_on));
+            let took = moment.lock().map_err(|_poisoned| "poisoned")?.elapsed();
+            match done {
+                Ok(done) if done.hash == Hash::of(TEXT) => return Ok(()),
+                Ok(_) => assert!(took > Duration::from_millis(450), "empty after {took:?}"),
+                Err(_) => return Err("it was not read".into()),
+            }
+        }
+        Err("the computer is too slow for this".into())
+    }
 }

@@ -204,6 +204,38 @@ jobs:
             cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast
           fi
 
+  # Every version of macOS that GitHub has. On FAT the older ones say that they exchanged two files, and
+  # then one of them is gone (ADR 0007). A pull request tries only one version.
+  disks:
+    name: disks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only xcode-27 has macOS 27 now. A macos-27 takes its place when it comes.
+        os: [macos-15, macos-latest, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No saved libraries: the room for them belongs to the pull requests.
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: The version of macOS
+        run: sw_vers
+      - name: Files, trust and checkpoints on disks of other kinds
+        run: |
+          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
+            --no-fail-fast -E 'test(/^disks::/)'
+
   # The website signs the file about versions every week, and the app trusts one for 30 days. Here somebody hears
   # it with two weeks left, also when that workflow never ran (ADR 0047).
   versions:
@@ -278,7 +310,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [release, random, templates, versions, told, appimage]
+    needs: [release, random, templates, disks, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io::{Seek as _, SeekFrom, Write as _};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -198,7 +199,10 @@ fn a_project_that_goes_away_gives_no_checkpoint() -> Answer {
         }
         fs::rename(&away, &game)?;
     }
-    assert_eq!(checkpoints.record(asked("two"), &quiet())?.files, 100);
+    assert_eq!(
+        checkpoints.record(asked("two"), &quiet())?.checkpoint.files,
+        100
+    );
     Ok(())
 }
 
@@ -215,7 +219,9 @@ fn what_vanishes_while_it_is_read_is_told() -> Answer {
         }
     };
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &Work::new(&progress, &|| true))?;
+    let made = checkpoints
+        .record(asked("one"), &Work::new(&progress, &|| true))?
+        .checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     let found: Vec<_> = left_out
         .iter()
@@ -253,7 +259,7 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
                 ..asked("one")
             };
             let made = checkpoints.record(new, &quiet());
-            let made = made.map_err(|error| text(&error))?;
+            let made = made.map_err(|error| text(&error))?.checkpoint;
             let file = checkpoints.file(made.id, "scene".as_ref(), 1_000_000, &quiet());
             if let Some(mut bytes) = file.map_err(|error| text(&error))? {
                 bytes.dedup();
@@ -294,20 +300,33 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
 /// Here it changes after each time that it was read, so it never stands still.
 #[test]
 fn a_file_that_never_stands_still_is_told() -> Answer {
+    // Each state is whole, and none is there twice.
+    never_stands_still(|path, beside, text| {
+        fs::write(beside, text).and_then(|()| fs::rename(beside, path))
+    })?;
+    // The file is empty for a moment each time.
+    never_stands_still(|path, _, text| fs::write(path, text))
+}
+
+fn never_stands_still(save: impl Fn(&Path, &Path, &str) -> std::io::Result<()> + Sync) -> Answer {
     let world = World::new()?;
-    world.write("log", "0")?;
+    world.write("log", "none of the numbers")?;
     let checkpoints = world.open()?;
     let path = world.game().join("log");
     let count = std::sync::atomic::AtomicU64::new(0);
     let goes_on = || {
+        // Several threads ask, so each one saves in a place of its own.
         let count = count.fetch_add(1, Ordering::Relaxed);
-        fs::write(&path, format!("{count}")).is_ok()
+        let beside = world.path(&format!("log {count}"));
+        save(&path, &beside, &format!("{count}")).is_ok()
     };
     let new = wrensmith_checkpoint::NewCheckpoint {
         now: SystemTime::now(),
         ..asked("one")
     };
-    let made = checkpoints.record(new, &Work::new(&|_| {}, &goes_on))?;
+    let made = checkpoints
+        .record(new, &Work::new(&|_| {}, &goes_on))?
+        .checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     let whys: Vec<_> = left_out.iter().map(|one| one.why).collect();
     assert_eq!((made.files, whys), (0, vec![Why::KeepsChanging]));
@@ -386,7 +405,7 @@ fn the_time_goes_on_while_a_restore_waits() -> Answer {
     let world = World::new()?;
     world.write("main.rs", "1")?;
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &quiet())?;
+    let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
     world.write("main.rs", "2")?;
     let (send, receive) = std::sync::mpsc::channel();
     let send = Mutex::new(send);
