@@ -42,15 +42,12 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: packaging/source.sh "$COMMIT" "$VERSION"
       - name: Libraries
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-about@0.9.3
       # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
@@ -94,12 +91,10 @@ jobs:
         with:
           name: linux-programs
           path: programs
-      - name: Tools
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            dpkg-dev patchelf libxkbcommon-x11-0
+      - name: Packages for the tools
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: package
       - name: Package
         run: |
           set -euo pipefail
@@ -138,18 +133,30 @@ jobs:
         with:
           name: linux-download
           path: made
+      - name: Tools that look at a window
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: display window driverless
+      # The computers of GitHub have no graphics card, and no driver either before the next step.
+      - name: What the app says without a driver
+        run: |
+          set -euo pipefail
+          chmod +x made/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          packaging/linux/others.sh words made/*.AppImage
+      - name: A driver
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: driver
       - name: Install, start and remove
+        timeout-minutes: 8 # apt installs the .deb as a person does, and it has no limit of its own.
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick dbus libvulkan1
-          chmod +x made/*.AppImage
-          export APPIMAGE_EXTRACT_AND_RUN=1
-          # The computers of GitHub have no graphics card, and no driver either before the next line.
-          packaging/linux/others.sh words made/*.AppImage
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
           dpkg-query --show --showformat='Mesa on this Ubuntu: ${Version}\n' mesa-vulkan-drivers
           mkdir pictures
+          chmod +x made/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
           packaging/linux/try.sh pictures/appimage.png made/*.AppImage
           packaging/linux/others.sh paths made/*.AppImage
           sudo apt-get install -y --no-install-recommends ./made/*.deb

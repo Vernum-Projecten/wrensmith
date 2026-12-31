@@ -20,8 +20,12 @@ mod look;
 mod tests;
 mod travel;
 
+use std::time::Duration;
+
 use bevy::app::{App, Plugin, PreUpdate};
 use bevy::camera::{PerspectiveProjection, Projection};
+use bevy::camera_controller::pan_orbit_camera::controller::momentum::Momentum;
+use bevy::camera_controller::pan_orbit_camera::controller::smoothing::Smoothing;
 use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicatorPlugin;
 use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use bevy::ecs::bundle::Bundle;
@@ -40,6 +44,28 @@ pub(crate) use travel::{Journey, go, go_at_once, now};
 
 /// How far away a camera looks at first, when nobody knows what it shows.
 const FIRST_DISTANCE: f64 = 10.0;
+
+/// The camera goes the way of the hand in the same round.
+///
+/// Bevy would spread a turn over 30 ms and a slide over 10, and drop the rest when the button goes up earlier.
+const AT_ONCE: Smoothing = Smoothing {
+    pan: Duration::ZERO,
+    orbit: Duration::ZERO,
+    zoom: Duration::ZERO,
+};
+
+/// The camera stops with the hand.
+///
+/// NOTE: Bevy 0.20.1 keeps the speed for each round and not for each second, so a camera that goes on would
+/// go farther on a slow computer. Without a time to look back over, it finds no speed.
+const NO_MOMENTUM: Momentum = Momentum {
+    pan_damping: 0,
+    pan_friction: 0.0,
+    init_pan: Duration::ZERO,
+    orbit_damping: 0,
+    orbit_friction: 0.0,
+    init_orbit: Duration::ZERO,
+};
 
 pub(crate) struct GazePlugin;
 
@@ -89,7 +115,12 @@ pub(crate) fn controls(lens: &Projection) -> impl Bundle {
             lens => lens.clone(),
         },
     };
-    let control = PanOrbitCamera::default().with_initial_anchor_depth(FIRST_DISTANCE);
+    let control = PanOrbitCamera {
+        smoothing: AT_ONCE,
+        momentum: NO_MOMENTUM,
+        ..PanOrbitCamera::default()
+    }
+    .with_initial_anchor_depth(FIRST_DISTANCE);
     (gaze, control, fly::wings())
 }
 
