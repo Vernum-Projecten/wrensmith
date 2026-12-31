@@ -40,6 +40,17 @@
       "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
       "signature": "three\n",
       "minimum_os_version": "2.39"
+    },
+    {
+      "name": "wrensmith_0.10.0_amd64.deb",
+      "url": "https://github.com/Vernum-Projecten/wrensmith/releases/download/v0.10.0/wrensmith_0.10.0_amd64.deb",
+      "os": "linux",
+      "arch": "x86_64",
+      "format": "deb",
+      "size": 1004,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "signature": "four\n",
+      "minimum_os_version": "2.39"
     }
   ]
 }

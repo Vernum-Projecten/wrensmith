@@ -25,7 +25,8 @@ pub enum State {
     },
     /// There is a new version, and nothing was downloaded.
     Offered(Arc<Offer>),
-    /// There is a new version, and a person skipped it or wants to hear about it later.
+    /// There is a new version, and a person skipped it or wants to hear about it later. One that was ready and is
+    /// for later still takes its place when the app ends.
     Declined(Arc<Offer>),
     /// The package is on its way.
     Downloading {

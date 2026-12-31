@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-about@0.9.3
       - name: The check itself
@@ -71,13 +71,16 @@ jobs:
           name: windows-programs
           path: programs
       - name: Version
+        id: version
         shell: bash
         run: |
           set -euo pipefail
           version="$(packaging/version.sh)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Package
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           packaging\windows\tools.ps1 C:\wix
           packaging\windows\package.ps1 programs made C:\wix $env:VERSION
@@ -86,6 +89,8 @@ jobs:
         run: rustup toolchain install
       - name: Try it
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           $made = cargo test --locked -p wrensmith_update --test it --no-run --message-format=json | ConvertFrom-Json
           $updater = ($made | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'it' }).executable

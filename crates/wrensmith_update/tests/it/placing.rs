@@ -22,8 +22,25 @@ fn a_new_version_takes_its_place_at_the_end() -> Answer {
     drop(app);
     let app = world.start(NEW)?;
     assert!(matches!(app.updates.state(), State::Unknown));
-    assert!(!world.folders().cache().join("update").exists());
+    let left = std::fs::read_dir(world.folders().cache().join("update"))?;
+    assert_eq!(left.count(), 0);
     assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
+    Ok(())
+}
+
+/// A person can keep the app elsewhere. The link stays, and the app behind it is the new one.
+#[test]
+fn an_app_behind_a_link_is_replaced_where_it_is() -> Answer {
+    let world = World::new()?;
+    let elsewhere = world.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere)?;
+    let real = elsewhere.join(world.app.file_name().ok_or("no name")?);
+    fs::rename(&world.app, &real)?;
+    std::os::unix::fs::symlink(&real, &world.app)?;
+    assert_eq!(world.start(OLD)?.update(Next::End)?, None);
+    assert!(world.app.is_symlink());
+    assert_eq!(world.installed()?, "0.2.0");
+    assert_eq!(fs::read_dir(&elsewhere)?.count(), 1);
     Ok(())
 }
 
@@ -79,14 +96,42 @@ fn an_app_that_was_removed_does_not_come_back() -> Answer {
 fn a_folder_that_cannot_be_written_is_known_before_the_download() -> Answer {
     let world = World::new()?;
     let folder = world.app.parent().ok_or("no folder")?;
+    // Somebody changes it while the app runs.
+    let app = world.start(OLD)?;
     fs::set_permissions(folder, Permissions::from_mode(0o555))?;
-    let state = world.start(OLD)?.fetch();
+    let state = app.fetch();
     fs::set_permissions(folder, Permissions::from_mode(0o755))?;
     let (step, problem) = failed(state?)?;
     assert_eq!(step, Step::Download);
     assert!(matches!(*problem, Problem::NotAllowed(_)), "{problem:?}");
     assert_eq!(world.server.asked_for(PACKAGE), 0);
     assert_eq!(world.installed()?, "0.1.0");
+    Ok(())
+}
+
+/// The app ends all the same, so only the next start can tell it.
+#[test]
+fn a_version_that_cannot_take_its_place_is_told_after_the_next_start() -> Answer {
+    let world = World::new()?;
+    let app = world.start(OLD)?;
+    let state = app.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    assert_eq!(app.updates.installed(), Some(&*world.app.canonicalize()?));
+    let folder = world.app.parent().ok_or("no folder")?;
+    fs::set_permissions(folder, Permissions::from_mode(0o555))?;
+    let refused = app.updates.put_in_place(Next::StartAgain);
+    fs::set_permissions(folder, Permissions::from_mode(0o755))?;
+    assert!(matches!(refused, Err(problem) if matches!(*problem, Problem::NotAllowed(_))));
+    drop(app);
+    let app = world.start(OLD)?;
+    let (step, problem) = failed(app.updates.state())?;
+    assert_eq!(step, Step::PutInPlace);
+    assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
+    assert_eq!(world.installed()?, "0.1.0");
+    // A person tries it again.
+    drop(app);
+    assert_eq!(world.start(OLD)?.update(Next::End)?, None);
+    assert_eq!(world.installed()?, "0.2.0");
     Ok(())
 }
 

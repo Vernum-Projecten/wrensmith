@@ -1,23 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Reads the signed file about versions.
-//!
-//! The library has a reader too. That one does not say which system a package needs, and takes a file
-//! without an end or with one that is far away.
+//! Reads the signed file about versions. `packaging/versions.jq` makes it.
 
 use std::env::consts::{ARCH, OS};
+use std::io;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui_updater_core::manifest::{Manifest, ManifestAsset};
-use gpui_updater_core::verify::verify_minisign_bytes;
-use gpui_updater_core::{Asset, Release};
 use semver::Version;
-use ureq::Agent;
-use ureq::tls::{RootCerts, TlsConfig};
+use serde::Deserialize;
 
+use crate::downloads::{OpenDownloads, SIGNATURE, VERSIONS};
+use crate::keeper::Keeper;
 use crate::place::PACKAGE;
-use crate::{Problem, Source};
+use crate::{Problem, Source, seal, web};
 
 /// So many days the file about versions counts after it was signed. The workflow that signs it reads
 /// this number.
@@ -32,36 +29,116 @@ const MOST: u64 = 4 * 1024 * 1024;
 /// More than a signature needs.
 const MOST_OF_A_SIGNATURE: u64 = 16 * 1024;
 
-const CONNECT: Duration = Duration::from_secs(15);
+/// The only form of the file that this app knows.
+const FORM: u32 = 1;
 
-/// The time for one of the two files.
-const LIMIT: Duration = Duration::from_mins(1);
+/// The file as it is written.
+#[derive(Deserialize)]
+struct Written {
+    schema_version: u32,
+    app_id: Option<String>,
+    channel: Option<String>,
+    version: String,
+    published_at: Option<String>,
+    expires: Option<String>,
+    release_url: Option<String>,
+    notes: Option<String>,
+    assets: Vec<Asset>,
+}
 
-/// The newest version, and the oldest system that it needs.
-#[derive(Debug)]
-pub(crate) struct Newest {
-    pub(crate) release: Release,
+#[derive(Deserialize)]
+struct Asset {
+    url: String,
+    os: Option<String>,
+    arch: Option<String>,
+    format: Option<String>,
+    size: Option<u64>,
+    sha256: Option<String>,
+    signature: Option<String>,
+    minimum_os_version: Option<String>,
+}
+
+/// The newest version.
+#[derive(Clone, Debug)]
+pub(crate) struct Release {
+    pub(crate) version: Version,
+    /// The package for this copy of the app. A copy that came in another way than ours has none.
+    pub(crate) package: Option<Package>,
+    /// Why there is no package, when this copy of the app needs one. The file still says which versions there are.
+    pub(crate) without: Option<Arc<Problem>>,
+    /// The oldest system that the package runs on.
     pub(crate) oldest: Option<String>,
+    pub(crate) notes: String,
+    pub(crate) published: Option<SystemTime>,
+    pub(crate) page: Option<String>,
 }
 
-/// Fetches the file and reads nothing in it before its signature is right.
-pub(crate) fn newest(source: &Source, now: SystemTime) -> Result<Newest, Problem> {
-    let agent = agent(source.is_here());
-    let file = get(&agent, &source.address, MOST)?;
-    let signature = get(
-        &agent,
-        &format!("{}.minisig", source.address),
-        MOST_OF_A_SIGNATURE,
-    )?;
-    let keys: Vec<&str> = source.versions.all().map(String::as_str).collect();
-    let signature = String::from_utf8_lossy(&signature);
-    verify_minisign_bytes(&file, &keys, &signature)?;
-    read(&file, source, now)
+/// What a download has to be.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Package {
+    pub(crate) url: String,
+    pub(crate) size: u64,
+    pub(crate) sha256: [u8; 32],
+    pub(crate) signature: String,
 }
 
-fn read(file: &[u8], source: &Source, now: SystemTime) -> Result<Newest, Problem> {
-    let file: Manifest = serde_json::from_slice(file).map_err(nothing)?;
-    if file.schema_version.is_some_and(|version| version != 1) {
+/// The file about versions with its signature, as they came.
+#[derive(Clone, Debug)]
+pub(crate) struct Signed {
+    file: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+impl Signed {
+    fn fetch(source: &Source) -> Result<Self, Problem> {
+        let agent = web::for_small_files(source.is_here());
+        let signature = format!("{}.minisig", source.address);
+        Ok(Self {
+            file: web::get(&agent, &source.address, MOST)?,
+            signature: web::get(&agent, &signature, MOST_OF_A_SIGNATURE)?,
+        })
+    }
+
+    /// Keeps both beside the package, for the next start.
+    pub(crate) fn keep(&self, folder: &OpenDownloads) -> Result<(), Problem> {
+        folder.write(VERSIONS, &self.file)?;
+        folder.write(SIGNATURE, &self.signature)
+    }
+
+    /// Returns what an earlier start kept.
+    pub(crate) fn kept(folder: &OpenDownloads) -> io::Result<Self> {
+        Ok(Self {
+            file: folder.read_all(VERSIONS, MOST)?,
+            signature: folder.read_all(SIGNATURE, MOST_OF_A_SIGNATURE)?,
+        })
+    }
+
+    /// Reads nothing in the file before its signature is right.
+    pub(crate) fn newest(
+        &self,
+        source: &Source,
+        keeper: Keeper,
+        now: SystemTime,
+    ) -> Result<Release, Problem> {
+        let signature = String::from_utf8_lossy(&self.signature);
+        seal::check_bytes(&self.file, &signature, &source.versions)?;
+        read(&self.file, source, keeper, now)
+    }
+}
+
+/// Asks for the newest version.
+pub(crate) fn newest(
+    source: &Source,
+    keeper: Keeper,
+    now: SystemTime,
+) -> Result<(Release, Signed), Problem> {
+    let signed = Signed::fetch(source)?;
+    Ok((signed.newest(source, keeper, now)?, signed))
+}
+
+fn read(file: &[u8], source: &Source, keeper: Keeper, now: SystemTime) -> Result<Release, Problem> {
+    let file: Written = serde_json::from_slice(file).map_err(nothing)?;
+    if file.schema_version != FORM {
         return Err(nothing("the file has a form that this app does not know"));
     }
     if file.app_id.as_ref() != Some(&source.app) || file.channel.as_ref() != Some(&source.line) {
@@ -70,30 +147,76 @@ fn read(file: &[u8], source: &Source, now: SystemTime) -> Result<Newest, Problem
         ));
     }
     check_date(file.expires.as_deref(), now)?;
-    let version: Version = file.version.parse().map_err(nothing)?;
-    let asset = file
-        .assets
-        .into_iter()
-        .find(is_for_this_computer)
-        .ok_or_else(|| nothing(format!("there is no package for {OS} on {ARCH}")))?;
-    let mut release = Release::new(
-        version,
-        Asset::new(asset.name, asset.url, asset.size.unwrap_or(0)),
-    );
-    release.signature = asset.signature;
-    release.sha256 = asset.sha256.map(|hash| hash.to_ascii_lowercase());
-    release.notes = file.notes;
-    release.published_at = file.published_at.as_deref().and_then(moment);
-    release.release_url = file.release_url.filter(|page| page.starts_with("https://"));
-    Ok(Newest {
-        release,
-        oldest: asset.minimum_os_version,
-    })
+    let mut release = Release {
+        version: file.version.parse().map_err(nothing)?,
+        package: None,
+        without: None,
+        oldest: None,
+        notes: file.notes.unwrap_or_default(),
+        published: file.published_at.as_deref().and_then(moment),
+        page: file.release_url.filter(|page| page.starts_with("https://")),
+    };
+    let format = match keeper {
+        Keeper::App | Keeper::Unmoved => PACKAGE,
+        Keeper::DebPackage => "deb",
+        Keeper::Elsewhere => return Ok(release),
+    };
+    let asset = file.assets.into_iter().find(|asset| asset.is_for(format));
+    let package = asset
+        .ok_or_else(|| nothing(format!("there is no {format} for {OS} on {ARCH}")))
+        .and_then(|asset| {
+            release.oldest.clone_from(&asset.minimum_os_version);
+            asset.package()
+        });
+    match package {
+        Ok(package) => release.package = Some(package),
+        Err(problem) => release.without = Some(Arc::new(problem)),
+    }
+    Ok(release)
 }
 
-fn is_for_this_computer(asset: &ManifestAsset) -> bool {
-    let is = |found: &Option<String>, wanted: &str| found.as_deref() == Some(wanted);
-    is(&asset.os, OS) && is(&asset.arch, ARCH) && is(&asset.format, PACKAGE)
+impl Asset {
+    fn is_for(&self, format: &str) -> bool {
+        let is = |found: &Option<String>, wanted: &str| found.as_deref() == Some(wanted);
+        is(&self.os, OS) && is(&self.arch, ARCH) && is(&self.format, format)
+    }
+
+    /// A package without one of these could be any file.
+    fn package(self) -> Result<Package, Problem> {
+        let without = |what: &str| {
+            Problem::NotTrusted(
+                format!("the file about versions gives a package without {what}").into(),
+            )
+        };
+        Ok(Package {
+            url: self.url,
+            size: self
+                .size
+                .filter(|size| *size > 0)
+                .ok_or_else(|| without("a size"))?,
+            sha256: self
+                .sha256
+                .as_deref()
+                .and_then(hash)
+                .ok_or_else(|| without("a hash"))?,
+            signature: self.signature.ok_or_else(|| without("a signature"))?,
+        })
+    }
+}
+
+/// Reads a hash of 64 signs.
+fn hash(text: &str) -> Option<[u8; 32]> {
+    let text = text.as_bytes();
+    if text.len() != 64 {
+        return None;
+    }
+    let mut hash = [0; 32];
+    for (byte, signs) in hash.iter_mut().zip(text.as_chunks::<2>().0) {
+        let [high, low] = signs;
+        let digit = |sign: u8| char::from(sign).to_digit(16);
+        *byte = u8::try_from(digit(*high)? * 16 + digit(*low)?).ok()?;
+    }
+    Some(hash)
 }
 
 fn check_date(end: Option<&str>, now: SystemTime) -> Result<(), Problem> {
@@ -117,39 +240,14 @@ fn nothing(error: impl Into<crate::Cause>) -> Problem {
     Problem::NothingFits(error.into())
 }
 
-/// Speaks HTTPS only. Without it, only a server on this computer answers, as in a test.
-fn agent(is_here: bool) -> Agent {
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    let config = Agent::config_builder()
-        .user_agent("Wrensmith")
-        .tls_config(tls)
-        .https_only(!is_here)
-        .max_redirects(if is_here { 0 } else { 5 })
-        .timeout_resolve(Some(CONNECT))
-        .timeout_connect(Some(CONNECT))
-        .timeout_global(Some(LIMIT));
-    config.build().into()
-}
-
-fn get(agent: &Agent, address: &str, most: u64) -> Result<Vec<u8>, Problem> {
-    let no_answer = |error: ureq::Error| Problem::NoAnswer(error.into());
-    let mut answer = agent.get(address).call().map_err(no_answer)?;
-    answer
-        .body_mut()
-        .with_config()
-        .limit(most)
-        .read_to_vec()
-        .map_err(no_answer)
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
     use crate::Keys;
+
+    const HASH: &str = "AF00000000000000000000000000000000000000000000000000000000000009";
 
     fn source() -> Source {
         let keys = Keys {
@@ -178,7 +276,7 @@ mod tests {
                 {"name": "b", "url": "https://b", "os": OS, "arch": "other", "format": PACKAGE},
                 {"name": "c", "url": "https://c", "os": OS, "arch": ARCH, "format": "zip"},
                 {"name": "d", "url": "https://d", "os": OS, "arch": ARCH, "format": PACKAGE,
-                 "minimum_os_version": "15.0"},
+                 "size": 7, "sha256": HASH, "signature": "one", "minimum_os_version": "15.0"},
             ],
         });
         for (name, value) in change.as_object().into_iter().flatten() {
@@ -187,16 +285,36 @@ mod tests {
         file
     }
 
-    fn answer(change: &serde_json::Value) -> Result<Newest, Problem> {
-        read(file(change).to_string().as_bytes(), &source(), now())
+    fn answer(change: &serde_json::Value) -> Result<Release, Problem> {
+        answer_for(Keeper::App, change)
+    }
+
+    fn answer_for(keeper: Keeper, change: &serde_json::Value) -> Result<Release, Problem> {
+        read(
+            file(change).to_string().as_bytes(),
+            &source(),
+            keeper,
+            now(),
+        )
+    }
+
+    /// Returns why there is no package for this computer.
+    fn without(keeper: Keeper, change: &serde_json::Value) -> Option<Arc<Problem>> {
+        let release = answer_for(keeper, change).expect("the file is ours");
+        assert_eq!(release.version, Version::new(0, 2, 0));
+        assert!(release.package.is_none(), "{change}");
+        release.without
     }
 
     #[test]
     fn it_takes_the_package_for_this_computer() {
         let newest = answer(&json!({})).expect("a package");
-        assert_eq!(newest.release.asset.name, "d");
         assert_eq!(newest.oldest.as_deref(), Some("15.0"));
-        assert_eq!(newest.release.version, Version::new(0, 2, 0));
+        assert_eq!(newest.version, Version::new(0, 2, 0));
+        assert!(newest.without.is_none());
+        let package = newest.package.expect("a package");
+        assert_eq!((&*package.url, package.size), ("https://d", 7));
+        assert_eq!((package.sha256[0], package.sha256[31]), (0xaf, 0x09));
     }
 
     /// `packaging/versions.sh` proves that it makes this same file.
@@ -205,12 +323,12 @@ mod tests {
         let file = include_bytes!("../../../packaging/tests/versions.json");
         let source = Source::of_wrensmith(&Version::new(0, 1, 0));
         assert_eq!(source.address, "https://wrensmith.eu/updates/0.x.json");
-        let newest = read(file, &source, now()).expect("the file");
-        assert_eq!(newest.release.version, Version::new(0, 10, 0));
-        assert!(newest.release.published_at.is_some() && newest.release.sha256.is_some());
-        assert!(newest.release.signature.is_some() && newest.release.release_url.is_some());
+        let newest = read(file, &source, Keeper::App, now()).expect("the file");
+        assert_eq!(newest.version, Version::new(0, 10, 0));
+        assert!(newest.published.is_some());
+        assert!(newest.package.is_some() && newest.page.is_some());
         let fits = crate::Fits::Unknown;
-        let offer = crate::Offer::new(&newest.release, &Version::new(0, 9, 0), fits);
+        let offer = crate::Offer::new(&newest, Keeper::App, &Version::new(0, 9, 0), fits);
         let changes: Vec<_> = offer
             .changes
             .iter()
@@ -232,13 +350,70 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_that_came_in_another_way_hears_of_the_version_alone() {
+        let none = json!({"assets": []});
+        let newest = answer_for(Keeper::Elsewhere, &none).expect("a version");
+        assert_eq!(
+            (newest.version, newest.package),
+            (Version::new(0, 2, 0), None)
+        );
+    }
+
+    #[test]
+    fn our_deb_hears_where_the_new_one_is() {
+        assert!(matches!(
+            without(Keeper::DebPackage, &json!({})).as_deref(),
+            Some(Problem::NothingFits(_))
+        ));
+        for (url, told) in [("https://a", Some("https://a")), ("file:///a", None)] {
+            let asset = json!({
+                "url": url, "os": OS, "arch": ARCH, "format": "deb",
+                "size": 7, "sha256": HASH, "signature": "one",
+            });
+            let keeper = Keeper::DebPackage;
+            let newest = answer_for(keeper, &json!({"assets": [asset]})).expect("a .deb");
+            let runs = Version::new(0, 1, 0);
+            let offer = crate::Offer::new(&newest, keeper, &runs, crate::Fits::Yes);
+            assert_eq!((offer.size, offer.deb.as_deref()), (Some(7), told));
+            let other = crate::Offer::new(&newest, Keeper::App, &runs, crate::Fits::Yes);
+            assert_eq!(other.deb, None);
+        }
+    }
+
+    #[test]
+    fn a_package_without_a_piece_is_refused() {
+        for (piece, value) in [
+            ("size", json!(null)),
+            ("size", json!(0)),
+            ("sha256", json!(null)),
+            ("sha256", json!("af")),
+            ("sha256", json!(HASH.replace('A', "G"))),
+            ("signature", json!(null)),
+        ] {
+            let mut asset = json!({
+                "url": "https://a", "os": OS, "arch": ARCH, "format": PACKAGE,
+                "size": 7, "sha256": HASH, "signature": "one",
+            });
+            asset[piece] = value;
+            assert!(
+                matches!(
+                    without(Keeper::App, &json!({"assets": [asset]})).as_deref(),
+                    Some(Problem::NotTrusted(_))
+                ),
+                "{asset}"
+            );
+        }
+    }
+
+    #[test]
     fn a_file_without_our_system_fits_nothing() {
         let assets = json!({"assets": [{"name": "a", "url": "https://a", "os": "other"}]});
-        assert!(matches!(answer(&assets), Err(Problem::NothingFits(_))));
-        assert!(matches!(
-            answer(&json!({"assets": []})),
-            Err(Problem::NothingFits(_))
-        ));
+        for none in [assets, json!({"assets": []})] {
+            assert!(matches!(
+                without(Keeper::App, &none).as_deref(),
+                Some(Problem::NothingFits(_))
+            ));
+        }
         assert!(matches!(
             answer(&json!({"schema_version": 2})),
             Err(Problem::NothingFits(_))
@@ -248,7 +423,7 @@ mod tests {
             Err(Problem::NothingFits(_))
         ));
         assert!(matches!(
-            read(b"{", &source(), now()),
+            read(b"{", &source(), Keeper::App, now()),
             Err(Problem::NothingFits(_))
         ));
     }

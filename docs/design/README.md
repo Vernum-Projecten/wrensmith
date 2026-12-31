@@ -525,6 +525,14 @@ Before the restart, the window names what is unsaved or still running.
 
 ![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
 
+The app replaces itself only when it came in a form of ours. Somebody with our `.deb` downloads the new one and opens it.
+
+![Update screen for the .deb: a sentence that says to download the new one and open it, with buttons to skip this version, to wait or to download](update-deb.jpg)
+
+Every other copy is updated where it came from, such as in a package manager. The line at the top then leaves out the size of the download.
+
+![Update screen for a copy that was installed in another way: a sentence that says to update it there, a link to all releases, and buttons to skip this version or to wait](update-elsewhere.jpg)
+
 ### Unfinished restore
 
 The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.
