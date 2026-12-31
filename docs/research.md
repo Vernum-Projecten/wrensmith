@@ -1397,7 +1397,7 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- `gpui-updater-core` 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
+- We used `gpui-updater-core` until 2026-12-31 (ADR 0047). Version 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
   signature. Signatures are optional until they are required in its settings. It has one call with
   `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.

@@ -120,6 +120,8 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           packaging/linux/try.sh pictures/appimage.png made/*.AppImage
           sudo apt-get install -y --no-install-recommends ./made/*.deb
+          # The app asks the same to know that it came as our .deb.
+          dpkg-query --search /usr/lib/wrensmith/deb-package
           packaging/linux/try.sh pictures/deb.png wrensmith
           [ -f /usr/share/doc/wrensmith/licences/index.html ]
           sudo apt-get remove -y wrensmith

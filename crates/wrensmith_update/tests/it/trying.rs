@@ -388,19 +388,18 @@ fn the_message_names_only_a_newer_version_that_can_start_here() -> Answer {
     Ok(())
 }
 
-/// Makes an `AppImage` as `packaging/linux/package.sh` does, with small programs in it.
+/// Makes an `AppImage` as `packaging/linux/package.sh` does, with a small program in it.
 #[cfg(target_os = "linux")]
 #[expect(clippy::disallowed_types, reason = "the test itself makes a package")]
-fn appimage(folder: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
+pub(crate) fn appimage(folder: &Path, program: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     use std::os::unix::fs::PermissionsExt as _;
     const START: &str = include_str!("../../../../packaging/linux/AppRun");
     let given = |name: &str| env::var_os(name).ok_or_else(|| format!("{name} is missing"));
     let app = folder.join("Wrensmith.AppDir");
     let programs = app.join("usr/bin");
     fs::create_dir_all(&programs)?;
-    for name in ["wrensmith", "wrensmith_engine"] {
-        fs::copy(HELPER, programs.join(name))?;
-    }
+    fs::copy(program, programs.join("wrensmith"))?;
+    fs::copy(HELPER, programs.join("wrensmith_engine"))?;
     fs::write(app.join("AppRun"), START.replace("@GLIBC@", "2.39"))?;
     fs::set_permissions(app.join("AppRun"), fs::Permissions::from_mode(0o755))?;
     fs::write(
@@ -438,7 +437,7 @@ fn a_real_appimage_is_tried_wherever_the_app_lies() -> Answer {
     let before = mounts()?;
     for place in env::split_paths(&places) {
         let world = World::empty_in(&place)?;
-        world.offer(appimage(world.path())?, &json!({}))?;
+        world.offer(appimage(world.path(), HELPER)?, &json!({}))?;
         for (wish, limit) in [("", 60), ("hang", 5)] {
             let own = [("WRENSMITH_TEST_WISH".into(), wish.into())];
             let environment = env::vars_os().chain(own).collect();

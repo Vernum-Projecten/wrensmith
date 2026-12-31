@@ -25,10 +25,6 @@ use crate::{Next, Problem, Setup};
 /// stands at its place.
 const ASIDE: &str = "old";
 
-/// The library makes an empty file with this name beside the app, to see whether it can write there. It
-/// removes the file at once and forgets it when the app ends in between.
-const PROBE: &[u8] = b".gpui-updater-probe-";
-
 /// A whole new version beside the app. Dropping it removes it.
 #[derive(Debug)]
 pub(crate) struct Prepared {
@@ -37,10 +33,21 @@ pub(crate) struct Prepared {
     app: PathBuf,
 }
 
-/// Says before a download whether the app can be replaced.
+/// Says whether the app can be replaced.
 pub(crate) fn check(app: &Path) -> Result<(), Problem> {
+    // macOS starts a downloaded app from a copy that nobody can change, until a person moves the app.
+    if app
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return Err(Problem::WrongPlace("macOS runs a copy of the app".into()));
+    }
     // To move a folder, a user needs the right to change the folder itself.
-    access(app, Access::WRITE_OK).map_err(|error| Problem::of_the_system(error.into()))
+    [Some(app), app.parent()]
+        .into_iter()
+        .flatten()
+        .try_for_each(|place| access(place, Access::WRITE_OK))
+        .map_err(|error| Problem::of_the_system(error.into()))
 }
 
 /// Removes what a run left that ended in the middle.
@@ -154,19 +161,7 @@ fn folders(app: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.
 fn remove_old(app: &Path) -> io::Result<()> {
-    folders(app)?.iter().try_for_each(fs::remove_dir_all)?;
-    for entry in fs::read_dir(app.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
-        let entry = entry?;
-        let is_probe = entry.file_name().as_bytes().starts_with(PROBE);
-        if is_probe
-            && entry
-                .metadata()
-                .is_ok_and(|file| file.is_file() && file.len() == 0)
-        {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
+    folders(app)?.iter().try_for_each(fs::remove_dir_all)
 }
 
 /// Copies the program and brings it to the disk, with the rights that the person gave the old one.

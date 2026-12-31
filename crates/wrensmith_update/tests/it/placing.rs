@@ -79,8 +79,10 @@ fn an_app_that_was_removed_does_not_come_back() -> Answer {
 fn a_folder_that_cannot_be_written_is_known_before_the_download() -> Answer {
     let world = World::new()?;
     let folder = world.app.parent().ok_or("no folder")?;
+    // Somebody changes it while the app runs.
+    let app = world.start(OLD)?;
     fs::set_permissions(folder, Permissions::from_mode(0o555))?;
-    let state = world.start(OLD)?.fetch();
+    let state = app.fetch();
     fs::set_permissions(folder, Permissions::from_mode(0o755))?;
     let (step, problem) = failed(state?)?;
     assert_eq!(step, Step::Download);

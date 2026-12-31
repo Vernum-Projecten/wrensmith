@@ -48,6 +48,16 @@ function Get-Entry {
   }
   $known -join ' and '
 }
+# Starts the updater from a folder, and returns what it says when it does not see this keeper.
+function Test-Keeper([string] $Folder, [string] $Keeper) {
+  $copy = Join-Path $Folder "keeper-$env:USERNAME.exe"
+  Copy-Item (Join-Path $Work 'updater.exe') $copy
+  $env:WRENSMITH_KEEPER = $Keeper
+  $said = & $copy --ignored --exact keeping::who_looks_after_this_copy --nocapture 2>&1
+  $good = $LASTEXITCODE -eq 0 -and "$said" -match '1 passed'
+  Remove-Item $copy
+  if (-not $good) { "$said" }
+}
 function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFolderPath($Where)) 'Wrensmith.lnk') }
 function Check-Version([string] $When, [string] $Version) {
   Check "$When, the programs" "$Version and $Version" (Get-Programs)
@@ -88,6 +98,8 @@ function Invoke-Case {
       Check 'icon in the Start menu' True (Test-Icon Programs)
       Check 'icon on the desktop' True (Test-Icon Desktop)
       Check 'Explorer starts' "`"$app`" `"%1`"" (Get-ItemProperty "$verb\command").'(default)'
+      Check 'who looks after the installed app' '' (Test-Keeper $place App)
+      Check 'who looks after a copy of it' '' (Test-Keeper $Work Elsewhere)
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)

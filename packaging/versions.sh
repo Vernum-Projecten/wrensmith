@@ -63,7 +63,7 @@ verified() {
 
 # make_line <releases> <line> <new file>
 make_line() {
-  local all="$1" line="$2" work tag version end name packages
+  local all="$1" line="$2" work tag version name packages
   packages="$(key packages)"
   work="$(mktemp -d)"
   tag="$(jq -r --arg line "$line" '[.[] | select((.draft or .prerelease) | not) | .tag_name
@@ -71,8 +71,7 @@ make_line() {
     | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last' "$all")"
   version="${tag#v}"
   mkdir "$work/$tag"
-  for end in macos-arm64.tar.gz windows-x86_64.msi linux-x86_64.AppImage; do
-    name="Wrensmith-$version-$end"
+  for name in "Wrensmith-$version-"{macos-arm64.tar.gz,windows-x86_64.msi,linux-x86_64.AppImage} "wrensmith_${version}_amd64.deb"; do
     gh release download "$tag" --dir "$work/$tag" --pattern "$name" --pattern "$name.minisig"
     # GitHub counted this hash, and the app compares it with its download.
     [[ "sha256:$(shasum -a 256 "$work/$tag/$name" | cut -d' ' -f1)" \
@@ -246,7 +245,7 @@ self_test() {
   local work given="$here/tests/releases.json" wanted="$here/tests/versions.json" change
   work="$(mktemp -d)"
   jq -n '{"Wrensmith-0.10.0-macos-arm64.tar.gz": "one\n", "Wrensmith-0.10.0-windows-x86_64.msi": "two\n",
-    "Wrensmith-0.10.0-linux-x86_64.AppImage": "three\n"}' > "$work/signatures.json"
+    "Wrensmith-0.10.0-linux-x86_64.AppImage": "three\n", "wrensmith_0.10.0_amd64.deb": "four\n"}' > "$work/signatures.json"
   # The crate reads the same file in a test, so both sides agree about it.
   made "$given" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > "$work/0.x.json"
   diff "$wanted" "$work/0.x.json" >&2 || fail "it makes another file"
@@ -256,7 +255,7 @@ self_test() {
     "$given" > "$work/more.json"
   [[ "$(lines "$work/more.json")" = 0.x ]] || fail "a draft or a prerelease counts: $(lines "$work/more.json")"
   # A release that lacks something is never told to anybody.
-  for change in 'del(.[1].assets[0])' '.[1].assets[1].digest = null' '.[1].assets[2].name = "other"' \
+  for change in 'del(.[1].assets[0])' '.[1].assets[1].digest = null' '.[1].assets[2].name = "other"' 'del(.[1].assets[4])' \
     '.[1].assets += [.[1].assets[0]]'; do
     jq "$change" "$given" > "$work/less.json"
     if made "$work/less.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then

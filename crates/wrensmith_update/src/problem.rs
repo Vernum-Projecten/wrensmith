@@ -4,7 +4,6 @@
 use std::error::Error;
 use std::io;
 
-use gpui_updater_core::{Error as Core, ErrorKind};
 use semver::Version;
 
 /// Is what lies behind a [`Problem`], for the log.
@@ -79,34 +78,7 @@ impl Problem {
             }
             io::ErrorKind::PermissionDenied => Self::NotAllowed(error.into()),
             io::ErrorKind::ReadOnlyFilesystem => Self::WrongPlace(error.into()),
-            // The library gives a cut connection this way too.
-            io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionRefused
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::HostUnreachable
-            | io::ErrorKind::NetworkDown
-            | io::ErrorKind::NetworkUnreachable
-            | io::ErrorKind::NotConnected
-            | io::ErrorKind::TimedOut
-            | io::ErrorKind::UnexpectedEof => Self::NoAnswer(error.into()),
             _ => Self::Other(error.into()),
-        }
-    }
-}
-
-impl From<Core> for Problem {
-    fn from(error: Core) -> Self {
-        match error {
-            Core::Io(error) => Self::of_the_system(error),
-            Core::ManifestExpired { .. } => Self::WrongDate(error.into()),
-            _ => match error.kind() {
-                ErrorKind::Network => Self::NoAnswer(error.into()),
-                ErrorKind::Metadata | ErrorKind::Unsupported => Self::NothingFits(error.into()),
-                ErrorKind::Verification => Self::NotTrusted(error.into()),
-                ErrorKind::Location => Self::WrongPlace(error.into()),
-                ErrorKind::Permission => Self::NotAllowed(error.into()),
-                _ => Self::Other(error.into()),
-            },
         }
     }
 }

@@ -17,7 +17,7 @@ fn a_new_version_comes_with_every_change_since_ours() -> Answer {
     let world = World::empty()?;
     world.offer(b"package".to_vec(), &json!({}))?;
     let app = world.start(OLD)?;
-    assert_eq!(*app.updates.keeper(), Keeper::App);
+    assert_eq!(app.updates.keeper(), Keeper::App);
     let offer = offered(app.check(Asked::ByPerson)?)?;
     assert_eq!((&offer.version, offer.size), (&NEW, Some(7)));
     assert!(offer.released.is_some());
@@ -153,7 +153,7 @@ fn a_version_for_a_newer_system_is_shown_and_not_downloaded() -> Answer {
         let asset = json!({
             "name": "a", "url": format!("{}/{PACKAGE}", world.server.address),
             "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-            "format": crate::package::FORMAT, "signature": "none", "sha256": "0".repeat(64),
+            "format": crate::package::FORMAT, "size": 7, "signature": "none", "sha256": "0".repeat(64),
             "minimum_os_version": oldest,
         });
         world.publish(&asset, &json!({}))

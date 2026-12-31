@@ -270,7 +270,8 @@ jobs:
           sudo install -d -o "$(id -u)" /opt/apps
           mkdir "$HOME/apps"
           WRENSMITH_PLACES="/opt/apps:$HOME/apps" cargo test --locked -p wrensmith_update --test it -- \
-            --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies
+            --test-threads=1 --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies \
+            keeping::a_real_appimage_replaces_itself keeping::only_our_deb_that_dpkg_knows_is_a_deb
 
   tell:
     name: tell
