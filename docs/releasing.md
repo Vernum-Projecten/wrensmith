@@ -12,7 +12,7 @@ How a release is made and checked, what to do when it stops halfway, and how its
 published can never be used again. So the script looks at everything before the tag exists.
 
 1. In a pull request, set `version` in the `Cargo.toml` of the workspace, and write `docs/releases/0.1.0.md` with
-   the number of the release. It is the text for people who make games, and the app shows the same one. It has the
+   the number of the release. `docs/SUMMARY.md` has to name that file, or the website is not built. It is the text for people who make games, and the app shows the same one. It has the
    parts "New", "Better" and "Repaired", and only those that it needs:
 
    ```markdown
