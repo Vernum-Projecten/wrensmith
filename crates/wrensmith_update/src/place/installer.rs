@@ -25,6 +25,15 @@ pub(crate) fn check(_app: &Path) -> Result<(), Problem> {
     Ok(())
 }
 
+/// Windows would end the installer in the middle, and only the next one brings the old version back.
+pub(crate) fn may_begin() -> Result<(), Problem> {
+    if GetSystemMetrics(co::SM::SHUTTINGDOWN) == 0 {
+        Ok(())
+    } else {
+        Err(Problem::Other("Windows is ending the session".into()))
+    }
+}
+
 /// Windows brings an installation back that ended in the middle.
 pub(crate) fn clean(_app: &Path) {}
 
@@ -45,10 +54,6 @@ impl Prepared {
     /// Lets a script wait for the end of this program. It installs the package without a window of its own,
     /// so there is nothing for the caller to start.
     pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
-        // Windows would end the installer in the middle, and only the next one brings the old version back.
-        if GetSystemMetrics(co::SM::SHUTTINGDOWN) != 0 {
-            return Err(Problem::Other("Windows is ending the session".into()));
-        }
         let data = env::var_os("LOCALAPPDATA").unwrap_or_default();
         let text = script_for(&self.package, &self.app, Path::new(&data), next)?;
         // Security software blocks a script with more than one dot in its name:

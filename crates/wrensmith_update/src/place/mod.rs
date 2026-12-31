@@ -23,9 +23,9 @@ use std::fs;
 use std::path::PathBuf;
 
 #[cfg(unix)]
-pub(crate) use beside::{Prepared, check, clean};
+pub(crate) use beside::{Prepared, check, clean, may_begin};
 #[cfg(windows)]
-pub(crate) use installer::{Prepared, check, clean};
+pub(crate) use installer::{Prepared, check, clean, may_begin};
 
 use wrensmith_project::Folders;
 

@@ -152,6 +152,13 @@ impl Updates {
         self.0.keeper
     }
 
+    /// Returns the app that an update replaces: the whole `.app` on macOS, the program on Windows, and the
+    /// `AppImage` on Linux. Only [`Keeper::App`] has one.
+    #[must_use]
+    pub fn installed(&self) -> Option<&Path> {
+        self.0.installed.as_deref()
+    }
+
     /// Returns when the app last read the file about versions.
     #[must_use]
     pub fn last_checked(&self) -> Option<SystemTime> {
@@ -266,9 +273,12 @@ impl Updates {
     ///
     /// # Errors
     ///
-    /// Returns a [`Problem`] when the system refuses. The app that is installed is then unchanged. The
-    /// next start finds a failure of the installer of Windows, which works after the app has ended.
+    /// Returns a [`Problem`] when the system refuses. The app that is installed is then unchanged, and
+    /// [`Updates::installed`] starts it again. The next start says [`Problem::NotInPlace`], also after a failure of
+    /// the installer of Windows, which works after the app has ended. When Windows is ending the session, nothing
+    /// begins, and the version is ready after the next start.
     pub fn put_in_place(&self, next: Next) -> Result<Option<PathBuf>, Arc<Problem>> {
+        place::may_begin().map_err(Arc::new)?;
         let (prepared, offer) = {
             let mut now = lock(&self.0.now);
             let State::Ready(offer) = &now.state else {
@@ -285,7 +295,6 @@ impl Updates {
         prepared.put_in_place(next).map_err(|problem| {
             let problem = Arc::new(problem);
             tracing::warn!(problem = problem.whole(), "the update failed");
-            self.0.remember(|memory| memory.placing = None);
             let shown = Arc::clone(&problem);
             let _job = self.0.begin(|_| {
                 Some(State::Failed {
