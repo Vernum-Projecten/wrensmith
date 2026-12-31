@@ -129,6 +129,9 @@ impl LastState {
     }
 
     /// Whether the engine did not say yet that a project is open.
+    ///
+    /// It then began with no scene, although the app can have asked for one already. The engine goes on
+    /// after [`Reply::give`](crate::engine::Reply::give), which waits until this answer is here.
     fn waits_for_the_project(&self) -> bool {
         self.steps.iter().any(|step| {
             let Step::Asked {
