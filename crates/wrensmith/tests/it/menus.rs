@@ -141,7 +141,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
     let mac = [
         (
             "Wrensmith",
-            "About Wrensmith|-|Settings…|-|Services|-|Hide|Hide others|Show all|-|Quit Wrensmith",
+            "About Wrensmith|-|Check for updates…|Settings…|-|Services|-|Hide|Hide others|Show all|-|Quit Wrensmith",
         ),
         ("File", file),
         ("Edit", edit),
@@ -158,7 +158,10 @@ fn each_system_has_its_menus_in_the_planned_order() {
         game,
         tools,
         ("Window", window),
-        ("Help", "Guide|Report a problem…|Website|-|About Wrensmith"),
+        (
+            "Help",
+            "Guide|Report a problem…|Website|-|Check for updates…|About Wrensmith",
+        ),
     ];
     for system in SYSTEMS {
         let expected: &[(&str, &str)] = if system == OperatingSystem::Mac {
@@ -219,8 +222,14 @@ fn about_stands_first_and_alone_on_macos_and_last_in_help_elsewhere() {
         let (_, items) = menus.iter().find(|(menu, _)| menu == name).unwrap();
         let place = about.min(items.len() - 1);
         assert_eq!(items[place], "About Wrensmith", "{system:?}: {items:?}");
-        let beside = if place == 0 { 1 } else { place - 1 };
-        assert_eq!(items[beside], "-", "{system:?}: {items:?}");
+        // On the others, the check for a new version is in the same part.
+        let beside = if place == 0 {
+            items[1].as_str()
+        } else {
+            assert_eq!(items[place - 1], "Check for updates…");
+            items[place - 2].as_str()
+        };
+        assert_eq!(beside, "-", "{system:?}: {items:?}");
     }
 }
 
