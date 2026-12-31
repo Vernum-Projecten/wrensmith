@@ -101,6 +101,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => {
                         reply.refuse(why);
+                        writeln!(list("refused")?, "{}", process::id())?;
                         unreadable += 1;
                         if unreadable == 2 {
                             end_as_wanted(&link, &program, Moment::SecondMistake)?;
