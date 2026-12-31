@@ -114,7 +114,7 @@ check() {
   done < "$work/packages"
   # An empty or broken answer of Cargo must not pass.
   [[ "${#folders[@]}" -ge 40 ]] || die "found only ${#folders[@]} crates of Bevy"
-  named "${folders[@]}" > "$work/names"
+  named ${folders[@]+"${folders[@]}"} > "$work/names"
   compare "$work/names" "$root/scripts/checks/notices-inside-bevy.txt" "$root/site/licences.hbs" \
     "$root/about.toml" "$work/features" || die "read each new one, and give it an answer"
   echo "notices-inside-bevy: the page has every notice in ${#folders[@]} crates of Bevy"
