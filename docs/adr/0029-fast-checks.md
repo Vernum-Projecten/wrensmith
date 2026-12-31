@@ -40,14 +40,25 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    old the lists are. When a job has to ask Ubuntu, it leaves a server that is too slow after two minutes, and stops after six. A release
    takes nothing from the mirror.
 
+8. **Nothing is tested twice after a merge.** `main` leaves out the jobs with Rust when the pull request was checked with the same files, and
+   says in which run. `scripts/checks/same.sh` asks GitHub: the last commit of the pull request has the same tree, it had all of `main` in it, and
+   its checks passed. When that pull request left something out, the checks of the commit before have to have passed too. Any other answer, or none, runs
+   everything. When the saved libraries can have a new name, one job builds and saves them without tests. The night runs all checks on `main` once, so what
+   passes only sometimes, or fails with a new computer of GitHub, is found within a day.
+
 Three systems and strict lints stay. Speed never comes from checking less of what the change
 touches.
 
 ## Consequences
 
 - A problem that only a night check finds reaches `main` first. It is found within a day.
-- The rule that skips checks can be wrong. When it is unsure, everything runs. `main`
-  always runs everything.
+- The rules that skip checks can be wrong. When they are unsure, everything runs, and the night always runs everything.
+- On 31 December 2026, `main` checked 29 merges again, about 9 hours in all, and the next pull request waited for the 5 macOS jobs.
+- The [merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+  of GitHub is no way around that (read on 31 December 2026). Each pull request passes its checks first, and then gets another run in the queue, joined with those before it: "Merge limits
+  do not combine `merge_group` builds". So it is one more run for each, and `main` would still need this rule. It saves joining by hand, which is worth another look when many people send pull requests.
+  `ci.yml` is ready for it.
+- A pull request that was not joined with `main` before the merge gets the whole run on `main`.
 - GitHub's runners are free for public projects, with 5 macOS jobs at a time. If waiting for
   a runner becomes the problem, faster runners of our own are the next step. They need care,
   because a public pull request runs unknown code.
