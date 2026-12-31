@@ -721,6 +721,16 @@ fn a_shell_that_moves_the_cursor_for_each_key_is_silent(cx: &mut TestAppContext)
     assert_eq!(talk.says(), "one\nPS>");
 }
 
+/// Its end stands below the line in which the person typed, so only the program tells that it cleared the screen.
+#[gpui_kit::test]
+fn a_longer_answer_after_the_screen_was_cleared_is_said(cx: &mut TestAppContext) {
+    let mut talk = Talk::new(cx);
+    talk.writes("one\r\n$ ").says();
+    talk.types_shown("clear;list").presses("enter");
+    talk.writes("\r\n\x1b[H\x1b[2J\x1b[3Jone\r\ntwo\r\nthree\r\n$ ");
+    assert_eq!(talk.says(), "one\ntwo\nthree\n$");
+}
+
 /// Windows does not tell the terminal that a program emptied the screen. It empties each line.
 #[gpui_kit::test]
 fn a_screen_that_is_emptied_line_by_line_is_cleared(cx: &mut TestAppContext) {
