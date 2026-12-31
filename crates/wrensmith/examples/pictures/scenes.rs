@@ -104,6 +104,19 @@ fn folders(to: &Path) -> Made {
     scene.wait_for("run-game")?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let usual = fs::metadata(&folder)?.permissions();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000))?;
+        show(&mut scene, "herd.bsn")?;
+        scene.wait_for("decide")?;
+        scene.draw("folder-closed", to)?;
+        fs::set_permissions(&folder, usual)?;
+        wait_for_the_picture(&mut scene)?;
+        show(&mut scene, "island.bsn")?;
+        wait_for_the_picture(&mut scene)?;
+    }
     fs::rename(&folder, folder.with_file_name("moved"))?;
     show(&mut scene, "herd.bsn")?;
     scene.wait_for("scene-card")?;
