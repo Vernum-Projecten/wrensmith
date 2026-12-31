@@ -59,7 +59,8 @@ folder. It left open what happens when the files change afterwards.
    their own. A disk of a network has none, and others do not know when a folder was made. On macOS and Linux
    an answer about such a disk stays in the memory of the app. It ends with the app, or when the app sees that
    the disk was away, or that another one was in its place. The question says so. On Linux before 6.8 nothing
-   tells two disks with FAT apart, so a project there cannot be trusted.
+   tells two disks with FAT apart, so a project there cannot be trusted. The same goes for a project in a folder
+   of WSL that is open on Windows, because its disk has the number 0 there.
 
    **A folder that is away is not another one.** While its disk is gone, nothing starts and nothing is
    asked. An empty folder counts as away too, because Linux leaves one where a disk was connected. For a

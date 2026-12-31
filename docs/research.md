@@ -2003,6 +2003,9 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   <https://man7.org/linux/man-pages/man2/statx.2.html>
 - Windows shows a whole disk at a folder as a link to `\\?\Volume{GUID}\`.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+- A folder of WSL, as `\\wsl.localhost\Ubuntu-24.04`, has the number 0 for its disk on Windows. A shared folder
+  has the number of the disk that it lies on. Tried on 2026-12-31 on `windows-latest`, with a share of the
+  computer itself. A shared folder of a virtual machine was not tried.
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 
