@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Opens a new project in the installed app, trusts it, and plays it, all with the keys as a person can.
+#   play.sh <folder for the pictures> <folder with the project "played"> <program> [<argument>...]
+# crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
+# It needs xvfb, xdotool and imagemagick, a driver for Vulkan, Rust, and what a game of Bevy needs to build.
+set -euo pipefail
+
+if [[ -z "${PLAY_INSIDE:-}" ]]; then
+  PLAY_INSIDE=1 exec xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
+fi
+pictures="$1" project="$2/played"
+shift 2
+fail() { import -window root "$pictures/play-failed.png" || true; echo "error: $*" >&2; exit 1; }
+windows() { xdotool search --onlyvisible --name '.' 2> /dev/null | sort -u || true; }
+picture() { import -window root "$pictures/play-$1.png"; }
+press() { # <window> <key>...
+  local window="$1" key
+  shift
+  xdotool windowfocus --sync "$window"
+  for key in "$@"; do xdotool key --clearmodifiers "$key"; sleep 1; done
+}
+
+[[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
+before="$(cd "$project" && find . -type f | sort)"
+"$@" "$project" &
+app=$!
+trap 'kill "$app" 2> /dev/null && wait "$app" || true' EXIT
+
+for _ in $(seq 60); do
+  kill -0 "$app" 2> /dev/null || fail "the app ended"
+  window="$(xdotool search --onlyvisible --class wrensmith 2> /dev/null | head -1 || true)"
+  [[ -n "$window" ]] && break
+  sleep 1
+done
+[[ -n "$window" ]] || fail "the app has no window after a minute"
+# It looks at the project first, and a click counts only when a person could read the question.
+sleep 15
+picture question
+# The focus stands on "Cancel". Behind it come "Open without trust" and "Trust".
+press "$window" Tab Tab Return
+sleep 15
+picture trusted
+window="$(xdotool search --onlyvisible --class wrensmith | tail -1)"
+known="$(windows)"
+press "$window" F5
+game=""
+for minute in $(seq 40); do
+  for _ in $(seq 30); do
+    kill -0 "$app" 2> /dev/null || fail "the app ended while it built the game"
+    game="$(comm -13 <(echo "$known") <(windows) | head -1)"
+    [[ -n "$game" ]] && break 2
+    sleep 2
+  done
+  echo "the game is being built, minute $minute"
+  picture building
+done
+[[ -n "$game" ]] || fail "the game has no window after 40 minutes"
+sleep 20
+picture game
+xdotool getwindowname "$game" > /dev/null 2>&1 || fail "the game ended by itself"
+import -window "$game" "$pictures/play-game-alone.png"
+colours="$(identify -format %k "$pictures/play-game-alone.png")"
+[[ "$colours" -gt 100 ]] || fail "the game shows nothing, only $colours colours"
+xdotool windowclose "$game"
+sleep 5
+kill -0 "$app" 2> /dev/null || fail "the app ended with the game"
+picture after
+after="$(cd "$project" && find . -path ./target -prune -o -type f -print | sort)"
+echo "new files in the project:" "$(comm -13 <(echo "$before") <(echo "$after") | tr '\n' ' ')"
+[[ -z "$(comm -23 <(echo "$before") <(echo "$after"))" ]] || fail "a file of the project is gone"
+echo "the installed app opened, trusted and played a project"
