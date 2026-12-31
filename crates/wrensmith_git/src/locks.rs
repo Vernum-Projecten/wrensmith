@@ -38,7 +38,9 @@ pub enum HeldBy {
     /// The Git that made it is gone, or no Git runs on this computer and the lock is older than a minute.
     /// [`Repository::remove_lock`] can remove it after a yes of the person.
     Nobody,
-    /// The Git that made it still runs. Wait for it.
+    /// A Git with the number of the one that made it runs. The system gives a number out again, so it can be another
+    /// one. Say to the person: "A Git with the number 123 runs, so the lock may still be in use. End it, or wait, and
+    /// look again."
     Git {
         /// Its number in the system.
         process: u32,

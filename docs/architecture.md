@@ -525,6 +525,8 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
   `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
   `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+  With `HeldBy::Git` the app only knows that a Git with that number runs, and not that it is the same one. So it
+  says that the lock may still be in use.
   With `Problem::KeptElsewhere` a lock that has to stay could not go back. Show the folder that has it.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
   reads or talks to a server, and waits for a switch, a merge or throwing away.
