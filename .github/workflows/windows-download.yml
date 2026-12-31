@@ -43,6 +43,7 @@ jobs:
           cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
           mkdir programs
           cp target/release/wrensmith.exe target/release/wrensmith_engine.exe programs/
+          packaging/version.sh --check programs
           scripts/licences.sh programs/licences
       - name: The programs need only Windows
         shell: pwsh

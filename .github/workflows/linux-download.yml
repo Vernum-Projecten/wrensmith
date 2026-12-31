@@ -43,6 +43,7 @@ jobs:
           cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
           mkdir programs
           cp target/release/wrensmith target/release/wrensmith_engine programs/
+          packaging/version.sh --check programs
           scripts/licences.sh programs/licences
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

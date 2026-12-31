@@ -161,8 +161,8 @@ function New-Packages {
   foreach ($version in $old, $new, $newest) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
+    $env:STAND_IN = $version
     foreach ($name in 'wrensmith', 'wrensmith_engine') {
-      $env:STAND_IN = "$name $version"
       rustc -O --edition 2024 -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
       if ($LASTEXITCODE -ne 0) { throw 'no program to try' }
       # So large that a full disk matters.

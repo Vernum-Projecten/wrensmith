@@ -152,11 +152,8 @@ programs="$1" out="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 brand="$here/../../docs/design/brand/icon.svg"
 version="$("$here/../version.sh")"
-for name in wrensmith wrensmith_engine; do
-  check_program "$programs/$name"
-  said="$("$programs/$name" --version)"
-  [[ "$said" = "$name $version" ]] || fail "the program says '$said', and the package is for $version"
-done
+check_program "$programs/wrensmith"
+check_program "$programs/wrensmith_engine"
 [[ -f "$programs/licences/index.html" ]] || fail "scripts/licences.sh has not made $programs/licences"
 mkdir "$out"
 out="$(cd "$out" && pwd)"
