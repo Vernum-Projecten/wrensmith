@@ -332,6 +332,35 @@ fn commit_some(
     Ok((made, was_crossed))
 }
 
+/// Git looks at the branch first and moves it at the end. A commit in between makes it stop, and the person
+/// hears that something changed. The app does not try again by itself, because the choice was made from files
+/// that can be others now.
+#[test]
+fn a_commit_while_git_makes_ours_is_told() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.hook(
+        "commit-msg",
+        "[ -z \"$THEIRS\" ] || exit 0\n\
+         unset GIT_INDEX_FILE GIT_REFLOG_ACTION\n\
+         THEIRS=1 git commit --quiet --allow-empty --message Theirs",
+    )?;
+    game.write("ours", "ours")?;
+    let repository = game.open()?;
+    let new = new_commit("Ours", whole(&repository.state(&quiet())?, &["ours"])?);
+    let Err(error) = repository.commit(&new, &quiet()) else {
+        return Err("both commits were made".into());
+    };
+    assert!(
+        matches!(error.problem(), Problem::ChangedMeanwhile(_)),
+        "{}",
+        told(&error)
+    );
+    assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "Theirs");
+    assert_eq!(game.read("ours")?, "ours");
+    Ok(())
+}
+
 /// Our work has many commands of Git, and luck finds the short gaps between them only now and then. So
 /// the other commit comes before the first of them, then before the second, until all had their turn.
 #[cfg(unix)]

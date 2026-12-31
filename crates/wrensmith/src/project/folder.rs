@@ -15,8 +15,8 @@ use wrensmith_project::trust::TrustEnded;
 use super::build::{AtWork, Why};
 use super::{Project, Stage, ended};
 use crate::engine::Engine;
-use crate::projects;
 use crate::tasks::{EVERY, Look};
+use crate::{projects, tools};
 
 /// What the app knows about the folder of a trusted project.
 #[derive(Default)]
@@ -74,7 +74,9 @@ impl Project {
             return;
         };
         let mut was_missing = was_missing;
+        let disk = tools::disk(cx);
         let find = move |_: Option<&_>| {
+            disk.begins();
             if std::mem::take(&mut was_missing) {
                 project.note_that_it_was_away();
             }
