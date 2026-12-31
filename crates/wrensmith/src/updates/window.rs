@@ -134,6 +134,8 @@ enum Foot<'a> {
     Download(&'a str),
     /// It is updated where it came from.
     Elsewhere,
+    /// It runs from the disk image, where nothing can be replaced.
+    Unmoved,
     TooOld {
         oldest: &'a str,
         present: &'a str,
@@ -178,6 +180,7 @@ impl<'a> Foot<'a> {
         }
         match (keeper, &offer.deb) {
             (Keeper::App, _) => Self::Install,
+            (Keeper::Unmoved, _) => Self::Unmoved,
             (Keeper::DebPackage, Some(address)) => Self::Download(address),
             _ => Self::Elsewhere,
         }
@@ -388,6 +391,11 @@ impl UpdateWindow {
                         .child(text("how", Text::new("updates.elsewhere")))
                         .child(words);
                     row(Some(words), vec![self.skip(), self.later()], cx)
+                }
+                Foot::Unmoved => {
+                    let words = Text::new("updates.problem.not_in_applications");
+                    let words = v_flex().child(text("how", words));
+                    row(Some(words), vec![self.skip(), self.closes(close)], cx)
                 }
                 Foot::TooOld { oldest, present } => {
                     let words = words::too_old(offer, oldest, present);
