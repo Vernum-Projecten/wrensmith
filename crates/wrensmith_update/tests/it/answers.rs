@@ -17,7 +17,7 @@ fn a_new_version_comes_with_every_change_since_ours() -> Answer {
     let world = World::empty()?;
     world.offer(b"package".to_vec(), &json!({}))?;
     let app = world.start(OLD)?;
-    assert_eq!(*app.updates.keeper(), Keeper::App);
+    assert_eq!(app.updates.keeper(), Keeper::App);
     let offer = offered(app.check(Asked::ByPerson)?)?;
     assert_eq!((&offer.version, offer.size), (&NEW, Some(7)));
     assert!(offer.released.is_some());
@@ -122,6 +122,17 @@ fn a_file_of_a_stranger_or_a_changed_one_is_refused() -> Answer {
     refused("no signature")
 }
 
+/// The signature is right, so only the size can be the reason.
+#[test]
+fn a_file_about_versions_that_is_far_too_large_is_no_answer() -> Answer {
+    let world = World::empty()?;
+    let asset = json!({"url": "https://a", "os": "other"});
+    world.publish(&asset, &json!({"notes": "a".repeat(5 * 1024 * 1024)}))?;
+    let (_, problem) = failed(world.start(OLD)?.check(Asked::ByPerson)?)?;
+    assert!(matches!(*problem, Problem::NoAnswer(_)), "{problem:?}");
+    Ok(())
+}
+
 #[test]
 fn an_empty_key_trusts_nobody() -> Answer {
     let world = World::empty()?;
@@ -153,7 +164,7 @@ fn a_version_for_a_newer_system_is_shown_and_not_downloaded() -> Answer {
         let asset = json!({
             "name": "a", "url": format!("{}/{PACKAGE}", world.server.address),
             "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-            "format": crate::package::FORMAT, "signature": "none", "sha256": "0".repeat(64),
+            "format": crate::package::FORMAT, "size": 7, "signature": "none", "sha256": "0".repeat(64),
             "minimum_os_version": oldest,
         });
         world.publish(&asset, &json!({}))

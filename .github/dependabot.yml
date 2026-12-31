@@ -46,6 +46,10 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 21
+    # Our code gets the wgpu of Bevy, so a new major version of it comes together with a new Bevy.
+    ignore:
+      - dependency-name: "wgpu"
+        update-types: ["version-update:semver-major"]
     # GPUI Kit and Bevy are raised in their own pull requests, one at a time.
     groups:
       cargo-minor-patch:

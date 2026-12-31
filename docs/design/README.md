@@ -169,6 +169,18 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### The folder of the project is away
+
+The folder was moved, or its disk is not connected. The app asks nothing and opens the scene when the folder is back. Requirements: PRJ-4.
+
+![A card in the place of the picture: the folder of this project is not there now, and the scene opens when it is back](view-folder-away.jpg)
+
+### The folder of the project cannot be opened
+
+The system does not let the app look into the folder. When it stays so, you look at the project and decide again. Requirements: PRJ-4.
+
+![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
+
 ### 3D view gets ready
 
 A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
@@ -495,9 +507,21 @@ Another program changed a file you are working on. Requirements: SAV-4.
 
 ### Another folder in the place of a project
 
-Somebody moved the project that you have open, and another folder has its name now. The app stops, opens nothing of the new folder, and lets you save your scenes somewhere else. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that, and lets you save your scenes somewhere else. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
+
+### Wrensmith asks about a project again
+
+The trust can end for other reasons, for example because the project starts other programs now or it was away and its disk says too little to know it again. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
+
+![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
+
+### What Git starts in this project changed
+
+You trusted the project before, and since then the settings of its repository name other programs. The app uses no Git there until you agree, and everything else works. A setting that leads out of the repository says that the app does not show what can start from there. Requirements: PRJ-4.
+
+![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
 
 ### Lines that the app adds to a project
 
@@ -524,6 +548,14 @@ The button and the window show the download. You can go on working, and stop it.
 Before the restart, the window names what is unsaved or still running.
 
 ![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+
+The app replaces itself only when it came in a form of ours. Somebody with our `.deb` downloads the new one and opens it.
+
+![Update screen for the .deb: a sentence that says to download the new one and open it, with buttons to skip this version, to wait or to download](update-deb.jpg)
+
+Every other copy is updated where it came from, such as in a package manager. The line at the top then leaves out the size of the download.
+
+![Update screen for a copy that was installed in another way: a sentence that says to update it there, a link to all releases, and buttons to skip this version or to wait](update-elsewhere.jpg)
 
 ### Unfinished restore
 

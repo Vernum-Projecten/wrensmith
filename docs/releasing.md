@@ -53,6 +53,17 @@ for what a workflow does with its own token. Nothing publishes a release yet
 Then look whether <https://wrensmith.eu/updates/0.x.json> names the new version. A person can still change the
 text of a published release, and the app then shows the new text.
 
+## When somebody makes a cask for Homebrew
+
+There is none yet. The app updates itself, so a cask needs this line:
+
+```ruby
+auto_updates true
+```
+
+`brew upgrade` then looks at the version of the installed app, and leaves one alone that is as new as the cask
+([Cask Cookbook](https://docs.brew.sh/Cask-Cookbook), read on 31 December 2026).
+
 ## A new compiler for DirectX 12
 
 We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has releases of its own, such as `dxc-1.10.2611-1`, and

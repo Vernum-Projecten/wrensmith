@@ -117,7 +117,7 @@ jobs:
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: A small disk
@@ -187,7 +187,7 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: Make, build and play a game from every template
@@ -222,15 +222,15 @@ jobs:
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: The version of macOS
         run: sw_vers
-      - name: Files, trust and checkpoints on disks of other kinds
+      - name: Files, trust, checkpoints and updates on disks of other kinds
         run: |
-          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
-            --no-fail-fast -E 'test(/^disks::/)'
+          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint -p wrensmith_update \
+            --run-ignored only --no-fail-fast -E 'test(/^disks::/)'
 
   # The website signs the file about versions every week, and the app trusts one for 30 days. Here somebody hears
   # it with two weeks left, also when that workflow never ran (ADR 0047).
@@ -302,7 +302,8 @@ jobs:
           sudo install -d -o "$(id -u)" /opt/apps
           mkdir "$HOME/apps"
           WRENSMITH_PLACES="/opt/apps:$HOME/apps" cargo test --locked -p wrensmith_update --test it -- \
-            --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies
+            --test-threads=1 --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies \
+            keeping::a_real_appimage_replaces_itself keeping::only_our_deb_that_dpkg_knows_is_a_deb
 
   tell:
     name: tell

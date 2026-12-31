@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::sync::Arc;
 use std::time::SystemTime;
 
-use gpui_updater_core::Release;
 use semver::Version;
+
+use crate::keeper::Keeper;
+use crate::versions::Release;
 
 /// Is a version that is newer than the one that runs.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -19,8 +22,12 @@ pub struct Offer {
     pub changes: Vec<Change>,
     /// A page about it for the browser.
     pub page: Option<String>,
+    /// The address of the new `.deb` for the browser, when [`Keeper::DebPackage`] looks after this copy.
+    pub deb: Option<String>,
     /// Whether this computer can run it.
     pub fits: Fits,
+    /// A newer version that this computer cannot run, and its `fits` says why. Only a version that is ready has one.
+    pub newer: Option<Arc<Self>>,
 }
 
 /// Says whether a version runs on the system of this computer.
@@ -35,8 +42,17 @@ pub enum Fits {
         /// What this computer has.
         present: String,
     },
+    /// There is no download of it for this computer.
+    NoDownload,
     /// The file or the computer does not say so. A person can still download it.
     Unknown,
+}
+
+impl Fits {
+    /// Says whether it is of no use to download the version.
+    pub(crate) const fn is_no(&self) -> bool {
+        matches!(self, Self::Needs { .. } | Self::NoDownload)
+    }
 }
 
 /// Is what one version changed.
@@ -51,18 +67,23 @@ pub struct Change {
 }
 
 impl Offer {
-    pub(crate) fn new(release: &Release, runs: &Version, fits: Fits) -> Self {
-        let notes = release.notes.as_deref().unwrap_or_default();
+    pub(crate) fn new(release: &Release, keeper: Keeper, runs: &Version, fits: Fits) -> Self {
+        let package = release.package.as_ref();
         Self {
             version: release.version.clone(),
-            released: release.published_at,
-            size: (release.asset.size > 0).then_some(release.asset.size),
-            changes: changes(notes)
+            released: release.published,
+            size: package.map(|package| package.size),
+            changes: changes(&release.notes)
                 .into_iter()
                 .filter(|change| change.version > *runs && change.version <= release.version)
                 .collect(),
-            page: release.release_url.clone(),
+            page: release.page.clone(),
+            deb: package
+                .filter(|_| keeper == Keeper::DebPackage)
+                .map(|package| package.url.clone())
+                .filter(|url| url.starts_with("https://")),
             fits,
+            newer: None,
         }
     }
 }
