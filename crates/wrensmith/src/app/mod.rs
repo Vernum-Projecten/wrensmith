@@ -47,12 +47,13 @@ pub fn run() {
     // NOTE: no specification governs this: our own design. Without a home folder nothing can
     // be kept, and a message says so.
     let folders = Folders::find(Build::current(), &Surroundings::current()).ok();
-    let this_start = ThisStart::begin(folders.as_ref());
-    if !this_start.goes_on(folders.as_ref()) {
-        return;
-    }
-    match process::begin(folders.as_ref(), env::args_os().skip(1)) {
-        Beginning::HandedOver => this_start.opened(),
+    let mut this_start = ThisStart::default();
+    let goes_on = || {
+        this_start = ThisStart::begin(folders.as_ref());
+        this_start.goes_on(folders.as_ref())
+    };
+    match process::begin_when(folders.as_ref(), env::args_os().skip(1), goes_on) {
+        Beginning::HandedOver | Beginning::NotWanted => {}
         Beginning::AlreadyOpen(why) => explain(why, folders, this_start),
         Beginning::First(mut begun) => {
             begun.install();
@@ -95,7 +96,7 @@ pub fn open_with(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) 
 
 fn begin_in(folders: &Folders, outside: Option<io::Result<Outside>>, cx: &mut App) {
     match process::begin(Some(folders), []) {
-        Beginning::HandedOver => {}
+        Beginning::HandedOver | Beginning::NotWanted => {}
         Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
         Beginning::First(begun) => {
             add_panels(cx);

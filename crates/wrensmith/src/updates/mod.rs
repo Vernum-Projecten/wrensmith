@@ -14,6 +14,7 @@
 //! - `words`: what the app says about a version and about a problem
 
 mod button;
+mod notes;
 mod start;
 mod system;
 mod updater;
@@ -28,7 +29,7 @@ use gpui_kit::component::dialog::DialogId;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, AsyncApp, Context, Entity, Global, WeakEntity, actions,
 };
-use wrensmith_update::{Asked, Keeper, Next, State};
+use wrensmith_update::{Asked, Keeper, Next, State, Step};
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -56,15 +57,24 @@ const EVERY: Duration = Duration::from_hours(1);
 pub(crate) struct Updating {
     /// Nothing until the app can start programs, and for good when it cannot.
     updater: Option<Arc<dyn Updater>>,
-    is_opening: bool,
+    opening: Opening,
     state: State,
     system: SystemName,
-    /// A person asked before the updater was there.
-    waits: bool,
     /// The app asks by itself.
     may_ask: bool,
     /// The window with its dialog, while it is open.
     shown: Option<(AnyWindowHandle, DialogId)>,
+    /// Somebody saw the present state in the window.
+    was_seen: bool,
+}
+
+/// Whether the updater is on its way.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Opening {
+    Goes,
+    /// A person asked before it was there.
+    IsWaitedFor,
+    Done,
 }
 
 struct TheUpdating(Entity<Updating>);
@@ -95,12 +105,12 @@ pub(crate) fn the(cx: &mut App) -> Entity<Updating> {
     }
     let updating = cx.new(|_| Updating {
         updater: None,
-        is_opening: true,
+        opening: Opening::Goes,
         state: State::Unknown,
         system: SystemName::default(),
-        waits: false,
         may_ask: false,
         shown: None,
+        was_seen: false,
     });
     cx.set_global(TheUpdating(updating.clone()));
     updating
@@ -156,19 +166,21 @@ async fn ask_each_day(this: WeakEntity<Updating>, cx: &mut AsyncApp) {
 
 impl Updating {
     fn cannot_open(&mut self, cx: &mut Context<Self>) {
-        self.is_opening = false;
+        self.opening = Opening::Done;
         cx.notify();
     }
 
     fn opened(&mut self, opened: Option<(Arc<dyn Updater>, SystemName)>, cx: &mut Context<Self>) {
-        self.is_opening = false;
+        let is_waited_for = self.opening == Opening::IsWaitedFor;
+        self.opening = Opening::Done;
         if let Some((updater, system)) = opened {
             self.state = updater.state();
             self.updater = Some(updater);
             self.system = system;
+            self.note_seen();
         }
         self.may_ask = preferences::current(cx).looks_for_updates();
-        if std::mem::take(&mut self.waits) {
+        if is_waited_for {
             self.check(cx);
         } else {
             self.ask_when_due();
@@ -180,6 +192,8 @@ impl Updating {
         // Somebody looks at a version that was taken back since then, so they hear why.
         let is_gone = matches!(state, State::Unknown) && self.state.offer().is_some();
         self.state = state;
+        self.was_seen = false;
+        self.note_seen();
         if is_gone && self.shown.is_some() {
             self.check(cx);
         }
@@ -194,21 +208,47 @@ impl Updating {
         }
     }
 
-    /// Asks by itself, at most once a day and only when the person did not turn it off.
+    /// Notes that somebody sees the present state. The updater then no longer keeps a failure for the next start.
+    fn note_seen(&mut self) {
+        if self.shown.is_some() && !self.was_seen {
+            self.was_seen = true;
+            self.act(|it| it.was_seen());
+        }
+    }
+
+    /// Says whether a version did not take its place, and nobody knows it.
+    const fn has_untold_failure(&self) -> bool {
+        let failed = matches!(
+            self.state,
+            State::Failed {
+                step: Step::PutInPlace,
+                ..
+            }
+        );
+        failed && !self.was_seen
+    }
+
+    /// Asks by itself, at most once a day and only when the person did not turn it off. It never changes a window
+    /// that is open.
     fn ask_when_due(&self) {
         let now = SystemTime::now();
-        if let Some(updater) = self.updater.as_ref().filter(|_| self.may_ask)
+        let may_ask = self.may_ask && self.shown.is_none() && !self.has_untold_failure();
+        if let Some(updater) = self.updater.as_ref().filter(|_| may_ask)
             && updater.is_due(now)
         {
             updater.check(Asked::ByApp, now);
         }
     }
 
-    /// Asks because a person wants to know. The answer always shows.
+    /// Asks because a person wants to know. The answer always shows, and a failure that nobody knows shows first.
     pub(crate) fn check(&mut self, _: &mut Context<Self>) {
+        if self.has_untold_failure() {
+            return;
+        }
         match &self.updater {
             Some(updater) => updater.check(Asked::ByPerson, SystemTime::now()),
-            None => self.waits = self.is_opening,
+            None if self.opening == Opening::Goes => self.opening = Opening::IsWaitedFor,
+            None => {}
         }
     }
 
@@ -225,7 +265,7 @@ impl Updating {
 
     /// Says whether nothing can look for a new version, which stays so until the next start.
     fn cannot_look(&self) -> bool {
-        self.updater.is_none() && !self.is_opening
+        self.updater.is_none() && self.opening == Opening::Done
     }
 
     fn keeper(&self) -> Keeper {

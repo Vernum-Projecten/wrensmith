@@ -3,8 +3,8 @@
 
 //! The orderly end of the app.
 //!
-//! GPUI calls [`end`] for every such end: Quit in the menu, the last window, and log out or
-//! shutdown. macOS reports the last two with `applicationWillTerminate`, Windows with
+//! GPUI calls [`end`] for every such end: Quit in the menu, the last window, Quit in the Dock, and log out or
+//! shutdown. macOS reports the last three with `applicationWillTerminate`, Windows with
 //! `WM_ENDSESSION`, and Linux with a signal or the loss of its display server.
 
 use std::path::PathBuf;
@@ -42,6 +42,11 @@ impl Global for Kept {}
 pub(super) fn connect(kept: Kept, cx: &mut App) {
     cx.set_global(kept);
     cx.on_app_quit(|cx| {
+        #[cfg(target_os = "macos")]
+        if !is_quitting(cx) && super::asked_to_quit::by_a_person() {
+            tracing::info!("a person quits the app from outside");
+            cx.set_global(Quitting::Person);
+        }
         let _nothing_starts = end(Ending::Wanted, cx);
         async {}
     })

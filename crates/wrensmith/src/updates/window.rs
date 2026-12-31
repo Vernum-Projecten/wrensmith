@@ -4,7 +4,7 @@
 //! The window about a new version. It lies over the window that a person works in.
 
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
@@ -18,14 +18,15 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Div, Entity, FocusHandle, Hsla,
     ImageSource, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
 };
-use wrensmith_update::{Change, Fits, Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
+use super::notes::{Note, Notes};
 use super::{Updating, restart, the, words};
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{button, link, path, text};
+use crate::pieces::{button, link, path, text, tip};
 use crate::preferences;
 use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
@@ -37,6 +38,8 @@ use crate::{home, messages, projects, tools};
 const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 /// Says how to tell us about something dangerous.
 const SECURITY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/security/policy");
+
+const MINUTE: Duration = Duration::from_mins(1);
 
 /// The width with the changes of a version, and with one or two sentences.
 const WIDE: f32 = 740.;
@@ -63,7 +66,10 @@ pub(super) fn show(cx: &mut App) {
     };
     let shown = window.update(cx, |_, window, cx| open_in(window, &updating, cx));
     if let Ok(dialog) = shown {
-        updating.update(cx, |updating, _| updating.shown = Some((window, dialog)));
+        updating.update(cx, |updating, _| {
+            updating.shown = Some((window, dialog));
+            updating.note_seen();
+        });
     }
 }
 
@@ -137,7 +143,7 @@ impl Known {
 /// What the window is about.
 enum Shown<'a> {
     Checking,
-    Newest,
+    Newest(SystemTime),
     /// The file about versions has nothing for this system.
     NothingHere,
     /// A new version, with what a person can do below its changes.
@@ -170,7 +176,7 @@ impl<'a> Shown<'a> {
             return Self::Failed(Step::Check, None, None);
         }
         match &known.state {
-            State::Newest { .. } => Self::Newest,
+            State::Newest { checked } => Self::Newest(*checked),
             State::Offered(offer) | State::Declined(offer) => {
                 Self::New(offer, Foot::of(offer, known.keeper))
             }
@@ -230,10 +236,10 @@ impl Heading {
                 what: Text::new("updates.checking.what").with(&[("version", words::VERSION)]),
                 colour: good,
             },
-            Shown::Newest => Self {
+            Shown::Newest(checked) => Self {
                 icon: IconName::Check,
                 title: Text::new("updates.newest.title").into(),
-                what: Text::new("updates.newest.what").with(&[("version", words::VERSION)]),
+                what: words::newest(*checked, SystemTime::now()),
                 colour: good,
             },
             Shown::New(offer, _) => {
@@ -306,6 +312,10 @@ struct UpdateWindow {
     focus: FocusHandle,
     /// The button that changes nothing has the focus first.
     safe: FocusHandle,
+    /// What the new version changed, for the offer that it belongs to.
+    notes: Option<(Arc<Offer>, Notes)>,
+    /// Counts the time again that has passed since the check.
+    _clock: Task<()>,
     _changes: [Subscription; 3],
 }
 
@@ -322,9 +332,32 @@ impl UpdateWindow {
                 keep_focus(&focus, window, cx),
             ],
             updating: updating.clone(),
+            notes: None,
+            _clock: cx.spawn(async |this, cx| {
+                loop {
+                    cx.background_executor().timer(MINUTE).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            }),
             scroll: ScrollHandle::new(),
             focus,
             safe,
+        }
+    }
+
+    /// Reads the notes of another offer once, because they can be long.
+    fn read_notes(&mut self, state: &State) {
+        let Some(offer) = state.offer() else {
+            return;
+        };
+        let is_known = self
+            .notes
+            .as_ref()
+            .is_some_and(|(of, _)| Arc::ptr_eq(of, offer));
+        if !is_known {
+            self.notes = Some((Arc::clone(offer), Notes::of(offer)));
         }
     }
 
@@ -394,7 +427,7 @@ impl UpdateWindow {
         let close = Text::new("updates.close");
         match shown {
             Shown::Checking => row(None, vec![self.closes(close)], cx),
-            Shown::Newest | Shown::NothingHere => {
+            Shown::Newest(_) | Shown::NothingHere => {
                 row(Some(releases()), vec![self.closes(close)], cx)
             }
             Shown::Failed(step, problem, offer) => {
@@ -456,7 +489,13 @@ impl UpdateWindow {
                     let bar = bar(words::long_amount(*amount), part, cx);
                     let stop =
                         self.acts("stop-download", Text::new("updates.stop"), |it| it.stop());
-                    row(Some(bar), vec![stop], cx)
+                    // It stands far from "Install update", so that a double click there does not stop it.
+                    let both = h_flex()
+                        .flex_row_dir(cx)
+                        .gap_4()
+                        .child(div().flex_shrink_0().child(stop))
+                        .child(bar.flex_1().min_w_0());
+                    row(Some(both), Vec::new(), cx)
                 }
                 Foot::Preparing => {
                     let bar = bar(Text::new("updates.preparing").into(), None, cx);
@@ -501,17 +540,21 @@ impl UpdateWindow {
             let icon = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
             icon.text_color(cx.theme().warning)
         });
-        let words = v_flex()
-            .child(
-                h_flex()
-                    .flex_row_dir(cx)
-                    .min_w_0()
-                    .gap_2()
-                    .children(mark)
-                    .child(text("ready", says).font_semibold()),
-            )
-            .child(text("running", what).text_color(muted))
-            .children(newer.map(|says| text("newer", says).text_color(muted)));
+        let words =
+            v_flex()
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .min_w_0()
+                        .gap_2()
+                        .children(mark)
+                        .child(text("ready", says).font_semibold()),
+                )
+                .child(text("running", what).text_color(muted))
+                .children((count > 0).then(|| {
+                    text("on-quit", Text::new("updates.ready.or_on_quit")).text_color(muted)
+                }))
+                .children(newer.map(|says| text("newer", says).text_color(muted)));
         let leave = if count > 0 {
             self.later()
         } else {
@@ -602,13 +645,15 @@ fn running(cx: &mut App) -> Vec<String> {
 
 /// Shows what one version changed. The text comes from our signed file, and still it can do nothing: HTML
 /// stays text, no picture is loaded, and only a click opens a page.
-fn change(place: usize, change: &Change, cx: &App) -> AnyElement {
+fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
     let markdown = TextView::markdown(("changes", place), change.text.clone())
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
         // A heading here stands below the version, so it is no larger than the text.
         .style(TextViewStyle::default().heading_font_size(|_, size| size))
         .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
         .link(|link, _| is_page(&link.url).then(|| link.clone()))
+        // The words of a link can say something else than the page that it opens.
+        .link_tooltip(|page, window, cx| tip(page.clone()).build(window, cx))
         .on_link_click(|page, _, _, cx| {
             if is_page(page) {
                 cx.open_url(page);
@@ -652,6 +697,7 @@ fn is_page(address: &str) -> bool {
 impl Render for UpdateWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let known = Known::by(self.updating.read(cx));
+        self.read_notes(&known.state);
         let shown = Shown::of(&known);
         let heading = Heading::of(&shown, known.keeper, cx);
         let title = heading.title.clone();
@@ -659,10 +705,15 @@ impl Render for UpdateWindow {
         let is_low = window.viewport_size().height < LOW.to_pixels(window.rem_size());
         let body = match &shown {
             Shown::New(offer, _) if !offer.changes.is_empty() => {
-                let changes = offer.changes.iter().enumerate();
+                let notes = self.notes.as_ref().map(|(_, notes)| notes);
+                let changes = notes.into_iter().flat_map(|notes| &notes.all);
+                let changes = changes.enumerate();
                 let changes = changes.map(|(place, one)| change(place, one, cx));
                 let first = heading.take_if(|_| is_low);
-                let parts = first.into_iter().chain(changes).collect::<Vec<_>>();
+                let mut parts = first.into_iter().chain(changes).collect::<Vec<_>>();
+                if notes.is_some_and(|notes| notes.are_cut) {
+                    parts.push(the_rest(cx));
+                }
                 let changes = reading::text("changes", &self.scroll, parts);
                 Some(
                     v_flex()
@@ -702,6 +753,23 @@ impl Render for UpdateWindow {
             .children(body)
             .child(foot)
     }
+}
+
+/// Leads to the page with everything, below notes that are too long.
+fn the_rest(cx: &App) -> AnyElement {
+    v_flex()
+        .items_start()
+        .px_5()
+        .pb_4()
+        .gap_1()
+        .child(text("cut", Text::new("updates.notes_are_cut")))
+        .child(link(
+            "all-notes",
+            Text::new("updates.all_releases"),
+            RELEASES,
+            cx,
+        ))
+        .into_any_element()
 }
 
 /// Says what went wrong and what helps.

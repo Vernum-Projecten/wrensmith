@@ -25,6 +25,8 @@ pub trait Updater: Send + Sync {
     fn last_checked(&self) -> Option<SystemTime>;
     /// Says whether the app may ask again by itself.
     fn is_due(&self, now: SystemTime) -> bool;
+    /// Notes that a person has seen the present state.
+    fn was_seen(&self);
     /// Asks for the newest version.
     fn check(&self, asked: Asked, now: SystemTime);
     /// Gets the version on offer ready.
@@ -61,6 +63,10 @@ impl Updater for Updates {
 
     fn is_due(&self, now: SystemTime) -> bool {
         Self::is_due(self, now)
+    }
+
+    fn was_seen(&self) {
+        Self::was_seen(self);
     }
 
     fn check(&self, asked: Asked, now: SystemTime) {

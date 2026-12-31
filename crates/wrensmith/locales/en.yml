@@ -514,6 +514,16 @@ updates:
   newest:
     title: "You have the newest version"
     what: "Wrensmith %{version}. Checked just now."
+    # The window stays open.
+    minutes:
+      one: "Wrensmith %{version}. Checked %{count} minute ago."
+      other: "Wrensmith %{version}. Checked %{count} minutes ago."
+    hours:
+      one: "Wrensmith %{version}. Checked %{count} hour ago."
+      other: "Wrensmith %{version}. Checked %{count} hours ago."
+    days:
+      one: "Wrensmith %{version}. Checked %{count} day ago."
+      other: "Wrensmith %{version}. Checked %{count} days ago."
   # There can be a new version, and no download of it for this system.
   nothing_here:
     title: "No new version for this computer"
@@ -525,6 +535,8 @@ updates:
     about: "You have %{version}. Your projects stay on their version of Bevy."
     about_with_size: "You have %{version}. The download is %{size} MB. Your projects stay on their version of Bevy."
   all_releases: "All releases"
+  # Above the link to all releases.
+  notes_are_cut: "There is more to read about these versions on the website."
   skip: "Skip this version"
   later: "Later"
   close: "Close"
@@ -550,6 +562,8 @@ updates:
   ready:
     title: "Wrensmith %{version} is ready."
     on_quit: "It is installed when you quit Wrensmith."
+    # Below the names of what still runs.
+    or_on_quit: "Without a restart, the update is installed when you quit Wrensmith."
     running:
       one: "Ready. One thing is still running:"
       other: "Ready. %{count} things are still running:"

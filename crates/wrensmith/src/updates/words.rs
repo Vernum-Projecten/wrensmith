@@ -59,21 +59,49 @@ pub(super) fn about(offer: &Offer, has_download: bool) -> SharedString {
 
 /// Says when the app last looked.
 pub(crate) fn checked(then: Option<SystemTime>, now: SystemTime) -> SharedString {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 60 * MINUTE;
-    const DAY: u64 = 24 * HOUR;
     let Some(then) = then else {
         return Text::new("updates.checked.never").into();
     };
+    match passed(then, now) {
+        Passed::Moments => Text::new("updates.checked.now").into(),
+        Passed::Minutes(count) => Text::new("updates.checked.minutes").count(count, &[]),
+        Passed::Hours(count) => Text::new("updates.checked.hours").count(count, &[]),
+        Passed::Days(count) => Text::new("updates.checked.days").count(count, &[]),
+    }
+}
+
+/// Says that there is nothing newer, and when that was found out.
+pub(super) fn newest(checked: SystemTime, now: SystemTime) -> SharedString {
+    let values = [("version", VERSION)];
+    match passed(checked, now) {
+        Passed::Moments => Text::new("updates.newest.what").with(&values),
+        Passed::Minutes(count) => Text::new("updates.newest.minutes").count(count, &values),
+        Passed::Hours(count) => Text::new("updates.newest.hours").count(count, &values),
+        Passed::Days(count) => Text::new("updates.newest.days").count(count, &values),
+    }
+}
+
+enum Passed {
+    Moments,
+    Minutes(u64),
+    Hours(u64),
+    Days(u64),
+}
+
+/// Returns how long ago something was, in the largest unit.
+fn passed(then: SystemTime, now: SystemTime) -> Passed {
+    const MINUTE: u64 = 60;
+    const HOUR: u64 = 60 * MINUTE;
+    const DAY: u64 = 24 * HOUR;
     // A clock that was set back gives a moment that did not come yet.
     let seconds = now
         .duration_since(then)
         .map_or(0, |passed| passed.as_secs());
     match seconds {
-        ..MINUTE => Text::new("updates.checked.now").into(),
-        MINUTE..HOUR => Text::new("updates.checked.minutes").count(seconds.div_euclid(MINUTE), &[]),
-        HOUR..DAY => Text::new("updates.checked.hours").count(seconds.div_euclid(HOUR), &[]),
-        _ => Text::new("updates.checked.days").count(seconds.div_euclid(DAY), &[]),
+        ..MINUTE => Passed::Moments,
+        MINUTE..HOUR => Passed::Minutes(seconds.div_euclid(MINUTE)),
+        HOUR..DAY => Passed::Hours(seconds.div_euclid(HOUR)),
+        _ => Passed::Days(seconds.div_euclid(DAY)),
     }
 }
 

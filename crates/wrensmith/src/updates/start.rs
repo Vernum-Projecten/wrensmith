@@ -13,7 +13,8 @@ use super::words::VERSION;
 use crate::preferences::Before;
 use crate::tools::Outside;
 
-/// This start of the app, until its window shows.
+/// This start of the app, until its window shows. A start that is not the only one is not counted.
+#[derive(Default)]
 pub(crate) struct ThisStart(Option<Starts>);
 
 impl ThisStart {
@@ -41,16 +42,37 @@ impl ThisStart {
         let Ok(programs) = Programs::open(outside.setup) else {
             return true;
         };
-        let version = VERSION.parse().ok();
-        let source = version.filter(|_| Before::read(folders).says(&CHECK_FOR_UPDATES));
-        let source = source.map(|version| Source::of_wrensmith(&version));
-        starts.help(source, &programs) == Help::Start
+        starts.help(source(folders), &programs) == Help::Start
     }
 
-    /// Says that a window shows, or that the app that runs already took over.
+    /// Says that a window shows.
     pub(crate) fn opened(&self) {
         if let Some(starts) = &self.0 {
             starts.opened();
         }
+    }
+}
+
+/// Returns where to ask for the newest version, or nothing when the person turned that off.
+fn source(folders: &Folders) -> Option<Source> {
+    let version = VERSION.parse().ok();
+    let version = version.filter(|_| Before::read(folders).says(&CHECK_FOR_UPDATES))?;
+    Some(Source::of_wrensmith(&version))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::process::tests::folders;
+
+    #[test]
+    fn the_help_asks_the_internet_only_when_the_person_lets_it() {
+        let around = tempfile::tempdir().unwrap();
+        let folders = folders(around.path());
+        assert!(source(&folders).is_some());
+        let settings = folders.settings();
+        std::fs::create_dir_all(settings).unwrap();
+        std::fs::write(settings.join("settings.toml"), "updates.check = false\n").unwrap();
+        assert!(source(&folders).is_none());
     }
 }

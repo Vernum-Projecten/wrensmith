@@ -114,6 +114,45 @@ fn markers(around: &Path) -> usize {
     std::fs::read_dir(around.join("data/runs")).unwrap().count()
 }
 
+/// Three starts of a slow app are one app that opens, and not two that showed no window.
+#[test]
+fn only_the_first_start_is_counted() {
+    let around = tempfile::tempdir().unwrap();
+    let folders = folders(around.path());
+    let mut counted = 0;
+    let mut start = || {
+        begin_when(Some(&folders), [], || {
+            counted += 1;
+            true
+        })
+    };
+    let first = start();
+    assert!(matches!(first, Beginning::First(_)));
+    for _ in 0..2 {
+        assert!(matches!(start(), Beginning::HandedOver));
+    }
+    assert_eq!(counted, 1);
+    drop(first);
+    // Who looks for another version leaves the place to the next start.
+    let not_wanted = begin_when(Some(&folders), [], || false);
+    assert!(matches!(not_wanted, Beginning::NotWanted));
+    let next = begin(Some(&folders), []);
+    assert!(matches!(next, Beginning::First(_)));
+}
+
+/// At the end of a session there is no time to install a new version.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_signal_of_the_system_is_not_a_person(cx: &mut TestAppContext) {
+    let by_a_person = |cx: &mut TestAppContext| {
+        cx.read(|cx| matches!(cx.try_global(), Some(super::end::Quitting::Person)))
+    };
+    cx.update(super::end::quit_for_the_system);
+    assert!(!by_a_person(cx));
+    cx.update(super::quit);
+    assert!(by_a_person(cx));
+}
+
 #[gpui_kit::test]
 fn an_orderly_end_leaves_no_trace_of_a_crash(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();

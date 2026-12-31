@@ -75,6 +75,20 @@ struct Now {
     waits: Option<(Asked, SystemTime)>,
 }
 
+impl Now {
+    /// Says whether a version did not take its place, and nobody has seen it.
+    fn has_untold_failure(&self) -> bool {
+        let failed = matches!(
+            self.state,
+            State::Failed {
+                step: Step::PutInPlace,
+                ..
+            }
+        );
+        failed && self.memory.placing.is_some()
+    }
+}
+
 /// A version that is ready.
 struct Kept {
     prepared: Prepared,
@@ -127,10 +141,9 @@ impl Updates {
             place::clean(app);
             downloads.remove(|ours| ours == Ours::Trial);
         }
-        if let Some(version) = now.memory.placing.take() {
-            file.write(&now.memory);
+        if let Some(version) = now.memory.placing.clone() {
             if version > setup.version {
-                // A person decides whether it tries again.
+                // A person decides whether it tries again. Each start says it until somebody has seen it.
                 downloads.remove(|ours| ours == Ours::Versions);
                 now.state = State::Failed {
                     step: Step::PutInPlace,
@@ -138,6 +151,8 @@ impl Updates {
                     offer: None,
                 };
             } else {
+                now.memory.placing = None;
+                file.write(&now.memory);
                 downloads.remove(|_| true);
             }
         }
@@ -198,11 +213,23 @@ impl Updates {
     /// Says whether a day has passed since the last check, so that the app may ask again by itself. It may also ask
     /// when an earlier start had a version ready, because that one can have been taken back.
     ///
+    /// It may not ask while nobody has seen that a version did not take its place, see [`Updates::was_seen`]. The
+    /// answer would hide that.
+    ///
     /// Whether it may ask at all is a setting of the user.
     #[must_use]
     pub fn is_due(&self, now: SystemTime) -> bool {
         let present = lock(&self.0.now);
-        present.is_unsure || present.memory.is_due(now)
+        !present.has_untold_failure() && (present.is_unsure || present.memory.is_due(now))
+    }
+
+    /// Notes that a person has seen the present state. Until then every start says again that a version did not
+    /// take its place.
+    pub fn was_seen(&self) {
+        let is_new = lock(&self.0.now).has_untold_failure();
+        if is_new {
+            self.0.remember(|memory| memory.placing = None);
+        }
     }
 
     /// Asks for the newest version. It does nothing while other work goes on.
@@ -479,6 +506,9 @@ impl Inner {
     }
 
     fn check(self: &Arc<Self>, asked: Asked, now: SystemTime) {
+        if asked == Asked::ByApp && lock(&self.now).has_untold_failure() {
+            return;
+        }
         let mut before = State::Unknown;
         let begun = self.begin(|state| {
             if state.is_busy() {

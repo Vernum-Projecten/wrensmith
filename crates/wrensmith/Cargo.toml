@@ -56,7 +56,8 @@ signal-hook.workspace = true
 libproc.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
-objc2-foundation.workspace = true
+objc2-core-services.workspace = true
+objc2-foundation = { workspace = true, features = ["objc2-core-services"] }
 objc2-metal.workspace = true
 
 [target.'cfg(windows)'.dependencies]

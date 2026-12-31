@@ -78,6 +78,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         scene.draw(&format!("update-{name}"), to)?;
     }
     running(to)?;
+    playing(to)?;
     settings(to)
 }
 
@@ -143,6 +144,23 @@ fn running(to: &Path) -> Made {
     scene.click("update")?;
     scene.wait_for("update-window")?;
     scene.draw("update-running", to)
+}
+
+/// A game that runs while a version is ready.
+fn playing(to: &Path) -> Made {
+    const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+    let mut desk = new_desk()?;
+    let folder = desk.game("herd", PLAYS)?;
+    desk.updater = Some(Arc::new(StandIn::new(ready())).updater());
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    scene.wait_for("run-game")?;
+    scene.run("wrensmith::RunGame", None)?;
+    scene.wait_for("bar-stop")?;
+    scene.click("update")?;
+    scene.wait_for("update-window")?;
+    scene.draw("update-game-runs", to)
 }
 
 fn settings(to: &Path) -> Made {

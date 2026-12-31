@@ -21,6 +21,7 @@ pub(crate) struct StandIn {
     pub(crate) installed: Option<PathBuf>,
     /// Whether the version takes its place at the end.
     pub(crate) takes_its_place: bool,
+    is_seen: Mutex<bool>,
     state: Mutex<State>,
     tell: Mutex<Option<Tell>>,
     wanted: Mutex<Vec<&'static str>>,
@@ -34,6 +35,7 @@ impl StandIn {
             is_due: false,
             installed: None,
             takes_its_place: true,
+            is_seen: Mutex::default(),
             state: Mutex::new(state),
             tell: Mutex::default(),
             wanted: Mutex::default(),
@@ -62,6 +64,12 @@ impl StandIn {
         std::mem::take(&mut *held(&self.wanted))
     }
 
+    /// Says whether a person has seen the state.
+    #[allow(dead_code, reason = "only the tests ask")]
+    pub(crate) fn is_seen(&self) -> bool {
+        *held(&self.is_seen)
+    }
+
     fn wants(&self, what: &'static str) {
         held(&self.wanted).push(what);
     }
@@ -86,6 +94,10 @@ impl Updater for StandIn {
 
     fn is_due(&self, _: SystemTime) -> bool {
         self.is_due
+    }
+
+    fn was_seen(&self) {
+        *held(&self.is_seen) = true;
     }
 
     fn check(&self, asked: Asked, _: SystemTime) {

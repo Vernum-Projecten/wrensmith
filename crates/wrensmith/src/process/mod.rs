@@ -7,6 +7,8 @@
 //! still work, so the app goes on and [`troubles`] says what is missing.
 
 mod asked;
+#[cfg(target_os = "macos")]
+mod asked_to_quit;
 mod end;
 mod handed;
 mod later;
@@ -54,6 +56,8 @@ pub(crate) enum Beginning {
     First(Box<Begun>),
     /// The app that runs already took over. This process has nothing left to do.
     HandedOver,
+    /// The person looks for another version in place of this start.
+    NotWanted,
     /// Another app runs and does not take over, so this process says so and ends.
     AlreadyOpen(AlreadyOpen),
 }
@@ -96,6 +100,16 @@ pub(crate) fn begin(
     folders: Option<&Folders>,
     arguments: impl IntoIterator<Item = OsString>,
 ) -> Beginning {
+    begin_when(folders, arguments, || true)
+}
+
+/// Does the same, and asks whether to go on when it is known that this is the only app, before anything else
+/// that can fail.
+pub(crate) fn begin_when(
+    folders: Option<&Folders>,
+    arguments: impl IntoIterator<Item = OsString>,
+    goes_on: impl FnOnce() -> bool,
+) -> Beginning {
     let request = asked::request(arguments.into_iter().map(PathBuf::from));
     let (sender, later) = async_channel::bounded(LATER_STARTS);
     let (panics, heard) = Panics::new();
@@ -130,7 +144,12 @@ pub(crate) fn begin(
         later::allow_to_come_forward,
         hand_over,
     ) {
-        Ok(Start::First(first)) => begun.first = Some(first),
+        Ok(Start::First(first)) => {
+            if !goes_on() {
+                return Beginning::NotWanted;
+            }
+            begun.first = Some(first);
+        }
         Ok(Start::HandedOver { .. }) => return Beginning::HandedOver,
         Ok(Start::OtherVersion { .. }) => {
             return Beginning::AlreadyOpen(AlreadyOpen::OtherVersion);
