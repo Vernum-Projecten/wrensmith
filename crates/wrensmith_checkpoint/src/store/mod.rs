@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use wrensmith_project::has_numbers_of_files;
 use wrensmith_project::trust::{IgnoreRules, OwnFolders};
 use wrensmith_project::{Folders, Foreign, ProjectRoot, create_private_folder};
 
@@ -331,7 +332,7 @@ impl Checkpoints {
         work: &Work<'_>,
     ) -> Result<(Kept, Snapshot), StoreError> {
         let rules = self.own.ignore_rules(&self.root);
-        let mut seen = Seen::open(&self.seen());
+        let mut seen = self.known_files();
         seen.forget(doubtful);
         let mut adding = open.contents.adding();
         let snapshot = scan::take(
@@ -375,7 +376,7 @@ impl Checkpoints {
     /// Reads the present state without keeping it.
     pub(crate) fn present(&self, work: &Work<'_>) -> Result<Snapshot, StoreError> {
         let rules = self.own.ignore_rules(&self.root);
-        let seen = Seen::open(&self.seen());
+        let seen = self.known_files();
         scan::take(
             &self.place(&rules, None),
             &BTreeSet::new(),
@@ -512,6 +513,17 @@ impl Checkpoints {
 
     pub(crate) fn folder(&self) -> &Path {
         &self.store
+    }
+
+    /// Returns the files that nobody has to read again.
+    ///
+    /// Without numbers of files, two of the same size and time look the same, so there every one is read.
+    fn known_files(&self) -> Seen {
+        if has_numbers_of_files(self.root.folder()) {
+            Seen::open(&self.seen())
+        } else {
+            Seen::default()
+        }
     }
 
     fn seen(&self) -> PathBuf {

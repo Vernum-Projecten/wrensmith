@@ -2054,6 +2054,27 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### The number of a file on Windows
+
+Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
+file changed.
+
+- `GetFileInformationByHandle` gives 64 bits. On NTFS a file keeps them until it is deleted. ReFS has 128 bits, and
+  the 64 are "not guaranteed to be unique" there. On FAT they are the place of the entry in the folder, and can
+  change with a new name.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+- A disk without such a number says 0. All ones stand for a file for which there is no unique one. Both have to
+  be ignored.
+  <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/2d3333fe-fc98-4a6f-98a2-4bb805aff407>
+- On a network the answer can fail or have only a part.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileinformationbyhandle>
+- **Tried:** two files with the same size and times on NTFS, ReFS, FAT32, exFAT, and a share of the same computer
+  that lies on NTFS and on FAT32. On NTFS, ReFS and the share on NTFS each file kept its number when it got
+  the name of the other. On FAT32 and exFAT it got a new one. A share says which kind of disk it lies on.
+- **Not tried:** a share of another computer or of Samba, and a file on ReFS without a unique number.
+- Asking for the number of 20,000 files took 0.3 seconds, with Defender on and off: a checkpoint without any
+  change took 1.55 seconds in place of 1.25.
+
 ## The text of scenes
 
 Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version
