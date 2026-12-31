@@ -22,6 +22,11 @@ use crate::{Keys, Problem};
 /// The words before the version in the signature of a package.
 const VERSION: &str = "version:";
 
+/// Lets others read a file, and neither write to it nor remove it:
+/// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>
+#[cfg(windows)]
+const FILE_SHARE_READ: u32 = 1;
+
 /// Says what a package has to be, before anybody downloads it.
 #[derive(Clone)]
 pub(crate) struct Seal {
@@ -86,9 +91,6 @@ impl Seal {
     pub(crate) fn check(&self, file: &Path) -> Result<File, Problem> {
         let mut options = File::options();
         options.read(true);
-        // https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
-        #[cfg(windows)]
-        const FILE_SHARE_READ: u32 = 1;
         #[cfg(windows)]
         options.share_mode(FILE_SHARE_READ);
         let mut file = options.open(file).map_err(Problem::of_the_system)?;

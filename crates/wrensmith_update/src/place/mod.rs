@@ -27,7 +27,7 @@ pub(crate) use beside::{Prepared, check, clean, may_begin};
 #[cfg(windows)]
 pub(crate) use installer::{Prepared, check, clean, may_begin};
 
-use wrensmith_project::Folders;
+use wrensmith_project::{Folders, create_private_folder};
 
 use crate::keeper::Keeper;
 use crate::{Problem, Setup};
@@ -100,21 +100,12 @@ pub(crate) fn make_private(folder: &Path) -> io::Result<()> {
     if !is_private(folder)? {
         fs::remove_dir_all(folder)?;
     }
-    if let Some(around) = folder.parent() {
-        fs::create_dir_all(around)?;
-    }
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    match builder.create(folder) {
-        // A link could lead to a folder of somebody else.
-        Err(error)
-            if error.kind() == io::ErrorKind::AlreadyExists
-                && fs::symlink_metadata(folder)?.is_dir() =>
-        {
-            Ok(())
-        }
-        made => made,
+    create_private_folder(folder)?;
+    // A link could lead to a folder of somebody else.
+    if fs::symlink_metadata(folder)?.is_dir() {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::NotADirectory.into())
     }
 }
 
