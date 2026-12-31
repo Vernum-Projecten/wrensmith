@@ -145,6 +145,70 @@ fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
     cx.quit();
 }
 
+/// A Cargo that is ready as soon as there is a file `go` beside it.
+#[cfg(unix)]
+const READY_ON_A_WORD: &str = "#!/bin/sh
+case \"$*\" in
+  *build*)
+    while [ ! -e \"$(dirname \"$0\")/go\" ]; do /bin/sleep 0.1; done
+    echo '{\"reason\":\"build-finished\",\"success\":true}' ;;
+  *) echo 'cargo 1.101.0' ;;
+esac
+";
+
+/// The list stays open while the build ends. What it says then has to be true.
+#[cfg(unix)]
+#[test]
+fn a_list_that_is_open_hears_that_the_build_ended() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let cargo = desk.home().join("cargo");
+    write(&cargo, READY_ON_A_WORD).unwrap();
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", cargo.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_id("stop", cx);
+    act(window, "palette::OpenPalette", cx);
+    read(cx);
+    VisualTestContext::from_window(window, cx).simulate_input("run the game");
+    read(cx);
+    let why = "You can run the game when the build is done.";
+    assert_eq!(rows(window, cx), [not_now("Run the game", why)]);
+    let says_enter = |cx: &mut TestAppContext| {
+        look(window, cx, |window| !window.find_all("enter").is_empty()).unwrap()
+    };
+    assert!(!says_enter(cx), "Enter does nothing yet");
+    write(&desk.home().join("go"), "").unwrap();
+    crate::person::wait_work("The game is built", cx);
+    assert_eq!(rows(window, cx), ["Run the game"]);
+    assert!(says_enter(cx));
+    press(window, "enter", cx);
+    read(cx);
+    assert_eq!(rows(window, cx), [""; 0], "it closed, and the command went");
+    cx.quit();
+}
+
+/// Returns what the list with every command shows now.
+fn rows(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    let rows = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::ListBoxOption).into_iter();
+        rows.map(|row| row.label().unwrap_or_default().to_owned())
+            .collect()
+    });
+    rows.unwrap()
+}
+
 /// Asserts that the list has words for each command that can do nothing now.
 fn assert_each_says_why(state: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let names: Vec<_> = cx.update(|cx| {
@@ -178,7 +242,7 @@ fn every_grey_command_in_the_list_says_why() {
     for (name, why) in [
         ("Stop the game", "No game runs now."),
         ("Stop the build", "No build runs now."),
-        ("Undo", "Click in a text first."),
+        ("Undo", "This works while you type in a text."),
     ] {
         let listed = in_the_list(name, window, cx);
         assert!(listed.contains(&not_now(name, why)), "{listed:?}");
@@ -210,15 +274,11 @@ fn in_the_list(typed: &str, window: AnyWindowHandle, cx: &mut TestAppContext) ->
     read(cx);
     VisualTestContext::from_window(window, cx).simulate_input(typed);
     read(cx);
-    let rows = look(window, cx, |window| {
-        let rows = window.find_all_by_role(Role::ListBoxOption).into_iter();
-        rows.map(|row| row.label().unwrap_or_default().to_owned())
-            .collect()
-    });
+    let rows = rows(window, cx);
     press(window, "escape", cx);
     press(window, "escape", cx);
     read(cx);
-    rows.unwrap()
+    rows
 }
 
 /// The menus leave out what nobody can guess, and the list with every command explains it.
