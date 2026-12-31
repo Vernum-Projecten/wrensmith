@@ -211,6 +211,40 @@ fn nothing_starts_when_the_programs_changed(cx: &mut TestAppContext) {
     }
 }
 
+/// A person comes back from another program with a click on a button, and the disk takes long to answer.
+#[gpui_kit::test]
+fn a_look_at_the_folder_changes_nothing_before_its_answer(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("island.bsn", cx);
+    wait_work("The game is built", cx);
+    let before = words(window, cx);
+    write(&desk.path("silent"), "").unwrap();
+    activate(window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    assert_eq!(drawn_words(window, cx), before, "while the disk is silent");
+    let builds = |cx: &mut TestAppContext| has("stop", window, cx);
+    assert!(!builds(cx));
+    click("build-again", cx);
+    assert!(builds(cx), "the click counts");
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_work("The game is built", cx);
+    assert!(!asks(window, cx));
+    // The same answer again, with nothing else going on.
+    let before = words(window, cx);
+    fs::remove_file(desk.path("held")).unwrap();
+    write(&desk.path("silent"), "").unwrap();
+    activate(window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    fs::remove_file(desk.path("silent")).unwrap();
+    for _ in 0..20 {
+        assert_eq!(words(window, cx), before, "while the answer comes");
+        thread::sleep(time::Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+}
+
 /// Ends the engine while a look at the folder waits for the disk, and returns when the app knows it.
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 fn end_during_a_look(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
