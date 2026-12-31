@@ -189,7 +189,7 @@ mod tests {
             let rounds: Vec<_> = (0..AT_ONCE)
                 .map(|_| scope.spawn(|| (0..ROUNDS).filter_map(|_| round(&me).err()).collect()))
                 .collect();
-            let failed = rounds.into_iter().map(|rounds| rounds.join());
+            let failed = rounds.into_iter().map(thread::ScopedJoinHandle::join);
             failed
                 .flat_map(|failed: thread::Result<Vec<_>>| failed.expect("no panic"))
                 .collect()
@@ -257,7 +257,7 @@ mod tests {
                     scope.spawn(move || two().collect::<Vec<_>>())
                 })
                 .collect();
-            let failed = starts.into_iter().map(|starts| starts.join());
+            let failed = starts.into_iter().map(thread::ScopedJoinHandle::join);
             failed
                 .flat_map(|failed| failed.expect("no panic"))
                 .collect()
