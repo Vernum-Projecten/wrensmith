@@ -327,6 +327,7 @@ self_test() {
     fi
   done
   # A text that hides the heading of another version would let the app take that one for withdrawn.
+  # shellcheck disable=SC2016 # These are signs of Markdown.
   for change in '```\ncode' '~~~\n```\ncode\n```' '  ```\ncode' '# 0.9.7\nNew'; do
     jq --arg text "$(printf '%b' "$change")" 'map(.body = $text)' "$given" > "$work/hides.json"
     if made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then
