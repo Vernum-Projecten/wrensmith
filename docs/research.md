@@ -133,6 +133,50 @@ What we met when it ran:
 - When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
   callback of the device for that comes first. After `destroy` it can be dropped without a call,
   when another callback panics beside it. So the engine takes that for the news too.
+- wgpu 30.0.2 gives the whole device up when the memory of the card runs out while it submits work or
+  is polled (`lose_if_oom`). The callback then gets the reason `Unknown`, and only its text, "Out of
+  memory", says why. A test compares that text with `wgpu::hal::DeviceError`. The option
+  `MemoryBudgetThresholds::for_device_loss` does the same on purpose, for DirectX 12 and Vulkan only.
+  A test uses it, so on a Mac **nobody saw a full card give up**.
+- With Vulkan, wgpu gives a small buffer from memory that it holds already, and `vkCreateBuffer` has no
+  answer for a lost device. So right after a panic the question of the engine can find nothing wrong
+  with a card that is gone. The app then hears of a mistake in the engine, and starts it again all the
+  same.
+- `wgpu::Error::Internal` comes only from the making of a shader or a pipeline, after wgpu found no
+  fault in it. MDN says of [`GPUInternalError`](https://developer.mozilla.org/en-US/docs/Web/API/GPUInternalError) that
+  "an operation failed for a system or implementation-specific reason, even when all validation
+  requirements were satisfied". So the engine names no scene for it. The app starts the engine again
+  after each of its pauses, and says this reason when it keeps failing.
+- `initialize_renderer` of Bevy 0.20.1 panics when it finds no graphics card, and also when wgpu does not
+  open the one that it found. Only the text of the first panic tells them apart, and Bevy keeps it for
+  itself, so a test notices when it changes. In a debug build wgpu makes a compute pipeline of its own
+  while it opens the card. The driver refused that one too, in the job of pull request 224, and our
+  engine then said that no graphics card can draw. Now the engine says that the card did not open, and
+  the app starts it again after each of its pauses. **Nobody saw yet that a second try helps.**
+- A refused shader has another meaning on each system, read in wgpu 30.0.2 on 31 December 2026:
+  - DirectX 12: `wgpu-hal/src/dx12/device.rs` turns every failure of the calls that make a pipeline
+    into `PipelineError::Linkage`, also a full or a lost card. So the engine asks the card for 32 MiB
+    before it blames the driver. **Nobody saw this with a card that was full.**
+  - Vulkan: `map_pipeline_err` tells a full card apart. Another failure of the driver becomes
+    `Unexpected`, and wgpu gives the card up. A person then reads that the connection was lost, and
+    `ShaderRefused` comes only from naga.
+  - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
+    memory.
+- On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
+  compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
+  from a file that was not open. Programs without a bundle share one such cache, the folder
+  `com.apple.metal` in the cache folder of the user, and many engines of our tests ran at that time.
+  **It is not proven that this is the reason.** For the app it is an end without a word, like any other.
+- Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
+  When no try of the app helps, it closes that scene until the person opens it again, and the others
+  open. A second scene with the same fault in between means that it belongs to none of them.
+- On 30 December 2026 a virtual Mac of GitHub ("Apple Paravirtual device") refused a compute pipeline
+  like that: domain `CompilerError`, code 2, "Compilation failed". The headers of Metal in the SDK name
+  `MTLLibraryErrorDomain`, where 2 is "internal" and 3 is a fault in the source. They do **not name
+  `CompilerError`**, so its 2 has no official meaning. Nothing official was found that says whether
+  it can go away. The same test passed on the same kind of Mac before. Whether a real Mac can have it
+  is **not known**. The tests get one more try after this one reason, and the engine logs the name of
+  the shader.
 - A file that is dropped is forgotten only after some rounds. A file with the same name in the
   next project would show the old one, so the engine waits for that.
 - `DynamicWorld` refuses a whole file for one unknown type.

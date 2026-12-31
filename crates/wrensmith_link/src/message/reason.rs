@@ -164,6 +164,11 @@ pub enum ReasonCode {
     GraphicsMemoryFull,
     /// The graphics card failed in another way.
     GraphicsFailed,
+    /// The driver of the graphics card did not build a shader, and gave no fault of the shader as
+    /// the reason.
+    ShaderRefused,
+    /// There is a graphics card, and it did not open. The next try can work.
+    GraphicsNotOpened,
     /// The system does not give the engine what it needs. Its value is what the system said.
     SystemRefused,
     /// The view shows these relationships as if they were `Children`. Its values are their names.

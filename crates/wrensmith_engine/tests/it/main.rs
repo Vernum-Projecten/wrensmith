@@ -26,6 +26,7 @@ mod net;
 mod pictures;
 mod project;
 mod scenes;
+mod second_try;
 mod sprites;
 mod templates;
 mod tools;

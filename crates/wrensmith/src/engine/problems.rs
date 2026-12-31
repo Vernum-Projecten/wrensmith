@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
 
 /// Something that a person can want to change.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Problem {
     pub(crate) file: Option<PathInProject>,
     /// In English, for a reason that this version does not know.
@@ -40,10 +40,27 @@ impl Problem {
             Some(
                 ReasonCode::GraphicsLost
                     | ReasonCode::GraphicsHang
+                    | ReasonCode::ShaderRefused
+                    | ReasonCode::GraphicsNotOpened
                     | ReasonCode::SystemRefused
                     | ReasonCode::EngineBroke
             )
         )
+    }
+
+    /// Whether the graphics card or its driver failed, which can go away by itself.
+    fn is_of_the_card(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        matches!(
+            code,
+            Some(ReasonCode::GraphicsNotOpened | ReasonCode::ShaderRefused)
+        )
+    }
+
+    /// Whether the driver refused a shader, which can be one that only one scene needs.
+    pub(super) fn is_a_refused_shader(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        code == Some(ReasonCode::ShaderRefused)
     }
 
     /// Whether something is missing in the picture or in the scene, or the engine ended. The
@@ -107,6 +124,11 @@ impl Problems {
         all.rfind(|problem| problem.is_fatal())
     }
 
+    /// Returns the fault of the graphics card that ended the engine, which names no scene.
+    pub(super) fn of_the_card(&self) -> Option<&Problem> {
+        self.engine.iter().find(|problem| problem.is_of_the_card())
+    }
+
     /// Returns what belongs to the engine and to these scenes.
     pub(super) fn of_all(&self, open: &BTreeSet<PathInProject>) -> impl Iterator<Item = &Problem> {
         let scenes = self.scenes.iter().filter(|(scene, _)| open.contains(scene));
@@ -127,6 +149,23 @@ mod tests {
             file: None,
             text: Text::shortened(text),
             reason: Some(Reason::new(ReasonCode::FileMissing)),
+        }
+    }
+
+    #[test]
+    fn a_driver_that_builds_no_shader_ends_the_engine_and_blames_no_scene() {
+        let problem = |code| Problem {
+            reason: Some(Reason::new(code)),
+            ..missing("a shader")
+        };
+        for (code, blames) in [
+            (ReasonCode::ShaderRefused, false),
+            (ReasonCode::GraphicsNotOpened, false),
+            (ReasonCode::GraphicsMemoryFull, true),
+        ] {
+            let problem = problem(code);
+            assert!(problem.is_fatal());
+            assert_eq!(problem.can_be_the_scene(), blames, "{code:?}");
         }
     }
 

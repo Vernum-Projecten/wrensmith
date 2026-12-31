@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders};
 
 use super::shared::{Incoming, LastPicture};
@@ -21,8 +22,8 @@ use crate::handshake::{Invitation, Token, Welcome};
 use crate::in_time::{finish, in_time};
 use crate::message::{Asked, Done, InputNumber, PixelSize, Question as _, Refusal};
 use crate::message::{
-    CloseProject, Event, Input, Leaving, SceneChanges, SceneState, SceneText, Text, ThingNumber,
-    ThingParts,
+    CloseProject, Event, Input, Leaving, OpenProject, ProjectFolder, SceneChanges, SceneState,
+    SceneText, Text, ThingNumber, ThingParts, UnsavedEdits,
 };
 use crate::queue::Next;
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Rubbish, Writer, read_body};
@@ -97,6 +98,47 @@ fn a_question_that_nobody_knows_is_refused_and_the_next_one_works() -> Outcome {
     assert_eq!(said[0], (Kind::Refusal, 1, Some(Refusal::NotUnderstood)));
     assert_eq!((said[1].0, said[1].1), (Kind::Answer, 2));
     assert_eq!((said[2].0, said.len()), (Kind::Goodbye, 3));
+    Ok(())
+}
+
+/// A crash at the first scene cannot take this answer along, because the engine does not go on before.
+#[test]
+fn the_answer_about_a_project_waits_until_it_is_out() -> Outcome {
+    const BUSY: Duration = Duration::from_millis(300);
+    let (link, app) = meet()?;
+    let around = tempfile::tempdir()?;
+    let mark = FolderMark::try_from("1-2".to_owned())?;
+    let folder = ProjectFolder::new(&around.path().canonicalize()?, mark)?;
+    let question = OpenProject {
+        folder,
+        unsaved: UnsavedEdits::Keep,
+    };
+    app.say(Kind::Question, 1, &question.into_any())?;
+    let Some(FromApp::Asked(Asked::OpenProject(_, reply))) = link.next_within(LONG) else {
+        return Err("the question".into());
+    };
+    // The connection is full, because the app does not read.
+    let news = || Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened(&"n".repeat(4000)),
+        reason: None,
+    };
+    while link.tell(news()).is_ok() {}
+    let messages = app.messages;
+    let reads = thread::spawn(move || {
+        thread::sleep(BUSY);
+        all_said(&messages)
+    });
+    let start = Instant::now();
+    reply.give(Done::new());
+    assert!(start.elapsed() >= BUSY, "{:?}", start.elapsed());
+    drop(link);
+    let said = finish("the app reads", reads);
+    assert!(
+        said.iter()
+            .any(|(kind, number, _)| (*kind, *number) == (Kind::Answer, 1))
+    );
     Ok(())
 }
 
