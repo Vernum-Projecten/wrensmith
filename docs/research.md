@@ -173,8 +173,9 @@ What we met when it ran:
   - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
     the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
     (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
-    buffer of Bevy has to grow, Bevy sends what was written until then by itself, and that part is not
-    covered.
+    buffer of Bevy has to grow, or an image or storage buffer gets another size, Bevy sends what was written
+    until then by itself (`slab_allocator.rs`, `storage.rs` and `texture/gpu_image.rs` of `bevy_render`
+    0.20.1), and that part is not covered. A loss more than 1023 drawings back stays unseen too.
   - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
     pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
     always in another one, so it cannot prove that the pass was done. The next picture is right again.

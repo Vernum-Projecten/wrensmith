@@ -4,7 +4,8 @@
 use bevy::render::render_resource::{Buffer, BufferDescriptor, BufferUsages};
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 
-/// So many drawings have a mark of their own. While shaders are being made, many go by before one is sent.
+/// So many drawings have a mark of their own, and a loss further back stays unseen. While shaders are being
+/// made, many go by before one is sent.
 const MOST: u64 = 1024;
 
 /// The bytes of one mark.

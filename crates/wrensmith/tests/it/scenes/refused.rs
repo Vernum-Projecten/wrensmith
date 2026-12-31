@@ -159,21 +159,17 @@ fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("mistake.bsn", window, cx);
-    // The app sends this one right after each question for a scene.
-    let questions = || {
-        let inputs = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
-        inputs.matches("AllReleased").count()
-    };
     for times in 1..=times {
-        let before = questions();
-        // Until then the card is still the one from the engine before.
-        wait_so("the question", cx, |_| {
-            starts(&desk).len() == times && questions() > before
+        wait_so("the next engine", cx, |_| starts(&desk).len() == times);
+        let last = starts(&desk).pop().unwrap();
+        // Until it refused the scene, the card is still the one from the engine before.
+        wait_so("its answer", cx, |_| {
+            let refused = fs::read_to_string(desk.path("programs/refused")).unwrap_or_default();
+            refused.lines().any(|engine| engine == last.to_string())
         });
         wait_words("a bracket is missing", cx);
         cx.executor().advance_clock(work);
         click("open-again", cx);
-        let last = starts(&desk).pop().unwrap();
         wait_so("the end of the engine", cx, |_| !is_running(last));
     }
     desk
