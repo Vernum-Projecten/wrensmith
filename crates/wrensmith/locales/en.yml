@@ -80,6 +80,8 @@ menu:
     website: "Website"
   app:
     about: "About Wrensmith"
+    # On Windows and Linux this stands in the Help menu.
+    updates: "Check for updates…"
     # On Windows and Linux this stands in the Edit menu.
     settings: "Settings…"
     # The menu that macOS fills with the services of other apps.
@@ -302,6 +304,7 @@ editor_settings:
   not_used: "This does not work in your settings file, so “%{value}” is used."
   use_usual: "Use “%{value}”"
   "off": "Off"
+  "on": "On"
   normal: "Normal"
   general: "General"
   theme: "Theme"
@@ -318,6 +321,13 @@ editor_settings:
   privacy: "Privacy"
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"
+  # The page about new versions of the app.
+  updates: "Updates"
+  this_version: "Version"
+  look_for_versions: "Look for new versions"
+  look_for_versions_what: "Once a day. It is the only thing that Wrensmith asks the internet by itself."
+  last_checked: "Last checked"
+  check_now: "Check now"
   shortcuts: "Shortcuts"
   find_by_name: "Search by name"
   # A field that finds a command by the keys that you press in it.
@@ -488,6 +498,129 @@ projects:
     title: "The list of projects was not saved"
     newer: "A newer Wrensmith wrote it, so this version leaves it as it is."
     what_to_do: "Your projects themselves are fine. Check that the disk has room, and that you may write in the folder with the settings."
+
+# New versions of the app: the button in the bar at the bottom, and the window that it opens.
+updates:
+  button:
+    new: "Update to %{version}"
+    percent: "Downloading %{percent}%"
+    megabytes: "Downloading %{done} MB"
+    preparing: "Preparing the update"
+    restart: "Restart to update"
+    failed: "Update failed"
+  checking:
+    title: "Looking for a new version"
+    what: "You have %{version}."
+  newest:
+    title: "You have the newest version"
+    what: "Wrensmith %{version}. Checked just now."
+    # The window stays open.
+    minutes:
+      one: "Wrensmith %{version}. Checked %{count} minute ago."
+      other: "Wrensmith %{version}. Checked %{count} minutes ago."
+    hours:
+      one: "Wrensmith %{version}. Checked %{count} hour ago."
+      other: "Wrensmith %{version}. Checked %{count} hours ago."
+    days:
+      one: "Wrensmith %{version}. Checked %{count} day ago."
+      other: "Wrensmith %{version}. Checked %{count} days ago."
+  # There can be a new version, and no download of it for this system.
+  nothing_here:
+    title: "No new version for this computer"
+    what: "You have %{version}."
+    # Only while the app looks by itself.
+    what_and_tells: "You have %{version}. Wrensmith tells you when there is a new one."
+  new:
+    title: "Wrensmith %{version} is here"
+    about: "You have %{version}. Your projects stay on their version of Bevy."
+    about_with_size: "You have %{version}. The download is %{size} MB. Your projects stay on their version of Bevy."
+  all_releases: "All releases"
+  # Above the link to all releases.
+  notes_are_cut: "There is more to read about these versions on the website."
+  skip: "Skip this version"
+  later: "Later"
+  close: "Close"
+  install: "Install update"
+  download: "Download"
+  stop: "Stop"
+  try_again: "Try again"
+  deb: "You installed Wrensmith as a .deb package. Download the new one and open it to update."
+  elsewhere: "This copy was installed in another way, so update it there."
+  too_old:
+    macos: "Wrensmith %{version} needs macOS %{oldest} or newer. You have macOS %{present}."
+    # The names are "Windows 10" and "Windows 11", or "Windows" for a server.
+    windows: "Wrensmith %{version} needs %{needed}, build %{oldest} or newer. You have %{system}, build %{present}."
+    # glibc is the library that every program on Linux uses. A newer version of the system brings a newer one.
+    linux: "Wrensmith %{version} needs a newer system, with glibc %{oldest}. You have %{system}, with glibc %{present}."
+    linux_without_name: "Wrensmith %{version} needs a newer version of your system, with glibc %{oldest}. You have glibc %{present}."
+  # Below a version that is ready, about a newer one.
+  no_download: "Wrensmith %{version} is out too, but there is no download of it for this computer yet."
+  loading:
+    of: "Downloading, %{done} of %{total} MB. You can go on working."
+    so_far: "Downloading, %{done} MB so far. You can go on working."
+  preparing: "Checking the new version. It starts once to see whether it works here."
+  ready:
+    title: "Wrensmith %{version} is ready."
+    on_quit: "It is installed when you quit Wrensmith."
+    # Below the names of what still runs.
+    or_on_quit: "Without a restart, the update is installed when you quit Wrensmith."
+    # Behind both of them on macOS, where the app cannot tell this from the end of a session.
+    not_from_the_dock: "After Quit in the Dock it waits for the next time."
+    running:
+      one: "Ready. One thing is still running:"
+      other: "Ready. %{count} things are still running:"
+    restart: "Restart now"
+    end_and_restart:
+      one: "End it and restart"
+      other: "End them and restart"
+  # One sentence for each project. They stand one after the other.
+  running:
+    game: "The game of %{name} runs."
+    build: "The build of %{name} goes on."
+  checked:
+    never: "Never"
+    now: "Just now"
+    minutes:
+      one: "%{count} minute ago"
+      other: "%{count} minutes ago"
+    hours:
+      one: "%{count} hour ago"
+      other: "%{count} hours ago"
+    days:
+      one: "%{count} day ago"
+      other: "%{count} days ago"
+  problem:
+    title: "The update did not work"
+    check: "Wrensmith could not look for a new version"
+    works_as_before: "Your Wrensmith works as before."
+    no_answer: "The server did not answer. Check your connection to the internet, and try again."
+    # After a check the window says it in a calm way, see `nothing_here`.
+    nothing_fits: "There is no download for this computer."
+    wrong_date: "The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again."
+    # The brackets and the page make a link of the words between them.
+    not_trusted: "The file is not from us, or somebody changed it. It was not installed. Try again, or [tell us](%{page}) when it happens again."
+    disk_full: "The disk is full. Make room, and try again."
+    not_allowed: "You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself."
+    # Three problems name a folder. Its path has a line of its own between the two parts.
+    no_folder:
+      what: "Wrensmith may not write in the folder where it keeps the download:"
+      way: "Make sure that this folder is yours, and try again."
+    # The app follows no link there, because it removes old files in that folder.
+    not_a_folder:
+      what: "A link, a file or another disk stands in the place of the folder where Wrensmith keeps the download:"
+      way: "Move it away, and try again."
+    # Only on Windows. A link leads the folder out of the profile of the person.
+    outside_of_the_profile:
+      what: "The folder for downloads leads to a place where other users of this computer can change files:"
+      way: "Move it back into your own folder, or download the new version from the website."
+    not_in_applications: "Move Wrensmith to Applications first, and then update."
+    wrong_place: "Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update."
+    not_whole: "The new version did not arrive whole. Try again."
+    does_not_start: "Wrensmith %{version} does not start on this computer, so it was not installed. You can skip it and wait for the next one."
+    another_installation: "Windows installs something else at this moment. Try again when that is done."
+    too_slow: "This computer took too long to unpack the new version. Try again when it has less to do."
+    not_in_place: "Wrensmith %{version} did not take its place, so the old version started again. Try again."
+    not_known: "Something went wrong. The log says more."
 
 # The page that makes a new project.
 new_project:
@@ -937,6 +1070,7 @@ reason:
   more_problems: "The scene has more than %{value} problems. These are the first ones."
   second_window: "The scene has a main window of its own, and the 3D view leaves it out. It stays in the file."
   drawn_by_the_processor: "Wrensmith found no graphics card with a driver, so the processor draws the 3D view. That is slow."
+  wrong_with_directx_12: "This computer draws with DirectX 12, and Bevy 0.20 has a fault there. Sprites and outlines can be missing or in the wrong place, and a model that changes its shape can have the wrong one. Your scene is right, but your game has the same fault on such a computer. A newer driver for the graphics card can bring Vulkan, which draws all of it right."
   engine_broke: "The 3D view stopped because of a mistake in Wrensmith."
   memory_full: "The scene needs more than %{value} MB of memory, so the 3D view stopped. Your files did not change."
   graphics_lost: "The connection to the graphics card was lost."

@@ -3,7 +3,8 @@
 
 # 0045: Many small releases up to a stable 1.0.0
 
-Status: accepted, 2026-12-30. The owner asked for it.
+Status: accepted, 2026-12-30. The owner asked for it. [ADR 0052](0052-games-for-web-and-phones.md) added three
+releases on 2026-12-31, for the browser, Android, and iPhone and iPad.
 
 ## Context
 
@@ -12,7 +13,7 @@ anything for a long time. The last one was called 0.4.0, and nothing said what s
 
 ## Decision
 
-1. There are fifteen releases from 0.1.0 to 1.0.0. Each has one subject that a person can try, and
+1. There are eighteen releases from 0.1.0 to 1.0.0. Each has one subject that a person can try, and
    the [roadmap](../roadmap.md) names them.
 2. An issue stands in the release of its subject, and never before an issue that it waits for. A
    repair of something that is released goes into the next release.
@@ -28,6 +29,6 @@ anything for a long time. The last one was called 0.4.0, and nothing said what s
 
 - People can try something soon, and what they say changes what comes next.
 - Making a release costs work each time, so the steps have to run by themselves.
-- A preview for Windows has no signature until 0.14.0, and Windows warns about it. The page of the
+- A preview for Windows has no signature until 0.17.0, and Windows warns about it. The page of the
   release says so.
 - A subject can move to another release when a spike gives another answer.

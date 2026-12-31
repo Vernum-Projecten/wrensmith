@@ -32,7 +32,6 @@ const LIMIT: Duration = Duration::from_secs(60);
 const STEP: Duration = Duration::from_millis(50);
 
 const OPEN: &str = "the first window is open";
-const HANDED_OVER: &str = "a later start handed over";
 const HEARS: &str = "the app hears signals";
 #[cfg(unix)]
 const HANGUP: &str = "the signal SIGHUP";
@@ -70,10 +69,12 @@ fn check() -> Checked {
     let home = Home::new()?;
 
     let mut first = App::start(&home, "the first start")?;
+    home.until_no_start_counts()?;
     let mut second = home.app().arg(PROJECT).spawn()?;
     let ended = wait(&mut second, "the second start")?;
     demand(ended, "the second start did not hand over")?;
-    home.until_logged(HANDED_OVER, 1)?;
+    home.until_logged("a later start handed over", 1)?;
+    home.until_no_start_counts()?;
     first.end()?;
     demand(
         home.unfinished_runs() == 0,
@@ -222,12 +223,6 @@ fn demand(is_so: bool, otherwise: &'static str) -> Checked {
 struct App(Child);
 
 impl App {
-    /// Returns the number of the process.
-    #[cfg(windows)]
-    fn id(&self) -> u32 {
-        self.0.id()
-    }
-
     /// Starts it and waits for its window.
     fn start(home: &Home, name: &str) -> Result<Self, Box<dyn Error>> {
         Self::start_with(home.app(), home, name)

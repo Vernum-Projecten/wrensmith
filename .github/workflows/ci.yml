@@ -14,6 +14,8 @@ on:
     branches: [main]
   merge_group:
   workflow_dispatch:
+  # The night runs everything on `main`.
+  workflow_call:
 
 concurrency:
   # A pull request's runs share one group per ref, and a new commit cancels
@@ -179,20 +181,23 @@ jobs:
       - name: What a Linux desktop shows about the app
         run: packaging/linux/check.sh
 
-  # A pull request that cannot break the Rust code skips the Rust jobs. Every other
-  # run does everything (ADR 0029).
+  # A pull request that cannot break the Rust code skips the Rust jobs. `main` skips them when the pull request
+  # was checked with the same files. Every other run does everything (ADR 0029).
   changes:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read # Asks how the checks of the pull request ended.
       contents: read
+      pull-requests: read # Asks which pull request a commit comes from.
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
       bevy: ${{ steps.decide.outputs.bevy }}
       engine: ${{ steps.decide.outputs.engine }}
+      builds: ${{ steps.decide.outputs.builds }}
     steps:
-      # The commit of a pull request joins it with its base, so two commits are enough.
+      # The commit of a pull request joins it with its base, and main gets one commit for each. So two are enough.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -200,12 +205,19 @@ jobs:
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           scripts/checks/changed.sh --self-test
-          answer="$(printf 'rust=true\nbevy=true\nengine=true')"
+          scripts/checks/same.sh --self-test
+          answer="$(printf 'rust=true\nbevy=true\nengine=true\nbuilds=false')"
           if [ "$EVENT" = pull_request ]; then
             answer="$(scripts/checks/changed.sh HEAD^1 HEAD)"
+          elif [ "$EVENT" = push ] && run="$(scripts/checks/same.sh "$GITHUB_SHA")"; then
+            echo "The same files passed in $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
+            builds="$(scripts/checks/changed.sh --builds HEAD^1 HEAD)"
+            answer="$(printf 'rust=false\nengine=false\nbevy=%s\nbuilds=%s' "$builds" "$builds")"
           fi
           echo "$answer" | tee -a "$GITHUB_OUTPUT"
 
@@ -264,7 +276,6 @@ jobs:
           oldest="$(cargo metadata --no-deps --format-version 1 |
             jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')"
           rustup toolchain install "$oldest" --profile minimal
-          echo "OLDEST=$oldest" >> "$GITHUB_ENV"
           cargo "+$oldest" check --locked -p wrensmith_loader -p wrensmith_bsn
       - name: The answers of the script for the download
         if: runner.os == 'macOS'
@@ -275,13 +286,7 @@ jobs:
           packaging/owner-keys-test.sh
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        run: |
-          set -euo pipefail
-          oldest=()
-          # Empty on the other systems, and when an earlier step failed.
-          if [ -n "${OLDEST:-}" ]; then oldest=("+$OLDEST check -p wrensmith_loader -p wrensmith_bsn"); fi
-          scripts/checks/keep-used.sh "clippy --workspace --exclude wrensmith_engine --all-targets -- -D warnings" \
-            "doc --workspace --exclude wrensmith_engine --no-deps" ${oldest[@]+"${oldest[@]}"}
+        run: scripts/checks/keep-used.sh lint
 
   test:
     name: test (${{ matrix.os }})
@@ -362,7 +367,7 @@ jobs:
           fi
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        run: scripts/checks/keep-used.sh "test --no-run --workspace --exclude wrensmith_engine"
+        run: scripts/checks/keep-used.sh test
 
   # What the system does with files and other programs. This needs a few small crates and no window, so
   # it runs beside the tests of the app, which are long enough (ADR 0029).
@@ -559,9 +564,7 @@ jobs:
           cargo test --doc --locked -p wrensmith_engine
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        run: |
-          scripts/checks/keep-used.sh "clippy -p wrensmith_engine --all-targets -- -D warnings" \
-            "test --no-run -p wrensmith_engine" "doc -p wrensmith_engine --no-deps"
+        run: scripts/checks/keep-used.sh engine
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
   # until every part has its place and every change that can break a project has a rule.
@@ -605,7 +608,60 @@ jobs:
         run: cargo run --locked -- check
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        run: ../../scripts/checks/keep-used.sh "test --no-run" build
+        run: ../../scripts/checks/keep-used.sh bevy
+
+  # Saves the builds for the next pull requests, when `main` has nothing to check but its libraries changed. It gives
+  # them the names that the jobs `lint`, `test` and `engine` look for, so it needs the same variables as they have.
+  builds:
+    name: builds (${{ matrix.job }}, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.builds == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        job: [lint, test, engine]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Are they there already
+        id: there
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: ${{ env.CACHE }}
+          shared-key: ${{ matrix.job }}
+          lookup-only: true
+          save-if: false
+      - name: Libraries for windows on Linux
+        if: runner.os == 'Linux' && steps.there.outputs.cache-hit != 'true'
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app
+          cache: true
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.there.outputs.cache-hit != 'true'
+        with:
+          prefix-key: ${{ env.CACHE }}
+          shared-key: ${{ matrix.job }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build what they use
+        if: steps.there.outputs.cache-hit != 'true'
+        env:
+          JOB: ${{ matrix.job }}
+        run: scripts/checks/keep-used.sh "$JOB"
 
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
@@ -671,6 +727,7 @@ jobs:
       - disks
       - bevy
       - engine
+      - builds
       - dependencies
     if: always()
     runs-on: ubuntu-latest
@@ -696,6 +753,8 @@ jobs:
         with:
           persist-credentials: false
       - name: The checks stay fast
+        # The night has slow jobs beside these.
+        if: github.workflow == 'CI'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_id }}

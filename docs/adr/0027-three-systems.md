@@ -5,7 +5,7 @@
 
 Status: accepted, 2026-12-29. Replaces the order of systems in
 [ADR 0008](0008-platforms-and-signing.md). The way we package and sign macOS and Linux
-stays as written there.
+stays as written there. [ADR 0053](0053-wrensmith-on-arm.md) changed point 5 on 2026-12-31.
 
 ## Context
 
@@ -26,7 +26,8 @@ without a Linux layer. For Antigravity we found no official page yet.
    because that is the owner's computer.
 4. Windows gets its own conventions: menus inside the window, the window buttons at the
    right, Control shortcuts, a jump list and the notification area.
-5. Windows 11 on x86-64 comes first. Windows on Arm waits for people who ask for it.
+5. Windows 11 on x86-64 comes first. Windows on ARM gets a version of its own with 0.17.0
+   ([ADR 0053](0053-wrensmith-on-arm.md)).
 6. The installer will be signed, but not yet. The owner decided on 2026-12-29 that this
    work comes much later, because there is no Windows certificate. How it works is in the
    [research](../research.md#signing-on-windows). Until then, test builds for Windows are

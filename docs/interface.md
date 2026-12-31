@@ -499,6 +499,7 @@ look different.
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
 | Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
+| Update | Read what a new version changes, and install it, wait or skip it | The button in the bar opens it. The app never opens it by itself |
 
 ## Rules
 

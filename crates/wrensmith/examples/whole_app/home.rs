@@ -106,6 +106,23 @@ impl Home {
         Err(format!("no log says after {LIMIT:?}: {text}").into())
     }
 
+    /// Waits until the app says that its window showed. Otherwise a later start asks whether it needs help.
+    pub(crate) fn until_no_start_counts(&self) -> Result<(), Box<dyn Error>> {
+        let start = Instant::now();
+        while start.elapsed() < LIMIT {
+            let mut counts = self.files("starts.json").into_iter();
+            let is_none = |file| {
+                let count = fs::read_to_string(file).unwrap_or_default();
+                count.contains("\"without_a_window\":0")
+            };
+            if counts.any(is_none) {
+                return Ok(());
+            }
+            thread::sleep(STEP);
+        }
+        Err("a start with a window counts as one without".into())
+    }
+
     /// Counts the runs that did not come to their end.
     pub(crate) fn unfinished_runs(&self) -> usize {
         self.files(".running").len()
