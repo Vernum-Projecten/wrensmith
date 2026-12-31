@@ -12,6 +12,7 @@
 //! - `process`: the program, from its start to its end
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
+//! - `trusted`: the folder that it may open
 
 mod blame;
 mod closed;
@@ -19,14 +20,13 @@ mod problems;
 mod process;
 mod screen;
 mod tries;
+mod trusted;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{AppContext, Context, Entity, Task};
-use semver::Version;
 use wrensmith_link::app::{AskError, Engine as Link, Gone, LastState, News};
 use wrensmith_link::message::{
     CloseScene, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
@@ -42,6 +42,7 @@ use closed::Closed;
 use problems::Problems;
 use process::Process;
 use tries::Tries;
+use trusted::Trusted;
 
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
@@ -79,23 +80,6 @@ pub(crate) struct Engine {
     /// Waits for the scene of the tab in front.
     loading: Option<Task<()>>,
     pictures: Option<Task<()>>,
-}
-
-#[derive(Clone, Eq, PartialEq)]
-struct Trusted {
-    project: TrustedProject,
-    /// The folder of the game, as `cargo run` has it.
-    place: PathBuf,
-    bevy: Version,
-}
-
-impl Trusted {
-    /// Marks the folder for the engine. Returns nothing when it is not the one that the person trusts.
-    fn folder(&self) -> Option<ProjectFolder> {
-        let place = self.project.root().resolve(&self.place).ok()?;
-        let mark = self.project.mark_of(&place).ok()?;
-        ProjectFolder::new(&self.place, mark).ok()
-    }
 }
 
 /// How far the engine is.
@@ -442,9 +426,12 @@ impl Engine {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
                 return;
             };
-            let Some(folder) = folder.await else {
-                drop(this.update(cx, |this, cx| this.gave_up(Some(Why::Project), cx)));
-                return;
+            let folder = match trusted::asked(folder, cx.background_executor()).await {
+                Ok(folder) => folder,
+                Err(why) => {
+                    drop(this.update(cx, |this, cx| this.did_not_join(why, cx)));
+                    return;
+                }
             };
             let begun = this.update(cx, |this, _| {
                 let own = Process::start(programs, folders, bevy);

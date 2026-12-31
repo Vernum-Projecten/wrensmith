@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Makes the keys for the releases of Wrensmith and puts them in the protected places at GitHub.
+# Puts the keys for the releases of Wrensmith in the protected places at GitHub, and makes those of Apple.
 #
 #   bash packaging/owner-keys.sh
 #
@@ -21,7 +21,6 @@ trap 'rm -f "$started"' EXIT
 case "$again" in '' | certificate | notary) ;; *) echo "usage: owner-keys.sh [certificate | notary]" >&2; exit 2 ;; esac
 repo="${WRENSMITH_REPO:-Vernum-Projecten/wrensmith}"
 work="${WRENSMITH_KEYS:-$HOME/Wrensmith release keys}"
-public="${WRENSMITH_PUBLIC:-$HOME/Downloads/wrensmith-public-keys.txt}"
 downloads="${WRENSMITH_DOWNLOADS:-$HOME/Downloads}"
 # The one of macOS makes a certificate file that the keychain of macOS can read.
 openssl=/usr/bin/openssl
@@ -44,7 +43,7 @@ me="$(gh api user -q .id)"
 login="$(gh api user -q .login)"
 if ! command -v minisign > /dev/null; then
   command -v brew > /dev/null || stop "the program minisign is missing, and Homebrew too. See https://jedisct1.github.io/minisign/"
-  say "Installing minisign, which makes the keys for updates."
+  say "Installing minisign, which reads the keys for updates."
   brew install minisign
 fi
 mkdir -p "$work"
@@ -91,8 +90,7 @@ else
   say "Turn on 'Release immutability' yourself at https://github.com/$repo/settings"
 fi
 
-# at_github <environment> <name>   says whether this secret is there. No answer is not a no: with a no,
-# a new key takes the place of the one that every installed app trusts.
+# at_github <environment> <name>   says whether this secret is there. No answer is not a no.
 at_github() {
   local there
   there="$(gh secret list --env "$1" --repo "$repo")" || stop "GitHub does not say which secrets it has. Try again later."
@@ -105,37 +103,25 @@ keep() { gh secret set "$2" --env "$1" --repo "$repo" > /dev/null; say "  saved 
 title "3 of 6. The two keys for updates"
 setup="${WRENSMITH_SETUP:-$(dirname "$0")/../crates/wrensmith_update/src/setup.rs}"
 [[ -f "$setup" ]] || stop "run this inside the project, because it compares the keys with those that the app trusts."
-# trusted <file name>   prints the public key that the app has, or nothing
-trusted() { sed -n "/fn of_${1#update-}()/,/}/s/.*only(\"\(RW[^\"]*\)\").*/\1/p" "$setup"; }
 update_key() { # <file name> <environment> <secret>
   local wanted
-  wanted="$(trusted "$1")"
+  # The app trusts one key, and with any other at GitHub no installed app takes an update again. So this
+  # script makes none, and stops when it cannot read which one that is.
+  wanted="$(sed -n "/fn of_${1#update-}()/,/}/s/.*only(\"\(RW[^\"]*\)\").*/\1/p" "$setup")"
+  case "$wanted" in RW*) ;; *) stop "$setup has no key for $1 that this script can read." ;; esac
   if [[ ! -f "$work/$1.key" ]]; then
     if at_github "$2" "$3"; then say "  is at GitHub already, and stays: $3"; return; fi
-    # A new key would stop the updates of every app that is installed.
-    [[ -z "$wanted" ]] || stop "$3 is not at GitHub, and the app trusts a key already. Take $1.key from your password manager, put it in $work, and run this again."
-    # -E: the app reads Ed25519, and minisign 2 makes another kind without it.
-    # -W: without a password, because GitHub keeps it as a secret.
-    minisign -G -E -W -p "$work/$1.pub" -s "$work/$1.key" > /dev/null
+    stop "$3 is not at GitHub. Take $1.key from your password manager, put it in $work, and run this again."
   fi
-  # From the key itself, because an old file can lie beside it.
-  rm -f "$work/$1.pub"
-  minisign -R -s "$work/$1.key" -p "$work/$1.pub" > /dev/null
-  case "$(tail -1 "$work/$1.pub")" in RW*) ;; *) stop "$1 is not an Ed25519 key. Remove $work/$1.key and run this again." ;; esac
-  if [[ -n "$wanted" ]] && [[ "$(tail -1 "$work/$1.pub")" != "$wanted" ]]; then
+  # From the key itself, because an old file can lie beside it. -f writes over that one.
+  minisign -R -f -s "$work/$1.key" -p "$work/$1.pub" > /dev/null
+  if [[ "$(tail -1 "$work/$1.pub")" != "$wanted" ]]; then
     stop "$work/$1.key is another key than the one that the app trusts, so nothing was changed at GitHub. Move that file away and run this again."
   fi
   keep "$2" "$3" < "$work/$1.key"
 }
 update_key update-packages release UPDATE_PACKAGES_KEY
 update_key update-versions versions UPDATE_VERSIONS_KEY
-if [[ -f "$work/update-packages.pub" ]] && [[ -f "$work/update-versions.pub" ]]; then
-  {
-    echo "Public keys of Wrensmith. These are no secret."
-    echo "packages: $(tail -1 "$work/update-packages.pub")"
-    echo "versions: $(tail -1 "$work/update-versions.pub")"
-  } > "$public"
-fi
 
 # ------------------------------------------------------------------ 4
 title "4 of 6. The certificate of Apple, for Wrensmith alone"
@@ -286,4 +272,3 @@ if [[ -n "$copies" ]]; then
   fi
 fi
 title "Done"
-[[ ! -f "$public" ]] || say "The public keys, which are no secret, are in $public. Tell Claude that you are ready."

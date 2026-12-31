@@ -72,6 +72,13 @@ impl fmt::Debug for Drawing {
     }
 }
 
+impl Drawing {
+    /// The last input that it shows.
+    pub(crate) const fn input(&self) -> InputNumber {
+        self.input
+    }
+}
+
 /// A picture with its number. A number that is missing at the other side was skipped.
 #[derive(Debug)]
 pub(crate) struct Numbered {

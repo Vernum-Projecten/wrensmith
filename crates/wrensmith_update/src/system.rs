@@ -27,7 +27,7 @@ fn compare(oldest: &str, present: Option<String>) -> Fits {
 }
 
 /// Splits `15.2` in its numbers, without zeros at the end.
-fn numbers(version: &str) -> Option<Vec<u32>> {
+pub(crate) fn numbers(version: &str) -> Option<Vec<u32>> {
     let mut numbers = version
         .trim()
         .split('.')

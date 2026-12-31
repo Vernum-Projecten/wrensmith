@@ -44,7 +44,7 @@ impl Seen {
 
     pub(crate) fn hash(&self, path: &Path, stamp: &Stamp) -> Option<Hash> {
         let (known, hash) = self.0.get(path)?;
-        (known == stamp).then_some(*hash)
+        stamp.is_unchanged_since(known).then_some(*hash)
     }
 
     /// Lets go of files whose stamp did not tell the truth, so that they are read again.

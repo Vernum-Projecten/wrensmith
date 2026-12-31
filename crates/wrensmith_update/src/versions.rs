@@ -199,6 +199,38 @@ mod tests {
         assert_eq!(newest.release.version, Version::new(0, 2, 0));
     }
 
+    /// `packaging/versions.sh` proves that it makes this same file.
+    #[test]
+    fn it_reads_the_file_that_the_website_gets() {
+        let file = include_bytes!("../../../packaging/tests/versions.json");
+        let source = Source::of_wrensmith(&Version::new(0, 1, 0));
+        assert_eq!(source.address, "https://wrensmith.eu/updates/0.x.json");
+        let newest = read(file, &source, now()).expect("the file");
+        assert_eq!(newest.release.version, Version::new(0, 10, 0));
+        assert!(newest.release.published_at.is_some() && newest.release.sha256.is_some());
+        assert!(newest.release.signature.is_some() && newest.release.release_url.is_some());
+        let fits = crate::Fits::Unknown;
+        let offer = crate::Offer::new(&newest.release, &Version::new(0, 9, 0), fits);
+        let changes: Vec<_> = offer
+            .changes
+            .iter()
+            .map(|change| (change.version.to_string(), &*change.heading))
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                ("0.10.0".to_owned(), "1 March 2027"),
+                ("0.9.1".to_owned(), "14 February 2027"),
+            ]
+        );
+        let oldest = newest.oldest.expect("the oldest system");
+        assert_ne!(
+            crate::system::numbers(&oldest),
+            None,
+            "nobody can compare {oldest}"
+        );
+    }
+
     #[test]
     fn a_file_without_our_system_fits_nothing() {
         let assets = json!({"assets": [{"name": "a", "url": "https://a", "os": "other"}]});

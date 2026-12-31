@@ -13,7 +13,6 @@ mod threads;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -32,6 +31,7 @@ use crate::wire::{
 pub use handle::{Ended, Handle, Working};
 pub use reply::Reply;
 pub(crate) use reply::ReplySlip;
+pub use shared::LastPicture;
 use shared::{Connection, Incoming, Outgoing, Shared};
 
 /// How long the last messages may take when a [`Link`] is dropped.
@@ -242,8 +242,11 @@ impl Link {
     /// The one that waits to be sent, if any, is dropped here. Call it from one thread, so
     /// that the pictures keep their order.
     pub fn show(&self, drawing: Drawing) {
-        let number = self.shared.last_picture.fetch_add(1, Ordering::Relaxed);
-        let number = number.wrapping_add(1);
+        let number = {
+            let mut last = self.shared.last_picture();
+            last.follow(drawing.input());
+            last.number
+        };
         drop(
             self.shared
                 .pictures
@@ -251,10 +254,11 @@ impl Link {
         );
     }
 
-    /// Returns the number of the last picture that was shown, and 0 before the first.
+    /// Returns what is known of the last picture that was shown, also when the app never gets it
+    /// because a newer one took its place.
     #[must_use]
-    pub fn last_picture(&self) -> u64 {
-        self.shared.last_picture.load(Ordering::Relaxed)
+    pub fn last_picture(&self) -> LastPicture {
+        *self.shared.last_picture()
     }
 
     /// Waits until the app has everything that was said so far, at most for this time. Returns

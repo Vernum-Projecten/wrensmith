@@ -417,6 +417,36 @@ pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
     Ok(std::fs::write(note, serde_json::to_vec(&text)?)?)
 }
 
+/// No step may look for `b/c` below a file, and none may leave the project half done.
+#[test]
+fn a_file_and_a_folder_with_one_name_change_places() -> Answer {
+    for (then, now) in [("b/c", "b"), ("b", "b/c")] {
+        for way in [Way::On, Way::Back] {
+            for at in 0..4 {
+                let world = World::new()?;
+                world.write("a", "then")?;
+                world.write(then, "then")?;
+                world.record()?;
+                let before = world.there()?;
+                let b = world.game().join("b");
+                std::fs::remove_file(&b).or_else(|_| std::fs::remove_dir_all(&b))?;
+                world.write("a", "now")?;
+                world.write(now, "now")?;
+                let after = world.there()?;
+                let has_ended = restore_and_end(world.around(), &format!("changing {at}"))?;
+                let checkpoints = world.open()?;
+                let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+                let goes_back = way == Way::Back && !has_ended;
+                assert!(has_ended || finished.is_some(), "{now} {way:?} {at}");
+                let expected = if goes_back { after } else { before };
+                assert_eq!(world.there()?, expected, "{now} {way:?} {at}");
+                assert_eq!(checkpoints.unfinished(&quiet())?, None);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Nobody can wait for ever for a disk, so the restore ends without it.
 #[test]
 fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
@@ -453,6 +483,38 @@ fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
         }
         assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
         checkpoints.delete(finished.before, &quiet())?;
+    }
+    Ok(())
+}
+
+/// Nobody may write to the disk that comes back, or look into it. The app forgets nothing there.
+#[cfg(unix)]
+#[test]
+fn a_text_on_a_disk_that_comes_back_closed_is_not_forgotten() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    let held = b"held text";
+    for mode in [0o000, 0o444, 0o555] {
+        for way in [Way::On, Way::Back] {
+            let world = with_a_held_file(held)?;
+            lies_on_a_disk(&world, "folder")?;
+            let (disk, away) = (world.game().join("folder"), world.path("away"));
+            std::fs::rename(&disk, &away)?;
+            std::fs::create_dir_all(&disk)?;
+            let checkpoints = world.open()?;
+            checkpoints.finish(way, SystemTime::now(), &quiet())?;
+            std::fs::remove_dir_all(&disk)?;
+            std::fs::rename(&away, &disk)?;
+            let set = |mode| std::fs::set_permissions(&disk, std::fs::Permissions::from_mode(mode));
+            set(mode)?;
+            let answer = checkpoints.fetch_from_disks(&quiet());
+            set(0o700)?;
+            let mut back = answer.unwrap_or_default();
+            back.extend(checkpoints.fetch_from_disks(&quiet())?);
+            let [one] = back.as_slice() else {
+                return Err(format!("{mode:o} {way:?}: {back:?}").into());
+            };
+            assert_eq!(std::fs::read(world.game().join(one.now.raw()))?, held);
+        }
     }
     Ok(())
 }
