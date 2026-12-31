@@ -33,7 +33,7 @@ pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
 pub(crate) use pick::{Mark, Marks, Picker};
-use twin::Twin;
+pub(crate) use twin::Twin;
 
 /// A click so near to the last one means the same place, in units of the interface.
 const SAME_PLACE: f32 = 4.0;

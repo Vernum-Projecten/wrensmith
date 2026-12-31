@@ -169,6 +169,11 @@ impl Disk {
         drop(self.keeper.jobs(scenes, true));
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_missing(&self, opened: &Opened) -> bool {
+        self.keeper.is_missing(opened).is_some()
+    }
+
     /// Keeps edits only before a save from now on.
     #[cfg(test)]
     pub(crate) const fn keep_only_before_saves(&mut self) {
@@ -226,7 +231,7 @@ impl Room {
         writes.are_done(missing.collect());
     }
 
-    fn unsaved_scenes(&self) -> Vec<PathInProject> {
+    pub(crate) fn unsaved_scenes(&self) -> Vec<PathInProject> {
         let scenes = self.scenes.iter();
         let unsaved = scenes.filter(|opened| opened.scene.has_unsaved_edits());
         unsaved.map(|opened| opened.path.clone()).collect()

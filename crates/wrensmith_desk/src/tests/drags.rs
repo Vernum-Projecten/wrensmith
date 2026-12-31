@@ -16,15 +16,15 @@ use super::engine::{FakeEngine, Manner};
 use super::{App, Outcome, Place, scene, wait};
 use crate::{News, Unsaved};
 
-const TEXT: &str = "#Door bevy_transform::components::transform::Transform
+pub(super) const TEXT: &str = "#Door bevy_transform::components::transform::Transform
 --
 #Wall
 ";
-const DOOR: ThingNumber = ThingNumber(1);
-const WALL: ThingNumber = ThingNumber(2);
+pub(super) const DOOR: ThingNumber = ThingNumber(1);
+pub(super) const WALL: ThingNumber = ThingNumber(2);
 
 /// Puts things on a place of the X axis.
-fn at(things: &[ThingNumber], x: f32) -> Vec<ThingAt> {
+pub(super) fn at(things: &[ThingNumber], x: f32) -> Vec<ThingAt> {
     let places = things.iter().map(|thing| ThingAt {
         thing: *thing,
         translation: Some([x, 0.0, 0.0]),
@@ -34,15 +34,15 @@ fn at(things: &[ThingNumber], x: f32) -> Vec<ThingAt> {
     places.collect()
 }
 
-struct Table {
-    place: Place,
-    app: App,
-    engine: FakeEngine,
+pub(super) struct Table {
+    pub(super) place: Place,
+    pub(super) app: App,
+    pub(super) engine: FakeEngine,
     press: Cell<InputNumber>,
 }
 
 impl Table {
-    fn new() -> Outcome<Self> {
+    pub(super) fn new() -> Outcome<Self> {
         let place = Place::with(TEXT)?;
         let app = place.start()?;
         let engine = FakeEngine::start(Manner::Good)?;
@@ -57,20 +57,20 @@ impl Table {
         })
     }
 
-    fn press(&self, with_copies: bool) -> InputNumber {
+    pub(super) fn press(&self, with_copies: bool) -> InputNumber {
         let press = self.engine.app.input(Input::AllReleased {});
         self.app.project.drag_begins(press, with_copies);
         self.press.set(press);
         press
     }
 
-    fn says(&self, says: Dragged) {
+    pub(super) fn says(&self, says: Dragged) {
         let press = self.press.get();
         self.engine.look(|copy| copy.says.push_back((press, says)));
     }
 
     /// Lets the engine say where the things are, and waits until the app knows it.
-    fn drags(&self, places: &[ThingAt]) -> Outcome {
+    pub(super) fn drags(&self, places: &[ThingAt]) -> Outcome {
         self.says(Dragged::To {
             places: places.to_vec(),
         });
@@ -84,7 +84,7 @@ impl Table {
     }
 
     /// Waits until this drag is over for the engine. Returns the text that the view had then.
-    fn wait_for_end(&self, press: InputNumber) -> Outcome<String> {
+    pub(super) fn wait_for_end(&self, press: InputNumber) -> Outcome<String> {
         let ended = || {
             self.engine.look(|copy| {
                 let mut ended = copy.ended.iter();
@@ -97,7 +97,7 @@ impl Table {
         Ok(ended().ok_or("the end")?)
     }
 
-    fn steps(&self) -> Outcome<u32> {
+    pub(super) fn steps(&self) -> Outcome<u32> {
         let steps = self.app.ask(ListSteps {
             scene: scene(),
             from: 0,
@@ -106,13 +106,13 @@ impl Table {
         Ok(steps.all)
     }
 
-    fn undo(&self) -> Outcome {
+    pub(super) fn undo(&self) -> Outcome {
         self.app.ask(Undo { scene: scene() })?;
         Ok(())
     }
 }
 
-fn is_at(text: &str, x: &str) -> bool {
+pub(super) fn is_at(text: &str, x: &str) -> bool {
     text.contains(&format!(
         "translation: glam::Vec3 {{ x: {x}, y: 0.0, z: 0.0 }}"
     ))
@@ -465,7 +465,7 @@ fn a_question_between_two_drags_comes_between_their_steps() -> Outcome {
 #[test]
 fn a_person_and_an_agent_edit_in_turn() -> Outcome {
     let table = Table::new()?;
-    let agent = table.app.project.clone();
+    let agent = table.app.project.for_agent();
     let mut texts = vec![table.app.text()];
     for round in 0..4_u8 {
         let press = table.press(false);

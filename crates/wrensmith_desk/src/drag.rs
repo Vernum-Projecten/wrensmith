@@ -27,8 +27,8 @@ const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 /// The mouse can rest for as long as somebody likes.
 const RESTS: Duration = Duration::from_hours(24);
 
-/// How long the engine has for the end of a drag after the person let go.
-const END: Duration = Duration::from_secs(2);
+/// How long the engine has for the end of a drag after the person let go. An agent waits as long for the person.
+pub(crate) const END: Duration = Duration::from_secs(2);
 
 /// The gestures of drags. The app counts its own ones from 1.
 const OURS: u64 = 1 << 63;
@@ -65,8 +65,15 @@ enum Copies {
     /// Shift was not down with the press.
     NotWanted,
     Wanted,
+    Made(Copied),
+}
+
+/// The copies of a drag.
+struct Copied {
     /// The ones that move.
-    Made(Vec<ThingId>),
+    outer: Vec<ThingId>,
+    /// These and everything that was in them.
+    all: HashSet<ThingId>,
 }
 
 /// How a drag ends.
@@ -87,6 +94,14 @@ impl std::fmt::Debug for Drag {
 }
 
 impl Drag {
+    pub(crate) const fn number(&self) -> u64 {
+        self.number
+    }
+
+    pub(crate) const fn scene(&self) -> &PathInProject {
+        &self.scene
+    }
+
     pub(crate) const fn until(&self) -> Option<Instant> {
         self.until
     }
@@ -245,7 +260,7 @@ impl Room {
         }
         let copies = match &drag.copies {
             Copies::Made(copies) => {
-                let copies = copies.iter().map(|thing| ThingNumber(thing.number()));
+                let copies = copies.outer.iter().map(|thing| ThingNumber(thing.number()));
                 Some(copies.collect())
             }
             Copies::NotWanted | Copies::Wanted => None,
@@ -261,7 +276,7 @@ impl Room {
     }
 
     /// Makes the copies as an edit, in the same step as the drag. Returns the ones that move.
-    fn copy_for(&mut self, drag: &Drag, things: &[ThingNumber]) -> Vec<ThingId> {
+    fn copy_for(&mut self, drag: &Drag, things: &[ThingNumber]) -> Copied {
         let things = things.iter().map(|thing| ThingId::from_number(thing.0));
         let done = self.edit(&drag.scene, |opened| {
             let document = opened.scene.document();
@@ -272,12 +287,18 @@ impl Room {
             let command = Command::new(Author::Person, vec![edit]);
             let command = command.named(CommandName::Duplicate).during(drag.gesture);
             let done = opened.scene.run(&command)?;
-            let outer = outer_of(opened.scene.document(), &done.changes.added);
-            Ok::<_, CommandError>((outer, done))
+            let copied = Copied {
+                outer: outer_of(opened.scene.document(), &done.changes.added),
+                all: done.changes.added.iter().copied().collect(),
+            };
+            Ok::<_, CommandError>((copied, done))
         });
         match done {
             Some(Ok(copies)) => copies,
-            _ => Vec::new(),
+            _ => Copied {
+                outer: Vec::new(),
+                all: HashSet::new(),
+            },
         }
     }
 
@@ -300,10 +321,11 @@ impl Room {
                     if let Some(done) = call_off(&mut opened.scene, drag.gesture)? {
                         done
                     } else {
-                        // Somebody else edited since, and what they did stays.
+                        // Somebody else edited since, and what they did stays. So a copy stays too when they put
+                        // something into it.
                         let document = opened.scene.document();
-                        let mut things = copies.clone();
-                        things.retain(|thing| document.thing(*thing).is_some());
+                        let mut things = copies.outer.clone();
+                        things.retain(|thing| holds_only(document, *thing, &copies.all));
                         if things.is_empty() {
                             return Ok(((), Done::default()));
                         }
@@ -318,7 +340,7 @@ impl Room {
             warn!(%error, "a drag is no edit");
         }
         // It stands behind the edit, so nothing jumps.
-        self.view.end_drag(drag.press);
+        self.view.end_drag(scene, drag.press);
         self.drag_is_over();
         self.drag = self.next_drags.pop_front();
         if let Some(next) = &mut self.drag
@@ -335,6 +357,21 @@ fn call_off(scene: &mut OpenScene, gesture: Gesture) -> Result<Option<Done>, Com
         edit: 0,
         reason: broken.into(),
     })
+}
+
+/// Whether a thing is there and has nothing in it beside these.
+fn holds_only(document: &Document, thing: ThingId, these: &HashSet<ThingId>) -> bool {
+    let Some(thing) = document.thing(thing) else {
+        return false;
+    };
+    let mut waiting = vec![thing];
+    while let Some(thing) = waiting.pop() {
+        if !these.contains(&thing.id()) {
+            return false;
+        }
+        waiting.extend(thing.lists().flat_map(|list| list.things()));
+    }
+    true
 }
 
 /// Returns the things that are in no other one of them. The others move along.

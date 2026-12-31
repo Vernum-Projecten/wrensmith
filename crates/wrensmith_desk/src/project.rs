@@ -17,6 +17,14 @@ use crate::questions::Wish;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ProjectNumber(pub(crate) u64);
 
+/// Who asks. The questions of each one are answered in their order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Asker {
+    Person,
+    /// An agent, with a number that tells it from others.
+    Agent(u64),
+}
+
 /// What the desk gives for a project that opened.
 #[derive(Debug)]
 pub(crate) struct Opened {
@@ -36,9 +44,23 @@ pub(crate) type DragSlot = Arc<Mutex<Option<DragView>>>;
 pub struct Project {
     desk: Arc<Inner>,
     number: ProjectNumber,
+    asker: Asker,
 }
 
 impl Project {
+    /// Returns the project for an agent. Call it once for each one.
+    ///
+    /// What the person drags belongs to nobody else. So a save, undo and everything else that would end the drag waits
+    /// until the person lets go. After two seconds the agent gets [`DeskError::PersonIsMoving`]. Edits do not
+    /// wait.
+    #[must_use]
+    pub fn for_agent(&self) -> Self {
+        Self {
+            asker: self.desk.next_agent(),
+            ..self.clone()
+        }
+    }
+
     /// Asks something. The questions are answered in their order.
     pub fn ask<Q: Ask>(&self, question: Q) -> Pending<Q::Answer> {
         let (asked, pending) = question.begin();
@@ -91,7 +113,7 @@ impl Project {
     }
 
     fn send(&self, wish: Wish) {
-        self.desk.order(Some(self.number), wish);
+        self.desk.order(Some(self.number), self.asker, wish);
     }
 }
 
@@ -164,6 +186,7 @@ fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
     let project = Project {
         desk,
         number: opened.number,
+        asker: Asker::Person,
     };
     let news = ProjectNews {
         news: opened.news,

@@ -146,6 +146,7 @@ fn is_sound(scene: &OpenScene) {
     assert_eq!(shape(tree), shape(&read.tree), "{text}");
     assert_eq!(tree.length(), text.len());
     assert_eq!(tree.weight.parts, read.tree.weight.parts);
+    assert_eq!(scene.document.count(), scene.document.all_things().len());
     // Nothing stays in memory that no step can bring back.
     let mut known: BTreeSet<ThingId> = tree.all_of(tree.top).into_iter().collect();
     let aside = scene.aside.iter().flat_map(|aside| &aside.undone);

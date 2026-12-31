@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 mod drags;
+mod games;
 mod preview;
 
 use bevy::app::App;

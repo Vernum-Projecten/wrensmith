@@ -33,6 +33,8 @@ pub enum DeskError {
     OtherProject,
     /// So many questions wait already that this one was not taken. Ask again later.
     TooMany,
+    /// The person drags something in this scene, and an agent would end that. Ask again when it is done.
+    PersonIsMoving,
     /// The desk is closed.
     Closed,
 }
@@ -50,6 +52,9 @@ impl fmt::Display for DeskError {
             Self::UnsavedEdits(_) => f.write_str("there are unsaved edits"),
             Self::OtherProject => f.write_str("the project is closed"),
             Self::TooMany => f.write_str("too many questions wait"),
+            Self::PersonIsMoving => f.write_str(
+                "the person is moving something in this scene, so ask again in a moment",
+            ),
             Self::Closed => f.write_str("the scenes are closed"),
         }
     }

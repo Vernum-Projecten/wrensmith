@@ -7,8 +7,6 @@
 //! and says when that is done. Nothing moves before the app asked, because it says whether the press may
 //! move something, and whether that is a copy.
 
-use std::collections::HashSet;
-
 use bevy::app::App;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -53,8 +51,8 @@ struct Preview {
     /// What the app knows.
     told: Option<Shift>,
     is_called_off: bool,
-    /// The things that the picture does not have where the scene has them.
-    aside: HashSet<ThingId>,
+    /// Whether the picture has the things elsewhere than the scene.
+    is_shown: bool,
 }
 
 impl Preview {
@@ -64,9 +62,7 @@ impl Preview {
             return false;
         };
         let is_new = group.show(world, by);
-        if is_new {
-            self.aside = group.things().collect();
-        }
+        self.is_shown |= is_new;
         is_new
     }
 
@@ -137,7 +133,7 @@ pub(super) fn follow(world: &mut World, is_active: bool) {
 fn begin(world: &mut World) -> Option<Preview> {
     let scene = scene::in_view(world)?.clone();
     let things = world.resource::<Selected>().of(&scene).to_vec();
-    let group = Group::of(world, &things)?;
+    let group = start_of(world, &scene, &things)?;
     Some(Preview {
         press: world.resource::<Previews>().press,
         scene,
@@ -146,8 +142,26 @@ fn begin(world: &mut World) -> Option<Preview> {
         by: None,
         told: None,
         is_called_off: false,
-        aside: HashSet::new(),
+        is_shown: false,
     })
+}
+
+/// Gathers things from where the app has them. What a system of a game did to them is only in the picture, and must
+/// not reach the file with a drag.
+fn start_of(world: &mut World, scene: &PathInProject, things: &[ThingId]) -> Option<Group> {
+    scene::put_back(world, scene, things);
+    // The edits of the drags before are on their way.
+    show_again(world);
+    Group::of(world, things)
+}
+
+/// Shows once more what the drags move in the picture.
+fn show_again(world: &mut World) {
+    let mut previews = std::mem::take(&mut *world.resource_mut::<Previews>());
+    for preview in previews.over.iter_mut().chain(&mut previews.now) {
+        preview.show(world);
+    }
+    *world.resource_mut::<Previews>() = previews;
 }
 
 /// Ends a drag where it is. The things stay there in the picture until the app says that its edit is done.
@@ -173,15 +187,12 @@ pub(super) fn call_off(world: &mut World) {
 
 /// Lets the picture show what the scene has, and selects what was selected before there were copies.
 fn put_back(world: &mut World, preview: &mut Preview) {
-    let mut things: Vec<ThingId> = preview.aside.drain().collect();
-    things.sort_unstable();
-    scene::put_back(world, &preview.scene, things);
-    // Another drag can have moved the same things on.
-    let mut previews = std::mem::take(&mut *world.resource_mut::<Previews>());
-    for other in previews.over.iter_mut().chain(&mut previews.now) {
-        other.show(world);
+    if std::mem::take(&mut preview.is_shown) {
+        let things: Vec<ThingId> = preview.group.things().collect();
+        scene::put_back(world, &preview.scene, &things);
+        // Another drag can have moved the same things on.
+        show_again(world);
     }
-    *world.resource_mut::<Previews>() = previews;
     if preview.is_called_off
         && let Moves::Copies(before) = std::mem::replace(&mut preview.moves, Moves::Nothing)
     {
@@ -201,23 +212,6 @@ pub(crate) fn end_drag(world: &mut World, press: InputNumber) {
     if let Some(at) = over.iter().position(|preview| preview.press == press) {
         let mut preview = over.remove(at);
         put_back(world, &mut preview);
-    }
-}
-
-/// Notes that the picture has things where the scene has them, because a change came. Then nothing has to
-/// put them back.
-pub(crate) fn are_placed(world: &mut World, things: impl Iterator<Item = ThingId>) {
-    let Some(mut previews) = world.get_resource_mut::<Previews>() else {
-        return;
-    };
-    let previews = &mut *previews;
-    if previews.now.is_none() && previews.over.is_empty() {
-        return;
-    }
-    for thing in things {
-        for preview in previews.over.iter_mut().chain(&mut previews.now) {
-            preview.aside.remove(&thing);
-        }
     }
 }
 
@@ -276,12 +270,15 @@ pub(crate) fn news(world: &mut World, question: &FollowDrag) -> Option<Dragged> 
 fn take_copies(world: &mut World, press: InputNumber, copies: &[ThingNumber]) {
     let copies = copies.iter().map(|thing| ThingId::from_number(thing.0));
     let copies: Vec<ThingId> = copies.collect();
-    let group = Group::of(world, &copies);
+    let mut previews = world.resource_mut::<Previews>();
+    let Some(scene) = previews.find(press).map(|preview| preview.scene.clone()) else {
+        return;
+    };
+    let group = start_of(world, &scene, &copies);
     let mut previews = world.resource_mut::<Previews>();
     let Some(preview) = previews.find(press) else {
         return;
     };
-    let scene = preview.scene.clone();
     let Some(group) = group else {
         // There is nothing to move, and the first ones have to stay.
         preview.is_called_off = true;

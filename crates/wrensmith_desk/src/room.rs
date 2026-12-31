@@ -162,15 +162,17 @@ impl Room {
     pub(crate) fn work(&mut self) {
         self.work_with_the_disk();
         loop {
-            // Each time, because questions that came between two drags have their turn between them.
+            // Each time, because the questions behind a drag have their turn when it ends, before the next one.
             self.answer_questions();
+            let before = self.drag.as_ref().map(Drag::number);
             self.work_on_drag();
+            let has_ended = before.is_some() && before != self.drag.as_ref().map(Drag::number);
             let front = self.scenes.front();
             let front = front.map(|opened| opened.scene.document());
             if let Some(news) = self.view.work(front, &self.waker) {
                 self.tell(news);
             }
-            if !self.ask_about_drag() {
+            if !self.ask_about_drag() && !has_ended {
                 break;
             }
         }
@@ -180,7 +182,10 @@ impl Room {
     /// Returns how long the desk may rest when nobody rings.
     pub(crate) fn rest(&self) -> Duration {
         let drag = self.drag.as_ref().and_then(Drag::until);
-        let until = drag.into_iter().chain(self.view.until()).min();
+        // A drag that ends is the next thing that everybody waits for.
+        let questions = (!self.waits_for_a_drag()).then(|| self.questions.until());
+        let until = drag.into_iter().chain(self.view.until());
+        let until = until.chain(questions.flatten()).min();
         let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         let mut scenes = self.scenes.iter();
         let rest =

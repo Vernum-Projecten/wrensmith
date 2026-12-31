@@ -13,6 +13,7 @@ mod words;
 pub(crate) use edits::travel;
 
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use wrensmith_link::message::{
     AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
@@ -25,8 +26,9 @@ use wrensmith_scene::{OpenScene, StepId};
 use crate::ask::{Asked, DeskError, Reply};
 use crate::desk::Seat;
 use crate::disk::{self, Came};
+use crate::drag::END;
 use crate::open;
-use crate::project::{Opened, ProjectNumber, Unsaved, UnsavedScene};
+use crate::project::{Asker, Opened, ProjectNumber, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
 use crate::trouble::Trouble;
@@ -39,6 +41,7 @@ use reading::{Read, Reading};
 pub(crate) struct Order {
     /// Nothing for a project that is to open.
     pub(crate) project: Option<ProjectNumber>,
+    pub(crate) asker: Asker,
     pub(crate) wish: Wish,
     pub(crate) seat: Seat,
 }
@@ -49,6 +52,8 @@ struct Waiting {
     order: Order,
     /// When it came, compared with the drags.
     number: u64,
+    /// When an agent hears that the person still moves something. Nothing while it does not wait for that.
+    until: Option<Instant>,
 }
 
 #[derive(Debug)]
@@ -92,6 +97,21 @@ pub(crate) struct Questions {
     open: Option<Answering>,
 }
 
+impl Questions {
+    pub(crate) fn are_left(&self) -> bool {
+        self.open.is_some() || self.closing.is_some() || !self.waiting.is_empty()
+    }
+
+    /// Returns the moment when the desk has to come round for one that waits for the person.
+    pub(crate) fn until(&self) -> Option<Instant> {
+        // Before that, the disk or the engine rings for the one that is first.
+        if self.open.is_some() || self.closing.is_some() {
+            return None;
+        }
+        self.waiting.iter().filter_map(|next| next.until).min()
+    }
+}
+
 /// A question that needs more than memory.
 #[derive(Debug)]
 enum Answering {
@@ -114,7 +134,11 @@ struct ReadScene {
 impl Room {
     pub(crate) fn add_question(&mut self, order: Order) {
         let number = self.count();
-        self.questions.waiting.push_back(Waiting { order, number });
+        self.questions.waiting.push_back(Waiting {
+            order,
+            number,
+            until: None,
+        });
     }
 
     /// Answers what can be answered now.
@@ -126,11 +150,12 @@ impl Room {
                     return;
                 }
             }
-            let Some(Waiting { order, number }) = self.next_order() else {
+            let Some(Waiting { order, number, .. }) = self.next_order() else {
                 return;
             };
             let Order {
                 project,
+                asker: _,
                 wish,
                 seat,
             } = order;
@@ -146,14 +171,44 @@ impl Room {
     /// Returns the next order that can be done now. One that closes scenes waits for their saves.
     ///
     /// All of them wait for a drag that the person let go before. It is a step of the scene as soon as the
-    /// engine says where the things are.
+    /// engine says where the things are. An agent also waits for one that goes on, and only its own later questions
+    /// wait behind that.
     fn next_order(&mut self) -> Option<Waiting> {
-        let next = self.questions.closing.take();
-        let next = next.or_else(|| self.questions.waiting.pop_front())?;
-        if self.has_drag_let_go_before(next.number) {
-            self.questions.waiting.push_front(next);
-            return None;
+        if let Some(closing) = self.questions.closing.take() {
+            self.questions.waiting.push_front(closing);
         }
+        let mut held: Vec<Asker> = Vec::new();
+        let mut at = 0_usize;
+        let next = loop {
+            let next = self.questions.waiting.get(at)?;
+            if self.has_drag_let_go_before(next.number) {
+                return None;
+            }
+            let asker = next.order.asker;
+            let is_behind = held.contains(&asker);
+            if !is_behind && !self.is_drag_of_somebody_else(&next.order) {
+                break self.questions.waiting.remove(at)?;
+            }
+            let is_let_go = self.waits_for_a_drag();
+            let next = self.questions.waiting.get_mut(at)?;
+            if is_behind || is_let_go {
+                // The end of the drag comes by itself then.
+                next.until = None;
+            } else {
+                let now = Instant::now();
+                if *next
+                    .until
+                    .get_or_insert_with(|| now.checked_add(END).unwrap_or(now))
+                    <= now
+                {
+                    let late = self.questions.waiting.remove(at)?;
+                    late.order.wish.refuse(DeskError::PersonIsMoving);
+                    continue;
+                }
+            }
+            held.push(asker);
+            at = at.saturating_add(1);
+        };
         let is_early = match &next.order.wish {
             Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
@@ -166,8 +221,18 @@ impl Room {
         Some(next)
     }
 
+    /// Whether the person drags something that an agent would end with this.
+    fn is_drag_of_somebody_else(&self, order: &Order) -> bool {
+        let mut drags = self.drag.iter().chain(&self.next_drags);
+        order.asker != Asker::Person
+            && order.project == self.project_number()
+            && drags.any(|drag| ends_a_drag(&order.wish, drag.scene()))
+    }
+
     fn begin(&mut self, wish: Wish, number: u64) {
-        if ends_a_drag(&wish) {
+        let mut drags = self.drag.iter().chain(&self.next_drags);
+        // An agent waited until there is none.
+        if drags.any(|drag| drag.number() < number && ends_a_drag(&wish, drag.scene())) {
             self.end_drag_before(number);
         }
         match wish {
@@ -419,23 +484,25 @@ impl Room {
     }
 }
 
-/// Whether a drag that goes on ends before this.
+/// Whether a drag in this scene ends before this.
 ///
 /// Its things would leave the view, or it would miss in the file or in the list of steps. An edit does not end it,
 /// because an agent can work while the person drags.
-const fn ends_a_drag(wish: &Wish) -> bool {
-    match wish {
-        Wish::OpenProject { .. } | Wish::CloseProject { .. } | Wish::CloseScene { .. } => true,
-        Wish::Ask(asked) => matches!(
-            asked,
-            Asked::LoadScene(..)
-                | Asked::Undo(..)
-                | Asked::Redo(..)
-                | Asked::GoToStep(..)
-                | Asked::SaveScene(..)
-                | Asked::AnswerFileChange(..)
-        ),
-    }
+fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
+    let about = match wish {
+        // Another scene comes in front, or none.
+        Wish::OpenProject { .. } | Wish::CloseProject { .. } | Wish::Ask(Asked::LoadScene(..)) => {
+            return true;
+        }
+        Wish::CloseScene { scene, .. } => scene,
+        Wish::Ask(Asked::Undo(question, _)) => &question.scene,
+        Wish::Ask(Asked::Redo(question, _)) => &question.scene,
+        Wish::Ask(Asked::GoToStep(question, _)) => &question.scene,
+        Wish::Ask(Asked::SaveScene(question, _)) => &question.scene,
+        Wish::Ask(Asked::AnswerFileChange(question, _)) => &question.scene,
+        Wish::Ask(_) => return false,
+    };
+    about == dragged
 }
 
 /// Refuses to close scenes with unsaved edits, unless somebody was asked about these very edits. An

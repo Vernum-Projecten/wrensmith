@@ -38,6 +38,8 @@ pub(super) struct Copy {
     pub(super) follows: Vec<FollowDrag>,
     /// The scenes that it forgot.
     pub(super) forgotten: Vec<PathInProject>,
+    /// How often it was asked about places.
+    pub(super) finds: usize,
     /// How often it says for a question about places that its copy is old.
     pub(super) is_old: usize,
     /// The drags that are over, with the text in the view at that moment.
@@ -167,6 +169,7 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
             }
             Asked::FindPlaces(_, reply) if manner == Manner::Hangs => held.push(reply),
             Asked::FindPlaces(question, reply) => {
+                copy.finds += 1;
                 let version = copy.shown.as_ref().map(|(_, version, _)| *version);
                 if copy.is_old > 0 {
                     copy.is_old -= 1;

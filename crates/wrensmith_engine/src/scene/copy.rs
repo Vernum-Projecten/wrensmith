@@ -3,6 +3,8 @@
 
 //! The copy of the scene that the app holds. It has no list of undo, and only follows.
 
+use std::collections::HashSet;
+
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -95,22 +97,32 @@ pub(crate) fn has_version(world: &World, scene: &PathInProject, version: u64) ->
     now.is_some_and(|now| now.path == *scene && now.version == Some(version))
 }
 
-/// Lets things stand where the scene of the app has them.
-pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: Vec<ThingId>) {
+/// Puts things and what they are in on the places that the scene has. A drag or a system of a game can have moved
+/// them in the picture.
+pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[ThingId]) {
     world.resource_scope(|world, copy: Mut<SceneCopy>| {
         let now = copy.now.as_ref().filter(|now| now.path == *scene);
         let Some(now) = now else { return };
-        let is_there = |thing: &ThingId| now.document.thing(*thing).is_some();
-        let parts = things.into_iter().filter(is_there);
-        let parts = parts.map(|thing| PartsChanged {
-            thing,
-            keys: vec![TRANSFORM.to_owned()],
-        });
-        let changes = Changes {
-            parts: parts.collect(),
-            ..Changes::default()
-        };
-        if !changes.is_empty() {
+        let mut parts = Vec::with_capacity(things.len());
+        let mut seen = HashSet::with_capacity(things.len());
+        for thing in things {
+            let mut next = Some(*thing);
+            while let Some(id) = next.filter(|id| seen.insert(*id)) {
+                let Some(thing) = now.document.thing(id) else {
+                    break;
+                };
+                parts.push(PartsChanged {
+                    thing: id,
+                    keys: vec![TRANSFORM.to_owned()],
+                });
+                next = thing.owner().map(|(owner, _)| owner);
+            }
+        }
+        if !parts.is_empty() {
+            let changes = Changes {
+                parts,
+                ..Changes::default()
+            };
             shown::follow(world, &now.path, &now.document, &changes);
             world.resource_mut::<Redraw>().ask();
         }
@@ -187,9 +199,6 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
         }
         if !changes.is_empty() {
             shown::follow(world, &now.path, &now.document, &changes);
-            let places = changes.parts.iter();
-            let places = places.filter(|part| part.keys.iter().any(|key| key == TRANSFORM));
-            tools::are_placed(world, places.map(|part| part.thing));
             world.resource_mut::<Redraw>().ask();
         }
         Ok(Done::new())

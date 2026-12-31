@@ -264,6 +264,11 @@ fn kept_edits_that_cannot_be_read_are_told() -> Outcome {
     assert!(told.iter().any(|text| text.contains("newer")), "{told:?}");
     assert_eq!(app.text(), TEXT);
     size(&app, "3")?;
+    let missing = app.look(|room| {
+        let opened = room.scenes.front().expect("a scene");
+        room.disk.is_missing(opened)
+    });
+    assert!(missing, "the person hears of it when the app closes");
     app.finish();
     app.throw_away()?;
     app.crash();

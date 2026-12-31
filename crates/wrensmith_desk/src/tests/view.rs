@@ -12,7 +12,7 @@ use wrensmith_link::message::{
     Event, ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
     ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, ThingMove, ThingNumber, Undo,
 };
-use wrensmith_scene::Broken;
+use wrensmith_scene::{Author, Broken, Command, CommandError, Edit};
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, LONG, Outcome, Place, command, scene, wait};
@@ -159,6 +159,45 @@ fn move_door() -> MoveThings {
         space: HandleSpace::World,
         author: SceneAuthor::Person,
     }
+}
+
+/// The places belong to the scene as it was, so the engine is asked once more.
+#[test]
+fn things_do_not_move_to_places_of_an_older_scene() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(text))?;
+    let mut moved = None;
+    while_it_is_busy(&engine, &app, || {
+        moved = Some(app.begin(move_door()));
+        app.look(|_| ());
+        // As when the file changes, or a drag ends.
+        app.look(|room| {
+            let edit = Edit::Rename {
+                thing: room
+                    .scenes
+                    .front()
+                    .expect("a scene")
+                    .scene
+                    .document()
+                    .all_things()[0],
+                name: Some("Gate".to_owned()),
+            };
+            let command = Command::new(Author::Person, vec![edit]);
+            let done = room.edit(&scene(), |opened| {
+                Ok::<_, CommandError>(((), opened.scene.run(&command)?))
+            });
+            assert!(matches!(done, Some(Ok(()))));
+        });
+        Ok(())
+    })?;
+    moved.ok_or("a question")?.wait()?;
+    assert!(app.text().contains("#Gate") && app.text().contains("x: 1.0"));
+    assert_eq!(engine.look(|copy| copy.finds), 2);
+    Ok(())
 }
 
 #[test]
@@ -313,6 +352,15 @@ fn a_scene_that_did_not_arrive_goes_again() -> Outcome {
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     assert_eq!(engine.look(|copy| copy.loses), 0);
+    // One that arrived counts anew, so a long day has no last try.
+    for _ in 0..2 {
+        engine.look(|copy| copy.loses = 5);
+        let whole = engine.look(|copy| copy.whole);
+        app.look(|room| room.view.show_again(&scene()));
+        wait("the scene", || {
+            Ok(engine.look(|copy| copy.whole) == whole + 1)
+        })?;
+    }
     // It does not go on without an end.
     let engine = FakeEngine::start(Manner::Good)?;
     engine.look(|copy| copy.loses = usize::MAX);

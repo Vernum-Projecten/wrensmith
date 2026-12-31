@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -15,7 +15,7 @@ use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
 use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
 use crate::closing::{Closing, Writes};
-use crate::project::{Opening, ProjectNumber, Unsaved};
+use crate::project::{Asker, Opening, ProjectNumber, Unsaved};
 use crate::questions::{Order, Wish};
 use crate::room::Room;
 
@@ -28,8 +28,8 @@ const MOST_QUESTIONS: usize = 256;
 /// The most that waits for the thread. Beside the questions there is room for the mouse and for bells.
 const MOST_WAITING: usize = 4 * MOST_QUESTIONS;
 
-/// How often the desk looks for the end of a drag while it closes.
-const LAST_DRAG: Duration = Duration::from_millis(10);
+/// How long the desk rests at most while it does the last things that somebody asked for.
+const LAST_REST: Duration = Duration::from_millis(10);
 
 /// What the desk tells the app by itself.
 #[derive(Clone, Debug, PartialEq)]
@@ -105,6 +105,8 @@ pub(crate) struct Inner {
     to: SyncSender<Message>,
     /// How many questions wait.
     questions: Arc<AtomicUsize>,
+    /// How many agents there were.
+    agents: AtomicU64,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -128,6 +130,7 @@ impl Desk {
             inner: Arc::new(Inner {
                 to,
                 questions: Arc::default(),
+                agents: AtomicU64::default(),
                 thread,
             }),
         })
@@ -142,15 +145,15 @@ impl Desk {
             unsaved,
             reply,
         };
-        self.inner.order(None, wish);
+        self.inner.order(None, Asker::Person, wish);
         Opening {
             desk: Arc::clone(&self.inner),
             pending,
         }
     }
 
-    /// Closes the desk, and writes the unsaved edits down for the next start. Questions get
-    /// [`DeskError::Closed`] from now on.
+    /// Closes the desk, and writes the unsaved edits down for the next start. What was asked before that is still
+    /// done. Questions get [`DeskError::Closed`] from now on.
     ///
     /// Only the disk decides how long that takes. The answer says what is still to be written, so the app can go on
     /// waiting or ask the person.
@@ -175,13 +178,18 @@ impl Inner {
         }
     }
 
-    pub(crate) fn order(&self, project: Option<ProjectNumber>, wish: Wish) {
+    pub(crate) fn next_agent(&self) -> Asker {
+        Asker::Agent(self.agents.fetch_add(1, Ordering::Relaxed))
+    }
+
+    pub(crate) fn order(&self, project: Option<ProjectNumber>, asker: Asker, wish: Wish) {
         let seat = Seat::take(&self.questions);
         let Some(seat) = seat else {
             return wish.refuse(DeskError::TooMany);
         };
         self.send(Message::Order(Order {
             project,
+            asker,
             wish,
             seat,
         }));
@@ -262,9 +270,11 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
 /// Does the last things before the thread ends.
 fn finish(mut room: Room, inbox: &mpsc::Receiver<Message>, writes: Writes) {
     room.work();
-    while room.waits_for_a_drag() {
-        // The engine rings. Whoever asks something now hears that the desk is closed.
-        drop(inbox.recv_timeout(LAST_DRAG));
+    // Somebody asked before this, for example for a save.
+    while room.waits_for_a_drag() || room.questions.are_left() {
+        writes.are_left(room.unsaved_scenes());
+        // The engine and the disk ring. Whoever asks something now hears that the desk is closed.
+        drop(inbox.recv_timeout(room.rest().min(LAST_REST)));
         room.work();
     }
     room.end_drag();

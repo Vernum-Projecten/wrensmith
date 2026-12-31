@@ -45,8 +45,12 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 3. **While you drag, the engine moves the things in its view only.** No command runs then. After each picture
    it may send the state of the drag: the numbers of the things with their place, turn and size. The desk asks for it
    with one question for each press in the view, and asks again when it has the answer, so nothing piles up. For 5,000
-   things that is about 275 kB by calculation. The app only keeps the newest one, and the inspector shows its values.
-   The state holds what the tool worked out, and never what the world holds afterwards. Time stands still in
+   things one answer has about 190 kB when they move and 340 kB when they turn, by calculation. The app only keeps
+   the newest one, and the inspector shows its values.
+   The state holds what the tool worked out, and never what the world holds. A press first puts the things and what they
+   are in back on the places of the scene, and the tool starts from there. The places for a move that an agent asks for
+   are found in the same way. So what a system of a game moved, before a drag or during it, never reaches the file. After
+   a drag the things that it moved stand again where the scene has them. Time stands still in
    the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
    them anyway changes only the picture.
 4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
@@ -58,7 +62,8 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    front, and nothing else.
    - A drag with Shift moves copies. The app says with the press whether Shift was down, and the engine goes by that and
      never by its own keys. Only then the desk takes a wish for copies, once in the drag. It makes them itself, in the
-     same step of undo.
+     same step of undo. Escape takes the copies away again. A copy into which an agent put something in the meantime
+     stays, with that in it, because it is work of somebody else.
    - The engine has no message for "save this" or "change this file", so a system of a game cannot reach the file
      through the world. Hostile code in the engine can at most move or copy things during your own drag, and undo
      takes that back.
@@ -74,8 +79,15 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    not, the app ends it as it does with every silent engine.
 
    **What the person asks after the release waits for the end of the drag.** Undo, redo, a save and every other question
-   come after the step of that drag, also when they are here before the engine said where the things are. While the
-   button is still down, they end the drag first. An edit does not, so an agent can work during a drag.
+   come after the step of that drag, also when they are here before the engine said where the things are. When the person
+   saves, takes something back or repeats it while the button is still down, the drag ends first, as if they let go. An
+   edit does not end it. Closing the app waits for the end of the drag, and for every question that came before.
+
+   **A half drag belongs to the person alone.** An agent can edit during a drag. What would write the half drag or take it
+   back waits until the person lets go: a save, undo, redo, a step of the list, an answer about a file that changed,
+   closing the scene, and opening another one in front. The later questions of that agent wait behind it, and nobody else
+   does. After two seconds the agent gets the answer that a person is moving something and that it can ask again. Nothing
+   happened then, and the drag goes on.
 7. **A value inside a value that the file leaves out needs the engine.** For `translation.x` in a
    file without `translation`, somebody has to know the other two, and only Bevy's types do. The desk finds out before
    it runs the command, asks the engine for these values, and keeps later commands of that scene waiting.
@@ -94,10 +106,25 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 
 ## What it costs, and how we know
 
-- The first step is the measurement of today, in a release build: 1, 1,000 and 5,000 things dragged. The same
-  after the change, for Q-6 (60 pictures a second) and Q-10 (100 ms). It becomes a test at night.
-- A drag no longer pays the 29 ms and most of the 13 ms for each picture. The command runs once, at the end. That we
-  reach 60 with 5,000 things is an expectation until it is measured.
+- Measured on 2026-12-31 on an Apple M5 Pro with macOS, in release builds, with a view of 2560 by 1600 in a scene of 5,000
+  things. Each drag took five seconds, with 120 places of the pointer a second. Both programs ran twice, in the order
+  before, after, after, before, with three drags each time. The load of one minute was between 5 and 9.
+
+  | Things that move | Pictures a second, before | After | Pointer to picture, before | After |
+  | --- | --- | --- | --- | --- |
+  | 1 | 113 to 116 | 114 to 116 | 14 to 19 ms | 16 to 17 ms |
+  | 1,000 | 63 to 80 | 104 to 115 | 27 to 33 ms | 17 to 23 ms |
+  | 5,000 | 20 to 23 | 74 to 102 | 75 to 86 ms | 23 to 29 ms |
+
+  The time is the middle one of a drag, from sending a place to the first picture that has it. With 5,000 things the
+  slowest picture came after 96 ms, and before the change after 244 ms. Letting go of them takes 49 to 63 ms until the desk
+  has the edit. The window of the app and the inspector are not in these numbers.
+- "Before" is commit 1e91b0f, and "after" is 46082c57. For "before" the same drag ran against the old commands of the
+  engine. The times of letting go and of undo end at another place in the two programs, so they are not compared.
+- Q-6 asks for 60 pictures a second on an M1. Nobody measured one, so that is open.
+- Somebody starts the measurement by hand (`drag_speed` in the tests of the engine). It judges nothing, because the numbers
+  belong to the computer and to what else runs on it.
+- A drag no longer runs a command for each picture. The command runs once, at the end.
 - The scene is in memory twice.
 - A single edit gets one way over the socket more, for an agent and for the inspector alike.
 

@@ -21,7 +21,7 @@ use crate::room::Room;
 use crate::trouble::Trouble;
 use crate::view::Places;
 
-/// How often the engine is asked. The first time its copy can be old.
+/// How often the engine is asked. The first time its copy can be old, or the scene changes meanwhile.
 const TRIES: u8 = 2;
 
 /// Things that move as soon as the engine says where to.
@@ -29,7 +29,8 @@ const TRIES: u8 = 2;
 pub(super) struct Moving {
     question: MoveThings,
     reply: Reply<SceneEdited>,
-    asked: Option<Places>,
+    /// The places on their way, for this version of the scene.
+    asked: Option<(Places, u64)>,
     tries: u8,
 }
 
@@ -49,7 +50,7 @@ impl Moving {
             return None;
         }
         loop {
-            let Some(asked) = &mut self.asked else {
+            let Some((asked, version)) = &mut self.asked else {
                 match self.ask(room) {
                     Ok(true) => continue,
                     Ok(false) => return Some(self),
@@ -63,9 +64,13 @@ impl Moving {
                 Poll::Pending => return Some(self),
                 Poll::Ready(answer) => answer,
             };
+            let shown = room.view.shown();
+            let is_new = shown == Some((&self.question.scene, *version));
             self.asked = None;
             match answer {
-                Ok(found) => {
+                // A file changed, or the person moved something.
+                Ok(_) if !is_new && self.tries < TRIES => {}
+                Ok(found) if is_new => {
                     self.reply
                         .send(move_to(room, &self.question, &found.places).map_err(Into::into));
                     return None;
@@ -75,6 +80,10 @@ impl Moving {
                     if !matches!(refusal, Refusal::OtherVersion | Refusal::NotAnswered) =>
                 {
                     self.reply.refuse(refusal);
+                    return None;
+                }
+                Ok(_) => {
+                    self.reply.refuse(Refusal::OtherVersion);
                     return None;
                 }
                 Err(error) => {
@@ -106,7 +115,7 @@ impl Moving {
             by: question.by,
             space: question.space,
         });
-        self.asked = Some(asked.ok_or_else(view_has_to_run)?);
+        self.asked = Some((asked.ok_or_else(view_has_to_run)?, version));
         self.tries = self.tries.saturating_add(1);
         Ok(true)
     }

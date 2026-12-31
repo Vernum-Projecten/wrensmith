@@ -70,6 +70,12 @@ impl Document {
         self.tree.all_of(self.tree.top)
     }
 
+    /// Returns how many things there are, without looking at each one.
+    #[must_use]
+    pub const fn count(&self) -> usize {
+        self.tree.weight.things
+    }
+
     /// Finds a thing, unless it is gone or was never there.
     #[must_use]
     pub fn thing(&self, thing: ThingId) -> Option<ThingView<'_>> {

@@ -191,11 +191,8 @@ impl Keeper {
             return Some(not_kept("there is no folder for them"));
         }
         let kept = self.scenes.get(&opened.path);
-        let is_there = |kept: &Kept| {
-            kept.revision == Some(opened.scene.revision())
-                && !kept.is_on_its_way
-                && !kept.is_left_alone
-        };
+        let is_there =
+            |kept: &Kept| kept.revision == Some(opened.scene.revision()) && !kept.is_on_its_way;
         match kept {
             Some(kept) if is_there(kept) => None,
             Some(kept) if kept.is_left_alone => {

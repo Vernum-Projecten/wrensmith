@@ -3,12 +3,15 @@
 
 //! A drag in a scene that the app holds, with the app's side in this test.
 
-use bevy::app::Update;
+use bevy::asset::Assets;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
-use bevy::ecs::system::Query;
 use bevy::gizmos::transform_gizmo::TransformGizmoMode;
 use bevy::math::{Vec2, Vec3};
+use bevy::mesh::{Mesh, Mesh3d};
+use bevy::prelude::Cuboid;
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
     Button, ChangeShown, Dragged, FindPlaces, FollowDrag, ForgetScene, HandleSpace, HandleTool,
@@ -21,17 +24,18 @@ use super::{VIEW_RING_MAJOR, change, grey_ring, near};
 use crate::pace::tests::{engine, hear, round};
 use crate::questions::find_places;
 use crate::scene;
-use crate::select::{self, Selected};
+use crate::select::{self, Selected, Twin};
 use crate::tools::handles::Pivot;
+use crate::tools::preview::goes_on;
 use crate::tools::table::{Table, button, camera, key, thing, to};
 use crate::tools::{TRANSFORM, end_drag, news};
 use crate::{gaze, input};
 
 /// The scene as the app holds it, and an engine that draws it.
-struct Both {
+pub(super) struct Both {
     scene: OpenScene,
-    version: u64,
-    table: Table,
+    pub(super) version: u64,
+    pub(super) table: Table,
     /// The number of the last input.
     last: u64,
 }
@@ -45,7 +49,7 @@ fn at(text: &str) -> OpenScene {
 }
 
 /// Two things beside each other, with the tool that moves them.
-fn both() -> Both {
+pub(super) fn both() -> Both {
     let things = [
         camera(),
         thing("One", [0.0; 3], ""),
@@ -77,7 +81,7 @@ impl Both {
     }
 
     /// Changes the scene in the app, and lets the engine follow.
-    fn edit(&mut self, edit: Edit) -> Done {
+    pub(super) fn edit(&mut self, edit: Edit) -> Done {
         let command = Command::new(Author::Person, vec![edit]);
         let done = self.scene.run(&command).expect("an edit");
         let change = self.scene.document().hand_over_change(&done);
@@ -103,21 +107,21 @@ impl Both {
 
     /// Presses the button on the handle to the right of a place. Returns where that is, and the number of
     /// the press.
-    fn grab(&mut self, middle: Vec3) -> (Vec2, InputNumber) {
+    pub(super) fn grab(&mut self, middle: Vec3) -> (Vec2, InputNumber) {
         let start = self.table.in_view(middle) + Vec2::new(50.0, 0.0);
         (start, self.grab_at(start))
     }
 
-    fn grab_at(&mut self, start: Vec2) -> InputNumber {
+    pub(super) fn grab_at(&mut self, start: Vec2) -> InputNumber {
         self.inputs(&[to(start), button(Button::Left, true)]);
         self.last.into()
     }
 
-    fn drag_on(&mut self, start: Vec2, by: f32) {
+    pub(super) fn drag_on(&mut self, start: Vec2, by: f32) {
         self.inputs(&[to(start + Vec2::new(by, 0.0))]);
     }
 
-    fn let_go(&mut self) {
+    pub(super) fn let_go(&mut self) {
         self.inputs(&[button(Button::Left, false)]);
     }
 
@@ -126,7 +130,7 @@ impl Both {
         self.inputs(&[escape(true), escape(false)]);
     }
 
-    fn ask(
+    pub(super) fn ask(
         &mut self,
         press: InputNumber,
         with_copies: bool,
@@ -152,7 +156,7 @@ impl Both {
         self.table.inner_place(name).translation.x
     }
 
-    fn select(&mut self, names: &[&str]) {
+    pub(super) fn select(&mut self, names: &[&str]) {
         self.table.select(names);
     }
 }
@@ -175,7 +179,7 @@ fn show(table: &mut Table, path: &PathInProject, scene: &OpenScene, version: u64
 }
 
 /// Returns the places of news, and whether the person let go.
-fn places(news: Option<Dragged>) -> (Vec<ThingAt>, bool) {
+pub(super) fn places(news: Option<Dragged>) -> (Vec<ThingAt>, bool) {
     match news {
         Some(Dragged::To { places }) => (places, false),
         Some(Dragged::LetGo { places }) => (places, true),
@@ -504,9 +508,9 @@ fn several_drags_wait_for_their_edits_but_not_without_an_end() {
     assert_eq!(both.x("One"), 0.0);
 }
 
-/// The scene has the thing where the drag left it, so nothing has to write that once more.
+/// A game can only change the picture, and after a drag that shows what the scene has.
 #[test]
-fn a_drag_with_its_edit_changes_nothing_when_it_ends() {
+fn the_end_of_a_drag_shows_the_scene_again() {
     let mut both = both();
     both.select(&["One"]);
     let (start, press) = both.grab(Vec3::ZERO);
@@ -524,10 +528,77 @@ fn a_drag_with_its_edit_changes_nothing_when_it_ends() {
         .expect("one");
     one.translation.x = 42.0;
     both.end(press);
-    assert_eq!(both.x("One"), 42.0);
+    assert_eq!(last[0].translation, Some([both.x("One"), 0.0, 0.0]));
 }
 
-fn find(both: &mut Both, name: &str, version: u64) -> Result<Vec<ThingAt>, Refusal> {
+/// The handles stand where the selection is, and without one they are away. An agent can change it at any time.
+#[test]
+fn a_drag_goes_on_when_the_selection_changes() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    let (before, _) = places(both.ask(press, false, None));
+    both.select(&[]);
+    round(&mut both.table.app);
+    both.drag_on(start, 80.0);
+    let (after, _) = places(both.ask(press, false, None));
+    assert_eq!(after[0].thing, before[0].thing);
+    let x = |places: &[ThingAt]| places[0].translation.expect("a place")[0];
+    assert!(x(&after) > x(&before) * 1.5, "{after:?}");
+}
+
+#[test]
+fn a_scene_that_closes_ends_its_drag() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    let (there, _) = places(both.ask(press, false, None));
+    let scene = both.table.path.clone();
+    scene::forget(both.table.app.world_mut(), &scene);
+    assert!(!goes_on(both.table.app.world()));
+    both.drag_on(start, 80.0);
+    assert_eq!(
+        places(both.ask(press, false, None)),
+        (there, true),
+        "its end"
+    );
+}
+
+/// The selection is the same as before, and what an agent puts into it belongs to it.
+#[test]
+fn the_line_goes_around_what_is_in_a_selected_thing_now() {
+    let mut both = both();
+    let cube = Mesh::from(Cuboid::from_length(1.0));
+    let mesh = both.table.app.world_mut().resource_mut::<Assets<Mesh>>();
+    let mesh = mesh.into_inner().add(cube);
+    let [one, two] = ["One", "Two"].map(|name| both.table.entity(both.table.thing(name)));
+    for thing in [one, two] {
+        let mut thing = both.table.app.world_mut().entity_mut(thing);
+        thing.insert(Mesh3d(mesh.clone()));
+    }
+    both.select(&["One"]);
+    both.table.rest();
+    let has_line = |both: &mut Both, thing: Entity| {
+        let world = both.table.app.world_mut();
+        let mut twins = world.query_filtered::<&ChildOf, With<Twin>>();
+        twins.iter(world).any(|of| of.parent() == thing)
+    };
+    assert!(has_line(&mut both, one) && !has_line(&mut both, two));
+    into_one(&mut both);
+    both.table.rest();
+    assert!(has_line(&mut both, one) && has_line(&mut both, two));
+    let out = Edit::Move {
+        things: vec![both.table.thing("Two")],
+        place: Place::LastIn(Holder::Top),
+    };
+    both.edit(out);
+    both.table.rest();
+    assert!(has_line(&mut both, one) && !has_line(&mut both, two));
+}
+
+pub(super) fn find(both: &mut Both, name: &str, version: u64) -> Result<Vec<ThingAt>, Refusal> {
     let thing = both.table.thing(name);
     let question = FindPlaces {
         scene: both.table.path.clone(),
@@ -539,20 +610,24 @@ fn find(both: &mut Both, name: &str, version: u64) -> Result<Vec<ThingAt>, Refus
     find_places(both.table.app.world_mut(), &question).map(|found| found.places)
 }
 
-/// Escape takes the drag back and leaves what the agent did, so no drag may be in that.
-#[test]
-fn an_agent_moves_a_thing_from_where_the_scene_has_it_during_a_drag() {
-    let mut both = both();
+/// Puts the second thing into the first one.
+pub(super) fn into_one(both: &mut Both) {
     let (one, two) = (both.table.thing("One"), both.table.thing("Two"));
-    // What is inside a thing that is dragged moves along in the picture.
-    let into = Edit::Move {
+    both.edit(Edit::Move {
         things: vec![two],
         place: Place::LastIn(Holder::Thing {
             thing: one,
             relationship: "bevy_ecs::hierarchy::Children".to_owned(),
         }),
-    };
-    both.edit(into);
+    });
+}
+
+/// Escape takes the drag back and leaves what the agent did, so no drag may be in that.
+#[test]
+fn an_agent_moves_a_thing_from_where_the_scene_has_it_during_a_drag() {
+    let mut both = both();
+    // What is inside a thing that is dragged moves along in the picture.
+    into_one(&mut both);
     both.select(&["One"]);
     let (start, press) = both.grab(Vec3::ZERO);
     both.drag_on(start, 80.0);
@@ -666,36 +741,4 @@ fn a_drag_of_another_scene_has_no_news() {
     assert_eq!(news(world, &question), Some(Dragged::Nothing {}));
     round(&mut both.table.app);
     assert_eq!(both.x("One"), 0.0, "and nothing moves");
-}
-
-/// The systems of a game move things in every frame. What the app writes into the file comes from the scene and from
-/// the mouse alone.
-#[test]
-fn what_a_system_of_a_game_moves_is_not_in_the_places_of_a_drag() {
-    fn game(mut things: Query<&mut Transform, With<Name>>) {
-        for mut thing in &mut things {
-            thing.translation += Vec3::new(0.25, 0.5, 0.0);
-            thing.scale *= 1.5;
-        }
-    }
-    let mut ends = Vec::new();
-    for has_game in [false, true] {
-        let mut both = both();
-        both.select(&["One"]);
-        let (start, press) = both.grab(Vec3::ZERO);
-        both.drag_on(start, 40.0);
-        places(both.ask(press, false, None));
-        if has_game {
-            both.table.app.add_systems(Update, game);
-        }
-        for by in [60.0, 80.0, 120.0] {
-            both.drag_on(start, by);
-            both.ask(press, false, None);
-        }
-        both.let_go();
-        let (last, over) = places(both.ask(press, false, None));
-        assert!(over);
-        ends.push(last);
-    }
-    assert_eq!(ends[0], ends[1]);
 }

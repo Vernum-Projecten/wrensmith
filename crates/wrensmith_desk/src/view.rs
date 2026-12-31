@@ -51,13 +51,15 @@ pub(crate) struct View {
     /// What goes to the engine as soon as it takes more.
     next: VecDeque<Outgoing>,
     waiting: VecDeque<Waiting>,
+    /// The drags that are over. The engine hears it when it has everything else, so nothing jumps.
+    ended: VecDeque<(PathInProject, InputNumber)>,
     /// Whether only the whole scene helps.
     needs_whole: bool,
     /// Counts the whole scenes. An older answer says nothing about the newest one.
     whole: u64,
     /// How many whole scenes in a row did not arrive.
     lost: u32,
-    /// The whole scene goes after this moment, because the engine had no room.
+    /// Nothing goes before this moment, because the engine had no room.
     pause: Option<Instant>,
 }
 
@@ -70,7 +72,6 @@ struct Waiting {
 enum Outgoing {
     Piece(ShowScene),
     Change(ChangeShown),
-    EndDrag(EndDrag),
 }
 
 enum Expected {
@@ -79,6 +80,8 @@ enum Expected {
     /// A piece before that.
     Piece(Answer<Loaded>),
     Change(Answer<Done>),
+    /// The end of this drag.
+    End(InputNumber, Answer<Done>),
 }
 
 impl View {
@@ -87,6 +90,7 @@ impl View {
         self.engine = engine;
         self.next.clear();
         self.waiting.clear();
+        self.ended.clear();
         self.needs_whole = self.engine.is_some() && self.shown.is_some();
     }
 
@@ -132,13 +136,13 @@ impl View {
 
     /// Whether the engine has everything that it needs to go on, apart from its answers.
     pub(crate) fn has_sent_all(&self) -> bool {
-        self.next.is_empty() && !self.needs_whole
+        self.next.is_empty() && self.ended.is_empty() && !self.needs_whole
     }
 
     /// Lets the view show what the scene has, instead of what a drag made.
-    pub(crate) fn end_drag(&mut self, press: InputNumber) {
+    pub(crate) fn end_drag(&mut self, scene: &PathInProject, press: InputNumber) {
         if self.engine.is_some() {
-            self.next.push_back(Outgoing::EndDrag(EndDrag { press }));
+            self.ended.push_back((scene.clone(), press));
         }
     }
 
@@ -206,6 +210,14 @@ impl View {
                 }
                 (Ok(_), _) => {}
                 (Err(AskError::Gone), _) => self.set_engine(None),
+                // The picture has its things aside until the engine hears this.
+                (Err(AskError::TooMany), Expected::End(press, _)) => {
+                    self.pause = Instant::now().checked_add(PAUSE);
+                    self.ended.push_front((done.scene, press));
+                }
+                (Err(error), Expected::End(..)) => {
+                    warn!(%error, "the engine does not take the end of a drag");
+                }
                 (Err(_), _) if !is_newest => {}
                 // The app asked it too much at once. There is room again when it answered some of that.
                 (Err(AskError::TooMany), _) => {
@@ -249,7 +261,7 @@ impl View {
 
     /// Returns the moment when the desk has to come round for the view.
     pub(crate) fn until(&self) -> Option<Instant> {
-        self.pause.filter(|_| self.needs_whole)
+        self.pause.filter(|_| !self.has_sent_all())
     }
 
     /// Cuts the whole scene into pieces when the engine needs that and has answered everything else.
@@ -257,10 +269,9 @@ impl View {
         if !self.needs_whole || !self.waiting.is_empty() || self.engine.is_none() {
             return;
         }
-        if self.pause.is_some_and(|until| Instant::now() < until) {
+        if self.has_to_rest() {
             return;
         }
-        self.pause = None;
         let (Some(scene), Some(document)) = (&self.shown, front) else {
             return;
         };
@@ -280,8 +291,14 @@ impl View {
         }
     }
 
+    fn has_to_rest(&mut self) -> bool {
+        self.pause = self.pause.filter(|until| Instant::now() < *until);
+        self.pause.is_some()
+    }
+
     /// Sends as much as the engine may have at once. Returns whether something went.
     fn send_more(&mut self) -> bool {
+        let has_to_rest = self.has_to_rest();
         let Some(engine) = &self.engine else {
             return false;
         };
@@ -305,17 +322,25 @@ impl View {
                     let answer = Box::pin(engine.ask(change, ANSWERS));
                     (scene, Expected::Change(answer))
                 }
-                Outgoing::EndDrag(end) => {
-                    engine.ask(end, ANSWERS).let_go();
-                    is_sent = true;
-                    continue;
-                }
             };
             let whole = self.whole;
             self.waiting.push_back(Waiting {
                 whole,
                 scene,
                 answer,
+            });
+            is_sent = true;
+        }
+        while self.next.is_empty()
+            && !(self.needs_whole || has_to_rest)
+            && self.waiting.len() < MOST_ON_THE_WAY
+            && let Some((scene, press)) = self.ended.pop_front()
+        {
+            let answer = Box::pin(engine.ask(EndDrag { press }, ANSWERS));
+            self.waiting.push_back(Waiting {
+                whole: self.whole,
+                scene,
+                answer: Expected::End(press, answer),
             });
             is_sent = true;
         }
@@ -341,7 +366,7 @@ impl Expected {
             Self::Scene(answer) | Self::Piece(answer) => {
                 answer.as_mut().poll(context).map(|answer| answer.map(Some))
             }
-            Self::Change(answer) => answer
+            Self::Change(answer) | Self::End(_, answer) => answer
                 .as_mut()
                 .poll(context)
                 .map(|answer| answer.map(|_| None)),

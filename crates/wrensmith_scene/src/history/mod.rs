@@ -361,7 +361,8 @@ impl OpenScene {
     ///
     /// # Errors
     ///
-    /// The same as for [`OpenScene::undo`].
+    /// Returns an error when a step does not fit, as [`OpenScene::undo`] does. The steps before that one are done
+    /// then, and the list is empty.
     pub fn go_to(&mut self, step: Option<StepId>) -> Result<Option<Done>, Broken> {
         self.forget_aside();
         let mut seen = Seen::default();
