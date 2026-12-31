@@ -36,6 +36,31 @@ impl Setup {
     }
 }
 
+/// A person can copy the line and put it back in the file.
+#[test]
+fn every_line_is_written_as_toml_writes_it() {
+    let text = "[shortcuts]\n\"app::One\" = \"cmd-d\"\nplain = []\n'a \"b\"' = ['f5', 'f6']\n\"app::Bad\" = 5\n'c\"d' = 6\n";
+    let settings = settings(&[(Level::User, text)]);
+    let shortcuts = settings.shortcuts();
+    let line = |name: &str| shortcuts.line(name).map(super::super::ValueText::to_show);
+    assert_eq!(
+        line("app::One").as_deref(),
+        Some("\"app::One\" = \"cmd-d\"")
+    );
+    assert_eq!(line("plain").as_deref(), Some("plain = []"));
+    assert_eq!(line("a \"b\"").as_deref(), Some("'a \"b\"' = ['f5', 'f6']"));
+    assert_eq!(line("app::Bad"), None, "that one is wrong");
+    let wrong = shortcuts.wrong().iter();
+    let wrong: Vec<_> = wrong.map(|wrong| wrong.text.to_show()).collect();
+    assert_eq!(wrong, ["\"app::Bad\" = 5", "'c\"d' = 6"]);
+    for line in wrong
+        .iter()
+        .chain(&[line("app::One").unwrap(), line("a \"b\"").unwrap()])
+    {
+        assert!(line.parse::<toml_edit::DocumentMut>().is_ok(), "{line}");
+    }
+}
+
 #[test]
 fn ours_none_one_and_several_are_told_apart() {
     let text = "[shortcuts]\n\"app::One\" = \"cmd-d\"\n\"app::Two\" = [\"f5\", \"ctrl-k ctrl-r\"]\n\"app::Gone\" = []\n";
@@ -72,7 +97,7 @@ fn a_wrong_shortcut_is_told_by_its_name_and_the_others_count() {
         };
         assert_eq!(bad.command, "app::Bad");
         assert_eq!(bad.reason, ValueProblem::NotKeys);
-        assert!(bad.text.to_show().starts_with("app::Bad = "), "{wrong}");
+        assert!(bad.text.to_show().starts_with("\"app::Bad\" = "), "{wrong}");
         let [problem] = settings.problems() else {
             panic!("one problem: {wrong}");
         };
@@ -165,4 +190,58 @@ fn what_stands_in_the_way_of_the_table_is_told_and_can_go() {
         .unwrap();
     assert_eq!(setup.text(), "version = 1\n");
     assert_eq!(Place::User.level(), Level::User);
+}
+
+/// A comment can be about the whole table, and nobody can tell which line it is about.
+#[test]
+fn a_shortcut_that_goes_leaves_every_comment_in_its_place() {
+    let before = "version = 1
+
+[shortcuts]
+# Ask Eva before you change them.
+
+# The first one
+\"app::One\" = \"f1\" # as in the old app
+# The next one
+\"app::Two\" = [
+  \"f2\", # on my keyboard
+  \"f3\",
+]
+\"app::Three\" = \"f4\"
+# The last one
+\"app::Four\" = \"f5\"
+
+# How it looks
+[interface]
+theme = \"dark\" # at night
+# The end
+";
+    for line in ["\n", "\r\n"] {
+        let setup = Setup::new(&before.replace('\n', line));
+        let names = ["app::One", "app::Two", "app::Four"];
+        let changes = names.map(|name| (name, Shortcut::Ours));
+        setup.files.set_shortcuts(&changes).unwrap();
+        let theme = &crate::settings::THEME;
+        setup.files.reset(Place::User, theme).unwrap();
+        assert_eq!(
+            setup.text().replace("\r\n", "\n"),
+            "version = 1
+
+[shortcuts]
+# Ask Eva before you change them.
+
+# The first one
+# as in the old app
+# The next one
+# on my keyboard
+\"app::Three\" = \"f4\"
+# The last one
+
+# How it looks
+[interface]
+# at night
+# The end
+"
+        );
+    }
 }

@@ -76,14 +76,19 @@ impl Prepared {
         let new = {
             let new = bundle::unpack(package, &folder.path().join("new"))?;
             bundle::check(&new, app, version, setup)?;
+            setup.try_out(
+                &new.join("Contents/MacOS/wrensmith"),
+                folder.path(),
+                version,
+            )?;
             new
         };
         #[cfg(not(target_os = "macos"))]
         let new = {
             // The signature of the file names its version, and nothing here has a seal.
-            let _ = (setup, version);
             let new = folder.path().join("new");
             copy(package, &new, app).map_err(Problem::of_the_system)?;
+            setup.try_out(&new, folder.path(), version)?;
             new
         };
         flush_folder(folder.path());

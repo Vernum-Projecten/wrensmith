@@ -93,6 +93,9 @@ pub enum Outcome {
     Stopped,
     /// Cargo ended with a mistake.
     Failed(Failure),
+    /// It ended well, and Cargo itself never said how the build went. The program can be another one
+    /// than Cargo, or a very busy computer kept its last line back.
+    Unheard,
     /// Cargo did not run at all.
     NotStarted(NotStarted),
 }

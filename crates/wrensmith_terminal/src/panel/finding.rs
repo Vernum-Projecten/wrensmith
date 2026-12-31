@@ -4,10 +4,12 @@
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     ClickEvent, Context, Div, Entity, KeyDownEvent, Role, SharedString, Subscription, Window, div,
+    rems,
 };
 
 use super::{Find, FindNext, FindPrevious, TerminalPanel};
@@ -75,11 +77,8 @@ impl TerminalPanel {
     ) -> Option<impl IntoElement + use<>> {
         let finding = self.finding.as_ref()?;
         let has_text = !finding.field.read(cx).value().is_empty();
-        let found = self
-            .frame
-            .as_ref()
-            .and_then(|frame| frame.found)
-            .filter(|_| has_text);
+        let found = self.frame.as_ref().and_then(|frame| frame.found);
+        let found = found.filter(|_| has_text);
         let count: SharedString = match found {
             None => SharedString::default(),
             Some(found) if found.count == 0 => Words::new("terminal.find.none").into(),
@@ -94,7 +93,8 @@ impl TerminalPanel {
                 words.with(&[("current", &current), ("count", &count)])
             }
         };
-        let has_any = found.is_some_and(|found| found.count > 0);
+        let has_none = found.is_none_or(|found| found.count == 0);
+        let nowhere = has_none.then(|| Words::new("terminal.find.nowhere"));
         let theme = cx.theme();
         Some(
             bar()
@@ -121,7 +121,7 @@ impl TerminalPanel {
                         .aria_label(count.clone())
                         .test_support()
                         .min_w_20()
-                        .text_color(if has_text && !has_any {
+                        .text_color(if has_text && has_none {
                             theme.danger
                         } else {
                             theme.muted_foreground
@@ -137,8 +137,8 @@ impl TerminalPanel {
                                 "terminal-find-previous",
                                 IconName::ChevronUp,
                                 Words::new("terminal.find.previous"),
+                                nowhere,
                             )
-                            .disabled(!has_any)
                             .on_click(cx.listener(
                                 |_, _: &ClickEvent, window, cx| {
                                     window.dispatch_action(Box::new(FindPrevious), cx);
@@ -150,8 +150,8 @@ impl TerminalPanel {
                                 "terminal-find-next",
                                 IconName::ChevronDown,
                                 Words::new("terminal.find.next"),
+                                nowhere,
                             )
-                            .disabled(!has_any)
                             .on_click(cx.listener(
                                 |_, _: &ClickEvent, window, cx| {
                                     window.dispatch_action(Box::new(FindNext), cx);
@@ -163,6 +163,7 @@ impl TerminalPanel {
                                 "terminal-find-close",
                                 IconName::Close,
                                 Words::new("terminal.find.close"),
+                                None,
                             )
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, window, cx| {
@@ -187,11 +188,19 @@ fn bar() -> Div {
         .text_sm()
 }
 
-fn icon_button(id: &'static str, icon: IconName, words: Words) -> Button {
-    Button::new(id)
+/// Makes a button that is off when there is a reason, and then says the reason.
+#[expect(clippy::disallowed_methods, reason = "it gives the reason beside it")]
+fn icon_button(id: &'static str, icon: IconName, name: Words, off: Option<Words>) -> Button {
+    let mut button = Button::new(id)
         .ghost()
         .small()
         .icon(icon)
-        .accessibility_label(words)
-        .tooltip(words)
+        .accessibility_label(name)
+        .disabled(off.is_some());
+    // `Button::tooltip` of GPUI Kit 1.2.0 stays on one line, so this takes the tip of GPUI.
+    button.interactivity().tooltip(move |window, cx| {
+        let tip = Tooltip::new(SharedString::from(off.unwrap_or(name)));
+        tip.max_w(rems(20.)).build(window, cx)
+    });
+    button
 }

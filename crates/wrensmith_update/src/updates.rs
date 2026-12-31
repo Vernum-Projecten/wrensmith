@@ -109,6 +109,7 @@ impl Updates {
         };
         if let (Keeper::App, Some(app)) = (&keeper, &installed) {
             place::clean(app);
+            remove_trials(&setup);
         }
         if let Some(version) = now.memory.placing.take() {
             file.write(&now.memory);
@@ -255,7 +256,8 @@ impl Updates {
     /// the app ends, when all its programs have ended. It takes a moment.
     ///
     /// Returns the program to start once this one has ended. It is nothing when no version is ready, and
-    /// always nothing with [`Next::End`].
+    /// always nothing with [`Next::End`]. On Windows it is nothing too: a script waits for the end of this
+    /// program, installs the new version and starts it. So the app only has to end then.
     ///
     /// # Errors
     ///
@@ -321,6 +323,20 @@ fn engine(setup: &Setup, installed: Option<&PathBuf>, release: &Release) -> Upda
         config = config.install_root(app);
     }
     UpdateEngine::new(Found(release.clone()), config)
+}
+
+/// Removes folders in which a new version was tried on Windows. One stays when the installer still wrote there.
+fn remove_trials(setup: &Setup) {
+    for entry in in_downloads(setup) {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            drop(std::fs::remove_dir_all(entry.path()));
+        }
+    }
+}
+
+fn in_downloads(setup: &Setup) -> impl Iterator<Item = std::fs::DirEntry> {
+    let folder = std::fs::read_dir(place::downloads(&setup.folders));
+    folder.into_iter().flatten().flatten()
 }
 
 fn remove_downloads(setup: &Setup) {
@@ -492,8 +508,8 @@ impl Inner {
 
     /// Makes room. The package of this release stays, because it may be whole.
     fn remove_other_downloads(&self, release: &Release) {
-        let folder = place::downloads(&self.setup.folders);
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        remove_trials(&self.setup);
+        for entry in in_downloads(&self.setup) {
             if entry.file_name() != *release.asset.name {
                 drop(std::fs::remove_file(entry.path()));
             }

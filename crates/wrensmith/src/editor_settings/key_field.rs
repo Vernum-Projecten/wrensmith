@@ -21,6 +21,8 @@ use crate::theme::TextSizes;
 /// The field. Who shows it observes it, and hears of every press.
 pub(super) struct KeyField {
     name: Text,
+    /// It takes the whole width, as the only part of a question.
+    is_large: bool,
     focus: FocusHandle,
     pressed: Option<Keystroke>,
     /// The last press only types something, so it can be no shortcut.
@@ -43,11 +45,18 @@ impl KeyField {
         });
         Self {
             name,
+            is_large: false,
             focus: cx.focus_handle().tab_stop(true),
             pressed: None,
             is_refused: false,
             _hears: hears,
         }
+    }
+
+    /// Makes the same field for a question that is only about these keys.
+    pub(super) const fn large(mut self) -> Self {
+        self.is_large = true;
+        self
     }
 
     /// Returns the keys in the notation of the settings file.
@@ -118,9 +127,12 @@ impl Render for KeyField {
             .track_focus(&self.focus)
             .on_click(move |_, window, cx| focus.focus(window, cx))
             .flex_row_dir(cx)
-            .w(rems(14.))
             .max_w_full()
             .min_h(rems(2.))
+            .when(!self.is_large, |this| this.w(rems(11.)))
+            .when(self.is_large, |this| {
+                this.w_full().min_h(rems(3.5)).justify_center()
+            })
             .px_2()
             .bg_field(cx)
             .border_1()

@@ -5,14 +5,16 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
+    Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
+    div,
 };
 
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
+use crate::pieces::WithTip;
 use crate::projects;
 use crate::theme::TextSizes;
 
@@ -62,9 +64,10 @@ impl Render for Status {
         let Some(project) = &self.project else {
             return div().into_any_element();
         };
-        let project = project.read(cx);
+        let of = project;
+        let project = of.read(cx);
         match self.part {
-            Part::Game => game(project).into_any_element(),
+            Part::Game => game(of, cx).into_any_element(),
             Part::Build => match build(project) {
                 Some(words) => StatusWords::new("build-status", words).into_any_element(),
                 None => div().into_any_element(),
@@ -86,28 +89,35 @@ impl Render for Status {
 }
 
 /// Runs the game, or stops the one that runs.
-fn game(project: &Project) -> Button {
-    let look = |button: Button, name: Text| {
-        button
+fn game(of: &Entity<Project>, cx: &App) -> Button {
+    let why_not = |action: Box<dyn Action>| {
+        let of = of.downgrade();
+        move |cx: &App| of.upgrade()?.read(cx).why_not(action.as_ref())
+    };
+    let project = of.read(cx);
+    if project.is_playing() {
+        let name = Text::new("game.stop");
+        return Button::new("bar-stop")
+            .icon(IconName::Square)
             .ghost()
             .small()
             .accessibility_label(name)
-            .tooltip(name)
-    };
-    if project.is_playing() {
-        return look(
-            Button::new("bar-stop").icon(IconName::Square),
-            Text::new("game.stop"),
-        )
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
+            .with_name_or_reason(name, why_not(Box::new(StopGame)), cx)
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
     }
-    let can_run = project.agreed.is_some() && !project.is_busy();
-    look(
-        Button::new("bar-run").icon(IconName::Play),
-        Text::new("game.run"),
-    )
-    .disabled(!can_run)
-    .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+    let icon = Icon::new(IconName::Play);
+    let icon = match project.why_not(&RunGame) {
+        Some(_) => icon,
+        None => icon.text_color(cx.theme().success),
+    };
+    let name = Text::new("game.run");
+    Button::new("bar-run")
+        .icon(icon)
+        .ghost()
+        .small()
+        .accessibility_label(name)
+        .with_name_or_reason(name, why_not(Box::new(RunGame)), cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
 fn build(project: &Project) -> Option<SharedString> {
@@ -117,6 +127,7 @@ fn build(project: &Project) -> Option<SharedString> {
         Stage::Playing(_) => Text::new("game.title.runs").into(),
         Stage::Crashed(_) => Text::new("game.title.crashed").into(),
         Stage::Failed(_) => Text::new("build.title.failed").into(),
+        Stage::Unheard => Text::new("build.title.unheard").into(),
         Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
         Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
         Stage::NotTrusted => Text::new("build.title.not_trusted").into(),

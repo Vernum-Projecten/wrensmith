@@ -163,7 +163,7 @@ fn a_command_that_cannot_run_is_grey() {
         let Some((_, colour)) = first else {
             continue;
         };
-        let is_grey = name.ends_with("not possible now");
+        let is_grey = name.contains("not possible now");
         assert_eq!(*colour, if is_grey { grey } else { normal }, "{name}");
         *seen.get_mut(usize::from(is_grey)).unwrap() += 1;
     }

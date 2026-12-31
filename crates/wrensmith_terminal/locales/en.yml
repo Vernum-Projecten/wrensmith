@@ -43,6 +43,8 @@ terminal:
     previous: "Previous, further up"
     close: "Close the search"
     none: "Nothing found"
+    # The tip of the two arrows while there is nothing to go to.
+    nowhere: "Nothing is found, so there is nowhere to go."
     # Such as "3 of 12".
     count: "%{current} of %{count}"
     # Shown while none of them is selected.

@@ -13,7 +13,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Div, Entity, Focusable, Hsla, InteractiveElement, IntoElement,
@@ -29,7 +29,7 @@ use super::ShowProjects;
 use crate::language::Text;
 use crate::menus::Menus;
 use crate::opening;
-use crate::pieces::{button, button_with_icon, card, heading, muted, text};
+use crate::pieces::{WithTip, button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
 use crate::tasks;
 use crate::theme::TextSizes;
@@ -480,6 +480,19 @@ fn problem_words(problem: &Problem) -> SharedString {
     }
 }
 
+impl NewProjectPage {
+    /// Returns why the project cannot be made now.
+    fn why_not(&self) -> Option<SharedString> {
+        if self.is_making {
+            Some(Text::new("new_project.is_making").into())
+        } else if self.templates.is_empty() {
+            Some(Text::new("new_project.no_templates").into())
+        } else {
+            self.problem.as_ref().map(problem_words)
+        }
+    }
+}
+
 impl Render for NewProjectPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(name) = self.selects.take() {
@@ -496,11 +509,10 @@ impl Render for NewProjectPage {
             cx,
         )
         .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjects), cx));
-        let is_off = self.problem.is_some() || self.is_making || self.templates.is_empty();
         let create = button("create", Text::new("new_project.create"))
             .primary()
             .loading(self.is_making)
-            .disabled(is_off)
+            .off_because(self.why_not())
             .on_click(cx.listener(|this, _, _, cx| this.make(cx)));
         let version = bevy::SUPPORTED.to_string();
         let what = Text::new("new_project.what").with(&[("version", &version)]);
@@ -553,7 +565,18 @@ impl Render for NewProjectPage {
                                 cx,
                             )),
                     )
-                    .child(h_flex().flex_row_dir(cx).justify_flex_end().child(create))
+                    .child(
+                        h_flex()
+                            .flex_row_dir(cx)
+                            .flex_wrap()
+                            .justify_flex_end()
+                            .gap_3()
+                            .when(self.is_making, |this| {
+                                let words = Text::new("new_project.is_making");
+                                this.child(LiveRegion::new("is-making", words).min_w_0())
+                            })
+                            .child(create),
+                    )
                     .when(self.templates.is_empty(), |this| {
                         this.child(text("no-templates", Text::new("new_project.no_templates")))
                     }),

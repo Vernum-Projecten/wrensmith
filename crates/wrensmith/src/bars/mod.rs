@@ -19,7 +19,6 @@ use std::rc::Rc;
 
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable, h_flex};
 use gpui_kit::{
     AnyView, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
@@ -28,6 +27,7 @@ use gpui_kit::{
 };
 
 use crate::menus::SYSTEM;
+use crate::pieces::tip;
 use crate::theme::{TextSizes, bottom_bar_height, title_bar_height, top_bar_height};
 use crate::workspace::Workspace;
 
@@ -112,7 +112,7 @@ impl RenderOnce for StatusWords {
             .min_w_0()
             .px_2()
             .gap_1()
-            .tooltip(move |window, cx| Tooltip::new(words.clone()).build(window, cx))
+            .tooltip(move |window, cx| tip(words.clone()).build(window, cx))
             .children(
                 self.icon
                     .map(|icon| Icon::new(icon).small().flex_shrink_0()),

@@ -73,6 +73,8 @@
 //! }
 //! ```
 
+#[cfg(windows)]
+mod after;
 mod ending;
 mod environment;
 mod find;
@@ -83,6 +85,8 @@ mod records;
 mod request;
 mod terminal;
 
+#[cfg(windows)]
+pub use after::run_after_this;
 pub use ending::Ended;
 pub use environment::{Environment, EnvironmentProblem, Origin, ShellError, Source};
 pub use find::{FindError, FoundProgram, running_programs};

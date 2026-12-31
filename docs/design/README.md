@@ -47,6 +47,12 @@ Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
 
+### Not clear whether the game is built
+
+Cargo ended and did not say how it went, so the page says what that can be. When you chose a Cargo yourself, the page names it and has a button for the settings. Requirements: FST-3.
+
+![Not clear screen: Cargo did not say how the build went, with buttons to build again and to show the folder](build-not-clear.jpg)
+
 ### Install on macOS
 
 You open the download and drag the app to Applications. The app at the left and the folder at the right are real, and the rest is a picture behind them. Requirements: Q-2.
@@ -574,13 +580,13 @@ Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
 
 ### A shortcut that is taken
 
-When another action has the keys already, you see which one before anything is saved. Requirements: DSK-11.
+When another command has the keys already, you see which one before anything is saved. Requirements: DSK-11.
 
-![A window that asks for new keys and says that another action has them already](shortcut-taken.jpg)
+![A window that asks for new keys and says that another command has them already](shortcut-taken.jpg)
 
 ### Shortcuts for commands that do not exist
 
-When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. Requirements: DSK-11.
+When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. A line for a command that exists only on macOS says so on other systems, and has no button to take it out, because the same file can be in use on a Mac. Requirements: DSK-11.
 
 ![The page Shortcuts with a warning above the list: no command has this name](shortcut-lost.jpg)
 

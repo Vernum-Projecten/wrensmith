@@ -135,9 +135,9 @@ fn name_of(workspace: &Entity<Workspace>, cx: &TestAppContext) -> Option<String>
 fn a_layout_can_be_deleted_as_soon_as_it_has_a_name(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
-    assert!(state(&Delete, cx).disabled);
+    assert!(state(&Delete, cx).off.is_some());
     save_as_mine(window, cx);
-    assert!(!state(&Delete, cx).disabled);
+    assert!(state(&Delete, cx).off.is_none());
     act(window, Delete, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -145,7 +145,7 @@ fn a_layout_can_be_deleted_as_soon_as_it_has_a_name(cx: &mut TestAppContext) {
     })
     .unwrap();
     click_label("Delete", window, cx);
-    assert!(state(&Delete, cx).disabled);
+    assert!(state(&Delete, cx).off.is_some());
 }
 
 /// The end of the app can come before the background had time for the layout.

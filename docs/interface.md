@@ -86,6 +86,9 @@ top it would cover the buttons of a page. It never takes the focus and never goe
 The list of GPUI Kit around the card is a stop of the Tab key that shows nothing. We take it out
 of the order, because it only helps when several notifications lie on each other.
 
+In the settings window the card has a place of its own below the pages, never much more than half of the
+height. There it would otherwise cover the buttons that repair what it names.
+
 A view gives a message with `messages::show`, and takes it back with `messages::withdraw`.
 
 ## Main window
@@ -196,8 +199,9 @@ that a key, a menu or an agent can do the same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top has the layouts, every panel and the three sides, under headings.
-  A mark stands before what you see now. The picture of it has no sides.
+- The layout button at the top has the layouts, every panel and the sides, under headings. A mark
+  stands before what you see now. What cannot do anything now, such as an empty side, is not there.
+  The picture of it has no sides.
 - A tab has a name and no icon, which differs from the pictures. The dock of GPUI Kit 1.2.0 draws
   either the name or a view of ours, and a tab with our view has no name for a screen reader.
 - A command works on the panel with the focus, and also while its tab has the focus.
@@ -209,9 +213,9 @@ that a key, a menu or an agent can do the same.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
-word of four or more letters is forgiven. What cannot run now stands last, in grey.
-The arrow keys reach it too, so that you learn that it exists, and Enter does nothing there. The
-chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
+word of four or more letters is forgiven. What cannot run now stands last, in grey,
+with the reason. The arrow keys reach it too, so that you learn that it exists, and Enter does nothing
+there. The chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
 next one closes. An open menu closes when the palette opens.
 
 **The bars** have a fixed place for each part: saving, Scene and Code, playing, finding, the project
@@ -482,6 +486,15 @@ look different.
 
 ## Rules
 
+- **A button that is off says why,** in its tip and to a screen reader, such as "You can run the
+  game after you trust this project". A tip wraps, so a long reason stays in the window. When the
+  button changes under the pointer, its open tip does too. The keyboard
+  cannot reach a button that is off, so a page or a dialog says the reason too, in words of its own or
+  beside the button. Clippy refuses a button that is turned off without a reason, and a field or a list
+  that is turned off at all.
+- **A menu item that is off is grey,** as in every other app. When nobody can guess the reason, the
+  menus leave the item out, such as an empty side. The list with every command always shows the
+  command, with the reason below it.
 - **Every state is designed:** empty, loading, failed, unknown and disabled. An
   empty panel says what belongs there and offers the first step.
 - **Long work shows progress.** It names the current step, can be cancelled and
