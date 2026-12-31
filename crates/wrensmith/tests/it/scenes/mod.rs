@@ -454,6 +454,16 @@ fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn a_view_that_waits_for_the_graphics_card_says_so(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["prepares.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("prepares.bsn", window, cx);
+    wait_words("The graphics card gets ready", cx);
+    wait_words("This can happen each time the 3D view starts", cx);
+}
+
+#[gpui_kit::test]
 fn an_engine_that_hangs_can_be_started_again(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["hangs.bsn", "island.bsn"]);
     start(&desk, cx);

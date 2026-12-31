@@ -977,7 +977,7 @@ scene:
     text: "It stopped unexpectedly. Your files did not change."
   preparing:
     title: "The graphics card gets ready"
-    text: "Something is missing in the picture until then. The first time can take up to a minute."
+    text: "Something is missing in the picture until then. This can happen each time the 3D view starts, and take up to a minute."
   empty:
     title: "This scene is empty"
     text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."

@@ -13,9 +13,9 @@ use std::{fs, io};
 use rustix::fs::{Access, access};
 use semver::Version;
 use tempfile::TempDir;
+use wrensmith_project::{Swapped, flush_folder, swap};
 #[cfg(not(target_os = "macos"))]
 use wrensmith_project::{copy_to_new_file, flush_file};
-use wrensmith_project::{flush_folder, swap};
 
 #[cfg(target_os = "macos")]
 use super::bundle;
@@ -105,7 +105,11 @@ impl Prepared {
     /// Returns what to start after this program has ended.
     pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
         let aside = self.folder.path().join(ASIDE);
-        match swap(&self.new, &self.app, &aside) {
+        let Swapped { old, beside } = swap(&self.new, &self.app, &aside);
+        for other in beside {
+            tracing::warn!(other = %other.display(), "somebody saved another app in the same moment");
+        }
+        match old {
             Ok(old) => tracing::debug!(old = %old.display(), "the new version took its place"),
             Err(error) => {
                 if aside.symlink_metadata().is_ok() {

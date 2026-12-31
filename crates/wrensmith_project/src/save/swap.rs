@@ -14,7 +14,18 @@ use super::free::move_to_free_place;
 #[cfg(windows)]
 use super::{is_held, with_patience};
 
-/// Puts a file or link in the place of another one, and loses neither. It returns where the old one is.
+/// What came of [`swap`].
+#[derive(Debug)]
+#[must_use]
+pub struct Swapped {
+    /// Where the old one is, or what the system answered.
+    pub old: io::Result<PathBuf>,
+    /// Earlier versions that an editor saved in the same moment, as [`move_to_free_place`] returns them.
+    /// Each one stands beside a file that moved, also when it did not work in the end.
+    pub beside: Vec<PathBuf>,
+}
+
+/// Puts a file or link in the place of another one, and loses neither.
 ///
 /// macOS and Linux exchange both in one step. Where a disk does not promise that, the old one gets the name
 /// `aside` first. All three have to be on one disk. On Windows the new file takes over the rights and
@@ -28,24 +39,42 @@ use super::{is_held, with_patience};
 ///
 /// # Errors
 ///
-/// Returns what the system answered. The old one stands at `target` then, or at `aside` when
+/// [`Swapped::old`] has what the system answered. The old one stands at `target` then, or at `aside` when
 /// somebody made something at `target` in the same moment.
-pub fn swap(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
-    match at_once(new, target, aside)? {
-        Some(old) => Ok(old),
-        None => set_aside(new, target, aside),
+pub fn swap(new: &Path, target: &Path, aside: &Path) -> Swapped {
+    let old = match at_once(new, target, aside) {
+        Ok(Some(old)) => Ok(old),
+        Ok(None) => return set_aside(new, target, aside, move_to_free_place),
+        Err(error) => Err(error),
+    };
+    Swapped {
+        old,
+        beside: Vec::new(),
     }
 }
 
-pub(super) fn set_aside(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
-    move_to_free_place(target, aside)?;
-    match move_to_free_place(new, target) {
-        Ok(()) => Ok(aside.to_owned()),
-        Err(error) => {
+/// Does it in two steps. A test has its own `move_to`, because few disks let an editor save in between.
+pub(super) fn set_aside(
+    new: &Path,
+    target: &Path,
+    aside: &Path,
+    move_to: impl Fn(&Path, &Path) -> io::Result<Option<PathBuf>>,
+) -> Swapped {
+    let mut beside = Vec::new();
+    let mut step = |from: &Path, to: &Path| {
+        beside.extend(move_to(from, to)?);
+        Ok(())
+    };
+    // When an editor saved twice in this moment, the place is taken and the next step says so.
+    let old = step(target, aside).and_then(|()| {
+        step(new, target).inspect_err(|_| {
             // The caller finds it at `aside` when even this does not work.
-            drop(move_to_free_place(aside, target));
-            Err(error)
-        }
+            drop(step(aside, target));
+        })
+    });
+    Swapped {
+        old: old.map(|()| aside.to_owned()),
+        beside,
     }
 }
 

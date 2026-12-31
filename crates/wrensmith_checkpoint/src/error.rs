@@ -22,7 +22,7 @@ pub enum StoreError {
     #[error("the folder of the project cannot be read")]
     Project(#[source] io::Error),
     /// The folder of the project went away while it was read, or another one took its place.
-    #[error("the folder of the project went away")]
+    #[error("the folder of the project is gone, or another folder has its place")]
     ProjectMoved,
     /// Somebody else uses these checkpoints by now. Look for them again.
     #[error("the checkpoints belong to another project now")]
@@ -42,6 +42,14 @@ pub enum StoreError {
     /// A file with the checkpoints is broken or gone. Other checkpoints can still be whole.
     #[error("{} is damaged", .0.display())]
     Damaged(PathBuf),
+    /// The note about a restore that stopped, or that waits for a folder, is damaged. Nobody can finish that
+    /// one any more. `Checkpoints::recover` puts the note aside and gives back what the restore left.
+    #[error("the note {} about a restore is damaged", .0.display())]
+    DamagedNote(PathBuf),
+    /// The list of the first folder of this checkpoint is damaged. The store can have every content of it,
+    /// and nobody knows which file each one was. Other checkpoints can still be whole.
+    #[error("the list of checkpoint {0} is damaged, so nobody knows which files it had")]
+    NoList(CheckpointId),
     /// A newer version of the app wrote it.
     #[error("{} comes from a newer version of the app", .0.display())]
     TooNew(PathBuf),
@@ -87,6 +95,11 @@ pub enum RestoreError {
     /// The system does not let us change these folders. Nothing changed.
     #[error("some folders of the project may not be changed")]
     NoRights(Vec<Foreign<PathBuf>>),
+    /// The store no longer has the earlier contents of these files, or the list of these folders. Nothing
+    /// changed. An empty path stands for the list of what was left out: nobody knows then whether a file
+    /// is new, so none goes. `Checkpoints::restore_without_damaged` brings back everything else.
+    #[error("the checkpoint has lost some files")]
+    Damaged(Vec<Foreign<PathBuf>>),
     /// The disk of the project has no room for the earlier files. Nothing changed.
     #[error("the disk of the project is full")]
     ProjectDiskFull,

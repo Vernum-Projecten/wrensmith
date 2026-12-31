@@ -29,7 +29,11 @@ starts no program.
    standard library copies it, and a disk such as APFS shares the room of a copy until one of both
    changes. Smaller ones stand behind each other in one file for each checkpoint, with a list in JSON,
    because making 20,000 files takes over a minute with a virus scanner. A content that the app has at hand
-   is compared with the stored one, and written again when that is damaged or gone.
+   is compared with the stored one, and written again when that is damaged or gone. Each new checkpoint looks
+   whether everything of the earlier ones is there in its size, and names the ones that are not whole. Only
+   reading finds a content that changed, so the app reads the whole store when nothing else happens. It
+   remembers what was wrong until it is right again or gone, and the next checkpoint writes that again when the
+   project still has it.
 2. **Each folder has a list** of its names in JSON, which is a content too. What did not change takes no
    room again. An empty folder has a list, so it comes back.
 3. **Everything can be read without us:** plain files, and lists as text.
@@ -59,14 +63,37 @@ starts no program.
    note in the store says that the project changes, and files only get another name from there on. A full
    disk, a damaged checkpoint, a folder that may not change, or a file that another program holds on Windows
    shows before anything changes. Files and folders get the rights that they had, and never more in between.
-7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or
-   back. Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that
-   somebody wrote to after it went, because a program still had it open, gets its place back. When something
-   else stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it.
-   When its own disk has no folder for it, because somebody made a repository there, it is copied to one of
-   the project. A second disk that is not connected does not keep the restore from ending. The answer names
-   that disk, and a text on it comes back into the project when the disk does. Both checkpoints stay until then.
-   Our own folder goes only when we looked into it, because a disk can come back at any moment.
+   When contents are damaged, the answer names each file. You can go on without them, and what stands there
+   now stays. The same goes for a restore that stopped in the middle. Only when the list of the first folder is
+   damaged, nothing can come back: the store has the contents then, and not their names. The answer says so.
+7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or back.
+   Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that somebody
+   wrote to after it went, because a program still had it open, gets its place back. When something else
+   stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it. When
+   its own disk has no folder for it, because somebody made a repository there, it is copied to one of the
+   project. The answer says where the text stands and which checkpoint has it. A second disk that is not
+   connected does not keep the restore from ending. The answer names that disk, and a text on it comes back
+   into the project when the disk does. Both checkpoints stay until then. Our own folder goes only when we
+   looked into it, because a disk can come back at any moment.
+
+   Our folder can lie in a folder of the project that gets another name: on a second disk, or when the first
+   folder of the project may not be changed. Its own name is random, so the app then looks for it in the whole
+   project. When it is nowhere, nobody knows whether it was deleted or moved out of the project. The answer
+   says so, and the app looks again each time the project opens, until you say that it does not come back.
+   The answer also names the checkpoint with what you did after the crash.
+
+   **The note itself can be damaged.** Then nobody can go on or back any more, and restoring, cleaning up and
+   deleting stop with an answer that says so. `recover` is the way out, and you choose it. It looks for our
+   folders in the whole project, and gives each text that no checkpoint has a place there. The first one is
+   `recovered`, the next `recovered 1` and so on, because only the note had their names. A folder with
+   something else in it stays, and the answer names it.
+   Then the note gets another name in the store, so somebody can still look at it. The checkpoint with the
+   state before that restore is in the list as before. One on a disk that is away is found when you ask again
+   with the disk. A folder is left alone when a restore still needs it: this store waits for it, or it lies in
+   another project that is in its place. An earlier store of this project and a copy of it elsewhere know the
+   same folders, and do not count. When the project of such a store is not in its place, nobody knows, so the
+   folder stays and the answer names it. The answer also names each folder of the project that nobody may look
+   into, because one of ours can be in there. The first checkpoint that can look into it names ours again.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
@@ -79,19 +106,73 @@ starts no program.
      app asks the disk first whether it can, because FAT writes over the old file on versions before 27.2.
      On a disk that cannot do so nothing stands in the place for a moment. After a crash there, going on
      and going back both work, because the note has every place.
+   - Some disks know no move that refuses a taken place, such as those of a network. When an editor saves
+     twice in that moment, the first of both versions stands beside the last one, as `scene 1.ron`, and the
+     answer names it. That holds for each move of a restore. A version in our own folder gets a place in the
+     project first, because that folder goes in the end.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
      to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
      does not show the change yet. The version before that is in the checkpoint.
+   - **A second gap stays on some disks:** FAT and exFAT on macOS, and some of a network, know no move that
+     refuses a taken place, and no second name for a file. There the app looks whether the place is free and
+     then moves the file. A file that another program makes between the two is written over. A program that
+     aimed for that moment met it with 2 of 400 files on FAT, and with none on APFS. An empty file that holds
+     the place first would not close it, because most programs write into such a file or replace it. After a
+     crash the empty file would also stand where a file of yours belongs.
 9. **Git shows the restored files as changes.** The branch, the index, the stash and a merge that is
    going on stay as they are.
 10. **One session works on a store at a time,** also from another app. The others wait and can stop
     waiting. The system ends the lock with the program.
 11. **Cleaning up:** a checkpoint goes after 30 days. The newest ten stay, however old they are. So does
     one that you keep, one that an unfinished task needs, and both of an unfinished restore.
-12. **Finding the store again:** by the number of the folder on its disk, also when it moved there. The same
-    place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
-    connected looks like a folder that is gone. The app asks you then, and shows what stands in the old
-    place. Until you answer, no store changes hands. A copy beside the first project gets a store of its own.
+12. **Finding the store again:** by the number of the folder on its disk, the moment when it was made and the
+    UUID of the disk, as with trust ([ADR 0038](0038-open-trust-and-create.md)).
+    That is enough without a question for the same place, and for a folder that moved on the same disk.
+    - The app asks you when it cannot be sure. Then it shows what stands in the old place, and says why it
+      asks and that no answer loses anything. Until you answer, no store changes hands.
+    - **A wrong answer loses no checkpoint.** The project goes on in a store only when nothing says that it was
+      made for another folder. From any other one it gets a copy, and the first store stays as it is until
+      you delete it in the list. Handing the store over would be shorter, and cleaning up would then delete
+      what the first project had. Keeping its checkpoints for good and asking the first project later would
+      need two owners in one store. The contents of a store never change, so the copy gives them a second name,
+      a hard link. That takes no room on APFS, NTFS and ext4. FAT, exFAT and ReFS know no second name, and NTFS
+      has at most 1,023 of them for a file. There the app copies the file, which needs the room and the time
+      for it. The copy gets its place in one step when it is whole.
+    - A disk with FAT or exFAT, and one of a network, says too little on macOS and Linux to be known again. So
+      for a project there the app asks each time.
+      When the disk gets another place, it finds the checkpoints by the name of the folder, and asks too.
+      It also reads every file on such a disk again for each checkpoint, because another disk can stand
+      there.
+    - Nothing stands in the old place any more, and the new folder has its name: that is a question too. So a
+      project without an id is found after a copy to a new computer, also when your user name is another one
+      there.
+    - A store without a checkpoint hides no question. That is how a backup looks that you opened once while
+      the first project was still there. When you say that it is another project, the app writes that down
+      and asks no more about those checkpoints.
+    - **The app does not ask** about a project without an id that came to another disk or computer and also got
+      another name. Nothing is left to know it by. The list of all stores says for each one where its project
+      was, how many checkpoints it has and when the last one was made. You can choose any of them by hand,
+      also one that its own project uses, because you get a copy. The same goes for a store whose own note is
+      damaged, so that it no longer says whose it is. The list names the stores that cannot be read, and says
+      when nobody can know whether a project still uses its store.
+    - The app compares the folder again before each work with the checkpoints. When another one took its place
+      while the project was open, nothing is recorded or restored. A disk with FAT says too little for that.
+    - A copy of a whole disk has the same numbers as the first one. When both are connected, each project
+      has a store of its own. When the disk of a store is away and its numbers appear at another place, the
+      app asks.
+    - Another id in `wrensmith.toml` is another project. The same place or the same id is only a hint, and
+      a new clone has them too. A copy beside the first project gets a store of its own.
+    - A store without a checkpoint serves its own place only. Two open projects would otherwise share it.
+    - **Nobody can tell this:** two copies of one disk, connected one after the other in the same place.
+      Everything that the system says about them is the same, so both use one store. A project on the
+      second one can then get back what was on the first one. The state before each restore is recorded, so
+      that can be undone. On macOS and Linux it is the same with two disks with FAT whose projects have no id.
+      The app asks each time there, and a wrong yes puts both into one store. After 30 days cleaning up can
+      delete what the first one had.
+
+    A store that cannot be read is named, because it can be the one of this project. After its repair two
+    stores can fit. An empty one steps back, and between two others you choose. Such a store can also have a
+    restore that stopped, which the new one knows nothing of. The answer says so, or that nobody can know.
 
 ## Libraries that exist
 
@@ -120,6 +201,11 @@ others.
 
 - Checkpoints work without Git, in a repository that Git refuses, and in a project that you do not trust.
 - The format is ours, so we have to keep reading old ones. Each file has a version.
+- The small files of a store, such as the one of a checkpoint and the notes, have the SHA-256 of their own
+  text since 2026-12-31. A damaged date would otherwise let cleaning up remove a checkpoint too early. A file
+  from before that is read as it is. Nothing tells whether it changed, and it gets its hash when it is written
+  again. An app from before that day calls the new files damaged and changes nothing in them. No release had
+  the old form.
 - On a disk that does not share room, the first checkpoint takes as much as the project: 3,063 MB for
   the 3,056 MB above. A changed file of 200 MB takes 200 MB again, because we keep no differences.
 - A file of 200 MB is copied in one step, so stopping waits for that copy.
@@ -138,6 +224,11 @@ others.
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
 - A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.
-- A content that gets damaged later is noticed when it is needed, and the restore then changes nothing.
+  Many programs empty a small file before they save it. So a file that changed in the last 20 milliseconds
+  is read again a little later, and an empty one until half a second has passed. A program that needs longer
+  leaves an empty file in the checkpoint, and the next checkpoint reads it again. A disk with FAT keeps the
+  time too roughly for this.
+- Reading the whole store takes about as long as reading the project. It lets a new checkpoint go first after
+  64 MB at most, or after one file that is larger.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not
   against such a program.

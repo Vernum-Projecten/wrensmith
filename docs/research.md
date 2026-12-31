@@ -1998,11 +1998,73 @@ documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/e
 
 The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
 covers the finished files, allows bringing them along in an app for Windows, and lists duties for
-that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+that. So we build it from the source ([ADR 0040](adr/0040-directx-compiler.md)).
 
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
+### Our own build of it
+
+Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
+`b6a4228f970e6900a4caaf54e8ba95bf0d22f939`.
+
+- **The hash that Windows checks.** Microsoft [announced its open source code](https://devblogs.microsoft.com/directx/open-sourcing-dxil-validator-hash/)
+  in July 2024. Since 1.8.2505 the compiler "will now always use the internal validator instead of searching for
+  an external DXIL.dll" ([release notes](https://github.com/microsoft/DirectXShaderCompiler/blob/v1.10.2611/docs/ReleaseNotes.md)).
+  A real hash needs no Agility SDK. Version 1.615 only adds a way to go without one
+  ([INF-0004](https://github.com/microsoft/hlsl-specs/blob/main/proposals/infra/INF-0004-validator-hashing.md)).
+- **Tried on Windows Server 2025 (build 26100) and 2022 (20348)**, without developer mode. The engine draws, and loads our file and
+  no `dxil.dll`. Windows takes our hash, and answers `E_INVALIDARG` when one bit of it changes. Nine small shaders
+  came out the same from our file and from that of Microsoft, but for the name of the compiler and the hash
+  that follows from it. Server 2022 offers shader model 6.2, and refuses 6.4 to 6.6 from both files.
+- **From which Windows on.** wgpu says Windows 10 1607 (`Dx12Compiler`), and the README of the compiler the
+  Creators Update. Nobody tried Windows 10 or 11 here.
+- **The time to the whole first picture**, in a release build, first start, four rounds on each computer:
+
+  | Computer of GitHub | FXC | Microsoft | Ours, 17.7 MB | Ours, 14.5 MB |
+  | --- | --- | --- | --- | --- |
+  | Server 2025, EPYC 9V74, two of them | 8.8 to 9.1 s | 2.3 to 3.4 s | 2.2 to 2.5 s | 2.3 to 3.7 s |
+  | Server 2025, EPYC 7763 | 11.2 to 11.6 s | 3.9 to 4.0 s | 3.9 s | 4.0 to 4.1 s |
+  | Server 2022, EPYC 7763 | 12.0 to 12.7 s | 2.1 s | 2.0 to 3.7 s | 2.2 to 3.9 s |
+
+- **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
+- **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
+  DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
+  Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
+  licences names RSA.
+- **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
+  (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
+  <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may make a tag.** With "Restrict creations", "only users with bypass permissions can create branches or tags whose name matches the
+  pattern". A bypass counts for "the rules in the ruleset", and the rules of several rulesets are aggregated. So making a tag and moving
+  it stand in two rulesets. Read on 31 December 2026.
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>
+- **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
+  An environment that a job names and that is missing gets made, and "will not have any protection rules".
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  A job can ask before that with its own token: both questions want "Actions" (read), and none for public resources.
+  <https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>.
+  Read on 31 December 2026.
+
+### The C++ libraries of Microsoft in our programs
+
+Read on 31 December 2026. An AI read it, and is no lawyer.
+
+- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
+  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
+  in our two programs. We did not make a map of those.
+- The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
+  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+- The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
+  packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
+  counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
+  `.lib` files in the folder `ucrt`, "when built as part of your program". The
+  [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
 ## Sprites with DirectX 12
 
@@ -2121,6 +2183,21 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### A second name for a file
+
+Read on 2026-12-31, for the copy of a store of checkpoints.
+
+- **Rust 1.101:** `std::fs::hard_link` calls `CreateHardLink` on Windows and `linkat` on macOS and Linux. Both
+  names have to be on one disk. <https://doc.rust-lang.org/std/fs/fn.hard_link.html>
+- **Windows:** NTFS has hard links, at most 1,023 for a file. FAT32, exFAT and ReFS have none. Deleting one name
+  leaves the others.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison>
+- **Linux:** a disk without them answers `EPERM`, and one with the most of them `EMLINK`.
+  <https://man7.org/linux/man-pages/man2/link.2.html>
+- **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
+  second.
+
 ### The number of a file on Windows
 
 Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
@@ -2222,6 +2299,33 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Numbers of folders on FAT and exFAT
+
+Read on 2026-12-30.
+
+- The source of Linux 6.12 for [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) and
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c): the first folder always has the
+  number 1, and the others get one with `iunique` when they are read. On exFAT the first folder is born
+  when the disk is connected. FAT gives it no moment.
+- On macOS the first folder of each such disk has the same number, and no moment that means anything.
+  Seen on real disks.
+
+## Disks for the tests
+
+Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
+
+- macOS: `hdiutil`. macOS 27 says that `diskutil image` takes its place. The computers of GitHub have
+  [macOS 26](https://github.com/actions/runner-images/blob/main/README.md), so the tests stay with it.
+- Linux: [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) with a file, which needs the
+  administrator.
+- Windows: [`diskpart`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart)
+  with `create vdisk` and
+  [`assign mount`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
+- GitHub gives `sudo` without a password on Linux and macOS, and the rights of an administrator on
+  [Windows](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- [nextest](https://nexte.st/docs/configuration/test-groups/) has test groups, and one of them lets one
+  disk test run at a time.
+
 ## Exchanging two files on macOS
 
 Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
@@ -2232,7 +2336,9 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 | 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
 | 27.2 | Refused | Refused | Refused | Done |
 
-- `RENAME_EXCL` never replaced a file, on all of them.
+- `RENAME_EXCL` refused a place where a file was already, on all of them. A file that comes in the same
+  moment was not tried this way. FAT before 27.2 does not promise the flag and still says that it moved the
+  file, so it possibly only looks first.
 - What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
   [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.

@@ -35,9 +35,9 @@ pub use folders::{Build, FolderError, Folders, Surroundings, System};
 pub use foreign::Foreign;
 pub use kept::ListError;
 pub use save::{
-    Access, Links, SaveError, Saving, copy_to_new_file, create_private_folder, flush_file,
-    flush_folder, move_folder, move_into_place, move_to_free_place, open_real_file, save, save_if,
-    save_in_project, swap,
+    Access, Links, SaveError, Saving, Swapped, copy_to_new_file, create_private_folder, flush_file,
+    flush_folder, move_folder, move_into_place, move_to_free_place, numbered, open_real_file, save,
+    save_if, save_in_project, swap,
 };
 pub use stamp::{Stamp, has_numbers_of_files};
 pub use wrensmith_place::{
