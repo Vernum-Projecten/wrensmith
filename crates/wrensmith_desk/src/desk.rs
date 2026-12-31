@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use wrensmith_link::app::{AskError, Engine};
-use wrensmith_link::message::{Event, PathInProject, ProjectFolder};
+use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
 
 use crate::ask::Reply;
 use crate::bell::Bell;
@@ -32,6 +32,11 @@ pub enum News {
         /// Nothing stands in it, so its picture shows nothing.
         is_empty: bool,
     },
+    /// [`Project::dragged`](crate::Project::dragged) has something new. This comes once until somebody
+    /// looks.
+    Dragged,
+    /// The drag is over. Its edit came before this, when there is one.
+    DragOver,
     /// The engine did not take the scene in front. It runs, so the scene is the likely reason. The scene is
     /// still open, and it comes into the view when it is loaded once more.
     NotInView {
@@ -58,6 +63,12 @@ impl std::fmt::Debug for Look {
 pub(crate) enum Message {
     Order(Order),
     Engine(ProjectNumber, Option<Arc<Engine>>),
+    DragBegins {
+        project: ProjectNumber,
+        press: InputNumber,
+        with_copies: bool,
+    },
+    LetGo(ProjectNumber, InputNumber),
     /// Something is done on another thread.
     LookRound,
     Close,
@@ -163,9 +174,16 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
             match next {
                 Ok(Message::Order(order)) => room.questions.add(order),
                 Ok(Message::Engine(project, engine)) => room.draw_with(project, engine),
+                Ok(Message::DragBegins {
+                    project,
+                    press,
+                    with_copies,
+                }) => room.drag_begins(project, press, with_copies),
+                Ok(Message::LetGo(project, press)) => room.drag_let_go(project, press),
                 Ok(Message::LookRound) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Close) | Err(RecvTimeoutError::Disconnected) => {
                     room.work();
+                    room.end_drag();
                     room.finish_with_the_disk();
                     return;
                 }

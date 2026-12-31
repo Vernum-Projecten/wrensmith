@@ -5,11 +5,12 @@
 
 use super::super::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    EditScene, Event, FileAnswer, ForgetWork, GoToStep, HideScene, KeepWork, ListSteps, ListThings,
-    LookAtScene, PartInfo, Question as _, ReadThing, Reason, ReasonCode, Redo, Refusal,
-    RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
-    SceneFile, SceneState, ShowScene, StepInfo, StepNumber, Steps, ThingContent, ThingHolder,
-    ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, Undo, ValueInside, WorkFolder,
+    Dragged, EditScene, EndDrag, Event, FileAnswer, FollowDrag, ForgetWork, GoToStep, HideScene,
+    InputNumber, KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, Question as _, ReadThing,
+    Reason, ReasonCode, Redo, Refusal, RelatedInfo, SaveScene, SceneAuthor, SceneChanges,
+    SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, ShowScene, StepInfo, StepNumber,
+    Steps, ThingAt, ThingContent, ThingHolder, ThingInfo, ThingNumber, ThingParts, ThingPlace,
+    Things, Undo, ValueInside, WorkFolder,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -174,6 +175,15 @@ fn questions() -> Vec<Sample> {
             change: vec![1].into(),
         }),
         question(HideScene {}),
+        question(FollowDrag {
+            scene: scene(),
+            press: InputNumber(12),
+            with_copies: true,
+            copies: Some(vec![DOOR]),
+        }),
+        question(EndDrag {
+            press: InputNumber(12),
+        }),
         question(CompleteValues {
             values: vec![ValueInside {
                 parts: vec![TRANSFORM.into()],
@@ -238,7 +248,22 @@ fn answers() -> Vec<Sample> {
     let copied = CopiedThings {
         text: "#Door".into(),
     };
+    let places = vec![ThingAt {
+        thing: DOOR,
+        translation: Some([1.0, 0.0, -2.5]),
+        rotation: Some([0.0, 0.0, 0.0, 1.0]),
+        scale: None,
+    }];
+    let dragged = [
+        Dragged::Copy { things: vec![DOOR] },
+        Dragged::To {
+            places: places.clone(),
+        },
+        Dragged::LetGo { places },
+        Dragged::Nothing {},
+    ];
     vec![
+        sample("dragged", Kind::Answer, &dragged.to_vec()),
         sample("scene_edited", Kind::Answer, &edited),
         sample("things", Kind::Answer, &things),
         sample("thing_content", Kind::Answer, &content),

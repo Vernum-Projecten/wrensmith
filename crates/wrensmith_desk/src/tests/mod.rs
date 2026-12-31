@@ -4,6 +4,7 @@
 //! The desk as the app and an agent use it, with files on a real disk and no engine.
 
 mod closing;
+mod drags;
 mod edits;
 mod engine;
 mod files;
@@ -169,7 +170,7 @@ impl App {
         let news = std::iter::from_fn(|| self.project.news());
         let events = news.filter_map(|news| match news {
             News::Event(event) => Some(event),
-            News::InView { .. } | News::NotInView { .. } => None,
+            _ => None,
         });
         events.collect()
     }

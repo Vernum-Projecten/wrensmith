@@ -4,21 +4,22 @@
 //! Everything that the thread of the desk has.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::task::Waker;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_channel::{Sender, TrySendError, bounded};
 use wrensmith_link::app::Engine;
-use wrensmith_link::message::{Event, PathInProject, SceneChanges};
+use wrensmith_link::message::{Event, PathInProject, SceneChanges, ThingAt};
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::Done;
 
 use crate::News;
 use crate::bell::Bell;
 use crate::disk::Disk;
+use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
-use crate::project::{self, ProjectNumber};
+use crate::project::{self, DragSlot, ProjectNumber};
 use crate::questions::Questions;
 use crate::trouble::Trouble;
 use crate::view::View;
@@ -41,6 +42,7 @@ struct Current {
     number: ProjectNumber,
     root: ProjectRoot,
     app: Sender<News>,
+    dragged: DragSlot,
 }
 
 #[derive(Debug)]
@@ -50,6 +52,7 @@ pub(crate) struct Room {
     pub(crate) disk: Disk,
     pub(crate) view: View,
     pub(crate) questions: Questions,
+    pub(crate) drag: Option<Drag>,
     pub(crate) bell: Bell,
     waker: Waker,
     waiting: VecDeque<News>,
@@ -65,6 +68,7 @@ impl Room {
             disk: Disk::new(folder, bell.clone()),
             view: View::default(),
             questions: Questions::default(),
+            drag: None,
             waker: Waker::from(Arc::new(bell.clone())),
             bell,
             waiting: VecDeque::new(),
@@ -88,8 +92,18 @@ impl Room {
     pub(crate) fn project_opened(&mut self, root: ProjectRoot) -> project::Opened {
         let number = ProjectNumber(self.count());
         let (app, news) = bounded(MOST_NEWS);
-        self.project = Some(Current { number, root, app });
-        project::Opened { number, news }
+        let dragged = DragSlot::default();
+        self.project = Some(Current {
+            number,
+            root,
+            app,
+            dragged: Arc::clone(&dragged),
+        });
+        project::Opened {
+            number,
+            news,
+            dragged,
+        }
     }
 
     /// Its news ends with it.
@@ -101,7 +115,36 @@ impl Room {
 
     pub(crate) fn draw_with(&mut self, project: ProjectNumber, engine: Option<Arc<Engine>>) {
         if self.project_number() == Some(project) {
+            self.end_drag();
             self.view.set_engine(engine);
+        }
+    }
+
+    /// Lets the app see where things are during a drag.
+    pub(crate) fn tell_dragged(&mut self, scene: &PathInProject, places: &[ThingAt]) {
+        let view = DragView {
+            scene: scene.clone(),
+            places: places.to_vec(),
+        };
+        if let Some(project) = &self.project {
+            let mut slot = project
+                .dragged
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if slot.replace(view).is_none() {
+                drop(slot);
+                self.tell(News::Dragged);
+            }
+        }
+    }
+
+    pub(crate) fn drag_is_over(&mut self) {
+        if let Some(project) = &self.project {
+            *project
+                .dragged
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+            self.tell(News::DragOver);
         }
     }
 
@@ -113,22 +156,32 @@ impl Room {
     pub(crate) fn work(&mut self) {
         self.work_with_the_disk();
         self.answer_questions();
-        let front = self.scenes.front();
-        let front = front.map(|opened| opened.scene.document());
-        if let Some(news) = self.view.work(front, &self.waker) {
-            self.tell(news);
+        loop {
+            self.work_on_drag();
+            let front = self.scenes.front();
+            let front = front.map(|opened| opened.scene.document());
+            if let Some(news) = self.view.work(front, &self.waker) {
+                self.tell(news);
+            }
+            if !self.ask_about_drag() {
+                break;
+            }
         }
         self.tell_the_app();
     }
 
     /// Returns how long the desk may rest when nobody rings.
     pub(crate) fn rest(&self) -> Duration {
+        let until = self.drag.as_ref().and_then(Drag::until);
+        let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         let mut scenes = self.scenes.iter();
-        if !self.waiting.is_empty() || scenes.any(|opened| opened.scene.has_unsaved_edits()) {
-            SHORT_REST
-        } else {
-            LONG_REST
-        }
+        let rest =
+            if !self.waiting.is_empty() || scenes.any(|opened| opened.scene.has_unsaved_edits()) {
+                SHORT_REST
+            } else {
+                LONG_REST
+            };
+        left.map_or(rest, |left| rest.min(left))
     }
 
     /// Changes a scene, lets the view follow, and tells the app. Returns nothing when the scene is not

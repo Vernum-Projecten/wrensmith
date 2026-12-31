@@ -22,7 +22,10 @@
 //!    engine does not take it.
 //! 5. Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
 //!    same ones back with [`Unsaved::ThrowAway`].
-//! 6. [`Desk::close`] writes down what is not saved, before the app ends.
+//! 6. The app passes a press in the view on to the engine, and tells the desk with [`Project::drag_begins`], and
+//!    after the release with [`Project::let_go`]. The desk makes the edit. [`News::Dragged`] says that the inspector can
+//!    show newer places, which are in [`Project::dragged`].
+//! 7. [`Desk::close`] writes down what is not saved, before the app ends.
 //!
 //! # Example
 //!
@@ -54,6 +57,7 @@ mod ask;
 mod bell;
 mod desk;
 mod disk;
+mod drag;
 mod open;
 mod project;
 mod questions;
@@ -66,4 +70,5 @@ mod view;
 
 pub use ask::{Ask, DeskError, Pending};
 pub use desk::{Desk, News};
+pub use drag::DragView;
 pub use project::{Opening, Project, Unsaved, UnsavedScene};

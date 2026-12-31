@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::scene::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    EditScene, ForgetWork, GoToStep, HideScene, KeepWork, ListSteps, ListThings, LookAtScene,
-    ReadThing, Redo, SaveScene, SceneEdited, SceneState, ShowScene, Steps, ThingContent, Things,
-    Undo,
+    Dragged, EditScene, EndDrag, FollowDrag, ForgetWork, GoToStep, HideScene, KeepWork, ListSteps,
+    ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, ShowScene, Steps,
+    ThingContent, Things, Undo,
 };
 use super::{PathInProject, ProjectFolder};
 use crate::engine::{Reply, ReplySlip};
@@ -101,6 +101,8 @@ questions! {
     ChangeShown => Done, "change_shown";
     HideScene => Done, "hide_scene";
     CompleteValues => CompletedValues, "complete_values";
+    FollowDrag => Dragged, "follow_drag";
+    EndDrag => Done, "end_drag";
 }
 
 /// It worked, and there is nothing more to say.

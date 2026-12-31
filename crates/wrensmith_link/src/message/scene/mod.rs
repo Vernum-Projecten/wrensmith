@@ -8,6 +8,7 @@
 
 mod command;
 mod content;
+mod drag;
 mod follow;
 mod keep;
 mod state;
@@ -21,6 +22,7 @@ pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, RelatedInfo, StepInfo,
     Steps, ThingContent, ThingInfo, Things,
 };
+pub use drag::{Dragged, EndDrag, FollowDrag, ThingAt};
 pub use follow::{
     ChangeShown, CompleteValues, CompletedValues, HideScene, SceneBytes, ShowScene, ValueInside,
 };

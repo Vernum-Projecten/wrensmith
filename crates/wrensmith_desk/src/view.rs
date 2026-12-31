@@ -13,8 +13,8 @@ use std::time::Duration;
 use tracing::warn;
 use wrensmith_link::app::{AskError, Engine, Pending};
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, CompletedValues, Done, HideScene, Loaded, PathInProject, Refusal,
-    ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Done, EndDrag, HideScene, InputNumber, Loaded,
+    PathInProject, Refusal, ShowScene,
 };
 use wrensmith_scene::{self as scenes, Document};
 
@@ -59,6 +59,7 @@ struct Waiting {
 enum Outgoing {
     Piece(ShowScene),
     Change(ChangeShown),
+    EndDrag(EndDrag),
 }
 
 enum Expected {
@@ -90,6 +91,22 @@ impl View {
             && !was_empty
         {
             engine.ask(HideScene {}, ANSWERS).let_go();
+        }
+    }
+
+    pub(crate) fn engine(&self) -> Option<Arc<Engine>> {
+        self.engine.clone()
+    }
+
+    /// Whether the engine has everything that it needs to go on, apart from its answers.
+    pub(crate) fn has_sent_all(&self) -> bool {
+        self.next.is_empty() && !self.needs_whole
+    }
+
+    /// Lets the view show what the scene has, instead of what a drag made.
+    pub(crate) fn end_drag(&mut self, press: InputNumber) {
+        if self.engine.is_some() {
+            self.next.push_back(Outgoing::EndDrag(EndDrag { press }));
         }
     }
 
@@ -226,6 +243,11 @@ impl View {
                     }
                 }
                 Outgoing::Change(change) => Expected::Change(Box::pin(engine.ask(change, ANSWERS))),
+                Outgoing::EndDrag(end) => {
+                    engine.ask(end, ANSWERS).let_go();
+                    is_sent = true;
+                    continue;
+                }
             };
             let whole = self.whole;
             self.waiting.push_back(Waiting { whole, answer });

@@ -140,6 +140,10 @@ impl Room {
     }
 
     fn begin(&mut self, wish: Wish) {
+        // Its things would leave the view, and a drag is an edit that nobody was asked about.
+        if !matches!(&wish, Wish::Ask(asked) if !matches!(asked, Asked::LoadScene(..))) {
+            self.end_drag();
+        }
         match wish {
             Wish::OpenProject {
                 folder,

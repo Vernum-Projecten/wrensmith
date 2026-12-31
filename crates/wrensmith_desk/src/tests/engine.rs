@@ -3,6 +3,7 @@
 
 //! An engine without Bevy, over a real connection. It follows a copy as the real one does.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -10,9 +11,10 @@ use std::time::Duration;
 
 use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, Pulse};
-use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
+use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
-    Asked, ChangeShown, CompletedValues, Done, Loaded, PathInProject, Refusal, ShowScene,
+    Asked, ChangeShown, CompletedValues, Done, Dragged, FollowDrag, InputNumber, Loaded,
+    PathInProject, Refusal, ShowScene,
 };
 use wrensmith_project::{Build, Folders};
 use wrensmith_scene::{Document, Handover};
@@ -28,6 +30,12 @@ pub(super) struct Copy {
     pub(super) whole: usize,
     /// How many pieces came.
     pub(super) asked: usize,
+    /// What it says about the drag of a press, one after the other.
+    pub(super) says: VecDeque<(InputNumber, Dragged)>,
+    /// The questions about a drag.
+    pub(super) follows: Vec<FollowDrag>,
+    /// The drags that are over, with the text in the view at that moment.
+    pub(super) ended: Vec<(InputNumber, String)>,
 }
 
 /// How the engine behaves.
@@ -104,7 +112,15 @@ impl FakeEngine {
 
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
     let mut kept = Vec::new();
+    let mut follows = None;
     while ends.try_recv().is_err() {
+        if let Some((press, reply)) = follows.take() {
+            let mut copy = copy.lock().expect("no panic");
+            match copy.says.pop_front_if(|(of, _)| *of == press) {
+                Some((_, says)) => Reply::<FollowDrag>::give(reply, says),
+                None => follows = Some((press, reply)),
+            }
+        }
         let Some(FromApp::Asked(asked)) = link.next_within(Duration::from_millis(5)) else {
             continue;
         };
@@ -122,6 +138,15 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 Some(()) => reply.give(Done::new()),
                 None => reply.refuse(Refusal::OtherVersion),
             },
+            Asked::FollowDrag(question, reply) => {
+                follows = Some((question.press, reply));
+                copy.follows.push(question);
+            }
+            Asked::EndDrag(question, reply) => {
+                let text = copy.shown.as_ref().map(|(_, _, document)| document.write());
+                copy.ended.push((question.press, text.unwrap_or_default()));
+                reply.give(Done::new());
+            }
             Asked::HideScene(_, reply) => {
                 copy.shown = None;
                 reply.give(Done::new());

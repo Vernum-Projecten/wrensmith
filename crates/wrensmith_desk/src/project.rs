@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_channel::Receiver;
 use wrensmith_link::app::Engine;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{InputNumber, PathInProject};
 
 use crate::ask::{Ask, DeskError, Pending, Reply};
 use crate::desk::{Inner, Message, News};
+use crate::drag::DragView;
 use crate::questions::{Order, Wish};
 
 /// Tells one open project from the next, also when both have the same folder.
@@ -21,7 +22,11 @@ pub(crate) struct ProjectNumber(pub(crate) u64);
 pub(crate) struct Opened {
     pub(crate) number: ProjectNumber,
     pub(crate) news: Receiver<News>,
+    pub(crate) dragged: DragSlot,
 }
+
+/// The newest places of a drag. Older ones are of no use, so they do not wait in a row.
+pub(crate) type DragSlot = Arc<Mutex<Option<DragView>>>;
 
 /// A project that opened.
 ///
@@ -32,6 +37,7 @@ pub struct Project {
     desk: Arc<Inner>,
     number: ProjectNumber,
     news: Receiver<News>,
+    dragged: DragSlot,
 }
 
 impl Project {
@@ -66,6 +72,31 @@ impl Project {
     /// closes, its engine gets no more scenes.
     pub fn draw_with(&self, engine: Option<Arc<Engine>>) {
         self.desk.send(Message::Engine(self.number, engine));
+    }
+
+    /// Says that the person pressed the button of the mouse in the view of the scene in front. Pass the
+    /// press on to the engine first, which gives its number.
+    ///
+    /// Without it the engine cannot move anything. `with_copies` is whether Shift was down.
+    pub fn drag_begins(&self, press: InputNumber, with_copies: bool) {
+        self.desk.send(Message::DragBegins {
+            project: self.number,
+            press,
+            with_copies,
+        });
+    }
+
+    /// Says that the person let go, after the engine got that too. An engine that hangs then has two
+    /// seconds.
+    pub fn let_go(&self, press: InputNumber) {
+        self.desk.send(Message::LetGo(self.number, press));
+    }
+
+    /// Takes the newest places of the drag that goes on.
+    #[must_use]
+    pub fn dragged(&self) -> Option<DragView> {
+        let mut slot = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.take()
     }
 
     /// Waits for the next news. Returns nothing when the project is closed.
@@ -126,6 +157,7 @@ fn project(desk: Arc<Inner>, opened: Opened) -> Project {
         desk,
         number: opened.number,
         news: opened.news,
+        dragged: opened.dragged,
     }
 }
 
