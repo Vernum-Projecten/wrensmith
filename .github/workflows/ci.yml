@@ -170,6 +170,7 @@ jobs:
           packaging/version.sh --self-test
           packaging/linux/start.sh
           packaging/versions.sh --self-test
+          packaging/release-test.sh
           packaging/windows/compiler/tag.sh --self-test
           scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
