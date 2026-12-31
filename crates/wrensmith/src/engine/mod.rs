@@ -313,7 +313,8 @@ impl Engine {
         if let Stage::Runs(running) = &self.stage
             && self.front.as_ref() == Some(scene)
         {
-            running.link.input(input);
+            let number = running.link.input(input);
+            tracing::trace!(number = number.get(), "an input goes to the engine");
         }
     }
 

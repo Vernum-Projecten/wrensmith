@@ -85,13 +85,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if scene.contains("lost") {
                     end_with(&link, lost())?;
                 }
-                if scene.contains("odd") {
-                    for problem in odd(&question.scene) {
-                        link.tell(problem)?;
-                    }
+                for problem in problems(&question.scene) {
+                    link.tell(problem)?;
                 }
                 if scene.contains("fading") {
-                    link.tell(wrong(&question.scene))?;
                     fading = Some(question.scene.clone());
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
@@ -317,6 +314,18 @@ fn odd(scene: &PathInProject) -> Vec<Event> {
             Some(Reason::new(ReasonCode::Unknown)),
         ),
     ]
+}
+
+/// Returns what is wrong with a scene, by its name.
+fn problems(scene: &PathInProject) -> Vec<Event> {
+    let name = scene.as_str();
+    if name.contains("odd") {
+        odd(scene)
+    } else if name.contains("fading") {
+        vec![wrong(scene)]
+    } else {
+        Vec::new()
+    }
 }
 
 /// A problem of a scene that goes with the key g and comes again with the key c.
