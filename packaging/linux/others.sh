@@ -4,6 +4,7 @@
 # Starts the app where something is missing or strange, and looks at what a person and other programs get.
 #   others.sh words <program>    without a driver for Vulkan, a message has to say what is wrong
 #   others.sh paths <program>    with library paths of a person, and small programs that stand for Git and Cargo
+#   others.sh ready <program>    the check of a new version opens no window and leaves nothing behind
 #   others.sh starts <program> <picture>    after two starts without a window, the third one asks the person
 # It needs xvfb and the tools of dbus, and the last one also zenity, jq, xdotool and imagemagick.
 set -euo pipefail
@@ -90,6 +91,17 @@ window_of() {
   done
 }
 
+ready() {
+  local before said
+  mkdir "$work/temporary"
+  before="$(find "$work" | sort)"
+  # Without a screen, so that a window would be an error.
+  said="$(env -u DISPLAY -u WAYLAND_DISPLAY TMPDIR="$work/temporary" "$1" --self-check)"
+  [[ "$said" = "wrensmith "*" is ready" ]] || { echo "the check says: $said" >&2; exit 1; }
+  diff <(echo "$before") <(find "$work" | sort) || { echo "the check left these behind" >&2; exit 1; }
+  echo "$said, and it left nothing behind"
+}
+
 starts() {
   local start window
   for start in 1 2; do
@@ -117,7 +129,8 @@ starts() {
 }
 
 case "${1:-}" in
+  ready) ready "${2:?which program}" ;;
   starts) starts "${2:?which program}" "${3:?which picture}" ;;
   words | paths) "$1" "${2:?which program}" ;;
-  *) echo "usage: others.sh words|paths|starts <program> [<picture>]" >&2; exit 2 ;;
+  *) echo "usage: others.sh words|paths|ready|starts <program> [<picture>]" >&2; exit 2 ;;
 esac
