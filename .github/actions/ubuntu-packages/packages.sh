@@ -189,7 +189,7 @@ self_test() {
   [[ "$(place_of /x/lists/_var_tmp_dists_resolute_InRelease)" = dists/resolute/InRelease ]] || fail "the place of InRelease"
   [[ "$(place_of a.ubuntu.com_ubuntu_dists_resolute-updates_main_binary-amd64v3_Packages.xz)" \
     = dists/resolute-updates/main/binary-amd64v3/Packages.xz ]] || fail "the place of a list"
-  [[ "$(path_of "'http://a.ubuntu.com/ubuntu/pool/main/f/fonts/fonts_1.0%2brepack1-1_all.deb'")" \
+  [[ "$(path_of "'https://a.ubuntu.com/ubuntu/pool/main/f/fonts/fonts_1.0%2brepack1-1_all.deb'")" \
     = pool/main/f/fonts/fonts_1.0+repack1-1_all.deb ]] || fail "the path of a package"
   if place_of lock > /dev/null; then fail "a file that is no list has a place"; fi
   for name in "$here"/lists/*; do (read_lists "$(basename "$name")") > /dev/null; done
