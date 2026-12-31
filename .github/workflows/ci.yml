@@ -222,8 +222,7 @@ jobs:
         with:
           lists: app
           cache: true
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - id: cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -290,8 +289,7 @@ jobs:
         with:
           lists: app display driver fonts disks
           cache: true
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - id: cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -375,8 +373,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
@@ -414,8 +411,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
@@ -470,8 +466,7 @@ jobs:
         with:
           lists: driver
           cache: true
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - id: cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -577,8 +572,7 @@ jobs:
         with:
           lists: bevy driver
           cache: true
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - id: cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -622,8 +616,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - name: Are they there already
         id: there
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -661,8 +654,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-deny@0.22.3
