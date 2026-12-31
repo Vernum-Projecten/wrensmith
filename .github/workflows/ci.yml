@@ -164,6 +164,7 @@ jobs:
           packaging/version.sh --self-test
           packaging/linux/start.sh
           packaging/versions.sh --self-test
+          packaging/windows/compiler/tag.sh --self-test
           scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
       - name: What a Linux desktop shows about the app
@@ -467,6 +468,8 @@ jobs:
           'there=true' >> $env:GITHUB_OUTPUT
       - name: The first picture with the compiler of Microsoft
         if: steps.compiler.outputs.there == 'true'
+        env:
+          WRENSMITH_COMPILER: dxcompiler.dll
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
