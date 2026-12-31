@@ -3,6 +3,8 @@
 
 //! The view follows each edit, and then has the same as a view that was made anew.
 
+mod bases;
+
 use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -52,7 +54,10 @@ struct Models(#[expect(dead_code, reason = "it keeps them")] Vec<Handle<WorldAss
 /// Returns the model that a scene gets for this name.
 fn model(app: &App, name: &'static str) -> Handle<WorldAsset> {
     let loader = Loader::of(app.world());
-    loader.load(TypeId::of::<WorldAsset>(), name.into()).typed()
+    loader
+        .now()
+        .load(TypeId::of::<WorldAsset>(), name.into())
+        .typed()
 }
 
 fn app() -> App {
@@ -97,9 +102,10 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
         let entity = world.entity(*entity);
         let kinds = world.inspect_entity(entity.id()).expect("it is there");
         let kinds = kinds.map(|(_, kind)| kind.name().to_string());
-        // Bevy adds these in the next round for a model.
-        let of_models = ["::WorldInstance", "::Children"];
-        let kinds = kinds.filter(|kind| !of_models.iter().any(|name| kind.ends_with(name)));
+        // Bevy adds two of these in the next round for a model. The last one is our note about a place
+        // that has to be worked out again, and a new view has nothing to note.
+        let others = ["::WorldInstance", "::Children", "::Nowhere"];
+        let kinds = kinds.filter(|kind| !others.iter().any(|name| kind.ends_with(name)));
         let mut components: Vec<String> = kinds.collect();
         components.sort();
         let children = entity.get::<Children>().into_iter();

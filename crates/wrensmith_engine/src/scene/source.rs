@@ -7,15 +7,16 @@
 //! still reads the file. A file of the next project with the same name would then be the old one. So
 //! each project that opens has an asset source of its own, and none of its paths was there before.
 
-use std::any::TypeId;
 use std::path::Path;
 
 use bevy::app::{App, Plugin};
 use bevy::asset::io::{
     AssetReader, AssetReaderError, AssetSourceBuilder, AssetSourceId, PathStream, Reader,
 };
-use bevy::asset::{AssetApp as _, AssetPath, AssetServer, UntypedHandle};
+use bevy::asset::{AssetApp as _, AssetServer};
 use bevy::ecs::world::World;
+
+use wrensmith_loader::values;
 
 use super::files::Files;
 
@@ -33,17 +34,6 @@ fn name_of(turn: usize) -> String {
     format!("{NAME}{}", turn % SOURCES)
 }
 
-/// Returns a path as a scene names it, without the source of the project.
-pub(super) fn as_written(path: &AssetPath<'_>) -> AssetPath<'static> {
-    let path = path.clone_owned();
-    let source = path.source().as_str().unwrap_or_default();
-    if source.starts_with(NAME) {
-        path.with_source(AssetSourceId::Default)
-    } else {
-        path
-    }
-}
-
 /// Lets Bevy load what a scene names, from the project that is open.
 #[derive(Clone)]
 pub(super) struct Loader {
@@ -59,13 +49,10 @@ impl Loader {
         }
     }
 
-    pub(super) fn load(&self, asset: TypeId, path: AssetPath<'static>) -> UntypedHandle {
-        let path = match path.source() {
-            AssetSourceId::Default => path.with_source(name_of(self.files.turn())),
-            // Such as one of Bevy's own, which are in the program.
-            AssetSourceId::Name(_) => path,
-        };
-        self.server.load_builder().load_erased(asset, path)
+    /// Returns where the paths in a scene lead now.
+    pub(super) fn now(&self) -> values::Files {
+        let source = AssetSourceId::from(name_of(self.files.turn()));
+        values::Files::in_source(self.server.clone(), source)
     }
 }
 
@@ -147,7 +134,7 @@ mod tests {
     use bevy::reflect::TypePath;
     use wrensmith_project::ProjectRoot;
 
-    use super::{Loader, SourcePlugin, as_written};
+    use super::{Loader, SourcePlugin};
     use crate::scene::Files;
 
     #[derive(Asset, TypePath)]
@@ -197,7 +184,9 @@ mod tests {
         let load = |app: &App, folder: &tempfile::TempDir| -> Result<_, Box<dyn Error>> {
             files.open(ProjectRoot::open(folder.path())?);
             let path = AssetPath::parse("a.word").into_owned();
-            Ok(Loader::of(app.world()).load(TypeId::of::<Word>(), path))
+            Ok(Loader::of(app.world())
+                .now()
+                .load(TypeId::of::<Word>(), path))
         };
         let read = |app: &mut App, handle: &UntypedHandle| {
             let start = Instant::now();
@@ -221,7 +210,8 @@ mod tests {
         assert_ne!(begun, last);
         assert_eq!(read(&mut app, &done), "first", "it stays what it was");
         let path = last.path().ok_or("a path")?;
-        assert_eq!(as_written(path).to_string(), "a.word");
+        let written = Loader::of(app.world()).now().as_written(path);
+        assert_eq!(written.to_string(), "a.word");
         Ok(())
     }
 }

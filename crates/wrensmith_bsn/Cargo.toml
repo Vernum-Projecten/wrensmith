@@ -6,11 +6,13 @@ name = "wrensmith_bsn"
 description = "Reads the text of a Bevy scene file, with limits and with the line of each mistake"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# The oldest Rust that Bevy 0.20 takes, because a game builds this.
+rust-version = "1.97.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+readme = "README.md"
 
 # A game loads its scenes with this too, so it uses none of our other crates and stays small.
 [dependencies]
