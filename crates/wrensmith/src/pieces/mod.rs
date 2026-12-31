@@ -6,6 +6,8 @@
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
 use gpui_kit::assets::IconName;
+use std::rc::Rc;
+
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
@@ -41,6 +43,15 @@ pub(crate) trait WithTip: Sized {
         words: impl Into<SharedString>,
         action: &dyn Action,
         context: &'static str,
+    ) -> Self;
+
+    /// Does the same as [`Self::off_because`], or shows the name without a reason. An open tip reads the reason
+    /// again each time it is drawn, for a button that changes while the pointer rests on it.
+    fn with_name_or_reason(
+        self,
+        name: Text,
+        reason: impl Fn(&App) -> Option<Text> + 'static,
+        cx: &App,
     ) -> Self;
 
     /// Lets a screen reader say these words after the name.
@@ -79,6 +90,28 @@ impl WithTip for Button {
         self.interactivity().tooltip(move |window, cx| {
             let tip = tip(words.clone()).action(action.as_ref(), Some(context));
             tip.build(window, cx)
+        });
+        self
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is the place that adds the reason"
+    )]
+    fn with_name_or_reason(
+        mut self,
+        name: Text,
+        reason: impl Fn(&App) -> Option<Text> + 'static,
+        cx: &App,
+    ) -> Self {
+        if let Some(reason) = reason(cx) {
+            self = self.disabled(true).described(reason);
+        }
+        let words = Rc::new(move |cx: &App| reason(cx).unwrap_or(name));
+        self.interactivity().tooltip(move |window, cx| {
+            let words = Rc::clone(&words);
+            let tip = Tooltip::element(move |_, cx| div().child(SharedString::from(words(cx))));
+            tip.max_w(rems(TIP)).build(window, cx)
         });
         self
     }
@@ -260,12 +293,14 @@ pub(crate) fn mark(icon: IconName) -> Icon {
     reason = "windows have their size in pixels"
 )]
 mod tests {
+    use std::cell::Cell;
     use std::time::Duration;
 
     use gpui_kit::component::Root;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
     use gpui_kit::{
-        AppContext, Bounds, Context, Pixels, Point, Render, TestAppContext, Window, point, px, size,
+        AppContext, Bounds, Context, Pixels, Point, Render, ScaledPixels, TestAppContext, Window,
+        point, px, size,
     };
 
     use super::*;
@@ -332,5 +367,68 @@ mod tests {
                 assert!(is_inside, "{tip:?}");
             }
         }
+    }
+
+    /// Its reason goes while the pointer rests on it.
+    struct Changes(Rc<Cell<bool>>);
+
+    impl Render for Changes {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let is_off = Rc::clone(&self.0);
+            let reason = move |_: &App| is_off.get().then(|| Text::new("game.run_after_trust"));
+            let button = Button::new("changes").child("Run");
+            let button = button.with_name_or_reason(Text::new("game.run"), reason, cx);
+            div().size_full().p_8().child(button)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn an_open_tip_follows_its_button(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let is_off = Rc::new(Cell::new(true));
+        let of = Rc::clone(&is_off);
+        let window = cx.add_window(|window, cx| {
+            let page = cx.new(|_| Changes(of));
+            Root::new(page, window, cx)
+        });
+        let point_at = |is_there: bool, cx: &mut TestAppContext| {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                let button = window.find("changes").bounds().center();
+                let place = if is_there {
+                    button
+                } else {
+                    point(px(1.), px(1.))
+                };
+                window.pointer_move(place, None, cx);
+            })
+            .unwrap();
+            cx.executor().advance_clock(Duration::from_secs(2));
+            cx.run_until_parked();
+        };
+        let boxes = |cx: &mut TestAppContext| {
+            let drawn = cx.update_window(window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                let quads = window.painted_quads().into_iter();
+                quads.map(|quad| quad.bounds).collect::<Vec<_>>()
+            });
+            drawn.unwrap()
+        };
+        // The tip is what is there only while the pointer rests on the button.
+        let width = |with: Vec<Bounds<ScaledPixels>>, without: &[Bounds<ScaledPixels>]| {
+            let tip = with.into_iter().filter(|it| !without.contains(it));
+            tip.map(|it| it.size.width.as_f32()).fold(0., f32::max)
+        };
+        point_at(false, cx);
+        let without = boxes(cx);
+        point_at(true, cx);
+        let of_the_reason = width(boxes(cx), &without);
+        is_off.set(false);
+        let now = boxes(cx);
+        point_at(false, cx);
+        let without = boxes(cx);
+        let of_the_name = width(now, &without);
+        assert!(0. < of_the_name, "the tip stays");
+        assert!(of_the_name < of_the_reason, "{of_the_name} {of_the_reason}");
     }
 }

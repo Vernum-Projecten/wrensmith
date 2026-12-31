@@ -46,6 +46,10 @@ menu:
     larger: "Larger"
     smaller: "Smaller"
     normal_size: "Normal size"
+    # Why the size cannot change in this way.
+    is_largest: "The text has the largest size already."
+    is_smallest: "The text has the smallest size already."
+    is_normal: "The text has its normal size already."
     # The app is light or dark when the system is.
     follow_system: "As the system"
     light: "Light"
@@ -105,6 +109,15 @@ panel:
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"
   shorter: "Make this panel shorter"
+  # Why such a command can do nothing now.
+  why:
+    no_panel: "Click in a panel first."
+    no_file: "Click in the tab of an open file first."
+    is_a_file: "This is an open file. You can close its tab."
+    no_other_tab: "There is no other tab beside this one."
+    is_there: "This panel is there already."
+    fixed_width: "The width of this panel cannot change here."
+    fixed_height: "The height of this panel cannot change here."
 
 layout:
   # The name of the layout that comes with the app.
@@ -125,7 +138,7 @@ layout:
     too_long: "This name is too long. Use at most 40 letters."
   delete:
     # Why nothing can be deleted while the window shows the layout of the app.
-    which: "Choose a layout that you saved first."
+    which: "First choose a layout that you saved."
     title: "Delete the layout %{name}?"
     text: "Your panels stay where they are now. You cannot undo this."
     delete: "Delete"
@@ -159,6 +172,10 @@ palette:
   not_now: "%{name}, not possible now"
   # %{reason} is a sentence that says why, such as: You can run the game when the build is done.
   not_now_because: "%{name}, not possible now. %{reason}"
+  # Why a command can do nothing now. Some of these reasons stand at the part that they are about.
+  why:
+    no_text: "Click in a text first."
+    no_project: "Open a project first."
 
 about:
   title: "About Wrensmith"
@@ -317,7 +334,7 @@ editor_settings:
   solve: "Solve…"
   # The names of the columns: the command, its keys, the part of the window in which they count,
   # and another command with the same keys.
-  command: "Action"
+  command: "Command"
   shortcut: "Shortcut"
   works_in: "Works in"
   also_used_by: "Also used by"
@@ -334,6 +351,8 @@ editor_settings:
   wrong_table: "The shortcuts in your settings file do not work, so all the usual ones are used."
   use_all_ours: "Use the usual shortcuts"
   no_such_command: "No command in this list has this name, so these keys do nothing."
+  # The same file is in use on a Mac and on another system.
+  only_on_macos: "This command exists only on macOS, so these keys do nothing here."
   take_out: "Take it out of the file"
   # What a screen reader says for that button. %{name} is what stands in the file.
   take_out_name: "Take it out of the file: %{name}"
@@ -718,6 +737,7 @@ project:
   closed: "Wrensmith cannot look into the folder of this project"
   show_folder: "Show the folder"
   stop_trusting: "Stop trusting this project"
+  not_trusted_now: "You do not trust this project now."
   new_ai_files:
     one: "There is %{count} new file for AI tools that can start programs: %{names}. Look at it before you use an AI tool here."
     other: "There are %{count} new files for AI tools that can start programs: %{names}. Look at them before you use an AI tool here."
@@ -740,8 +760,10 @@ project:
 # The game while it runs in its own window.
 game:
   run: "Run the game"
-  # Three tips of that button while it is off.
+  # Why the game cannot run or stop now.
   run_after_trust: "You can run the game after you trust this project."
+  runs_already: "The game runs already."
+  none_runs: "No game runs now."
   run_after_build: "You can run the game when the build is done."
   run_after_the_stop: "You can run the game when the build has stopped."
   run_again: "Run it again"
@@ -763,6 +785,12 @@ game:
 # The build of a game.
 build:
   progress: "Progress of the build"
+  # Why a build cannot start or stop now.
+  after_trust: "You can build the game after you trust this project."
+  after_the_stop: "You can build the game again when the build has stopped."
+  after_the_game: "You can build the game after it has ended."
+  is_running: "The game is being built already."
+  none_runs: "No build runs now."
   title:
     not_trusted: "This project is not trusted"
     checking: "Getting ready to build"

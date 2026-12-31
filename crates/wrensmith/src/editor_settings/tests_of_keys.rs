@@ -416,6 +416,43 @@ fn a_name_that_no_command_has_is_told_with_good_keys_too(cx: &mut TestAppContext
     assert!(text.contains("Gone"), "{text}");
 }
 
+/// One settings file can be in use on a Mac and on another computer.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_command_of_macos_is_told_and_its_line_stays(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(
+        around.path(),
+        "[shortcuts]\n\"wrensmith::HideOthers\" = \"cmd-f5\"\n",
+    );
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    assert!(says("exists only on macOS", settings, cx));
+    assert!(!says("No command in this list", settings, cx));
+    see(settings, cx, |window, _| {
+        assert!(window.find_all("take-out").is_empty());
+    });
+}
+
+#[expect(clippy::disallowed_methods, reason = "a window has its size in pixels")]
+#[gpui_kit::test]
+fn a_command_of_an_open_file_says_where_its_keys_count(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app_with(around.path(), crate::scenes::add_panels, cx);
+    let settings = open(cx);
+    click_name("Shortcuts", settings, cx);
+    // Only a wide window has this column.
+    let wide = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(4000.));
+    cx.simulate_window_resize(settings, wide);
+    crate::messages::tests::click("find-name", settings, cx);
+    press(
+        &["c", "l", "o", "s", "e", "space", "t", "a", "b"],
+        settings,
+        cx,
+    );
+    assert!(says("An open file", settings, cx));
+}
+
 #[gpui_kit::test]
 fn two_commands_with_the_same_keys_name_each_other_in_their_row(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();

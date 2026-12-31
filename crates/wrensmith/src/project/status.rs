@@ -7,7 +7,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window, div,
+    Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
+    div,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -64,9 +65,10 @@ impl Render for Status {
         let Some(project) = &self.project else {
             return div().into_any_element();
         };
-        let project = project.read(cx);
+        let of = project;
+        let project = of.read(cx);
         match self.part {
-            Part::Game => game(project, cx).into_any_element(),
+            Part::Game => game(of, cx).into_any_element(),
             Part::Build => match build(project) {
                 Some(words) => StatusWords::new("build-status", words).into_any_element(),
                 None => div().into_any_element(),
@@ -88,32 +90,35 @@ impl Render for Status {
 }
 
 /// Runs the game, or stops the one that runs.
-fn game(project: &Project, cx: &App) -> Button {
-    let look = |button: Button, name: Text| button.ghost().small().accessibility_label(name);
-    if project.is_playing() {
-        let button = look(
-            Button::new("bar-stop").icon(IconName::Square),
-            Text::new("game.stop"),
-        );
-        let button = match project.why_not(&StopGame) {
-            None => button.with_tip(Text::new("game.stop")),
-            reason => button.off_because(reason),
-        };
-        return button.on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
-    }
-    let reason = project.why_not(&RunGame);
-    let button = look(
-        Button::new("bar-run").icon(match reason {
-            Some(_) => Icon::new(IconName::Play),
-            None => Icon::new(IconName::Play).text_color(cx.theme().success),
-        }),
-        Text::new("game.run"),
-    );
-    let button = match reason {
-        None => button.with_tip(Text::new("game.run")),
-        reason => button.off_because(reason),
+fn game(of: &Entity<Project>, cx: &App) -> Button {
+    let why_not = |action: Box<dyn Action>| {
+        let of = of.downgrade();
+        move |cx: &App| of.upgrade()?.read(cx).why_not(action.as_ref())
     };
-    button.on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+    let project = of.read(cx);
+    if project.is_playing() {
+        let name = Text::new("game.stop");
+        return Button::new("bar-stop")
+            .icon(IconName::Square)
+            .ghost()
+            .small()
+            .accessibility_label(name)
+            .with_name_or_reason(name, why_not(Box::new(StopGame)), cx)
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
+    }
+    let icon = Icon::new(IconName::Play);
+    let icon = match project.why_not(&RunGame) {
+        Some(_) => icon,
+        None => icon.text_color(cx.theme().success),
+    };
+    let name = Text::new("game.run");
+    Button::new("bar-run")
+        .icon(icon)
+        .ghost()
+        .small()
+        .accessibility_label(name)
+        .with_name_or_reason(name, why_not(Box::new(RunGame)), cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
 fn build(project: &Project) -> Option<SharedString> {

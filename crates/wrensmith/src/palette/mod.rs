@@ -6,6 +6,7 @@
 //! It reads the same table as the menus, so a feature that adds its item is in both. A command
 //! that has nothing to act on is in the list too, in grey, so that a person learns it exists.
 
+mod reasons;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -67,7 +68,7 @@ struct Entry {
     is_checked: bool,
     /// Something in the window can run it now.
     is_available: bool,
-    /// Why nothing can, when a button or a menu has words for it.
+    /// Why nothing can.
     why_not: Option<Text>,
 }
 
@@ -83,7 +84,14 @@ fn entries(before: &FocusHandle, why_not: &WhyNot, window: &Window, cx: &App) ->
             return None;
         }
         let (name, place) = (item.name(), item.menu());
+        let is_there = |action: &dyn Action| window.is_action_available_in(action, before, cx);
         let why_not = why_not(action, cx);
+        let is_available =
+            item.state().off != Some(Off::Grey) && why_not.is_none() && is_there(action);
+        let why_not = why_not.or_else(|| {
+            let is_off = !is_available;
+            is_off.then(|| reasons::usual(item, &is_there)).flatten()
+        });
         Some(Entry {
             words: Words::new(&name, &place),
             name,
@@ -93,9 +101,7 @@ fn entries(before: &FocusHandle, why_not: &WhyNot, window: &Window, cx: &App) ->
                 .find_map(|part| Kbd::binding_for_action(action, Some(part), window)),
             is_checked: item.state().checked,
             why_not,
-            is_available: item.state().off != Some(Off::Grey)
-                && why_not.is_none()
-                && window.is_action_available_in(action, before, cx),
+            is_available,
             action: action.boxed_clone(),
         })
     });

@@ -151,7 +151,7 @@ pub(super) fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
 pub(super) fn warning(
     title: SharedString,
     problem: &NotUsed,
-    repair: Button,
+    repair: impl Into<Option<Button>>,
     cx: &App,
 ) -> AnyElement {
     let warning = cx.theme().warning;
@@ -162,7 +162,7 @@ pub(super) fn warning(
         .flex_wrap()
         .gap_2()
         .child(show_file.on_click(move |_, _, cx| crate::messages::show_file(file.clone(), cx)))
-        .child(repair);
+        .children(repair.into());
     let icon = Icon::new(IconName::TriangleAlert)
         .small()
         .flex_shrink_0()

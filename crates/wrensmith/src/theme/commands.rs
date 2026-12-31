@@ -75,6 +75,19 @@ pub(crate) fn add_items(menus: &mut Menus) {
     mark(menus, Look::default());
 }
 
+/// Says why the size of the text can not change in this way.
+pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
+    if action.partial_eq(&Larger) {
+        Some(Text::new("menu.view.is_largest"))
+    } else if action.partial_eq(&Smaller) {
+        Some(Text::new("menu.view.is_smallest"))
+    } else if action.partial_eq(&NormalSize) {
+        Some(Text::new("menu.view.is_normal"))
+    } else {
+        None
+    }
+}
+
 /// Shows the current look in the menu.
 pub(super) fn mark(menus: &mut Menus, look: Look) {
     let checked = |checked| State {

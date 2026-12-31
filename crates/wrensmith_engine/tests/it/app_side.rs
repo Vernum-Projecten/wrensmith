@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
     Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point,
-    UnsavedEdits, ViewSize,
+    ReadView, UnsavedEdits, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -53,7 +53,7 @@ const WORKS: [&str; 3] = [
 const MOST_TOUCHES: usize = 20;
 
 /// So many pictures without a rest come from a view that never rests.
-const MOST_PICTURES: usize = 1000;
+const MOST_PICTURES: u64 = 1000;
 
 impl Process {
     /// Starts the engine, or another program that plays it.
@@ -203,19 +203,33 @@ pub(crate) struct Running {
 
 /// The pictures around one input, also those that a newer one overtook.
 pub(crate) struct Touch {
-    /// The ones between the last time that the view was still and this input.
+    /// The ones between the last time that the view was still and the first that shows this input.
     pub(crate) before: u64,
-    /// The ones after the first that shows it, until the view was still.
+    /// The ones after that, until the view was still.
     pub(crate) after: u64,
     last: Picture,
 }
 
-/// Reads the line with which the engine says that nothing goes on: the number of the last picture, and
-/// the last input that it knew.
-fn is_still(line: &str) -> Option<(u64, u64)> {
-    let (_, about) = line.split_once("the view is still last=")?;
-    let (last, shows) = about.split_once(" shows=")?;
-    Some((last.parse().ok()?, shows.parse().ok()?))
+/// What the engine says when nothing goes on: the last picture, the last input that it shows, and the
+/// first picture that showed that one.
+#[derive(Clone, Copy, Debug)]
+struct Still {
+    last: u64,
+    first: u64,
+    shows: u64,
+}
+
+impl Still {
+    fn read(line: &str) -> Option<Self> {
+        let (_, about) = line.split_once("the view is still last=")?;
+        let (last, about) = about.split_once(" first=")?;
+        let (first, shows) = about.split_once(" shows=")?;
+        Some(Self {
+            last: last.parse().ok()?,
+            first: first.parse().ok()?,
+            shows: shows.parse().ok()?,
+        })
+    }
 }
 
 pub(crate) fn expected() -> Expected {
@@ -314,16 +328,12 @@ impl Running {
         fits: impl Fn(&Picture) -> bool,
     ) -> Outcome<Picture> {
         let mut last = None;
+        // Another picture is no sign, because something that moves draws them without an end.
         let mut works = Instant::now();
-        let mut others = 0;
-        while works.elapsed() < LONG && others < MOST_PICTURES {
+        while works.elapsed() < LONG {
             match self.engine.picture() {
                 Some(picture) if picture.input() >= shows && fits(&picture) => return Ok(picture),
-                Some(picture) => {
-                    last = Some(picture);
-                    others += 1;
-                    works = Instant::now();
-                }
+                Some(picture) => last = Some(picture),
                 None => thread::sleep(Duration::from_millis(1)),
             }
             self.read_log(|line| {
@@ -370,6 +380,17 @@ impl Running {
         self.waiting.borrow_mut().pop_front()
     }
 
+    /// Returns all news about what went on until now, for a test that wants to see that something is not
+    /// among it. Let the view come to rest first.
+    pub(crate) fn all_news(&self) -> Outcome<Vec<News>> {
+        // The messages of the engine keep their order, so this answer comes after the news.
+        self.explain(
+            "look at the view",
+            self.engine.ask(ReadView {}, LONG).wait(),
+        )?;
+        Ok(std::iter::from_fn(|| self.news()).collect())
+    }
+
     fn listen(&self) {
         while let Some(news) = self.engine.news() {
             match news {
@@ -387,19 +408,18 @@ impl Running {
 
     /// Presses or releases a key, waits until the view is still, and counts the pictures around that.
     ///
-    /// Each picture has a number and says which input it shows, and the engine says in its log when it
-    /// has nothing to do any more. So nothing here depends on how long anything takes.
+    /// The engine says in its log which pictures it drew, so nothing here depends on how long anything
+    /// takes, or on which of them this test sees.
     pub(crate) fn touch(&self) -> Outcome<Touch> {
         let down = !self.pressed.replace(!self.pressed.get());
         let input = self.engine.input(press(down));
-        let first = self.wait_for_picture(input, |_| true)?;
-        let before = first.number() - self.still_at.get() - 1;
-        let (number, mut last) = (first.number(), first);
-        let mut still_at = None;
+        let (mut last, mut still) = (None::<Picture>, None::<Still>);
         let mut works = Instant::now();
-        while still_at.is_none_or(|at| last.number() < at) {
+        let (mut begin, mut count) = (None, 0);
+        while works.elapsed() < LONG && count < MOST_PICTURES {
             if let Some(picture) = self.engine.picture() {
-                last = picture;
+                count = picture.number() - *begin.get_or_insert(picture.number());
+                last = Some(picture);
                 works = Instant::now();
             } else {
                 thread::sleep(Duration::from_millis(1));
@@ -408,25 +428,28 @@ impl Running {
                 if WORKS.iter().any(|sign| line.contains(sign)) {
                     works = Instant::now();
                 }
-                still_at = still_at.or_else(|| {
-                    let (at, shows) = is_still(line)?;
-                    (shows >= input.get()).then_some(at)
-                });
+                let new = Still::read(line).filter(|new| new.shows >= input.get());
+                still = new.or(still);
             });
-            let pictures = usize::try_from(last.number() - number)?;
-            if works.elapsed() > LONG || pictures > MOST_PICTURES {
-                return Err(format!(
-                    "the view never rests: {pictures} pictures came, and the engine says {still_at:?}"
-                )
-                .into());
+            if let Some(still) = still
+                && let Some(last) = last.take_if(|last| last.number() >= still.last)
+            {
+                let before = still.first - self.still_at.replace(still.last) - 1;
+                let after = still.last - still.first;
+                return Ok(Touch {
+                    before,
+                    after,
+                    last,
+                });
             }
         }
-        self.still_at.set(last.number());
-        Ok(Touch {
-            before,
-            after: last.number() - number,
-            last,
-        })
+        let last = last.map(|last| (last.number(), last.input()));
+        let log = self.process.new_lines();
+        Err(format!(
+            "the view never rests after {input:?}: {count} pictures came, and the last one is {last:?}. \
+             The engine says {still:?}, with {log:#?}"
+        )
+        .into())
     }
 
     /// Waits until the view is at rest, and returns the last picture. It fails when that does not

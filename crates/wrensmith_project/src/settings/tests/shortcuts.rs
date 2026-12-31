@@ -191,3 +191,57 @@ fn what_stands_in_the_way_of_the_table_is_told_and_can_go() {
     assert_eq!(setup.text(), "version = 1\n");
     assert_eq!(Place::User.level(), Level::User);
 }
+
+/// A comment can be about the whole table, and nobody can tell which line it is about.
+#[test]
+fn a_shortcut_that_goes_leaves_every_comment_in_its_place() {
+    let before = "version = 1
+
+[shortcuts]
+# Ask Eva before you change them.
+
+# The first one
+\"app::One\" = \"f1\" # as in the old app
+# The next one
+\"app::Two\" = [
+  \"f2\", # on my keyboard
+  \"f3\",
+]
+\"app::Three\" = \"f4\"
+# The last one
+\"app::Four\" = \"f5\"
+
+# How it looks
+[interface]
+theme = \"dark\" # at night
+# The end
+";
+    for line in ["\n", "\r\n"] {
+        let setup = Setup::new(&before.replace('\n', line));
+        let names = ["app::One", "app::Two", "app::Four"];
+        let changes = names.map(|name| (name, Shortcut::Ours));
+        setup.files.set_shortcuts(&changes).unwrap();
+        let theme = &crate::settings::THEME;
+        setup.files.reset(Place::User, theme).unwrap();
+        assert_eq!(
+            setup.text().replace("\r\n", "\n"),
+            "version = 1
+
+[shortcuts]
+# Ask Eva before you change them.
+
+# The first one
+# as in the old app
+# The next one
+# on my keyboard
+\"app::Three\" = \"f4\"
+# The last one
+
+# How it looks
+[interface]
+# at night
+# The end
+"
+        );
+    }
+}
