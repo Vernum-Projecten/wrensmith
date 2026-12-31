@@ -33,7 +33,12 @@ An app that still runs from the `.dmg` cannot update itself. Move it to Applicat
    [Windows does not know who made it](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
    You can check the file first, as below.
 2. Choose "More info", and then "Run anyway".
-3. Press Install. It is installed for you alone, and needs no administrator.
+3. Read the short terms for the parts of Microsoft in our programs, and tick "I agree to these terms". Our own code stays
+   under MIT or Apache 2.0.
+4. Press Install. It is installed for you alone, and needs no administrator.
+
+You can install it without a window with `msiexec /i <the file> /qn`. By that you agree to
+[the same terms](https://wrensmith.eu/licences/microsoft-runtime.txt).
 
 Some computers have
 [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview) on. It blocks
