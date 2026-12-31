@@ -325,6 +325,16 @@ impl Opening {
     fn add(&mut self, request: Request, cx: &mut Context<Self>) {
         self.waiting.push_back(request);
         self.next(cx);
+        let asks = self.now.as_ref().and_then(|now| now.dialog.as_ref());
+        if let Some((window, _)) = asks.filter(|_| !self.waiting.is_empty()) {
+            let window = *window;
+            // The person comes from somewhere else, and sees here what the folder waits for.
+            cx.defer(move |cx| {
+                // Fails when the window closes at this moment.
+                drop(window.update(cx, |_, window, _| window.activate_window()));
+            });
+            cx.notify();
+        }
     }
 
     /// Begins with the next folder, when none is being opened.

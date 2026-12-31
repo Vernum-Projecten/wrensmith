@@ -6,6 +6,7 @@
 mod main_window;
 pub(crate) mod places;
 pub(crate) mod reading;
+pub(crate) mod single;
 
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::{

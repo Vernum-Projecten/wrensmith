@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use toml_edit::{Item, TableLike, Value};
 
-use super::{Kind, Level, Problem, ProblemKind, Reach, ValueMark, ValueProblem};
+use super::{
+    Kind, Level, Problem, ProblemKind, Reach, Shortcuts, ValueMark, ValueProblem, ValueText,
+};
 
 /// One setting: its permanent name, who may set it, and how it is written.
 #[derive(Clone, Copy, Debug)]
@@ -89,12 +91,12 @@ fn find<'a>(table: &'a dyn TableLike, name: &str) -> Result<Option<&'a Item>, &'
 
 /// A setting whose type does not matter, to look for problems.
 pub(super) trait Check: Sync {
-    fn check(&self, level: Level, table: &dyn TableLike) -> Option<ProblemKind>;
+    fn check(&self, level: Level, table: &dyn TableLike) -> Vec<ProblemKind>;
 }
 
 impl<T> Check for Setting<T> {
-    fn check(&self, level: Level, table: &dyn TableLike) -> Option<ProblemKind> {
-        self.at(level, table).err()
+    fn check(&self, level: Level, table: &dyn TableLike) -> Vec<ProblemKind> {
+        self.at(level, table).err().into_iter().collect()
     }
 }
 
@@ -125,7 +127,7 @@ impl Settings {
             let Some(table) = layer.settings.as_table_like() else {
                 continue;
             };
-            let found = known.iter().filter_map(|one| one.check(layer.level, table));
+            let found = known.iter().flat_map(|one| one.check(layer.level, table));
             problems.extend(found.map(|kind| Problem {
                 file: layer.file.clone(),
                 level: layer.level,
@@ -151,6 +153,39 @@ impl Settings {
     #[must_use]
     pub fn problems(&self) -> &[Problem] {
         &self.problems
+    }
+
+    /// Returns the shortcuts that the user chose. A project has none.
+    #[must_use]
+    pub fn shortcuts(&self) -> Shortcuts {
+        let user = self.layers.iter().find(|layer| layer.level == Level::User);
+        let table = user.and_then(|layer| layer.settings.as_table_like());
+        table.map_or_default(Shortcuts::of)
+    }
+
+    /// Returns what stands in the file where a value is wrong, for the screen.
+    ///
+    /// For the shortcuts [`Shortcuts::wrong`] has the text of each one.
+    #[must_use]
+    pub fn text(&self, problem: &Problem) -> Option<ValueText> {
+        let ProblemKind::Value { setting, .. } = problem.kind else {
+            return None;
+        };
+        let mut layers = self.layers.iter();
+        let layer =
+            layers.find(|layer| layer.level == problem.level && layer.file == problem.file)?;
+        let mut table = layer.settings.as_table_like()?;
+        let mut names = setting.split('.').peekable();
+        while let Some(name) = names.next() {
+            let item = table.get(name)?;
+            match item.as_table_like() {
+                Some(inner) if names.peek().is_some() => table = inner,
+                // One of the shortcuts in it is wrong, and not the table.
+                Some(_) if setting == super::shortcuts::TABLE => return None,
+                _ => return Some(ValueText::of(name, item)),
+            }
+        }
+        None
     }
 
     fn choose<T>(&self, setting: &Setting<T>) -> (T, Level) {

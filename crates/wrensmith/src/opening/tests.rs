@@ -81,6 +81,26 @@ fn a_question_that_waits_for_its_window_comes_once(cx: &mut TestAppContext) {
     assert_eq!(dialogs(cx.windows()[0], cx), 1);
 }
 
+/// The start screen only came to say that the app looks, so it goes again. That can be while its
+/// window still opens.
+#[gpui_kit::test]
+fn a_look_that_ends_before_its_window_came_leaves_no_window(cx: &mut TestAppContext) {
+    start(cx);
+    let opening = cx.update(the);
+    opening.update(cx, |opening, cx| {
+        opening.add(Request::new(PathBuf::from("/far/game")), cx);
+        dialog::open(cx.entity(), 1, cx);
+    });
+    assert!(cx.windows().is_empty(), "the window did not come yet");
+    opening.update(cx, |opening, cx| {
+        // As it is while a project has a window.
+        opening.closes_home = true;
+        opening.finish(cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty(), "the start screen stayed");
+}
+
 /// A dialog fades out while the next one is there already.
 #[gpui_kit::test]
 fn the_focus_is_in_the_next_question_while_the_last_one_leaves(cx: &mut TestAppContext) {
@@ -105,4 +125,27 @@ fn the_focus_is_in_the_next_question_while_the_last_one_leaves(cx: &mut TestAppC
     });
     cx.run_until_parked();
     assert_eq!(dialogs(window, cx), 2, "one of them leaves");
+}
+
+/// The person opens a second folder from somewhere else, and has to see what it waits for.
+#[gpui_kit::test]
+fn the_window_with_the_question_comes_forward_for_a_second_folder(cx: &mut TestAppContext) {
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let home = cx.windows()[0];
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
+    cx.run_until_parked();
+    cx.executor().advance_clock(SHOWS_AFTER);
+    cx.run_until_parked();
+    cx.update(|cx| cx.dispatch_action(&crate::EditorSettings));
+    cx.run_until_parked();
+    let settings = cx.windows()[1];
+    cx.update_window(settings, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(settings));
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/two")], cx));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(home));
 }

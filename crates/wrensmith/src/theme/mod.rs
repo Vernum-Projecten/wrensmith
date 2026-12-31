@@ -30,7 +30,7 @@ use palette::Palette;
 
 pub(crate) use commands::add_items;
 #[cfg(test)]
-pub(crate) use commands::{Dark, Larger, Light, NormalSize, StrongContrast};
+pub(crate) use commands::{Dark, Larger, Light, NormalSize, Smaller, StrongContrast};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 
 /// The normal text of the designs, in pixels at 100 percent.
@@ -114,6 +114,24 @@ pub fn set_look(look: Look, cx: &mut App) {
     }
     apply(cx);
     menus::add(cx, |menus| commands::mark(menus, look));
+}
+
+/// Some colours of a theme, for a small picture of it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sample {
+    pub(crate) window: Hsla,
+    pub(crate) panel: Hsla,
+    pub(crate) accent: Hsla,
+}
+
+/// Returns colours of the light or the dark theme, with the contrast that counts now.
+pub(crate) fn sample(dark: bool, cx: &App) -> Sample {
+    let palette = Palette::of(dark, look(cx).contrast);
+    Sample {
+        window: colours::colour(palette.window),
+        panel: colours::colour(palette.panel),
+        accent: colours::colour(palette.accent),
+    }
 }
 
 /// Keeps the colours light or dark as the system has them, when the person chose that.
