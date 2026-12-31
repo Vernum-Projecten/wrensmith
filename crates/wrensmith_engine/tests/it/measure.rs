@@ -8,7 +8,7 @@
 //!     --ignored --nocapture measure::
 //! ```
 //!
-//! The numbers belong to the computer, so it does not judge them.
+//! The numbers belong to the computer, so it judges only two of the same computer.
 
 use std::env;
 use std::fmt::Write as _;
@@ -30,10 +30,17 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_red, middle, pointer, press, start, view};
+use crate::app_side::{
+    LONG, Outcome, Process, Running, is_red, let_in, middle, pointer, press, start, view,
+};
 use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
+
+/// The most time that `dxcompiler.dll` may take to the first whole picture, as a part of the time of the
+/// compiler of Windows on the same computer. On 31 December 2026 it took 0.33 to 0.51 on those of GitHub.
+/// No specification governs this: our own design.
+const MOST_OF_FXC: f64 = 0.75;
 
 #[test]
 #[ignore = "it takes minutes and has nothing to fail for"]
@@ -209,25 +216,55 @@ fn a_picture_of_each_scene() -> Outcome {
     Ok(())
 }
 
-/// From the start of the process to a whole picture of a scene. The checks print it on each system.
+/// From the start of the process to a whole picture of a scene. The checks print it on each system. With
+/// our compiler for DirectX 12 it also has to be faster than with the one of Windows.
 #[test]
-#[ignore = "it has nothing to fail for"]
+#[ignore = "its time belongs to the computers of the checks"]
 fn the_first_whole_picture() -> Outcome {
     let project = Project::new()?;
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     project.write("assets/deep.bsn", deep_scene(9)?)?;
+    let (ours, line) = faster_start(&project, None)?;
+    if let Ok(wanted) = env::var("WRENSMITH_COMPILER") {
+        // Without this, a file that is not used would only be missing from the comparison.
+        assert!(line.contains(&format!("compiler=\"{wanted}\"")), "{line}");
+    }
+    if line.contains("compiler=\"dxcompiler.dll\"") {
+        let (windows, line) = faster_start(&project, Some("fxc"))?;
+        assert!(line.contains("compiler=\"FXC\""), "{line}");
+        let part = ours.as_secs_f64() / windows.as_secs_f64();
+        println!("dxcompiler.dll takes {part:.2} of the time of FXC");
+        assert!(part < MOST_OF_FXC, "{ours:.1?} is too long: {windows:.1?}");
+    }
+    Ok(())
+}
+
+/// Returns the time to the whole picture for the faster of two starts, and what the engine draws with.
+fn faster_start(project: &Project, compiler: Option<&str>) -> Outcome<(Duration, String)> {
+    let mut fastest = (Duration::MAX, String::new());
     for number in 1..=2 {
         let began = Instant::now();
-        let running = start(ENGINE)?;
+        let running = let_in(Process::start(ENGINE, |engine| {
+            if let Some(compiler) = compiler {
+                engine.env("WGPU_DX12_COMPILER", compiler);
+            }
+        })?)?;
         let size = running.engine.input(view(320, 200, 1.0));
-        running.open(&project)?;
+        running.open(project)?;
         running.load("assets/deep.bsn")?;
         running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
         let scene = began.elapsed();
         let whole = last_picture(&running).duration_since(began);
         println!("start {number}: the scene after {scene:.1?}, whole after {whole:.1?}");
+        let line = running
+            .process
+            .wait_for_line("the engine draws with this")?;
+        println!("  {}", line.trim());
+        if whole < fastest.0 {
+            fastest = (whole, line);
+        }
     }
-    Ok(())
+    Ok(fastest)
 }
 
 /// Measures from the start of the process, ten times.

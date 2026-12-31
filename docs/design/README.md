@@ -181,6 +181,12 @@ The system does not let the app look into the folder. When it stays so, you look
 
 ![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
 
+### 3D view gets ready
+
+A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
+
+![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
 ## Make things for the game
 
 ### Material
