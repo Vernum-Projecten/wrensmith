@@ -4,6 +4,7 @@
 //! Downloads that go well, slowly or wrong.
 
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -11,7 +12,7 @@ use wrensmith_update::{Asked, Problem, State, Step};
 
 use crate::package;
 use crate::server::File;
-use crate::support::{Answer, App, Key, OLD, PACKAGE, World, failed, hex};
+use crate::support::{Answer, App, Key, NEW, OLD, PACKAGE, World, failed, hex};
 
 #[test]
 fn the_interface_hears_every_step_in_order() -> Answer {
@@ -138,8 +139,9 @@ fn a_folder_for_downloads_that_cannot_be_made_says_so() -> Answer {
     let cache = world.folders().cache().to_owned();
     fs::create_dir_all(&cache)?;
     fs::write(cache.join("update"), "in the way")?;
-    let (step, _) = failed(world.start(OLD)?.fetch()?)?;
+    let (step, problem) = failed(world.start(OLD)?.fetch()?)?;
     assert_eq!(step, Step::Download);
+    assert!(matches!(*problem, Problem::NotAFolder(_)), "{problem:?}");
     assert_eq!(world.server.asked_for(PACKAGE), 0);
     Ok(())
 }
@@ -173,7 +175,7 @@ fn only_this_user_can_change_a_download() -> Answer {
     use std::os::unix::fs::PermissionsExt as _;
     let world = World::new()?;
     let folder = world.folders().cache().join("update");
-    fs::create_dir_all(folder.join("theirs"))?;
+    fs::create_dir_all(&folder)?;
     fs::write(folder.join("Wrensmith.part"), "theirs")?;
     set_permissions(&folder, Permissions::from_mode(0o775))?;
     let state = world.start(OLD)?.fetch()?;
@@ -193,7 +195,81 @@ fn only_this_user_can_change_a_download() -> Answer {
     set_permissions(&folder, Permissions::from_mode(0o770))?;
     let app = world.start(OLD)?;
     assert!(matches!(app.updates.state(), State::Unknown));
-    assert!(!folder.exists());
+    assert_eq!(fs::read_dir(&folder)?.count(), 0);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn link(to: &Path, at: &Path) -> Answer {
+    Ok(std::os::unix::fs::symlink(to, at)?)
+}
+
+/// A junction, which each user of Windows can make.
+#[cfg(windows)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "only a command of Windows makes one"
+)]
+fn link(to: &Path, at: &Path) -> Answer {
+    let done = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([at, to])
+        .output()?;
+    assert!(done.status.success(), "{done:?}");
+    Ok(())
+}
+
+/// A person moved the folder and left a link, or somebody else made one. What it leads to is not ours, also when
+/// something in there has a name of ours.
+#[test]
+fn nothing_behind_a_link_is_touched() -> Answer {
+    let world = World::new()?;
+    // A version is ready, so that a start has all reasons to remove something.
+    let state = world.start(OLD)?.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    let folder = world.folders().cache().join("update");
+    let documents = world.path().join("Documents");
+    fs::rename(&folder, &documents)?;
+    for name in ["holiday", "Wrensmith-summer"] {
+        fs::create_dir_all(documents.join(name))?;
+        fs::write(documents.join(name).join("beach"), name)?;
+    }
+    link(&documents, &folder)?;
+    let all = || -> Result<Vec<_>, Box<dyn std::error::Error>> {
+        let mut all = Vec::new();
+        for entry in fs::read_dir(&documents)? {
+            let path = entry?.path();
+            let inside = if path.is_dir() {
+                path.join("beach")
+            } else {
+                path
+            };
+            all.push((inside.clone(), fs::read(inside)?));
+        }
+        all.sort();
+        Ok(all)
+    };
+    let before = all()?;
+    // One start with that version, one that is as new already, and one after a version that began to take its place.
+    let app = world.start(OLD)?;
+    assert!(matches!(app.updates.state(), State::Unknown));
+    let (step, problem) = failed(app.fetch()?)?;
+    assert_eq!(step, Step::Download);
+    assert!(
+        matches!(&*problem, Problem::NotAFolder(at) if *at == folder),
+        "{problem:?}"
+    );
+    drop(app);
+    drop(world.start(NEW)?);
+    let memory = world.folders().data().join("updates.json");
+    for runs in [OLD, NEW] {
+        let mut said: serde_json::Value = serde_json::from_slice(&fs::read(&memory)?)?;
+        said["placing"] = "0.2.0".into();
+        fs::write(&memory, said.to_string())?;
+        drop(world.start(runs)?);
+    }
+    assert_eq!(all()?, before);
+    assert!(fs::symlink_metadata(&folder).is_ok(), "the link is gone");
     Ok(())
 }
 

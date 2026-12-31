@@ -9,7 +9,9 @@ use std::path::{Component, Path};
 
 use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 
-/// A folder of a trusted project that is open. What is done with it happens in this folder, whatever takes
+use crate::mark::identity::hold;
+
+/// A folder of a trusted project, or of the app itself, that is open. What is done with it happens in this folder, whatever takes
 /// its place.
 ///
 /// On Windows nobody can move or delete it while this is open. `cap-std` 4.0.3 makes, renames, removes and
@@ -24,6 +26,70 @@ pub struct OpenFolder {
 }
 
 impl OpenFolder {
+    /// Opens a folder of the app itself, and follows no link that stands in its place.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, and [`io::ErrorKind::NotADirectory`] when a link or a file stands there.
+    pub fn of_the_app(path: &Path) -> io::Result<Self> {
+        // The systems have several names for a link in the place of a folder.
+        let folder = hold(path).map_err(|error| match std::fs::symlink_metadata(path) {
+            Ok(found) if !found.is_dir() => io::ErrorKind::NotADirectory.into(),
+            _ => error,
+        })?;
+        // Windows opens the link itself.
+        if folder.metadata()?.is_dir() {
+            Ok(Self::new(folder, path))
+        } else {
+            Err(io::ErrorKind::NotADirectory.into())
+        }
+    }
+
+    /// Says whether only this user can change what is in this folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered.
+    #[cfg(unix)]
+    pub fn is_private(&self) -> io::Result<bool> {
+        use cap_std::fs::MetadataExt as _;
+        let found = self.folder.dir_metadata()?;
+        let me = rustix::process::getuid().as_raw();
+        Ok(is_private_to(me, found.uid(), found.mode()))
+    }
+
+    /// Says whether only this user can change what is in this folder. On Windows the folder around it, which
+    /// belongs to the user, takes care of that.
+    ///
+    /// # Errors
+    ///
+    /// The other systems can say no.
+    #[cfg(windows)]
+    pub fn is_private(&self) -> io::Result<bool> {
+        Ok(true)
+    }
+
+    /// Lets only this user open this folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, such as for a folder of somebody else.
+    #[cfg(unix)]
+    pub fn make_private(&self) -> io::Result<()> {
+        rustix::fs::fchmod(&self.folder, rustix::fs::Mode::RWXU)?;
+        Ok(())
+    }
+
+    /// Does nothing on Windows, as [`Self::is_private`] says.
+    ///
+    /// # Errors
+    ///
+    /// The other systems can say no.
+    #[cfg(windows)]
+    pub fn make_private(&self) -> io::Result<()> {
+        Ok(())
+    }
+
     /// Takes a folder that was opened at this path, and that nobody can move on Windows.
     pub(crate) fn new(folder: std::fs::File, path: &Path) -> Self {
         #[cfg(not(windows))]
@@ -156,6 +222,18 @@ impl OpenFolder {
         return std::fs::remove_file(self.path.join(name));
     }
 
+    /// Removes a folder in this one with everything in it. A link in there goes away, and what it leads to stays.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered.
+    pub fn remove_folder(&self, name: &Path) -> io::Result<()> {
+        #[cfg(not(windows))]
+        return self.folder.remove_dir_all(name);
+        #[cfg(windows)]
+        return std::fs::remove_dir_all(self.path.join(name));
+    }
+
     /// Opens this folder once more, in a way that the system can flush.
     ///
     /// # Errors
@@ -180,5 +258,102 @@ impl OpenFolder {
             io::Result::Ok((found.dev(), found.ino()))
         };
         Ok(of(self)? == of(other)?)
+    }
+}
+
+/// Says whether a folder of this owner with these rights is closed to everybody but me.
+#[cfg(unix)]
+const fn is_private_to(me: u32, owner: u32, rights: u32) -> bool {
+    owner == me && rights & 0o777 == 0o700
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_private_when_it_is_mine_and_closed() {
+        assert!(is_private_to(501, 501, 0o40_700));
+        for (owner, rights) in [
+            (0, 0o40_700),
+            (502, 0o40_700),
+            (501, 0o40_750),
+            (501, 0o40_701),
+        ] {
+            assert!(!is_private_to(501, owner, rights), "{owner} {rights:o}");
+        }
+    }
+
+    #[cfg(unix)]
+    fn link(to: &Path, at: &Path) -> io::Result<()> {
+        std::os::unix::fs::symlink(to, at)
+    }
+
+    /// A junction, which each user of Windows can make.
+    #[cfg(windows)]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "only a command of Windows makes one"
+    )]
+    fn link(to: &Path, at: &Path) -> io::Result<()> {
+        let done = std::process::Command::new("cmd")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([at, to])
+            .output()?;
+        if done.status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("{done:?}")))
+        }
+    }
+
+    #[test]
+    fn a_link_or_a_file_is_no_folder_of_the_app() -> io::Result<()> {
+        let around = tempfile::tempdir()?;
+        let real = around.path().join("real");
+        fs::create_dir_all(&real)?;
+        assert_eq!(OpenFolder::of_the_app(&real)?.names()?.len(), 0);
+        let at = around.path().join("link");
+        link(&real, &at)?;
+        let file = around.path().join("file");
+        fs::write(&file, "")?;
+        for wrong in [&at, &file] {
+            let error = OpenFolder::of_the_app(wrong)
+                .err()
+                .map(|error| error.kind());
+            assert_eq!(
+                error,
+                Some(io::ErrorKind::NotADirectory),
+                "{}",
+                wrong.display()
+            );
+        }
+        let gone = OpenFolder::of_the_app(&around.path().join("gone"));
+        assert!(matches!(gone, Err(error) if error.kind() == io::ErrorKind::NotFound));
+        Ok(())
+    }
+
+    #[test]
+    fn what_a_link_leads_to_stays() -> io::Result<()> {
+        let around = tempfile::tempdir()?;
+        let (theirs, ours) = (around.path().join("theirs"), around.path().join("ours"));
+        fs::create_dir_all(&theirs)?;
+        fs::write(theirs.join("one"), "one")?;
+        // `mklink` takes a slash for an option.
+        let deep = ours.join("old").join("deep");
+        fs::create_dir_all(&deep)?;
+        link(&theirs, &deep.join("link"))?;
+        let folder = OpenFolder::of_the_app(&ours)?;
+        folder.remove_folder(Path::new("old"))?;
+        assert_eq!(folder.names()?.len(), 0);
+        assert_eq!(fs::read(theirs.join("one"))?, b"one");
+        Ok(())
     }
 }
