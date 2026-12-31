@@ -573,7 +573,7 @@ mod tests {
             fs::write(root.join(name), "too late")?;
             Ok(Old {
                 entry: entry(RECORDED),
-                stamp: Some(Stamp::of(&root.join(name).symlink_metadata()?)),
+                stamp: Some(stamp_at(&root.join(name))?),
             })
         };
         let put = Put {
@@ -585,6 +585,18 @@ mod tests {
         Ok(plan)
     }
 
+    /// Moves as the app does, and counts that.
+    const COUNTED: Moves = Moves {
+        to_free_place: |from, to| {
+            SAVES.set(SAVES.get() + 1);
+            move_to_free_place(from, to)
+        },
+        swap: |new, target, aside| {
+            SAVES.set(SAVES.get() + 1);
+            swap(new, target, aside)
+        },
+    };
+
     #[test]
     fn what_differs_after_it_moved_goes_back_at_once() -> Answer {
         let folder = tempfile::tempdir()?;
@@ -594,6 +606,8 @@ mod tests {
         let (replaced, removed) = (Path::new("replaced"), Path::new("removed"));
         fs::write(stage.at(replaced, "")?, EARLIER)?;
         let mut change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+        change.moves = COUNTED;
+        SAVES.set(0);
         let put = plan.put.get(replaced).ok_or("no file to put")?;
         let old = plan.remove.get(removed).ok_or("no file to remove")?;
         let taken = [change.put(replaced, put)?, change.remove(removed, old)?];
@@ -602,7 +616,14 @@ mod tests {
             assert_eq!(fs::read_to_string(root.join(name))?, "too late");
         }
         assert!(change.moved.is_empty());
+        // Each one went to our folder and back.
+        assert_eq!(SAVES.get(), 4);
         Ok(())
+    }
+
+    /// With the number of the file. Without it nothing counts as unchanged, and no file would move.
+    fn stamp_at(path: &Path) -> io::Result<Stamp> {
+        Ok(Stamp::at(path, &path.symlink_metadata()?))
     }
 
     thread_local! {
@@ -648,9 +669,7 @@ mod tests {
             for name in ["replaced", "removed"] {
                 fs::write(root.join(name), now)?;
             }
-            let stamp = |name: &str| -> io::Result<_> {
-                Ok(Some(Stamp::of(&root.join(name).symlink_metadata()?)))
-            };
+            let stamp = |name: &str| stamp_at(&root.join(name)).map(Some);
             for put in plan.put.values_mut() {
                 put.replaces.as_mut().ok_or("nothing to replace")?.stamp = stamp("replaced")?;
             }
