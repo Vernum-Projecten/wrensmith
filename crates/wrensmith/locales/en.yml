@@ -174,7 +174,7 @@ palette:
   not_now_because: "%{name}, not possible now. %{reason}"
   # Why a command can do nothing now. Some of these reasons stand at the part that they are about.
   why:
-    no_text: "Click in a text first."
+    no_text: "This works while you type in a text."
     no_project: "Open a project first."
 
 about:

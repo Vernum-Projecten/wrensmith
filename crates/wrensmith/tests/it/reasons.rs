@@ -104,25 +104,9 @@ esac
 #[cfg(unix)]
 #[test]
 fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let (mut cx, drawn) = Drawn::context();
     let cx = &mut cx;
-    let desk = new_desk();
-    let folder = desk.game("herd", MAIN).unwrap();
-    let cargo = desk.home().join("cargo");
-    write(&cargo, NEVER_READY).unwrap();
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let settings = desk.folders().unwrap().settings().join("settings.toml");
-    write(
-        &settings,
-        &format!("programs.cargo = '{}'\n", cargo.display()),
-    )
-    .unwrap();
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    click("trust", cx);
-    let window = wait_id("stop", cx);
+    let (_desk, window) = building(NEVER_READY, cx);
     let run = ("bar-run", "Run the game");
     let why = "You can run the game when the build is done.";
     assert_says(run, why, window, &drawn, cx);
@@ -143,6 +127,136 @@ fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
     let listed = in_the_list("stop the build", window, cx);
     assert_eq!(listed, [not_now("Stop the build", waits)]);
     cx.quit();
+}
+
+/// A Cargo that is ready as soon as there is a file `go` beside it.
+#[cfg(unix)]
+const READY_ON_A_WORD: &str = "#!/bin/sh
+case \"$*\" in
+  *build*)
+    while [ ! -e \"$(dirname \"$0\")/go\" ]; do /bin/sleep 0.1; done
+    echo '{\"reason\":\"build-finished\",\"success\":true}' ;;
+  *) echo 'cargo 1.101.0' ;;
+esac
+";
+
+/// Opens a game that begins to build with a Cargo of ours.
+#[cfg(unix)]
+fn building(cargo: &str, cx: &mut TestAppContext) -> (crate::desk::Desk, AnyWindowHandle) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let file = desk.home().join("cargo");
+    write(&file, cargo).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", file.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_id("stop", cx);
+    (desk, window)
+}
+
+/// Opens the list with every command, and leaves it open.
+fn open_the_list(typed: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    act(window, "palette::OpenPalette", cx);
+    read(cx);
+    VisualTestContext::from_window(window, cx).simulate_input(typed);
+    read(cx);
+}
+
+/// The list stays open while the build ends. What it says then has to be true.
+#[cfg(unix)]
+#[test]
+fn a_list_that_is_open_hears_that_the_build_ended() {
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let (desk, window) = building(READY_ON_A_WORD, cx);
+    open_the_list("run the game", window, cx);
+    let why = "You can run the game when the build is done.";
+    assert_eq!(rows(window, cx), [not_now("Run the game", why)]);
+    let says_enter = |cx: &mut TestAppContext| {
+        look(window, cx, |window| !window.find_all("enter").is_empty()).unwrap()
+    };
+    assert!(!says_enter(cx), "Enter does nothing yet");
+    write(&desk.home().join("go"), "").unwrap();
+    crate::person::wait_work("The game is built", cx);
+    assert_eq!(rows(window, cx), ["Run the game"]);
+    assert!(says_enter(cx));
+    press(window, "enter", cx);
+    read(cx);
+    assert_eq!(rows(window, cx), [""; 0], "it closed, and the command went");
+    cx.quit();
+}
+
+/// Nobody touches the app while a build runs, so the page has to come by itself.
+#[cfg(unix)]
+#[test]
+fn the_window_draws_the_end_of_a_build_by_itself() {
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let (desk, window) = building(READY_ON_A_WORD, cx);
+    write(&desk.home().join("go"), "").unwrap();
+    // What is drawn already, without a drawing that the test asks for.
+    let is_built = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, _| {
+            !window.find_all("run-game").is_empty()
+        })
+        .unwrap()
+    };
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    while !is_built(cx) {
+        assert!(std::time::Instant::now() < end, "the page never came");
+        std::thread::sleep(Duration::from_millis(20));
+        crate::person::step(cx);
+    }
+    cx.quit();
+}
+
+/// The button that stops the build has the focus, and goes away with the build.
+#[cfg(unix)]
+#[test]
+fn a_list_goes_on_when_what_had_the_focus_is_gone() {
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let (desk, window) = building(READY_ON_A_WORD, cx);
+    let has_focus = |cx: &mut TestAppContext| {
+        look(window, cx, |window| window.find("stop").focused()) == Some(Some(true))
+    };
+    for _ in 0..60 {
+        if has_focus(cx) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    assert!(has_focus(cx), "the keyboard reaches the button");
+    open_the_list("about", window, cx);
+    assert_eq!(rows(window, cx), ["About Wrensmith"]);
+    write(&desk.home().join("go"), "").unwrap();
+    crate::person::wait_work("The game is built", cx);
+    read(cx);
+    assert_eq!(rows(window, cx), ["About Wrensmith"]);
+    let windows = cx.windows().len();
+    press(window, "enter", cx);
+    read(cx);
+    assert_eq!(cx.windows().len(), windows + 1, "the window About came");
+    cx.quit();
+}
+
+/// Returns what the list with every command shows now.
+fn rows(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    let rows = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::ListBoxOption).into_iter();
+        rows.map(|row| row.label().unwrap_or_default().to_owned())
+            .collect()
+    });
+    rows.unwrap()
 }
 
 /// Asserts that the list has words for each command that can do nothing now.
@@ -178,7 +292,7 @@ fn every_grey_command_in_the_list_says_why() {
     for (name, why) in [
         ("Stop the game", "No game runs now."),
         ("Stop the build", "No build runs now."),
-        ("Undo", "Click in a text first."),
+        ("Undo", "This works while you type in a text."),
     ] {
         let listed = in_the_list(name, window, cx);
         assert!(listed.contains(&not_now(name, why)), "{listed:?}");
@@ -206,19 +320,12 @@ fn not_now(name: &str, why: &str) -> String {
 
 /// Returns what the list with every command shows for these words.
 fn in_the_list(typed: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
-    act(window, "palette::OpenPalette", cx);
-    read(cx);
-    VisualTestContext::from_window(window, cx).simulate_input(typed);
-    read(cx);
-    let rows = look(window, cx, |window| {
-        let rows = window.find_all_by_role(Role::ListBoxOption).into_iter();
-        rows.map(|row| row.label().unwrap_or_default().to_owned())
-            .collect()
-    });
+    open_the_list(typed, window, cx);
+    let rows = rows(window, cx);
     press(window, "escape", cx);
     press(window, "escape", cx);
     read(cx);
-    rows.unwrap()
+    rows
 }
 
 /// The menus leave out what nobody can guess, and the list with every command explains it.

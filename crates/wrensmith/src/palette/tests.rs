@@ -328,7 +328,7 @@ fn what_cannot_run_now_is_grey_and_does_nothing(cx: &mut TestAppContext) {
             let before = window.focused(cx).unwrap();
             let entries = entries(&before, &|_, _| None, window, cx);
             let entry = entries.iter().find(|it| it.action.partial_eq(action));
-            entry.unwrap().is_available
+            entry.unwrap().now.is_available
         })
         .unwrap()
     };
