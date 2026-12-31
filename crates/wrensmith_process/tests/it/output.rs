@@ -3,7 +3,7 @@
 
 //! Input and output, also of a program that never stops to write.
 
-use std::io::{Read as _, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::time::Duration;
 
 use wrensmith_process::{Ended, Input, Output, UserChoice, Word};
@@ -91,8 +91,9 @@ fn a_program_that_reads_slowly_gets_everything() -> Answer {
             written
         });
         output.read_to_end(&mut came)?;
-        writer.join().map_err(|_| "the writer stopped")??;
-        Ok::<_, Box<dyn std::error::Error>>(())
+        writer
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("the writer stopped")))
     })?;
     assert!(came == sent, "{} of {} bytes came", came.len(), sent.len());
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
