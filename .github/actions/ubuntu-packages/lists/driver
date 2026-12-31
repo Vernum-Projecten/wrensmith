@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Draws without a graphics card. Mesa has 23 MB, and it is the driver that Ubuntu gives to people as well.
+libvulkan1
+mesa-vulkan-drivers

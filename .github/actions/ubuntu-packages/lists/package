@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Make the AppImage and the .deb.
+dpkg-dev
+libxkbcommon-x11-0
+patchelf
