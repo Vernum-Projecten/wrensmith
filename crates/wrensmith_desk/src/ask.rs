@@ -8,7 +8,7 @@ use std::fmt;
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
     AnswerFileChange, CopyThings, EditScene, ForgetWork, GoToStep, ListSteps, ListThings,
-    LoadScene, LookAtScene, Question, ReadThing, Redo, Refusal, SaveScene, Undo,
+    LoadScene, LookAtScene, MoveThings, Question, ReadThing, Redo, Refusal, SaveScene, Undo,
 };
 
 use crate::project::UnsavedScene;
@@ -161,6 +161,6 @@ macro_rules! questions {
 }
 
 questions! {
-    LoadScene, EditScene, Undo, Redo, GoToStep, LookAtScene,
+    LoadScene, EditScene, MoveThings, Undo, Redo, GoToStep, LookAtScene,
     SaveScene, AnswerFileChange, ListThings, ReadThing, CopyThings, ListSteps, ForgetWork,
 }

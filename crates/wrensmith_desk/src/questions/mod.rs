@@ -5,6 +5,7 @@
 
 mod edits;
 mod looks;
+mod moving;
 mod reading;
 mod words;
 
@@ -26,6 +27,7 @@ use crate::read;
 use crate::room::Room;
 use crate::trouble::Trouble;
 use edits::{Asking, Editing};
+use moving::Moving;
 use reading::{Read, Reading};
 
 /// Something that somebody wants, with the project that is meant.
@@ -84,6 +86,7 @@ enum Answering {
     LoadScene(Reading<LoadScene, Loaded, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, SceneEdited, Look>),
     EditScene(Box<Asking>),
+    MoveThings(Box<Moving>),
 }
 
 /// A scene that was read.
@@ -193,6 +196,11 @@ impl Room {
                     Err(refusal) => reply.refuse(refusal),
                 }
             }
+            Asked::MoveThings(question, reply) => {
+                if let Some(reply) = wanted(reply) {
+                    self.go_on_moving(Moving::new(question, reply));
+                }
+            }
             Asked::Undo(question, reply) => answer(reply, || {
                 edits::travel(self, &question.scene, OpenScene::undo)
             }),
@@ -254,7 +262,18 @@ impl Room {
                 let asking = asking.look(self, &bell).map(Box::new);
                 asking.map(Answering::EditScene)
             }
+            Answering::MoveThings(moving) => {
+                let bell = self.waker().clone();
+                let moving = moving.look(self, &bell).map(Box::new);
+                moving.map(Answering::MoveThings)
+            }
         }
+    }
+
+    fn go_on_moving(&mut self, moving: Moving) {
+        let bell = self.waker().clone();
+        let moving = moving.look(self, &bell).map(Box::new);
+        self.questions.open = moving.map(Answering::MoveThings);
     }
 
     fn open_project(&mut self, folder: ProjectFolder, unsaved: &Unsaved, reply: Reply<Opened>) {
@@ -286,9 +305,7 @@ impl Room {
         };
         self.forget_changes(scene);
         self.disk.closed(&closed);
-        if self.scenes.front().is_none() {
-            self.view.show(None);
-        }
+        self.view.close(scene);
         true
     }
 
@@ -306,7 +323,7 @@ impl Room {
             return reply.refuse(Refusal::NoProject);
         };
         if self.scenes.put_in_front(&question.scene) {
-            self.view.show(Some(&question.scene));
+            self.view.show(&question.scene);
             return reply.give(Loaded::default());
         }
         let folder = self.disk.work_folder().cloned();
@@ -346,7 +363,7 @@ impl Room {
             scene: read.scene,
             file: SceneFile::Known,
         });
-        self.view.show(Some(path));
+        self.view.show(path);
         self.tell_changes(path, SceneChanges::everything());
         if let Some(trouble) = read.trouble {
             self.tell_problem(path, trouble);

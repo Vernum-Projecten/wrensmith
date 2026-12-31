@@ -4,8 +4,8 @@
 use std::collections::VecDeque;
 
 use crate::message::{
-    AnyQuestion, CloseScene, InputNumber, LoadScene, PathInProject, ProjectFolder, Refusal,
-    SceneBytes, ShowScene, ViewSize, WorkFolder,
+    AnyQuestion, CloseScene, ForgetScene, InputNumber, LoadScene, PathInProject, ProjectFolder,
+    Refusal, SceneBytes, ShowScene, ViewSize, WorkFolder,
 };
 
 /// What is open in the engine, as far as the app knows.
@@ -178,7 +178,7 @@ impl LastState {
             | AnyQuestion::CloseProject(_)
             | AnyQuestion::LoadScene(_)
             | AnyQuestion::CloseScene(_)
-            | AnyQuestion::HideScene(_) => self.add(Step::Asked {
+            | AnyQuestion::ForgetScene(_) => self.add(Step::Asked {
                 number,
                 question: question.clone(),
                 ended: None,
@@ -321,10 +321,11 @@ impl Open {
                 self.load(&question.scene).open = true;
                 self.scenes.retain(|scene| scene.path == question.scene);
             }
-            (AnyQuestion::HideScene(_), Some(Ended::Worked)) => self.scenes.clear(),
-            (AnyQuestion::CloseScene(question), Some(Ended::Worked)) => {
-                self.scenes.retain(|scene| scene.path != question.scene);
-            }
+            (
+                AnyQuestion::ForgetScene(ForgetScene { scene })
+                | AnyQuestion::CloseScene(CloseScene { scene, .. }),
+                Some(Ended::Worked),
+            ) => self.scenes.retain(|other| other.path != *scene),
             (
                 AnyQuestion::LoadScene(LoadScene { scene })
                 | AnyQuestion::CloseScene(CloseScene { scene, .. }),

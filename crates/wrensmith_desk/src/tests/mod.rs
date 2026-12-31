@@ -8,6 +8,7 @@ mod drags;
 mod edits;
 mod engine;
 mod files;
+mod folder;
 mod view;
 
 use std::error::Error;

@@ -291,7 +291,7 @@ fn outer_of(document: &Document, things: &[ThingId]) -> Vec<ThingId> {
 }
 
 /// Writes places as edits. What is gone, and what is no number, is left out.
-fn edits(document: &Document, places: &[ThingAt]) -> Vec<Edit> {
+pub(crate) fn edits(document: &Document, places: &[ThingAt]) -> Vec<Edit> {
     let mut edits = Vec::with_capacity(places.len());
     let mut seen = HashSet::with_capacity(places.len());
     for place in places {

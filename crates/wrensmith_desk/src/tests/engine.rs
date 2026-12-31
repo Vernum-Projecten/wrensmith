@@ -13,8 +13,8 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
-    Asked, ChangeShown, CompletedValues, Done, Dragged, FollowDrag, InputNumber, Loaded,
-    PathInProject, Refusal, ShowScene,
+    Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FollowDrag, FoundPlaces,
+    InputNumber, Loaded, PathInProject, Refusal, ShowScene, ThingAt, ThingMove,
 };
 use wrensmith_project::{Build, Folders};
 use wrensmith_scene::{Document, Handover};
@@ -34,6 +34,10 @@ pub(super) struct Copy {
     pub(super) says: VecDeque<(InputNumber, Dragged)>,
     /// The questions about a drag.
     pub(super) follows: Vec<FollowDrag>,
+    /// The scenes that it forgot.
+    pub(super) forgotten: Vec<PathInProject>,
+    /// How often it says for a question about places that its copy is old.
+    pub(super) is_old: usize,
     /// The drags that are over, with the text in the view at that moment.
     pub(super) ended: Vec<(InputNumber, String)>,
 }
@@ -111,7 +115,7 @@ impl FakeEngine {
 }
 
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
-    let mut kept = Vec::new();
+    let (mut kept, mut held) = (Vec::new(), Vec::new());
     let mut follows = None;
     while ends.try_recv().is_err() {
         if let Some((press, reply)) = follows.take() {
@@ -147,9 +151,25 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 copy.ended.push((question.press, text.unwrap_or_default()));
                 reply.give(Done::new());
             }
-            Asked::HideScene(_, reply) => {
-                copy.shown = None;
+            Asked::ForgetScene(question, reply) => {
+                let shown = copy.shown.as_ref().map(|(scene, ..)| scene);
+                if shown == Some(&question.scene) {
+                    copy.shown = None;
+                }
+                copy.forgotten.push(question.scene);
                 reply.give(Done::new());
+            }
+            Asked::FindPlaces(_, reply) if manner == Manner::Hangs => held.push(reply),
+            Asked::FindPlaces(question, reply) => {
+                let version = copy.shown.as_ref().map(|(_, version, _)| *version);
+                if copy.is_old > 0 {
+                    copy.is_old -= 1;
+                    reply.refuse(Refusal::OtherVersion);
+                } else if version == Some(question.version) {
+                    reply.give(places(&question));
+                } else {
+                    reply.refuse(Refusal::OtherVersion);
+                }
             }
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),
             Asked::CompleteValues(question, reply) => {
@@ -165,6 +185,21 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
             _ => {}
         }
     }
+}
+
+/// Moves everything as if it stood in the middle of the world.
+fn places(question: &FindPlaces) -> FoundPlaces {
+    let mut found = FoundPlaces::default();
+    if let ThingMove::Move(by) = question.by {
+        let places = question.things.iter().map(|thing| ThingAt {
+            thing: *thing,
+            translation: Some(by.get()),
+            rotation: None,
+            scale: None,
+        });
+        found.places = places.collect();
+    }
+    found
 }
 
 impl Copy {

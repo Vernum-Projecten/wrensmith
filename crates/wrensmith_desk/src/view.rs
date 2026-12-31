@@ -13,8 +13,8 @@ use std::time::Duration;
 use tracing::warn;
 use wrensmith_link::app::{AskError, Engine, Pending};
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, CompletedValues, Done, EndDrag, HideScene, InputNumber, Loaded,
-    PathInProject, Refusal, ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Done, EndDrag, FindPlaces, ForgetScene,
+    FoundPlaces, InputNumber, Loaded, PathInProject, Refusal, ShowScene,
 };
 use wrensmith_scene::{self as scenes, Document};
 
@@ -79,19 +79,30 @@ impl View {
         self.needs_whole = self.engine.is_some() && self.shown.is_some();
     }
 
-    /// Puts another scene in the view, or none.
-    pub(crate) fn show(&mut self, scene: Option<&PathInProject>) {
-        let was_empty = self.shown.is_none();
-        self.shown = scene.cloned();
-        self.needs_whole = self.shown.is_some();
+    /// Puts another scene in the view.
+    pub(crate) fn show(&mut self, scene: &PathInProject) {
+        self.shown = Some(scene.clone());
+        self.needs_whole = true;
         // Nobody wants the rest of the one before.
         self.next.clear();
-        if let Some(engine) = &self.engine
-            && self.shown.is_none()
-            && !was_empty
-        {
-            engine.ask(HideScene {}, ANSWERS).let_go();
+    }
+
+    /// Lets the engine forget a scene that closed.
+    pub(crate) fn close(&mut self, scene: &PathInProject) {
+        if self.shown.as_ref() == Some(scene) {
+            self.shown = None;
+            self.needs_whole = false;
+            self.next.clear();
         }
+        if let Some(engine) = &self.engine {
+            let scene = scene.clone();
+            engine.ask(ForgetScene { scene }, ANSWERS).let_go();
+        }
+    }
+
+    /// Returns the scene in the view, with the version that the engine gets.
+    pub(crate) fn shown(&self) -> Option<(&PathInProject, u64)> {
+        Some((self.shown.as_ref()?, self.version))
     }
 
     pub(crate) fn engine(&self) -> Option<Arc<Engine>> {
@@ -261,6 +272,12 @@ impl View {
         let engine = self.engine.as_ref()?;
         Some(Values(Box::pin(engine.ask(question, VALUES))))
     }
+
+    /// Asks the engine where things come to stand. Returns nothing when no engine runs.
+    pub(crate) fn find(&self, question: FindPlaces) -> Option<Places> {
+        let engine = self.engine.as_ref()?;
+        Some(Places(Box::pin(engine.ask(question, VALUES))))
+    }
 }
 
 impl Expected {
@@ -298,6 +315,22 @@ impl fmt::Debug for Values {
 impl Values {
     /// Returns the values when they are there, and an error when they never come.
     pub(crate) fn look(&mut self, bell: &Waker) -> Poll<Result<CompletedValues, AskError>> {
+        self.0.as_mut().poll(&mut Context::from_waker(bell))
+    }
+}
+
+/// Places that the engine works out.
+pub(crate) struct Places(Answer<FoundPlaces>);
+
+impl fmt::Debug for Places {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Places").finish_non_exhaustive()
+    }
+}
+
+impl Places {
+    /// Returns the places when they are there, and an error when they never come.
+    pub(crate) fn look(&mut self, bell: &Waker) -> Poll<Result<FoundPlaces, AskError>> {
         self.0.as_mut().poll(&mut Context::from_waker(bell))
     }
 }

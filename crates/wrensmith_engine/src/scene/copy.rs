@@ -11,11 +11,14 @@ use wrensmith_link::message::{
     ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, Refusal, SceneText,
     ShowScene, ValueInside,
 };
-use wrensmith_scene::{Document, FieldPath, Handover, Types as _};
+use wrensmith_scene::{Changes, Document, FieldPath, Handover, PartsChanged, ThingId, Types as _};
 
 use super::types::KnownTypes;
-use super::{Files, ShownScene, shown};
+use super::{Files, Scenes, ShownScene, shown};
+use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
+use crate::select::Selected;
+use crate::tools::{self, TRANSFORM};
 
 /// The most values that one question may have.
 const MOST_VALUES: usize = 10_000;
@@ -36,6 +39,65 @@ struct Following {
     document: Document,
 }
 
+impl SceneCopy {
+    /// Returns the scene in the view.
+    pub(crate) fn shown(&self) -> Option<&PathInProject> {
+        self.now.as_ref().map(|now| &now.path)
+    }
+}
+
+/// Returns the scene in the view, whoever holds it.
+pub(crate) fn in_view(world: &World) -> Option<&PathInProject> {
+    let copy = world.resource::<SceneCopy>().shown();
+    copy.or_else(|| world.resource::<Scenes>().shown())
+}
+
+/// Finds a scene for a question about it.
+pub(crate) fn document_of<'w>(
+    world: &'w World,
+    scene: &PathInProject,
+) -> Result<&'w Document, Refusal> {
+    match &world.resource::<SceneCopy>().now {
+        Some(now) if now.path == *scene => Ok(&now.document),
+        // The app has it, and only the one in front is here.
+        Some(_) => Err(Refusal::NotInView),
+        None => {
+            let opened = world.resource::<Scenes>().get(scene);
+            opened
+                .map(|opened| opened.scene.document())
+                .ok_or(Refusal::SceneNotOpen)
+        }
+    }
+}
+
+/// Whether the scene in the view is a copy of the one in the app, in this version.
+pub(crate) fn has_version(world: &World, scene: &PathInProject, version: u64) -> bool {
+    let now = world.resource::<SceneCopy>().now.as_ref();
+    now.is_some_and(|now| now.path == *scene && now.version == Some(version))
+}
+
+/// Lets things stand where the scene of the app has them.
+pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: Vec<ThingId>) {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        let now = copy.now.as_ref().filter(|now| now.path == *scene);
+        let Some(now) = now else { return };
+        let is_there = |thing: &ThingId| now.document.thing(*thing).is_some();
+        let parts = things.into_iter().filter(is_there);
+        let parts = parts.map(|thing| PartsChanged {
+            thing,
+            keys: vec![TRANSFORM.to_owned()],
+        });
+        let changes = Changes {
+            parts: parts.collect(),
+            ..Changes::default()
+        };
+        if !changes.is_empty() {
+            shown::follow(world, &now.path, &now.document, &changes);
+            world.resource_mut::<Redraw>().ask();
+        }
+    });
+}
+
 /// Takes a piece of a scene, and shows it when it is the last one.
 pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Refusal> {
     let mut copy = world.resource_mut::<SceneCopy>();
@@ -52,8 +114,14 @@ pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Ref
         warn!("a scene from the app does not fit together");
         Refusal::NotUnderstood
     })?;
+    tools::let_go(world);
+    gaze::keep(world);
     hide(world);
+    // Things can have gone while another scene was in front.
+    let mut selected = world.resource_mut::<Selected>();
+    selected.keep_those_in(&path, &document);
     shown::show(world, &path, &document);
+    gaze::bring_back(world, &path);
     world.resource_mut::<SceneCopy>().now = Some(Following {
         path,
         version: Some(question.version),
@@ -78,6 +146,10 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
             Refusal::OtherVersion
         })?;
         now.version = Some(question.to);
+        if !changes.removed.is_empty() {
+            let mut selected = world.resource_mut::<Selected>();
+            selected.forget(&now.path, &changes.removed);
+        }
         if !changes.is_empty() {
             shown::follow(world, &now.path, &now.document, &changes);
             world.resource_mut::<Redraw>().ask();
@@ -86,8 +158,18 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
     })
 }
 
-/// Empties the view. Returns whether a copy was in it.
-pub(crate) fn hide(world: &mut World) -> bool {
+/// Forgets a scene that closed.
+pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
+    if world.resource::<SceneCopy>().shown() == Some(scene) {
+        tools::let_go(world);
+        hide(world);
+    }
+    world.resource_mut::<Selected>().close(scene);
+    world.resource_mut::<Kept>().close(scene);
+}
+
+/// Empties the view when a copy is in it.
+pub(crate) fn hide(world: &mut World) {
     let mut copy = world.resource_mut::<SceneCopy>();
     copy.pieces.clear();
     let was_shown = copy.now.take().is_some();
@@ -95,7 +177,6 @@ pub(crate) fn hide(world: &mut World) -> bool {
         shown::take(world);
         world.resource_mut::<Redraw>().ask();
     }
-    was_shown
 }
 
 /// Writes values whole, with what the types of Bevy and of the game know.

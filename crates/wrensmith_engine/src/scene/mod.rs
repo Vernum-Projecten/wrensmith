@@ -34,7 +34,9 @@ use bevy::app::{App, Plugin};
 use bevy::asset::{AssetPlugin, UnapprovedPathMode};
 use bevy::utils::default;
 
-pub(crate) use copy::{SceneCopy, change, complete, hide, show};
+pub(crate) use copy::{
+    SceneCopy, change, complete, document_of, forget, has_version, hide, in_view, put_back, show,
+};
 pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
 #[cfg(test)]

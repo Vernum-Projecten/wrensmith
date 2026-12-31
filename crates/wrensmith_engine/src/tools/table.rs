@@ -15,7 +15,7 @@ use wrensmith_link::message::{
     Button, Input, Key, Modifiers, PathInProject, PixelSize, Point, SelectHow, ViewSize,
 };
 use wrensmith_project::Foreign;
-use wrensmith_scene::ThingId;
+use wrensmith_scene::{Document, ThingId};
 
 use crate::gaze::{Eye, Look};
 use crate::input;
@@ -102,8 +102,7 @@ impl Table {
     }
 
     pub(crate) fn thing(&self, name: &str) -> ThingId {
-        let scenes = self.app.world().resource::<Scenes>();
-        let document = scenes.get(&self.path).expect("a scene").scene.document();
+        let document = self.document();
         let mut all = document.all_things().into_iter();
         let is_it = |thing: &ThingId| {
             let name_of = document.thing(*thing).and_then(|thing| thing.name());
@@ -130,13 +129,11 @@ impl Table {
     }
 
     pub(crate) fn text(&self) -> String {
-        let scenes = self.app.world().resource::<Scenes>();
-        scenes
-            .get(&self.path)
-            .expect("a scene")
-            .scene
-            .document()
-            .write()
+        self.document().write()
+    }
+
+    fn document(&self) -> &Document {
+        scene::document_of(self.app.world(), &self.path).expect("a scene")
     }
 
     /// Returns how many steps can be taken back.
@@ -155,8 +152,7 @@ impl Table {
 
     /// Returns the names of what is selected.
     pub(crate) fn selected(&self) -> Vec<String> {
-        let scenes = self.app.world().resource::<Scenes>();
-        let document = scenes.get(&self.path).expect("a scene").scene.document();
+        let document = self.document();
         let selected = self.app.world().resource::<Selected>().of(&self.path);
         let names = selected.iter().map(|thing| {
             let name = document.thing(*thing).and_then(|thing| thing.name());

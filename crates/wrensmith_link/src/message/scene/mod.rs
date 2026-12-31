@@ -22,9 +22,9 @@ pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, RelatedInfo, StepInfo,
     Steps, ThingContent, ThingInfo, Things,
 };
-pub use drag::{Dragged, EndDrag, FollowDrag, ThingAt};
+pub use drag::{Dragged, EndDrag, FindPlaces, FollowDrag, FoundPlaces, ThingAt};
 pub use follow::{
-    ChangeShown, CompleteValues, CompletedValues, HideScene, SceneBytes, ShowScene, ValueInside,
+    ChangeShown, CompleteValues, CompletedValues, ForgetScene, SceneBytes, ShowScene, ValueInside,
 };
 pub use keep::{ForgetWork, KeepWork, WorkFolder};
 pub use state::{

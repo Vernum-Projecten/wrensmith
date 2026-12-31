@@ -49,6 +49,8 @@ impl Opened {
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());
+        let things = self.scene.document().all_things().len();
+        state.things = u32::try_from(things).unwrap_or(u32::MAX);
         state.is_unsaved = self.scene.has_unsaved_edits();
         state.undo = self.scene.next_undo().map(number);
         state.redo = self.scene.next_redo().map(number);

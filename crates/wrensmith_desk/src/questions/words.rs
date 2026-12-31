@@ -43,15 +43,7 @@ pub(super) fn command(asked: SceneCommand) -> Result<Command, Refusal> {
         let text = "This version does not know this kind of edit.";
         refuse((edit, Trouble::new(ReasonCode::NothingNamed, text)))
     };
-    let author = match asked.author {
-        SceneAuthor::Person => Author::Person,
-        SceneAuthor::Agent { tool, task } => Author::Agent {
-            tool: Foreign::from(tool.as_str()),
-            task: Foreign::from(task.as_str()),
-        },
-        // A file that changes outside comes from the disk and not from a command.
-        _ => return Err(unknown(0)),
-    };
+    let author = author(&asked.author).ok_or_else(|| unknown(0))?;
     let mut edits = Vec::with_capacity(asked.edits.len());
     for (at, wanted) in asked.edits.into_iter().enumerate() {
         let made = edit(wanted).map_err(|trouble| refuse((at, trouble)))?;
@@ -312,4 +304,16 @@ pub(super) fn step(view: &StepView) -> StepInfo {
 
 pub(super) fn numbers(things: &[ThingId]) -> Vec<ThingNumber> {
     things.iter().copied().map(number).collect()
+}
+
+/// Returns who makes a command. A file that changes outside comes from the disk and not from here.
+pub(super) fn author(author: &SceneAuthor) -> Option<Author> {
+    match author {
+        SceneAuthor::Person => Some(Author::Person),
+        SceneAuthor::Agent { tool, task } => Some(Author::Agent {
+            tool: Foreign::from(tool.as_str()),
+            task: Foreign::from(task.as_str()),
+        }),
+        _ => None,
+    }
 }

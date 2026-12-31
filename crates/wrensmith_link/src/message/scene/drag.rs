@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ThingNumber;
-use crate::message::{InputNumber, PathInProject};
+use crate::message::{HandleSpace, InputNumber, PathInProject, ThingMove};
 
 /// Asks what the person drags since a press. The answer waits until something is new.
 ///
@@ -72,4 +72,28 @@ pub struct ThingAt {
 pub struct EndDrag {
     /// The input with the press.
     pub press: InputNumber,
+}
+
+/// Asks where things come to stand when they move together. Nothing moves yet, because the app makes the
+/// edit.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FindPlaces {
+    /// The scene in the view.
+    pub scene: PathInProject,
+    /// The version of the scene that the app has.
+    pub version: u64,
+    /// The things. One that is inside another of them moves with that one.
+    pub things: Vec<ThingNumber>,
+    /// What happens to them.
+    pub by: ThingMove,
+    /// Whose axes count. The local ones are those of the last thing in the list.
+    pub space: HandleSpace,
+}
+
+/// The answer to [`FindPlaces`].
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct FoundPlaces {
+    /// The new places. What cannot move is left out.
+    pub places: Vec<ThingAt>,
 }

@@ -177,7 +177,7 @@ pub(super) fn travel(
     }
 }
 
-fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
+pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
     let step = done.step.and_then(|step| scene.step(step));
     let mut edited = SceneEdited::default();
     edited.step = done.step.map(|step| StepNumber(step.number()));

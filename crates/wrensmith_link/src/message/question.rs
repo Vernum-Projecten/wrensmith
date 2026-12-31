@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::scene::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, FollowDrag, ForgetWork, GoToStep, HideScene, KeepWork, ListSteps,
-    ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, ShowScene, Steps,
-    ThingContent, Things, Undo,
+    Dragged, EditScene, EndDrag, FindPlaces, FollowDrag, ForgetScene, ForgetWork, FoundPlaces,
+    GoToStep, KeepWork, ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene,
+    SceneEdited, SceneState, ShowScene, Steps, ThingContent, Things, Undo,
 };
 use super::viewing::{
     ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
@@ -102,10 +102,11 @@ questions! {
     ForgetWork => Done, "forget_work";
     ShowScene => Loaded, "show_scene";
     ChangeShown => Done, "change_shown";
-    HideScene => Done, "hide_scene";
+    ForgetScene => Done, "forget_scene";
     CompleteValues => CompletedValues, "complete_values";
     FollowDrag => Dragged, "follow_drag";
     EndDrag => Done, "end_drag";
+    FindPlaces => FoundPlaces, "find_places";
     MoveCamera => ViewState, "move_camera";
     ReadView => ViewState, "read_view";
     ChangeView => ViewState, "change_view";

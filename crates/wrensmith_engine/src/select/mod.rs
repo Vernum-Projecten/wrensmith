@@ -25,10 +25,10 @@ use bevy::ecs::world::World;
 use bevy::math::Vec2;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, PathInProject, SelectHow, Selection, ThingNumber};
-use wrensmith_scene::ThingId;
+use wrensmith_scene::{Document, ThingId};
 
 use crate::pace::Redraw;
-use crate::scene::{Scenes, ShownScene};
+use crate::scene::{self, SceneCopy, Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
@@ -63,17 +63,19 @@ pub(crate) struct Selected {
 pub(crate) struct SelectedHere<'w> {
     selected: Res<'w, Selected>,
     scenes: Res<'w, Scenes>,
+    copy: Res<'w, SceneCopy>,
     shown: Res<'w, ShownScene>,
 }
 
 impl SelectedHere<'_> {
     /// Whether it may be something else than before.
     pub(crate) fn is_changed(&self) -> bool {
-        self.selected.is_changed() || self.scenes.is_changed()
+        self.selected.is_changed() || self.scenes.is_changed() || self.copy.is_changed()
     }
 
     pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
-        let things = self.scenes.shown().map(|scene| self.selected.of(scene));
+        let scene = self.copy.shown().or_else(|| self.scenes.shown());
+        let things = scene.map(|scene| self.selected.of(scene));
         let things = things.into_iter().flatten();
         things.filter_map(|thing| self.shown.entity_of(*thing))
     }
@@ -128,6 +130,15 @@ impl Selected {
         self.set(scene, left);
     }
 
+    /// Forgets what is not in a scene any more.
+    pub(crate) fn keep_those_in(&mut self, scene: &PathInProject, document: &Document) {
+        let things = self.of(scene).iter().copied();
+        let gone: Vec<ThingId> = things
+            .filter(|thing| document.thing(*thing).is_none())
+            .collect();
+        self.forget(scene, &gone);
+    }
+
     /// Forgets a scene that is closed.
     pub(crate) fn close(&mut self, scene: &PathInProject) {
         self.scenes.remove(scene);
@@ -180,7 +191,7 @@ pub(crate) fn select(
 ///
 /// The same place once more finds what is behind the thing that is selected there.
 pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
-    let Some(scene) = world.resource::<Scenes>().shown().cloned() else {
+    let Some(scene) = scene::in_view(world).cloned() else {
         return;
     };
     let found = world.run_system_cached_with(pick::things_at, at);
@@ -204,7 +215,7 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
 
 /// Selects what has its middle between two corners in the view.
 pub(crate) fn select_between(world: &mut World, corners: (Vec2, Vec2), how: SelectHow) {
-    let Some(scene) = world.resource::<Scenes>().shown().cloned() else {
+    let Some(scene) = scene::in_view(world).cloned() else {
         return;
     };
     let found = world.run_system_cached_with(pick::things_between, corners);

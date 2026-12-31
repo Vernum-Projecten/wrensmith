@@ -44,9 +44,10 @@ use wrensmith_scene::{Author, Gesture, ThingId};
 use super::Tools;
 use super::hand::Hand;
 use super::outside::go_on_outside;
+use super::preview;
 use super::shift::{Group, Shift, duplicate, remove, shift};
 use crate::pace::Redraw;
-use crate::scene::{self, Scenes, split_done};
+use crate::scene::{self, SceneCopy, Scenes, split_done};
 use crate::select::{self, DeepOutline, Selected};
 use crate::show::{Helper, Samples, unit_at};
 use crate::view::ViewCamera;
@@ -191,7 +192,7 @@ fn set_up(tools: Res<Tools>, mut settings: ResMut<TransformGizmoSettings>) {
 
 /// Puts the handles into the middle of what is selected, or takes them away.
 fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
-    if world.resource::<Dragging>().now.is_some() {
+    if world.resource::<Dragging>().now.is_some() || preview::goes_on(world) {
         return;
     }
     let is_wanted = world.resource::<Tools>().tool != HandleTool::Select;
@@ -199,7 +200,7 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
     let is_deep = views.iter(world).next().is_some();
     let group = if is_wanted && is_deep {
         let selected = world.resource::<Selected>();
-        let scene = world.resource::<Scenes>().shown();
+        let scene = scene::in_view(world);
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
         (!things.is_empty())
             .then(|| Group::of(world, &things))
@@ -291,6 +292,11 @@ fn see_handles(
 /// Moves the selected things as Bevy moved the handles.
 fn move_things(world: &mut World) {
     let is_active = world.resource::<TransformGizmoState>().active;
+    if world.resource::<SceneCopy>().shown().is_some() {
+        // The app holds the scene, so nothing here is an edit.
+        preview::follow(world, is_active);
+        return;
+    }
     let drag = world.resource_mut::<Dragging>().now.take();
     let drag = match (is_active, drag) {
         (true, Some(drag)) => drag,
@@ -336,22 +342,41 @@ fn move_copies(world: &mut World, drag: &mut Drag) {
     }
 }
 
-fn go_on(world: &mut World, mut drag: Drag) -> Drag {
+/// Returns what the handles did since the press. Beyond the horizon there is nothing.
+pub(super) fn pulled(world: &mut World) -> Option<Shift> {
     let start = world.resource::<TransformGizmoState>().start_transform;
     let tool = world.resource::<Tools>().tool;
     let mut pivots = world.query_filtered::<&Transform, With<Pivot>>();
-    let Ok(now) = pivots.single(world).copied() else {
-        return drag;
-    };
+    let now = pivots.single(world).copied().ok()?;
     let by = match tool {
         HandleTool::Turn => Shift::Turn(now.rotation * start.rotation.inverse()),
         HandleTool::Scale => Shift::Scale(now.scale / start.scale, start.rotation),
         _ => Shift::Move(now.translation - start.translation),
     };
-    // Beyond the horizon the line below the pointer meets the axis behind the eye.
-    if matches!(by, Shift::Move(_)) && is_behind(world, now.translation) {
-        return drag;
+    // The line below the pointer meets the axis behind the eye there.
+    let is_beyond = matches!(by, Shift::Move(_)) && is_behind(world, now.translation);
+    (!is_beyond).then_some(by)
+}
+
+/// Works out all places in the world again. Bevy did it before the things moved, and the handles would
+/// run ahead of them.
+pub(super) fn place_again(world: &mut World) {
+    for system in [
+        world.run_system_cached(mark_dirty_trees),
+        world.run_system_cached(propagate_parent_transforms),
+        world.run_system_cached(sync_simple_transforms),
+    ] {
+        if system.is_err() {
+            // NOTE: our own design; the next round works them out anyway.
+            world.resource_mut::<Redraw>().ask();
+        }
     }
+}
+
+fn go_on(world: &mut World, mut drag: Drag) -> Drag {
+    let Some(by) = pulled(world) else {
+        return drag;
+    };
     if drag.done == Some(by) || (drag.done.is_none() && by.is_nothing()) {
         return drag;
     }
@@ -368,17 +393,7 @@ fn go_on(world: &mut World, mut drag: Drag) -> Drag {
     );
     if let Some(Ok(_)) = done {
         drag.done = Some(by);
-        // Bevy worked out the places before, and the handles would run ahead of the things.
-        for system in [
-            world.run_system_cached(mark_dirty_trees),
-            world.run_system_cached(propagate_parent_transforms),
-            world.run_system_cached(sync_simple_transforms),
-        ] {
-            if system.is_err() {
-                // NOTE: our own design; the next round works them out anyway.
-                world.resource_mut::<Redraw>().ask();
-            }
-        }
+        place_again(world);
     }
     drag
 }
@@ -426,6 +441,7 @@ pub(super) fn is_at_handle(world: &World) -> bool {
 /// Ends a drag where it is. Bevy only does that while the pointer is in the view.
 pub(super) fn end(world: &mut World) {
     world.resource_mut::<Dragging>().now = None;
+    preview::let_go(world);
     let mut state = world.resource_mut::<TransformGizmoState>();
     state.active = false;
     state.axis = None;
@@ -434,6 +450,7 @@ pub(super) fn end(world: &mut World) {
 
 /// Takes a drag back that goes on.
 pub(super) fn cancel(world: &mut World) {
+    preview::call_off(world);
     let drag = world.resource_mut::<Dragging>().now.take();
     end(world);
     let Some(Drag {

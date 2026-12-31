@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ListSteps, LoadScene, PathInProject, ReasonCode, Redo, Refusal, SceneEdit, ThingNumber, Undo,
+    HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position, ReasonCode, Redo,
+    Refusal, SceneAuthor, SceneEdit, ThingMove, ThingNumber, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, Outcome, Place, command, scene, wait};
-use crate::{DeskError, News};
+use crate::{DeskError, News, Unsaved};
 
 const TEXT: &str = "#Door // of oak\nTransform\n--\n#Wall Transform\n";
 const DOOR: ThingNumber = ThingNumber(1);
@@ -136,7 +137,70 @@ fn the_scene_in_front_is_in_the_view() -> Outcome {
     // An edit of a scene behind it does not reach the view, and is there when it comes back.
     duplicate(&app)?;
     app.ask(load(&scene()))?;
-    engine.wait_for(Some(&app.text()))
+    engine.wait_for(Some(&app.text()))?;
+    // One behind it closes, and the engine forgets its camera and its selection.
+    app.project
+        .close_scene(other.clone(), Unsaved::Keep)
+        .wait()?;
+    wait("the end of a scene", || {
+        Ok(engine.look(|copy| copy.forgotten == [other.clone()]))
+    })?;
+    assert_eq!(engine.text(), Some(app.text()));
+    Ok(())
+}
+
+/// Moves the door by one unit, as an agent or a menu does.
+fn move_door() -> MoveThings {
+    MoveThings {
+        scene: scene(),
+        things: vec![DOOR],
+        by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a way")),
+        space: HandleSpace::World,
+        author: SceneAuthor::Person,
+    }
+}
+
+#[test]
+fn things_move_together_as_the_engine_says() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let has_to_run = |answer| {
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = answer else {
+            panic!("{answer:?}");
+        };
+        let code = reason.map(|reason| reason.code);
+        assert_eq!(code, Some(ReasonCode::ViewHasToRun));
+    };
+    has_to_run(app.ask(move_door()));
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    // It comes with the edits before it, which the engine has to know first.
+    let things = vec![DOOR];
+    let (first, second) = app.ask_both(
+        command(scene(), vec![SceneEdit::Duplicate { things }]),
+        move_door(),
+    );
+    first?;
+    assert_eq!(second?.things, [DOOR]);
+    let moved = app.text();
+    assert_eq!(moved.matches("x: 1.0, y: 0.0").count(), 1, "{moved}");
+    assert_eq!(steps(&app)?, 2);
+    engine.wait_for(Some(&moved))?;
+    engine.look(|copy| copy.is_old = 1);
+    app.ask(move_door())?;
+    engine.look(|copy| copy.is_old = 9);
+    has_to_run(app.ask(move_door()));
+    let mut elsewhere = move_door();
+    elsewhere.scene = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    let answer = app.ask(elsewhere);
+    assert_eq!(answer, Err(DeskError::Refused(Refusal::SceneNotOpen)));
+
+    let engine = FakeEngine::start(Manner::Hangs)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    has_to_run(app.ask(move_door()));
+    app.ask(Undo { scene: scene() })?;
+    Ok(())
 }
 
 #[test]

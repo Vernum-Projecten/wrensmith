@@ -3,6 +3,7 @@
 
 //! What the app asks, answered once and in the order of asking.
 
+mod held;
 mod reading;
 mod scenes;
 #[cfg(test)]
@@ -12,7 +13,7 @@ mod words;
 
 use std::collections::VecDeque;
 
-use bevy::app::{App, Plugin};
+use bevy::app::{App, Last, Plugin};
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -29,6 +30,7 @@ use crate::disk::{self, Came, Disk};
 use crate::pace::Redraw;
 use crate::scene::{self, Files, Opened, Scenes, ShownScene};
 use crate::trouble::Trouble;
+use held::Following;
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]
@@ -40,7 +42,9 @@ pub(crate) struct QuestionPlugin;
 
 impl Plugin for QuestionPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Questions>();
+        app.init_resource::<Questions>()
+            .init_resource::<Following>()
+            .add_systems(Last, held::tell_drag);
     }
 }
 
@@ -216,12 +220,6 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         Asked::ListSteps(question, reply) => {
             answer(reply, || scenes::list_steps(world, &question));
         }
-        Asked::ShowScene(question, reply) => answer(reply, || scene::show(world, question)),
-        Asked::ChangeShown(question, reply) => answer(reply, || scene::change(world, question)),
-        Asked::HideScene(_, reply) => answer(reply, || Ok(hide_scene(world))),
-        Asked::CompleteValues(question, reply) => {
-            answer(reply, || Ok(scene::complete(world, &question)));
-        }
         Asked::ReadView(_, reply) => answer(reply, || Ok(viewing::state(world))),
         Asked::ChangeView(question, reply) => {
             answer(reply, || viewing::change(world, &question.changes));
@@ -236,8 +234,7 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         Asked::MoveThings(question, reply) => {
             answer(reply, || viewing::move_things(world, &question));
         }
-        // The main loop answers `End`. Dropping a newer question says that there is no answer.
-        _ => {}
+        asked => held::begin(world, asked),
     }
 }
 
@@ -331,11 +328,6 @@ fn look_at_file(
     let read = move || look(&place, &known).map_err(|error| scene::refuse_file(&error));
     let reading = Reading::start(question, reply, world.resource::<Files>(), read);
     reading.map(Answering::AnswerFileChange)
-}
-
-fn hide_scene(world: &mut World) -> Done {
-    scene::hide(world);
-    Done::new()
 }
 
 fn close_project(world: &mut World) {

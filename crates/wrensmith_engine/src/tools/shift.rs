@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::system::{Query, RunSystemOnce as _};
@@ -12,7 +13,7 @@ use bevy::ecs::world::World;
 use bevy::math::{Affine3A, Quat, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
 use bevy::transform::helper::TransformHelper;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{PathInProject, ThingAt, ThingNumber};
 use wrensmith_scene::{
     Author, Command, CommandError, CommandName, Done, Edit, FieldPath, Gesture, ThingId,
 };
@@ -20,7 +21,7 @@ use wrensmith_scene::{
 use crate::scene::{self, KnownTypes, Scenes, ShownScene, split_done};
 
 /// The key of the part that holds the place of a thing.
-const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+pub(crate) const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// How things change together, around one place in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,6 +185,55 @@ impl Group {
                     }
             })
         })
+    }
+
+    pub(super) fn things(&self) -> impl Iterator<Item = ThingId> {
+        self.all.iter().map(|start| start.thing)
+    }
+
+    /// Shows the things where a shift brings them, and leaves the scene as it is. Returns whether that
+    /// is something new.
+    pub(super) fn show(&self, world: &mut World, shift: Shift) -> bool {
+        let shown = world.resource::<ShownScene>();
+        let things = self.all.iter();
+        let things = things.filter_map(|start| Some((start, shown.entity_of(start.thing)?)));
+        let things: Vec<_> = things.collect();
+        let moves = self.moves(shift);
+        let mut is_new = false;
+        for (start, entity) in things {
+            let new = start.after(shift, self.middle);
+            // Something in the game can have taken it away.
+            let place = world.get_mut::<Transform>(entity);
+            let Some(mut place) = place.filter(|_| new.is_finite()) else {
+                continue;
+            };
+            let mut wanted = *place;
+            if moves {
+                wanted.translation = new.translation;
+            }
+            match shift {
+                Shift::Move(_) => {}
+                Shift::Turn(_) => wanted.rotation = new.rotation,
+                Shift::Scale(..) => wanted.scale = new.scale,
+            }
+            is_new |= place.set_if_neq(wanted);
+        }
+        is_new
+    }
+
+    /// Returns where a shift brings the things, for the app.
+    pub(crate) fn places(&self, shift: Shift) -> Vec<ThingAt> {
+        let moves = self.moves(shift);
+        let places = self.all.iter().filter_map(|start| {
+            let new = start.after(shift, self.middle);
+            new.is_finite().then(|| ThingAt {
+                thing: ThingNumber(start.thing.number()),
+                translation: moves.then(|| new.translation.to_array()),
+                rotation: matches!(shift, Shift::Turn(_)).then(|| new.rotation.to_array()),
+                scale: matches!(shift, Shift::Scale(..)).then(|| new.scale.to_array()),
+            })
+        });
+        places.collect()
     }
 
     /// Returns the edits that bring the things from where they were to where they belong now.

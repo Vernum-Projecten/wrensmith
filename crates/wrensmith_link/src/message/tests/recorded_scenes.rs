@@ -5,12 +5,13 @@
 
 use super::super::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, Event, FileAnswer, FollowDrag, ForgetWork, GoToStep, HideScene,
-    InputNumber, KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, Question as _, ReadThing,
-    Reason, ReasonCode, Redo, Refusal, RelatedInfo, SaveScene, SceneAuthor, SceneChanges,
-    SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, ShowScene, StepInfo, StepNumber,
-    Steps, ThingAt, ThingContent, ThingHolder, ThingInfo, ThingNumber, ThingParts, ThingPlace,
-    Things, Undo, ValueInside, WorkFolder,
+    Dragged, EditScene, EndDrag, Event, FileAnswer, FindPlaces, FollowDrag, ForgetScene,
+    ForgetWork, FoundPlaces, GoToStep, HandleSpace, InputNumber, KeepWork, ListSteps, ListThings,
+    LookAtScene, PartInfo, Position, Question as _, ReadThing, Reason, ReasonCode, Redo, Refusal,
+    RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
+    SceneFile, SceneState, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent,
+    ThingHolder, ThingInfo, ThingMove, ThingNumber, ThingParts, ThingPlace, Things, Undo,
+    ValueInside, WorkFolder,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -174,7 +175,14 @@ fn questions() -> Vec<Sample> {
             to: 8,
             change: vec![1].into(),
         }),
-        question(HideScene {}),
+        question(ForgetScene { scene: scene() }),
+        question(FindPlaces {
+            scene: scene(),
+            version: 8,
+            things: vec![DOOR],
+            by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a place")),
+            space: HandleSpace::World,
+        }),
         question(FollowDrag {
             scene: scene(),
             press: InputNumber(12),
@@ -259,11 +267,15 @@ fn answers() -> Vec<Sample> {
         Dragged::To {
             places: places.clone(),
         },
-        Dragged::LetGo { places },
+        Dragged::LetGo {
+            places: places.clone(),
+        },
         Dragged::Nothing {},
     ];
+    let found = FoundPlaces { places };
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),
+        sample("found_places", Kind::Answer, &found),
         sample("scene_edited", Kind::Answer, &edited),
         sample("things", Kind::Answer, &things),
         sample("thing_content", Kind::Answer, &content),

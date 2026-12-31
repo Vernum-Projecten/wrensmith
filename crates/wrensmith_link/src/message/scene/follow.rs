@@ -44,9 +44,13 @@ pub struct ChangeShown {
     pub change: SceneBytes,
 }
 
-/// Empties the view. It works too when nothing is in it.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct HideScene {}
+/// Says that a scene closed. The view is empty then when it was in it, and nobody remembers what was
+/// selected or where the camera stood.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ForgetScene {
+    /// The file of the scene.
+    pub scene: PathInProject,
+}
 
 /// Asks for whole values, for an edit that sets a value inside one which the file leaves out.
 ///

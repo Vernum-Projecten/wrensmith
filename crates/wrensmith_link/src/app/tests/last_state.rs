@@ -8,7 +8,7 @@ use wrensmith_project::trust::FolderMark;
 use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
-    AnyQuestion, CloseProject, CloseScene, HideScene, InputNumber, LoadScene, OpenProject,
+    AnyQuestion, CloseProject, CloseScene, ForgetScene, InputNumber, LoadScene, OpenProject,
     PathInProject, ProjectFolder, Question as _, Refusal, ShowScene, UnsavedEdits,
 };
 
@@ -207,7 +207,7 @@ fn a_scene_in_pieces_is_a_suspect_from_its_first_piece() {
     assert_eq!(suspects(&state), ["b"]);
     answered(&mut state, 4, Ended::Worked);
     assert_eq!(scenes(&state), ["b"], "it takes the place of the other one");
-    state.asks(5, &HideScene {}.into_any());
+    state.asks(5, &ForgetScene { scene: scene("b") }.into_any());
     answered(&mut state, 5, Ended::Worked);
     assert_eq!(scenes(&state).len(), 0);
 }

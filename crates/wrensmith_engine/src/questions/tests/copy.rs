@@ -9,7 +9,7 @@ use bevy::ecs::query::With;
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, HideScene, Refusal, SceneText, ShowScene, ValueInside,
+    ChangeShown, CompleteValues, ForgetScene, Refusal, SceneText, ShowScene, ValueInside,
 };
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
@@ -91,10 +91,10 @@ fn the_view_follows_the_scene_of_the_app() -> Outcome {
     let undo = held.change(|scene| scene.undo().expect("a list").expect("a step"));
     desk.ask(undo)?;
     assert_eq!(names(&mut desk), ["Door"]);
-    desk.ask(HideScene {})?;
+    desk.ask(ForgetScene { scene: scene() })?;
     assert_eq!(names(&mut desk).len(), 0);
     // It works too when nothing is there.
-    desk.ask(HideScene {})?;
+    desk.ask(ForgetScene { scene: scene() })?;
     Ok(())
 }
 
