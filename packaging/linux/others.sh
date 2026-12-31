@@ -98,6 +98,11 @@ ready() {
   # Without a screen, so that a window would be an error.
   said="$(env -u DISPLAY -u WAYLAND_DISPLAY TMPDIR="$work/temporary" "$1" --self-check)"
   [[ "$said" = "wrensmith "*" is ready" ]] || { echo "the check says: $said" >&2; exit 1; }
+  # An AppImage takes its mount away right after its end.
+  for _ in $(seq 50); do
+    [[ "$before" = "$(find "$work" | sort)" ]] && break
+    sleep 0.2
+  done
   diff <(echo "$before") <(find "$work" | sort) || { echo "the check left these behind" >&2; exit 1; }
   echo "$said, and it left nothing behind"
 }

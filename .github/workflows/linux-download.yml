@@ -172,7 +172,8 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           packaging/linux/try.sh pictures/appimage.png made/*.AppImage
           packaging/linux/others.sh paths made/*.AppImage
-          packaging/linux/others.sh ready made/*.AppImage
+          # Mounted, as people start it. Unpacked, the runtime of AppImage leaves its files in the temporary folder.
+          env -u APPIMAGE_EXTRACT_AND_RUN packaging/linux/others.sh ready made/*.AppImage
           sudo apt-get install -y --no-install-recommends ./made/*.deb
           # The app asks the same to know that it came as our .deb.
           dpkg-query --search /usr/lib/wrensmith/deb-package
