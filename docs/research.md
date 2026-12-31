@@ -2082,13 +2082,17 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
 
 Read on 31 December 2026. An AI read it, and is no lawyer.
 
-- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
-  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
-  in our two programs. We did not make a map of those.
+- **In our `dxcompiler.dll`:** parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp`, as its map shows.
+- **In our two programs:** `crt-static` links the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) into them.
+  The library of Rust 1.101.0 has `libc` 0.2.191, which names `libcmt` for that ([source](https://docs.rs/crate/libc/0.2.191/source/src/windows/mod.rs)), and Microsoft
+  says that the linker then uses "`libcmt.lib`, `libvcruntime.lib`, and `libucrt.lib`"
+  ([CRT library features](https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features)). The C++ library `libcpmt` comes "if you include one of the C++ standard library header
+  files". Of all our libraries for Windows only `blake3` builds C or assembly, and none builds C++. We did not make a map of the two programs.
 - The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
-  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  the computers of GitHub have, are a Word file, last updated on 1 October 2025. For each part of the "Distributable Code" that you distribute you must "add significant primary functionality to it in your applications",
   "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
-  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims, including attorneys’ fees, related to the distribution or use of your
+  applications, except to the extent that any claim is based solely on the Distributable Code".
 - The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
   packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
   counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the

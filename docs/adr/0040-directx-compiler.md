@@ -3,10 +3,10 @@
 
 # 0040: We build the compiler for DirectX 12 ourselves, and it lies beside the engine
 
-Status: accepted, 2026-12-31. The owner decided that we build it from its source (issue 276). One question at
-the end is open, about the C++ libraries of Microsoft. **Until the owner answers it, nobody pushes a tag `dxc-*`**, because the
-release of the compiler is public and stays for good. The app then goes without the file and uses FXC. The workflow, its trials on
-a branch, and all other work go on.
+Status: accepted, 2026-12-31. The owner decided that we build it from its source (issue 276), and accepted the terms of Microsoft
+for the parts of its libraries that are linked in, see the end. He also decided that the tags and releases of this repository show only versions of
+Wrensmith. **So nobody pushes a tag `dxc-*`.** Issue 276 moves the build into the release of the app, and changes points 2 and 3 below. Until then
+the app goes without the file and uses FXC.
 
 ## Context
 
@@ -62,15 +62,21 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    `use_gpu_instance_buffer_builder: false`, which leaves many of them out, and the scene never
    appeared on Linux.
 
-## Open: the C++ libraries of Microsoft
+## The C++ libraries of Microsoft
 
 Our file is made with the C++ compiler of Microsoft, and the linker puts small parts of its libraries into
 it: the C and C++ runtime, one object of ATL and three of `comsupp`. Our two programs are linked
 with the C runtime in the same way (`crt-static`, [ADR 0047](0047-downloads-and-updates.md)), so this question is
 older than the compiler. The terms of Visual Studio 2026 ask us to "require distributors and external end
 users to agree to terms that protect the Distributable Code at least as much as these license terms". The
-[research](../research.md#the-compiler-for-directx-12) has the whole text and where it is unclear. An AI read
-this and is no lawyer. What could be done:
+[research](../research.md#the-c-libraries-of-microsoft-in-our-programs) has the sentences and where they are unclear.
+
+**The owner decided on 31 December 2026: we accept these terms for the linked parts, in our two programs and in our build of the
+compiler, and name the parts openly.** The [page with the licences](https://wrensmith.eu/licences/) names them, and goes into every package. An AI read the terms and is no
+lawyer, and no lawyer looked at this. It is unclear whether all linked parts are on the lists of Microsoft: the Universal C Runtime is, and we did not
+find the others. How our users hear of the terms is not decided yet.
+
+These were the other choices:
 
 - **Leave out ATL and `comsupp`.** The source has no switch for it, so we would carry a patch. The C runtime stays.
 - **Build DXC with Clang and its own C++ library.** Its makers have not taken the change for that yet
@@ -82,7 +88,7 @@ this and is no lawyer. What could be done:
 
 - The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too.
 - A tag on another commit brings its own workflow, which can leave out every check of ours. So a ruleset has to let only the owner make
-  a tag `dxc-*`, and another one has to keep everybody from moving or removing it. Both are settings of the owner, and neither is there yet.
+  a tag `dxc-*`, and another one has to keep everybody from moving or removing it. Both are settings of the owner, and there since 31 December 2026.
 - The release waits for an approval in an environment of its own, `directx-compiler`, which holds no key. The one of the app, `release`, has the
   keys. GitHub makes an environment that is missing without any protection, so the workflow asks GitHub first, and stops when nobody has to
   approve or anything but a tag `dxc-*` gets in. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the order.

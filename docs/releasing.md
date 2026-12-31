@@ -67,15 +67,15 @@ auto_updates true
 ## A new compiler for DirectX 12
 
 We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has releases of its own, such as `dxc-1.10.2611-1`, and
-the app and the website do not see them. **There is none yet, and nobody pushes such a tag before the owner answered the open
-question in that record.** Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
+the app and the website do not see them. **There is none, and nobody pushes such a tag:** the owner wants only versions of Wrensmith among the
+tags, so issue 276 moves this build into the release of the app, and changes this part. Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
 
-Before the first tag, the owner sets this once, in this order:
+The owner set these three on 31 December 2026. They go away with that change:
 
-1. The ruleset "release tags" gets `refs/tags/dxc-*`. Then nobody can move or remove such a tag, and it needs a signature.
-2. A second ruleset for `refs/tags/dxc-*` has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
+1. The ruleset "compiler tags stay" for `refs/tags/dxc-*`: nobody can move or remove such a tag, and it needs a signature.
+2. The ruleset "compiler tags are made by the owner" for the same tags has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
    who may bypass a ruleset may bypass all of its rules, and the first one is for everybody.
-3. A new environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
+3. The environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
 
 The workflow refuses a tag while that environment is missing or open for more. A tag on another commit brings its own workflow without
 that check, so the rulesets come first. They do not stop a workflow on a branch, which can publish too. Only who can write to the
