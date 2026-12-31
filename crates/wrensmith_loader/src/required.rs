@@ -4,7 +4,7 @@
 //! Components that are there because Rust code put them over a file, or because another one needs them.
 
 use std::any::TypeId;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::asset::AssetServer;
@@ -152,11 +152,20 @@ fn put_again(world: &mut World, registry: &TypeRegistry, thing: Entity, kind: Ty
     }
 }
 
+/// A component that something else in the file brings now.
+pub(crate) struct Again {
+    kind: TypeId,
+    /// The value that Bevy gave it before. Nothing when the game has no say in it.
+    before: Option<Arc<dyn PartialReflect>>,
+    /// What the game had. It can have removed the component.
+    of_game: Option<Box<dyn PartialReflect>>,
+}
+
 /// Removes what components of a file brought, when another one brings it now or none. Then gives the thing what
 /// its components that stay bring. Those that change or come do it themselves.
 ///
-/// `gone` are the components that the file does not have any more, and that are removed already. Returns whether
-/// anything else went.
+/// `gone` are the components that the file does not have any more, and that are removed already. Call
+/// [`keep_what_the_game_did`] with the answer when all components of the file are there.
 pub(crate) fn follow_what_is_brought(
     world: &mut World,
     registry: &TypeRegistry,
@@ -165,17 +174,17 @@ pub(crate) fn follow_what_is_brought(
     gone: &[TypeId],
     is_fixed: impl Fn(TypeId) -> bool,
     is_changed: impl Fn(TypeId) -> bool,
-) -> bool {
+) -> Vec<Again> {
     let (before, now) = (order(old), order(new));
+    let mut again: Vec<Again> = Vec::new();
     if before == now {
-        return false;
+        return again;
     }
     let before = bringers(world, registry, &before);
     let now = bringers(world, registry, &now);
     let brought = world.get::<Brought>(thing);
-    let brought: Vec<ComponentId> = brought.into_iter().flat_map(|it| &it.0).copied().collect();
-    let mut lost = gone.to_vec();
-    for id in brought {
+    let brought = brought.map_or_else(BTreeMap::new, |brought| brought.0.clone());
+    for (id, value) in brought {
         let kind = world
             .components()
             .get_info(id)
@@ -183,26 +192,75 @@ pub(crate) fn follow_what_is_brought(
         let Some(kind) = kind.filter(|kind| !is_fixed(*kind)) else {
             continue;
         };
-        if before.contains_key(&kind)
-            && before.get(&kind) != now.get(&kind)
-            && let Ok(mut thing) = world.get_entity_mut(thing)
-        {
+        if !before.contains_key(&kind) || before.get(&kind) == now.get(&kind) {
+            continue;
+        }
+        let of_game = registry.get_type_data::<ReflectComponent>(kind);
+        let of_game = of_game.and_then(|component| value_of(world, component, thing));
+        // What the file itself said before is not what the game did.
+        let is_only_brought = now.contains_key(&kind) && !gone.contains(&kind);
+        if is_only_brought && value.is_none() {
+            // Nobody can say whether the value is another one now, so the game keeps what it has.
+            continue;
+        }
+        if let Ok(mut thing) = world.get_entity_mut(thing) {
             thing.remove_by_id(id);
             if let Some(mut brought) = thing.get_mut::<Brought>() {
                 brought.0.remove(&id);
             }
-            lost.push(kind);
+            again.push(Again {
+                kind,
+                before: value.filter(|_| is_only_brought),
+                of_game,
+            });
         }
     }
-    for kind in &lost {
-        match now.get(kind) {
+    let lost: Vec<TypeId> = gone
+        .iter()
+        .copied()
+        .chain(again.iter().map(|it| it.kind))
+        .collect();
+    for kind in lost {
+        match now.get(&kind) {
             Some(bringer) if is_changed(*bringer) => {}
             Some(bringer) => put_again(world, registry, thing, *bringer),
             // Something from the code or the game can still need it.
-            None => bring_back(world, registry, thing, *kind),
+            None => bring_back(world, registry, thing, kind),
         }
     }
-    lost.len() > gone.len()
+    again
+}
+
+/// Gives back what the game did with the components that come from something else in the file now. When that
+/// brings another value, the file changed, and its value stays.
+pub(crate) fn keep_what_the_game_did(
+    world: &mut World,
+    registry: &TypeRegistry,
+    thing: Entity,
+    again: Vec<Again>,
+) {
+    for Again {
+        kind,
+        before,
+        of_game,
+    } in again
+    {
+        let (Some(before), Some(component)) =
+            (before, registry.get_type_data::<ReflectComponent>(kind))
+        else {
+            continue;
+        };
+        let now = value_of(world, component, thing);
+        let is_other = now.is_none_or(|now| now.reflect_partial_eq(&*before) == Some(false));
+        if let Ok(mut thing) = world.get_entity_mut(thing)
+            && !is_other
+        {
+            match of_game {
+                Some(value) => component.insert(&mut thing, &*value, registry),
+                None => component.remove(&mut thing),
+            }
+        }
+    }
 }
 
 /// Returns the components of a thing in the order in which they come to it.
@@ -246,10 +304,23 @@ pub(crate) fn insert_with(
     // A hook of the game can remove an entity at any moment.
     if let Ok(mut thing) = world.get_entity_mut(thing) {
         component.insert(&mut thing, value, registry);
-        if !brings.is_empty() {
-            let mut brought = thing.entry::<Brought>().or_default();
-            brought.get_mut().0.extend(brings);
-        }
+    }
+    if brings.is_empty() {
+        return;
+    }
+    let values = brings.into_iter().map(|id| {
+        let kind = world
+            .components()
+            .get_info(id)
+            .and_then(ComponentInfo::type_id);
+        let component = kind.and_then(|kind| registry.get_type_data::<ReflectComponent>(kind));
+        let value = component.and_then(|component| value_of(world, component, thing));
+        (id, value.map(Arc::from))
+    });
+    let values: Vec<_> = values.collect();
+    if let Ok(mut thing) = world.get_entity_mut(thing) {
+        let mut brought = thing.entry::<Brought>().or_default();
+        brought.get_mut().0.extend(values);
     }
 }
 

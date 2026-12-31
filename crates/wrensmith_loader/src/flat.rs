@@ -75,11 +75,13 @@ pub(crate) struct Layer {
 impl FlatComponent {
     /// Whether two files say the same about it.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        fn parts(component: &FlatComponent) -> impl Iterator<Item = &Arc<str>> {
-            let layers = component.layers.iter();
-            layers.flat_map(|layer| layer.parts.iter().map(|part| &part.text))
-        }
-        parts(self).eq(parts(other))
+        self.words().eq(other.words())
+    }
+
+    /// Returns what the files say about it, the one below first.
+    pub(crate) fn words(&self) -> impl Iterator<Item = &Arc<str>> {
+        let layers = self.layers.iter();
+        layers.flat_map(|layer| layer.parts.iter().map(|part| &part.text))
     }
 }
 

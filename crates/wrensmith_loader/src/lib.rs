@@ -43,7 +43,8 @@
 //!
 //! - This counts for each component as a whole, and for the name of a thing. A thing with another name is
 //!   a new one, apart from the first thing.
-//! - What a component of the file needs comes and goes with it.
+//! - What a component of the file needs, such as a `Transform`, comes and goes with it. While something in the file
+//!   still brings it with the same value, it stays as the game has it, also when its lines have another order.
 //! - What Rust code puts around a file when it is spawned, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, stays
 //!   for good. Everything that comes after the event [`Ready`](bevy::scene::Ready) is the game.
 //!
@@ -84,8 +85,7 @@ pub struct BsnPlugin;
 
 impl Plugin for BsnPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(build::note_code)
-            .init_resource::<build::Unfinished>()
+        app.init_resource::<build::Unfinished>()
             .init_resource::<reload::Missing>()
             .init_asset_loader::<BsnLoader>()
             .add_systems(

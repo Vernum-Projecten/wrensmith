@@ -73,12 +73,16 @@ On a thing that stays, this means:
 
 - A component is written again when its text in the file is different, and then what the game changed in it goes.
   One that points to another thing is also written again when that is a new thing. The name follows the same rule.
+- A component that no file writes and that another one needs, such as a `Transform`, stays as the game has it while
+  something in the file still brings it with the same value. So a lamp that the game moved does not jump back when two
+  lines swap. With another value the file wins, and with the last one that needs it the component goes.
 - A component that comes in the file goes over one that the game has put there.
 - Bevy gives a thing what a component needs, such as a `GlobalTransform` for a `Transform`. That belongs to the
-  first component of the file that brings it. When this one goes, it goes too, or it comes anew from the next one
-  that needs it. So a thing has the same components as after a new start.
-- What Rust code puts over a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, is found when Bevy says that the
-  scene is ready. What comes after that moment is the game. A component that only came because one in the code
+  first component of the file that brings it. When this one goes, it goes too, or the next one that needs it brings
+  it. So a thing has the same components as after a new start.
+- What Rust code puts over a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, is noted in the moment in which Bevy
+  puts it on the thing, by a hook of a component of ours. A hook comes before every observer, and Bevy gives observers no
+  order. So nothing that a game does is taken for code. A component that only came because one in the code
   needs it is no word of the code, so the file can still set it.
 - When a `Transform` goes, what is in the thing stands where a new start has it.
 

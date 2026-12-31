@@ -23,11 +23,11 @@ use bevy::reflect::TypeRegistry;
 use bevy::scene::{ResolvedScene, ScenePatch};
 use tracing::info;
 
-use crate::build::{ByCode, FileThing, FromFile, insert, mark, point, spawn};
+use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
 use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
 use crate::place::forget_old_places;
 use crate::relation::{Relation, know_relationships};
-use crate::required::{follow_what_is_brought, of_code};
+use crate::required::{Again, Given, follow_what_is_brought, keep_what_the_game_did, of_code};
 
 /// Looks which files Bevy read again.
 #[expect(
@@ -63,10 +63,10 @@ pub(crate) fn follow_files(
             let old = scenes.entry(key).or_insert_with(|| Old {
                 flat: Arc::clone(&thing.flat),
                 entities: vec![None; thing.flat.things.len()],
-                by_code: ByCode::Known(Vec::new()),
+                by_code: Vec::new(),
             });
             if thing.at == 0 {
-                old.by_code = thing.by_code.clone();
+                old.by_code.clone_from(&thing.by_code);
             }
             if let Some(place) = old.entities.get_mut(thing.at) {
                 *place = Some(entity);
@@ -93,7 +93,7 @@ struct Old {
     flat: Arc<Flat>,
     /// The entity of each thing. The game may have removed some.
     entities: Vec<Option<Entity>>,
-    by_code: ByCode,
+    by_code: Vec<Given>,
 }
 
 impl Old {
@@ -101,11 +101,7 @@ impl Old {
         let Some(first) = self.entities.first().copied().flatten() else {
             return;
         };
-        let mut by_code = match self.by_code {
-            ByCode::Known(given) => given,
-            // Bevy never got done with it, so there is no code around it.
-            ByCode::After(_) => Vec::new(),
-        };
+        let mut by_code = self.by_code;
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         know_relationships(world, &registry);
@@ -130,7 +126,7 @@ impl Old {
             _ => HashSet::new(),
         };
         let nothing = HashSet::new();
-        let mut moved = Vec::new();
+        let (mut moved, mut brought_again) = (Vec::new(), Vec::new());
         let mut entities: Vec<Option<Entity>> = vec![None; new.things.len()];
         for (at, thing) in new.things.iter().enumerate() {
             let old = same.get(at).copied().flatten();
@@ -156,9 +152,9 @@ impl Old {
             }
             if let (Some(entity), Some(old)) = (entity, self.flat.things.get(old)) {
                 let stays = if at == 0 { &code_wins } else { &nothing };
-                if change(world, &registry, entity, (old, thing), stays) {
-                    moved.push(entity);
-                }
+                let (went, again) = change(world, &registry, entity, (old, thing), stays);
+                moved.extend(went.then_some(entity));
+                brought_again.push((entity, again));
             }
         }
         // What points to the same things as before stays, with what the game changed in it.
@@ -183,12 +179,15 @@ impl Old {
         let is_wanted = |at, kind| !stays.contains(&(at, kind));
         let things = 0..new.things.len();
         point(world, &registry, new, things, &entities, is_wanted);
+        for (entity, again) in brought_again {
+            keep_what_the_game_did(world, &registry, entity, again);
+        }
         sort_lists(world, &registry, new, &entities);
         forget_old_places(world, moved.into_iter());
         if let Some(place) = entities.first_mut() {
             *place = Some(first);
         }
-        mark(world, new, &entities, &ByCode::Known(by_code));
+        mark(world, new, &entities, &by_code);
     }
 }
 
@@ -235,14 +234,14 @@ fn kinds_changed(old: &FlatThing, new: &FlatThing) -> HashSet<TypeId> {
 }
 
 /// Changes the components of a thing that are different in the file now, apart from those that stay.
-/// Returns whether any went.
+/// Returns whether any went, and those that something else brings now.
 fn change(
     world: &mut World,
     registry: &TypeRegistry,
     entity: Entity,
     (old, new): (&FlatThing, &FlatThing),
     stays: &HashSet<TypeId>,
-) -> bool {
+) -> (bool, Vec<Again>) {
     if old.name != new.name
         && !stays.contains(&TypeId::of::<Name>())
         && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -267,13 +266,14 @@ fn change(
     let is_fixed = |kind| stays.contains(&kind) || is_there(kind);
     let is_changed = |kind| changed.contains(&kind);
     let things = (old, new);
-    let went = follow_what_is_brought(world, registry, entity, things, &gone, is_fixed, is_changed);
+    let again =
+        follow_what_is_brought(world, registry, entity, things, &gone, is_fixed, is_changed);
     for component in &new.components {
         if changed.contains(&component.kind) && !stays.contains(&component.kind) {
             insert(world, registry, entity, component);
         }
     }
-    went || !gone.is_empty()
+    (!gone.is_empty() || !again.is_empty(), again)
 }
 
 /// Puts what is in a thing in the order of the file, before what the game added.

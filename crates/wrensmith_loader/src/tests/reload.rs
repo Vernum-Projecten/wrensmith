@@ -3,6 +3,9 @@
 
 //! What stays and what changes when a file is read again.
 
+use bevy::ecs::lifecycle::Add;
+use bevy::ecs::system::{Commands, Query};
+
 use super::*;
 use crate::build::FileThing;
 
@@ -449,6 +452,152 @@ fn a_place_that_goes_and_comes_back_moves_what_is_in_it() -> Answer {
             game.app.update();
             let stands = game.get::<GlobalTransform>(inside).ok_or("a place")?;
             assert_eq!(stands.translation().x, *x, "{first}");
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+#[require(House, Transform)]
+struct Wall;
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+#[require(House, Transform)]
+struct Roof;
+
+const WALL: &str = "wrensmith_loader::tests::reload::Wall";
+const ROOF: &str = "wrensmith_loader::tests::reload::Roof";
+
+/// A lamp has a `Transform` that no file writes, and the game moves it.
+#[test]
+fn what_is_only_brought_stays_as_the_game_has_it() -> Answer {
+    let steps = [
+        (
+            "another order",
+            format!("{WALL} {ROOF}"),
+            format!("{ROOF} {WALL}"),
+        ),
+        ("one in front", WALL.to_owned(), format!("{ROOF} {WALL}")),
+        ("one behind", WALL.to_owned(), format!("{WALL} {ROOF}")),
+        (
+            "a scene in front",
+            WALL.to_owned(),
+            format!(":\"b.bsn\" {WALL}"),
+        ),
+        (
+            "the first one goes",
+            format!("{WALL} {ROOF}"),
+            ROOF.to_owned(),
+        ),
+        ("the other one comes", WALL.to_owned(), ROOF.to_owned()),
+        ("something else", WALL.to_owned(), format!("{WALL} LAMP")),
+    ];
+    for (what, first, then) in steps {
+        for name in ["#Top", "#In"] {
+            let text = |own: &str| match name {
+                "#Top" => format!("#Top {own}"),
+                _ => format!("#Top PLACE CHILDREN [ #In {own} CHILDREN [ #Deep PLACE ] ]"),
+            };
+            let mut game = Game::new(&[("a.bsn", &scene(&text(&first))), ("b.bsn", ROOF)])?;
+            game.app.register_type::<Wall>().register_type::<Roof>();
+            let top = game.spawn("a.bsn")?;
+            let thing = game.named(name.trim_start_matches('#'));
+            game.app.update();
+            let mut thing_now = game.app.world_mut().entity_mut(thing);
+            thing_now.get_mut::<House>().ok_or("a house")?.rooms = 77;
+            thing_now
+                .get_mut::<Transform>()
+                .ok_or("a place")?
+                .translation
+                .x = 4.0;
+            save(&mut game, top, &text(&then))?;
+            game.app.update();
+            assert_eq!(rooms(&mut game, thing)?, 77, "{what} {name}");
+            let place = game.get::<Transform>(thing).ok_or("a place")?;
+            assert_eq!(place.translation.x, 4.0, "{what} {name}");
+            let stands = game.get::<GlobalTransform>(thing).ok_or("a place")?;
+            assert_eq!(stands.translation().x, 4.0, "{what} {name}");
+            if name == "#In" {
+                let deep = game.named("Deep");
+                let deep = game.get::<GlobalTransform>(deep).ok_or("a place")?;
+                assert_eq!(deep.translation().x, 4.0, "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The two bring a house with another number of rooms, so the file says something new.
+#[test]
+fn another_value_that_is_brought_comes_from_the_file() -> Answer {
+    let mut game = Game::new(&[("a.bsn", &scene(&format!("#Top {WALL} {VILLAGE}")))])?;
+    game.app.register_type::<Village>().register_type::<Wall>();
+    let top = game.spawn("a.bsn")?;
+    assert_eq!(rooms(&mut game, top)?, 0);
+    game.app
+        .world_mut()
+        .get_mut::<House>(top)
+        .ok_or("a house")?
+        .rooms = 77;
+    save(&mut game, top, &format!("#Top {VILLAGE} {WALL}"))?;
+    assert_eq!(rooms(&mut game, top)?, 4);
+    Ok(())
+}
+
+/// What the game removed does not come back with a line that has another place.
+#[test]
+fn what_the_game_took_away_stays_away() -> Answer {
+    let mut game = Game::new(&[("a.bsn", &scene(&format!("#Top {WALL} {ROOF}")))])?;
+    game.app.register_type::<Wall>().register_type::<Roof>();
+    let top = game.spawn("a.bsn")?;
+    game.app.world_mut().entity_mut(top).remove::<House>();
+    save(&mut game, top, &format!("#Top {ROOF} {WALL}"))?;
+    assert_eq!(game.get::<House>(top), None);
+    Ok(())
+}
+
+/// A game can do its own things as soon as a scene is ready, and Bevy gives observers no order.
+#[test]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Bevy gives an observer its values so"
+)]
+fn what_the_game_does_when_a_scene_is_ready_is_not_code_around_the_file() -> Answer {
+    fn in_place(ready: On<'_, '_, Ready>, mut houses: Query<'_, '_, &mut House>) {
+        if let Ok(mut house) = houses.get_mut(ready.entity) {
+            house.rooms = 50;
+        }
+    }
+    fn by_command(ready: On<'_, '_, Ready>, mut commands: Commands<'_, '_>) {
+        commands.entity(ready.entity).insert(House {
+            rooms: 50,
+            ..House::default()
+        });
+    }
+    fn when_it_comes(added: On<'_, '_, Add<Sign>>, mut houses: Query<'_, '_, &mut House>) {
+        if let Ok(mut house) = houses.get_mut(added.entity) {
+            house.rooms = 50;
+        }
+    }
+    for inside in ["", "CHILDREN [ #In ]", "RIDERS [ #In ]"] {
+        for way in 0..3 {
+            let text = |rooms: u32| format!("#Top HOUSE {{ rooms: {rooms} }} {inside}");
+            let mut game = Game::new(&[("a.bsn", &scene(&text(1)))])?;
+            match way {
+                0 => game.app.add_observer(in_place),
+                1 => game.app.add_observer(by_command),
+                _ => game.app.add_observer(when_it_comes),
+            };
+            let around = bsn! { :"a.bsn" Sign("code") };
+            let top = game.app.world_mut().queue_spawn_scene(around).id();
+            game.until(|world| world.resource::<Told>().0.contains(&top))?;
+            game.app.update();
+            assert_eq!(rooms(&mut game, top)?, 50, "{way} {inside}");
+            save(&mut game, top, &text(2))?;
+            assert_eq!(rooms(&mut game, top)?, 2, "{way} {inside}");
+            assert_eq!(game.get::<Sign>(top), Some(Sign("code".to_owned())));
         }
     }
     Ok(())

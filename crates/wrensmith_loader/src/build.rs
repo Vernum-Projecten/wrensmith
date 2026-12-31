@@ -8,23 +8,22 @@
 //! What points to another thing comes last, when all of them are there.
 
 use std::any::TypeId;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::asset::{AssetServer, Handle};
 use bevy::ecs::change_detection::Tick;
-use bevy::ecs::component::{Component, ComponentId, Components};
+use bevy::ecs::component::{Component, ComponentId};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::error::BevyError;
 use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::name::Name;
-use bevy::ecs::observer::On;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
-use bevy::ecs::system::{Commands, Query, Res, SystemChangeTick};
 use bevy::ecs::template::{Template, TemplateContext};
-use bevy::ecs::world::{EntityRef, EntityWorldMut, World};
+use bevy::ecs::world::{DeferredWorld, World};
 use bevy::reflect::{PartialReflect, TypeInfo, TypeRegistration, TypeRegistry};
 use bevy::scene::{
     EmptySceneEffect, Ready, ResolveContext, ResolveSceneError, ResolvedScene, Scene, ScenePatch,
@@ -60,6 +59,7 @@ impl Scene for FileScene {
             }
         }
         scene.insert_template(FromFile::new(&flat, 0));
+        scene.insert_template(AroundFile(flat));
         Ok(())
     }
 
@@ -114,8 +114,8 @@ struct Spawn {
     left: usize,
     /// The moment after the first thing got its components. Rust code around the file comes later.
     dressed: Tick,
-    /// What that code gave the first thing. Bevy puts it there before the children come.
-    by_code: Option<Vec<Given>>,
+    /// What that code gave the first thing.
+    by_code: Vec<Given>,
 }
 
 /// Belongs to each entity of a file while Bevy watches the files.
@@ -125,23 +125,16 @@ pub(crate) struct FileThing {
     pub(crate) at: usize,
     /// The entity of the first thing.
     pub(crate) first: Entity,
-    /// What Rust code gave the first thing itself.
-    pub(crate) by_code: ByCode,
+    /// What Rust code gave the first thing itself, as in `bsn! { :"a.bsn" Size(2) }`.
+    pub(crate) by_code: Vec<Given>,
     /// Bevy reads a file again only while somebody has it, and a scene in `bsn!` is gone after its spawn.
     _file: Option<Handle<ScenePatch>>,
 }
 
-/// The components that Rust code puts over those of a file, as in `bsn! { :"a.bsn" Size(2) }`.
-#[derive(Clone, Debug)]
-pub(crate) enum ByCode {
-    /// The code comes after this moment. [`note_code`] looks when Bevy is done with the thing.
-    After(Tick),
-    Known(Vec<Given>),
-}
-
-/// The components that a thing got only because one in its file needs them.
+/// The components that a thing got only because one in its file needs them. Each with the value that Bevy gave
+/// it, when that can be copied.
 #[derive(Component, Default)]
-pub(crate) struct Brought(pub(crate) HashSet<ComponentId>);
+pub(crate) struct Brought(pub(crate) BTreeMap<ComponentId, Option<Arc<dyn PartialReflect>>>);
 
 fn key(flat: &Arc<Flat>) -> usize {
     Arc::as_ptr(flat).addr()
@@ -171,21 +164,14 @@ fn begin(world: &mut World, flat: &Arc<Flat>, entity: Entity) {
             at = end;
         }
     }
-    if left == 0 {
-        point_all(world, flat, &entities, &mut Vec::new());
-        let by_code = ByCode::After(world.increment_change_tick());
-        finish(world, flat, &entities, &by_code);
-    } else {
-        let dressed = world.increment_change_tick();
-        let spawn = Spawn {
-            entities,
-            left,
-            dressed,
-            by_code: None,
-        };
-        let mut unfinished = world.resource_mut::<Unfinished>();
-        unfinished.0.insert(key(flat), spawn);
-    }
+    let spawn = Spawn {
+        entities,
+        left,
+        dressed: world.increment_change_tick(),
+        by_code: Vec::new(),
+    };
+    let mut unfinished = world.resource_mut::<Unfinished>();
+    unfinished.0.insert(key(flat), spawn);
 }
 
 /// Makes a child of the first thing, with everything in it.
@@ -206,23 +192,21 @@ fn go_on(world: &mut World, flat: &Arc<Flat>, at: usize, entity: Entity) {
         spawn(world, &registry, flat, inside, &mut spawn_of_all.entities);
     }
     spawn_of_all.left = spawn_of_all.left.saturating_sub(1);
-    let entities = &spawn_of_all.entities;
-    let first = entities.first().copied().flatten();
-    let dressed = spawn_of_all.dressed;
-    let mut by_code = spawn_of_all.by_code.take().unwrap_or_else(|| {
-        let now = world.change_tick();
-        let first = first.and_then(|first| world.get_entity(first).ok());
-        first.map_or_else(Vec::new, |first| {
-            given(world.components(), &registry.read(), first, (dressed, now))
-        })
-    });
-    if spawn_of_all.left == 0 {
-        point_all(world, flat, entities, &mut by_code);
-        finish(world, flat, entities, &ByCode::Known(by_code));
-    } else {
-        spawn_of_all.by_code = Some(by_code);
-        let mut unfinished = world.resource_mut::<Unfinished>();
-        unfinished.0.insert(key(flat), spawn_of_all);
+    let mut unfinished = world.resource_mut::<Unfinished>();
+    unfinished.0.insert(key(flat), spawn_of_all);
+    finish_when_whole(world, flat);
+}
+
+/// Ends the spawn of a scene when Bevy made the first thing and all of its children.
+fn finish_when_whole(world: &mut World, flat: &Arc<Flat>) {
+    let mut unfinished = world.resource_mut::<Unfinished>();
+    let is_whole = |spawn: &Spawn| spawn.left == 0;
+    if !unfinished.0.get(&key(flat)).is_some_and(is_whole) {
+        return;
+    }
+    if let Some(mut spawn) = unfinished.0.remove(&key(flat)) {
+        point_all(world, flat, &spawn.entities, &mut spawn.by_code);
+        finish(world, flat, &spawn.entities, &spawn.by_code);
     }
 }
 
@@ -356,36 +340,54 @@ fn point_all(
     point(world, &registry, flat, things, entities, is_wanted);
 }
 
-/// Notes what Rust code gave a scene, as soon as Bevy is done with it. What comes later is the game.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Bevy gives a system its values so"
-)]
-pub(crate) fn note_code(
-    ready: On<'_, '_, Ready>,
-    things: Query<'_, '_, (EntityRef<'_>, &FileThing)>,
-    components: &Components,
-    registry: Res<'_, AppTypeRegistry>,
-    ticks: SystemChangeTick,
-    mut commands: Commands<'_, '_>,
-) {
-    let Ok((entity, FileThing { at: 0, by_code, .. })) = things.get(ready.entity) else {
-        return;
-    };
-    let ByCode::After(dressed) = by_code else {
-        return;
-    };
-    let moments = (*dressed, ticks.this_run());
-    let known = ByCode::Known(given(components, &registry.read(), entity, moments));
-    let mut entity = commands.entity(ready.entity);
-    entity.queue_silenced(move |mut entity: EntityWorldMut<'_>| {
-        if let Some(mut thing) = entity.get_mut::<FileThing>() {
-            thing.by_code = known;
-        }
-    });
+/// Comes to the first thing of a file together with what Rust code puts around the file. Then all of that is
+/// there, and Bevy told nobody yet that the scene is ready.
+#[derive(Component)]
+#[component(on_add = note_code)]
+struct Dressed(Arc<Flat>);
+
+/// Gives the first thing of a scene its [`Dressed`].
+struct AroundFile(Arc<Flat>);
+
+impl Template for AroundFile {
+    type Output = Dressed;
+
+    fn build_template(&self, _: &mut TemplateContext<'_, '_>) -> Result<Dressed, BevyError> {
+        Ok(Dressed(Arc::clone(&self.0)))
+    }
+
+    fn clone_template(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
 }
 
-fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_code: &ByCode) {
+/// Notes what Rust code gave the first thing. A hook comes before every observer, so nothing of the game is
+/// in it.
+fn note_code(mut world: DeferredWorld<'_>, about: HookContext) {
+    let first = about.entity;
+    let Some(flat) = world.get::<Dressed>(first).map(|it| Arc::clone(&it.0)) else {
+        return;
+    };
+    let registry = world.resource::<AppTypeRegistry>().clone();
+    let now = world.read_change_tick();
+    let dressed = world.resource::<Unfinished>().0.get(&key(&flat));
+    let dressed = dressed.map(|spawn| spawn.dressed);
+    if let Some(dressed) = dressed
+        && let Ok(thing) = world.get_entity(first)
+    {
+        let components = world.components();
+        let by_code = given(components, &registry.read(), thing, (dressed, now));
+        let mut unfinished = world.resource_mut::<Unfinished>();
+        if let Some(spawn) = unfinished.0.get_mut(&key(&flat)) {
+            spawn.by_code = by_code;
+        }
+    }
+    let mut commands = world.commands();
+    commands.entity(first).try_remove::<Dressed>();
+    commands.queue(move |world: &mut World| finish_when_whole(world, &flat));
+}
+
+fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_code: &[Given]) {
     if world.resource::<AssetServer>().watching_for_changes() {
         mark(world, flat, entities, by_code);
     }
@@ -406,7 +408,7 @@ pub(crate) fn mark(
     world: &mut World,
     flat: &Arc<Flat>,
     entities: &[Option<Entity>],
-    by_code: &ByCode,
+    by_code: &[Given],
 ) {
     let Some(first) = entities.first().copied().flatten() else {
         return;
@@ -418,11 +420,7 @@ pub(crate) fn mark(
             && let Ok(mut entity) = world.get_entity_mut(entity)
         {
             let flat = Arc::clone(flat);
-            let by_code = if at == 0 {
-                by_code.clone()
-            } else {
-                ByCode::Known(Vec::new())
-            };
+            let by_code = if at == 0 { by_code } else { &[] }.to_vec();
             entity.insert(FileThing {
                 flat,
                 at,

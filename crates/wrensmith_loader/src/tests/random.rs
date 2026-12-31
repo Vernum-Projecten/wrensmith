@@ -3,6 +3,7 @@
 
 //! After any change of a file, the running game has what a new start has.
 
+use std::any::TypeId;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Once, OnceLock};
@@ -12,6 +13,7 @@ use proptest::prelude::*;
 use super::reload::Village;
 use super::*;
 use crate::build::FileThing;
+use crate::flat::FlatValue;
 
 /// It brings a house as the type has it, and a sign. It can point to another thing.
 #[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
@@ -20,6 +22,12 @@ use crate::build::FileThing;
 struct Needs {
     by: Option<Entity>,
 }
+
+/// It brings the same house as [`Needs`].
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+#[require(House)]
+struct Also;
 
 const OTHER: &str =
     "#Other HOUSE { rooms: 5, owner: Some(#Its) } CHILDREN [ #Its LAMP ] RIDERS [ #Rider ]";
@@ -34,6 +42,7 @@ fn thing(depth: u32) -> BoxedStrategy<String> {
         "HOUSE { rooms: 7, owner: Some(#B) }",
         "wrensmith_loader::tests::reload::Village",
         "wrensmith_loader::tests::random::Needs",
+        "wrensmith_loader::tests::random::Also",
         // It points to a thing, so it comes after all others.
         "wrensmith_loader::tests::random::Needs { by: Some(#A) }",
         "PLACE",
@@ -124,7 +133,10 @@ fn start(first: &str, with_code: bool) -> (Game, Entity) {
         ("several.bsn", &*several),
     ];
     let mut game = Game::new(&files).unwrap();
-    game.app.register_type::<Village>().register_type::<Needs>();
+    game.app
+        .register_type::<Village>()
+        .register_type::<Needs>()
+        .register_type::<Also>();
     if !with_code {
         let top = game.spawn("a.bsn").unwrap();
         return (game, top);
@@ -177,6 +189,40 @@ fn time_is_over() -> bool {
 /// What the game gives a house, and no file.
 const TOUCHED: u32 = 99;
 
+/// What a file says about the house of a thing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Said {
+    /// It is only there when something else needs it.
+    Nothing,
+    Words(Vec<Arc<str>>),
+    /// It points to a thing, which can be another one with the same words.
+    Points,
+}
+
+fn said(world: &World, thing: Entity) -> Option<Said> {
+    let shown = world.get::<FileThing>(thing)?;
+    let mut parts = shown.flat.things.get(shown.at)?.components.iter();
+    let Some(house) = parts.find(|part| part.kind == TypeId::of::<House>()) else {
+        return Some(Said::Nothing);
+    };
+    if let FlatValue::Points = house.value {
+        return Some(Said::Points);
+    }
+    Some(Said::Words(house.words().cloned().collect()))
+}
+
+/// Whether a house stays as the game has it. Nothing when both would be right.
+///
+/// `is_same` is whether a game that did nothing has the same house as before.
+fn is_kept(before: &Said, now: &Said, is_same: bool, is_of_code: bool) -> Option<bool> {
+    match (before, now) {
+        (Said::Points, _) | (_, Said::Points) => None,
+        _ if is_of_code => Some(true),
+        (Said::Nothing, Said::Nothing) => Some(is_same),
+        _ => Some(before == now),
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: None,
@@ -205,8 +251,14 @@ proptest! {
                     house.rooms = TOUCHED;
                 }
             }
+            let ours = all_things(game.app.world(), top);
             let there = all_things(twin.app.world(), twin_top);
             let house = |game: &Game, thing| game.get::<House>(thing);
+            let words: HashMap<Entity, Said> = ours
+                .into_iter()
+                .filter(|thing| house(&game, *thing).is_some_and(|house| house.rooms == TOUCHED))
+                .filter_map(|thing| Some((thing, said(game.app.world(), thing)?)))
+                .collect();
             let before: HashMap<Entity, Option<House>> =
                 there.into_iter().map(|thing| (thing, house(&twin, thing))).collect();
             save(&mut game, top, file);
@@ -220,13 +272,23 @@ proptest! {
             let ours = all_things(game.app.world(), top);
             let theirs = all_things(twin.app.world(), twin_top);
             prop_assert_eq!(ours.len(), theirs.len());
-            for (our, their) in ours.into_iter().zip(theirs) {
-                let (our, now) = (house(&game, our), house(&twin, their));
+            for (thing, their) in ours.into_iter().zip(theirs) {
+                let (our, now) = (house(&game, thing), house(&twin, their));
                 let rooms = |house: &Option<House>| house.as_ref().map(|house| house.rooms);
-                let is_kept = rooms(&our) == Some(TOUCHED) && before.get(&their) == Some(&now);
+                let is_same = before.get(&their) == Some(&now);
+                let kept = match (words.get(&thing), said(game.app.world(), thing)) {
+                    (Some(old), Some(new)) => is_kept(old, &new, is_same, with_code && thing == top),
+                    // The game did nothing to it.
+                    _ => Some(false),
+                };
+                let is_right = match kept {
+                    Some(true) => rooms(&our) == Some(TOUCHED),
+                    Some(false) => rooms(&our) == rooms(&now),
+                    None => rooms(&our) == Some(TOUCHED) || rooms(&our) == rooms(&now),
+                };
                 prop_assert!(
-                    is_kept || rooms(&our) == rooms(&now),
-                    "{:?} and {:?} in step {} of {:#?}", our, now, step, files
+                    is_right,
+                    "{:?} and {:?}, kept {:?}, in step {} of {:#?}", our, now, kept, step, files
                 );
             }
         }
