@@ -85,6 +85,8 @@ These were the other choices:
 
 ## Consequences
 
+- The installer of a new release brings its own compiler, also when that has the same or an older version. Windows Installer would keep the installed
+  one, so the compiler is a [companion file](https://learn.microsoft.com/en-us/windows/win32/msi/companion-files) of the engine.
 - An update is a new commit in the workflow, a new number in `version.inc`, one run by hand, and a look at the
   licences. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the steps. The makers published five
   versions in 2026 that were no preview.

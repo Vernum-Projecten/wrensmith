@@ -41,12 +41,11 @@
         <File Id="App" Source="$(Programs)\wrensmith.exe" />
       </Component>
       <Component>
-        <File Id="Engine" Source="$(Programs)\wrensmith_engine.exe" />
-      </Component>
-      <!-- The compiler for DirectX 12 (ADR 0040). Its version only goes up with its source. When
-           the one that is there has the same version, Windows Installer keeps it, and both are right. -->
-      <Component>
-        <File Id="Compiler" Source="$(Programs)\dxcompiler.dll" />
+        <File Id="Engine" Source="$(Programs)\wrensmith_engine.exe" KeyPath="yes" />
+        <!-- The compiler for DirectX 12 (ADR 0040). The old version of the app goes last, so Windows Installer would keep
+             a compiler with the same or a higher version. It comes whenever the engine comes:
+             https://learn.microsoft.com/en-us/windows/win32/msi/companion-files -->
+        <File Id="Compiler" Source="$(Programs)\dxcompiler.dll" CompanionFile="Engine" />
       </Component>
       <Files Directory="LICENCES" Include="$(Programs)\licences\**" />
     </ComponentGroup>

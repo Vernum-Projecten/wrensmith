@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Installs, updates, breaks and removes packages of package.ps1, on a computer that is thrown away.
-#   try.ps1 <folder of tools.ps1> <new folder> <the tests of wrensmith_update> [<the real .msi>]
+#   try.ps1 <folder of tools.ps1> <new folder> <the tests of wrensmith_update> [<the real .msi> <its dxcompiler.dll>]
 # Small programs stand for the app and the engine, in two versions. Each case is a new user who is no
 # administrator, because a failure can leave something behind. It needs an administrator itself.
-param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [Parameter(Mandatory)] [string] $Updater, [string] $Real, [string] $Case)
+param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [Parameter(Mandatory)] [string] $Updater, [string] $Real, [string] $Compiler, [string] $Case)
 $ErrorActionPreference = 'Stop'
 $old = '1.0.0'
 $new = '1.1.0'
@@ -62,6 +62,12 @@ function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFo
 function Check-Version([string] $When, [string] $Version) {
   Check "$When, the programs" "$Version and $Version" (Get-Programs)
   Check "$When, the list of apps" $Version (Get-Entry)
+  Check-Compiler $When (Join-Path $Work "programs-$Version\dxcompiler.dll")
+}
+function Check-Compiler([string] $When, [string] $Built) {
+  $file = Join-Path $place 'dxcompiler.dll'
+  $seen = if (Test-Path $file) { (Get-FileHash $file).Hash } else { 'none' }
+  Check "$When, the compiler" (Get-FileHash $Built).Hash $seen
 }
 function Check-Removed([string] $Package) {
   Check 'removing it' 0 (Install "/x `"$Package`"")
@@ -103,7 +109,6 @@ function Invoke-Case {
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
-      Check 'the compiler beside the engine' True (Test-Path (Join-Path $place 'dxcompiler.dll'))
       Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
       Check-Version 'updated' $new
       Check 'who looks after the new app' '' (Test-Keeper $place App)
@@ -251,8 +256,10 @@ function New-Packages {
       $file.Close()
     }
     Remove-Item "$programs\*.pdb" -ErrorAction Ignore
-    # Two releases mostly bring the same compiler, with the same version in it.
-    Copy-Item "$env:SystemRoot\System32\version.dll" "$programs\dxcompiler.dll"
+    # The new one has a lower version than the old one, and the newest one the same with other bytes. Both have to come.
+    $library = if ($version -in $new, $newest) { 'msvcrt.dll' } else { 'version.dll' }
+    [IO.File]::WriteAllBytes("$programs\dxcompiler.dll",
+      [IO.File]::ReadAllBytes("$env:SystemRoot\System32\$library") + [Text.Encoding]::ASCII.GetBytes($version))
     'one' | Set-Content "$programs\licences\$version.txt"
     'two' | Set-Content "$programs\licences\deep\two.txt"
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
@@ -361,6 +368,7 @@ function Test-Page([string] $Package) {
     $started = Get-Process wrensmith -ErrorAction Ignore
     Check 'the app starts from the page, and stays' $app $started.Path
     Check 'its window has a name' True ([bool]$started.MainWindowTitle)
+    Check-Compiler 'the real package' $Compiler
     Check 'its window shows something' True ((Save-Screen app) -gt 100)
     if ($started) { Stop-Process -Id $started.Id; Start-Sleep 3 }
   }
@@ -382,5 +390,5 @@ New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
 foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
-Test-Page $(if ($Real) { (Resolve-Path $Real).Path } else { Msi $new })
+Test-Page $(if ($Real) { $Compiler = (Resolve-Path $Compiler).Path; (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }
