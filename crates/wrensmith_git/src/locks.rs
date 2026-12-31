@@ -101,7 +101,8 @@ impl Repository {
     /// # Errors
     ///
     /// Returns [`Problem::Locked`] when somebody can still hold it or it is another lock by now, and
-    /// [`Problem::Files`] when it cannot be removed. It is still there then.
+    /// [`Problem::Files`] when it cannot be removed. It is still there then. When another lock came to its place
+    /// meanwhile, it is where [`Problem::KeptElsewhere`] says.
     pub fn remove_lock(&self, lock: &Lock) -> Result<(), GitError> {
         if !self.locks()?.iter().any(|now| lock.is_still(now)) {
             return Err(Problem::Locked.into());
@@ -113,9 +114,13 @@ impl Repository {
             .tempdir_in(self.inside())?;
         let taken = aside.path().join("lock");
         fs::rename(&lock.file, &taken)?;
-        if !lock.was_taken_to(&taken, running_gits)? {
-            move_to_free_place(&taken, &lock.file)?;
-            return Err(Problem::Locked.into());
+        let refused = match lock.was_taken_to(&taken, running_gits) {
+            Ok(true) => None,
+            Ok(false) => Some(Problem::Locked.into()),
+            Err(error) => Some(error.into()),
+        };
+        if let Some(refused) = refused {
+            return Err(back_to_its_place(aside, &taken, &lock.file).unwrap_or(refused));
         }
         match fs::remove_file(beside(&lock.file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
@@ -207,6 +212,12 @@ fn checksum(file: &Path) -> io::Result<[u8; 32]> {
     }
 }
 
+/// Puts a lock back that stays. When another one came to its place, it says where the lock is.
+fn back_to_its_place(aside: tempfile::TempDir, taken: &Path, place: &Path) -> Option<GitError> {
+    let stays = move_to_free_place(taken, place).is_err();
+    stays.then(|| Problem::KeptElsewhere(aside.keep()).into())
+}
+
 /// Collects the locks of a folder. It follows no link.
 fn locks_in(folder: &Path, goes_deeper: bool, found: &mut Vec<PathBuf>) {
     // NOTE: our own design; a folder that is missing or cannot be read shows no lock, and Git still says so.
@@ -261,6 +272,31 @@ mod tests {
     )]
 
     use super::*;
+
+    #[test]
+    fn a_lock_that_stays_goes_back_or_is_named() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let place = folder.path().join("index.lock");
+        for is_taken in [false, true] {
+            let aside = tempfile::tempdir_in(folder.path())?;
+            let taken = aside.path().join("lock");
+            fs::write(&taken, "old")?;
+            let error = back_to_its_place(aside, &taken, &place);
+            if is_taken {
+                let Some(Problem::KeptElsewhere(folder)) = error.as_ref().map(GitError::problem)
+                else {
+                    return Err(io::Error::other(format!("{error:?}")));
+                };
+                assert_eq!(fs::read_to_string(folder.join("lock"))?, "old");
+            } else {
+                assert!(error.is_none());
+                assert_eq!(fs::read_to_string(&place)?, "old");
+            }
+            fs::write(&place, "new")?;
+        }
+        assert_eq!(fs::read_to_string(&place)?, "new");
+        Ok(())
+    }
 
     /// The app looks, and another program locks before the app takes the file away.
     #[test]

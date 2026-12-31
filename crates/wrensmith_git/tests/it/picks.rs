@@ -9,7 +9,8 @@ use std::time::Duration;
 use wrensmith_git::{GoingOn, Leaving, OpenStep, Problem, Repository, StepIs, WentOn};
 
 use crate::support::{
-    Answer, App, Game, file, leave, listed, new_commit, problem, quiet, told, whole,
+    Answer, App, Game, file, leave, listed, new_commit, problem, quiet, told, until_git_is_gone,
+    whole,
 };
 use crate::throwing::Everything;
 
@@ -396,7 +397,7 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
         let app = App::new()?;
         let reached = app.path("reached").display().to_string();
         app.settings(&format!(
-            "[filter \"slow\"]\n\tclean = cat\n\tsmudge = \"touch '{}'; sleep 2; cat\"",
+            "[filter \"slow\"]\n\tclean = cat\n\tsmudge = \"test -f '{0}' || {{ touch '{0}'; sleep 60; }}; cat\"",
             reached.replace('\\', "/")
         ))?;
         let game = app.game()?;
@@ -416,10 +417,8 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
             child.env("WRENSMITH_PICKS_SKIP", "1");
         }
         assert!(!child.output()?.status.success());
-        // The filter that was asleep ends too.
-        std::thread::sleep(Duration::from_secs(2));
-
         let repository = game.open()?;
+        until_git_is_gone(&repository)?;
         let state = repository.state(&quiet())?;
         assert!(
             state.going_on.is_some(),

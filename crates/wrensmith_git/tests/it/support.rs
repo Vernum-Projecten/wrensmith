@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_build::computer::Places;
 use wrensmith_git::ask::{Begin, Question, Ready, answer_for_git};
 use wrensmith_git::{
-    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, Leaving, NamedCommit,
+    Change, ChangedFile, Choice, GitError, GitProgram, HeldBy, InCheckpoint, Leaving, NamedCommit,
     NewCommit, News, Problem, Progress, Repository, Setup, State, Watch,
 };
 use wrensmith_process::{Environment, Programs};
@@ -37,6 +37,25 @@ pub(crate) fn time_is_over() -> bool {
 }
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
+
+/// Waits until the Git that holds a lock is gone, after the app was killed. The app ends its programs with it.
+pub(crate) fn until_git_is_gone(repository: &Repository) -> Answer {
+    let begun = Instant::now();
+    loop {
+        let locks = repository.locks()?;
+        if !locks
+            .iter()
+            .any(|lock| matches!(lock.held_by, HeldBy::Git { .. }))
+        {
+            return Ok(());
+        }
+        // The filter in these tests sleeps longer than this, so its end is not what ends the wait.
+        if begun.elapsed() > Duration::from_secs(30) {
+            return Err(format!("a Git went on after the app: {locks:?}").into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
 
 /// Hears nothing, says no to each question, and never stops.
 pub(crate) fn quiet() -> Watch<'static> {

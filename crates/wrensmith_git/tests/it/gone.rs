@@ -11,7 +11,7 @@ use crate::picks::{commit, go_on, question};
 use crate::steps::{left_out, rebase_onto};
 use crate::support::{Answer, App, Game, new_commit, problem, quiet, throw, whole};
 
-fn waits(game: &Game<'_>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+pub(crate) fn waits(game: &Game<'_>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     match problem(game.open()?.go_on(&[], false, &quiet()))? {
         Problem::HasChanges(files) => Ok(files.iter().map(ToString::to_string).collect()),
         other => Err(format!("{other:?}").into()),
@@ -24,7 +24,7 @@ fn is_of_the_step(step: &OpenStep) {
 }
 
 /// The person says that the step is missing, and solves its conflict after that.
-fn makes_it_again(game: &Game<'_>, step: &OpenStep, titles: &str) -> Answer {
+pub(crate) fn makes_it_again(game: &Game<'_>, step: &OpenStep, titles: &str) -> Answer {
     is_of_the_step(step);
     let repository = game.open()?;
     let went_on = repository.go_on_after(step, StepIs::Missing, &quiet());

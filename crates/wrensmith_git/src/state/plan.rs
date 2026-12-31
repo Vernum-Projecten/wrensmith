@@ -7,7 +7,9 @@ use std::fs;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::file::ChangedFile;
 use super::lists::{LostSteps, lost_between};
+use super::waits::{Holds, Way, changed, has_its_message, holds, loses_a_line, of_apply};
 use crate::commit::commits_of_the_app;
 use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
@@ -28,6 +30,8 @@ const STOPPED: &str = "rebase-merge/stopped-sha";
 /// It is there when the commit was made, and the rebase stopped for the person to change it. At a conflict of a
 /// step that joins commits Git writes it too, before anything of that step is in a commit.
 const TO_CHANGE: &str = "rebase-merge/amend";
+/// The last commit that Git knows of in a rebase with `--apply`.
+const APPLIED: &str = "rebase-apply/abort-safety";
 /// Every command of these lists. <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
 const COMMANDS: [&str; 26] = [
     "pick",
@@ -95,6 +99,16 @@ impl Step {
             what: (*what).to_owned(),
             commit: number.and_then(|number| CommitId::read_short(number)),
         })
+    }
+
+    /// Returns a step that stands in no list.
+    fn of(commit: &CommitId, way: Way) -> Self {
+        let what = if way == Way::Undone { "revert" } else { "pick" };
+        Self {
+            line: format!("{what} {commit}"),
+            what: what.to_owned(),
+            commit: Some(commit.clone()),
+        }
     }
 
     /// Says whether two lists mean the same step. One can have the short number and the title of a commit.
@@ -171,6 +185,9 @@ pub struct OpenStep {
     /// The commits since Git was certainly not there yet, the newest one first. When the step is done, it is
     /// one of these.
     pub since: Vec<NamedCommit>,
+    /// Changes that wait in files of the step. With [`StepIs::Done`](crate::StepIs::Done) Git makes the commit
+    /// of the step from everything in the index, with its author and message. Show them.
+    pub waiting: Vec<RepoPath>,
 }
 
 /// What a step does.
@@ -190,8 +207,10 @@ pub enum StepDoes {
 /// How far the step came that Git began last.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Began {
-    /// It is done, or the person is in the middle of it.
+    /// Git ends it with what waits for a commit, or it was no step with changes.
     Done,
+    /// The history has it already, so nothing that waits belongs to it.
+    Past,
     /// It is certainly not done.
     Open(Step),
     /// Only the person can say it.
@@ -238,6 +257,9 @@ pub(crate) fn present(
     repository: &Repository,
     watch: &Watch<'_>,
 ) -> Result<Option<CommitId>, GitError> {
+    if let Some(commit) = of_apply(repository) {
+        return Ok(Some(commit));
+    }
     let step = match picks(repository) {
         Some(steps) => steps.into_iter().next(),
         None => steps_in(&text(repository, BEGUN).unwrap_or_default()).pop(),
@@ -275,18 +297,128 @@ pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
 /// `HEAD` stands where the last finished step left it. For the rest the person is asked.
 /// <https://github.com/git/git/blob/v2.98.0/sequencer.c>
 ///
-/// With `has_changes` the person can be in the middle of the step of a rebase.
+/// `files` are those that differ from the last commit.
 pub(crate) fn began(
     repository: &Repository,
-    has_changes: bool,
+    files: &[ChangedFile],
     watch: &Watch<'_>,
 ) -> Result<Began, GitError> {
-    if let Some(steps) = picks(repository) {
-        return steps.into_iter().next().map_or(Ok(Began::Done), |step| {
-            let how = pick(repository, &step, watch)?;
-            how.with(repository, step, watch)
+    let has = |name: &str| repository.inside().join(name).exists();
+    if has("rebase-merge") {
+        return in_the_lists(repository, files, watch);
+    }
+    if has("rebase-apply") {
+        return of_apply(repository).map_or(Ok(Began::Done), |commit| {
+            in_apply(repository, &commit, files, watch)
         });
     }
+    if has("MERGE_HEAD") {
+        // Both sides stay in the history, so no commit can get lost.
+        return Ok(Began::Done);
+    }
+    if let Some((commit, way)) = picked(repository, watch)? {
+        // Git takes only the index here, and leaves other changed files alone.
+        let changed = changed(repository, &[], watch)?;
+        if changed.is_empty() {
+            // It says itself that nothing is left of it.
+            return Ok(Began::Done);
+        }
+        return with_changes(repository, &commit, way, changed, watch);
+    }
+    let present = picks(repository).and_then(|steps| steps.into_iter().next());
+    present.map_or(Ok(Began::Done), |step| {
+        let how = pick(repository, &step, watch)?;
+        let changed = changed(repository, &[], watch)?;
+        if !matches!(how, How::Done | How::Past)
+            && !changed.is_empty()
+            && let Some(commit) = whole(repository, &step, watch)?
+        {
+            let way = if step.undoes() {
+                Way::Undone
+            } else {
+                Way::Copied
+            };
+            if holds(repository, &commit, way, &changed, watch)? > Holds::Nothing {
+                return How::Unsure.with(repository, step, changed.into_iter().collect(), watch);
+            }
+        }
+        how.with(repository, step, Vec::new(), watch)
+    })
+}
+
+/// Returns the commit that is copied or undone at the moment.
+fn picked(repository: &Repository, watch: &Watch<'_>) -> Result<Option<(CommitId, Way)>, GitError> {
+    for (name, way) in [
+        ("CHERRY_PICK_HEAD", Way::Copied),
+        ("REVERT_HEAD", Way::Undone),
+    ] {
+        if let Some(commit) = repository.commit_at(Word::fixed(name), watch)? {
+            return Ok(Some((commit, way)));
+        }
+    }
+    Ok(None)
+}
+
+/// Says whether a commit of the index and these files has nothing of the commit that is copied or undone.
+pub(crate) fn is_beside(
+    repository: &Repository,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let Some((commit, way)) = picked(repository, watch)? else {
+        return Ok(false);
+    };
+    let changed = changed(repository, files, watch)?;
+    Ok(!changed.is_empty() && holds(repository, &commit, way, &changed, watch)? == Holds::Nothing)
+}
+
+/// Looks whether these changes are those of a step that Git waits for.
+fn with_changes(
+    repository: &Repository,
+    commit: &CommitId,
+    way: Way,
+    changed: BTreeSet<RepoPath>,
+    watch: &Watch<'_>,
+) -> Result<Began, GitError> {
+    let holds = holds(repository, commit, way, &changed, watch)?;
+    if holds == Holds::Whole {
+        return Ok(Began::Done);
+    }
+    let waiting = changed.into_iter().filter(|_| holds == Holds::Partly);
+    How::Unsure.with(repository, Step::of(commit, way), waiting.collect(), watch)
+}
+
+/// Finds it out for a rebase with `--apply`, which keeps no list of what it began.
+fn in_apply(
+    repository: &Repository,
+    commit: &CommitId,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<Began, GitError> {
+    if let Some(since) = number(repository, APPLIED)
+        && Some(&since) != repository.last(watch)?.as_ref()
+    {
+        let found = commits_since(repository, &since, watch)?;
+        if is_there(
+            repository,
+            &Step::of(commit, Way::Copied),
+            commit,
+            &found,
+            watch,
+        )? {
+            return Ok(Began::Past);
+        }
+    }
+    let changed = changed(repository, files, watch)?;
+    with_changes(repository, commit, Way::Copied, changed, watch)
+}
+
+/// Finds it out for a rebase that has lists of its steps.
+fn in_the_lists(
+    repository: &Repository,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<Began, GitError> {
     if let Some(lost) = lost_between(repository) {
         return Ok(Began::Lost(lost));
     }
@@ -294,19 +426,95 @@ pub(crate) fn began(
     let Some(step) = begun.into_iter().last() else {
         return Ok(Began::Done);
     };
-    // A command or a name for a place has no changes of its own.
-    let has_none = step.commit.is_none() && !step.joins_branches();
-    if has_changes && (has_none || waits_for_its_commit(repository, &step)) {
-        return Ok(Began::Done);
+    let changed = changed(repository, files, watch)?;
+    let mut waiting = Vec::new();
+    if !changed.is_empty() {
+        // A command or a name for a place has no changes of its own.
+        if step.commit.is_none() && !step.joins_branches() {
+            return Ok(Began::Done);
+        }
+        let holds = in_these(repository, &step, &changed, watch)?;
+        if holds == Holds::Whole && (step.joins_branches() || has_its_message(repository)) {
+            return Ok(Began::Done);
+        }
+        if holds > Holds::Nothing {
+            waiting.extend(changed);
+        }
     }
     let how = in_a_rebase(repository, &step, watch)?;
-    how.with(repository, step, watch)
+    how.with(repository, step, waiting, watch)
+}
+
+/// Says how much of a step in the list of a rebase is in these changes.
+fn in_these(
+    repository: &Repository,
+    step: &Step,
+    changed: &BTreeSet<RepoPath>,
+    watch: &Watch<'_>,
+) -> Result<Holds, GitError> {
+    let (commit, way) = if step.joins_branches() {
+        // `git reset` takes this away.
+        let other = repository.commit_at(Word::fixed("MERGE_HEAD"), watch)?;
+        (other, Way::Joined)
+    } else {
+        (whole(repository, step, watch)?, Way::Copied)
+    };
+    commit.map_or(Ok(Holds::Nothing), |commit| {
+        holds(repository, &commit, way, changed, watch)
+    })
+}
+
+/// Says whether the next commit is the one of a step, and not one of the person.
+pub(crate) fn step_waits(
+    repository: &Repository,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let changed = changed(repository, files, watch)?;
+    if let Some(commit) = of_apply(repository) {
+        return Ok(number(repository, APPLIED) == repository.last(watch)?
+            && holds(repository, &commit, Way::Copied, &changed, watch)? == Holds::Whole);
+    }
+    let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
+    let Some(step) = step.filter(|step| step.commit.is_some() || step.joins_branches()) else {
+        return Ok(false);
+    };
+    Ok((step.joins_branches() || has_its_message(repository))
+        && in_these(repository, &step, &changed, watch)? == Holds::Whole)
+}
+
+/// Returns the commit whose message Git would shorten when it ends this step of a rebase.
+///
+/// Git takes each line that begins with `#` for a comment then, and stops when nothing else is there. A step
+/// that joins commits has real comments, so this is for the others only.
+pub(crate) fn keeps_its_message(
+    repository: &Repository,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<Option<CommitId>, GitError> {
+    let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
+    let Some(step) = step.filter(|step| !step.joins() && !step.joins_branches()) else {
+        return Ok(None);
+    };
+    // With these, the commit gets another day or a key that only the rebase knows of.
+    let has_more = ["gpg_sign_opt", "ignore_date", "cdate_is_adate"]
+        .iter()
+        .any(|name| text(repository, &format!("rebase-merge/{name}")).is_some());
+    if has_more || !step_waits(repository, files, watch)? {
+        return Ok(None);
+    }
+    let Some(commit) = whole(repository, &step, watch)? else {
+        return Ok(None);
+    };
+    Ok(loses_a_line(repository, &commit, watch)?.then_some(commit))
 }
 
 /// What is known about a step.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum How {
     Done,
+    /// It is, and what waits is something else.
+    Past,
     Open,
     Unsure,
 }
@@ -316,10 +524,12 @@ impl How {
         self,
         repository: &Repository,
         step: Step,
+        waiting: Vec<RepoPath>,
         watch: &Watch<'_>,
     ) -> Result<Began, GitError> {
         Ok(match self {
             Self::Done => Began::Done,
+            Self::Past => Began::Past,
             Self::Open => Began::Open(step),
             Self::Unsure => {
                 let whole = whole(repository, &step, watch)?;
@@ -337,6 +547,7 @@ impl How {
                     },
                     since: since(repository, watch)?,
                     commit: whole.or_else(|| step.commit.clone()),
+                    waiting,
                 };
                 Began::Unsure(step, open)
             }
@@ -415,28 +626,6 @@ fn is_there(
     Ok(changes.is_disjoint(&differ))
 }
 
-/// Says whether the changes in the files are those of this step, and Git commits them when it goes on.
-///
-/// At a stop Git writes the message for the next commit. `git reset`, `git stash` and a commit remove it, in every
-/// version, and leave the list as it is. What the person changes after that is something else, and Git would
-/// commit it with the message of the step. There is no `CHERRY_PICK_HEAD` here, because `git rebase` takes it away.
-/// <https://github.com/git/git/blob/v2.34.1/branch.c>
-fn waits_for_its_commit(repository: &Repository, step: &Step) -> bool {
-    if step.joins_branches() {
-        return repository.inside().join("MERGE_HEAD").exists();
-    }
-    // The first one can have a list of the conflicts and a signature behind it.
-    let [next, own] = ["MERGE_MSG", "rebase-merge/message"].map(|name| text(repository, name));
-    next.zip(own)
-        .is_some_and(|(next, own)| next.starts_with(own.trim_end()))
-}
-
-/// Says whether the next commit in this rebase belongs to a step of Git.
-pub(crate) fn step_waits(repository: &Repository) -> bool {
-    let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
-    step.is_some_and(|step| waits_for_its_commit(repository, &step))
-}
-
 /// Names files with an old and a new name both, and also submodules, whatever the settings say. The project can
 /// hide a submodule with `ignore = all`.
 ///
@@ -478,7 +667,7 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     // When the person wants a step once more, Git notes it before that. It stands in the step again then.
     let stands_in_it = number(repository, STOPPED).as_ref() == Some(&whole);
     if !stands_in_it && pairs.iter().any(|(old, _)| *old == whole.as_str()) {
-        return Ok(How::Done);
+        return Ok(How::Past);
     }
     let last = repository.last(watch)?;
     // Only then nothing came since the last step that is done, neither from Git nor from a person.
@@ -491,7 +680,7 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
         None => Vec::new(),
     };
     if is_there(repository, step, &whole, &found, watch)? {
-        Ok(How::Done)
+        Ok(How::Past)
     } else {
         Ok(How::Unsure)
     }
@@ -519,7 +708,8 @@ fn last_of_the_rebase(
 
 /// Lists the commits since the last one that Git knows of.
 fn since(repository: &Repository, watch: &Watch<'_>) -> Result<Vec<NamedCommit>, GitError> {
-    let from = match number(repository, "sequencer/abort-safety") {
+    let from = [APPLIED, "sequencer/abort-safety"];
+    let from = match from.iter().find_map(|name| number(repository, name)) {
         Some(from) => Some(from),
         None => last_of_the_rebase(repository, watch)?,
     };

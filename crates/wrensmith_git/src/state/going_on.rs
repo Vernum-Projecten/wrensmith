@@ -116,8 +116,8 @@ pub(crate) fn look(
     }
     if let Some(steps) = picks(repository) {
         let undoes = steps.first().is_some_and(Step::undoes);
-        let (is_open, unsure) = match began(repository, false, watch)? {
-            Began::Done | Began::Lost(_) => (false, None),
+        let (is_open, unsure) = match began(repository, &[], watch)? {
+            Began::Done | Began::Past | Began::Lost(_) => (false, None),
             Began::Open(_) => (true, None),
             Began::Unsure(_, step) => (false, Some(step)),
         };

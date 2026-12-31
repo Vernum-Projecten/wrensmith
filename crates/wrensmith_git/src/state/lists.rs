@@ -128,6 +128,9 @@ impl Expected {
         passes_over: bool,
         watch: &Watch<'_>,
     ) -> Result<Self, GitError> {
+        if repository.inside().join("rebase-apply").exists() {
+            return Self::of_apply(repository, passes_over, watch);
+        }
         let list = |name: &str| steps_in(&text(repository, name).unwrap_or_default());
         let (begun, coming, before) = (list(BEGUN), list(REBASE), list(BEFORE_THE_EDIT));
         let every = || begun.iter().chain(&coming);
@@ -175,6 +178,48 @@ impl Expected {
             joining,
             onto: number(repository, "rebase-merge/onto"),
             keeps_days: text(repository, "rebase-merge/ignore_date").is_none(),
+        })
+    }
+}
+
+impl Expected {
+    /// Reads it for a rebase with `--apply`. It copies commits only, and has a numbered patch of each.
+    fn of_apply(
+        repository: &Repository,
+        passes_over: bool,
+        watch: &Watch<'_>,
+    ) -> Result<Self, GitError> {
+        let count = |name: &str| -> usize {
+            let count = text(repository, &format!("rebase-apply/{name}"));
+            count
+                .and_then(|count| count.trim().parse().ok())
+                .unwrap_or_default()
+        };
+        let from = count("next").saturating_add(usize::from(passes_over));
+        let coming = (from..=count("last")).filter_map(|number| {
+            let patch = text(repository, &format!("rebase-apply/{number:04}"))?;
+            CommitId::read(patch.strip_prefix("From ")?.split(' ').next()?)
+        });
+        let coming: BTreeSet<CommitId> = coming.collect();
+        let made = text(repository, "rebase-apply/rewritten").unwrap_or_default();
+        let made = made.lines().filter_map(|line| line.split_once(' '));
+        let made = made.filter_map(|(old, new)| CommitId::read(old).zip(CommitId::read(new)));
+        let copies: BTreeMap<CommitId, CommitId> = made.collect();
+        let old = old_commits(repository, false, watch)?;
+        let commits = old.into_iter().map(|commit| {
+            let copy = match copies.get(&commit) {
+                Some(copy) => Some(copy.clone()),
+                None if coming.contains(&commit) => None,
+                None => Some(commit.clone()),
+            };
+            (commit, copy)
+        });
+        Ok(Self {
+            commits: commits.collect(),
+            listed: coming.iter().chain(copies.keys()).cloned().collect(),
+            onto: number(repository, "rebase-apply/onto"),
+            keeps_days: true,
+            ..Self::default()
         })
     }
 }
@@ -228,8 +273,14 @@ fn old_commits(
     has_joins: bool,
     watch: &Watch<'_>,
 ) -> Result<Vec<CommitId>, GitError> {
+    let has_lists = repository.inside().join("rebase-merge").exists();
+    let folder = if has_lists {
+        "rebase-merge"
+    } else {
+        "rebase-apply"
+    };
     let [Some(onto), Some(old)] =
-        ["onto", "orig-head"].map(|name| number(repository, &format!("rebase-merge/{name}")))
+        ["onto", "orig-head"].map(|name| number(repository, &format!("{folder}/{name}")))
     else {
         return Ok(Vec::new());
     };

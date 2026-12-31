@@ -16,7 +16,7 @@ use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
     Began, Change, ChangedFile, Expected, GoingOn, InIndex, LostSteps, OpenStep, State, Step,
-    began, present, rebase_list_with, still_to_come, what_goes_on,
+    began, keeps_its_message, present, rebase_list_with, still_to_come, what_goes_on,
 };
 
 /// How far Git came.
@@ -76,6 +76,17 @@ pub enum StepIs {
     Missing,
 }
 
+/// How Git goes on with the present step.
+#[derive(Debug)]
+enum Goes {
+    /// It ends the step with what the index has.
+    On,
+    /// The step is over, and nobody knows a copy of the commit that the person said to be done.
+    Past(Option<CommitId>),
+    /// It makes the step once more.
+    Again(Step),
+}
+
 /// What becomes of the present step when Git goes on.
 #[derive(Debug)]
 enum Present {
@@ -126,32 +137,43 @@ impl Repository {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
         let what = command_of(&going_on).ok_or(Problem::GoingOn(going_on))?;
-        let began = self.began(&state, watch)?;
         self.put_solved(&state, solved, marks_can_stay, watch)?;
-        let open = match began {
-            Began::Done => None,
-            Began::Open(step) => Some(step),
-            Began::Unsure(_, about) => {
-                // The person can answer when Git can go on after that, and it does not with these.
+        // The person can have solved it in a way that leaves nothing of the step.
+        let state = if solved.is_empty() {
+            state
+        } else {
+            self.plain_state(false, watch)?
+        };
+        let goes = match self.began(&state, watch)? {
+            Began::Done => Goes::On,
+            Began::Past => {
                 self.nothing_waits_for_a_commit(&state, watch)?;
+                Goes::Past(None)
+            }
+            Began::Open(step) => Goes::Again(step),
+            Began::Unsure(_, about) => {
+                // The person can answer when Git can go on after that, and it does not with other changes.
+                if about.waiting.is_empty() {
+                    self.nothing_waits_for_a_commit(&state, watch)?;
+                }
                 return Err(Problem::IsItDone(about).into());
             }
             Began::Lost(lost) => return Err(Problem::StepsAreLost(lost).into()),
         };
-        self.go_on_with(&state, what, open.as_ref(), None, watch)
+        self.go_on_with(&state, what, goes, watch)
     }
 
     /// Says that a commit has to come first, such as of a file that had a conflict from a stash.
     fn nothing_waits_for_a_commit(&self, state: &State, watch: &Watch<'_>) -> Result<(), GitError> {
-        let is_in_a_rebase = match state.going_on {
-            Some(GoingOn::MoreToCome { .. }) => false,
+        // These go on with no change at all, or would take the changes for those of their step.
+        let is_known = match state.going_on {
+            Some(GoingOn::MoreToCome { .. } | GoingOn::CherryPick | GoingOn::Revert) => false,
             Some(GoingOn::Rebase { .. }) => true,
             _ => return Ok(()),
         };
         let now = self.plain_state(false, watch)?.files.into_iter();
-        // A rebase goes on with no change at all, and would take these for the changes of its step.
         let waits: Vec<RepoPath> = now
-            .filter(|file| file.index != InIndex::Nothing || is_in_a_rebase && file.is_known())
+            .filter(|file| file.index != InIndex::Nothing || is_known && file.is_known())
             .map(|file| file.path)
             .collect();
         if waits.is_empty() {
@@ -161,14 +183,7 @@ impl Repository {
     }
 
     fn began(&self, state: &State, watch: &Watch<'_>) -> Result<Began, GitError> {
-        match state.going_on {
-            Some(GoingOn::MoreToCome { .. }) => began(self, false, watch),
-            Some(GoingOn::Rebase { .. }) => {
-                let has_changes = state.files.iter().any(ChangedFile::is_known);
-                began(self, has_changes, watch)
-            }
-            _ => Ok(Began::Done),
-        }
+        began(self, &state.files, watch)
     }
 
     /// Goes on after the person said whether the step of [`Problem::IsItDone`] is done. When the answer was
@@ -194,12 +209,24 @@ impl Repository {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
         self.put_solved(&state, &[], false, watch)?;
-        self.nothing_waits_for_a_commit(&state, watch)?;
-        let (again, done) = match answer {
-            StepIs::Missing => (Some(&line), None),
-            StepIs::Done => (None, now.commit),
+        let goes = match answer {
+            StepIs::Done if !now.waiting.is_empty() => {
+                // After `git reset` between several picks, Git does not know any more that a commit is due.
+                if matches!(state.going_on, Some(GoingOn::MoreToCome { .. }))
+                    && let Some(commit) = &now.commit
+                {
+                    self.commit_step(commit, line.undoes(), watch)?;
+                }
+                // Otherwise it makes the commit of the step from what waits.
+                Goes::On
+            }
+            StepIs::Done => Goes::Past(now.commit),
+            StepIs::Missing => Goes::Again(line),
         };
-        self.go_on_with(&state, what, again, done, watch)
+        if !matches!(goes, Goes::On) {
+            self.nothing_waits_for_a_commit(&state, watch)?;
+        }
+        self.go_on_with(&state, what, goes, watch)
     }
 
     /// Goes on after the person saw which steps are lost and does not want to leave. Git makes the steps that
@@ -215,31 +242,41 @@ impl Repository {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
         self.put_solved(&state, &[], false, watch)?;
-        self.go_on_with(&state, "rebase", None, None, watch)
+        self.go_on_with(&state, "rebase", Goes::On, watch)
     }
 
     fn go_on_with(
         &self,
         state: &State,
         what: &'static str,
-        again: Option<&Step>,
-        said_to_be_done: Option<CommitId>,
+        goes: Goes,
         watch: &Watch<'_>,
     ) -> Result<WentOn, GitError> {
         self.person(watch)?;
-        if let Some(step) = again {
-            let mut coming = still_to_come(self);
-            coming.extend(step.commit.clone());
-            self.nothing_in_the_way_of(&coming, watch)?;
-            if let Some(stopped) = self.make_again(state, step, watch)? {
-                return Ok(stopped);
+        let is_apply = self.inside().join("rebase-apply").exists();
+        let (how, done) = match goes {
+            Goes::On => {
+                if matches!(state.going_on, Some(GoingOn::Rebase { .. }))
+                    && let Some(commit) = keeps_its_message(self, &state.files, watch)?
+                {
+                    self.commit_step(&commit, false, watch)?;
+                }
+                ("--continue", None)
             }
-        }
-        self.move_on(
-            &[what, "--continue"],
-            &Present::Ends(said_to_be_done),
-            watch,
-        )
+            // This one asks for a new commit, and has another word when there is none.
+            Goes::Past(done) if is_apply => ("--skip", done),
+            Goes::Past(done) => ("--continue", done),
+            Goes::Again(step) => {
+                let mut coming = still_to_come(self);
+                coming.extend(step.commit.clone());
+                self.nothing_in_the_way_of(&coming, watch)?;
+                if let Some(stopped) = self.make_again(state, &step, watch)? {
+                    return Ok(stopped);
+                }
+                ("--continue", None)
+            }
+        };
+        self.move_on(&[what, how], &Present::Ends(done), watch)
     }
 
     /// Makes a step that Git began and did not end, because Git itself passes over it.
@@ -252,6 +289,16 @@ impl Repository {
         watch: &Watch<'_>,
     ) -> Result<Option<WentOn>, GitError> {
         let without_stop = watch.without_stop();
+        if self.inside().join("rebase-apply").exists() {
+            // Git has no word for it, but takes everything in the index for the step.
+            let commit = step.commit.as_ref().ok_or(Problem::NothingGoesOn)?;
+            let order = Order::work(&["cherry-pick", "--no-commit"]).word(commit.word());
+            let done = self.run_on_files(order, None, &without_stop)?;
+            if done.ended.went_well() {
+                return Ok(None);
+            }
+            return self.why_it_stopped(done, watch).map(Some);
+        }
         if matches!(state.going_on, Some(GoingOn::Rebase { .. })) {
             let folder = self.runner().own_folder()?;
             let list = folder.path().join("list");
@@ -266,11 +313,12 @@ impl Repository {
         let order = order.ok_or_else(|| state.going_on.clone().map(Problem::GoingOn));
         let order = order.map_err(|going_on| going_on.unwrap_or(Problem::NothingGoesOn))?;
         let done = self.run_on_files(order, None, &without_stop)?;
-        if done.ended.went_well() {
-            Ok(None)
-        } else {
-            self.why_it_stopped(done, watch).map(Some)
+        if !done.ended.went_well() {
+            return self.why_it_stopped(done, watch).map(Some);
         }
+        // It was the only one.
+        let goes_on = what_goes_on(self, &without_stop)?.is_some();
+        Ok((!goes_on).then(|| WentOn::ToTheEnd(Vec::new())))
     }
 
     /// Passes over the present commit of a rebase, or of several that are copied or undone, and goes on.

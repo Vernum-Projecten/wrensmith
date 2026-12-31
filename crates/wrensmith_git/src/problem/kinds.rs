@@ -120,9 +120,9 @@ pub enum Problem {
     /// The checkpoint does not have these files, so nothing would bring them back.
     #[error("the checkpoint does not have all of the files")]
     NotInCheckpoint(Vec<RepoPath>),
-    /// Somebody wrote into files while they were thrown away. What they wrote is in this folder of the
-    /// project now, and in no other place.
-    #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
+    /// Somebody wrote into files while they were thrown away, or made a new lock while the old one was looked
+    /// at. What was there is in this folder now, and in no other place.
+    #[error("files changed while they were moved away, and lie in {} now", .0.display())]
     KeptElsewhere(PathBuf),
     /// The app does not know whether it made this folder, or it is gone. Nothing changed.
     #[error("the app does not know the folder {}", .0.display())]

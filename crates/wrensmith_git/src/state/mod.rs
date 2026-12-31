@@ -8,6 +8,7 @@
 //! - `moved`: files that got another place, which `git status` shows as gone and new
 //! - `going_on`: a merge, a rebase and the like
 //! - `plan`: the lists of commits that Git goes through
+//! - `waits`: whether the changes in the index are those of the present step
 //! - `lists`: what a rebase lost between them, and what has to be there at its end
 
 mod file;
@@ -16,6 +17,7 @@ mod lists;
 mod moved;
 mod plan;
 pub(crate) mod reader;
+mod waits;
 
 use std::time::SystemTime;
 
@@ -26,7 +28,10 @@ pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
 pub(crate) use lists::Expected;
 pub use lists::LostSteps;
-pub(crate) use plan::{Began, Step, began, present, rebase_list_with, step_waits, still_to_come};
+pub(crate) use plan::{
+    Began, Step, began, is_beside, keeps_its_message, present, rebase_list_with, step_waits,
+    still_to_come,
+};
 pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};
@@ -176,11 +181,10 @@ impl Repository {
         };
         let mut going_on = what_goes_on(self, watch)?;
         if let Some(GoingOn::Rebase { unsure, lost, .. }) = &mut going_on {
-            let has_changes = answer.files.iter().any(ChangedFile::is_known);
-            match began(self, has_changes, watch)? {
+            match began(self, &answer.files, watch)? {
                 Began::Unsure(_, step) => *unsure = Some(step),
                 Began::Lost(steps) => *lost = Some(steps),
-                Began::Done | Began::Open(_) => {}
+                Began::Done | Began::Past | Began::Open(_) => {}
             }
         }
         Ok(State {

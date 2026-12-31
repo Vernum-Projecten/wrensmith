@@ -14,7 +14,7 @@ use crate::names::{CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Order, SUBMODULES_TOO, Watch, Words};
-use crate::state::{Change, ChangedFile, GoingOn, InIndex, State, step_waits};
+use crate::state::{Change, ChangedFile, GoingOn, InIndex, State, is_beside, step_waits};
 
 /// What a commit should be.
 #[derive(Clone, Debug)]
@@ -84,6 +84,12 @@ impl Repository {
         }
         let state = self.state(watch)?;
         match &state.going_on {
+            Some(GoingOn::CherryPick | GoingOn::Revert)
+                if new.replaces.is_none()
+                    && is_beside(self, &chosen_of(&state, &new.what), watch)? =>
+            {
+                return self.commit_beside(new, &state, watch);
+            }
             Some(going_on) if going_on.ends_with_a_commit() => {
                 if new.replaces.is_some() {
                     return Err(Problem::GoingOn(going_on.clone()).into());
@@ -91,7 +97,10 @@ impl Repository {
                 return self.commit_all(new, &state, watch);
             }
             // The person can put commits of their own between two steps, and has to before Git goes on.
-            Some(GoingOn::Rebase { .. }) if new.replaces.is_none() && !step_waits(self) => {}
+            Some(GoingOn::Rebase { .. })
+                if new.replaces.is_none()
+                    && !state.files.iter().any(is_in_conflict)
+                    && !step_waits(self, &state.files, watch)? => {}
             Some(going_on @ (GoingOn::Rebase { .. } | GoingOn::Patches)) => {
                 return Err(Problem::GoingOn(going_on.clone()).into());
             }
@@ -149,6 +158,59 @@ impl Repository {
             words: made.words,
             left: left.or(known.err()),
         })
+    }
+
+    /// Makes a commit of the person while a commit is copied or undone.
+    ///
+    /// Git would take it for the end of that one, with its author. So Git does not know of it for this moment.
+    fn commit_beside(
+        &self,
+        new: &NewCommit,
+        state: &State,
+        watch: &Watch<'_>,
+    ) -> Result<Committed, GitError> {
+        let name = match state.going_on {
+            Some(GoingOn::Revert) => "REVERT_HEAD",
+            _ => "CHERRY_PICK_HEAD",
+        };
+        let step = self.commit_at(Word::fixed(name), watch)?;
+        let step = step.ok_or(Problem::NothingGoesOn)?;
+        let without_stop = watch.without_stop();
+        let forget = Order::work(&["update-ref", "--no-deref", "-d", name]);
+        self.ask(forget, &without_stop)?;
+        let made = self.commit(new, watch);
+        let again = Order::work(&["update-ref", "--no-deref", name]).word(step.word());
+        self.ask(again, &without_stop)?;
+        made
+    }
+
+    /// Ends a step with what the index has, as Git does it: a copy has the author, the day and the message of its
+    /// commit, and one that undoes says of which.
+    ///
+    /// Git itself leaves out each line that begins with `#`, also when it is the title.
+    /// <https://git-scm.com/docs/git-commit>
+    pub(crate) fn commit_step(
+        &self,
+        commit: &CommitId,
+        undoes: bool,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let mut order = Order::work(&["commit", "--quiet", "--cleanup=whitespace"]);
+        if self.inside().join("rebase-merge/signoff").exists() {
+            order = order.fixed("--signoff");
+        }
+        let order = if undoes {
+            let title = Order::look(&["show", "--no-patch", "--no-show-signature", "--format=%s"]);
+            let title = self.line(title.word(commit.word()), watch)?;
+            let message = format!("Revert \"{title}\"\n\nThis reverts commit {commit}.\n");
+            order.fixed("--file=-").input(message.into_bytes())
+        } else {
+            order.word(Word::behind(
+                "--reuse-message=",
+                &Foreign::<String>::from(commit.to_string()),
+            ))
+        };
+        self.make(order, Some(commit), watch).map(drop)
     }
 
     /// Ends a merge with a commit of everything in the index, as Git asks for.
@@ -384,6 +446,20 @@ pub(crate) fn as_paths(bytes: &[u8]) -> Vec<RepoPath> {
         .filter(|name| !name.is_empty())
         .map(RepoPath::from_git)
         .collect()
+}
+
+/// Returns the files that the person chose.
+fn chosen_of(state: &State, what: &[Choice]) -> Vec<ChangedFile> {
+    let paths: BTreeSet<&RepoPath> = what.iter().map(Choice::path).collect();
+    let files = state.files.iter();
+    files
+        .filter(|file| paths.contains(&file.path))
+        .cloned()
+        .collect()
+}
+
+fn is_in_conflict(file: &ChangedFile) -> bool {
+    matches!(file.change, Change::Conflict(_))
 }
 
 fn commit_order(new: &NewCommit) -> Order {
