@@ -14,6 +14,7 @@
 )]
 
 mod app_side;
+mod desk;
 mod edits;
 mod ending;
 mod hostile;

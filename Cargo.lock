@@ -12547,6 +12547,7 @@ dependencies = [
  "tracing-subscriber",
  "wgpu 30.0.2",
  "wrensmith_bsn",
+ "wrensmith_desk",
  "wrensmith_link",
  "wrensmith_project",
  "wrensmith_scene",

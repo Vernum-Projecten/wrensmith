@@ -1,0 +1,305 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The desk of the app with the real engine, which can end at any moment.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tempfile::TempDir;
+use wrensmith_desk::{Desk, DragView, News, Project as Opened, Unsaved};
+use wrensmith_link::app::{Engine, Picture};
+use wrensmith_link::message::{
+    Button, CameraMove, CameraStand, ChangeView, EditScene, HandleTool, Input, InputNumber,
+    ListSteps, ListThings, LoadScene, MoveCamera, OpenProject, Position, SaveScene, SceneAuthor,
+    SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, Undo,
+    UnsavedEdits, ViewChange,
+};
+
+use crate::ENGINE;
+use crate::app_side::{Outcome, Process, Running, pixel, pointer, start, view, wait_until};
+use crate::project::{Project, deep_scene, scene, write_cube};
+use crate::tools::two_cubes_text;
+
+const SCENE: &str = "assets/a.bsn";
+
+/// Much longer than anything here takes.
+const LONG: Duration = Duration::from_secs(60);
+
+/// The arrow to the right of the right cube, and a place on that cube which it leaves when it moves.
+const ARROW: (f32, f32) = (470.0, 200.0);
+const LEFT: (u32, u32) = (392, 185);
+
+/// The app with its desk, without a window.
+struct App {
+    files: Project,
+    opened: Opened,
+    desk: Desk,
+    _recovery: TempDir,
+}
+
+/// An engine that draws for the desk.
+struct Drawing {
+    engine: Arc<Engine>,
+    process: Process,
+}
+
+impl App {
+    fn with(text: &str) -> Outcome<Self> {
+        let files = Project::new()?;
+        write_cube(&files.path("assets"), [0.1, 0.1, 0.6])?;
+        files.write(SCENE, text)?;
+        let recovery = tempfile::tempdir()?;
+        let desk = Desk::open(Some(recovery.path().to_owned()))?;
+        let opened = desk.open_project(files.trusted()?, Unsaved::Keep).wait()?;
+        opened
+            .ask(LoadScene {
+                scene: scene(SCENE),
+            })
+            .wait()?;
+        Ok(Self {
+            files,
+            opened,
+            desk,
+            _recovery: recovery,
+        })
+    }
+
+    /// Starts an engine for the scene in front.
+    fn draws(&self) -> Outcome<Drawing> {
+        let Running {
+            engine, process, ..
+        } = start(ENGINE)?;
+        let engine = Arc::new(engine);
+        engine.input(view(640, 400, 1.0));
+        let open = OpenProject {
+            folder: self.files.trusted()?,
+            unsaved: UnsavedEdits::Keep,
+        };
+        engine.ask(open, LONG).wait()?;
+        self.opened.draw_with(Some(Arc::clone(&engine)));
+        Ok(Drawing { engine, process })
+    }
+
+    fn wait_for_view(&self) -> Outcome {
+        wait_until("the scene in the view", || {
+            let mut news = std::iter::from_fn(|| self.opened.news());
+            Ok(news.any(|news| matches!(news, News::InView { .. })))
+        })
+    }
+
+    fn steps(&self) -> Outcome<u32> {
+        let question = ListSteps {
+            scene: scene(SCENE),
+            from: 0,
+            most: 0,
+        };
+        Ok(self.opened.ask(question).wait()?.all)
+    }
+
+    fn undo(&self) -> Outcome {
+        let scene = scene(SCENE);
+        self.opened.ask(Undo { scene }).wait()?;
+        Ok(())
+    }
+
+    /// Saves the scene and returns what the file has then.
+    fn save(&self) -> Outcome<String> {
+        let scene = scene(SCENE);
+        self.opened.ask(SaveScene { scene }).wait()?;
+        Ok(std::fs::read_to_string(self.files.path(SCENE))?)
+    }
+
+    /// Waits for news of a drag that moved something.
+    fn wait_for_drag(&self) -> Outcome<DragView> {
+        let found = std::cell::RefCell::new(None);
+        wait_until("news of the drag", || {
+            if let Some(view) = self.opened.dragged() {
+                *found.borrow_mut() = Some(view);
+            }
+            Ok(found.borrow().is_some())
+        })?;
+        Ok(found.take().ok_or("a drag")?)
+    }
+}
+
+impl Drawing {
+    /// Looks at both cubes from the front.
+    fn look(&self) -> Outcome {
+        let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
+        let to = CameraMove::Stand(CameraStand {
+            at: place(0.0, 0.0, 8.0)?,
+            target: place(0.0, 0.0, 0.0)?,
+        });
+        self.engine.ask(MoveCamera { to }, LONG).wait()?;
+        // The camera needs a moment for its way, and nobody can grab what is not there yet.
+        std::thread::sleep(Duration::from_secs(1));
+        Ok(())
+    }
+
+    /// Selects the right cube, with the arrows around it.
+    fn select(&self) -> Outcome {
+        self.look()?;
+        let changes = vec![ViewChange::Tool(HandleTool::Move)];
+        self.engine.ask(ChangeView { changes }, LONG).wait()?;
+        let question = Select {
+            scene: scene(SCENE),
+            what: SelectWhat::Things(vec![ThingNumber(2)]),
+            how: SelectHow::Only,
+        };
+        self.engine.ask(question, LONG).wait()?;
+        self.wait_for("the right cube", is_blue)?;
+        let there = self.engine.input(pointer(ARROW.0, ARROW.1));
+        self.wait_for_input(there)
+    }
+
+    /// Presses the button on the arrow, and moves the pointer to the right.
+    fn begin(&self, app: &App) -> Outcome<InputNumber> {
+        let press = self.engine.input(button(true));
+        app.opened.drag_begins(press, false);
+        self.wait_for_input(press)?;
+        for step in 1..=12_u8 {
+            let to = pointer(ARROW.0 + 5.0 * f32::from(step), ARROW.1);
+            let moved = self.engine.input(to);
+            self.wait_for_input(moved)?;
+        }
+        Ok(press)
+    }
+
+    fn wait_for_input(&self, input: InputNumber) -> Outcome {
+        self.picture_of(input).map(drop)
+    }
+
+    /// Waits for a picture that shows an input.
+    fn picture_of(&self, input: InputNumber) -> Outcome<Picture> {
+        let found = std::cell::RefCell::new(None);
+        wait_until("a picture of the input", || {
+            let picture = self.engine.picture();
+            let picture = picture.filter(|picture| picture.input() >= input);
+            let is_there = picture.is_some();
+            *found.borrow_mut() = picture;
+            Ok(is_there)
+        })?;
+        Ok(found.take().ok_or("a picture")?)
+    }
+
+    /// Waits until the place that the cube leaves looks like this.
+    fn wait_for(&self, what: &str, is_so: fn([u8; 3]) -> bool) -> Outcome {
+        wait_until(what, || {
+            // A view that rests sends none by itself.
+            let size = self.engine.input(view(640, 400, 1.0));
+            let picture = self.picture_of(size)?;
+            Ok(is_so(pixel(&picture, LEFT.0, LEFT.1)))
+        })
+    }
+}
+
+const fn button(down: bool) -> Input {
+    let button = Button::Left;
+    Input::Button { button, down }
+}
+
+fn is_blue([red, _, blue]: [u8; 3]) -> bool {
+    blue > red.saturating_add(20)
+}
+
+fn is_not_blue(colour: [u8; 3]) -> bool {
+    !is_blue(colour)
+}
+
+#[test]
+fn a_drag_in_the_view_is_an_edit_of_the_app() -> Outcome {
+    let text = two_cubes_text();
+    let app = App::with(&text)?;
+    let drawing = app.draws()?;
+    app.wait_for_view()?;
+    drawing.select()?;
+    let press = drawing.begin(&app)?;
+    let dragged = app.wait_for_drag()?;
+    assert_eq!(dragged.places.len(), 1);
+    assert_eq!(app.steps()?, 0, "it is no edit yet");
+    drawing.engine.input(button(false));
+    app.opened.let_go(press);
+    wait_until("the edit", || Ok(app.steps()? == 1))?;
+    let saved = app.save()?;
+    assert_ne!(saved, text);
+    // It is still there after the engine heard of the end.
+    std::thread::sleep(Duration::from_millis(300));
+    drawing.wait_for("the cube further to the right", is_not_blue)?;
+    app.undo()?;
+    drawing.wait_for("the cube where it was", is_blue)?;
+    assert_eq!(app.save()?, text);
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_ends_in_a_drag_loses_nothing() -> Outcome {
+    let text = two_cubes_text();
+    let app = App::with(&text)?;
+    let mut drawing = app.draws()?;
+    app.wait_for_view()?;
+    drawing.select()?;
+    drawing.begin(&app)?;
+    app.wait_for_drag()?;
+    drawing.process.kill()?;
+    wait_until("the edit of the drag", || Ok(app.steps()? == 1))?;
+    let after = app.save()?;
+    assert_ne!(after, text);
+    let next = app.draws()?;
+    app.wait_for_view()?;
+    next.look()?;
+    next.wait_for("the cube further to the right", is_not_blue)?;
+    app.undo()?;
+    next.wait_for("the cube where it was", is_blue)?;
+    assert_eq!(app.save()?, text);
+    Ok(())
+}
+
+/// It ends while the scene is on its way, while the app edits, and in the middle of a save.
+#[test]
+fn an_engine_can_end_at_any_moment() -> Outcome {
+    let app = App::with(&deep_scene(1000)?)?;
+    let things = |app: &App| -> Outcome<Vec<ThingNumber>> {
+        let question = ListThings {
+            scene: scene(SCENE),
+            of: ThingHolder::Top,
+            from: 0,
+            most: 1,
+        };
+        let things = app.opened.ask(question).wait()?.things;
+        Ok(things.into_iter().map(|thing| thing.thing).collect())
+    };
+    let first = things(&app)?;
+    let mut expected = 0;
+    for wait in [0, 5, 40, 200] {
+        let mut drawing = app.draws()?;
+        std::thread::sleep(Duration::from_millis(wait));
+        let command = SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Duplicate {
+                things: first.clone(),
+            }],
+            gesture: None,
+        };
+        let edit = EditScene {
+            scene: scene(SCENE),
+            command,
+        };
+        let edited = app.opened.ask(edit);
+        let saved = app.opened.ask(SaveScene {
+            scene: scene(SCENE),
+        });
+        drawing.process.kill()?;
+        edited.wait()?;
+        saved.wait()?;
+        expected += 1;
+        assert_eq!(app.steps()?, expected);
+    }
+    let _whole = app.draws()?;
+    app.wait_for_view()?;
+    let began = Instant::now();
+    app.desk.close();
+    assert!(began.elapsed() < Duration::from_secs(10));
+    Ok(())
+}

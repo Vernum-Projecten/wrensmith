@@ -52,7 +52,7 @@ broken() {
       elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
           and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
         "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
-      elif ($uses == "wrensmith_desk") and ($crate == "wrensmith_engine") then
+      elif ($uses == "wrensmith_desk") and ($crate == "wrensmith_engine") and ($kind != "dev") then
         "\($crate) uses \($uses). The app holds the scenes, and the engine only follows (ADR 0048)"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_console") then
         "\($crate) uses \($uses). Only wrensmith_console calls Windows itself (ADR 0044)"
@@ -89,7 +89,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
     "wrensmith wrensmith_desk" "wrensmith_desk wrensmith_scene" \
-    "wrensmith_update gpui-updater-core" "wrensmith_project wrensmith_test_disks dev"; do
+    "wrensmith_update gpui-updater-core" "wrensmith_project wrensmith_test_disks dev" "wrensmith_engine wrensmith_desk dev"; do
     read -r crate uses kind <<< "$pair"
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

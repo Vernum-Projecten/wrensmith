@@ -106,17 +106,21 @@ fn count(picture: &Picture, is_it: fn([u8; 3]) -> bool) -> usize {
     colours.filter(|colour| is_it(*colour)).count()
 }
 
-/// Two cubes on the ground, seen from the front.
-fn two_cubes(project: &Project) -> Outcome<Running> {
-    write_cube(&project.path("assets"), [0.1, 0.1, 0.6])?;
+/// Two cubes on the ground. The right one is the second thing.
+pub(crate) fn two_cubes_text() -> String {
     let cube = "bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")";
     let (left, right) = (place(-1.5, 0.0, 0.0), place(1.5, 0.0, 0.0));
     let sun = "#Sun bevy_light::directional_light::DirectionalLight";
-    let text = format!(
-        "bevy_ecs::hierarchy::Children [ #Left {cube} {left} -- #Right {cube} {right} -- {sun} {} ]",
+    format!(
+        "#Left {cube} {left}\n--\n#Right {cube} {right}\n--\n{sun} {}\n",
         place(0.0, 5.0, 0.0)
-    );
-    project.write(SCENE, text)?;
+    )
+}
+
+/// The same, seen from the front.
+fn two_cubes(project: &Project) -> Outcome<Running> {
+    write_cube(&project.path("assets"), [0.1, 0.1, 0.6])?;
+    project.write(SCENE, two_cubes_text())?;
     let running = start(ENGINE)?;
     running.engine.input(view(640, 400, 1.0));
     running.open(project)?;
