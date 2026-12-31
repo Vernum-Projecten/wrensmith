@@ -110,6 +110,9 @@ impl Project {
             Ok(()) => {
                 self.follows.gone = None;
                 self.engine.update(cx, Engine::folder_is_right);
+                if self.waits_for_the_folder() {
+                    self.start_build(cx);
+                }
             }
             Err(why @ (TrustEnded::Away | TrustEnded::Closed)) => {
                 self.follows.gone = Some(why);
@@ -121,6 +124,20 @@ impl Project {
             Err(why) => self.trust_ended(why, cx),
         }
         cx.notify();
+    }
+
+    fn waits_for_the_folder(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::NotStarted(Why::Gone(_)) | Stage::GameNotStarted(Why::Gone(_))
+        )
+    }
+
+    /// Looks again when Cargo or the game found no folder, because the last look possibly did.
+    pub(super) fn follow_a_missing_folder(&mut self, cx: &mut Context<Self>) {
+        if self.waits_for_the_folder() {
+            self.follow_the_folder(cx);
+        }
     }
 
     /// Stops everything of the project, and asks in its window what to do.

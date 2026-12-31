@@ -149,6 +149,8 @@ While there is no picture, a card in the tab says why:
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
 | The folder of the project is not there | Nothing. The scene opens when the folder is back |
+| The system does not say which folder it is | "Look and decide". The scene opens when the system says it again |
+| The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
 The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
@@ -335,11 +337,14 @@ change later, the build goes on and the app uses no Git until you agree.
 
 **When the answer does not count any more,** the window of the project says so and everything of the
 project stops: the build, the game and the 3D view. That happens when another folder is in its place,
-what Cargo starts has changed, or the answer was taken back. The app looks when you come back to the window, and before
-a scene opens or a build starts. The question agrees to nothing. "Look at the new folder" leads to
-the question about trust, and Escape leaves the window with nothing running. Its page then says why. A folder that is
-away, for example because its disk is not connected, asks nothing. The bar at the bottom says it,
-nothing starts, and the app goes on when the folder is back.
+what Cargo starts has changed, or the answer was taken back. The app looks when you come back to the window,
+before a scene opens or a build starts, and every two seconds while a build or a game runs. The question
+agrees to nothing. "Look at the new folder" leads to the question about trust, and Escape leaves the
+window with nothing running. Its page then says why.
+
+A folder that is away, for example because its disk is not connected, asks nothing. The bar at the bottom
+says it, a build and a game end, and nothing starts. When the folder is back, the app builds again and
+shows the scene. A game does not start again by itself.
 
 **Running the game** is the main button once it is built. The app builds what changed, starts the game
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the

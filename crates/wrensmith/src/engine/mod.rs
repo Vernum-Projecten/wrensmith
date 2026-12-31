@@ -13,14 +13,15 @@
 //! - `process`: the program, from its start to its end
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
+//! - `trusted`: the folder that it may open
 
 mod blame;
 mod closed;
-mod folder;
 mod problems;
 mod process;
 mod screen;
 mod tries;
+mod trusted;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -38,10 +39,10 @@ use wrensmith_project::trust::TrustedProject;
 use crate::tools;
 use blame::{Ends, Refusals, With};
 use closed::Closed;
-use folder::Trusted;
 use problems::Problems;
 use process::Process;
 use tries::Tries;
+use trusted::Trusted;
 
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
@@ -440,10 +441,10 @@ impl Engine {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
                 return;
             };
-            if looking.await.is_err() {
+            if let Err(why) = looking.await {
                 drop(this.update(cx, |this, cx| {
                     this.stage = Stage::Rests;
-                    this.lack_the_folder(cx);
+                    this.has_no_folder(why, cx);
                 }));
                 return;
             }
@@ -567,9 +568,12 @@ impl Engine {
         self.scenes.insert(scene.clone(), Scene::Opens);
         self.loading = Some(cx.spawn(async move |this, cx| {
             // The window can close at any moment.
-            let Ok(folder) = looking.await else {
-                drop(this.update(cx, Self::lack_the_folder));
-                return;
+            let folder = match looking.await {
+                Ok(folder) => folder,
+                Err(why) => {
+                    drop(this.update(cx, |this, cx| this.has_no_folder(why, cx)));
+                    return;
+                }
             };
             let asked = this.update(cx, |this, cx| this.hand_over(folder, &scene, cx));
             if let Ok(Some(answer)) = asked {
@@ -625,6 +629,14 @@ impl Engine {
         Some(answer)
     }
 
+    /// Takes over why a look gave no folder. Without a reason, somebody has to look at the project.
+    fn has_no_folder(&mut self, why: Option<Why>, cx: &mut Context<Self>) {
+        match why {
+            Some(why) => self.gave_up(Some(why), cx),
+            None => self.lack_the_folder(cx),
+        }
+    }
+
     /// Waits for somebody who looks at the folder.
     fn lack_the_folder(&mut self, cx: &mut Context<Self>) {
         self.misses.waits = true;
@@ -639,6 +651,10 @@ impl Engine {
         }
         self.misses.count += 1;
         match &self.stage {
+            Stage::Rests if self.misses.count > MOST_MISSES => {
+                self.misses.count = 0;
+                self.gave_up(Some(Why::Project), cx);
+            }
             Stage::Rests => self.go_on(cx),
             Stage::Runs(_) if self.misses.count > MOST_MISSES => {
                 self.misses.count = 0;

@@ -223,6 +223,7 @@ impl Project {
             self.play(cx);
         } else {
             self.tell_outside(cx);
+            self.follow_a_missing_folder(cx);
         }
         false
     }

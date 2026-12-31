@@ -91,7 +91,9 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     click("ask-about-trust", cx);
     wait_words("Another project is in this folder now", cx);
     click("trust", cx);
-    show("scene:assets/island.bsn", window, cx);
+    // The page of the game comes to the front with the build.
+    wait_work("The game is built", cx);
+    choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     assert_eq!(starts(&desk).len(), 2);
 }
@@ -191,7 +193,8 @@ fn an_engine_that_misses_the_folder_brings_the_question(cx: &mut TestAppContext)
     choose("misses.bsn", window, cx);
     wait_so("the engine", cx, |_| desk.path("programs/asked").exists());
     rename(&folder, &folder.with_file_name("moved"));
-    fs::create_dir_all(&folder).unwrap();
+    // An empty one could be the place of a disk that is away.
+    write(&folder.join("README.md"), "").unwrap();
     assert!(!asks(window, cx));
     write(&desk.path("programs/goes-on"), "").unwrap();
     wait_words(TITLE, cx);
@@ -217,14 +220,22 @@ fn an_engine_that_missed_the_folder_for_a_moment_goes_on(cx: &mut TestAppContext
 /// Git can make the folder of a game anew. The project is the same, and the engine has an old mark.
 #[gpui_kit::test]
 fn a_folder_of_the_game_that_was_made_anew_gets_a_new_engine(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let game = desk.game("herds/herd", MAIN).unwrap();
-    let project = game.parent().unwrap().to_owned();
-    write(
-        &project.join("Cargo.toml"),
-        "[workspace]\nmembers = [\"herd\"]\nresolver = \"3\"\n",
-    )
-    .unwrap();
+    let (desk, _) = prepare(&[]);
+    let project = desk.games().join("herds");
+    let game = project.join("herd");
+    let workspace = "[workspace]\nmembers = [\"herd\"]\nresolver = \"3\"\n";
+    let package = "[package]\nname = \"herd\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+        [dependencies]\nbevy = { path = \"bevy\" }\n";
+    let bevy = "[package]\nname = \"bevy\"\nversion = \"0.20.1\"\nedition = \"2024\"\n";
+    for (name, text) in [
+        ("Cargo.toml", workspace),
+        ("herd/Cargo.toml", package),
+        ("herd/src/main.rs", MAIN),
+        ("herd/bevy/Cargo.toml", bevy),
+        ("herd/bevy/src/lib.rs", "pub fn run() {}\n"),
+    ] {
+        write(&project.join(name), text).unwrap();
+    }
     for scene in ["island.bsn", "second.bsn"] {
         write(&game.join("assets").join(scene), "").unwrap();
     }
@@ -243,7 +254,7 @@ fn a_folder_of_the_game_that_was_made_anew_gets_a_new_engine(cx: &mut TestAppCon
 }
 
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
-fn copy(from: &Path, to: &Path) {
+pub(crate) fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
@@ -290,7 +301,7 @@ fn a_build_ends_when_its_folder_is_another_one_or_away(cx: &mut TestAppContext) 
         // Nobody comes to the window or does something in it.
         rename(&folder, &folder.with_file_name("moved"));
         if has_another {
-            fs::create_dir_all(&folder).unwrap();
+            write(&folder.join("README.md"), "").unwrap();
             wait_words(TITLE, cx);
         } else {
             wait_words("Bring it back, or connect its disk again", cx);
@@ -303,11 +314,12 @@ fn a_build_ends_when_its_folder_is_another_one_or_away(cx: &mut TestAppContext) 
             count() == before
         });
         if has_another {
-            assert_eq!(
-                fs::read_dir(&folder).unwrap().count(),
-                0,
-                "nothing wrote in it"
-            );
+            let count = fs::read_dir(&folder).unwrap().count();
+            assert_eq!(count, 1, "nothing wrote in it");
+        } else {
+            let before = count();
+            rename(&folder.with_file_name("moved"), &folder);
+            wait_so("the build again", cx, |_| count() > before);
         }
         cx.quit();
     }

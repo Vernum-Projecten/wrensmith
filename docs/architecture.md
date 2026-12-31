@@ -181,8 +181,8 @@ sequenceDiagram
   is only unknown, as from a newer version, is refused, and the connection stays.
 
 **In the app,** each project window has one engine. It starts with the first scene that somebody
-looks at, and ends with the window or with the trust in the project. The app looks at that trust again before each scene. The app asks for the scene of
-the tab in front only, so a crash has one suspect. A tab that nobody sees takes no pictures, and
+looks at, and ends with the window or with the trust in the project. The app looks at that trust again
+before each scene. It asks for the scene of the tab in front only, so a crash has one suspect. A tab that nobody sees takes no pictures, and
 gives back the memory of its last one. GPUI gets each picture without a copy, in the pixels that the
 panel covers. While a panel changes size, the last picture fills it until the next one comes.
 
@@ -440,10 +440,10 @@ has the reasons.
   `Refusal::NotTheTrustedFolder`, and `FolderAway` when nothing is there. It tells `Event::FolderMissing`
   as soon as one of its threads sees that. The scenes stay open with their edits. The app then asks the
   disk itself. It also looks when a window comes to the front, every two seconds while a build or a game
-  runs, and right before the engine gets the folder or a scene of it. That is one function,
-  `Trusted::folder` in `wrensmith`.
-  `TrustFile::give_id` belongs after a saved
-  setting of the project. No screen calls it yet.
+  runs, and right before the engine gets the folder or a scene of it. `Trusted::folder` in `wrensmith` is
+  the only place that gives the engine a folder. When the folder of the game was made anew in the same
+  project, as Git can do it, the mark is another one and a new engine starts.
+  `TrustFile::give_id` belongs after a saved setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by
   itself whether it is there, gone, or on a disk that is not connected.

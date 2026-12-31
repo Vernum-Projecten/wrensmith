@@ -9,6 +9,7 @@ mod commit;
 #[path = "../../examples/pictures/desk.rs"]
 mod desk;
 mod direction;
+mod disks;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod drawn;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]

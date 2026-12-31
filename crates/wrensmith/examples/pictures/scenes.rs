@@ -60,6 +60,8 @@ fn wait_for_the_picture(scene: &mut Scene) -> Made {
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     folders(to)?;
+    #[cfg(target_os = "macos")]
+    disks(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -118,6 +120,41 @@ fn folders(to: &Path) -> Made {
         .update_window(window, |_, window, cx| window.press("escape", cx))?;
     scene.run("panel::Open", Some(serde_json::json!({ "tab": "game" })))?;
     scene.draw("folder-not-trusted", to)
+}
+
+/// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
+#[cfg(target_os = "macos")]
+fn disks(to: &Path) -> Made {
+    use wrensmith_test_disks::{Disk, Kind};
+
+    let (desk, usual) = game("wrensmith_stand_in", &[])?;
+    let stick = Disk::make(Kind::ExFat, &desk.path("stick.dmg"), &desk.path("stick"))?;
+    let folder = stick.at.join("evolution");
+    for file in [
+        "Cargo.toml",
+        "src/main.rs",
+        "bevy/Cargo.toml",
+        "bevy/src/lib.rs",
+    ] {
+        desk::write(&folder.join(file), &fs::read_to_string(usual.join(file))?)?;
+    }
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.wait_for("lasts")?;
+    scene.draw("trust-until-the-disk-goes", to)?;
+    scene.click("trust")?;
+    scene.wait_for("run-game")?;
+    stick.take_away()?;
+    // The build looks at the folder first.
+    scene.click("run-game")?;
+    scene.wait_for("build-again")?;
+    scene.draw("disk-away", to)?;
+    stick.connect()?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("disk-was-away", to)?;
+    scene.click("look-at-folder")?;
+    scene.wait_for("because")?;
+    scene.draw("disk-was-away-question", to)
 }
 
 /// What the tab shows until there is a picture.

@@ -46,6 +46,7 @@ pub(super) fn gave_up(why: Option<&Why>) -> SharedString {
             ("found", &found.to_string()),
         ]),
         Why::Project => Text::new("scene.gave_up.project").into(),
+        Why::SilentDisk => Text::new("scene.gave_up.silent_disk").into(),
         Why::Ended => Text::new("scene.gave_up.ended").into(),
         Why::DidNotCome => Text::new("scene.gave_up.did_not_come").into(),
         Why::System(reason) => {

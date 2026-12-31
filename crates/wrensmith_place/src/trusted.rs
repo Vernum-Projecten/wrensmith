@@ -272,3 +272,65 @@ pub(crate) fn open_path(path: &Path) -> io::Result<File> {
     }
     options.open(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FILE: About = About {
+        kind: Kind::File,
+        length: 0,
+        changed: None,
+    };
+
+    /// Only opening a device can already do something, so nothing but a file is opened.
+    #[test]
+    fn what_does_not_look_like_a_file_is_never_opened() {
+        for (kind, expected) in [
+            (Kind::Folder, io::ErrorKind::IsADirectory),
+            (Kind::Other, io::ErrorKind::InvalidInput),
+        ] {
+            let look = || Ok(About { kind, ..FILE });
+            let mut is_opened = false;
+            let opened = open_file(look, || {
+                is_opened = true;
+                tempfile::tempfile()
+            });
+            assert_eq!(opened.map_err(|error| error.kind()).err(), Some(expected));
+            assert!(!is_opened, "{kind:?}");
+        }
+        assert!(open_file(|| Ok(FILE), tempfile::tempfile).is_ok());
+    }
+
+    #[test]
+    fn a_folder_that_took_the_name_of_a_file_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let opened = open_file(|| Ok(FILE), || hold(folder.path()));
+        let refused = opened.map_err(|error| error.kind()).err();
+        assert_eq!(refused, Some(io::ErrorKind::IsADirectory));
+    }
+
+    #[test]
+    fn the_same_news_waits_only_once() {
+        let around = tempfile::tempdir().unwrap();
+        let place = around.path().canonicalize().unwrap().join("game");
+        let (ours, other) = (place.with_file_name("ours"), place.with_file_name("other"));
+        for folder in [&place, &other] {
+            fs::create_dir_all(folder).unwrap();
+            fs::write(folder.join("a"), "").unwrap();
+        }
+        let trusted = Trusted::new(place.clone(), FolderMark::of(&place, false).unwrap());
+        fs::rename(&place, &ours).unwrap();
+        for _ in 0..3 {
+            assert!(trusted.enter().is_err());
+            fs::rename(&other, &place).unwrap();
+            assert!(trusted.enter().is_err());
+            fs::rename(&place, &other).unwrap();
+        }
+        assert_eq!(
+            trusted.take_seen(),
+            [WrongFolder::Away, WrongFolder::Another]
+        );
+        assert_eq!(trusted.take_seen(), []);
+    }
+}

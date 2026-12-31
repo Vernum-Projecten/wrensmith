@@ -103,6 +103,7 @@ impl Project {
         };
         self.tell_about_a_crash(cx);
         self.work = None;
+        self.follow_a_missing_folder(cx);
         cx.notify();
         false
     }

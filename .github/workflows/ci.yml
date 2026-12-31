@@ -333,7 +333,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get install -y --no-install-recommends dosfstools exfatprogs e2fsprogs
           fi
-          cargo nextest run --locked -p wrensmith_project --run-ignored only --no-fail-fast \
+          cargo nextest run --locked -p wrensmith_project -p wrensmith --run-ignored only --no-fail-fast \
             -E 'test(/^disks::/)'
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
