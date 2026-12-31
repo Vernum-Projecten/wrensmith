@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fs;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
@@ -212,36 +212,23 @@ fn pick(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Result<How, 
     let Some(wanted) = about_one(repository, &whole, watch)? else {
         return Ok(How::Unsure);
     };
-    let copies = found.iter().filter(|found| found.author == wanted.author);
+    let mut copies = found.iter().filter(|found| found.author == wanted.author);
     // The one before can have the same author and second. That copy is older than the list, which Git writes
     // when it begins with a step.
-    let is_newer = |copy: &About| is_newer_than_the_list(repository, copy, found.len() == 1);
-    let is_done = copies.into_iter().any(is_newer);
+    let list = second_of_the_list(repository);
+    let is_done = copies.any(|copy| list.is_some_and(|list| copy.made > list));
     Ok(if is_done { How::Done } else { How::Unsure })
 }
 
-/// Says whether a commit was certainly made after Git began with the present step.
-fn is_newer_than_the_list(repository: &Repository, commit: &About, is_only_one: bool) -> bool {
-    let when = |name: &str| {
-        let file = repository.inside().join(name);
-        file.metadata().and_then(|file| file.modified()).ok()
-    };
-    let second = |time: SystemTime| {
-        time.duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|time| time.as_secs())
-    };
-    let Some(list) = when(PICKS) else {
-        return false;
-    };
-    if second(list + TICK).is_some_and(|list| commit.made > list) {
-        return true;
-    }
-    // Within one second the log of `HEAD` tells it, which Git writes with each commit.
-    let log = when("logs/HEAD").filter(|_| is_only_one);
-    log.is_some_and(|log| {
-        log > list + TICK && second(log).is_some_and(|log| log.abs_diff(commit.made) <= 1)
-    })
+/// Returns the last second in which Git can have begun with the present step.
+///
+/// A commit of a later second is certainly newer. Within one second nothing tells it. The time of the log of
+/// `HEAD` does not, because `git reset --hard` writes a line there too.
+fn second_of_the_list(repository: &Repository) -> Option<u64> {
+    let list = repository.inside().join(PICKS).metadata().ok()?;
+    let latest = list.modified().ok()? + TICK;
+    let since = latest.duration_since(UNIX_EPOCH).ok()?;
+    Some(since.as_secs())
 }
 
 /// A rebase notes what it made of each commit that it is done with.
