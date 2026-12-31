@@ -59,5 +59,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0046](0046-engine-with-the-game.md) | A game shows itself in the editor, with our engine behind a feature | Accepted |
 | [0047](0047-downloads-and-updates.md) | How downloads are made, and how an update takes their place | Accepted |
 | [0048](0048-scenes-in-the-app.md) | The app holds the open scenes, and the engine follows | Proposed |
+| [0050](0050-parts-without-a-clear-licence.md) | Two parts without a clear licence stay, and the page with the licences names them | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

@@ -12,6 +12,7 @@ on:
       - "docs/**"
       - "site/**"
       - "scripts/site/**"
+      - "scripts/checks/notices.py"
       - "about.toml"
       - "Cargo.lock"
       - "Cargo.toml"
