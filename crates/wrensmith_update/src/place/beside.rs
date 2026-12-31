@@ -17,7 +17,7 @@ use semver::Version;
 use wrensmith_place::app::{AppFolder, OWNER};
 #[cfg(not(target_os = "macos"))]
 use wrensmith_project::flush_file;
-use wrensmith_project::{flush_folder, move_to_free_place, swap};
+use wrensmith_project::{Swapped, flush_folder, move_to_free_place, swap};
 
 #[cfg(target_os = "macos")]
 use super::bundle;
@@ -79,7 +79,8 @@ fn bring_back(app: &Path) -> io::Result<()> {
     for (_open, folder) in folders(app)? {
         let aside = folder.join(ASIDE);
         if aside.symlink_metadata().is_ok() {
-            return move_to_free_place(&aside, app);
+            tell_about(move_to_free_place(&aside, app)?);
+            return Ok(());
         }
     }
     Ok(())
@@ -132,7 +133,9 @@ impl Prepared {
     /// Returns what to start after this program has ended.
     pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
         let aside = self.folder.path().join(ASIDE);
-        match swap(&self.new, &self.app, &aside) {
+        let Swapped { old, beside } = swap(&self.new, &self.app, &aside);
+        tell_about(beside);
+        match old {
             Ok(old) => tracing::debug!(old = %old.display(), "the new version took its place"),
             Err(error) => {
                 if aside.symlink_metadata().is_ok() {
@@ -146,6 +149,13 @@ impl Prepared {
             flush_folder(around);
         }
         Ok((next == Next::StartAgain).then_some(self.app))
+    }
+}
+
+/// Another app that somebody saved in the moment of a move stands beside ours, and stays there.
+fn tell_about(others: impl IntoIterator<Item = PathBuf>) {
+    for other in others {
+        tracing::warn!(other = %other.display(), "somebody saved another app in the same moment");
     }
 }
 
@@ -185,8 +195,16 @@ fn is_of_an_update(name: &OsStr) -> bool {
     // With `._` macOS keeps attributes on a disk that has no place for them.
     let bytes = name.as_bytes();
     let name = OsStr::from_bytes(bytes.strip_prefix(b"._").unwrap_or(bytes));
-    name == NEW
-        || name == ASIDE
+    // A move on a disk that knows no exchange makes names such as `old 1` for a moment.
+    let [new, aside] = [NEW, ASIDE].map(|ours| {
+        let rest = name.as_bytes().strip_prefix(ours.as_bytes());
+        rest.is_some_and(|rest| match rest {
+            [] => true,
+            [b' ', number @ ..] => !number.is_empty() && number.iter().all(u8::is_ascii_digit),
+            _ => false,
+        })
+    });
+    new || aside
         || own::is_name(name, OsStr::new(TRIAL))
         || name == OWNER
         // Finder makes it in each folder that a person looks at.
@@ -223,4 +241,28 @@ fn copy(mut from: File, to: &Path, old: &Path) -> io::Result<()> {
         return Err(error);
     }
     flush_file(&copy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_an_update_makes_is_of_one() {
+        let is = |name: &str| is_of_an_update(OsStr::new(name));
+        for name in ["new", "old", "old 1", "new 12", "._new", ".DS_Store", OWNER] {
+            assert!(is(name), "{name}");
+        }
+        for name in [
+            "news",
+            "old 1.txt",
+            "old ",
+            "old1",
+            "beach",
+            "._beach",
+            "New",
+        ] {
+            assert!(!is(name), "{name}");
+        }
+    }
 }

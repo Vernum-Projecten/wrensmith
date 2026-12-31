@@ -533,6 +533,15 @@ The app stopped while it went back to a checkpoint, so it asks before the projec
 
 ![Unfinished restore screen: 14 of 20 files are done, with buttons to finish it or to go back](unfinished-restore.jpg)
 
+When the restore began in another folder, the screen names it, and no answer is the main button.
+
+![Unfinished restore screen for a restore that began in another folder: a warning that both answers replace files in this project](unfinished-restore-elsewhere.jpg)
+
+When the note about a restore is damaged, nobody can finish it, and the app goes on without it. What can belong
+to another project or to you stays where it is, and the app says where.
+
+![Screen after a restore that nobody can finish: something is still in a folder, with buttons to show the folder, to close and to show the checkpoints](restore-left.jpg)
+
 ## Go deeper
 
 ### World

@@ -115,15 +115,27 @@ fn add(lists: &mut BTreeMap<PathBuf, Vec<Item>>, path: &Path, what: What) {
     lists.entry(folder.to_owned()).or_default().push(item);
 }
 
-/// Reads the lists of a checkpoint back.
-pub(crate) fn read(
-    list: Hash,
-    contents: &Contents,
-) -> Result<BTreeMap<PathBuf, Entry>, StoreError> {
-    let mut entries = BTreeMap::new();
+/// The lists of a checkpoint, as far as they can be read.
+#[derive(Debug, Default)]
+pub(crate) struct Listed {
+    pub(crate) entries: BTreeMap<PathBuf, Entry>,
+    /// The folders whose list is damaged, so nobody knows what was in them.
+    pub(crate) damaged: BTreeSet<PathBuf>,
+}
+
+/// Reads the lists of a checkpoint back. Without the first one there is nothing to go on with.
+pub(crate) fn read(list: Hash, contents: &Contents) -> Result<Listed, StoreError> {
+    let mut listed = Listed::default();
     let mut waiting = vec![(PathBuf::new(), list)];
     while let Some((folder, list)) = waiting.pop() {
-        for (name, what) in items(list, contents)? {
+        let items = match items(list, contents) {
+            Err(StoreError::Damaged(_)) if !folder.as_os_str().is_empty() => {
+                listed.damaged.insert(folder);
+                continue;
+            }
+            items => items?,
+        };
+        for (name, what) in items {
             let path = folder.join(name);
             let entry = match what {
                 What::File { hash, size, rights } => Entry::File { hash, size, rights },
@@ -133,10 +145,81 @@ pub(crate) fn read(
                     Entry::Folder { rights }
                 }
             };
-            entries.insert(path, entry);
+            listed.entries.insert(path, entry);
         }
     }
-    Ok(entries)
+    Ok(listed)
+}
+
+/// Looks which checkpoints the store still has as a whole.
+///
+/// Most lists are the same in every checkpoint, so each one is read once.
+#[derive(Debug, Default)]
+pub(crate) struct Looks {
+    lists: BTreeMap<Hash, Look>,
+    /// Every content that the checkpoints need, with its lists.
+    pub(crate) needed: BTreeSet<Hash>,
+}
+
+/// What a list says about its own folder.
+#[derive(Debug, Default)]
+struct Look {
+    is_whole: bool,
+    folders: Vec<Hash>,
+}
+
+impl Looks {
+    /// Says whether every content of a checkpoint is there with its size. It reads only the lists.
+    pub(crate) fn is_whole(
+        &mut self,
+        list: Hash,
+        contents: &Contents,
+        work: &Work<'_>,
+    ) -> Result<bool, StoreError> {
+        let mut is_whole = true;
+        let mut met = BTreeSet::new();
+        let mut waiting = vec![list];
+        while let Some(list) = waiting.pop() {
+            if !met.insert(list) {
+                continue;
+            }
+            if !self.lists.contains_key(&list) {
+                work.check()?;
+                let look = self.look(list, contents)?;
+                self.lists.insert(list, look);
+            }
+            if let Some(look) = self.lists.get(&list) {
+                is_whole &= look.is_whole;
+                waiting.extend(&look.folders);
+            }
+        }
+        Ok(is_whole)
+    }
+
+    fn look(&mut self, list: Hash, contents: &Contents) -> Result<Look, StoreError> {
+        self.needed.insert(list);
+        let items = match items(list, contents) {
+            Ok(items) => items,
+            Err(StoreError::Stopped) => return Err(StoreError::Stopped),
+            // Nobody can use one that the system does not let us read.
+            Err(_) => return Ok(Look::default()),
+        };
+        let mut look = Look {
+            is_whole: true,
+            folders: Vec::new(),
+        };
+        for (_, what) in items {
+            match what {
+                What::File { hash, size, .. } => {
+                    look.is_whole &= contents.size(hash) == Some(size);
+                    self.needed.insert(hash);
+                }
+                What::Link { .. } => {}
+                What::Folder { list, .. } => look.folders.push(list),
+            }
+        }
+        Ok(look)
+    }
 }
 
 /// Adds every content that a checkpoint needs, with its lists.

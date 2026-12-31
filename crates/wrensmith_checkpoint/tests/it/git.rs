@@ -95,7 +95,9 @@ fn the_repository_of_the_user_stays_untouched() -> Answer {
 
         let checkpoints = world.open()?;
         let then = world.there()?;
-        let made = checkpoints.record(asked("in the middle"), &quiet())?;
+        let made = checkpoints
+            .record(asked("in the middle"), &quiet())?
+            .checkpoint;
         fs::write(game.join("scene"), "solved\n")?;
         fs::write(game.join("new"), "new\n")?;
         checkpoints.changes_since(made.id, &quiet())?;
@@ -136,7 +138,7 @@ fn a_worktree_and_a_submodule_stay_untouched() -> Answer {
         if in_module.exists() {
             fs::write(&in_module, "work in the module\n")?;
         }
-        let made = checkpoints.record(asked("one"), &quiet())?;
+        let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
         fs::write(project.join("scene"), "more\n")?;
         checkpoints.restore(made.id, SystemTime::now(), &quiet())?;
         assert_eq!(fs::read(project.join("scene"))?, b"work\n");
@@ -195,7 +197,7 @@ fn nothing_of_a_project_runs() -> Answer {
     for _ in 0..2 {
         // Git ran the monitor of a repository inside the project from the second time on.
         fs::write(game.join("scene"), "work\n")?;
-        let made = checkpoints.record(asked("one"), &quiet())?;
+        let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
         fs::write(game.join("scene"), "more\n")?;
         checkpoints.changes_since(made.id, &quiet())?;
         checkpoints.restore(made.id, SystemTime::now(), &quiet())?;

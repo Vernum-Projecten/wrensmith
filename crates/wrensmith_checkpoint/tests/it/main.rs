@@ -27,10 +27,12 @@
 mod disks;
 mod git;
 mod late;
+mod moved;
 mod never_lost;
 mod odd;
 mod random;
 mod record;
+mod recover;
 mod repair;
 mod restore;
 mod rights;
@@ -39,3 +41,4 @@ mod size;
 mod stopped;
 mod store;
 mod support;
+mod which;
