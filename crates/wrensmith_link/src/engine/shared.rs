@@ -66,7 +66,8 @@ pub(super) enum Outgoing {
     },
     Event(Event),
     Pong(u64),
-    /// Goes nowhere. The writer closes it when everything before it is out.
+    /// Goes nowhere. The writer fills it when everything before it is out, and closes it when that will
+    /// never be.
     Mark(Arc<Queue<()>>),
     Goodbye(Leaving),
 }
@@ -237,11 +238,12 @@ impl Shared {
         self.outbox.put_always(answer);
     }
 
-    /// Waits until everything that was said so far is with the app. Returns whether it is.
+    /// Waits until everything that was said so far is with the app. Returns whether it is. For an app
+    /// that is gone, or goes meanwhile, this ends at once.
     pub(super) fn flush(&self, limit: Duration) -> bool {
         let mark = Arc::new(Queue::new(1));
-        self.outbox.put_always(Outgoing::Mark(Arc::clone(&mark)));
-        matches!(mark.take_within(limit), Next::Item(()))
+        self.outbox.put_always(Outgoing::Mark(Arc::clone(&mark)))
+            && matches!(mark.take_within(limit), Next::Item(()))
     }
 
     /// Says goodbye, and waits until that is written.

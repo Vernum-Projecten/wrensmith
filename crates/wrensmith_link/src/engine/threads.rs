@@ -10,6 +10,7 @@ use super::{Ended, Gone};
 use crate::alarm::Alarm;
 use crate::message::{InputNumber, Refusal};
 use crate::picture::send;
+use crate::queue::Next;
 use crate::wire::{
     Frame, Kind, LARGEST_MESSAGE, ReadError, Reader, Rubbish, WriteError, Writer, read_body,
 };
@@ -149,6 +150,11 @@ fn write_messages(shared: &Shared) {
             // The reader says how it ended.
             shared.outbox.close();
             break;
+        }
+    }
+    while let Next::Item(left) = shared.outbox.take() {
+        if let Outgoing::Mark(mark) = left {
+            mark.close();
         }
     }
     shared.written.close();
