@@ -20,7 +20,7 @@ use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_checkpoint::{NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
 
-use guard::{Disk, Guard, contents, give, lock, name_of, names, read};
+use guard::{Disk, Guard, contents, lock, name_of, names, open_below, read};
 
 use crate::repair::damage;
 use crate::stopped::{lies_on_a_disk, restore_and_end};
@@ -238,6 +238,7 @@ fn run(phases: &[Phase]) -> Answer {
         is_closed: Mutex::default(),
         is_damaged: Mutex::default(),
         disk: Mutex::default(),
+        failed: Mutex::default(),
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
@@ -311,15 +312,7 @@ fn run(phases: &[Phase]) -> Answer {
 
 /// Gives back all rights that somebody took away.
 fn open_everything(guard: &Guard<'_>) {
-    let mut waiting = vec![guard.world.game()];
-    while let Some(path) = waiting.pop() {
-        if path.is_symlink() {
-            continue;
-        }
-        let _opened = give(&path, 0o700);
-        let entries = path.read_dir().into_iter().flatten().flatten();
-        waiting.extend(entries.map(|entry| entry.path()));
-    }
+    open_below(guard.world.game());
     *lock(&guard.is_closed) = false;
 }
 
@@ -491,6 +484,33 @@ fn a_file_in_the_place_of_a_folder_is_no_disk() -> Answer {
             is_hidden: false,
         };
         run(&[Phase::Act(vec![Do::Remove("b"), file]), crash])?;
+    }
+    Ok(())
+}
+
+/// The system connects a disk whatever the rights of the folder in its place are.
+#[test]
+fn a_disk_comes_back_to_a_closed_folder() -> Answer {
+    for mode in [0o000, 0o444, 0o555] {
+        for back in [None, Some((Step::Changing, 0))] {
+            let during = vec![
+                (Step::Looking, 0, Do::Save("b/a")),
+                (Step::Looking, 1, Do::Rights("b", mode)),
+            ];
+            let crash = Phase::CrashWithHeld {
+                name: "b/c",
+                at: 2,
+                since: Since::Nothing,
+                disk: Some(back),
+                way: Way::On,
+                around: Around {
+                    during,
+                    stops_after: None,
+                    is_fresh: true,
+                },
+            };
+            run(&[crash]).map_err(|error| format!("{mode:o} {back:?}: {error}"))?;
+        }
     }
     Ok(())
 }
