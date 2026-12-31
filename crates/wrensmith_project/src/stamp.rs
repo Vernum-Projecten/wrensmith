@@ -13,6 +13,9 @@ const COARSEST: Duration = Duration::from_secs(2);
 /// In so many nanoseconds a program empties a small file and fills it again.
 const SAVES: i128 = 20_000_000;
 
+/// An empty file is most likely in the middle of that, so it has longer on a busy computer.
+const FILLS: i128 = 500_000_000;
+
 /// What the system says about a file without reading it, to notice a change.
 ///
 /// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
@@ -102,7 +105,8 @@ impl Stamp {
     pub fn is_just_written(&self, now: SystemTime) -> bool {
         let now = nanoseconds(now);
         let ages = [self.modified, self.changed].map(|moment| now.saturating_sub(moment));
-        ages.iter().any(|age| (0..SAVES).contains(age))
+        let takes = if self.size == 0 { FILLS } else { SAVES };
+        ages.iter().any(|age| (0..takes).contains(age))
     }
 }
 

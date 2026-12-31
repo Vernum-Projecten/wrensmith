@@ -228,10 +228,17 @@ mod tests {
 
     use super::*;
 
-    /// Many programs empty a file before they write it, and both looks can fall in between.
+    /// Many programs empty a file before they write it, and several looks can fall in between.
     #[test]
     fn a_file_that_is_empty_while_it_is_saved_is_read_again()
     -> Result<(), Box<dyn std::error::Error>> {
+        // The first is a usual save, and the other one takes about a tenth of a second.
+        fills_after(1)?;
+        fills_after(3)
+    }
+
+    /// Lets a program empty the file at the first look, and write it at another one.
+    fn fills_after(look: u32) -> Result<(), Box<dyn std::error::Error>> {
         const TEXT: &[u8] = b"the whole text";
         let around = tempfile::tempdir()?;
         let project = ProjectRoot::open(around.path())?;
@@ -250,7 +257,7 @@ mod tests {
                         true
                     })
                 }
-                1 => fs::write(&full, TEXT).is_ok(),
+                now if now == look => fs::write(&full, TEXT).is_ok(),
                 _ => true,
             };
             let place = Place {
@@ -270,7 +277,7 @@ mod tests {
             let took = emptied.lock().map_err(|_poisoned| "poisoned")?.elapsed();
             match done {
                 Ok(done) if done.hash == Hash::of(TEXT) => return Ok(()),
-                Ok(_) => assert!(took > Duration::from_millis(15), "empty after {took:?}"),
+                Ok(_) => assert!(took > Duration::from_millis(450), "empty after {took:?}"),
                 Err(_) => return Err("it was not read".into()),
             }
         }

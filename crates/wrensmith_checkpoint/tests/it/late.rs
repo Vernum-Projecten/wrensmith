@@ -301,7 +301,7 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
 #[test]
 fn a_file_that_never_stands_still_is_told() -> Answer {
     let world = World::new()?;
-    world.write("log", "0")?;
+    world.write("log", "none of the numbers")?;
     let checkpoints = world.open()?;
     let path = world.game().join("log");
     let count = std::sync::atomic::AtomicU64::new(0);
