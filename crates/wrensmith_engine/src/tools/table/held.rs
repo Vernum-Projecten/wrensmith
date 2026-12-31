@@ -14,8 +14,10 @@ use super::Table;
 use crate::pace::tests::round;
 use crate::questions::find_places;
 use crate::scene;
-use crate::tools::shift::TRANSFORM;
 use crate::tools::{end_drag, news};
+
+/// The key of the part that holds the place of a thing.
+const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// The scene as the app holds it.
 pub(crate) struct Held {

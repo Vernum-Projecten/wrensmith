@@ -15,7 +15,7 @@ use super::scene::{
 use super::viewing::{
     ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
 };
-use super::{PathInProject, ProjectFolder};
+use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
 
 mod sealed {
@@ -56,6 +56,15 @@ macro_rules! questions {
                 #[doc = concat!("The app asks for [`", stringify!($question), "`].")]
                 $question($question, Reply<$question>),
             )*
+        }
+
+        impl Asked {
+            /// Says why there is no answer, whatever the question is.
+            pub fn refuse(self, refusal: Refusal) {
+                match self {
+                    $(Self::$question(_, reply) => reply.refuse(refusal),)*
+                }
+            }
         }
 
         pub(crate) fn reply_to(question: AnyQuestion, slip: ReplySlip) -> Asked {

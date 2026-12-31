@@ -34,7 +34,8 @@ use super::{ShownScene, show, take};
 use crate::desk;
 use crate::scene::problems::Problems;
 use crate::scene::source::Loader;
-use crate::scene::{KnownTypes, Scenes, add, edit, opened, split_done};
+use crate::scene::types::KnownTypes;
+use crate::scene::{Scenes, add, edit, opened};
 
 /// Points to another thing, as a component of a game does.
 #[derive(Clone, Component, Copy, Debug, PartialEq, Reflect)]
@@ -138,11 +139,13 @@ fn scene(app: &App) -> &OpenScene {
 
 /// Changes the scene as the app does.
 fn change(app: &mut App, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> bool {
-    let changed: Option<Result<(), ()>> = edit(app.world_mut(), &path(), |opened| {
-        let done = go(&mut opened.scene).ok_or(())?;
-        Ok(((), split_done(done).1))
+    let mut changed = false;
+    edit(app.world_mut(), &path(), |scene| {
+        let done = go(scene);
+        changed = done.is_some();
+        done.unwrap_or_default().changes
     });
-    changed == Some(Ok(()))
+    changed
 }
 
 fn run(app: &mut App, wanted: Edit) -> bool {

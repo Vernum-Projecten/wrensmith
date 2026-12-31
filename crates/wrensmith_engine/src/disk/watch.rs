@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::{self, Thread};
 use std::time::{Duration, SystemTime};
 
+use bevy::ecs::resource::Resource;
 use tracing::error;
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::ProjectPath;
@@ -31,7 +32,7 @@ pub(super) struct Seen {
 }
 
 /// The thread that looks. It rests while no scene is open.
-#[derive(Default)]
+#[derive(Default, Resource)]
 pub(super) struct Watch {
     watched: Arc<Mutex<Vec<Watched>>>,
     running: Option<Running>,

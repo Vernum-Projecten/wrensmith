@@ -15,7 +15,8 @@ use crate::{scene, tools};
 #[derive(Default, Resource)]
 pub(super) struct Following(Option<(FollowDrag, Reply<FollowDrag>)>);
 
-/// Answers a question about the scene in the view. Others stay without an answer.
+/// Answers a question about the scene in the view. The app answers those about its scenes itself, so the others are
+/// refused.
 pub(super) fn begin(world: &mut World, asked: Asked) {
     match asked {
         Asked::ShowScene(question, reply) => answer(reply, || scene::show(world, question)),
@@ -38,8 +39,8 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
             Ok(Done::new())
         }),
         Asked::FindPlaces(question, reply) => answer(reply, || find_places(world, &question)),
-        // The main loop answers `End`. Dropping a newer question says that there is no answer.
-        _ => {}
+        // The main loop answers `End`.
+        asked => asked.refuse(Refusal::NotUnderstood),
     }
 }
 

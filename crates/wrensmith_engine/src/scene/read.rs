@@ -51,7 +51,7 @@ pub(crate) fn parse(text: &str) -> Result<OpenScene, Refusal> {
 }
 
 /// Explains what is wrong in the text of a scene.
-pub(crate) fn explain_mistake(mistake: &Mistake) -> Trouble {
+fn explain_mistake(mistake: &Mistake) -> Trouble {
     let limits = Limits::default();
     let sign = &mistake.sign;
     match mistake.kind {
@@ -81,13 +81,13 @@ pub(crate) fn explain_mistake(mistake: &Mistake) -> Trouble {
     }
 }
 
-pub(crate) fn too_large() -> Trouble {
+fn too_large() -> Trouble {
     let most = LARGEST_SCENE;
     Beyond::Size { most }.explain()
 }
 
 /// Explains why the file of a scene cannot be read.
-pub(crate) fn refuse_file(error: &ReadError) -> Refusal {
+fn refuse_file(error: &ReadError) -> Refusal {
     match error {
         ReadError::System { source, .. } if let Some(wrong) = WrongFolder::of(source) => {
             refuse_folder(wrong)
@@ -117,7 +117,7 @@ pub(crate) fn refuse_file(error: &ReadError) -> Refusal {
 }
 
 /// Refuses to work without the folder that the person trusted.
-pub(crate) const fn refuse_folder(wrong: WrongFolder) -> Refusal {
+const fn refuse_folder(wrong: WrongFolder) -> Refusal {
     match wrong {
         WrongFolder::Away => Refusal::FolderAway,
         WrongFolder::Another => Refusal::NotTheTrustedFolder,

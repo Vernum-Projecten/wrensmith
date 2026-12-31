@@ -3,8 +3,8 @@
 
 //! The files of the open project, and the scenes that are open in it.
 //!
-//! A scene is a `.bsn` file. `wrensmith_scene` holds it as a document with its list of undo, and
-//! what this engine cannot understand stays in there. Bevy 0.20 has no loader for such a file, so
+//! A scene is a `.bsn` file. `wrensmith_scene` holds it as a document, and what this engine cannot
+//! understand stays in there. Bevy 0.20 has no loader for such a file, so
 //! [`value`] turns the values into those of Bevy. The things in the world follow the document, and
 //! only for the scene that is in the view.
 
@@ -40,15 +40,10 @@ pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
 #[cfg(test)]
 pub(crate) use open::opened;
-pub(crate) use open::{
-    Opened, Scenes, add, close, close_all, edit, show_open, split_done, tell_problem,
-};
+pub(crate) use open::{Opened, Scenes, add, close, close_all, edit, show_open, tell_problem};
 pub(crate) use problems::Problems;
-pub(crate) use read::{
-    describe, explain_mistake, find, read, refuse_file, refuse_folder, refuse_project, too_large,
-};
+pub(crate) use read::{describe, find, read, refuse_project};
 pub(crate) use shown::ShownScene;
-pub(crate) use types::KnownTypes;
 
 use crate::gaze::Kept;
 use crate::select::Selected;

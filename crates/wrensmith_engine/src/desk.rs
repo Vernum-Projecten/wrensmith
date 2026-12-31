@@ -20,15 +20,13 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
-    EditScene, Event, FolderFound, KeepWork, LoadScene, LookAtScene, OpenProject, PathInProject,
-    ProjectFolder, Question, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
-    SceneState, UnsavedEdits, WorkFolder,
+    Event, FolderFound, LoadScene, OpenProject, PathInProject, ProjectFolder, Question,
+    UnsavedEdits,
 };
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
-use wrensmith_scene::file::Recovery;
 
-use crate::disk::{self, Disk, DiskPlugin};
+use crate::disk::{self, DiskPlugin};
 use crate::pace::Redraw;
 use crate::questions::{self, QuestionPlugin, Questions};
 use crate::scene::{Files, Problems, ScenePlugin, Scenes};
@@ -106,19 +104,6 @@ impl Room {
         Ok(fs::write(self.file(), content)?)
     }
 
-    pub(crate) fn read(&self) -> Outcome<String> {
-        Ok(fs::read_to_string(self.file())?)
-    }
-
-    pub(crate) fn work(&self) -> std::path::PathBuf {
-        self.folder.path().join("recovery")
-    }
-
-    /// Returns how many scenes are kept for a crash.
-    pub(crate) fn kept(&self) -> usize {
-        Recovery::left_behind(&self.work()).map_or(0, |files| files.len())
-    }
-
     /// Starts an engine, and opens the project and the scene in it.
     pub(crate) fn start(&self) -> Outcome<Desk> {
         let mut desk = self.start_empty()?;
@@ -136,8 +121,6 @@ impl Room {
         };
         let handle = desk.link.handle();
         desk.app.world().resource::<Files>().tell_main_loop(handle);
-        let folder = WorkFolder::new(self.work())?;
-        desk.ask(KeepWork { folder })?;
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
         let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
         let folder = ProjectFolder::new(project.folder(), mark)?;
@@ -161,16 +144,6 @@ pub(crate) struct Desk {
     heard: Vec<Event>,
 }
 
-impl Drop for Desk {
-    /// Otherwise a last write makes the folder again that the test removes.
-    fn drop(&mut self) {
-        let world = self.app.world_mut();
-        let files = world.resource::<Files>().clone();
-        let mut disk = world.resource_mut::<Disk>();
-        disk.wait_for_writes(&files).until_done();
-    }
-}
-
 impl Desk {
     /// Does what a round of the main loop does.
     pub(crate) fn round(&mut self) {
@@ -184,37 +157,12 @@ impl Desk {
         questions::work(world);
         self.app.update();
         let world = self.app.world_mut();
-        world.resource_mut::<Scenes>().tell(&self.link);
         world.resource_mut::<Problems>().tell(&self.link);
         while let Some(news) = self.editor.news() {
             if let News::Event(event) = news {
                 self.heard.push(event);
             }
         }
-    }
-
-    /// Asks two things right after each other, and returns both answers.
-    pub(crate) fn ask_both<A: Question, B: Question>(
-        &mut self,
-        first: A,
-        second: B,
-    ) -> (Result<A::Answer, AskError>, Result<B::Answer, AskError>) {
-        self.ask_while(first, |desk| desk.ask(second))
-    }
-
-    /// Asks something, and does something else before the answer is looked at.
-    pub(crate) fn ask_while<Q: Question, T>(
-        &mut self,
-        question: Q,
-        other: impl FnOnce(&mut Self) -> T,
-    ) -> (Result<Q::Answer, AskError>, T) {
-        let first = self.editor.ask(question, LONG);
-        let first = thread::spawn(move || first.wait());
-        let second = other(self);
-        while !first.is_finished() {
-            self.round();
-        }
-        (first.join().expect("no panic"), second)
     }
 
     /// Works for some time.
@@ -234,47 +182,16 @@ impl Desk {
         answer.join().expect("no panic")
     }
 
-    pub(crate) fn edit(&mut self, edit: SceneEdit) -> Result<SceneEdited, AskError> {
-        self.ask(EditScene {
-            scene: scene(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![edit],
-                gesture: None,
-            },
-        })
-    }
-
-    pub(crate) fn state(&mut self) -> Outcome<SceneState> {
-        Ok(self.ask(LookAtScene { scene: scene() })?)
-    }
-
-    /// Works until the scene stands as wanted.
-    pub(crate) fn wait(&mut self, what: &str, is_so: impl Fn(&SceneState) -> bool) -> Outcome {
+    /// Works until something is so.
+    pub(crate) fn wait(&mut self, what: &str, is_so: impl Fn(&Self) -> bool) -> Outcome {
         let start = Instant::now();
-        loop {
-            let state = self.state()?;
-            if is_so(&state) {
-                return Ok(());
-            }
+        while !is_so(self) {
             if start.elapsed() > LONG {
-                return Err(format!("{what} never comes, and the scene is {state:?}").into());
+                return Err(format!("{what} never comes, and the scene is {}", self.text()).into());
             }
             self.round();
         }
-    }
-
-    /// Returns the changes that the app heard of since the last call.
-    pub(crate) fn changes(&mut self) -> Vec<(SceneChanges, SceneState)> {
-        self.round();
-        self.round();
-        let heard = std::mem::take(&mut self.heard).into_iter();
-        let changes = heard.filter_map(|event| match event {
-            Event::SceneChanged { changes, state, .. } => Some((changes, state)),
-            _ => None,
-        });
-        changes.collect()
+        Ok(())
     }
 
     /// Returns what the app heard about the folder since the last call.
@@ -287,18 +204,6 @@ impl Desk {
             _ => None,
         });
         found.collect()
-    }
-
-    /// Returns the problems that the app heard of since the last call.
-    pub(crate) fn problems(&mut self) -> Vec<String> {
-        self.round();
-        self.round();
-        let heard = std::mem::take(&mut self.heard).into_iter();
-        let texts = heard.filter_map(|event| match event {
-            Event::Problem { text, .. } => Some(text.as_str().to_owned()),
-            _ => None,
-        });
-        texts.collect()
     }
 
     /// Returns the text of the scene as it is in the engine.

@@ -11,18 +11,17 @@ use bevy::transform::components::Transform;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{
     Amount, CameraMove, CameraPlace, CameraStand, Event, HandleSpace, HandleTool, HelperKind,
-    MoveThings, PathInProject, Point, Position, ReadSelection, Refusal, SceneEdited, Select,
-    SelectWhat, Selection, Shading, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
+    PathInProject, Point, Position, ReadSelection, Refusal, Select, SelectWhat, Selection, Shading,
+    ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
 };
 use wrensmith_scene::ThingId;
 
-use super::words;
 use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, now, turn_of};
 use crate::pace::Redraw;
-use crate::scene::{self, Scenes, ShownScene};
+use crate::scene::{self, ShownScene};
 use crate::select::{self, Bodies, Selected};
 use crate::show::Shown;
-use crate::tools::{self, Group, Shift, Tools};
+use crate::tools::{self, Aside, Group, Shift, Tools};
 use crate::view::{self, ViewCamera};
 
 /// Returns how the view stands. Before there is a camera, it is the usual one.
@@ -147,7 +146,7 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
             if things.is_empty() {
                 return Err(Refusal::NoSuchThing);
             }
-            show_things(world, &words::things(things))?;
+            show_things(world, &numbered(things))?;
         }
         CameraMove::Everything => show_things(world, &[])?,
         CameraMove::Side(side) => {
@@ -181,6 +180,12 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
         _ => return Err(Refusal::NotUnderstood),
     }
     Ok(state(world))
+}
+
+/// Returns the things with these numbers.
+fn numbered(things: &[ThingNumber]) -> Vec<ThingId> {
+    let things = things.iter();
+    things.map(|thing| ThingId::from_number(thing.0)).collect()
 }
 
 fn is_flat(world: &mut World) -> bool {
@@ -309,7 +314,7 @@ pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, R
     let document = scene::document_of(world, scene)?;
     match question.what {
         SelectWhat::Things(things) => {
-            let things = words::things(&things);
+            let things = numbered(&things);
             if things.iter().any(|thing| document.thing(*thing).is_none()) {
                 return Err(Refusal::NoSuchThing);
             }
@@ -345,23 +350,6 @@ pub(super) fn selection(world: &World, question: &ReadSelection) -> Result<Selec
     Ok(world.resource::<Selected>().message(&question.scene))
 }
 
-/// Moves, turns or scales things, as the handles do.
-pub(crate) fn move_things(
-    world: &mut World,
-    question: &MoveThings,
-) -> Result<SceneEdited, Refusal> {
-    let scene = &question.scene;
-    let moved = (question.things.as_slice(), question.by, question.space);
-    let (group, by) = work_out(world, scene, moved)?;
-    let author = words::author(&question.author).ok_or(Refusal::NotUnderstood)?;
-    let done = tools::shift(world, scene, &group, by, author, None);
-    let done = done.ok_or(Refusal::SceneNotOpen)?;
-    let done = done.map_err(|error| words::refused(&error))?;
-    let opened = world.resource::<Scenes>().get(scene);
-    let opened = opened.ok_or(Refusal::SceneNotOpen)?;
-    Ok(super::scenes::answer(&opened.scene, done).0)
-}
-
 /// Finds the things that move together, and what happens to them in the world.
 pub(super) fn work_out(
     world: &mut World,
@@ -369,7 +357,7 @@ pub(super) fn work_out(
     (things, by, space): (&[ThingNumber], ThingMove, HandleSpace),
 ) -> Result<(Group, Shift), Refusal> {
     let document = scene::document_of(world, scene)?;
-    let things = words::things(things);
+    let things = numbered(things);
     if things.is_empty() || things.iter().any(|thing| document.thing(*thing).is_none()) {
         return Err(Refusal::NoSuchThing);
     }
@@ -377,7 +365,7 @@ pub(super) fn work_out(
         return Err(Refusal::NotInView);
     }
     // Something without a place cannot move, such as a thing that only holds settings.
-    let group = Group::of(world, &things, &tools::before_drag(world));
+    let group = Group::of(world, &things, &Aside::new());
     let group = group.ok_or(Refusal::NoSuchThing)?;
     let space = match space {
         HandleSpace::World => Quat::IDENTITY,
