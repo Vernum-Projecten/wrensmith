@@ -168,9 +168,17 @@ What we met when it ran:
   [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
   on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
   one of them macOS then ignored all other work, 1184 command buffers, and the app got old
-  memory for each new picture. So a number travels with the picture, and a wrong one ends the engine with
-  `GraphicsLost`. It does **not** find one lost command buffer among the 67 of a picture. It goes when wgpu
-  tells such a fault.
+  memory for each new picture. So each drawing writes a number of its own, all numbers travel with the picture, and a wrong one ends the engine with
+  `GraphicsLost`.
+  - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
+    the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
+    (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
+    buffer of Bevy has to grow, Bevy sends what was written until then by itself, and that part is not
+    covered.
+  - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
+    pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
+    always in another one, so it cannot prove that the pass was done. The next picture is right again.
+  - It goes when wgpu tells such a fault.
 - On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
   compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
   from a file that was not open. Programs without a bundle share one such cache, the folder

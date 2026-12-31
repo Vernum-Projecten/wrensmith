@@ -137,6 +137,22 @@ fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppC
 /// Nothing is in the view, so there is no scene to close.
 #[gpui_kit::test]
 fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAppContext) {
+    let desk = end_beside_a_mistake(5, Duration::from_secs(90), cx);
+    // The card tells the mistake in the scene first.
+    click("open-again", cx);
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 5);
+}
+
+/// An engine that ends by chance every few hours comes back each time, also without a scene.
+#[gpui_kit::test]
+fn an_engine_that_worked_for_hours_beside_a_mistake_starts_again(cx: &mut TestAppContext) {
+    let desk = end_beside_a_mistake(6, Duration::from_hours(3), cx);
+    wait_so("the next engine", cx, |_| starts(&desk).len() == 7);
+}
+
+/// Lets so many engines work for so long, with a scene in front that has a mistake.
+fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -> Desk {
     let (desk, folder) = prepare(&["mistake.bsn"]);
     write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
     start(&desk, cx);
@@ -147,22 +163,19 @@ fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAp
         let inputs = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
         inputs.matches("AllReleased").count()
     };
-    for times in 1..=5 {
+    for times in 1..=times {
         let before = questions();
         // Until then the card is still the one from the engine before.
         wait_so("the question", cx, |_| {
             starts(&desk).len() == times && questions() > before
         });
         wait_words("a bracket is missing", cx);
-        cx.executor().advance_clock(Duration::from_secs(90));
+        cx.executor().advance_clock(work);
         click("open-again", cx);
         let last = starts(&desk).pop().unwrap();
         wait_so("the end of the engine", cx, |_| !is_running(last));
     }
-    // The card tells the mistake in the scene first.
-    click("open-again", cx);
-    wait_words("The 3D view does not run", cx);
-    assert_eq!(starts(&desk).len(), 5);
+    desk
 }
 
 /// A picture came between the two scenes, so the driver can do its work, and each scene has its own fault.

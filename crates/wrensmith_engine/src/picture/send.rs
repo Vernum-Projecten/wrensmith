@@ -10,6 +10,7 @@ use tracing::{error, warn};
 use wrensmith_link::engine::{Drawing, PixelFormat};
 use wrensmith_link::message::{InputNumber, PixelSize, ReasonCode};
 
+use super::marks;
 use super::pool::GiveBack;
 use crate::start::explain;
 use crate::trouble::Trouble;
@@ -29,8 +30,8 @@ pub(crate) struct Copied {
     /// The bytes from one row to the next.
     step: usize,
     shows: InputNumber,
-    /// What the graphics card writes after the pixels, when it does the work.
-    number: u64,
+    /// The last drawing that it shows. The marks of the drawings come after the pixels.
+    drawing: u64,
     /// Hears whether the buffer can be read.
     ready: Receiver<bool>,
 }
@@ -43,7 +44,7 @@ impl Copied {
         size: PixelSize,
         step: usize,
         shows: InputNumber,
-        number: u64,
+        drawing: u64,
     ) -> Self {
         let (tell, ready) = channel();
         buffer.slice(..).map_async(MapMode::Read, move |mapped| {
@@ -57,7 +58,7 @@ impl Copied {
             size,
             step,
             shows,
-            number,
+            drawing,
             ready,
         }
     }
@@ -86,12 +87,15 @@ impl Copied {
             drop(self.give_back.send(None));
             return Err(Failed::Unreadable);
         };
-        let (pixels, number) = view.split_last_chunk().unwrap_or((&[], &[0; 8]));
-        let (end, came) = (pixels.len(), u64::from_le_bytes(*number));
-        if came != self.number {
-            error!(number = self.number, came, "the graphics card ignored work");
+        let (pixels, marks) = view.split_last_chunk().ok_or(Failed::Unreadable)?;
+        if let Some(lost) = marks::find_lost(marks, self.drawing) {
+            error!(
+                drawing = self.drawing,
+                lost, "the graphics card ignored work"
+            );
             return Err(Failed::Ignored);
         }
+        let end = pixels.len();
         let pixels = Pixels {
             view: Some(view),
             end,
@@ -172,7 +176,10 @@ mod tests {
 
     use wrensmith_link::message::{InputNumber, PixelSize, ReasonCode};
 
+    use bevy::render::render_resource::CommandEncoderDescriptor;
+
     use super::{Copied, hand_over};
+    use crate::picture::marks::Marks;
     use crate::picture::pool::Pool;
     use crate::start::explain;
     use crate::start::tests::open_card;
@@ -184,17 +191,23 @@ mod tests {
     fn a_picture_that_the_card_did_not_copy_is_never_shown() {
         let (device, queue) = open_card();
         let mut pool = Pool::new();
-        // Says what the card writes for a picture, and what the app gets then.
-        let mut copy = |number: u64, writes: Option<u64>| {
-            let (buffer, give_back) = pool.take(&device, PIXELS + 8).expect("a buffer");
-            if let Some(number) = writes {
-                queue.write_buffer(&buffer, PIXELS, &number.to_le_bytes());
-                queue.submit([]);
+        let mut marks = Marks::default();
+        // Draws so many times, and copies the last one or not. Says what the app gets then.
+        let mut copy = |drawings: u64, is_copied: bool| {
+            for _ in 0..drawings {
+                marks.add(&device, &queue);
             }
+            let from = marks.buffer().expect("a drawing");
+            let (buffer, give_back) = pool.take(&device, PIXELS + from.size()).expect("a buffer");
+            let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor::default());
+            if is_copied {
+                encoder.copy_buffer_to_buffer(from, 0, &buffer, PIXELS, from.size());
+            }
+            queue.submit([encoder.finish()]);
             let size = PixelSize::new(64, 2).expect("a size");
             let shows = InputNumber::default();
             let (send, pictures) = channel();
-            let picture = Copied::new(buffer, give_back, size, 256, shows, number);
+            let picture = Copied::new(buffer, give_back, size, 256, shows, marks.last());
             send.send(picture).expect("somebody listens");
             drop(send);
             let mut count = 0;
@@ -202,9 +215,9 @@ mod tests {
             (count, ended.err())
         };
         let lost = Some(explain(ReasonCode::GraphicsLost));
-        assert_eq!(copy(1, None), (0, lost.clone()), "fresh memory");
-        assert_eq!(copy(2, Some(2)), (1, None));
-        assert_eq!(copy(3, None), (0, lost.clone()), "the memory of number 2");
-        assert_eq!(copy(4, Some(3)), (0, lost), "only the number is old");
+        assert_eq!(copy(1, false), (0, lost.clone()), "fresh memory");
+        assert_eq!(copy(1, true), (1, None));
+        assert_eq!(copy(3, true), (1, None), "two of them were not sent");
+        assert_eq!(copy(1, false), (0, lost), "the memory of the one before");
     }
 }

@@ -9,7 +9,7 @@ use gpui_kit::Context;
 use wrensmith_link::app::{Gone, LastState};
 use wrensmith_link::message::Leaving;
 
-use super::blame::With;
+use super::blame::{LONG_WORK, With};
 use super::problems::Problem;
 use super::process::Why;
 use super::tries::Tries;
@@ -19,13 +19,14 @@ impl Engine {
     /// Goes on after the engine ended without being asked.
     pub(super) fn gone(&mut self, how: Gone, state: &LastState, cx: &mut Context<Self>) {
         tracing::warn!(?how, "the engine is gone");
-        // Without a scene it did nothing yet, however long it ran, so it gets no new tries.
         let mut worked = Duration::ZERO;
-        if let Stage::Runs(running) = &self.stage
-            && state.reached().is_some()
-        {
+        if let Stage::Runs(running) = &self.stage {
             let now = cx.background_executor().now();
             worked = now.saturating_duration_since(running.since);
+            // One without a scene did little, such as telling a mistake in it, so it proves less.
+            if state.reached().is_none() && worked < LONG_WORK {
+                worked = Duration::ZERO;
+            }
             self.tries.worked_for(worked);
         }
         if how == Gone::Left(Leaving::NoGraphics) {
