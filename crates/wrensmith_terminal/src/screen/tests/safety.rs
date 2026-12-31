@@ -350,6 +350,19 @@ fn stream() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(part, 0..60).prop_map(|parts| parts.concat())
 }
 
+/// Another width leaves the mark of a line that goes on in the middle of the last one.
+#[test]
+fn the_keyboard_never_selects_below_the_last_line() {
+    let mut screen = Screen::new(size(2, 3), for_tests());
+    screen.feed("👍\r👍██日\x1b[P👍日a\x1b[H".as_bytes());
+    screen.resize(size(3, 1));
+    screen.mark(true);
+    screen.mark_to(Motion::Right, false);
+    let last = screen.term.bottommost_line();
+    assert!(screen.term.vi_mode_cursor.point.line <= last);
+    screen.mark_to(Motion::WordLeft, true);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
