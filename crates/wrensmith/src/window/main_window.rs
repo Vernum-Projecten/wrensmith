@@ -29,7 +29,7 @@ use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
 use crate::workspace::start::Start;
 use crate::workspace::{self, Workspace};
-use crate::{APP_NAME, StartError, computer, messages, preferences, tools, window};
+use crate::{APP_NAME, StartError, computer, messages, preferences, tools, updates, window};
 
 /// The window that holds one project, or the start screen: the bars, and what is between them.
 #[derive(Debug)]
@@ -131,6 +131,7 @@ impl MainWindow {
                 home::is_there(opened.is_ok(), cx);
                 // Nothing of this holds up the window.
                 tools::open(cx);
+                updates::open(cx);
             });
             opened
         })

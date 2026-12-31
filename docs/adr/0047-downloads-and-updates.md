@@ -121,8 +121,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
       took away. It does not try the graphics card. The files that it writes for the moment lie in a folder that
       the old app names and removes. An AppImage mounts itself in the usual temporary folder, because AppArmor on
       Ubuntu 26.04 refuses that beside an app in `/opt`.
-    - **After:** the first lines of `main` count the starts, and a window sets the count back. The third start
-      after two without a window shows a message of the system. It names the newest version when that can start on
+    - **After:** the app counts its starts, and a window sets the count back. It counts as soon as it has the place of
+      the only app, so three clicks on a slow app are one start. The third start after two without a window shows a message of the system. It names the newest version when that can start on
       this system, and offers the page of that release, or of the present one. The help keeps nobody out: when
       nobody can be asked, such as on a Linux desktop without `zenity` and `kdialog`, the page opens and the app
       starts. The app gives nobody an older version by itself, because on Windows that means removing the new one

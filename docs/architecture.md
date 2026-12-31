@@ -426,6 +426,25 @@ What it does not do:
   the program running, when it does not end by itself without its terminal. `alacritty_terminal` starts it, and has no way to name a job for that:
   not in 0.26.0, and not in its source on 2026-12-31. When it gets one, the app uses it.
 
+### A new version of the app
+
+`wrensmith_update` looks for a version, downloads it and tries it, each on a thread of its own
+([ADR 0047](adr/0047-downloads-and-updates.md)). The app has one place that hears its state, and every window
+draws from it: the button in the bar at the bottom, the window with the changes, and the page in the
+settings.
+
+- **Asking.** The app asks once a day, from the first window on, when `updates.check` is on. It looks once an
+  hour whether a day has passed. "Check for updates…" always asks and always shows the answer.
+- **Telling.** A new version only puts a button in the bar. The app never opens the window by itself, and a
+  check that failed by itself shows nothing.
+- **Installing.** The version takes its place as the last step of the end, after the last save and after
+  every other program ended. That happens when a person quits or restarts. When the system ends the app, the
+  version waits for the next end, because the system gives only seconds.
+- **Restarting.** The window first names each game and build that a restart ends. When the new version cannot
+  take its place, the old one starts again and says so.
+- **No window at all.** The app counts starts that showed no window. A start while another one is still
+  opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
+
 ### Opening, making and building a project
 
 The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)
