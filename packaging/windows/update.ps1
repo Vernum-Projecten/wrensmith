@@ -35,7 +35,13 @@ function Send-Keys([string[]] $Each) {
   foreach ($key in $Each) { Start-Sleep 1; $keys.SendKeys($key) }
 }
 function Get-Files { Get-ChildItem $project -Recurse -File -Force | Get-FileHash | ForEach-Object { "$($_.Hash) $($_.Path)" } | Sort-Object }
-function Get-Version { if (Test-Path $app) { try { "$(& $app --version)".Trim() } catch { '' } } }
+# PowerShell does not wait for the answer of a program with windows when it is started with "&".
+function Get-Version {
+  if (-not (Test-Path $app)) { return '' }
+  $said = Join-Path $Pictures 'version.txt'
+  try { Start-Process $app -ArgumentList '--version' -Wait -NoNewWindow -RedirectStandardOutput $said } catch { return '' }
+  "$(Get-Content $said -Raw)".Trim()
+}
 
 $settings = Join-Path $env:APPDATA 'Wrensmith\settings.toml'
 $had = Get-FileHash $settings

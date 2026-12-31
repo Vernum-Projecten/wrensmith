@@ -19,8 +19,9 @@ cp "$3" "$app"
 chmod +x "$app"
 picture() { import -window root "$pictures/update-$1.png" || echo "there is no picture \"$1\""; }
 fail() { picture failed; echo "error: $*" >&2; exit 1; }
-# The numbers of the keys, because xdotool of Ubuntu 26.04 sends Alt+F5 when it is asked for F5.
-tab=23 return=36 escape=9 f6=72
+# The numbers of the keys, because xdotool of Ubuntu 26.04 sends Alt+F5 when it is asked for F5. The one of Escape is 9,
+# and that would press the digit.
+tab=23 return=36 escape=Escape f6=72
 press() { for key in "$@"; do xdotool key --clearmodifiers "$key"; sleep 1; done; }
 wait_for_window() {
   local window
