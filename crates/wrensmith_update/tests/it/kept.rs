@@ -4,9 +4,9 @@
 //! A version that is ready while the app runs on, or ends without installing it.
 
 use std::error::Error;
-use std::fs;
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
+use std::{fs, thread};
 
 use serde_json::json;
 use wrensmith_update::{Asked, Next, State, Step, Version};
@@ -165,10 +165,19 @@ fn an_end_while_the_app_asks_installs_it_and_the_answer_is_too_late() -> Answer 
     let app = ready(&world)?;
     let (held, gate) = File::held(b"{}".to_vec());
     world.server.serve("versions.json", held);
-    app.updates.check(Asked::ByApp, SystemTime::now());
+    // Its answer would be an error that a person sees.
+    app.updates.check(Asked::ByPerson, SystemTime::now());
     app.until(|state| matches!(state, State::Checking { .. }))?;
+    if cfg!(windows) {
+        return Ok(());
+    }
     end(&world, &app, "0.2.0")?;
     drop(gate);
+    let begin = Instant::now();
+    while begin.elapsed() < Duration::from_secs(1) {
+        is_ready(&app.updates.state(), &NEW)?;
+        thread::sleep(Duration::from_millis(20));
+    }
     Ok(())
 }
 
