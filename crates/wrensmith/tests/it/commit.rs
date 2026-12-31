@@ -116,7 +116,8 @@ fn a_signed_commit_has_only_its_time() {
     let root = root.path().join("project");
     fs::create_dir_all(&root).unwrap();
     repository(&root);
-    let answers = "case \"$*\" in\n*--verify*) echo 'Good signature' >&2;;\n\
+    // Git sees an error when the program ends before it has read everything.
+    let answers = "cat > /dev/null\ncase \"$*\" in\n*--verify*) echo 'Good signature' >&2;;\n\
                    *) echo '[GNUPG:] SIG_CREATED ' >&2; echo '-----BEGIN PGP SIGNATURE-----';;\nesac";
     fs::write(&signs, format!("#!/bin/sh\n{answers}\n")).unwrap();
     fs::set_permissions(&signs, fs::Permissions::from_mode(0o755)).unwrap();

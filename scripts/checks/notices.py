@@ -65,6 +65,10 @@ NO_SOURCE = re.compile(r"https?://(example\.com|doc\.rust-lang\.org|docs\.rs/(?!
 # What these wrote is the library itself.
 OWN = ("bevyengine", "gfx-rs", "rust-lang", "zed-industries", "longbridge")
 LINE_COMMENT = re.compile(r"^\s*(//|#(?!\[)|;|--)")
+# What a line of a comment begins with.
+MARK = re.compile(r"\s*(?:/\*+!?|//[/!]?|\*(?!/)|#+|;+|--)? ?")
+# A line of `cargo tree` about a feature.
+FEATURE = re.compile(r'(\S+) feature "([^"]+)"')
 # The signs around a notice in C, and in the descriptions of Wayland.
 AROUND = (("/*", "*/"), ("<copyright>", "</copyright>"))
 LONGEST_NOTICE = 200
@@ -92,7 +96,8 @@ def libraries(cargo=cargo, least=LEAST):
     for line in filter(None, cargo(*words, "--edges", "normal").splitlines()):
         name, version = line.split(" ")[:2]
         built.add((name, version.removeprefix("v")))
-    features = set(re.findall(r'(\S+) feature "([^"]+)"', cargo(*words, "--edges", "normal,features")))
+    lines = cargo(*words, "--edges", "normal,features").splitlines()
+    features = {found.groups() for found in map(FEATURE.match, lines) if found}
     folders, known = {}, {}
     for package in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]:
         # Ours have no source of a registry.
@@ -128,12 +133,15 @@ def is_licence(path):
 
 def holder(line):
     """Returns only the words of a name, to compare it."""
-    line = re.sub(r"copyright(text)?|\(c\)|©|all rights reserved|\bby\b|\bpresent\b|[^a-z ]", " ", line.lower())
+    line = re.sub(r"copyright(text)?|\(c\)|all rights reserved|\bby\b|\bpresent\b|[^a-z ]", " ", line.lower())
     return " ".join(line.split())
 
 
 def without_marks(line):
-    return re.sub(r"^\s*(/\*+!?|//[/!]?|\*(?!/)|#+|;+|--)? ?|\s*\*+/\s*$", "", line).rstrip()
+    line = line.rstrip()
+    if line.endswith("*/"):
+        line = line[:-2].rstrip("*").rstrip()
+    return line[MARK.match(line).end() :]
 
 
 def notice_around(lines, at):
