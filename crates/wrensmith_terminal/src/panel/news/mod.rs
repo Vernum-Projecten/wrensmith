@@ -59,6 +59,8 @@ pub(super) struct Reader {
     last: Lines,
     is_other: bool,
     typed: Typed,
+    /// How many lines the person had sent the last time that something was said.
+    sent: usize,
     steps: Steps,
     listener: Hears,
     news: SharedString,
@@ -92,7 +94,8 @@ impl Reader {
     /// follows at once.
     pub(super) fn step(&mut self, now: &Arc<Frame>) -> (Arc<Frame>, Range<usize>, bool) {
         if FINDS_NEWS {
-            self.steps.next(now, self.typed.did() == Did::Other)
+            let is_recalled = self.typed.did() == Did::Other;
+            self.steps.next(now, is_recalled, self.typed.sent())
         } else {
             (Arc::clone(now), 0..0, false)
         }
@@ -192,7 +195,8 @@ impl Reader {
     fn news(&mut self) -> Vec<String> {
         let [first, other] = &mut self.known;
         let known = if self.is_other { other } else { first };
-        let news = self.last.since(known, &mut self.typed);
+        let has_sent = std::mem::replace(&mut self.sent, self.typed.sent()) != self.typed.sent();
+        let news = self.last.since(known, has_sent, self.typed.did());
         known.clone_from(&self.last);
         if !news.is_empty() {
             self.typed.was_answered();

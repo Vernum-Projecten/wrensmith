@@ -15,6 +15,8 @@ use crate::screen::Frame;
 #[derive(Debug, Default)]
 pub(super) struct Steps {
     last: Option<Arc<Frame>>,
+    /// How many lines the person had sent.
+    sent: usize,
 }
 
 impl Steps {
@@ -23,8 +25,10 @@ impl Steps {
         &mut self,
         now: &Arc<Frame>,
         is_recalled: bool,
+        sent: usize,
     ) -> (Arc<Frame>, Range<usize>, bool) {
         let last = self.last.replace(Arc::clone(now));
+        let has_sent = std::mem::replace(&mut self.sent, sent) != sent;
         let whole = (Arc::clone(now), 0..0, false);
         let Some(last) = last.filter(|last| {
             let is_other = last.modes.fills_the_screen() != now.modes.fills_the_screen();
@@ -32,7 +36,13 @@ impl Steps {
         }) else {
             return whole;
         };
-        let gone = Lines::of(&last).that_go(&Lines::of(now), is_recalled);
+        let (old, new) = (Lines::of(&last), Lines::of(now));
+        let gone = if has_sent && new.was_cleared_since(&old) {
+            // The same answer again would be no change.
+            0..last.rows.len()
+        } else {
+            old.that_go(&new, is_recalled)
+        };
         if gone.is_empty() {
             whole
         } else {
@@ -51,6 +61,10 @@ mod tests {
 
     /// Returns the texts that Orca gets one after the other.
     fn steps(before: &str, more: &str, is_recalled: bool) -> Vec<String> {
+        steps_after(before, more, is_recalled, 0)
+    }
+
+    fn steps_after(before: &str, more: &str, is_recalled: bool, sent: usize) -> Vec<String> {
         let size = TerminalSize {
             columns: 20,
             lines: 4,
@@ -60,12 +74,12 @@ mod tests {
         let mut screen = Screen::new(size, look::for_tests());
         let mut steps = Steps::default();
         screen.feed(before.as_bytes());
-        steps.next(&Arc::new(screen.frame()), false);
+        steps.next(&Arc::new(screen.frame()), false, 0);
         screen.feed(more.as_bytes());
         let now = Arc::new(screen.frame());
         let mut texts = Vec::new();
         loop {
-            let (frame, without, goes_on) = steps.next(&now, is_recalled);
+            let (frame, without, goes_on) = steps.next(&now, is_recalled, sent);
             let rows = frame.rows.iter().enumerate();
             let rows = rows.filter(|(line, _)| !without.contains(line));
             let rows: Vec<String> = rows.map(|(_, row)| row.text().0).collect();
@@ -95,5 +109,13 @@ mod tests {
         // A key that writes takes no line away.
         let texts = steps("1\r\n$ git stash", "\r$ git status", false);
         assert_eq!(texts, ["1|$ git status||"]);
+    }
+
+    #[test]
+    fn a_command_that_clears_the_screen_begins_with_nothing() {
+        let (before, more) = ("ok\r\n$ clear;test", "\r\n\x1b[H\x1b[2Jok\r\n$ ");
+        assert_eq!(steps_after(before, more, false, 1), ["", "ok|$||"]);
+        // A tool that draws all again did it by itself.
+        assert_eq!(steps(before, more, false), ["ok|$||"]);
     }
 }

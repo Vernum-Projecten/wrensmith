@@ -26,8 +26,10 @@ pub(super) struct Lines {
     cleared: usize,
     columns: usize,
     rows: Vec<Line>,
-    /// The line of the cursor, and how many bytes of its text stand before it.
+    /// The line of the cursor, and how many bytes of its text stand before it. A program can hide it while it
+    /// writes, and then this is the last place.
     cursor: Option<(usize, usize)>,
+    is_cursor_hidden: bool,
     /// The line of the cursor ends with a suggestion.
     has_hint: bool,
 }
@@ -80,6 +82,7 @@ impl Lines {
             cleared: frame.cleared,
             columns: frame.rows.first().map_or(0, |row| row.cells.len()),
             rows,
+            is_cursor_hidden: cursor.is_none(),
             cursor,
             has_hint: false,
         }
@@ -152,6 +155,11 @@ impl Lines {
             return;
         }
         self.keep_typed(before, typed.did());
+        if self.is_cursor_hidden {
+            self.has_hint = before.has_hint;
+            let last = before.cursor;
+            self.cursor = last.and_then(|(row, at)| Some((before.place_in(self, row)?, at)));
+        }
         let mut last = None;
         if let Some((row, _)) = before.cursor {
             last = self.find_at_the_cursor(before, row, typed);
@@ -238,21 +246,33 @@ impl Lines {
         let is_first = line.text.get(..at)?.trim().is_empty();
         let shown = typed.shown_at(text, cursor, is_first);
         let end = at.saturating_add(shown.unwrap_or_default());
-        if shown.is_some() {
-            self.mark(from, at..end);
+        let mut place = shown.map(|_| at..end);
+        if place.is_none() {
+            // The cursor can have been elsewhere for a moment, but only what the person typed came into the line.
+            let (start, end) = difference(&old.text, &line.text);
+            let is_only_more =
+                old.text.len().saturating_add(end) == line.text.len().saturating_add(start);
+            let new = line.text.get(start..end).filter(|_| is_only_more);
+            place = new
+                .filter(|new| typed.is_written_again(new))
+                .map(|_| start..end);
+        }
+        let shown = place.is_some();
+        if let Some(place) = place {
+            self.mark(from, place);
         }
         let rest = |line: &Whole| {
             let rest = line.cursor.and_then(|at| line.text.get(at..));
             rest.map_or_default(bare)
         };
         let suggested = rest(&line);
-        let is_new = before.has_hint || shown.is_some() && rest(&old) != suggested;
-        if typed.did() == Did::Write && is_new && !suggested.is_empty() {
+        let is_new = before.has_hint || shown && rest(&old) != suggested;
+        if typed.did() == Did::Write && is_new && !self.is_cursor_hidden && !suggested.is_empty() {
             // A shell suggests the rest. It is news once the person takes it.
             self.has_hint = true;
             self.mark(from, line.cursor?..line.text.len());
         }
-        shown.map(|_| from)
+        shown.then_some(from)
     }
 
     /// Takes over what the person typed in lines that are still there.
@@ -282,7 +302,7 @@ impl Lines {
             } else if let Some(old) = old.filter(|_| did != Did::Other) {
                 line.typed = still_there(old, &line.text);
             }
-            if hint.is_some() && hint == place {
+            if hint.is_some() && hint == place && !self.is_cursor_hidden {
                 // The suggestion is found anew each time.
                 line.typed.pop();
             }
@@ -310,9 +330,8 @@ impl Lines {
     }
 
     /// Returns what is new since `before` and was not typed, a line for each.
-    pub(super) fn since(&self, before: &Self, typed: &mut Typed) -> Vec<String> {
+    pub(super) fn since(&self, before: &Self, has_sent: bool, did: Did) -> Vec<String> {
         let has_other_size = !self.has_the_size_of(before);
-        let has_sent = typed.has_sent();
         let empty = Self::default();
         let before = if has_sent && self.was_cleared_since(before) {
             &empty
@@ -362,7 +381,7 @@ impl Lines {
                 moved.swap_remove(place);
                 continue;
             }
-            news.extend(added(&line, &old, typed.did()).map(|text| text.trim().to_owned()));
+            news.extend(added(&line, &old, did).map(|text| text.trim().to_owned()));
         }
         news.retain(|text| !text.is_empty());
         news
@@ -371,7 +390,7 @@ impl Lines {
     /// Says whether a command emptied the screen, so that everything on it is an answer.
     ///
     /// A tool that clears it to draw all again has more below the line in which the person types.
-    fn was_cleared_since(&self, before: &Self) -> bool {
+    pub(super) fn was_cleared_since(&self, before: &Self) -> bool {
         let below = before
             .cursor
             .and_then(|(row, _)| before.rows.get(row.saturating_add(1)..));

@@ -687,3 +687,29 @@ fn a_search_in_the_place_of_the_question_is_not_said(cx: &mut TestAppContext) {
     talk.types("j/l").writes("\r\x1b[K/l");
     assert_eq!((talk.says(), talk.hidden()), (String::new(), String::new()));
 }
+
+/// PowerShell hides the cursor while it writes, puts it at the start of the command, or writes all of it again.
+#[gpui_kit::test]
+fn a_shell_that_moves_the_cursor_for_each_key_is_silent(cx: &mut TestAppContext) {
+    let mut talk = Talk::new(cx);
+    talk.writes("PS> ").says();
+    talk.types("ec")
+        .writes("\x1b[?25l")
+        .writes("\x1b[1;5H")
+        .writes("e")
+        .writes("c\x1b[?25h");
+    assert_eq!((talk.says(), talk.hidden()), (String::new(), String::new()));
+    talk.types("h")
+        .writes("\x1b[1;5H")
+        .writes("ech")
+        .writes("\x1b[1;8H");
+    assert_eq!((talk.says(), talk.hidden()), (String::new(), String::new()));
+    talk.types("o").writes("\x1b[1;5H\x1b[K").writes("echo");
+    assert_eq!((talk.says(), talk.hidden()), (String::new(), String::new()));
+    talk.types(" one")
+        .writes("\x1b[?25l\x1b[1;5H\x1b[K")
+        .writes("echo one")
+        .writes("\x1b[?25h");
+    talk.presses("enter").writes("\r\none\r\nPS> ");
+    assert_eq!(talk.says(), "one\nPS>");
+}

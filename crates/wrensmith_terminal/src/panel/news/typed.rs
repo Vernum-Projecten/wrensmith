@@ -128,8 +128,8 @@ pub(in crate::panel) struct Typed {
     lines: VecDeque<Line>,
     did: Did,
     keys: u64,
-    /// The person sent a line since this was asked last.
-    has_sent: bool,
+    /// How many lines the person sent.
+    sent: usize,
 }
 
 /// Tells nothing about the text.
@@ -203,9 +203,9 @@ impl Typed {
         self.did
     }
 
-    /// Says whether the person sent a line since the last time.
-    pub(super) const fn has_sent(&mut self) -> bool {
-        std::mem::replace(&mut self.has_sent, false)
+    /// Returns how many lines the person sent.
+    pub(super) const fn sent(&self) -> usize {
+        self.sent
     }
 
     pub(super) fn forget(&mut self) {
@@ -263,6 +263,37 @@ impl Typed {
         }
         self.lines.retain(|line| !line.is_over());
         Some(end)
+    }
+
+    /// Says whether text that a program put into the line of the cursor is the last that the person typed.
+    ///
+    /// Some shells write the whole line again for a key, so the program can have shown a part of it before.
+    pub(super) fn is_written_again(&mut self, text: &str) -> bool {
+        let text = Zeroizing::new(bare(text));
+        if text.is_empty() {
+            return false;
+        }
+        let found = self.lines.iter().position(|line| {
+            let length = line.hidden.iter().map(|piece| piece.signs.len()).sum();
+            // It never grows, so it leaves no copy behind.
+            let mut all = Zeroizing::new(String::with_capacity(
+                line.shown.len().saturating_add(length),
+            ));
+            all.push_str(&line.shown);
+            for piece in &line.hidden {
+                all.push_str(&piece.signs);
+            }
+            all.ends_with(text.as_str())
+        });
+        let Some(number) = found else {
+            return false;
+        };
+        self.lines.drain(..number);
+        if let Some(line) = self.lines.front_mut() {
+            line.all_was_shown();
+        }
+        self.lines.retain(|line| !line.is_over());
+        true
     }
 
     /// Says whether this is a line that the person typed, such as one that a shell shows again.
@@ -338,7 +369,7 @@ impl Typed {
     }
 
     fn send(&mut self) {
-        self.has_sent = true;
+        self.sent = self.sent.saturating_add(1);
         self.current().was_sent = true;
         self.lines.retain(|line| !line.is_over());
         while self.lines.len() > MOST_LINES {
