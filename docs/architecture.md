@@ -165,8 +165,9 @@ sequenceDiagram
   its first picture stays closed after the third time. An hour of work in between begins that
   counting anew. When the engine says that the graphics card did not open, or that its driver refused
   a shader, no scene is blamed. The app starts the engine again after each pause, and at the end it says
-  that reason. A shader that is refused each time can still be one that only the scene in front needs. So
-  that scene is then closed until a person opens it again, and the others open. When a second scene meets
+  that reason. A shader that is refused each time can still be one that only one scene
+  needs. So the scene that the engine worked on is then closed until a person opens it again, and the
+  others open. An engine that ended before its project was open had none. When a second scene meets
   the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
   A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
   `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
@@ -291,7 +292,10 @@ scene with `ListThings`, `ReadThing` and `ListSteps`.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
-with it too.
+with it too. `wrensmith_loader` is what the game uses, until Bevy can load a `.bsn` file itself. A project gets
+one line for it in its `Cargo.toml` and one that adds the plugin, and the app shows both before it writes them
+([ADR 0049](adr/0049-scenes-in-games.md)). The engine makes its values with the same code, and a test holds the
+things of the view against those of a game.
 
 ### Changes while the game runs
 
@@ -449,7 +453,8 @@ has the reasons.
   itself whether it is there, gone, or on a disk that is not connected.
 - **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
   `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
-  `{{name}}`, `{{bevy}}` and `{{rust}}` are filled in. The title and picture of a template are texts
+  `{{name}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. Each starts with the scene
+  `assets/scenes/first.bsn`. The title and picture of a template are texts
   and pictures of the app, found by the name of its folder.
 - **The check of the computer** looks for Rust, the linker and libraries of the system, and Git. It
   runs in a folder of the app, so no project has a say. On macOS it asks `xcode-select` first,
@@ -600,7 +605,7 @@ sequenceDiagram
 | Crate | Holds | Depends on Bevy |
 | --- | --- | --- |
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
-| `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
+| `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
@@ -608,6 +613,7 @@ sequenceDiagram
 | `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |
 | `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
+| `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |

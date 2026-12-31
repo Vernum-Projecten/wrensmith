@@ -218,6 +218,15 @@ pub enum ReasonCode {
     /// The engine draws with DirectX 12, and this version of Bevy then leaves sprites out or puts them
     /// in the wrong place. The scene is right.
     SpritesMisplaced,
+    /// The game says what these lists of things mean, so the view shows the things at their own place.
+    /// Its values are the names of the lists.
+    OwnRelationships,
+    /// With these other scenes in it, too many things of the scene stand inside each other. The view leaves
+    /// them out, and no game can load the scene. Its values are their paths.
+    OtherSceneTooDeep,
+    /// With these other scenes in it, the scene gets too large. The view leaves them out, and no game can
+    /// load the scene. Its values are their paths.
+    OtherSceneTooLarge,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

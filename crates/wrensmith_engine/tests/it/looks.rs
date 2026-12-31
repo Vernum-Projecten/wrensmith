@@ -145,7 +145,7 @@ fn island(project: &Project) -> Outcome {
             place(scale, turn, at)
         ));
     }
-    let text = format!("bevy_ecs::hierarchy::Children [ {} ]", things.join(" -- "));
+    let text = things.join(" -- ");
     project.write(SCENE, text)?;
     Ok(())
 }
@@ -343,9 +343,9 @@ fn pictures_of_the_handles() -> Outcome {
         let project = Project::new()?;
         write_cube(&project.path("assets"), colour)?;
         let text = format!(
-            "bevy_ecs::hierarchy::Children [ #Ground bevy_world_serialization::components::\
+            "#Ground bevy_world_serialization::components::\
              WorldAssetRoot(\"models/cube.gltf#Scene0\") {TRANSFORM} {{ translation: glam::Vec3 {{ \
-             x: 0.0, y: -0.6, z: 0.0 }}, scale: glam::Vec3 {{ x: 40.0, y: 1.0, z: 40.0 }} }} ]"
+             x: 0.0, y: -0.6, z: 0.0 }}, scale: glam::Vec3 {{ x: 40.0, y: 1.0, z: 40.0 }} }}"
         );
         project.write(SCENE, text)?;
         let running = start(ENGINE)?;

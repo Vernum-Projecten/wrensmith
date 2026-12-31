@@ -9,14 +9,14 @@ const BYTE_ORDER_MARK: &str = "\u{feff}";
 
 /// How a file writes its text, which the TOML library does not keep.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct Text {
+pub(crate) struct Text {
     /// Some editors on Windows put a mark at the start.
     marked: bool,
     /// Lines end as on Windows.
     windows_lines: bool,
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Result<(DocumentMut, Text), BrokenReason> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<(DocumentMut, Text), BrokenReason> {
     let whole = str::from_utf8(bytes).map_err(BrokenReason::NotText)?;
     let plain = whole.strip_prefix(BYTE_ORDER_MARK).unwrap_or(whole);
     let text = Text {
@@ -46,7 +46,7 @@ fn line(text: &str, place: usize) -> usize {
 
 impl Text {
     /// Writes a document in the way that its file had.
-    pub(super) fn write(self, document: &DocumentMut) -> Vec<u8> {
+    pub(crate) fn write(self, document: &DocumentMut) -> Vec<u8> {
         let mut text = document.to_string();
         if self.windows_lines {
             text = text.replace("\r\n", "\n").replace('\n', "\r\n");

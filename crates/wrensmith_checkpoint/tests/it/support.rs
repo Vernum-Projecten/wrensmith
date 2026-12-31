@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{
@@ -57,12 +59,27 @@ pub(crate) fn asked(label: &str) -> NewCheckpoint {
 /// The run at night asks for thousands, and a case that restores several times takes about a second. A
 /// test may take five minutes, so two leave room for the last case and for making one that found
 /// something smaller. `WRENSMITH_TEST_MINUTES` gives a search by hand more time.
+///
+/// When the time is over, the test says how many cases it did.
+#[expect(clippy::print_stdout, reason = "somebody looks at it after a night")]
 pub(crate) fn has_time(start: Instant) -> bool {
+    /// How many cases began. `cargo nextest` gives each test its own process.
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    static IS_TOLD: Once = Once::new();
     let minutes = std::env::var("WRENSMITH_TEST_MINUTES").ok();
     let minutes = minutes
         .and_then(|minutes| minutes.parse().ok())
         .unwrap_or(2);
-    start.elapsed() < Duration::from_mins(minutes)
+    let has_time = start.elapsed() < Duration::from_mins(minutes);
+    if has_time {
+        CASES.fetch_add(1, Ordering::Relaxed);
+    } else {
+        IS_TOLD.call_once(|| {
+            let cases = CASES.load(Ordering::Relaxed);
+            println!("the time was over after {cases} random cases");
+        });
+    }
+    has_time
 }
 
 impl World {

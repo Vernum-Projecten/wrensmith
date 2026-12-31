@@ -4,7 +4,8 @@
 use bevy::reflect::{TypeRegistration, TypeRegistry};
 
 /// Finds a type, or the type that this is a choice of, with the name of the choice.
-pub(in crate::scene) fn find_type<'a, 'b>(
+#[must_use]
+pub fn find_type<'a, 'b>(
     registry: &'a TypeRegistry,
     name: &'b str,
 ) -> Option<(&'a TypeRegistration, Option<&'b str>)> {
@@ -16,7 +17,8 @@ pub(in crate::scene) fn find_type<'a, 'b>(
 }
 
 /// Divides a name before its last word. That word is a choice when the type has choices.
-pub(in crate::scene) fn split(name: &str) -> (Option<&str>, &str) {
+#[must_use]
+pub fn split(name: &str) -> (Option<&str>, &str) {
     // In `A<b::C>` the last word stands in the type of another one.
     if name.ends_with('>') {
         return (None, name);

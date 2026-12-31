@@ -206,8 +206,8 @@ folder. It left open what happens when the files change afterwards.
 ### New projects
 
 15. A template is a folder with a description and files. A new folder is a new template, without a
-    change in the code. The first two are an empty 3D game and an empty 2D game, as ordinary Bevy
-    code. Templates with scenes follow when the scene format is chosen.
+    change in the code. The first two are an empty 3D game and an empty 2D game. Each starts with the scene
+    `assets/scenes/first.bsn`, and reads it with our library ([ADR 0049](0049-scenes-in-games.md)).
 16. A project is written into a hidden folder beside its place and then gets its name. So there is
     a whole project or none. The mark that lets the app remove such a folder after a crash goes last,
     after the new name. A crash in that last moment leaves one small file in a whole project, and its

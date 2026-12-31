@@ -162,6 +162,11 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
+  compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
+  from a file that was not open. Programs without a bundle share one such cache, the folder
+  `com.apple.metal` in the cache folder of the user, and many engines of our tests ran at that time.
+  **It is not proven that this is the reason.** For the app it is an end without a word, like any other.
 - Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
   When no try of the app helps, it closes that scene until the person opens it again, and the others
   open. A second scene with the same fault in between means that it belongs to none of them.
@@ -2163,6 +2168,24 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 | Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
+
+## Scenes in a game
+
+Read on 30 December 2026 in the source of Bevy 0.20.1, and tried with it. [ADR 0049](adr/0049-scenes-in-games.md)
+has the decision.
+
+- `bevy_scene` spawns a file that `bsn!` names, or a `ScenePatchInstance`, when its `ScenePatch` is loaded. It has no
+  loader that makes one from a file. <https://docs.rs/bevy_scene/0.20.1/bevy_scene/>
+- After a file changed, Bevy loads it again and leaves the things that were spawned as they are.
+- `AssetServer` panics when it is asked for a file of a type whose plugin is missing, and has no question for it.
+  With `reflect_auto_register` the components of that plugin are known all the same.
+  `get_asset_loader_with_extension` says whether a kind of file has a loader.
+- A child gets its place on the screen only when everything around it has a `Transform`.
+  <https://bevy.org/learn/errors/b0004/>
+- The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
+  not show within 4 seconds. So only one of our tests uses the real watcher.
+- Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
+  <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
 
 ## The server of SonarQube Cloud for AI tools
 
