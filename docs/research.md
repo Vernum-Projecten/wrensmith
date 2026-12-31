@@ -2016,7 +2016,7 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
   | Server 2025, EPYC 7763 | 11.2 to 11.6 s | 3.9 to 4.0 s | 3.9 s | 4.0 to 4.1 s |
   | Server 2022, EPYC 7763 | 12.0 to 12.7 s | 2.1 s | 2.0 to 3.7 s | 2.2 to 3.9 s |
 
-- **The build** took 19 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
+- **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
 - **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
   DirectX-Headers goes into it. We compared this with the list of files that the build read. `DxilHash.cpp` says that it is derived from the MD5 of RSA,
   and neither file names RSA for it.

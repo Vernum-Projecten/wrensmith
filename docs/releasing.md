@@ -65,7 +65,7 @@ goes up, or when its makers repair something that we need.
 2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
 3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
-   takes about an hour. It publishes only when two computers made the same file and all tests of the engine pass with it.
+   takes less than an hour. It publishes only when two computers made the same file and all tests of the engine pass with it.
 
    ```sh
    git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1

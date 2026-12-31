@@ -25,7 +25,7 @@ somebody else, a library in it would run inside the engine.
 | FXC | Nothing to bring | 9 to 13 seconds to the first picture, where the others take 2 to 4 |
 | `statically-linked-dxc` of Bevy | Nothing beside the program | The build script of `mach-dxcompiler-rs` 0.1.4 fetches a finished library with `curl` from a fork of one person and checks no hash. It is from November 2024, and there is none for Windows on ARM with MSVC |
 | `dxcompiler.dll` of Microsoft | Signed by Microsoft, for x64 and ARM | 22.5 MB, and our users would have to accept terms that protect Microsoft |
-| Our own build of the same source | The open licence of LLVM, 14.5 MB, and a proof of where it was built | We look after a build of about 25 minutes, and it has no signature of Microsoft |
+| Our own build of the same source | The open licence of LLVM, 14.5 MB, and a proof of where it was built | We look after a build of about 20 minutes, and it has no signature of Microsoft |
 
 **Windows takes what our build makes.** A shader needs a hash that Windows checks. Until 2024 only
 `dxil.dll` of Microsoft could make it. Its code is open now, and since version 1.8.2505 the compiler always
