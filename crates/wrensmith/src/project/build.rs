@@ -210,6 +210,7 @@ impl Project {
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
+        cx.notify();
         // The task ends after this, so other work may take its place.
         self.work = None;
         if self.build.runs_after && !is_stopping && matches!(self.stage, Stage::Built) {

@@ -28,7 +28,6 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
-use crate::layouts;
 use crate::menus::{self, Item, MenuName, Menus, Off, Place, WINDOW_CONTEXT};
 use crate::panels::documents::DOCUMENT_CONTEXT;
 use crate::theme::{TextSizes, scaled};
@@ -69,7 +68,7 @@ struct Entry {
 }
 
 /// What a command can do at this moment.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Now {
     is_checked: bool,
     /// Something in the window can run it.
@@ -138,14 +137,21 @@ struct Palette {
     selected: Rc<Cell<usize>>,
     /// Had the focus before, so the command acts on it.
     before: FocusHandle,
+    /// Takes the place of `before` when that goes away, such as the button that stops a build.
+    home: FocusHandle,
     why_not: Rc<WhyNot>,
 }
 
 impl Palette {
     /// Looks again at what each command can do. A build that ends while the palette is open changes that.
     ///
-    /// The rows keep their places, so that Enter runs what the person was reading.
-    fn look_again(&mut self, window: &Window, cx: &App) {
+    /// The rows keep their places, so that Enter runs what the person was reading. Returns whether
+    /// something changed.
+    fn look_again(&mut self, window: &Window, cx: &App) -> bool {
+        if !self.before.is_rendered(window) {
+            self.before = self.home.clone();
+        }
+        let mut is_new = false;
         let items = cx.global::<Menus>().items();
         for entry in &mut self.entries {
             let is_it = |item: &&Item| {
@@ -154,8 +160,11 @@ impl Palette {
             };
             let item = items.iter().find(is_it);
             let now = item.and_then(|it| Now::of(it, &self.before, &*self.why_not, window, cx));
-            entry.now = now.unwrap_or_default();
+            let now = now.unwrap_or_default();
+            is_new |= entry.now != now;
+            entry.now = now;
         }
+        is_new
     }
 
     /// Returns the command of a row.
@@ -176,8 +185,7 @@ impl Palette {
         cx.notify();
     }
 
-    fn run(&mut self, index: IndexPath, window: &mut Window, cx: &mut App) {
-        self.look_again(window, cx);
+    fn run(&self, index: IndexPath, window: &mut Window, cx: &mut App) {
         let entry = self.row(index.row);
         let Some(entry) = entry.filter(|entry| entry.now.is_available) else {
             return;
@@ -272,7 +280,10 @@ impl Palette {
 
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.look_again(window, cx);
+        // The window answers for what it drew last, so what changed now is known at the next drawing.
+        if self.look_again(window, cx) {
+            window.request_animation_frame();
+        }
         let found = self.found.iter().enumerate();
         let items: Vec<_> = found
             .filter_map(|(index, entry)| self.item(index, *entry))
@@ -395,13 +406,20 @@ fn show(home: &FocusHandle, why_not: Rc<WhyNot>, window: &mut Window, cx: &mut A
             found: Vec::new(),
             selected: Rc::default(),
             before: before.clone(),
+            home: home.clone(),
             why_not,
         };
         palette.search("", cx);
         palette
     });
     let is_new = Cell::new(true);
-    let give_back = Rc::new(layouts::give_back(Some(before)));
+    let give_back = {
+        let palette = palette.clone();
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            let before = palette.read(cx).before.clone();
+            before.focus(window, cx);
+        })
+    };
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
             list.focus_handle(cx).focus(window, cx);
@@ -411,7 +429,7 @@ fn show(home: &FocusHandle, why_not: Rc<WhyNot>, window: &mut Window, cx: &mut A
             .close_button(false)
             .on_close({
                 let give_back = Rc::clone(&give_back);
-                move |event, window, cx| give_back(event, window, cx)
+                move |_, window, cx| give_back(window, cx)
             })
             .p_0()
             .width(scaled(720., cx))
