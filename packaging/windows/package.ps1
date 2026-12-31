@@ -20,10 +20,10 @@ $terms = '-acceptEula', 'wix7'
 function Get-Cell([string] $Package, [string] $Table, [string] $Column, [string] $Key, [string] $Value) {
   $base = (New-Object -ComObject WindowsInstaller.Installer).OpenDatabase($Package, 0)
   $view = $base.OpenView("SELECT ``$Column`` FROM ``$Table`` WHERE ``$Key``='$Value'")
-  $view.Execute()
+  $null = $view.Execute()
   $row = $view.Fetch()
+  $null = $view.Close()
   if ($row) { $row.StringData(1) }
-  $view.Close()
 }
 
 function Invoke-Wix {
