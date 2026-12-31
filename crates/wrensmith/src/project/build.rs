@@ -163,7 +163,11 @@ impl Project {
                     }),
                 };
                 cx.notify();
-                matches!(this.stage, Stage::Building(_))
+                let runs = matches!(this.stage, Stage::Building(_));
+                if runs {
+                    this.runs_in_the_folder();
+                }
+                runs
             });
             // The window can close at any moment, and the build ends with it.
             let mut goes_on = begun.unwrap_or(false);
@@ -207,12 +211,6 @@ impl Project {
         self.build.errors = running.progress.errors;
         self.build.warnings = running.progress.warnings;
         self.build.details = running.build.details();
-        if let Outcome::NotStarted(why) = &outcome
-            && let Some(why) = trust_ended(why)
-        {
-            self.trust_ended(why, cx);
-            return false;
-        }
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
@@ -224,7 +222,7 @@ impl Project {
             self.play(cx);
         } else {
             self.tell_outside(cx);
-            self.follow_a_missing_folder(cx);
+            self.follow_the_folder(cx);
         }
         false
     }
@@ -331,19 +329,10 @@ fn end(outcome: Outcome, cx: &mut App) -> Stage {
     }
 }
 
-/// Returns why the answer of the person does not hold any more, when that is the reason.
-pub(super) fn trust_ended(why: &NotStarted) -> Option<TrustEnded> {
-    match why {
-        NotStarted::TrustEnded(TrustEnded::Away | TrustEnded::Closed) => None,
-        NotStarted::TrustEnded(why) => Some(*why),
-        _ => None,
-    }
-}
-
 /// Says why Cargo did not start, as far as a person can do something about it.
 pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
     match why {
-        // The window asks about every other end, see `folder`.
+        // The look that follows asks in the window when the answer does not hold any more, see `folder`.
         NotStarted::TrustEnded(why) => Why::Gone(why),
         NotStarted::FolderGone => Why::FolderGone,
         NotStarted::Cargo(StartError::Find(FindError::ChosenIsNoProgram(file))) => {

@@ -45,6 +45,11 @@ impl Held {
         folder.try_clone().map(Self::Folder)
     }
 
+    /// Says whether the folder itself is open, so that its disk cannot be removed.
+    pub(crate) const fn is_open(&self) -> bool {
+        matches!(self, Self::Folder(_))
+    }
+
     /// Says whether it still holds the folder. A watch ends when the folder is deleted or its disk goes, and
     /// then another folder can get the number.
     pub(crate) fn goes_on(&self) -> bool {
@@ -69,6 +74,10 @@ impl Held {
         Ok(Self)
     }
 
+    pub(crate) const fn is_open(&self) -> bool {
+        false
+    }
+
     pub(crate) const fn goes_on(&self) -> bool {
         true
     }
@@ -91,6 +100,7 @@ mod tests {
         fs::remove_file(folder.join("a")).unwrap();
         fs::rename(&folder, &away).unwrap();
         assert!(held.goes_on());
+        assert!(!held.is_open(), "the disk can go");
         fs::remove_dir(&away).unwrap();
         fs::create_dir_all(&folder).unwrap();
         assert!(!held.goes_on());
@@ -105,6 +115,7 @@ mod tests {
         let folder = around.path().join("game");
         fs::create_dir_all(&folder).unwrap();
         let held = Held::open(&open(&folder).unwrap()).unwrap();
+        assert!(held.is_open());
         let number = folder.metadata().unwrap().ino();
         fs::remove_dir(&folder).unwrap();
         fs::create_dir_all(&folder).unwrap();

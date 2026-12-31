@@ -273,8 +273,9 @@ fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) 
     let window = open_and_trust(&folder, cx);
     choose("island.bsn", window, cx);
     for times in 1..=3 {
+        // The last picture of the engine before stands there until the app hears of its end.
+        wait_so("the start", cx, |_| starts(&desk).len() == times);
         wait_for("the picture", cx, draws("island.bsn"));
-        assert_eq!(starts(&desk).len(), times);
         cx.executor().advance_clock(Duration::from_secs(90));
         activate(window, cx);
         let view = look(window, cx, |window| window.find("view").bounds()).unwrap();

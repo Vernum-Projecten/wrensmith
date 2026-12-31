@@ -117,6 +117,13 @@ impl FolderMark {
         self.held.as_ref().is_some_and(|held| !held.goes_on())
     }
 
+    /// Says whether the folder stays open as long as this mark is there, so that nobody can remove its disk in the
+    /// usual way. Linux does that when it can watch no more folders.
+    #[must_use]
+    pub fn keeps_the_disk(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| held.is_open())
+    }
+
     /// Returns a mark of the same disk that fits no folder.
     #[must_use]
     pub fn of_no_folder(&self) -> Self {

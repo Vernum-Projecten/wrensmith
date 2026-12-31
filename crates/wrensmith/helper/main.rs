@@ -46,6 +46,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("a test wants this".into());
     }
     let link = join(&program)?;
+    // Only the first engine never finds the folder.
+    let lacks = !program.with_file_name("lacked").exists();
     let mut project = None;
     // These get no answer.
     let mut open = Vec::new();
@@ -63,22 +65,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                     File::create(program.with_file_name("asked"))?;
                     wait(&program.with_file_name("goes-on"));
                 }
-                if scene.contains("crash") && !program.with_file_name("repaired").exists() {
-                    crash();
-                }
-                if scene.contains("once") {
-                    let before = program.with_file_name("once");
-                    if !before.exists() {
-                        File::create(before)?;
-                        crash();
-                    }
-                }
+                crash_as_wanted(scene, &program)?;
                 if scene.contains("waits") {
                     open.push(reply);
                     continue;
                 }
                 if scene.contains("prepares") {
                     link.tell(Event::Preparing { goes_on: true })?;
+                }
+                if scene.contains("lacks") && lacks {
+                    File::create(program.with_file_name("lacked"))?;
+                    reply.refuse(Refusal::NotTheTrustedFolder);
+                    continue;
                 }
                 if scene.contains("misses") {
                     miss_the_folder(&link, &program)?;
@@ -130,6 +128,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             FromApp::Gone(_) => break,
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// Ends in the middle of a scene, each time or only once.
+fn crash_as_wanted(scene: &str, program: &Path) -> io::Result<()> {
+    if scene.contains("crash") && !program.with_file_name("repaired").exists() {
+        crash();
+    }
+    let before = program.with_file_name("once");
+    if scene.contains("once") && !before.exists() {
+        File::create(before)?;
+        crash();
     }
     Ok(())
 }

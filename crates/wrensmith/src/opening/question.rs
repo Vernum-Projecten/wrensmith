@@ -152,6 +152,7 @@ fn lasts(answer: AnswerLasts) -> Option<Text> {
     match answer {
         AnswerLasts::Always => None,
         AnswerLasts::UntilTheDiskGoes => Some(Text::new("trust.lasts.until_the_disk_goes")),
+        AnswerLasts::WhileItIsHeld => Some(Text::new("trust.lasts.while_it_is_held")),
         AnswerLasts::Never => Some(Text::new("trust.lasts.never")),
     }
 }

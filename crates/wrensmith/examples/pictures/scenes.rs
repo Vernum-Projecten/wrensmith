@@ -141,7 +141,12 @@ fn disks(to: &Path) -> Made {
     use wrensmith_test_disks::{Disk, Kind};
 
     let (desk, usual) = game("wrensmith_stand_in", &[])?;
-    let stick = Disk::make(Kind::ExFat, &desk.path("stick.dmg"), &desk.path("stick"))?;
+    let stick = Disk::make(
+        Kind::ExFat,
+        40,
+        &desk.path("stick.dmg"),
+        &desk.path("stick"),
+    )?;
     let folder = stick.at.join("evolution");
     for file in [
         "Cargo.toml",

@@ -610,11 +610,13 @@ trust:
     another: "Another project is in this folder now, so Wrensmith asks again."
     changed: "The programs that this project can start have changed since you trusted it."
     unreadable: "A file that you trusted cannot be read any more, so Wrensmith asks again."
-    disk_was_away: "The disk of this project was away, or this is another one like it. Wrensmith cannot tell, so it asks again."
+    disk_was_away: "This project was away, or this is another one like it. Its disk says too little to tell, so Wrensmith asks again."
     no_answers: "Your earlier answers cannot be read, so Wrensmith asks again."
   # How long the answer counts, when that is not until the person takes it back.
   lasts:
     until_the_disk_goes: "This disk does not say clearly enough which one it is, so Wrensmith cannot recognise it again. Your answer counts until you close Wrensmith or remove the disk."
+    # Linux gives each person only some of what keeps an eye on a folder.
+    while_it_is_held: "This disk does not say clearly enough which one it is, and your system can watch no more folders. So Wrensmith keeps this one open. Your answer counts until you close Wrensmith, and you can only remove the disk safely after that."
     never: "This disk says nothing about itself, so Wrensmith cannot notice when another one takes its place. To trust the project, copy it to another disk."
   unreadable:
     title:
@@ -708,7 +710,10 @@ trust:
     title: "Wrensmith has to ask about this project again"
     stopped: "The 3D view has stopped, and nothing of this project runs."
     folder_title: "Another folder is in the place of this project"
-    folder_what: "The folder that is here now is not the one that you trusted. The 3D view has stopped, and nothing in the new folder was opened."
+    folder_what: "The folder that is here now is not the one that you trusted."
+    folder_unused: "The 3D view has stopped, and nothing in the new folder was started."
+    # A build or a game works with the name of the folder, and Wrensmith looks every two seconds.
+    folder_ran: "Wrensmith stopped everything as soon as it saw this. A build or a game that ran can have used the new folder until then."
     look_at_folder: "Look at the new folder…"
     programs_changed: "The programs that this project can start have changed since you trusted it. Look at them, and decide again."
     git_changed: "What Git starts in this project has changed since you agreed. Look at it, and decide again."
@@ -720,7 +725,7 @@ trust:
     another_folder: "Another folder is in the place of this project now. Look at the project, and decide again."
     away: "The folder of this project is not in its place now. Bring it back, or connect its disk again. Nothing starts until then."
     closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
-    disk_was_away: "The disk of this project was away, and Wrensmith cannot tell it apart from another one like it. Look at the project, and decide again."
+    disk_was_away: "This project was away, and its disk says too little to tell whether this is the same one. Look at the project, and decide again."
     changed: "Your answer does not count any more, because the project changed. Look at it, and decide again."
   not_kept:
     title: "Wrensmith asks about this project again next time"

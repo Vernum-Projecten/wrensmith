@@ -12,18 +12,15 @@ use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use cap_std::fs::OpenOptions;
 
+use crate::again::look_again;
 use crate::folder::OpenFolder;
 use crate::mark::held::Held;
 use crate::mark::identity::hold;
 use crate::mark::{FolderMark, FolderNow};
-
-/// How long to wait before each new try, in milliseconds.
-const PAUSES: [u64; 5] = [10, 20, 40, 80, 160];
 
 /// Why nothing of a project can be opened: the folder that the person trusted is not in its place.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -97,14 +94,9 @@ impl Trusted {
     }
 
     fn compare(&self) -> io::Result<OpenFolder> {
-        for pause in PAUSES {
-            match self.compare_once() {
-                Err(Refused::ForNow(_)) => thread::sleep(Duration::from_millis(pause)),
-                Err(Refused::Now(error)) => return Err(error),
-                Ok(folder) => return Ok(folder),
-            }
-        }
-        self.compare_once().map_err(|refused| match refused {
+        let passes = |refused: &Refused| matches!(refused, Refused::ForNow(_));
+        let entered = look_again(|| self.compare_once(), passes);
+        entered.map_err(|refused| match refused {
             Refused::ForNow(error) | Refused::Now(error) => error,
         })
     }
@@ -139,8 +131,8 @@ impl Trusted {
             (FolderNow::Another, _) | (FolderNow::Same, Ok(())) => wrong(WrongFolder::Another),
             // It can be the right one. Linux does not know the name of a disk right after it came.
             (FolderNow::Closed, Ok(())) => Err(Refused::ForNow(io::ErrorKind::ResourceBusy.into())),
-            // It came back meanwhile, or the system does not let us in and says why.
-            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::Now(error)),
+            // It came back meanwhile, or the system does not let us in now and says why.
+            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::ForNow(error)),
         }
     }
 }
@@ -296,7 +288,8 @@ pub(crate) fn open_path(path: &Path) -> io::Result<File> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::*;
 
@@ -364,5 +357,30 @@ mod tests {
             [WrongFolder::Away, WrongFolder::Another]
         );
         assert_eq!(trusted.take_seen(), []);
+    }
+
+    /// The mark of another process holds nothing here, so this one notices itself that the folder went.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_folder_with_the_number_of_the_old_one_is_another() {
+        let around = tempfile::tempdir().unwrap();
+        let place = around.path().canonicalize().unwrap().join("game");
+        let make = || {
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("a"), "").unwrap();
+            let mark = FolderMark::of(&place, true).unwrap();
+            FolderMark::try_from(String::from(mark)).unwrap()
+        };
+        let mut trusted = Trusted::new(place.clone(), make());
+        assert!(trusted.enter().is_ok());
+        assert!(trusted.enter().is_ok());
+        fs::remove_dir_all(&place).unwrap();
+        // As if the system gave its number to the next one.
+        trusted.mark = make();
+        let wrong = trusted
+            .enter()
+            .err()
+            .and_then(|error| WrongFolder::of(&error));
+        assert_eq!(wrong, Some(WrongFolder::Another));
     }
 }
