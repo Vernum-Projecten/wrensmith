@@ -445,7 +445,7 @@ fn crash_with_held(
 }
 
 /// Leaves the note without the mark of its disk, as with FAT.
-fn forget_mark(world: &World) -> Answer {
+pub(crate) fn forget_mark(world: &World) -> Answer {
     let note = world.store()?.join("restoring.json");
     let mut text: serde_json::Value = without_hash(&note)?;
     let mark = text.pointer_mut("/tries/0/folders/0/disk/mark");

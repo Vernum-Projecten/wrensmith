@@ -269,7 +269,22 @@ impl Disk {
             // The system can remember a letter for it.
             "remove all noerr",
             &format!("assign mount=\"{}\"", self.at.display()),
-        ])
+        ])?;
+        // The system connects it at its former folder too, a moment after it came back. Then that one is its
+        // name, and a project here would be the one there.
+        for _ in 0..5 {
+            let there = whole(&self.at.join("there"))?;
+            let there = there.parent().ok_or("a disk without a folder")?;
+            if there == self.at {
+                return Ok(());
+            }
+            diskpart(&[
+                &format!("select vdisk file=\"{}\"", self.image.display()),
+                "select partition 1",
+                &format!("remove mount=\"{}\" noerr", there.display()),
+            ])?;
+        }
+        Err("the disk has another folder all the time".into())
     }
 
     #[cfg(windows)]

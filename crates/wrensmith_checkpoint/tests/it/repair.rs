@@ -447,27 +447,31 @@ fn what_an_earlier_try_gave_back_is_told_in_the_end() -> Answer {
 /// What a look found before it was stopped is known with the next checkpoint.
 #[test]
 fn a_look_that_was_stopped_forgets_nothing() -> Answer {
-    let world = World::new()?;
-    for number in 0..50 {
-        world.write(&format!("{number}"), format!("number {number}."))?;
-    }
-    let first = world.record()?;
-    for number in 0..50 {
-        world.write(&format!("{number}"), "another one")?;
-    }
-    assert_eq!(damage(&world, b"number 7.")?, 1);
-    let checkpoints = world.open()?;
-    let is_at_the_end = std::sync::atomic::AtomicBool::new(false);
-    let progress = |progress: Progress| {
-        if progress.step == Step::Checking && Some(progress.done) == progress.total {
-            is_at_the_end.store(true, Ordering::Relaxed);
+    // So many contents are left when it stops. The large one takes the longest, so it is the last one.
+    for left in [0, 1] {
+        let world = World::new()?;
+        for number in 0..50 {
+            world.write(&format!("{number}"), format!("number {number}."))?;
         }
-    };
-    let goes_on = || !is_at_the_end.load(Ordering::Relaxed);
-    let stopped = checkpoints.check(&Work::new(&progress, &goes_on));
-    assert!(matches!(stopped, Err(StoreError::Stopped)), "{stopped:?}");
-    let recorded = checkpoints.record(asked("two"), &quiet())?;
-    assert_eq!(recorded.damaged, [first.id]);
+        world.write("large", vec![7; 20_000_000])?;
+        let first = world.record()?;
+        for number in 0..50 {
+            world.write(&format!("{number}"), "another one")?;
+        }
+        assert_eq!(damage(&world, b"number 7.")?, 1);
+        let checkpoints = world.open()?;
+        let is_over = std::sync::atomic::AtomicBool::new(false);
+        let progress = |progress: Progress| {
+            if progress.step == Step::Checking && Some(progress.done + left) == progress.total {
+                is_over.store(true, Ordering::Relaxed);
+            }
+        };
+        let goes_on = || !is_over.load(Ordering::Relaxed);
+        let stopped = checkpoints.check(&Work::new(&progress, &goes_on));
+        assert!(matches!(stopped, Err(StoreError::Stopped)), "{stopped:?}");
+        let recorded = checkpoints.record(asked("two"), &quiet())?;
+        assert_eq!(recorded.damaged, [first.id], "{left}");
+    }
     Ok(())
 }
 

@@ -435,10 +435,18 @@ pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
 /// Nobody can wait for ever for a disk, so the restore ends without it.
 #[test]
 fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
-    for way in [Way::On, Way::Back] {
+    for (way, has_mark) in [
+        (Way::On, true),
+        (Way::Back, true),
+        // It is told as a disk also when it says too little about itself, as one with FAT.
+        (Way::Back, false),
+    ] {
         let held = b"held text";
         let world = with_a_held_file(held)?;
         lies_on_a_disk(&world, "folder")?;
+        if !has_mark {
+            crate::never_lost::forget_mark(&world)?;
+        }
         let (disk, away) = (world.game().join("folder"), world.path("away"));
         std::fs::rename(&disk, &away)?;
         std::fs::create_dir_all(&disk)?;

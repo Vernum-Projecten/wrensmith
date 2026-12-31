@@ -365,8 +365,9 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             let first = world.open_at(&one.at)?;
             first.record(asked("one"), &quiet())?;
             let second = match world.look_for(&two.at)?.found {
-                // Linux takes the moment of connecting for the mark on exFAT, so the two never look alike.
-                Found::Ready(checkpoints) if has_ids || cfg!(target_os = "linux") => *checkpoints,
+                // Linux takes the moment of connecting for the mark on exFAT, and Windows tells the number of
+                // the disk. So the two never look alike there.
+                Found::Ready(checkpoints) if has_ids || !cfg!(target_os = "macos") => *checkpoints,
                 Found::Choose(_) if !has_ids => {
                     world.choose(&two.at, wrensmith_checkpoint::Choice::StartNew)?
                 }
@@ -377,10 +378,12 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             one.take_away()?;
             two.take_away()?;
             let moved = Disk::connected(*kind, two.image(), &one.at)?;
-            let id = first
-                .record(asked("the other one"), &quiet())?
-                .checkpoint
-                .id;
+            let made = first.record(asked("the other one"), &quiet());
+            if cfg!(windows) {
+                assert!(matches!(made, Err(StoreError::ProjectMoved)), "{kind:?}");
+                continue;
+            }
+            let id = made?.checkpoint.id;
             let text = first.file(id, "scene".as_ref(), 99, &quiet())?;
             assert_eq!(text.as_deref(), Some(&b"work of two"[..]), "{kind:?}");
             drop(moved);
