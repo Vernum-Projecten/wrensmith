@@ -316,18 +316,15 @@ struct UpdateWindow {
     notes: Option<(Arc<Offer>, Notes)>,
     /// Counts the time again that has passed since the check.
     _clock: Task<()>,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 2],
 }
 
 impl UpdateWindow {
     fn new(updating: &Entity<Updating>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (focus, safe) = (cx.focus_handle(), cx.focus_handle());
-        let projects = projects::the(cx);
         Self {
             _changes: [
                 cx.observe(updating, |_, _, cx| cx.notify()),
-                // What still runs is named before a restart.
-                cx.observe(&projects, |_, _, cx| cx.notify()),
                 // A button goes away with its state.
                 keep_focus(&focus, window, cx),
             ],
@@ -631,7 +628,7 @@ fn bar(says: SharedString, part: Option<u8>, cx: &App) -> Div {
     v_flex().gap_2().child(text("doing", says)).child(progress)
 }
 
-/// Names what ends with a restart.
+/// Names what ends with a restart. GPUI draws a window again when something changes that it read here.
 fn running(cx: &mut App) -> Vec<String> {
     let projects = projects::the(cx);
     let open = projects.read(cx).all();

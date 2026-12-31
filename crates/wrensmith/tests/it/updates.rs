@@ -371,7 +371,12 @@ fn the_window_follows_a_build_of_another_project(cx: &mut TestAppContext) {
     assert_eq!(wait_id(WINDOW, cx), second);
     wait_words("The build of herd goes on.", cx);
     write(&builds.join("go"), "").unwrap();
-    wait_work("It is installed when you quit Wrensmith.", cx);
+    wait_so("the end of the build", cx, |cx| {
+        let words = drawn_words(second, cx);
+        words
+            .iter()
+            .any(|text| text.contains("It is installed when you quit Wrensmith."))
+    });
 }
 
 /// The look of each day would take the changes and the buttons away for a moment, and the focus for good.

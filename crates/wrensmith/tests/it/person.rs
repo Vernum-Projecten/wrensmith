@@ -170,11 +170,14 @@ pub(crate) fn words(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<Str
     VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
     cx.run_until_parked();
     // An answer of a thread can close it here too.
-    let tree = cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.debug_a11y_tree_json().unwrap()
-    });
-    let Ok(tree) = tree else {
+    drop(cx.update_window(window, |_, window, cx| window.render_frame(cx)));
+    drawn_words(window, cx)
+}
+
+/// Returns what [`words`] returns, and leaves it to the window to draw itself.
+pub(crate) fn drawn_words(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    let tree = cx.update_window(window, |_, window, _| window.debug_a11y_tree_json());
+    let Ok(Some(tree)) = tree else {
         return Vec::new();
     };
     let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
