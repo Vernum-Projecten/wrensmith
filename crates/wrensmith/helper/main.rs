@@ -5,9 +5,10 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
-//! With `mute` it never joins, and `bevy` has another version of Bevy for it. The file `ends` has a
-//! word for each start and says when and how that one ends, see `end_as_wanted`.
+//! `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
+//! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
+//! `end_as_wanted`.
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -19,8 +20,8 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Key, Loaded, OpenProject, PathInProject, PixelSize,
-    Reason, ReasonCode, Refusal, Text,
+    Asked, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject, PathInProject,
+    PixelSize, Reason, ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -40,11 +41,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         let file = program.with_file_name(name);
         OpenOptions::new().create(true).append(true).open(file)
     };
-    let (mut sizes, mut inputs) = (list("sizes")?, list("inputs")?);
+    let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
     let link = join(&program)?;
+    // Only the first engine never finds the folder.
+    let lacks = !program.with_file_name("lacked").exists();
     let mut project = None;
     // These get no answer.
     let mut open = Vec::new();
@@ -62,6 +65,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
+                writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, Moment::Scene)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
@@ -75,15 +79,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if scene.contains("prepares") {
                     link.tell(Event::Preparing { goes_on: true })?;
                 }
+                if scene.contains("lacks") && lacks {
+                    File::create(program.with_file_name("lacked"))?;
+                    reply.refuse(Refusal::NotTheTrustedFolder);
+                    continue;
+                }
+                if scene.contains("misses") {
+                    miss_the_folder(&link, &program)?;
+                }
                 if scene.contains("hangs") {
                     thread::sleep(LONG);
                 }
-                if scene.contains("guilty") {
-                    end_with(&link, blame(question.scene.clone()))?;
-                }
-                if scene.contains("lost") {
-                    end_with(&link, lost())?;
-                }
+                end_because_of(&question.scene, &link)?;
                 for problem in problems(&question.scene) {
                     link.tell(problem)?;
                 }
@@ -117,12 +124,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
-                if let Input::Key {
-                    key, down: true, ..
-                } = input
-                {
-                    press(key, &link, &program, fading.as_ref())?;
-                }
+                hear_key(&input, &link, &program, fading.as_ref())?;
             }
             FromApp::Gone(_) => break,
             _ => {}
@@ -149,19 +151,27 @@ fn may_open(
     }
     wait(&program.with_file_name("goes-on"));
     link.tell(Event::Preparing { goes_on: true })?;
-    reply.refuse(Refusal::FolderAway);
+    reply.refuse(Refusal::ProjectNotReadable {
+        problem: Text::shortened("The disk has a fault."),
+        reason: None,
+    });
     Ok(None)
 }
 
-/// Does what a test wants with a key.
-fn press(
-    key: Key,
+/// Does what a test wants with a key. The key z holds the engine until the test lets it go on.
+fn hear_key(
+    input: &Input,
     link: &Link,
     program: &Path,
     fading: Option<&PathInProject>,
 ) -> Result<(), Box<dyn Error>> {
-    let is = |name| Key::of(name) == Some(key);
-    // It hangs until the test lets it go on.
+    let Input::Key {
+        key, down: true, ..
+    } = input
+    else {
+        return Ok(());
+    };
+    let is = |name| Key::of(name).as_ref() == Some(key);
     if is("z") {
         wait(&program.with_file_name("goes-on"));
     }
@@ -177,6 +187,19 @@ fn press(
         if is("c") {
             link.tell(wrong(scene))?;
         }
+    }
+    Ok(())
+}
+
+/// Says once that the folder of the project is not the trusted one, when the test wants it.
+fn miss_the_folder(link: &Link, program: &Path) -> Result<(), Box<dyn Error>> {
+    let missed = program.with_file_name("missed");
+    if !missed.exists() {
+        File::create(program.with_file_name("asked"))?;
+        wait(&program.with_file_name("goes-on"));
+        File::create(missed)?;
+        let found = FolderFound::Another;
+        link.tell(Event::FolderMissing { found })?;
     }
     Ok(())
 }
@@ -289,6 +312,17 @@ fn wait(file: &Path) {
     while !file.exists() && start.elapsed() < LONG {
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Ends with a reason when the name of the scene wants that.
+fn end_because_of(scene: &PathInProject, link: &Link) -> Result<(), Box<dyn Error>> {
+    if scene.as_str().contains("guilty") {
+        end_with(link, blame(scene.clone()))?;
+    }
+    if scene.as_str().contains("lost") {
+        end_with(link, lost())?;
+    }
+    Ok(())
 }
 
 /// Names a scene as the reason for the end, as the engine does when the memory is full.

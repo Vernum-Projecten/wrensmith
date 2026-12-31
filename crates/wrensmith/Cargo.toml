@@ -70,6 +70,7 @@ proptest.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
+wrensmith_test_disks.workspace = true
 
 [lints]
 workspace = true

@@ -294,8 +294,8 @@ impl Buttons {
                 Opening::choose,
             )),
             Stage::Ask(asked) => {
-                let cannot = !asked.question.unreadable.is_empty()
-                    || asked.question.answer_lasts() == AnswerLasts::Never;
+                let can_last = asked.question.answer_lasts() != AnswerLasts::Never;
+                let cannot = !asked.question.unreadable.is_empty() || !can_last;
                 if cannot {
                     buttons.push(self.act(
                         button("look-again", Text::new("opening.look_again")),
@@ -313,6 +313,7 @@ impl Buttons {
                             .loading(now.is_keeping)
                             .off_because(match (now.is_keeping, cannot) {
                                 (true, _) => Some(Text::new("trust.is_keeping")),
+                                (false, true) if !can_last => Some(Text::new("trust.lasts.never")),
                                 (false, true) => Some(Text::new("trust.unreadable.text")),
                                 (false, false) => None,
                             }),

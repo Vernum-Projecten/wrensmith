@@ -208,6 +208,84 @@ fn a_look_at_git_can_end_the_trust(cx: &mut TestAppContext) {
     wait_words("This project is not trusted", cx);
 }
 
+/// The trust ends while the person reads the question about Git, and holds again before the answer.
+#[gpui_kit::test]
+fn an_answer_about_git_after_the_trust_ended_opens_the_project_anew(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    repository(&folder, "\tfsmonitor = \"touch git-ran\"\n");
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    wait_work("The game is built", cx);
+    let window = click("look-at-git", cx);
+    wait_id("allow-git", cx);
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    crate::scenes::activate(window, cx);
+    wait_words("have changed since you trusted it. Look at them", cx);
+    press(window, "escape", cx);
+    std::fs::remove_file(folder.join(".cargo/config.toml")).unwrap();
+    click("allow-git", cx);
+    wait_work("The game is built", cx);
+}
+
+/// Git reads that file, and the app does not show what is in it.
+#[gpui_kit::test]
+fn a_setting_of_git_that_leads_out_says_so(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    repository(&folder, "[include]\n\tpath = ../../more\n");
+    open_folder(&folder, cx);
+    wait_work("The game is built", cx);
+    click("look-at-git", cx);
+    wait_words("include.path = ../../more", cx);
+    wait_words(
+        "Wrensmith does not show which programs can start from there",
+        cx,
+    );
+}
+
+/// The person hears it before they look inside.
+#[gpui_kit::test]
+fn the_first_question_says_that_git_leads_out(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "[include]\n\tpath = ../../more\n");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    wait_id("trust", cx);
+    wait_words("They also lead out of it", cx);
+}
+
+/// What the person can do is another thing than for a file that cannot be read.
+#[gpui_kit::test]
+fn too_many_files_beside_the_hooks_are_named(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "[core]\n\thooksPath = ../hooks\n");
+    for number in 0..=100 {
+        write(&folder.with_file_name("hooks").join(number.to_string()), "").unwrap();
+    }
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("look-at-git", cx);
+    wait_words("There are more than 100 files in this folder for hooks", cx);
+}
+
 /// Enter that no button hears agrees to nothing.
 #[gpui_kit::test]
 fn enter_beside_the_buttons_agrees_to_nothing(cx: &mut TestAppContext) {

@@ -21,6 +21,7 @@ icon_assets!(
         Keyboard,
         SlidersHorizontal,
         SquareTerminal,
+        Terminal,
         Wrench,
     ]
 );

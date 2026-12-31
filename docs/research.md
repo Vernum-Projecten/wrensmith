@@ -1888,6 +1888,18 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- Since Git 2.52.0 a setting with a path, such as `core.hooksPath`, can begin with `:(optional)`. Git takes the
+  word off, and passes over the setting when nothing stands there. Git 2.51.0 reads the whole value as a name.
+  `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
+  (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
+  tried with Git 2.54 on macOS.
+- Git sees a relative `core.hooksPath` from the working folder. When `core.worktree` names one, it is that folder while
+  Git runs inside it. Without a working folder Git stays where it runs, and does not go into the repository
+  (`setup.c` of 2.56.1.windows.2). Held on 2026-12-31 against Git 2.56.1 on Ubuntu 24.04 and 26.04 with 198,693 random
+  layouts.
+- Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
+  follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
+  `includeIf "worktree:..."`. We read an included file whatever its condition says.
 - `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
   `dirfd`, so we use `cap-std` until it is stable.
   <https://doc.rust-lang.org/std/fs/struct.Dir.html>
@@ -2410,10 +2422,9 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
 - Linux makes up the number of a folder on
   [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
   [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
-  can happen while the disk stays connected. It tells the moment on both. On
-  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
-  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
-  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+  can happen while the disk stays connected. The next part says what is steady there. The first folder of a
+  disk has no moment on FAT, and the moment of connecting on
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
 - [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
   `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
   [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
@@ -2429,6 +2440,34 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   computer itself. A shared folder of a virtual machine was not tried.
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+
+## What keeps a folder the same on Linux
+
+Measured on 2026-12-31 on computers of GitHub with Ubuntu 24.04 and 26.04, both with Linux 7.0. Each kind of
+disk had two folders. We made a file, moved one in, let Linux forget its folders with
+[`drop_caches`](https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches), renamed a folder, and let two
+change places.
+
+| Disk | Number after forgetting | Moment when it was made |
+|---|---|---|
+| exFAT | **Another one each time** | **Moves when a file is moved into the folder** |
+| FAT (`vfat`) | **Another one each time** | Steady |
+| exFAT with `exfat-fuse` | **Another one each time** | None |
+| NTFS with `ntfs-3g`, f2fs | Steady | None |
+| NTFS with `ntfs3`, XFS, Btrfs, ext4 | Steady | Steady |
+
+- The moment moves because `exfat_rename` sets `i_crtime` of the folder that gets the file, in
+  [line 1339 of v6.8](https://github.com/torvalds/linux/blob/v6.8/fs/exfat/namei.c#L1339) and
+  [line 1271 of v7.0](https://github.com/torvalds/linux/blob/v7.0/fs/exfat/namei.c#L1271). FAT has no such line.
+  Cargo saves `Cargo.lock` by moving it into place, so a first build is enough.
+- FAT has the moment in steps of 10 milliseconds, so two folders can share it.
+- **A held folder keeps its number, on all of them.** An open folder does it, also one that is open with `O_PATH`,
+  and a watch of [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) too. With an open folder `umount`
+  says "target is busy". With a watch it works, and the watch says `IN_UNMOUNT` and then `IN_IGNORED`.
+- After the disk was away, a folder on exFAT and FAT has another number, held or not, and every connection has a
+  new number.
+- A person has at most
+  [`max_user_instances`](https://man7.org/linux/man-pages/man7/inotify.7.html) of inotify, often 128.
 
 ## Packages of Ubuntu in the checks
 
