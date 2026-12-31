@@ -23,6 +23,23 @@ unsigned or little-known programs.
 Releases are built in CI. Signing secrets live in a protected GitHub
 environment. The updater verifies a signature made with a separate key.
 
+## The first signed app for macOS
+
+[This run](https://github.com/Vernum-Projecten/wrensmith/actions/runs/52898746956) made it on 2026-12-31 from
+`d66e9543`, as version 0.0.0. It was looked at on macOS 27.2:
+
+| Question | Answer |
+| --- | --- |
+| Do the `.dmg`, the app and both programs have our signature and the time of Apple? | Yes, `codesign` |
+| Did Apple look at it, and is the ticket in the `.dmg`, in the app and in the app of the `.tar.gz`? | Yes, `spctl` and `stapler` |
+| Does Gatekeeper take it with the mark of a download? | Yes, "Notarized Developer ID" |
+| Which entitlements does the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) need? | None to start the app and to draw scenes |
+| Does the app start in a folder with a space and "ü"? | Yes |
+| Does the signed engine draw there? | Yes, 18 of our engine tests used it |
+
+A person still has to look at the window of the `.dmg`, at what macOS says at the first double-click on a Mac that
+never saw the app, and at a game that the signed app builds and plays. The last one can still need an entitlement.
+
 ## Consequences
 
 - Flatpak is left out at first, because its sandbox gets in the way of starting

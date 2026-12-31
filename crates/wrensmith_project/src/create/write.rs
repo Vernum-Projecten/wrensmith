@@ -9,6 +9,7 @@ use std::time::Duration;
 use super::place::{self, PlaceProblem};
 use super::template::{INSTRUCTIONS, Template};
 use super::{NameError, ProjectName};
+use crate::loader::LoaderSource;
 use crate::save::{Access, SaveError, move_folder, save};
 use crate::trust::id::{self, ProjectId};
 use wrensmith_place::{PathError, ProjectRoot};
@@ -97,9 +98,18 @@ impl NewProject<'_> {
     /// Returns a [`CreateError`]. Nothing is left on the disk then, except such a hidden folder
     /// after a crash, which the next new project in the same place removes.
     pub fn create(&self) -> Result<Created, CreateError> {
+        self.create_with(&LoaderSource::of_this_version())
+    }
+
+    /// Makes the project as [`Self::create`] does, with the library for scenes from another place.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors.
+    pub fn create_with(&self, loader: &LoaderSource) -> Result<Created, CreateError> {
         let folder = self.check()?;
         let made = Above::make(self.parent)?;
-        let unfinished = self.prepare()?;
+        let unfinished = self.prepare(loader)?;
         move_folder(unfinished.path(), &folder).map_err(|error| {
             // Someone else can have made the folder in the meantime.
             match place::check(self.parent, &self.name) {
@@ -119,7 +129,7 @@ impl NewProject<'_> {
     }
 
     /// Writes the whole project into a hidden folder. Dropping that removes it.
-    fn prepare(&self) -> Result<tempfile::TempDir, CreateError> {
+    fn prepare(&self, loader: &LoaderSource) -> Result<tempfile::TempDir, CreateError> {
         let id = ProjectId::new().map_err(CreateError::Random)?;
         remove_left_behind(self.parent);
         let mut unfinished = tempfile::Builder::new();
@@ -132,14 +142,14 @@ impl NewProject<'_> {
             .tempdir_in(self.parent)
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
         fs::write(unfinished.path().join(MARK), MARK_TEXT)
-            .and_then(|()| self.write(unfinished.path(), &id))
+            .and_then(|()| self.write(unfinished.path(), &id, loader))
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
         Ok(unfinished)
     }
 
-    fn write(&self, folder: &Path, id: &ProjectId) -> io::Result<()> {
+    fn write(&self, folder: &Path, id: &ProjectId, loader: &LoaderSource) -> io::Result<()> {
         let settings = id.new_file().into_bytes().into();
-        let mut files = self.template.files(&self.name);
+        let mut files = self.template.files(&self.name, loader);
         files.push((id::FILE, settings));
         for (path, bytes) in files {
             if path == INSTRUCTIONS && !self.instructions_for_ai {
@@ -245,7 +255,7 @@ mod tests {
             template: templates.first().ok_or("no template")?,
             instructions_for_ai: true,
         };
-        let left = new.prepare()?.keep();
+        let left = new.prepare(&LoaderSource::Newest)?.keep();
         assert!(left.join("Cargo.toml").is_file());
         assert!(has_the_mark(&left));
         let created = new.create()?;

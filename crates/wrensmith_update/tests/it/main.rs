@@ -25,3 +25,4 @@ mod server;
 mod stopped;
 mod support;
 mod transfer;
+mod trying;

@@ -209,7 +209,10 @@ fn without_cargo_the_build_does_not_start() -> Answer {
 #[cfg(unix)]
 #[test]
 fn a_program_that_is_no_cargo_builds_nothing() -> Answer {
-    for says in ["hello", r#"{"reason":"build-finished","success":false}"#] {
+    for (says, is_heard) in [
+        ("hello", false),
+        (r#"{"reason":"build-finished","success":false}"#, true),
+    ] {
         let mut app = App::new()?;
         app.script("tools/cargo", &format!("echo '{says}'"))?;
         app.set("PATH", app.path("tools"));
@@ -217,10 +220,38 @@ fn a_program_that_is_no_cargo_builds_nothing() -> Answer {
         let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
         let told = listen(&build, LONG)?;
         assert!(
-            matches!(told.outcome, Outcome::Failed(Failure::Other)),
+            match told.outcome {
+                Outcome::Failed(Failure::Other) => is_heard,
+                Outcome::Unheard => !is_heard,
+                _ => false,
+            },
             "{says}: {told:?}"
         );
     }
+    Ok(())
+}
+
+/// On a very busy computer the app can read the last line long after Cargo ended.
+#[cfg(unix)]
+#[test]
+fn a_last_line_that_comes_late_still_counts() -> Answer {
+    let mut app = App::new()?;
+    let last = r#"{"reason":"build-finished","success":true}"#;
+    // The part in the background keeps the output open, and Cargo itself is gone at once.
+    app.script("tools/cargo", &format!("(/bin/sleep 5; echo '{last}') &"))?;
+    app.set("PATH", app.path("tools"));
+    let folder = app.game("fn main() {}")?;
+    let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+    let begun = std::time::Instant::now();
+    let told = listen(&build, LONG)?;
+    assert!(
+        matches!(told.outcome, Outcome::Succeeded { .. }),
+        "{told:?}"
+    );
+    assert!(
+        begun.elapsed() > std::time::Duration::from_secs(4),
+        "it was late"
+    );
     Ok(())
 }
 

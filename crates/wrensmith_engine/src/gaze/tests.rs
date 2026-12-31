@@ -401,13 +401,7 @@ fn each_open_scene_keeps_its_camera() {
     assert_eq!(flat.iter(world).count(), 1);
     // A scene that closes forgets it.
     scene::close(world, &first);
-    scene::add(
-        world,
-        opened(
-            &first,
-            &format!("bevy_ecs::hierarchy::Children [ {} ]", camera()),
-        ),
-    );
+    scene::add(world, opened(&first, &camera()));
     table.rest();
     assert!(has_depth(&mut table));
 }

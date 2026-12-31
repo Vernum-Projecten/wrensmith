@@ -47,7 +47,8 @@ still to come.
    | --- | --- | --- |
    | Brackets inside each other, also a type inside a type (`A<B<C>>`) | 256 | Bevy calls itself for each thing inside another one. A file could use up the stack, and that ends the engine |
    | Things, names and components | 1,000,000 | Each one takes memory, whatever its size in the file |
-   | A scene file | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
+   | A scene file, also inside another one | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
+   | What other scenes bring into a scene | 1,000,000 things and components | Ten scenes that each stand ten times in the next one make thousands of millions |
    | Any other file | 2 GiB | The largest picture of a graphics card is as large |
    | What a picture unpacks to | 2 GiB | The same picture, 16384 by 16384 with 8 bytes for a point |
    | A side of a picture | What the graphics card says, mostly 16384 | It refuses a longer one, and that ends the engine |
@@ -125,19 +126,18 @@ still to come.
 - A scene opens without the code of the game. Things that only this code draws are missing in the
   view until the engine knows the types of the project. ADR 0025 and
   [ADR 0023](0023-extending.md) decide how that happens.
-- The view uses no other scene as a base (`:"tree.bsn"`) and no templates (`@Tree`). Both stay in the
-  document, and the user hears that the view lacks them.
-- Bevy gives a thing its place only when everything around it has one. A thing that has no name and no
-  part, and only holds others, gets a place in the view. Older files write the things at the top like
-  that. A thing with a name that has no `Transform` looks as it does in the game: what is in it stands
-  in the wrong place, and Bevy writes a warning.
+- The view shows another scene that a thing starts from (`:"tree.bsn"`), as the game does
+  ([ADR 0049](0049-scenes-in-games.md)). It uses no templates (`@Tree`). They stay in the document, and the user
+  hears that the view lacks them.
+- Bevy gives a thing its place only when everything around it has one. What is in a thing that has no `Transform`
+  stands in the wrong place, in the game and in the view, and Bevy writes a warning.
 - A component that says to whom a thing belongs (`ChildOf(#Door)`) is left out of the view, and the user hears
   it. It could make a circle, and Bevy follows a circle for ever. Lists such as `Children [...]`
   cannot.
 - When several things have one name, a value that points to it (`#Door`) means the first of them in the file, as
   in Bevy.
-- A list of another relationship, such as `village::Riders [ ... ]`, is shown as `Children`. The document and
-  the file keep it as it is.
+- The things in a list of another relationship, such as `village::Riders [ ... ]`, stand at their own place in the
+  view, because only the game knows what the list means. The user hears it.
 
 ### Files while a scene is open
 

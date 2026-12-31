@@ -4,6 +4,11 @@
 //! One page with every component that the app uses, in every state. It shows what the theme
 //! does. Only the pictures and the tests have it, and the app does not.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "it shows each component as it looks when it is off"
+)]
+
 mod content;
 mod controls;
 mod panels;
