@@ -8,10 +8,10 @@
 # exclusion the workflows need is passed at invoke time through SHELLCHECK_OPTS
 # (see .github/workflows/ci.yml), which this file has no key for.
 
-# No self-hosted runners: every job runs on a GitHub-hosted runner, so no
-# custom runner label is declared.
+# No self-hosted runners: every job runs on a GitHub-hosted runner. actionlint 1.7.12 does not know this
+# one of GitHub yet: https://github.com/actions/runner-images#available-images
 self-hosted-runner:
-  labels: []
+  labels: [ubuntu-26.04]
 
 # null disables the configuration-variables check, so any `vars.*` used later
 # is accepted without being listed here.

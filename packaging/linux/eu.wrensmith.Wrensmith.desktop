@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# No MimeType for folders: with it, the app became the first choice for every folder on Ubuntu 26.04.
+[Desktop Entry]
+Type=Application
+Version=1.4
+Name=Wrensmith
+GenericName=Game Editor
+Comment=Make games with Bevy, by hand and with your own AI
+Exec=wrensmith %f
+Icon=eu.wrensmith.Wrensmith
+Terminal=false
+Categories=Development;IDE;
+Keywords=bevy;rust;game;editor;engine;
+StartupWMClass=eu.wrensmith.Wrensmith
+StartupNotify=true
