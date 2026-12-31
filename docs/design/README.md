@@ -157,6 +157,12 @@ A compiler error, with the last working version still showing. Requirements: SCN
 
 ![Build error screen: a compiler error, with the last working version still showing](build-error.jpg)
 
+### 3D view does not run
+
+A card in the place of the picture, with the reason and the way to go on. Requirements: Q-12.
+
+![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
+
 ## Make things for the game
 
 ### Material

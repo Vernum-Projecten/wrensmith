@@ -38,6 +38,8 @@ pub(super) struct Guard<'a> {
     pub(super) is_damaged: Mutex<bool>,
     /// The disk that is not connected now.
     pub(super) disk: Mutex<Option<Disk>>,
+    /// What the test itself could not do in the middle of a restore. It is told with the steps.
+    pub(super) failed: Mutex<Option<String>>,
     /// The contents that have to be somewhere.
     pub(super) needed: Mutex<BTreeSet<String>>,
 }
@@ -110,6 +112,19 @@ pub(super) fn contents(game: &Path) -> BTreeSet<(String, PathBuf)> {
 
 pub(super) fn names(contents: BTreeSet<(String, PathBuf)>) -> BTreeSet<String> {
     contents.into_iter().map(|(name, _)| name).collect()
+}
+
+/// Gives back all rights that somebody took away from a folder and what is in it.
+pub(super) fn open_below(folder: PathBuf) {
+    let mut waiting = vec![folder];
+    while let Some(path) = waiting.pop() {
+        if path.is_symlink() {
+            continue;
+        }
+        let _opened = give(&path, 0o700);
+        let entries = path.read_dir().into_iter().flatten().flatten();
+        waiting.extend(entries.map(|entry| entry.path()));
+    }
 }
 
 impl Guard<'_> {
@@ -186,10 +201,13 @@ impl Guard<'_> {
         let game = self.world.game();
         let below = names(contents(&game.join(disk.at)));
         let at = game.join(disk.at);
+        // Whoever connects a disk does not ask for the rights of the folder in its place.
+        open_below(at.clone());
         let _hidden = fs::remove_dir_all(&at).or_else(|_| fs::remove_file(&at));
         self.let_go_on_windows();
-        let connected = fs::rename(self.world.path("disk"), at);
-        assert!(connected.is_ok(), "{connected:?}");
+        if let Err(error) = fs::rename(self.world.path("disk"), at) {
+            *lock(&self.failed) = Some(format!("the test could not connect the disk: {error:?}"));
+        }
         let present = contents(&game);
         lock(&self.paths).extend(present.iter().map(|(_, path)| path.clone()));
         let present = names(present);
@@ -308,8 +326,15 @@ impl Guard<'_> {
         what(now, &Work::new(&progress, &goes_on))
     }
 
+    fn has_not_failed(&self) -> Answer {
+        lock(&self.failed)
+            .take()
+            .map_or(Ok(()), |failed| Err(failed.into()))
+    }
+
     /// Says whether there was a reason for an error.
     pub(super) fn is_allowed(&self, error: Option<RestoreError>, around: &Around) -> Answer {
+        self.has_not_failed()?;
         let Some(error) = error else { return Ok(()) };
         let is_allowed = match &error {
             RestoreError::Before(StoreError::Stopped) => around.stops_after.is_some(),
@@ -332,6 +357,7 @@ impl Guard<'_> {
         &self,
         after: &dyn std::fmt::Debug,
     ) -> Result<BTreeSet<String>, Box<dyn Error>> {
+        self.has_not_failed()?;
         let mut present = contents(&self.world.game());
         // Our own folder is a place for something only as long as somebody will finish.
         if self.world.open()?.unfinished(&quiet())?.is_none() {

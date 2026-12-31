@@ -125,6 +125,7 @@ impl Screen {
         };
         self.limiter
             .feed(bytes, |part| self.parser.advance(&mut guard, part));
+        mend::the_keyboard(&mut self.term);
         if self.waits_until().is_none() {
             self.waiting = 0;
         }
@@ -164,6 +165,7 @@ impl Screen {
             scrolls_below: &mut self.scrolls_below,
         };
         self.parser.stop_sync(&mut guard);
+        mend::the_keyboard(&mut self.term);
     }
 
     /// Returns what the terminal answers to the program.
@@ -232,6 +234,7 @@ impl Screen {
     pub(crate) fn forget_the_lines_above(&mut self) {
         self.term.selection = None;
         self.term.grid_mut().clear_history();
+        mend::the_keyboard(&mut self.term);
     }
 
     /// Looks for a text, or stops when there is none.
