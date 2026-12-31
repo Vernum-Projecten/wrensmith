@@ -10,7 +10,8 @@
 #     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
 #   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
 #   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
-#     crates, and only wrensmith_process uses it
+#     crates, and only wrensmith_process and wrensmith_moment use it
+#   - wrensmith_moment uses only wrensmith_console of our crates
 #   - only tests use wrensmith_test_disks, and it uses none of our crates
 #   crate-borders.sh              check the workspace
 #   crate-borders.sh --self-test  prove that each broken border is found
@@ -52,16 +53,18 @@ broken() {
         "\($crate) uses \($uses). It goes into games, so it may only use wrensmith_bsn"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_console") then
         "\($crate) uses \($uses). Only wrensmith_console calls Windows itself (ADR 0044)"
-      elif ($uses == "wrensmith_console") and ($crate != "wrensmith_process") then
-        "\($crate) uses \($uses). Only wrensmith_process may"
+      elif ($uses == "wrensmith_console") and ($crate | IN("wrensmith_process", "wrensmith_moment") | not) then
+        "\($crate) uses \($uses). Only wrensmith_process and wrensmith_moment may"
+      elif ($crate == "wrensmith_moment") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_console") then
+        "\($crate) uses \($uses). It only writes days and times, so it may only use wrensmith_console"
       elif ($crate == "wrensmith_console") and ($uses != "windows-sys") then
-        "\($crate) uses \($uses). It holds one call to Windows and nothing else (ADR 0044)"
+        "\($crate) uses \($uses). It holds calls to Windows and nothing else (ADR 0044)"
       else empty end'
 }
 
 # Prints each place below a folder that switches the lint against unsafe code off, and may not.
 unsafe_places() {
-  grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_console/src/lib.rs:" || true
+  grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_console/src/" || true
 }
 
 if [[ "${1:-}" = "--self-test" ]]; then
@@ -73,7 +76,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
     "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
-    "wrensmith_console winsafe" "wrensmith_project wrensmith_test_disks" \
+    "wrensmith_console winsafe" "wrensmith_moment wrensmith_project" "wrensmith_moment gpui-kit" "wrensmith_project wrensmith_test_disks" \
     "wrensmith_test_disks wrensmith_project" "wrensmith_update gpui-updater-core" \
     "wrensmith_update gpui-kit"; do
     read -r crate uses <<< "$pair"
@@ -84,6 +87,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith_moment wrensmith_console" "wrensmith wrensmith_moment" \
     "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader" \
     "wrensmith_project wrensmith_test_disks dev"; do
     read -r crate uses kind <<< "$pair"

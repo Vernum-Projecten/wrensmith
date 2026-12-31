@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use super::*;
+
+fn at(text: &str) -> Timestamp {
+    text.parse().unwrap()
+}
+
+fn zone(name: &str) -> TimeZone {
+    TimeZone::get(name).unwrap()
+}
+
+fn writer(tag: &str) -> Writer {
+    let language = tag.split("-u-").next().unwrap();
+    Writer::new(language, &Wishes::like(tag).unwrap())
+}
+
+/// Seen in Amsterdam on Saturday 30 January 2027, at 14:05.
+#[test]
+fn a_moment_is_said_as_a_person_says_it() {
+    let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
+    let now = at("2027-01-30T13:05:00Z");
+    for (then, words, again) in [
+        ("2027-01-30T13:05:00Z", Words::JustNow, Some(60)),
+        ("2027-01-30T13:04:01Z", Words::JustNow, Some(1)),
+        ("2027-01-30T13:04:00Z", Words::MinutesAgo(1), Some(60)),
+        ("2027-01-30T12:59:50Z", Words::MinutesAgo(5), Some(50)),
+        ("2027-01-30T12:05:01Z", Words::MinutesAgo(59), Some(1)),
+        (
+            "2027-01-30T12:05:00Z",
+            Words::Today("13:05".into()),
+            Some(60),
+        ),
+        (
+            "2027-01-29T23:00:00Z",
+            Words::Today("00:00".into()),
+            Some(60),
+        ),
+        (
+            "2027-01-29T22:59:00Z",
+            Words::Yesterday("23:59".into()),
+            Some(60),
+        ),
+        (
+            "2027-01-28T23:00:00Z",
+            Words::Yesterday("00:00".into()),
+            Some(60),
+        ),
+        (
+            "2027-01-28T22:59:00Z",
+            Words::Day("28 January".into()),
+            Some(60),
+        ),
+        (
+            "2026-12-31T23:00:00Z",
+            Words::Day("1 January".into()),
+            Some(60),
+        ),
+        (
+            "2026-12-31T22:59:00Z",
+            Words::Day("31 December 2026".into()),
+            None,
+        ),
+        (
+            "1970-01-01T00:00:00Z",
+            Words::Day("1 January 1970".into()),
+            None,
+        ),
+    ] {
+        let when = writer.when(at(then), now, &zone);
+        assert_eq!(when.words, words, "{then}");
+        assert_eq!(when.ask_again_in, again.map(Duration::from_secs), "{then}");
+    }
+}
+
+/// The clock was wrong when it was written down, or it is wrong now.
+#[test]
+fn a_moment_that_did_not_come_yet_has_its_day_and_time() {
+    let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
+    let now = at("2027-01-30T13:05:00Z");
+    for (then, words) in [
+        ("2027-01-30T13:05:59Z", Words::JustNow),
+        ("2027-01-30T13:06:00Z", Words::Today("14:06".into())),
+        ("2027-01-31T13:05:00Z", Words::Day("31 January".into())),
+        ("2031-01-31T13:05:00Z", Words::Day("31 January 2031".into())),
+    ] {
+        let when = writer.when(at(then), now, &zone);
+        assert_eq!(when.words, words, "{then}");
+        assert!(when.ask_again_in.is_some(), "{then}");
+    }
+}
+
+#[test]
+fn midnight_changes_the_words() {
+    let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
+    let then = at("2027-01-30T21:30:00Z");
+    let before = writer.when(then, at("2027-01-30T22:59:30Z"), &zone);
+    assert_eq!(before.words, Words::Today("22:30".into()));
+    assert_eq!(before.ask_again_in, Some(Duration::from_secs(30)));
+    let after = writer.when(then, at("2027-01-30T23:00:00Z"), &zone);
+    assert_eq!(after.words, Words::Yesterday("22:30".into()));
+    // Two minutes before midnight is no other day for somebody who asks five minutes later.
+    let short = writer.when(
+        at("2027-01-30T22:58:00Z"),
+        at("2027-01-30T23:03:00Z"),
+        &zone,
+    );
+    assert_eq!(short.words, Words::MinutesAgo(5));
+}
+
+/// The clock of Amsterdam goes from 02:00 to 03:00 on 28 March 2027, and that day has 23 hours.
+#[test]
+fn a_day_with_another_length_is_one_day() {
+    let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
+    for (then, now, words) in [
+        (
+            "2027-03-27T23:10:00Z",
+            "2027-03-28T21:50:00Z",
+            Words::Today("00:10".into()),
+        ),
+        (
+            "2027-03-27T23:10:00Z",
+            "2027-03-28T22:10:00Z",
+            Words::Yesterday("00:10".into()),
+        ),
+    ] {
+        assert_eq!(writer.when(at(then), at(now), &zone).words, words, "{now}");
+    }
+}
+
+#[test]
+fn the_day_is_that_of_the_zone() {
+    let writer = writer("en-NL");
+    let then = at("2027-01-30T23:30:00Z");
+    for (name, day) in [
+        ("UTC", "30 January 2027"),
+        ("Europe/Amsterdam", "31 January 2027"),
+        ("America/New_York", "30 January 2027"),
+        ("Pacific/Kiritimati", "31 January 2027"),
+    ] {
+        assert_eq!(writer.day(then, &zone(name)), day, "{name}");
+    }
+}
+
+/// The language is one of the app, and the rest is what the system says.
+#[test]
+fn each_language_has_its_own_form() {
+    let (then, zone) = (at("2027-01-30T14:05:00Z"), zone("UTC"));
+    let next_year = at("2028-01-30T14:05:00Z");
+    for (tag, this_year, full) in [
+        ("en-NL", "30 January", "30 January 2027 at 14:05"),
+        ("en-US", "January 30", "January 30, 2027 at 2:05\u{202f}PM"),
+        ("en-US-u-hc-h23", "January 30", "January 30, 2027 at 14:05"),
+        (
+            "en-NL-u-hc-h12",
+            "30 January",
+            "30 January 2027 at 2:05\u{202f}pm",
+        ),
+        ("nl-NL", "30 januari", "30 januari 2027 om 14:05"),
+        ("de-DE", "30. Januar", "30. Januar 2027 um 14:05"),
+        ("ja-JP", "1月30日", "2027年1月30日 14:05"),
+        ("ar-EG", "30 يناير", "30 يناير 2027 في 2:05 م"),
+        ("he-IL", "30 בינואר", "30 בינואר 2027 בשעה 14:05"),
+        ("th-TH", "30 มกราคม", "30 มกราคม 2570 เวลา 14:05"),
+        (
+            "en-TH-u-ca-gregory-hc-h23",
+            "January 30",
+            "January 30, 2027 at 14:05",
+        ),
+        (
+            "en-NL-u-ca-buddhist",
+            "30 January",
+            "30 January 2570 BE at 14:05",
+        ),
+        (
+            "en-NL-u-ca-japanese",
+            "30 January",
+            "30 January 9 Reiwa at 14:05",
+        ),
+        ("en-NL-u-ca-hebrew", "22 Shevat", "22 Shevat 5787 at 14:05"),
+    ] {
+        let writer = writer(tag);
+        let now = at("2027-02-03T08:00:00Z");
+        let when = writer.when(then, now, &zone);
+        assert_eq!(when.words, Words::Day(this_year.into()), "{tag}");
+        assert_eq!(when.full, full, "{tag}");
+        // The day with its year is the beginning of the full words in each of these languages.
+        let later = writer.when(then, next_year, &zone);
+        let Words::Day(with_year) = later.words else {
+            panic!("{later:?}");
+        };
+        assert!(full.starts_with(&with_year), "{tag}: {with_year}");
+        assert_eq!(writer.day(then, &zone), with_year, "{tag}");
+    }
+}
+
+/// The year of Persia began on 21 March 2026.
+#[test]
+fn the_year_is_that_of_the_calendar() {
+    let (writer, zone) = (writer("en-IR-u-ca-persian"), zone("UTC"));
+    let now = at("2027-01-30T12:00:00Z");
+    for (then, words) in [
+        ("2026-03-21T12:00:00Z", "Farvardin 1"),
+        ("2026-03-20T12:00:00Z", "Esfand 29, 1404 AP"),
+    ] {
+        let when = writer.when(at(then), now, &zone);
+        assert_eq!(when.words, Words::Day(words.into()), "{then}");
+    }
+}
+
+#[test]
+fn every_calendar_and_the_ends_of_time_can_be_written() {
+    for calendar in [
+        "gregory",
+        "buddhist",
+        "chinese",
+        "coptic",
+        "dangi",
+        "ethioaa",
+        "ethiopic",
+        "hebrew",
+        "indian",
+        "islamic",
+        "islamic-civil",
+        "islamic-tbla",
+        "islamic-umalqura",
+        "japanese",
+        "persian",
+        "roc",
+    ] {
+        let writer = writer(&format!("en-NL-u-ca-{calendar}"));
+        assert!(writer.0.is_some(), "{calendar}");
+        for then in [Timestamp::MIN, Timestamp::UNIX_EPOCH, Timestamp::MAX] {
+            for now in [Timestamp::MIN, Timestamp::MAX] {
+                let when = writer.when(then, now, &TimeZone::UTC);
+                assert!(!when.full.is_empty(), "{calendar} {then}");
+            }
+        }
+    }
+}
+
+/// A language without data, and a text that is no language, still give a day.
+#[test]
+fn an_unknown_language_still_gives_a_day() {
+    for language in ["tlh", "x", "", "en_US"] {
+        let day = Writer::new(language, &Wishes::default())
+            .day(at("2027-01-30T12:00:00Z"), &TimeZone::UTC);
+        assert!(
+            day.contains("2027") && day.contains("30"),
+            "{language}: {day}"
+        );
+    }
+}
+
+#[test]
+fn a_writer_without_data_uses_the_form_of_everybody() {
+    let writer = Writer(None);
+    let when = writer.when(
+        at("2027-01-30T14:05:00Z"),
+        at("2027-02-03T08:00:00Z"),
+        &TimeZone::UTC,
+    );
+    assert_eq!(when.words, Words::Day("2027-01-30".into()));
+    assert_eq!(when.full, "2027-01-30 14:05");
+}

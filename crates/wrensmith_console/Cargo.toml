@@ -3,7 +3,7 @@
 
 [package]
 name = "wrensmith_console"
-description = "Lets the programs that the app starts hear Ctrl+C on Windows"
+description = "The calls to Windows that no library offers without unsafe code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ homepage.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_Console"] }
+windows-sys = { workspace = true, features = ["Win32_Globalization", "Win32_System_Console"] }
 
 [lints]
 workspace = true
