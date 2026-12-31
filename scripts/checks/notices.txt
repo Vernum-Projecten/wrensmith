@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Who is named inside the source of Bevy, GPUI and GPUI Kit, for notices.py. Each line has three parts:
+#   what the source says | an answer | a word or a reason
+# The answers: `page` when site/licences.hbs has that word, `about` when about.toml puts the text on the
+# page, `off` when only that feature of a crate brings it, and `link` when we saw only what the reason says,
+# such as a formula, a method or an explanation.
+Adapted under Apache 2.0, per https://github.com/KhronosGroup/ToneMapping/tree/main/LICENSES | page | KhronosGroup/ToneMapping
+Colors from [Tailwind CSS](https://tailwindcss.com/docs/customizing-colors) (MIT License). | page | tailwind.txt
+Copyright (C) 2011 by Morten S. Mikkelsen | page | mikktspace.txt
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com) | about | src/smaa/smaa.wesl
+Copyright (c) 2008 INRIA | about | // Copyright (c) 2008 INRIA
+Copyright (c) 2017 Eric Bruneton | about | // Copyright (c) 2017 Eric Bruneton
+Copyright (c) 2022 Advanced Micro Devices, Inc. All rights reserved. | about | // Copyright (c) 2022 Advanced
+Copyright (c) 2023 Tomasz Stachowiak | page | Tomasz Stachowiak
+Copyright (c) Tailwind Labs, Inc. | page | tailwind.txt
+Copyright © 2017 W3C® (MIT, ERCIM, Keio, Beihang). | page | w3c.txt
+Copyright © 2018 W3C® (MIT, ERCIM, Keio, Beihang) | page | w3c.txt
+Copyright © 2021 World Wide Web Consortium, (Massachusetts Institute of Technology, European | page | w3c.txt
+Copyright © 2023 World Wide Web Consortium, (Massachusetts Institute of | page | w3c.txt
+Copyright © [YEAR] W3C® (MIT, ERCIM, Keio, Beihang)." | page | w3c.txt
+The following 3 functions are from Playdead (MIT-licensed) | page | playdead.txt
+This contribution is dual licensed under EITHER OF | page | Tomasz Stachowiak
+from http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html | page | apparat-engine.blogspot.com
+from https://behreajj.medium.com/making-a-capsule-mesh-via-script-in-five-3d-environments-c2214abf02db | page | behreajj.medium.com
+copyright 2021 David Koloski, used here under the MIT License. | page | rkyv.txt
+github.com/BinomialLLC/basis_universal | link | a page about a format
+github.com/ConfettiFX/The-Forge | off | bevy_pbr meshlet
+github.com/DGriffin91/49401c43378b58bce32059291097d4ca | link | the program that made the tables of the page
+github.com/DGriffin91/e119bf32b520e219f6e102a6eba4a0cf | link | the program that made the tables of the page
+github.com/DGriffin91/fc8e0cfd55aaa175ac10199403bc19b8 | link | the program that made the tables of the page
+github.com/FyroxEngine/Fyrox | page | fyrox.txt
+github.com/GPUOpen-Effects/FidelityFX-FSR2 | about | // Copyright (c) 2022 Advanced
+github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK | page | fidelityfx.txt
+github.com/GameTechDev/XeGTAO | page | xegtao.txt
+github.com/KarypisLab/METIS | off | bevy_pbr meshlet
+github.com/KhronosGroup/ToneMapping | page | KhronosGroup/ToneMapping
+github.com/KhronosGroup/Vulkan-Samples | page | KhronosGroup/Vulkan-Samples
+github.com/KhronosGroup/glTF | link | the description of a format
+github.com/KhronosGroup/glTF-IBL-Sampler | link | a tool that somebody can use
+github.com/KhronosGroup/glTF-Sample-Environments | link | pictures that somebody can use
+github.com/KhronosGroup/glTF-Sample-Renderer | page | KhronosGroup/glTF-Sample-Renderer
+github.com/MrLixm/AgXc | page | MrLixm/AgXc
+github.com/Naxela/The_Lightmapper | link | a tool that somebody can use
+github.com/NthTensor/Forte | link | an idea for later
+github.com/TheRealMJP/BakingLab | page | baking-lab.txt
+github.com/TheRealMJP/c83b8c0f46b63f3a88a5986f4fa982b1 | page | catmull-rom.txt
+github.com/bitshifter/glam-rs | link | a library that the page has itself
+github.com/bottosson/bottosson.github.io | page | ok-color.txt
+github.com/cdrinmatane/SSRT3 | page | ssrt3.txt
+github.com/cwfitzgerald/ctt | link | a library that is not built
+github.com/dirs-dev/dirs-sys-rs | page | dirs.txt
+github.com/h3r2tic/9c8356bdaefbe80b1a22ae0aaee192db | page | Tomasz Stachowiak
+github.com/h3r2tic/tony-mc-mapface | page | tony-mc-mapface.txt
+github.com/ivmarkov/edge-executor | link | only for a computer without the standard library
+github.com/kosua20/0c506b81b3812ac900048059d2383126 | page | rendu.txt
+github.com/kosua20/Rendu | page | rendu.txt
+github.com/mmikk/MikkTSpace | page | mikktspace.txt
+github.com/pcwalton/bevy-baked-gi | link | a tool that somebody can use
+github.com/pcwalton/gltf-ibl-sampler-egui | link | a tool that somebody can use
+github.com/playdeadgames/publications | link | the slides of a talk
+github.com/playdeadgames/temporal | page | playdead.txt
+github.com/rkyv/rkyv | page | rkyv.txt
+github.com/ron-rs/ron | link | a library that the page has itself
+github.com/rust-windowing/cursor-icon | page | w3c.txt
+github.com/rust-windowing/winit | page | w3c.txt
+github.com/sebh/UnrealEngineSkyAtmosphere | link | another program after the same paper
+github.com/selfshadow/ltc_code | off | bevy_pbr area_light_luts
+github.com/serde-rs/serde | link | a library that the page has itself
+github.com/smol-rs/async-executor | link | a library that the page has itself
+github.com/sobotka/AgX | page | sobotka/AgX
+github.com/Wumpf/wgpu-profiler | off | bevy_render tracing-tracy
+github.com/SparkyPotato/radiance | off | bevy_pbr meshlet
+github.com/zeux/meshoptimizer | off | bevy_pbr meshlet
+gitlab.com/gilrs-project/gilrs | link | a report of a problem
+shadertoy.com/view/3tB3z3 | page | shadertoy.com/view/3tB3z3
+shadertoy.com/view/slSXRW | link | another program after the same paper
+Copyright (c) 2017 Eric Lengyel. | page | slug.txt
+Copyright (c) Microsoft Corporation. | page | microsoft-terminal.txt
+Copyright 2022 - 2025 Zed Industries, Inc. | link | the makers of GPUI
+Copyright 2022 The Arboard contributors | page | The Arboard contributors
+Derived from display-link crate under the following license: | page | display-link.txt
+Licensed under the MIT license. | page | slug.txt
+Protocol Buffers highlights, from tree-sitter-proto 0.2.0 (MIT License). | off | gpui-component tree-sitter-proto
+The project to which this file belongs is licensed under either of | page | The Arboard contributors
+from http://www.brucelindbloom.com/index.html?Eqn_LCH_to_Lab.html | link | a formula
+from http://www.brucelindbloom.com/index.html?Eqn_Lab_to_LCH.html | link | a formula
+from http://www.brucelindbloom.com/index.html?Eqn_Lab_to_XYZ.html | link | a formula
+from http://www.brucelindbloom.com/index.html?Eqn_XYZ_to_Lab.html | link | a formula
+from https://advances.realtimerendering.com/s2016/s2016_ltc_rnd.pdf | link | a formula from the slides of a talk
+from https://bartwronski.com/2017/04/13/cull-that-cone/ | link | a formula from an article
+from https://bottosson.github.io/posts/colorpicker/#okhwb | link | a formula of the maker of ok-color.txt
+from https://catlikecoding.com/unity/tutorials/rendering/part-14/ | link | formulas, and the code of that page is under MIT-0
+from https://docs.rs/winit/0.29.11/src/winit/platform_impl/linux/x11/monitor.rs.html#103-111 | page | rust-windowing/winit
+from https://en.wikipedia.org/wiki/HSL_and_HSV#HSL_to_HSV | link | a formula
+from https://en.wikipedia.org/wiki/HSL_and_HSV#HSV_to_HSL | link | a formula
+from https://en.wikipedia.org/wiki/HWB_color_model#Conversion | link | a formula
+from https://en.wikipedia.org/wiki/Lumen_(unit | link | what a word means
+from https://en.wikipedia.org/wiki/Lux | link | what a word means
+from https://google.github.io/filament/Filament.md.html#citation-walter07 | link | a formula from a paper
+from https://google.github.io/filament/Filament.md.html#listing_glslpunctuallight | link | a formula from a paper
+from https://iquilezles.org/articles/fog/ | link | formulas, from a page that did not open
+from https://learn.microsoft.com/en-us/windows/win32/direct3d9/fog-formulas | link | formulas
+from https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.9 | link | the description of an interface
+from https://web.archive.org/web/20150419215321/http://sunandblackcat.com/tipFullView.php?l=eng&topicid=28 | page | sunandblackcat.com
+from https://www.scratchapixel.com/lessons/3d-basic-rendering/ray-tracing-rendering-a-triangle/moller-trumbore-ray-triangle-intersection | link | a method that a paper of 1997 describes
+from https://wwwtyro.net/2019/11/18/instanced-lines.html | link | a method from an article
+github.com/1Password/arboard | page | 1Password/arboard
+github.com/Aetopia/1581b40f00cc0cadc93a0e8ccb65dc8c | link | an explanation
+github.com/BrainiumLLC/display-link | page | display-link.txt
+github.com/ConradIrwin/keyboard-inspector | link | the program that made a list
+github.com/EricLengyel/Slug | page | slug.txt
+github.com/GNOME/gtk | link | two numbers that a double click has there
+github.com/chromium/chromium | link | an explanation
+github.com/d3/d3-sankey | page | d3-sankey.txt
+github.com/focus-trap/focus-trap-react | link | an idea
+github.com/madsmtm/objc2 | link | an explanation
+github.com/martingallagher/html5minify | page | html5minify.txt
+github.com/microsoft/Windows-classic-samples | link | an explanation
+github.com/microsoft/terminal | page | microsoft-terminal.txt
+github.com/microsoft/vscode | link | an explanation
+github.com/microsoft/windows-rs | link | a number of Windows
+github.com/phracker/MacOSX-SDKs | link | numbers of macOS
+github.com/sagebind/isahc | page | isahc.txt
+github.com/servo/html5ever | link | a library that the page has itself
+github.com/shadcn-ui/ui | page | shadcn.txt
+github.com/tree-sitter/tree-sitter | link | a library that the page has itself
+github.com/DioxusLabs/taffy | link | a library that the page has itself
+github.com/aevyrie/bevy_editor_cam | page | bevy-editor-cam.txt
+github.com/apple-oss-distributions/xnu | link | an explanation
+AOSP's `SplineOverScroller` (Apache-2.0). | page | Android Open Source Project
+transcribed from AOSP (Apache-2.0). `SPLINE_TIME`, which AOSP uses for | page | Android Open Source Project

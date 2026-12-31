@@ -28,6 +28,7 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    When the engine has its own code, the shell and the engine are checked apart, because
    nothing may depend on the other side.
 4. **Work runs side by side.** Lints and tests are separate jobs on each system.
+   What needs no window, such as the tests with real disks, runs in the job `system`.
 5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
    performance, and long tests with random input. A failure there opens an issue, and is
    fixed before new work.

@@ -276,6 +276,7 @@ fn run(phases: &[Phase]) -> Answer {
         is_closed: Mutex::default(),
         is_damaged: Mutex::default(),
         disk: Mutex::default(),
+        failed: Mutex::default(),
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
@@ -623,6 +624,34 @@ fn a_file_in_the_place_of_a_folder_is_no_disk() -> Answer {
             is_hidden: false,
         };
         run(&[Phase::Act(vec![Do::Remove("b"), file]), crash])?;
+    }
+    Ok(())
+}
+
+/// The system connects a disk whatever the rights of the folder in its place are.
+#[test]
+fn a_disk_comes_back_to_a_closed_folder() -> Answer {
+    for mode in [0o000, 0o444, 0o555] {
+        for back in [None, Some((Step::Changing, 0))] {
+            let during = vec![
+                (Step::Looking, 0, Do::Save("b/a")),
+                (Step::Looking, 1, Do::Rights("b", mode)),
+            ];
+            let crash = Phase::CrashWithHeld {
+                name: "b/c",
+                at: 2,
+                since: Since::Nothing,
+                disk: Some(back),
+                place: (Lies::Usual, false),
+                way: Way::On,
+                around: Around {
+                    during,
+                    stops_after: None,
+                    is_fresh: true,
+                },
+            };
+            run(&[crash]).map_err(|error| format!("{mode:o} {back:?}: {error}"))?;
+        }
     }
     Ok(())
 }

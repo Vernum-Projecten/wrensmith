@@ -36,9 +36,12 @@ pub(super) fn wide_signs(term: &mut Term<Listener>, line: Line) {
 }
 
 /// Takes the mark from the last line that it goes on in the next one. That one can be pushed away.
+///
+/// Another width of the window can leave the mark in the middle of a line too.
 pub(super) fn the_last_line(term: &mut Term<Listener>) {
-    let (line, column) = (term.bottommost_line(), term.last_column());
-    term.grid_mut()[line][column]
-        .flags
-        .remove(Flags::LEADING_WIDE_CHAR_SPACER | Flags::WRAPLINE);
+    let line = term.bottommost_line();
+    for cell in &mut term.grid_mut()[line][..] {
+        cell.flags
+            .remove(Flags::LEADING_WIDE_CHAR_SPACER | Flags::WRAPLINE);
+    }
 }

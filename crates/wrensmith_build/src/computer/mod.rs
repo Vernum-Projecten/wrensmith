@@ -52,9 +52,10 @@ impl Part {
     }
 }
 
-/// The oldest Git that the app works with, which is the one of Ubuntu 22.04.
+/// The oldest Git that the app was tried with.
 ///
-/// The app was tried with 2.34.1 and 2.54. An older one was not tried. Git before 2.32 does not know
+/// Every system that we support has a newer one: 2.39.5 in the tools of Apple for macOS 15, and 2.43 in
+/// Ubuntu 24.04. An older one was not tried. Git before 2.32 does not know
 /// `GIT_CONFIG_GLOBAL`, so its settings could not be told apart from those of a test.
 pub const OLDEST_GIT: Version = Version::new(2, 34, 0);
 

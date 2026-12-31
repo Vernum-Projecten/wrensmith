@@ -510,6 +510,38 @@ fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
     Ok(())
 }
 
+/// Nobody may write to the disk that comes back, or look into it. The app forgets nothing there.
+#[cfg(unix)]
+#[test]
+fn a_text_on_a_disk_that_comes_back_closed_is_not_forgotten() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    let held = b"held text";
+    for mode in [0o000, 0o444, 0o555] {
+        for way in [Way::On, Way::Back] {
+            let world = with_a_held_file(held)?;
+            lies_on_a_disk(&world, "folder")?;
+            let (disk, away) = (world.game().join("folder"), world.path("away"));
+            std::fs::rename(&disk, &away)?;
+            std::fs::create_dir_all(&disk)?;
+            let checkpoints = world.open()?;
+            checkpoints.finish(way, SystemTime::now(), &quiet())?;
+            std::fs::remove_dir_all(&disk)?;
+            std::fs::rename(&away, &disk)?;
+            let set = |mode| std::fs::set_permissions(&disk, std::fs::Permissions::from_mode(mode));
+            set(mode)?;
+            let answer = checkpoints.fetch_from_disks(&quiet());
+            set(0o700)?;
+            let mut back = answer.unwrap_or_default();
+            back.extend(checkpoints.fetch_from_disks(&quiet())?);
+            let [one] = back.as_slice() else {
+                return Err(format!("{mode:o} {way:?}: {back:?}").into());
+            };
+            assert_eq!(std::fs::read(world.game().join(one.now.raw()))?, held);
+        }
+    }
+    Ok(())
+}
+
 /// Puts the disk in its place again, when it is not there yet. Windows can refuse it for a moment.
 fn connect(world: &World, disk: &Path, away: &Path) {
     if away.exists() {

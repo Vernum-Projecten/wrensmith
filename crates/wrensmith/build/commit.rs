@@ -5,23 +5,50 @@
 
 use std::path::{Path, PathBuf};
 
+/// What ends up in the app, or decides how it is built, and stands outside the crates.
+const AROUND: [&str; 4] = [
+    "../../Cargo.toml",
+    "../../Cargo.lock",
+    "../../rust-toolchain.toml",
+    "../../docs/design/brand",
+];
+
 /// What of a crate ends up in the app. Tests and examples do not.
-const PARTS: [&str; 7] = [
+const PARTS: [&str; 9] = [
     "Cargo.toml",
     "build",
+    "build.rs",
     "fonts",
     "helper",
     "locales",
     "src",
     "templates",
+    "windows.rc",
 ];
 
 /// The source of the app as Git knows it.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Commit {
     pub(crate) id: String,
+    /// The seconds from 1970 to the commit.
+    pub(crate) time: String,
     /// Whether a file of the app differs from the commit, or is new.
     pub(crate) is_changed: bool,
+}
+
+/// Returns the seconds from 1970 that the app shows as its day.
+///
+/// They are those of the commit when nothing changed after it, so two builds of one commit have the same. Who
+/// builds can also give them (<https://reproducible-builds.org/specs/source-date-epoch/>). That has to be a
+/// number, because Cargo reads each line that the build script writes as an order.
+pub(crate) fn time_of(given: Option<&str>, commit: Option<&Commit>, now: u64) -> u64 {
+    let read = |text: &str| {
+        let is_number = text.bytes().all(|sign| sign.is_ascii_digit());
+        text.parse().ok().filter(|_| is_number)
+    };
+    let unchanged = commit.filter(|commit| !commit.is_changed);
+    let given = given.and_then(read);
+    given.or_else(|| read(&unchanged?.time)).unwrap_or(now)
 }
 
 /// Returns the commit of the crate in `folder`, whose files are `parts`.
@@ -32,15 +59,22 @@ pub(crate) fn commit(folder: &Path, parts: &[PathBuf]) -> Option<Commit> {
     }
     // Without a number, a setting of the person decides how long it is.
     let id = git(folder, &["rev-parse", "--short=7", "HEAD"])?;
+    // A setting of the person can put the check of the signature before the time.
+    let time = ["log", "-1", "--no-show-signature", "--format=%ct"];
+    let time = git(folder, &time)?;
     let mut status = vec!["--no-optional-locks", "status", "--porcelain", "--"];
     status.extend(parts.iter().filter_map(|part| part.to_str()));
     let is_changed = !git(folder, &status)?.is_empty();
-    Some(Commit { id, is_changed })
+    Some(Commit {
+        id,
+        time,
+        is_changed,
+    })
 }
 
-/// Returns the files and folders of all crates that end up in the app.
+/// Returns the files and folders that end up in the app.
 pub(crate) fn parts(folder: &Path) -> Vec<PathBuf> {
-    let mut parts = vec![PathBuf::from("../../Cargo.toml"), "../../Cargo.lock".into()];
+    let mut parts = AROUND.map(PathBuf::from).to_vec();
     let crates = std::fs::read_dir(folder.join("..")).into_iter().flatten();
     for name in crates.flatten().map(|entry| entry.file_name()) {
         let of_the_crate = PARTS.map(|part| Path::new("..").join(&name).join(part));

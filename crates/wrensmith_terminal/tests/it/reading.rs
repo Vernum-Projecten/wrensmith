@@ -40,7 +40,16 @@ fn a_screen_reader_can_read_every_line(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_screen_reader_says_new_lines_once(cx: &mut TestAppContext) {
     let (terminal, cx) = open(cx, |folder| show(folder, "first\r\nsecond\r\n"));
-    terminal.until(cx, "the first lines", |cx| news(cx) == "first\nsecond");
+    // They can come one after the other, and each is said once.
+    let mut said: Vec<String> = Vec::new();
+    terminal.until(cx, "the first lines", |cx| {
+        let now = news(cx);
+        if !now.is_empty() && said.last() != Some(&now) {
+            said.push(now);
+        }
+        said.last().is_some_and(|last| last.ends_with("second"))
+    });
+    assert_eq!(said.join("\n"), "first\nsecond");
     cx.simulate_input("abc");
     press(cx, "enter");
     terminal.until(cx, "the answer", |cx| news(cx).contains("[abc"));
