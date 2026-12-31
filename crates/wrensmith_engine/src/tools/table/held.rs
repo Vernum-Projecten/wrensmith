@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The side of the app at the table: it holds the scene, and makes one edit of each drag as `wrensmith_desk` does.
+//!
+//! It is much simpler, because it only has to let the engine show something. What the app really does with a drag is
+//! tested in `src/tests/drags.rs` and `src/tests/turns.rs` of `wrensmith_desk`, and with both in `tests/it/desk.rs`.
 
 use bevy::ecs::world::World;
 use wrensmith_link::message::{

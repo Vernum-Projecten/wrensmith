@@ -5,14 +5,13 @@ use std::collections::VecDeque;
 
 use crate::message::{
     AnyQuestion, CloseScene, ForgetScene, InputNumber, LoadScene, PathInProject, ProjectFolder,
-    Refusal, SceneBytes, ShowScene, ViewSize, WorkFolder,
+    Refusal, SceneBytes, ShowScene, ViewSize,
 };
 
 /// What is open in the engine, as far as the app knows.
 ///
 /// The app keeps it by itself while it asks things, so it is still there after a crash. The
-/// unsaved edits of a scene are not in it. The engine keeps them in the folder of
-/// [`KeepWork`](crate::message::KeepWork), and they come back when the scene opens again.
+/// unsaved edits of a scene are not in it. The app holds them itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LastState {
     /// What was open before the first of `steps`.
@@ -23,7 +22,6 @@ pub struct LastState {
     /// What is open after all of them.
     after: Open,
     view: Option<ViewSize>,
-    work: Option<WorkFolder>,
     /// The scenes that were loaded a moment ago.
     fresh: Vec<Fresh>,
     /// The scene that the engine named as the reason for its end.
@@ -185,12 +183,6 @@ impl LastState {
         self.view
     }
 
-    /// Returns the folder where the engine keeps unsaved edits.
-    #[must_use]
-    pub const fn work(&self) -> Option<&WorkFolder> {
-        self.work.as_ref()
-    }
-
     /// Notes that the engine ends because of this scene.
     pub(super) fn blame(&mut self, scene: PathInProject) {
         self.blamed = Some(scene);
@@ -203,7 +195,6 @@ impl LastState {
     /// Notes a question that goes to the engine. The numbers come in their order.
     pub(super) fn asks(&mut self, number: u64, question: &AnyQuestion) {
         match question {
-            AnyQuestion::KeepWork(question) => self.work = Some(question.folder.clone()),
             AnyQuestion::OpenProject(_)
             | AnyQuestion::CloseProject(_)
             | AnyQuestion::LoadScene(_)

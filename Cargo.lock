@@ -12514,7 +12514,6 @@ dependencies = [
  "libproc",
  "percent-encoding",
  "proptest",
- "serde",
  "serde_json",
  "sysinfo 0.40.5",
  "tempfile",
