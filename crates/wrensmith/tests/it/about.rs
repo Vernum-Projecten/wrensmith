@@ -5,6 +5,7 @@
 
 use std::env;
 use std::error::Error;
+use std::time::Duration;
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext};
@@ -83,6 +84,8 @@ async fn the_copied_text_names_no_person_and_no_folder(cx: &mut TestAppContext) 
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     let text = copied.unwrap();
     assert!(text.starts_with("Wrensmith\nVersion: "), "{text}");
+    // The system tells its name after the window is there.
+    assert!(!text.contains("System: Not known"), "{text}");
     assert!(!text.contains(['/', '\\']), "{text}");
     for variable in ["USER", "USERNAME", "HOME", "USERPROFILE"] {
         if let Ok(value) = env::var(variable) {
@@ -92,17 +95,45 @@ async fn the_copied_text_names_no_person_and_no_folder(cx: &mut TestAppContext) 
     }
 }
 
+/// Draws About, looks for the button with this name, and clicks on it when asked.
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn button(cx: &mut TestAppContext, about: AnyWindowHandle, name: &str, clicks: bool) {
+    cx.run_until_parked();
+    cx.update_window(about, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find_by_label(name).role(), Some(Role::Button));
+        if clicks {
+            window.click("copy", cx);
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+async fn the_button_says_for_a_moment_that_it_copied(cx: &mut TestAppContext) {
+    let (_, about) = open(cx).await.unwrap();
+    button(cx, about, "Copy", true);
+    button(cx, about, "Copied", false);
+    // A second click starts the time anew.
+    cx.executor().advance_clock(Duration::from_millis(1500));
+    button(cx, about, "Copied", true);
+    cx.executor().advance_clock(Duration::from_millis(1500));
+    button(cx, about, "Copied", false);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    button(cx, about, "Copy", false);
+}
+
 #[gpui_kit::test]
 async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
     let (_, about) = open(cx).await.unwrap();
     for (id, address) in [
         ("website", "https://wrensmith.eu"),
-        ("guide", "https://wrensmith.eu/docs/"),
         ("source", "https://github.com/Vernum-Projecten/wrensmith"),
         (
             "licence",
             "https://github.com/Vernum-Projecten/wrensmith#licence",
         ),
+        ("licences", "https://wrensmith.eu/licences/"),
     ] {
         cx.update_window(about, |_, window, cx| {
             window.render_frame(cx);
@@ -116,12 +147,28 @@ async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert_eq!(cx.opened_url().as_deref(), Some(address));
     }
+    // Windows has another Close in the title bar. The Tab key never goes there.
+    for id in ["copy", "close", "website"] {
+        cx.update_window(about, |_, window, cx| {
+            window.press("tab", cx);
+            window.render_frame(cx);
+            assert_eq!(window.find(id).focused(), Some(true), "{id}");
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+async fn enter_closes_about_at_once(cx: &mut TestAppContext) {
+    let (main, about) = open(cx).await.unwrap();
     cx.update_window(about, |_, window, cx| {
-        window.press("tab", cx);
-        let button = window.find_by_label("Copy this information");
-        assert_eq!(button.focused(), Some(true));
+        window.render_frame(cx);
+        assert_eq!(window.find("close").focused(), Some(true));
+        window.press("enter", cx);
     })
     .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.windows(), [main]);
 }
 
 /// The bar inside the window is for Windows and Linux.

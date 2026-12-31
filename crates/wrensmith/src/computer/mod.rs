@@ -22,6 +22,7 @@ use crate::menus::{MenuName, Menus, Place};
 use crate::{home, tools};
 
 pub(crate) use view::{Page, rows, warning};
+pub(crate) use words::{chosen_does_not_start, state};
 
 actions!(
     wrensmith,
@@ -115,6 +116,12 @@ pub(crate) fn look_again_with<V: 'static>(
 }
 
 impl Computer {
+    /// Looks again from the start, because the person chose another program.
+    pub(crate) fn check_anew(&mut self, cx: &mut Context<Self>) {
+        self.checks = None;
+        self.check(cx);
+    }
+
     /// Looks at every part, each in a task of its own. A check that runs already is enough.
     pub(crate) fn check(&mut self, cx: &mut Context<Self>) {
         if self.checks.is_some() {
@@ -244,6 +251,7 @@ impl Row {
                         WhyUnknown::LicenceOfXcode
                             | WhyUnknown::NoToolchain
                             | WhyUnknown::GaveAnError(_)
+                            | WhyUnknown::ChosenDoesNotStart(_)
                     )
             )
         )

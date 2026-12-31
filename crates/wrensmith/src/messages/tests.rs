@@ -11,7 +11,8 @@
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui_kit::component::notification::NotificationType;
@@ -106,6 +107,21 @@ pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Receiver<PathBuf> {
         asks.try_send(path.to_owned()).unwrap();
     })));
     asked
+}
+
+/// Returns the next file that the app asks the file manager to show.
+///
+/// The app looks for it on another thread and goes on in this one, so waiting has to let it.
+pub(crate) fn file_shown(asked: &Receiver<PathBuf>, cx: &mut TestAppContext) -> PathBuf {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        if let Ok(file) = asked.try_recv() {
+            return file;
+        }
+        assert!(Instant::now() < end, "the app showed no file");
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn open(cx: &mut TestAppContext) -> AnyWindowHandle {

@@ -19,6 +19,7 @@ use bevy::transform::components::Transform;
 use bevy::transform::helper::TransformHelper;
 
 use super::View;
+use crate::gaze::{self, Journey};
 use crate::scene::ShownScene;
 
 /// The one camera that draws the view. The cameras of the scene never draw in the editor.
@@ -67,7 +68,10 @@ pub(super) fn add_to(app: &mut App) {
 /// Lets the view look from here.
 pub(crate) fn look(world: &mut World, from: Stand) {
     remove_camera(world);
-    let mut camera = world.spawn((ViewCamera, from.place, from.lens));
+    // A way that began in another scene leads nowhere in this one.
+    world.resource_mut::<Journey>().stop();
+    let controls = gaze::controls(&from.lens);
+    let mut camera = world.spawn((ViewCamera, from.place, from.lens, controls));
     match from.kind {
         Kind::Flat => camera.insert(Camera2d),
         Kind::Deep => camera.insert(Camera3d::default()),
@@ -116,8 +120,8 @@ type SceneCamera = (
 
 /// Finds where the view of a scene that was just opened begins: where its own camera stands.
 ///
-/// The camera that draws first in the game wins. A scene with depth and flat parts shows the
-/// depth.
+/// The camera that draws first in the game wins, and then the first one in the file. A scene with
+/// depth and flat parts shows the depth.
 pub(crate) fn first_stand(
     scene: Res<ShownScene>,
     cameras: Query<SceneCamera, Without<ViewCamera>>,
@@ -128,7 +132,9 @@ pub(crate) fn first_stand(
         .iter()
         .filter(|(entity, _, _, flat, deep)| (*flat || *deep) && scene.contains(*entity, &parents))
         .min_by_key(|(entity, camera, _, _, deep)| {
-            (!*deep, !camera.is_active, camera.order, *entity)
+            // Bevy gives the numbers of things that are gone to new ones, in any order.
+            let thing = scene.thing_of(*entity, &parents);
+            (!*deep, !camera.is_active, camera.order, thing, *entity)
         });
     let Some((entity, _, lens, _, deep)) = first else {
         return Stand::default();

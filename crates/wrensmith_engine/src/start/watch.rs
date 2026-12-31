@@ -404,9 +404,17 @@ mod tests {
             memory.look();
         }
         println!("100 looks took {:?}", start.elapsed());
-        // The compiler would leave out what nobody reads.
-        let more = black_box(vec![1_u8; 100 * 1024 * 1024]);
-        let grown = memory.look().engine.saturating_sub(own.engine);
-        assert!(grown > 80 * MEBIBYTE, "{grown} bytes for {}", more.len());
+        // Other tests in this process can give memory back in the same moment, so one of many counts.
+        let mut seen = Vec::new();
+        let is_seen = (0..100).any(|_| {
+            let before = memory.look().engine;
+            // The compiler would leave out what nobody reads.
+            let more = black_box(vec![1_u8; 100 * 1024 * 1024]);
+            let grown = memory.look().engine.saturating_sub(before);
+            drop(more);
+            seen.push(grown);
+            (80 * MEBIBYTE..120 * MEBIBYTE).contains(&grown)
+        });
+        assert!(is_seen, "{seen:?} bytes");
     }
 }

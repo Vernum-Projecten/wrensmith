@@ -22,13 +22,16 @@ use bevy::image::Image;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
-    End, Event, Input, Key, NamedKey, OpenProject, PathInProject, ProjectFolder, UnsavedEdits,
+    Button, CameraMove, CameraStand, End, Event, HandleTool, Input, Key, Modifiers, NamedKey,
+    OpenProject, PathInProject, Position, ProjectFolder, SelectHow, SelectWhat, ThingNumber, Undo,
+    UnsavedEdits, ViewChange,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_red, middle, press, start, view};
-use crate::project::{Project, deep_scene, flat_scene, write_cube};
+use crate::app_side::{LONG, Outcome, Running, is_red, middle, pointer, press, start, view};
+use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
 
@@ -65,6 +68,95 @@ fn the_engine_on_this_computer() -> Outcome {
     Ok(())
 }
 
+/// The tools of the view with 5,000 things (Q-6).
+///
+/// It prints how many pictures came each second while the pointer moved 120 times a second.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn the_tools_with_5000_things() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.3, 0.1])?;
+    project.write("assets/a.bsn", deep_scene(5000)?)?;
+    let running = start(ENGINE)?;
+    running.engine.input(view(2560, 1600, 2.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    running.settle()?;
+    let button = |button, down| Input::Button { button, down };
+    let drag = |what: &str, with, from: (f32, f32)| -> Outcome {
+        running.engine.input(pointer(from.0, from.1));
+        running.settle()?;
+        running.engine.input(button(with, true));
+        let mut number = 0.0_f32;
+        let mut pictures = 0.0_f64;
+        let used = processor(&running, Duration::from_secs(5), |running| {
+            number += 1.0;
+            // Back and forth, so that the scene stays in the view.
+            let way = 150.0 * (number / 60.0).sin();
+            running.engine.input(pointer(from.0 + way, from.1));
+            let next = Instant::now() + Duration::from_micros(8_333);
+            while Instant::now() < next {
+                pictures += f64::from(running.engine.picture().is_some());
+                thread::sleep(Duration::from_micros(500));
+            }
+        });
+        running.engine.input(button(with, false));
+        running.settle()?;
+        println!("  {what}: {:.0} pictures a second, {used}", pictures / 5.0);
+        Ok(())
+    };
+    println!("5000 things, 2560 by 1600");
+    let alt = |alt| Input::Modifiers {
+        down: Modifiers {
+            alt,
+            ..Modifiers::default()
+        },
+    };
+    running.engine.input(alt(true));
+    drag("turning around", Button::Left, (1280.0, 800.0))?;
+    running.engine.input(alt(false));
+    drag("sliding", Button::Middle, (1280.0, 800.0))?;
+    let still = processor(&running, Duration::from_secs(5), |_| {});
+    println!("  still: {still}");
+    let began = Instant::now();
+    let all = running.select(SelectWhat::All, SelectHow::Only)?;
+    println!("  selecting all {}: {:.1?}", all.len(), began.elapsed());
+    running.engine.input(alt(true));
+    drag(
+        "turning around, all selected",
+        Button::Left,
+        (1280.0, 800.0),
+    )?;
+    running.engine.input(alt(false));
+    let still = processor(&running, Duration::from_secs(5), |_| {});
+    println!("  still, all selected: {still}");
+    running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
+    // The camera turned, and the arrow of X has to go to the right.
+    let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
+    running.look(CameraMove::Stand(CameraStand {
+        at: place(0.0, 90.0, 90.0)?,
+        target: place(0.0, 0.0, 0.0)?,
+    }))?;
+    // The list, the camera and the sun of the scene come first. The camera stands far from the
+    // cubes, and then the handles are not in the middle of the view.
+    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 4).collect();
+    // Rows from the middle, so that their own middle is in the view.
+    let some = |count: usize| cubes[(5000 - count).div_euclid(2)..][..count].to_vec();
+    for (what, things) in [("one", some(1)), ("1000", some(1000)), ("5000", some(5000))] {
+        running.select(SelectWhat::Things(things), SelectHow::Only)?;
+        running.look(CameraMove::Selection)?;
+        running.settle()?;
+        // The arrow of X goes to the right from the middle, where the selection is.
+        drag(&format!("moving {what}"), Button::Left, (1390.0, 800.0))?;
+        let scene = scene("assets/a.bsn");
+        let began = Instant::now();
+        let undone = running.ask(Undo { scene })?;
+        assert!(undone.step.is_some(), "the drag missed the handle");
+        println!("  taking it back: {:.1?}", began.elapsed());
+    }
+    Ok(())
+}
+
 /// Saves a picture of each scene in the `assets` of a project, to compare two engines.
 ///
 /// `WRENSMITH_SCENES` is the project, and `WRENSMITH_PICTURES` the folder for the pictures. What
@@ -86,7 +178,8 @@ fn a_picture_of_each_scene() -> Outcome {
     }
     scenes.sort();
     let running = start(ENGINE)?;
-    let project_folder = ProjectFolder::from(&project);
+    let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+    let project_folder = ProjectFolder::new(project.folder(), mark)?;
     let question = OpenProject {
         unsaved: UnsavedEdits::Keep,
         folder: project_folder,
@@ -255,7 +348,7 @@ fn last_picture(running: &Running) -> Instant {
 }
 
 /// Saves the picture when nothing changes any more.
-fn save(running: &Running, file: &Path) -> Outcome {
+pub(crate) fn save(running: &Running, file: &Path) -> Outcome {
     let picture = running.settle()?;
     let size = Extent3d {
         width: picture.size().width(),

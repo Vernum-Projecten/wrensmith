@@ -9,6 +9,7 @@
 )]
 
 mod create;
+mod disks;
 mod layouts;
 mod look;
 mod paths;
@@ -16,6 +17,7 @@ mod recent;
 mod saving;
 mod scenes;
 mod settings;
+mod swapped;
 mod trust;
 mod windows;
 

@@ -9,8 +9,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{PathInProject, ProjectFolder};
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 pub(crate) const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
@@ -28,6 +29,13 @@ impl Project {
 
     pub(crate) fn root(&self) -> Result<ProjectRoot, wrensmith_project::PathError> {
         ProjectRoot::open(self.folder.path())
+    }
+
+    /// The folder as the app names it after the person trusted it.
+    pub(crate) fn trusted(&self) -> Result<ProjectFolder, Box<dyn std::error::Error>> {
+        let root = self.root()?;
+        let mark = FolderMark::of(root.folder(), false).ok_or("a folder without a mark")?;
+        Ok(ProjectFolder::new(root.folder(), mark)?)
     }
 
     pub(crate) fn path(&self, relative: &str) -> PathBuf {

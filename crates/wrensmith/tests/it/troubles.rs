@@ -10,8 +10,10 @@
 )]
 
 use std::fs;
+#[cfg(unix)]
+use std::path::PathBuf;
 
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Pixels, TestAppContext, VisualTestContext, px, size,
 };
@@ -26,6 +28,100 @@ fn bounds(
     cx: &mut TestAppContext,
 ) -> Option<Bounds<Pixels>> {
     look(window, cx, |window| Some(window.try_find(id)?.bounds())).flatten()
+}
+
+/// A file that the person chose and that is gone: nothing else starts in its place, and putting it
+/// back finds the one of the system.
+#[gpui_kit::test]
+fn a_chosen_cargo_that_is_gone_is_named_until_it_is_put_back(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let gone = desk.home().join("gone").join("cargo");
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", gone.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    let home = wait_id("home", cx);
+    act(home, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    // The list of pages.
+    click_name("Programs", window, cx);
+    wait_work("Nothing is built until you choose another one.", cx);
+    assert!(says("Chosen by you", window, cx));
+    click_name("Put back: Cargo", window, cx);
+    wait_work("With Rust ", cx);
+    assert!(!says("Nothing is built until", window, cx));
+    assert!(!says("Chosen by you", window, cx));
+    cx.quit();
+}
+
+/// The file is there and starts, and it is another program.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_chosen_file_that_is_no_git_is_told(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let desk = new_desk();
+    let other = desk.home().join("other");
+    write(&other, "#!/bin/sh\necho hello\n").unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.git = '{}'\n", other.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    let home = wait_id("home", cx);
+    act(home, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    click_name("Programs", window, cx);
+    wait_work("Choose another file, or put the usual program back.", cx);
+}
+
+/// A build goes on with the Cargo that it has, also after the person put the usual one back.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_build_that_goes_on_with_another_cargo_is_told(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    write(&folder.join("build.rs"), TRAP).unwrap();
+    // The usual one, by another way.
+    let usual = PathBuf::from(env!("CARGO"));
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", usual.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let project = wait_work("Building the game", cx);
+    act(project, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    click_name("Programs", window, cx);
+    let words = "What runs now goes on with the Cargo";
+    wait_work("With Rust ", cx);
+    assert!(!says(words, window, cx), "it is the one that runs");
+    click_name("Put back: Cargo", window, cx);
+    wait_words(words, cx);
+    fs::write(folder.join("go"), "").unwrap();
+    wait_so("the end of the words", cx, |cx| !says(words, window, cx));
+}
+
+fn says(part: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    words(window, cx).iter().any(|words| words.contains(part))
+}
+
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let place = look(window, cx, |window| {
+        window.find_by_label(name).bounds().center()
+    });
+    click_at(window, place.unwrap(), cx);
 }
 
 /// Says whether somebody else than an administrator runs the tests, who may read everything.
@@ -262,9 +358,8 @@ fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
     let window = wait_id("project", cx);
     let kept = cx.update_window(window, |view, _, _| view).unwrap();
     cx.quit();
-    let before = beat();
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    assert_eq!(beat(), before);
+    // NOTE: this proves that the app ends the game, and not how soon. A busy computer needs a moment.
+    crate::playing::wait_for_the_end(&folder, cx);
     drop(kept);
 }
 

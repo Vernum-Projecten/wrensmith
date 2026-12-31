@@ -18,9 +18,11 @@ pub fn readable(path: &Path) -> Cow<'_, Path> {
     }
 }
 
+/// Takes the sign `\\?\` from a path, when it still means the same then.
 // NOTE: the crate `dunce` does this for a drive only. A project on a network share or in WSL
 // resolves to `\\?\UNC\server\share`, which it leaves as it is.
-pub(crate) fn without(path: &str) -> Option<String> {
+#[must_use]
+pub fn without(path: &str) -> Option<String> {
     /// The longest path without the sign, and the longest folder is a bit shorter.
     const LONGEST: usize = 247;
     let rest = path.strip_prefix(r"\\?\")?;
@@ -47,7 +49,8 @@ pub(crate) fn without(path: &str) -> Option<String> {
 /// `a`, `nul` is a device, and `C:repo` and `\repo` depend on where a program runs. We ask Windows in a
 /// form that takes each name as it is, so we would look for something else than Git or Cargo opens.
 /// <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
-pub(crate) fn is_clear(named: &Path) -> bool {
+#[must_use]
+pub fn is_clear(named: &Path) -> bool {
     if !cfg!(windows) {
         return true;
     }

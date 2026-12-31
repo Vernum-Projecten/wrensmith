@@ -79,6 +79,9 @@ pub(crate) fn trust_ended(why: TrustEnded) -> Text {
         TrustEnded::GitRefuses => Text::new("trust.ended.git_refuses"),
         TrustEnded::Unreadable => Text::new("trust.ended.unreadable"),
         TrustEnded::AnotherFolder => Text::new("trust.ended.another_folder"),
+        TrustEnded::Away => Text::new("trust.ended.away"),
+        TrustEnded::Closed => Text::new("trust.ended.closed"),
+        TrustEnded::DiskWasAway => Text::new("trust.ended.disk_was_away"),
         _ => Text::new("trust.ended.changed"),
     }
 }
@@ -131,6 +134,9 @@ mod tests {
             TrustEnded::GitRefuses,
             TrustEnded::Unreadable,
             TrustEnded::AnotherFolder,
+            TrustEnded::Away,
+            TrustEnded::Closed,
+            TrustEnded::DiskWasAway,
         ];
         let words: BTreeSet<_> = ends.map(|end| SharedString::from(trust_ended(end))).into();
         assert_eq!(words.len(), ends.len());

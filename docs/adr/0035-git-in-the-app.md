@@ -116,8 +116,8 @@ to sign in to GitHub and GitLab.
       around the gap fits, and as what stood there at the start.
     - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
       does, its commit, its files and the commits since Git looked last. Making it a second time could undo
-      what the person decided, and passing over it could lose it. So there is one more question after a commit in a terminal with a message of its own, and
-      after `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
+      what the person decided, and passing over it could lose it. So there is one more question after a commit
+      in a terminal with a message of its own, and after `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
     - **Nothing is lost without a word.** At the end of a rebase the app looks whether the history leads to a
       copy of each commit that the branch had. It names every other one (`WentOn::ToTheEnd`), also a commit
       that joined two branches when the rebase keeps branches. It says "you removed this" only when a list

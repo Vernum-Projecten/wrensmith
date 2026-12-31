@@ -412,6 +412,35 @@ fn without_git_the_app_says_how_to_get_it() -> Answer {
     Ok(())
 }
 
+/// The usual Git is there, and it is not the one that the person wants.
+#[test]
+fn a_chosen_git_that_is_gone_is_told_by_its_place() -> Answer {
+    use wrensmith_build::computer::{State, WhyUnknown};
+    use wrensmith_process::UserChoice;
+    let app = App::new()?;
+    let setup = app.setup()?;
+    let programs = std::sync::Arc::clone(&setup.programs);
+    let git = wrensmith_git::GitProgram::open(setup)?;
+    let gone = app.path("gone/git");
+    programs.choose("git", Some(UserChoice::made_by_the_user(gone.clone())))?;
+    let Err(error) = git.large_files(&Watch::new(&|_| {}, &|| true)) else {
+        return Err("another Git was started".into());
+    };
+    let problem = error.into_problem();
+    assert_eq!(problem.next_step(), wrensmith_git::NextStep::ChooseGit);
+    let is_told =
+        matches!(&problem, wrensmith_git::Problem::ChosenGitIsNotThere(place) if *place == gone);
+    assert!(is_told, "{problem:?}");
+    let mut setup = app.setup()?;
+    setup.programs = programs;
+    let Err(NoGit::Computer(checked)) = wrensmith_git::GitProgram::open(setup) else {
+        return Err("another Git was started".into());
+    };
+    let why = WhyUnknown::ChosenDoesNotStart(gone);
+    assert_eq!(checked.state, State::Unknown(why));
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn an_old_git_is_too_old() -> Answer {

@@ -24,18 +24,24 @@ mod trouble;
 mod values;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::{App, AppContext, BorrowAppContext, Context, Global, Subscription, Task, Window};
-use wrensmith_project::Folders;
-use wrensmith_project::settings::{Settings, SettingsFiles};
+use gpui_kit::{
+    App, AppContext, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window,
+};
+use wrensmith_project::settings::{Settings, SettingsFiles, Shortcut, ValueText};
+use wrensmith_project::{Folders, Foreign};
 
 use crate::tasks::EVERY;
 use crate::theme::{self, Look};
+use crate::{menus, tools};
 use job::{Files, Round};
 use seen::Follows;
-use trouble::{Found, Reading};
-use values::{Edit, Name, Values};
+use trouble::{Found, Reading, Trouble};
+use values::Values;
+
+pub(crate) use values::{Edit, Name, NewKeys};
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -65,7 +71,7 @@ enum Saving {
 }
 
 /// The settings of the app while it runs.
-struct Preferences {
+pub(crate) struct Preferences {
     files: Arc<Files>,
     /// What the file said last.
     values: Values,
@@ -93,6 +99,36 @@ struct Preferences {
 impl Global for Preferences {}
 
 impl Preferences {
+    /// Notes a choice, which counts from now on.
+    fn note(&mut self, edit: Edit) {
+        let earlier = self.choices.get(&edit.name()).map(|(edit, _)| edit);
+        let edit = edit.after(earlier);
+        let choice = (edit.clone(), Saving::Waiting);
+        self.choices.insert(edit.name(), choice);
+        self.files.wanted.add(edit);
+    }
+
+    /// Says what is wrong, for the place where the setting stands.
+    fn not_used(&self, found: &Found) -> NotUsed {
+        let text = found.text.as_ref().map(ValueText::to_show);
+        let text = text.or_else(|| match &found.trouble {
+            Trouble::Keys(command) => match self.values.shortcuts.get(command)? {
+                Shortcut::Keys(keys) => {
+                    let line = format!("{command} = {}", keys.join(", "));
+                    Some(Foreign::<String>::from(line.as_str()).to_string())
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        NotUsed {
+            file: found.file.clone(),
+            words: messages::say(&found.trouble),
+            text: text.map(Into::into),
+            says_what_is_used: matches!(found.trouble, Trouble::NoTexts(_)),
+        }
+    }
+
     /// Returns what counts now: the file, and over it the choices that it does not have yet.
     fn current(&self) -> Values {
         let mut values = self.values.clone();
@@ -105,7 +141,7 @@ impl Preferences {
 
 /// Shows what the files said, before the first window opens, and follows them from now on.
 pub(crate) fn connect(before: Before, cx: &mut App) {
-    let (values, found) = trouble::sort(&before.settings);
+    let (values, found) = trouble::sort(&before.settings, &before.files.file());
     let reading = Reading::of(&found, &before.files.file());
     let follows = Follows::begin(&before.files, cx);
     cx.set_global(Preferences {
@@ -128,7 +164,7 @@ pub(crate) fn connect(before: Before, cx: &mut App) {
 /// Shows the look and the language of the files, and changes nothing. For a process that
 /// only has something to say and ends.
 pub(crate) fn show(before: &Before, cx: &mut App) {
-    let (values, _) = trouble::sort(&before.settings);
+    let (values, _) = trouble::sort(&before.settings, &before.files.file());
     show_values(&values, cx);
 }
 
@@ -146,11 +182,80 @@ pub(crate) fn choose(look: Look, cx: &mut App) {
     }
     cx.update_global(|this: &mut Preferences, _| {
         for edit in edits {
-            this.choices.insert(edit.name(), (edit, Saving::Waiting));
-            this.files.wanted.add(edit);
+            this.note(edit);
         }
     });
     start_job(cx);
+}
+
+/// Makes one change of the settings, shows it in every window at once, and saves it.
+pub(crate) fn change(edit: Edit, cx: &mut App) {
+    if !cx.has_global::<Preferences>() {
+        return;
+    }
+    cx.update_global(|this: &mut Preferences, _| this.note(edit));
+    apply(cx);
+    start_job(cx);
+}
+
+/// Returns the theme, the contrast, the size and the language that count now. A window that
+/// observes [`Preferences`] hears of every change.
+pub(crate) fn current(cx: &App) -> Values {
+    let known = cx.try_global::<Preferences>();
+    known.map_or_else(|| Values::of(&Settings::default()), Preferences::current)
+}
+
+/// Something in the file for one setting that does not count.
+#[derive(Clone)]
+pub(crate) struct NotUsed {
+    pub(crate) file: PathBuf,
+    /// Says what the setting needs.
+    pub(crate) words: SharedString,
+    /// What stands there. Never log it.
+    pub(crate) text: Option<SharedString>,
+    /// The words also say what the app does instead.
+    pub(crate) says_what_is_used: bool,
+}
+
+/// Returns what is wrong with a setting in the file, when something is.
+pub(crate) fn problem(setting: Name, cx: &App) -> Option<NotUsed> {
+    let this = cx.try_global::<Preferences>()?;
+    let found = this.found.iter().find(|found| found.is_about(setting))?;
+    Some(this.not_used(found))
+}
+
+/// Returns the keys in the file that do not count for a command, when there are any.
+pub(crate) fn wrong_keys(command: &str, cx: &App) -> Option<NotUsed> {
+    let this = cx.try_global::<Preferences>()?;
+    let found = this
+        .found
+        .iter()
+        .find(|found| matches!(&found.trouble, Trouble::Keys(name) if name == command))?;
+    Some(this.not_used(found))
+}
+
+/// Returns what is wrong with the shortcuts in the file and belongs to none of these commands, each
+/// with its name there. One without a name stands in the place of the whole table.
+pub(crate) fn shortcuts_without(commands: &[&str], cx: &App) -> Vec<(Option<String>, NotUsed)> {
+    let Some(this) = cx.try_global::<Preferences>() else {
+        return Vec::new();
+    };
+    let found = this.found.iter();
+    let found = found.filter(|found| found.is_about(Name::Shortcuts));
+    let lost = found.filter_map(|found| {
+        let name = match &found.trouble {
+            Trouble::Keys(name) if commands.contains(&name.as_str()) => return None,
+            Trouble::Keys(name) => Some(name.clone()),
+            _ => None,
+        };
+        Some((name, this.not_used(found)))
+    });
+    lost.collect()
+}
+
+/// Whether the file has a shortcut that does not count.
+pub(crate) fn has_wrong_shortcuts(cx: &App) -> bool {
+    problem(Name::Shortcuts, cx).is_some()
 }
 
 /// Tries to save every choice again that could not be saved.
@@ -159,7 +264,7 @@ fn try_again(cx: &mut App) {
         for (edit, saving) in this.choices.values_mut() {
             if *saving == Saving::Failed {
                 *saving = Saving::Waiting;
-                this.files.wanted.add(*edit);
+                this.files.wanted.add(edit.clone());
             }
         }
     });
@@ -191,7 +296,7 @@ pub(crate) fn look_again_with<V: 'static>(
     })
 }
 
-fn look_again(cx: &mut App) {
+pub(crate) fn look_again(cx: &mut App) {
     if cx.has_global::<Preferences>() {
         start_job(cx);
     }
@@ -238,7 +343,11 @@ fn finish(round: Round, cx: &mut App) {
     }
     for edit in saved {
         // A choice from a moment ago is still on its way.
-        if this.choices.get(&edit.name()).map(|(edit, _)| *edit) == Some(edit) {
+        if this
+            .choices
+            .get(&edit.name())
+            .is_some_and(|(newest, _)| *newest == edit)
+        {
             this.choices.remove(&edit.name());
         }
     }
@@ -284,13 +393,16 @@ fn apply(cx: &mut App) {
     show_values(&values, cx);
 }
 
-/// Changes only what is different, because every change draws all windows.
+/// Lets the values count. It changes only what is different, because every change of the look or
+/// the keys draws all windows.
 fn show_values(values: &Values, cx: &mut App) {
     let look = values.look();
     if theme::look(cx) != look {
         theme::set_look(look, cx);
     }
     language::show(&values.language, cx);
+    menus::keys::choose(&values.shortcuts, cx);
+    tools::use_places(&values.git, &values.cargo, cx);
 }
 
 /// Tells about problems that the person did not close yet, and withdraws a message without any.
@@ -302,8 +414,6 @@ fn tell(mut found: Vec<Found>, cx: &mut App) {
     }
     // One that comes back after a repair is new.
     this.closed.retain(|closed| found.contains(closed));
-    let is_open = |problem: &&Found| !this.closed.contains(problem);
-    let open: Vec<_> = found.iter().filter(is_open).cloned().collect();
     for problem in found.iter().filter(|problem| !this.found.contains(problem)) {
         // The kind only: a file can hold anything.
         tracing::warn!(
@@ -312,10 +422,34 @@ fn tell(mut found: Vec<Found>, cx: &mut App) {
         );
     }
     this.found = found;
+    tell_open(cx);
+}
+
+/// Shows the message about every problem that the person does not know yet.
+fn tell_open(cx: &mut App) {
+    let this = cx.global::<Preferences>();
+    let is_open = |problem: &&Found| !this.closed.contains(problem);
+    let open: Vec<_> = this.found.iter().filter(is_open).cloned().collect();
     if open.is_empty() {
         crate::messages::withdraw(crate::messages::Topic::Settings, cx);
     } else {
         crate::messages::show(messages::problems(open), cx);
+    }
+}
+
+/// Notes that a window shows a wrong value of these at its setting. A message would only repeat it, and
+/// lie over the buttons that help.
+pub(crate) fn are_seen(settings: &[Name], cx: &mut App) {
+    let Some(this) = cx.try_global::<Preferences>() else {
+        return;
+    };
+    let is_at_a_setting = |found: &&Found| settings.iter().any(|name| found.is_about(*name));
+    let is_new = |found: &&Found| !this.closed.contains(found);
+    let new = this.found.iter().filter(is_at_a_setting).filter(is_new);
+    let new: Vec<_> = new.cloned().collect();
+    if !new.is_empty() {
+        close(&new, cx);
+        tell_open(cx);
     }
 }
 
@@ -366,7 +500,7 @@ pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
         return None;
     }
     for (edit, _) in this.choices.values() {
-        this.files.wanted.add(*edit);
+        this.files.wanted.add(edit.clone());
     }
     let files = Arc::clone(&this.files);
     Some(cx.background_spawn(async move {

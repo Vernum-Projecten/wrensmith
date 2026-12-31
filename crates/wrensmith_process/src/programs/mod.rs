@@ -3,6 +3,7 @@
 
 //! Every program that the app started, from the start to the end.
 //!
+//! - `chosen`: programs that the user chose a file for
 //! - `list`: what runs now
 //! - `notebook`: tells the guard and a file about it, on macOS and Linux
 //! - `courier`: brings that there without making anyone wait
@@ -13,6 +14,7 @@
 //! - `error`: why something did not start
 
 mod batch;
+mod chosen;
 #[cfg(unix)]
 mod courier;
 mod error;
@@ -31,6 +33,7 @@ use std::time::Duration;
 
 #[cfg(windows)]
 pub(crate) use batch::batch_line;
+use chosen::Chosen;
 pub use error::StartError;
 use list::List;
 pub use list::Protection;
@@ -42,7 +45,7 @@ use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
-use crate::request::{Program, Start, is_git};
+use crate::request::{Program, RequestError, Start, UserChoice, is_git};
 use wrensmith_project::trust::TrustedProject;
 
 /// How long a shell that took too long may take to end.
@@ -100,8 +103,8 @@ impl Setup {
 /// Use [`Programs::end_all`] to ask them first.
 ///
 /// The interface may call these at any moment, also while it draws, because they wait for
-/// nothing: [`Programs::protection`], [`Programs::environment`], [`Programs::refresh`] and
-/// [`Programs::take_leftovers`]. Every other method can wait for the shell, the disk, the guard
+/// nothing: [`Programs::protection`], [`Programs::environment`], [`Programs::refresh`],
+/// [`Programs::take_leftovers`], [`Programs::choose`] and [`Programs::chosen_place`]. Every other method can wait for the shell, the disk, the guard
 /// or a program, and so does dropping this. Those belong in a background task.
 #[derive(Debug)]
 pub struct Programs {
@@ -114,6 +117,7 @@ struct Inner {
     setup: Setup,
     store: Arc<Store>,
     list: Arc<List>,
+    chosen: Chosen,
 }
 
 impl Programs {
@@ -139,6 +143,7 @@ impl Programs {
             list: List::open(&setup).map_err(StartError::System)?,
             setup,
             store: Arc::new(Store::asking()),
+            chosen: Chosen::default(),
         });
         if inner.setup.asks_the_system {
             Inner::ask_in_the_background(&inner, FIRST)?;
@@ -202,6 +207,29 @@ impl Programs {
     #[must_use]
     pub fn wait_for_environment(&self) -> Origin {
         self.inner.store.wait_until_answered().origin.clone()
+    }
+
+    /// Takes the file that the user chose for a program, such as `git`, or nothing for the one in `PATH`.
+    ///
+    /// It counts from the next start on. When the file is not there, nothing else is started in its
+    /// place. The folder of a chosen `cargo` stands first in the `PATH` of Cargo, so that it finds the
+    /// `rustc` beside it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::NotAbsolute`] when the path is not a full one. The last choice stays then.
+    pub fn choose(
+        &self,
+        name: &'static str,
+        place: Option<UserChoice<PathBuf>>,
+    ) -> Result<(), RequestError> {
+        self.inner.chosen.choose(name, place)
+    }
+
+    /// Returns the file that the user chose for a program, whether it is there or not.
+    #[must_use]
+    pub fn chosen_place(&self, program: &Program) -> Option<PathBuf> {
+        self.inner.chosen.place(program)
     }
 
     /// Finds a program without starting it. It waits for the first environment.
@@ -332,10 +360,14 @@ impl Inner {
         program: &Program,
         project: Option<&std::path::Path>,
     ) -> Result<FoundProgram, FindError> {
-        let answer = self.store.wait();
+        let mut environment = self.store.wait().environment.clone();
+        if let Some(place) = self.chosen.place(program) {
+            return find::chosen(&place, &environment);
+        }
+        self.chosen.go_first(program, &mut environment);
         find::find(
             program.which(),
-            &answer.environment,
+            &environment,
             &self.list.app().place(),
             project,
         )
@@ -357,6 +389,7 @@ impl Inner {
         }
         let found = self.find(&start.program, start.folder.project_root())?;
         let mut environment = self.store.wait().environment.clone();
+        self.chosen.go_first(&start.program, &mut environment);
         if found.is_batch() {
             // `cmd.exe` looks in the current folder first, which can be the project.
             // https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw

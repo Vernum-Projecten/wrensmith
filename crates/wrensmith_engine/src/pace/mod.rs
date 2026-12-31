@@ -17,12 +17,14 @@ pub(crate) mod tests;
 use std::time::{Duration, Instant};
 
 use bevy::app::{App, Plugin};
+use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::render::RenderApp;
 use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
 use crate::scene::{Files, Problems, Scenes};
+use crate::select::Selected;
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
 use crate::{disk, input, picture, questions, view};
@@ -69,6 +71,7 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     app.update();
     let mut clock = Clock::new(Instant::now());
     let mut told_late = false;
+    let mut told_view = None;
     loop {
         let heard = match listen(app, link, &clock) {
             Ok(heard) => heard,
@@ -77,10 +80,12 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         clock.begins(Instant::now());
         // The answer to a long edit comes late, and the app must not start another engine for it.
         let works = link.handle().works(LONGEST_WORK);
+        // A question can be about what the inputs before it did.
+        let more = input::give_round(app.world_mut());
         disk::work(app.world_mut());
         questions::work(app.world_mut());
         drop(works);
-        let (moves, is_late) = update(app);
+        let (moves, is_late) = update(app, more);
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);
         }
@@ -97,7 +102,12 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             );
             return Ended::Broken(why);
         }
-        app.world_mut().resource_mut::<Scenes>().tell(link);
+        // Telling the app is no change of them, and the systems that follow them would never rest.
+        let mut scenes = app.world_mut().resource_mut::<Scenes>();
+        scenes.bypass_change_detection().tell(link);
+        let mut selected = app.world_mut().resource_mut::<Selected>();
+        selected.bypass_change_detection().tell(link);
+        told_view = questions::tell_view(app.world_mut(), link, told_view);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {
@@ -131,11 +141,8 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
             }
             FromApp::Gone(how) => return Err(Ended::Gone(how)),
             FromApp::Asked(asked) => world.resource_mut::<Questions>().add(asked),
-            FromApp::Input { number, input } => {
-                input::give(world, &input);
-                view::note_input(world, number);
-            }
-            FromApp::UnknownInput { number } => view::note_input(world, number),
+            FromApp::Input { number, input } => input::add(world, number, Some(input)),
+            FromApp::UnknownInput { number } => input::add(world, number, None),
             // NOTE: our own design; a newer link has a message that this engine cannot know.
             _ => {}
         }
@@ -148,13 +155,22 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
 /// This is `App::update` with a choice. The part of Bevy that draws hears what changed in rounds
 /// without drawing the next time: the lists of what is gone stay until then, and
 /// `redraw::keep_messages` keeps the messages.
-fn update(app: &mut App) -> (bool, bool) {
+///
+/// Inputs that need rounds of their own get them here, and only the last one draws.
+fn update(app: &mut App, more: bool) -> (bool, bool) {
     app.main_mut().run_default_schedule();
+    let mut more = more;
+    while more {
+        app.world_mut().resource_mut::<Redraw>().draws_later();
+        more = input::give_round(app.world_mut());
+        app.main_mut().run_default_schedule();
+    }
     let outlook = app.sub_app_mut(RenderApp).world_mut();
     let outlook = picture::look_ahead(outlook);
     let mut redraw = app.world_mut().resource_mut::<Redraw>();
     let draws = redraw.decide(outlook);
-    let waits = redraw.is_asked() && !outlook.can_send;
+    let is_made = !outlook.is_whole && !outlook.is_late;
+    let waits = is_made || (redraw.is_asked() && !outlook.can_send);
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();

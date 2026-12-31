@@ -4,6 +4,7 @@
 //! Tests of the app through its windows.
 
 mod about;
+mod commit;
 #[path = "../../examples/pictures/desk.rs"]
 mod desk;
 mod direction;
@@ -14,6 +15,7 @@ mod gallery;
 mod language;
 mod main_window;
 mod menus;
+mod moved;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod painted;
 #[expect(

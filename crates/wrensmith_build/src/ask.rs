@@ -3,6 +3,7 @@
 
 //! Asks a program one short question, such as its version.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use wrensmith_process::{
@@ -28,6 +29,8 @@ pub(crate) enum Answer {
     },
     /// There is no such program.
     NotFound,
+    /// The user chose this file, and it does not start.
+    ChosenDoesNotStart(PathBuf),
     /// It did not start, for this reason.
     NotStarted(String),
     /// It did not start or did not end in time.
@@ -41,6 +44,7 @@ pub(crate) fn ask(
     folder: Folder,
     arguments: &[&'static str],
 ) -> Answer {
+    let chosen = programs.chosen_place(&program);
     let start = Start::new(program, folder);
     let start = start
         .arguments(arguments.iter().copied().map(Word::fixed))
@@ -50,7 +54,12 @@ pub(crate) fn ask(
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
         .output(Output::Keep { bytes: MOST })
         .errors(Output::Keep { bytes: MOST });
-    answer(programs.start(start))
+    match (answer(programs.start(start)), chosen) {
+        (Answer::NotFound | Answer::NotStarted(_), Some(place)) => {
+            Answer::ChosenDoesNotStart(place)
+        }
+        (answer, _) => answer,
+    }
 }
 
 /// Waits for the answer of a program that keeps its output.

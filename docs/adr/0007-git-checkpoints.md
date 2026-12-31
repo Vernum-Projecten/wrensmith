@@ -75,8 +75,10 @@ starts no program.
      checkpoint. One that differs moves back, and the answer names it. No time or size is trusted for this.
    - All of them are read once more at the end, because a program can keep a file open and write to it after
      it moved. Finishing after a crash does so at its begin and at its end.
-   - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On a disk
-     that cannot do so, such as FAT, nothing stands in the place for a moment.
+   - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On macOS the
+     app asks the disk first whether it can, because FAT writes over the old file on versions before 27.2.
+     On a disk that cannot do so nothing stands in the place for a moment. After a crash there, going on
+     and going back both work, because the note has every place.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
      to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
      does not show the change yet. The version before that is in the checkpoint.

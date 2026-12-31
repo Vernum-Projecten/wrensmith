@@ -13,6 +13,8 @@
 //! - `scene` holds the open scenes, and lets the view follow each edit of them.
 //! - `disk` saves scenes, keeps unsaved edits for a crash, and notices changes from outside.
 //! - `view` is the picture and the camera in it.
+//! - `gaze` moves that camera, and `show` says how the view shows a scene.
+//! - `select` knows what is selected, and `tools` what the mouse does.
 //! - `picture` copies what the graphics card drew and hands it to the app.
 //! - `input` turns the mouse and the keys into the events of Bevy.
 //!
@@ -44,12 +46,16 @@
 #[cfg(test)]
 mod desk;
 mod disk;
+mod gaze;
 mod input;
 mod pace;
 mod picture;
 mod questions;
 mod scene;
+mod select;
+mod show;
 mod start;
+mod tools;
 mod trouble;
 mod view;
 
