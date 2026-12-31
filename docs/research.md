@@ -591,8 +591,12 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   moment later, so the first measure of a window is not yet how it was asked for.
 - Ending an app on Windows from outside: GPUI 0.3.0 has a hidden window for its own messages. It
   passes `WM_CLOSE` on to the system, which removes that window (`platform.rs` of
-  `gpui_platform_windows`). `taskkill` without `/F` can send it there, and then the app stays
-  without a window. Read in the source on 2026-12-30, and **not seen on a computer yet**.
+  `gpui_platform_windows`). Tried on 2026-12-31 on `windows-latest` with a development build:
+  `taskkill` without `/F` ended the app 8 of 8 times with code 0, and so did the two messages of a
+  shutdown, 3 of 3 times. `whole_app` tests `taskkill` and the two messages of a log off. `WM_CLOSE`
+  to the hidden window alone left the app running each time, and we know of no program that sends it
+  there alone. **Not tried:** a real log off, and an app that is busy at that moment. There the hidden
+  window can go first.
 - Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
   real scale, and the screens in its list with the next whole number. We always take the screen
   from the list. **No such screen was tried,** a test has the numbers.
@@ -1651,7 +1655,7 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 
 ### Two parts without a clear licence (2026-12-31)
 
-[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps both. An AI read these pages and is no lawyer.
+[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps them. An AI read these pages and is no lawyer.
 
 **The tables of AgX and Filmic**
 
@@ -1693,6 +1697,8 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 - The fog has formulas from Microsoft, [Catlike Coding](https://catlikecoding.com/unity/tutorials/license/), whose
   code is under MIT-0, and iquilezles.org, which did not open. A ray and a triangle meet as in
   a paper of 1997, after scratchapixel.com, which did not open either. These are formulas and methods.
+- The article about [the ring](http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html) names no
+  licence. The one about the capsule answered with 403.
 - The code for `parallax_mapping.wesl` comes from sunandblackcat.com. Its page has a copyright and no licence.
 
 **The descriptions of KDE**
@@ -1702,6 +1708,11 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 - [Debian](https://metadata.ftp-master.debian.org/changelogs/main/r/rust-wayland-protocols-plasma/stable_copyright)
   and [Fedora](https://src.fedoraproject.org/rpms/rust-wayland-protocols-plasma/blob/rawhide/f/rust-wayland-protocols-plasma.spec)
   ship it, and name each licence.
+- Zed, the editor of the makers of GPUI, has version 0.3.9 in its
+  [`Cargo.lock`](https://github.com/zed-industries/zed/blob/a83ce67129ca2ba66addf5f5707cd2aa775f9f5b/Cargo.lock).
+  It makes its list of licences with `cargo about`, and
+  [the settings for that](https://github.com/zed-industries/zed/blob/a83ce67129ca2ba66addf5f5707cd2aa775f9f5b/script/licenses/zed-licenses.toml)
+  name neither this library nor the LGPL.
 - About the same question for `wayland-protocols-misc`, a maintainer
   [says](https://github.com/Smithay/wayland-rs/issues/796) that such a file is only read while building,
   and that nothing of it is in the program. The issue is open.

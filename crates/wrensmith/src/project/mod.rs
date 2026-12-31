@@ -22,7 +22,7 @@ mod page;
 mod play;
 mod problems;
 mod status;
-mod words;
+pub(crate) mod words;
 
 use std::path::PathBuf;
 use std::sync::Arc;
