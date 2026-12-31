@@ -12,7 +12,8 @@ use bevy::image::Image;
 use bevy::render::Extract;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    CommandEncoderDescriptor, PipelineCache, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    Buffer, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, PipelineCache,
+    TexelCopyBufferInfo, TexelCopyBufferLayout,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
@@ -27,6 +28,9 @@ use crate::view::View;
 /// The bytes of a pixel in the format of the view.
 const PIXEL: u32 = 4;
 
+/// The bytes of the number that comes after the pixels.
+const NUMBER: u64 = 8;
+
 /// Copies the view out of the graphics card.
 #[derive(Resource)]
 pub(crate) struct Copier {
@@ -34,6 +38,10 @@ pub(crate) struct Copier {
     to: Sender<Copied>,
     view: Option<AssetId<Image>>,
     shows: InputNumber,
+    /// The number of the last copy. The first one is 1, because fresh memory holds zeros.
+    number: u64,
+    /// Where the number waits on the graphics card.
+    mark: Option<Buffer>,
     last: Last,
     /// Whether only what the tools need later is being made. The scene shows whole meanwhile.
     prepares: bool,
@@ -76,6 +84,8 @@ impl Copier {
             to,
             view: None,
             shows: InputNumber::default(),
+            number: 0,
+            mark: None,
             last: Last::Sent,
             prepares: false,
         }
@@ -172,7 +182,20 @@ fn start_copy(
     let step = RenderDevice::align_copy_bytes_per_row(row);
     let bytes_per_row = u32::try_from(step).ok()?;
     let bytes = u64::from(bytes_per_row).checked_mul(u64::from(extent.height))?;
-    let (buffer, give_back) = copier.pool.take(device, bytes)?;
+    let (buffer, give_back) = copier.pool.take(device, bytes.checked_add(NUMBER)?)?;
+    // NOTE: macOS can ignore all work after a fault, and wgpu 30.0.2 says nothing (its issue 9545).
+    // The number then stays an old one. It finds no single lost piece of work, and it goes when
+    // wgpu tells such a fault, see `docs/research.md`.
+    copier.number = copier.number.checked_add(1)?;
+    let mark = copier.mark.get_or_insert_with(|| {
+        device.create_buffer(&BufferDescriptor {
+            label: Some("number of the picture"),
+            size: NUMBER,
+            usage: BufferUsages::COPY_SRC | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    });
+    queue.write_buffer(mark, 0, &copier.number.to_le_bytes());
     let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
         label: Some("picture for the app"),
     });
@@ -188,9 +211,10 @@ fn start_copy(
         },
         extent,
     );
+    encoder.copy_buffer_to_buffer(mark, 0, &buffer, bytes, NUMBER);
     queue.submit([encoder.finish()]);
     // It ends when the app does, and then nobody needs the picture.
-    let picture = Copied::new(buffer, give_back, size, step, copier.shows);
+    let picture = Copied::new(buffer, give_back, size, step, copier.shows, copier.number);
     copier.to.send(picture).ok()
 }
 

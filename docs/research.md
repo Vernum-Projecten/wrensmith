@@ -162,6 +162,15 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- **macOS can ignore work, and wgpu says nothing.** wgpu 30.0.2 takes a command buffer that ended with an
+  error for one that is done (`Fence::get_latest` in `wgpu-hal/src/metal/mod.rs`). Its issue
+  [9545](https://github.com/gfx-rs/wgpu/issues/9545) is open, and pull request
+  [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
+  on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
+  one of them macOS then ignored all other work, 1184 command buffers, and the app got old
+  memory for each new picture. So a number travels with the picture, and a wrong one ends the engine with
+  `GraphicsLost`. It does **not** find one lost command buffer among the 67 of a picture. It goes when wgpu
+  tells such a fault.
 - On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
   compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
   from a file that was not open. Programs without a bundle share one such cache, the folder

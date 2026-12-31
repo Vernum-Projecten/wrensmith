@@ -1,17 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The second try of a test after the driver of a Mac built no shader.
+//! The second try of a test after the driver of a Mac built no shader, or ignored work.
 //!
 //! On the virtual Macs of GitHub that happens by chance, and the app then starts the engine again.
-//! `.config/nextest.toml` gives each test a second try there. It counts only after this one reason,
-//! so another test that fails by chance still fails, and so does a shader that never works.
+//! `.config/nextest.toml` gives each test a second try there. It counts only after these reasons, so
+//! another test that fails by chance still fails, and so does a shader that never works.
 
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-/// How the engine logs this reason, and how wgpu does it for its own two shaders while the card opens.
-const REASONS: [&str; 3] = [
+/// How the engine logs these reasons, and how wgpu does it for its own two shaders while the card opens.
+const REASONS: [&str; 4] = [
+    "the graphics card ignored work",
     "why=ShaderRefused",
     "indirect-validation error: ComputePipeline(Internal(",
     "indirect-draw-validation error: ComputePipeline(Internal(",
@@ -30,8 +31,11 @@ pub(crate) fn note(line: &str) {
 pub(crate) fn check() -> io::Result<()> {
     let is_first = env::var("NEXTEST_ATTEMPT").is_ok_and(|number| number == "1");
     match mark() {
-        Some(mark) if !is_first && !mark.exists() => {
-            Err(io::Error::other("the first try failed for another reason"))
+        Some(mark) if !is_first => {
+            let reason = fs::read_to_string(mark)
+                .map_err(|_missing| io::Error::other("the first try failed for another reason"))?;
+            println!("This is the second try. The first one ended because of the driver: {reason}");
+            Ok(())
         }
         _ => Ok(()),
     }
