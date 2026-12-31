@@ -79,3 +79,5 @@
   - [0049: A game reads its scenes with a small library of ours](adr/0049-scenes-in-games.md)
   - [0050: Parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)
   - [0051: The system says how a day is written](adr/0051-days-and-times.md)
+  - [0052: Games for the browser and for phones](adr/0052-games-for-web-and-phones.md)
+  - [0053: Wrensmith on ARM](adr/0053-wrensmith-on-arm.md)

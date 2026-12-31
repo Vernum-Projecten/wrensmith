@@ -689,7 +689,8 @@ The crates without Bevy or GPUI compile fast and are tested without a window. Th
 
 | Path | Holds | In Git |
 | --- | --- | --- |
-| `src/`, `Cargo.toml` | The game | Yes |
+| `src/`, `Cargo.toml` | The game. It starts in `src/lib.rs`, and `src/main.rs` calls that (planned, [ADR 0052](adr/0052-games-for-web-and-phones.md)) | Yes |
+| `platforms/android`, `platforms/ios` | Settings for phones, when the game is made for them (planned) | Yes |
 | `assets/*.bsn` | Scenes as text | Yes |
 | `art/*.blend` | Blender sources | Yes, Git LFS advised |
 | `assets/models/*.glb` | Exported models | Yes, Git LFS advised |
