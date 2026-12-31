@@ -346,8 +346,41 @@ mod tests {
         ] {
             let now = about(&folder(place), Some("7-9"), id, true);
             assert_eq!(one.matches(&now), Some(expected), "{place} {id:?}");
+            assert_eq!(one.is_own(&now), expected == Match::Same, "{place} {id:?}");
         }
         Ok(())
+    }
+
+    /// The answer that it is the same project can be wrong, and then the first one keeps its store.
+    #[test]
+    fn a_project_goes_on_only_where_nothing_speaks_against_it() {
+        let fat = about("/none/one", Some("5-0"), Some("1"), false);
+        let usual = about("/none/one", Some("5-0-disk"), Some("1"), true);
+        for (store, folder, number, id, is_sure, expected) in [
+            (&fat, "/none/one", "5-0", Some("1"), false, true),
+            // Linux makes up such numbers anew.
+            (&fat, "/none/one", "6-0", Some("1"), false, true),
+            (&fat, "/none/one", "5-0", None, false, false),
+            (&fat, "/none/two", "5-0", Some("1"), false, false),
+            // Another disk stands in the place of the first one.
+            (&fat, "/none/one", "5-0-disk", Some("1"), true, false),
+            (&usual, "/none/one", "5-0", Some("1"), false, false),
+            (&usual, "/none/one", "6-9-disk", Some("1"), true, false),
+        ] {
+            let now = about(folder, Some(number), id, is_sure);
+            let is_own = store.is_own(&now);
+            assert_eq!(is_own, expected, "{folder} {number} {id:?} {is_sure}");
+        }
+    }
+
+    /// The folder is on a disk with FAT now, so a new number says nothing any more.
+    #[test]
+    fn a_store_follows_the_kind_of_the_disk() {
+        let mut store = about("/none/one", Some("5-0-disk"), None, true);
+        let fat = |number| about("/none/one", Some(number), None, false);
+        assert!(store.follow(fat("5-0")));
+        assert!(store.is_own(&fat("6-0")));
+        assert!(!store.follow(fat("5-0")), "it is no news");
     }
 
     /// Two projects that are open would share it from then on.

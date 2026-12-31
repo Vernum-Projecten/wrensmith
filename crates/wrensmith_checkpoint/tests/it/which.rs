@@ -289,11 +289,19 @@ fn a_store_in_use_can_be_chosen_and_stays_with_its_project() -> Answer {
     // A large file and a small one lie in two kinds of places.
     world.write("large", vec![7; 400_000])?;
     let second = game.record(asked("two"), &quiet())?.checkpoint.id;
+    let deleted = game.record(asked("deleted"), &quiet())?.checkpoint.id;
+    game.delete(deleted, &quiet())?;
     let castle = world.path("castle");
     fs::create_dir_all(&castle)?;
     let first = only(world.stores().list()?.stores, 2)?;
     let chosen = world.choose(&castle, Choice::ByHand(&first))?;
     assert_eq!(ids(&chosen)?, [second, made]);
+    // What the app remembers of the files of one project is wrong for another one.
+    let stores = world.stores_folder()?.read_dir()?.flatten();
+    let remembers = stores.filter(|store| store.path().join("seen").exists());
+    assert_eq!(remembers.count(), 1);
+    let next = chosen.record(asked("next"), &quiet())?.checkpoint.id;
+    assert!(next > deleted, "no number is given twice");
     assert_eq!(chosen.check(&quiet())?, []);
     use_for_months(&chosen, &world, &castle)?;
     world.write("scene", "more work")?;
