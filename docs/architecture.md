@@ -115,7 +115,7 @@ shows scenes, and has no screens for edits or the tools of the view yet.
 | The app asks for the end | An answer, then `Left(Asked)` | 0 |
 | The app is gone | Nothing. The engine ends by itself, at the latest after a second, also in the middle of its work | 1 |
 | Nothing can draw | `Left(NoGraphics)` | 1 |
-| A panic, a graphics card that refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
+| A panic, a graphics card that does not open, refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
 
 The app has to read the standard error of the engine all the time, or the engine stops when that
 is full.
@@ -163,9 +163,17 @@ sequenceDiagram
   while it opens. Any picture shows that the engine works, and then the counting begins anew, also
   after the tab closed or the person started the 3D view again. A scene that ends the engine after
   its first picture stays closed after the third time. An hour of work in between begins that
-  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  counting anew. When the engine says that the graphics card did not open, or that its driver refused
+  a shader, no scene is blamed. The app starts the engine again after each pause, and at the end it says
+  that reason. A shader that is refused each time can still be one that only one scene
+  needs. So the scene that the engine worked on is then closed until a person opens it again, and the
+  others open. An engine that ended before its project was open had none. When a second scene meets
+  the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
+  A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
+  `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
-  it when the engine named a lost graphics card, the system or its own mistake as the reason. Then the
+  it when the engine named a lost graphics card, a driver that built no shader, the system or its own
+  mistake as the reason. Then the
   pauses begin anew for the other scenes.
 - **When the engine hangs,** the app says so after 5 seconds, or after 2 minutes while the engine says that it
   works on a scene, and nothing in the app waits for it. The engine only counts as there when its main loop gets to its messages. The time that the
@@ -284,7 +292,10 @@ scene with `ListThings`, `ReadThing` and `ListSteps`.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
-with it too.
+with it too. `wrensmith_loader` is what the game uses, until Bevy can load a `.bsn` file itself. A project gets
+one line for it in its `Cargo.toml` and one that adds the plugin, and the app shows both before it writes them
+([ADR 0049](adr/0049-scenes-in-games.md)). The engine makes its values with the same code, and a test holds the
+things of the view against those of a game.
 
 ### Changes while the game runs
 
@@ -439,7 +450,8 @@ has the reasons.
   itself whether it is there, gone, or on a disk that is not connected.
 - **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
   `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
-  `{{name}}`, `{{bevy}}` and `{{rust}}` are filled in. The title and picture of a template are texts
+  `{{name}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. Each starts with the scene
+  `assets/scenes/first.bsn`. The title and picture of a template are texts
   and pictures of the app, found by the name of its folder.
 - **The check of the computer** looks for Rust, the linker and libraries of the system, and Git. It
   runs in a folder of the app, so no project has a say. On macOS it asks `xcode-select` first,
@@ -542,17 +554,44 @@ A checkpoint is the state of every file of a project that belongs in it. It lies
 project names, and the repository of the project is never written to.
 
 - **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
-  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
-- **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
-  `would_leave_out` says that before the first one.
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`. `unread` names the
+  stores that are damaged. One of them can be the store of a project that seems to have no checkpoint.
+- **`Stores::list`** has every store, with the place of its project, the number of checkpoints and the date of
+  the last one. A project without a checkpoint needs a way to it, for the case that the app does not know it
+  again. Answer with `Choice::ByHand`. Say before that this project gets a copy of the checkpoints, that the
+  first store stays as it is for its own project, and that the user can delete it in this list. `InUse::Unknown`
+  means that its disk is away or says too little, so say that before you offer to delete it. `unread` names
+  the stores that nobody can read. `StoreError::Taken` means that the list is old, so load it again.
+- **`Checkpoints::record`** keeps the present state, and names earlier checkpoints that are damaged.
+  `left_out` says what is not in it and why, and `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
   both sides.
-- **`restore`** records the present state and then brings the earlier one back. `Restored` names what
-  stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
+- **`restore`** records the present state and then brings the earlier one back. `Restored` names what stayed
+  as it is, and `given_back` where a text went that a program wrote during a crash. `NoRights` and `InUse`
+  name what is in the way, and nothing has changed then.
+- **`restore_without_damaged`** is the offer after `Damaged`, which names the files that the store has lost.
+  `finish_without_damaged` is the same for a restore that stopped. `NoList` says that a checkpoint has lost
+  its first list, so nothing of it can come back.
+- **`check`** reads the whole store and returns the damaged checkpoints. Call it when nothing else happens.
+  Stopping it forgets nothing that it found.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
-  middle goes on or back with `finish`.
-- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
-  the disks that were away when a restore looked for them. A text that somebody wrote there comes back with this.
+  middle goes on or back with `finish`. `began_in` names the folder in which it began, when that is another one
+  than now. The project moved then, or got the checkpoints of another one. The question names it, and says that
+  both answers replace files in this project.
+- **`fetch_from_disks`** belongs after that, whenever a disk comes back, and right after a `finish` that names
+  a disk in `not_connected`, because that one can be there by now. `Restored::not_connected` names
+  the disks that were away when a restore looked for them, and `not_found` our folders that are nowhere in
+  the project. A text that somebody wrote there comes back with this. `waits_for` lists what is still missing,
+  and `stop_waiting` gives it up. Only the user may ask for that.
+- **`recover`** is the offer after `DamagedNote`, from any call. The question says that a restore stopped, that
+  nobody can finish it, and that the project can be a mix of two states. The answer names the texts that got
+  a place in the project, and in `stays` each folder in which something is left or can be. `WhyStays` has the
+  reason, such as `Closed` for one that nobody could look into or take a text out of. Offer it again when `left_out` names a folder
+  of ours.
+- **`GivenBack`** says where a text stands again, and `is_there` whether it still does. Without that and without
+  a `checkpoint` somebody deleted or changed it in the meantime, so say that it is gone.
+- **`ProjectMoved` and `Taken`** can come from every call. Another folder stands in the place of the project,
+  or its checkpoints went to another one. Open the project again.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
 
 Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
@@ -590,7 +629,7 @@ sequenceDiagram
 | Crate | Holds | Depends on Bevy |
 | --- | --- | --- |
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
-| `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
+| `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
@@ -598,6 +637,7 @@ sequenceDiagram
 | `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted, and folders that the app makes for itself. The engine needs it in a game too | No |
 | `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
+| `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |

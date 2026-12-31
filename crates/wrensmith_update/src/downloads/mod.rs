@@ -15,6 +15,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use wrensmith_place::app::{AppFolder, At};
+#[cfg(windows)]
+use wrensmith_place::number_of_disk;
 use wrensmith_project::{Folders, create_private_folder};
 
 use crate::Problem;
@@ -114,7 +116,33 @@ impl Downloads {
             }
             Ok(open)
         };
-        make().map_err(Problem::of_downloads(&self.0))
+        let open = make().map_err(Problem::of_downloads(&self.0))?;
+        #[cfg(windows)]
+        self.is_protected()?;
+        Ok(open)
+    }
+
+    /// Refuses a folder outside of the profile of this user, such as one behind a link or on a disk that is connected
+    /// in the profile. Only the profile keeps other users out, and the app itself stands in it too.
+    ///
+    /// The cache is `Wrensmith\cache` there, so the profile is the third folder above this one.
+    #[cfg(windows)]
+    fn is_protected(&self) -> Result<(), Problem> {
+        let real = |path: &std::path::Path| {
+            std::fs::canonicalize(path).map_err(Problem::of_downloads(&self.0))
+        };
+        let folder = real(&self.0)?;
+        let profile = self.0.ancestors().nth(3).map(real).transpose()?;
+        let is_inside = profile.is_some_and(|profile| {
+            // The path of a disk without a letter stays inside.
+            let disk = number_of_disk(&profile);
+            folder.starts_with(&profile) && disk.is_some() && disk == number_of_disk(&folder)
+        });
+        if is_inside {
+            Ok(())
+        } else {
+            Err(Problem::OutsideOfTheProfile(self.0.clone()))
+        }
     }
 
     /// Opens the folder when it is one of this user. In that of another one nothing is ours.
@@ -140,7 +168,10 @@ impl Downloads {
                 Err(io::ErrorKind::PermissionDenied.into())
             }
         };
-        open().map_err(Problem::of_downloads(&self.0))
+        let open = open().map_err(Problem::of_downloads(&self.0))?;
+        #[cfg(windows)]
+        self.is_protected()?;
+        Ok(open)
     }
 
     /// Removes these of our files and folders. Nobody waits for that, so an error only goes to the log.

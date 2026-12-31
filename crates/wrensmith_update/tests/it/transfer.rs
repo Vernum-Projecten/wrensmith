@@ -273,6 +273,26 @@ fn nothing_behind_a_link_is_touched() -> Answer {
     Ok(())
 }
 
+/// There another user could change the script that installs the new version.
+#[cfg(windows)]
+#[test]
+fn a_cache_that_leads_out_of_the_profile_is_refused() -> Answer {
+    let world = World::new()?;
+    let home = std::env::home_dir().ok_or("no home folder")?;
+    let elsewhere = tempfile::tempdir_in(home)?;
+    let cache = world.folders().cache().to_owned();
+    fs::create_dir_all(cache.parent().ok_or("no folder")?)?;
+    link(elsewhere.path(), &cache)?;
+    let (step, problem) = failed(world.start(OLD)?.fetch()?)?;
+    assert_eq!(step, Step::Download);
+    let folder = cache.join("update");
+    assert!(
+        matches!(&*problem, Problem::OutsideOfTheProfile(at) if *at == folder),
+        "{problem:?}"
+    );
+    Ok(())
+}
+
 const PROXY: &str = "WRENSMITH_TEST_PROXY";
 
 /// The test below starts it, and otherwise it does nothing.

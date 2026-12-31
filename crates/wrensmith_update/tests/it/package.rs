@@ -67,7 +67,10 @@ pub(crate) fn app(folder: &Path, version: &str) -> Result<PathBuf, Box<dyn Error
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&app, fs::Permissions::from_mode(0o755))?;
+        // A disk that keeps no rights can refuse this.
+        if fs::metadata(&app)?.permissions().mode() & 0o777 != 0o777 {
+            fs::set_permissions(&app, fs::Permissions::from_mode(0o755))?;
+        }
     }
     Ok(app)
 }

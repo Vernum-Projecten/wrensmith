@@ -70,13 +70,56 @@ impl Ends {
     }
 }
 
+/// Where the driver of the graphics card refused a shader. That can go away by itself, or belong to
+/// what only one scene shows.
+#[derive(Debug, Default)]
+pub(super) struct Refusals {
+    /// How often it came after the engine had worked for a while, with this scene or with none.
+    late: BTreeMap<Option<PathInProject>, u32>,
+    /// The scene that is closed because of it. No picture came since.
+    closed: Option<PathInProject>,
+}
+
+impl Refusals {
+    /// Notes one after so much work, and says whether it came too often to start again.
+    pub(super) fn add_late(&mut self, scene: Option<&PathInProject>, worked: Duration) -> bool {
+        let count = self.late.entry(scene.cloned()).or_default();
+        if worked >= LONG_WORK {
+            *count = 0;
+        }
+        *count = count.saturating_add(1);
+        *count >= MOST_ENDS
+    }
+
+    /// Whether to close this scene when no try helped. When another one met the same just before, it
+    /// belongs to none of them.
+    pub(super) fn closes(&mut self, scene: &PathInProject) -> bool {
+        let is_alone = self.closed.as_ref().is_none_or(|closed| closed == scene);
+        if is_alone {
+            self.closed = Some(scene.clone());
+        }
+        is_alone
+    }
+
+    /// Notes that the engine works, because a picture of any scene came.
+    pub(super) fn works(&mut self) {
+        self.closed = None;
+    }
+
+    /// Forgets a scene whose tab closed.
+    pub(super) fn forget(&mut self, scene: &PathInProject) {
+        self.late.remove(&Some(scene.clone()));
+        self.closed.take_if(|closed| closed == scene);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use wrensmith_link::message::PathInProject;
 
     use std::time::Duration;
 
-    use super::{Ends, LONG_WORK, With};
+    use super::{Ends, LONG_WORK, Refusals, With};
 
     const SOON: Duration = Duration::from_secs(5);
 
@@ -144,5 +187,28 @@ mod tests {
             ends.works();
         }
         assert!(ends.add(With::Drawing(&a), SOON));
+    }
+
+    #[test]
+    fn a_shader_that_two_scenes_miss_belongs_to_none() {
+        let [a, b] = scenes();
+        let mut refusals = Refusals::default();
+        assert!(refusals.closes(&a) && refusals.closes(&a));
+        assert!(!refusals.closes(&b));
+        refusals.works();
+        assert!(refusals.closes(&b), "the other one was drawn since");
+    }
+
+    #[test]
+    fn a_shader_that_is_refused_later_has_a_limit_too() {
+        let [a, _] = scenes();
+        let mut refusals = Refusals::default();
+        let minutes = Duration::from_mins(2);
+        for scene in [Some(&a), None] {
+            for worked in [minutes, minutes, LONG_WORK, minutes] {
+                assert!(!refusals.add_late(scene, worked));
+            }
+            assert!(refusals.add_late(scene, minutes));
+        }
     }
 }

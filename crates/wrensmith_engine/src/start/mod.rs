@@ -21,7 +21,7 @@ use bevy::app::App;
 use tracing::{error, info, warn};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Handle, Introduction, Link};
-use wrensmith_link::message::{Leaving, PathInProject, ReasonCode};
+use wrensmith_link::message::{Event, Leaving, PathInProject, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
@@ -29,7 +29,7 @@ use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
-pub(crate) use graphics::{CardWatch, explain_refusal};
+pub(crate) use graphics::{CardWatch, explain};
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -92,10 +92,17 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let Some(graphics) = graphics else {
-        error!("no graphics card can draw, and there is no driver that draws without one");
-        link.leave(Leaving::NoGraphics);
-        return ExitCode::FAILURE;
+    let graphics = match graphics {
+        Ok(graphics) => graphics,
+        Err(missing) => {
+            // The app starts another engine, and says so when that does not help either.
+            if let Some(why) = missing.trouble() {
+                crash(&link, why, None);
+            }
+            error!("no graphics card can draw, and there is no driver that draws without one");
+            link.leave(Leaving::NoGraphics);
+            return ExitCode::FAILURE;
+        }
     };
     info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
     end_with_the_app(link.handle());
@@ -215,7 +222,8 @@ fn work(
             }
             app.finish();
             app.cleanup();
-            card.start(link.handle());
+            let main_loop = link.handle();
+            card.start(move || main_loop.wake());
             pace::work(&mut app, link, card)
         }));
         worked.unwrap_or_else(|_| stop())
@@ -238,6 +246,13 @@ impl Drop for Working {
     }
 }
 
+/// Names the scene, but not for a shader that the driver refused without a reason. The app leaves a
+/// scene closed that it hears of here.
+fn last_words(why: Trouble, scene: Option<PathInProject>) -> Event {
+    let scene = scene.filter(|_| !why.is(ReasonCode::ShaderRefused));
+    why.into_event(scene.clone(), scene)
+}
+
 /// Tells the app what happened, and ends the process while the connection is still open.
 ///
 /// Dropping the link would say goodbye, and the app would take that for a good end. The scene is
@@ -245,7 +260,7 @@ impl Drop for Working {
 fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
     // The text can name files of the project, and the app keeps this line in its log.
     error!(?why, "the engine stops");
-    if link.tell(why.into_event(scene.clone(), scene)).is_ok() && !link.flush(LAST_WORDS) {
+    if link.tell(last_words(why, scene)).is_ok() && !link.flush(LAST_WORDS) {
         warn!("the app does not hear why");
     }
     #[expect(
@@ -257,7 +272,30 @@ fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
 
 #[cfg(test)]
 mod tests {
-    use super::BEVY;
+    use wrensmith_link::message::{Event, PathInProject, ReasonCode};
+
+    use super::{BEVY, last_words};
+    use crate::trouble::Trouble;
+
+    #[test]
+    fn a_shader_that_the_driver_refuses_names_no_scene() {
+        for (code, names) in [
+            (ReasonCode::ShaderRefused, false),
+            (ReasonCode::GraphicsMemoryFull, true),
+        ] {
+            let shown = PathInProject::try_from("a.bsn".to_owned()).ok();
+            assert!(shown.is_some());
+            let event = last_words(Trouble::new(code, "why"), shown);
+            let Event::Problem { file, scene, .. } = event else {
+                panic!("{event:?}");
+            };
+            assert_eq!(
+                (file.is_some(), scene.is_some()),
+                (names, names),
+                "{code:?}"
+            );
+        }
+    }
 
     #[test]
     fn the_engine_names_the_bevy_that_it_is_built_with() {

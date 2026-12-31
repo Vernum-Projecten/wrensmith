@@ -49,6 +49,7 @@ pub(crate) fn app() -> App {
         ScenePlugin::sources(Files::default()),
         ScenePlugin::assets(),
         TransformPlugin,
+        bevy::scene::ScenePlugin,
         ViewPlugin,
         ScenePlugin,
         QuestionPlugin,

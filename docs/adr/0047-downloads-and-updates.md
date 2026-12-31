@@ -38,8 +38,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
    fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
-   that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
-   accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
+   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 comes along
+   once the question at the end of ADR 0040 is answered. The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
 4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
    30 December 2026. We build there, because a program asks for the C library of the computer that built
@@ -193,12 +193,22 @@ for the web.
     always stays. Beside the app, a folder of ours has to belong to this user, and may only hold what an update makes.
     A disk with FAT keeps no rights, so there nobody can ask for more.
 
-    **Two things go by the path,** because the systems have nothing else:
+    **Some things go by the path,** because the systems or the tools have nothing else:
 
-    - The two apps on macOS and Linux change places by their paths. Whoever can change the folder of the app can
-      change the app too, so the app promises nothing against them.
+    - Beside the app on macOS and Linux: the new folder is made by its path, and opened right after that. The app takes
+      it only when it is empty and belongs to this user. The unpacking, the copy of the AppImage, the start to try it
+      and the change of places go by the path too. The last step removes the folder by its path, and only when it is
+      empty. Whoever can change the folder of the app can change the app too, so the app promises nothing against
+      them. But nothing of a person is removed there.
     - On Windows `msiexec` and `cmd` only take a path, and Windows removes a file by its path. Nobody can move the
-      folder while the app has it open. After the app has ended, the profile of the user protects it.
+      folder while the app has it open. After the app has ended, the profile of the user protects it. A link can lead
+      the cache out of the profile, such as to a disk where other users can write. A disk without a letter can also be
+      connected in the profile, and its path does not show that, so the app compares the numbers of the two disks. In
+      both cases it refuses to update, and says why. It looks at the place, and not at the rights, because only unsafe
+      code could read those.
+
+    Some disks keep no owner and give everything to the administrator. The app asks such a disk with a file of its own,
+    and then takes the folder for its own.
 
     A program of the same user can still change files between a check and their use. It could as well change the
     installed app itself, which belongs to that user, so we do not promise anything against it.

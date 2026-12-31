@@ -224,7 +224,7 @@ fn signs() -> String {
     };
     let holder = thing("Holder", [0.0; 3], &three("Inside", -2.0));
     let all = [camera(), three("", 2.0), format!("{holder} {hidden}")];
-    format!("bevy_ecs::hierarchy::Children [ {} ]", all.join(" -- "))
+    all.join(" -- ")
 }
 
 #[test]

@@ -190,6 +190,8 @@ fn an_app_that_had_moved_away_comes_back() -> Answer {
     let world = World::new()?;
     let folder = beside(&world, rustix::process::getuid().as_raw(), "aB3dE9", 0o700)?;
     std::fs::rename(&world.app, folder.join("old"))?;
+    // Finder leaves it where a person looked.
+    std::fs::write(folder.join(".DS_Store"), "")?;
     let app = world.start(OLD)?;
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());

@@ -8,6 +8,7 @@ use toml_edit::{DocumentMut, Item};
 
 use super::ProjectName;
 use crate::bevy;
+use crate::loader::LoaderSource;
 
 mod files {
     include!(concat!(env!("OUT_DIR"), "/templates.rs"));
@@ -126,11 +127,16 @@ impl Template {
     }
 
     /// Returns the files of a project with this name, by their path in it.
-    pub(super) fn files(&self, name: &ProjectName) -> Vec<(&'static str, Cow<'static, [u8]>)> {
+    pub(super) fn files(
+        &self,
+        name: &ProjectName,
+        loader: &LoaderSource,
+    ) -> Vec<(&'static str, Cow<'static, [u8]>)> {
         let words = [
             ("{{name}}", name.as_str().to_owned()),
             ("{{bevy}}", bevy::SUPPORTED.to_string()),
             ("{{rust}}", bevy::RUST.to_string()),
+            ("{{loader}}", loader.value().to_string()),
         ];
         let fill = |bytes: &'static [u8]| match str::from_utf8(bytes) {
             Ok(text) if words.iter().any(|(word, _)| text.contains(word)) => {

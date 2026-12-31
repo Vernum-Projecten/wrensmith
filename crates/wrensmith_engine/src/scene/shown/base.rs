@@ -1,0 +1,226 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Other scenes that things start from, such as `:"tree.bsn"`.
+//!
+//! The loader of a game reads them, so a scene in a scene is here what it is in the game. Its first
+//! thing is the thing that names it. The others are no things of the document, as with a model.
+
+use std::any::TypeId;
+use std::collections::HashSet;
+
+use bevy::app::{App, SpawnScene};
+use bevy::asset::io::AssetSourceId;
+use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, Assets, Handle};
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::message::MessageCursor;
+use bevy::ecs::message::Messages;
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
+use bevy::ecs::schedule::common_conditions::on_message;
+use bevy::ecs::system::Local;
+use bevy::ecs::world::{FromWorld as _, World};
+use bevy::scene::ScenePatch;
+use wrensmith_bsn::PartKind;
+use wrensmith_loader::host::{Inside, LoadedScene, Size, check_depth};
+use wrensmith_loader::{BsnLoader, TooLarge, values};
+use wrensmith_scene::{Document, ThingId, ThingView};
+
+use super::ShownScene;
+use crate::scene::open::show_again;
+use crate::scene::source::Loader;
+
+/// Another scene that a thing starts from.
+#[derive(Debug)]
+pub(super) struct Base {
+    pub(super) file: Handle<ScenePatch>,
+    path: AssetPath<'static>,
+    /// Nothing while it is read, and when it cannot be used.
+    pub(super) scene: Option<LoadedScene>,
+    pub(super) inside: Inside,
+}
+
+/// The most things and components that other scenes bring into the view, as many as a scene may have.
+pub(super) const MOST: usize = if cfg!(test) { 10_000 } else { 1_000_000 };
+
+pub(super) fn add_to(app: &mut App) {
+    let loader = BsnLoader::from_world(app.world_mut())
+        .keep_unknown_lists()
+        .stay_in_the_source();
+    app.register_asset_loader(loader).add_systems(
+        SpawnScene,
+        follow_files
+            .run_if(on_message::<AssetEvent<ScenePatch>>)
+            .after(bevy::app::SceneSpawnerSystems::SceneSpawn),
+    );
+}
+
+/// Makes the things again whose other scene was read now.
+fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<ScenePatch>>>) {
+    let events = world.resource::<Messages<AssetEvent<ScenePatch>>>();
+    let events = seen.read(events).filter_map(|event| match event {
+        AssetEvent::LoadedWithDependencies { id } => Some(*id),
+        _ => None,
+    });
+    let read: HashSet<AssetId<ScenePatch>> = events.collect();
+    let bases = &world.resource::<ShownScene>().bases;
+    let things = bases
+        .iter()
+        .filter(|(_, base)| read.contains(&base.file.id()));
+    let mut things: Vec<ThingId> = things.map(|(thing, _)| *thing).collect();
+    if !things.is_empty() {
+        things.sort_unstable();
+        show_again(world, &things);
+    }
+}
+
+/// Returns the other scene that a thing starts from. Only the first one that a game takes counts.
+fn path_of(view: &ThingView<'_>, files: &values::Files) -> Option<AssetPath<'static>> {
+    let mut paths = view.parts().filter_map(|part| match part.read()?.kind {
+        PartKind::Scene { file, .. } => files.scene(&file, &AssetSourceId::Default).ok(),
+        _ => None,
+    });
+    paths.next()
+}
+
+impl ShownScene {
+    /// Returns the other scene that a thing starts from, when it was read.
+    pub(super) fn scene_of(&self, thing: ThingId) -> Option<&LoadedScene> {
+        self.bases.get(&thing)?.scene.as_ref()
+    }
+
+    /// Whether a thing starts from another scene than before.
+    pub(super) fn has_other_base(&self, view: &ThingView<'_>, files: &values::Files) -> bool {
+        let known = self.bases.get(&view.id()).map(|base| &base.path);
+        known != path_of(view, files).as_ref()
+    }
+
+    /// Finds the things whose other scene is too deep now and was not before, or the other way round.
+    pub(super) fn with_other_depth(&self, world: &World, document: &Document) -> Vec<ThingId> {
+        let patches = world.resource::<Assets<ScenePatch>>();
+        let bases = self.bases.iter().filter(|(thing, base)| {
+            let scene = patches.get(&base.file).and_then(LoadedScene::of);
+            let Some((view, scene)) = document.thing(**thing).zip(scene) else {
+                return false;
+            };
+            check_both(depth_of(document, &view), scene.depth()).is_ok() != base.scene.is_some()
+        });
+        let mut things: Vec<ThingId> = bases.map(|(thing, _)| *thing).collect();
+        things.sort_unstable();
+        things
+    }
+
+    /// Gives a thing everything that is in the scene that it starts from. Returns the limit when that is
+    /// too much.
+    pub(super) fn bring_base(
+        &mut self,
+        world: &mut World,
+        document: &Document,
+        view: &ThingView<'_>,
+    ) -> Result<(), TooLarge> {
+        // The file stays loaded while it is taken anew.
+        let old = self.remove_base(world, view.id());
+        let files = Loader::of(world).now();
+        let path = path_of(view, &files);
+        let (Some(path), Some(entity)) = (path, self.things.get(&view.id())) else {
+            return Ok(());
+        };
+        let file = files
+            .load(TypeId::of::<ScenePatch>(), path.clone())
+            .typed::<ScenePatch>();
+        self.add_files(HashSet::from([file.id().untyped()]));
+        drop(old);
+        let patches = world.resource::<Assets<ScenePatch>>();
+        let mut scene = patches.get(&file).and_then(LoadedScene::of);
+        let size = scene.as_ref().map_or(Size::default(), LoadedScene::size);
+        let depth = scene.as_ref().map_or(0, LoadedScene::depth);
+        let fits = check(
+            self.size_of_bases.with(size),
+            depth_of(document, view),
+            depth,
+        );
+        if fits.is_err() {
+            scene = None;
+        }
+        let mut inside = Inside::default();
+        if let Some(scene) = &scene {
+            self.size_of_bases = self.size_of_bases.with(size);
+            inside = scene.spawn_inside(world, *entity);
+            // They stand before the things of the document, as in the game.
+            let first: Vec<Entity> = children(world, *entity, &inside).collect();
+            world.entity_mut(*entity).insert_children(0, &first);
+        }
+        let base = Base {
+            file,
+            path,
+            scene,
+            inside,
+        };
+        self.bases.insert(view.id(), base);
+        fits
+    }
+
+    /// Removes what another scene brought into a thing.
+    pub(super) fn remove_base(&mut self, world: &mut World, thing: ThingId) -> Option<Base> {
+        let base = self.bases.remove(&thing)?;
+        let size = base.scene.as_ref();
+        let size = size.map_or(Size::default(), LoadedScene::size);
+        self.size_of_bases = self.size_of_bases.without(size);
+        for inside in base.inside.iter() {
+            // Most went with the thing that they are in.
+            if let Ok(inside) = world.get_entity_mut(inside) {
+                inside.despawn();
+            }
+        }
+        Some(base)
+    }
+
+    /// Returns what another scene put directly into a thing.
+    pub(super) fn children_of_base<'a>(
+        &'a self,
+        world: &'a World,
+        thing: ThingId,
+    ) -> impl Iterator<Item = Entity> + 'a {
+        let parent = self.things.get(&thing).copied();
+        let base = self.bases.get(&thing);
+        let both = parent.zip(base).into_iter();
+        both.flat_map(|(parent, base)| children(world, parent, &base.inside))
+    }
+}
+
+/// Refuses what the loader of a game refuses.
+fn check(size: Size, outside: usize, inside: usize) -> Result<(), TooLarge> {
+    size.check()?;
+    if size.parts > MOST {
+        return Err(TooLarge::Parts(MOST));
+    }
+    check_both(outside, inside)
+}
+
+/// Refuses what stands too deep with another scene. A thing and the top of that are one.
+fn check_both(outside: usize, inside: usize) -> Result<(), TooLarge> {
+    check_depth(outside.saturating_add(inside).saturating_sub(1))
+}
+
+/// Counts the things that this one is in, with itself.
+fn depth_of(document: &Document, thing: &ThingView<'_>) -> usize {
+    let mut depth = 1_usize;
+    let mut owner = thing.owner();
+    while let Some((id, _)) = owner {
+        depth = depth.saturating_add(1);
+        owner = document.thing(id).and_then(|thing| thing.owner());
+    }
+    depth
+}
+
+fn children<'a>(
+    world: &'a World,
+    parent: Entity,
+    inside: &'a Inside,
+) -> impl Iterator<Item = Entity> + 'a {
+    let is_child = move |thing: &Entity| {
+        let of = world.get::<ChildOf>(*thing);
+        of.is_some_and(|of| of.parent() == parent)
+    };
+    inside.iter().filter(is_child)
+}
