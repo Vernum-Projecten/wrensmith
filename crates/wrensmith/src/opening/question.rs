@@ -347,7 +347,7 @@ pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting>
         SettingKind::Downloads => 3,
         SettingKind::Environment => 4,
         SettingKind::Other => 5,
-        SettingKind::Unreadable => 6,
+        SettingKind::Unreadable | SettingKind::TooMany => 6,
     });
     settings
 }
@@ -356,7 +356,9 @@ pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting>
 pub(super) fn setting(setting: &ProgramSetting) -> Detail {
     let (name, text) = setting_words(setting);
     let sign = match setting.kind {
-        SettingKind::Outside | SettingKind::Unreadable => IconName::TriangleAlert,
+        SettingKind::Outside | SettingKind::Unreadable | SettingKind::TooMany => {
+            IconName::TriangleAlert
+        }
         _ => IconName::Terminal,
     };
     Detail {
@@ -375,6 +377,7 @@ fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
         SettingKind::Downloads => Text::new("trust.setting.downloads"),
         SettingKind::Other => Text::new("trust.setting.build"),
         SettingKind::Unreadable => Text::new("trust.setting.unreadable"),
+        SettingKind::TooMany => Text::new("trust.setting.too_many"),
     };
     let file = words::folder(setting.file.raw(), None);
     let (key, value) = (setting.key.to_string(), setting.value.with_its_lines());
@@ -423,9 +426,15 @@ fn git_row(asked: &Asked) -> Option<Told> {
     } else if settings.is_empty() {
         return None;
     } else {
+        let leads_out = |setting: &ProgramSetting| setting.kind == SettingKind::Outside;
+        let text = if settings.iter().any(leads_out) {
+            Text::new("trust.git.starts_and_leads_out")
+        } else {
+            Text::new("trust.git.starts_text")
+        };
         (
             Text::new("trust.git.starts").count(count(settings.len()), &[]),
-            Text::new("trust.git.starts_text").into(),
+            text.into(),
         )
     };
     Some(Told {

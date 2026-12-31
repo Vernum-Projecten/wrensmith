@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString};
 use wrensmith_project::Foreign;
-use wrensmith_project::trust::{GitRefuses, GitTrust, Owner, SettingKind};
+use wrensmith_project::trust::{GitRefuses, GitTrust, Owner};
 
 use super::look::Asked;
 use super::question::{Row, setting, sorted};
@@ -48,7 +48,7 @@ pub(super) fn parts(
     let settings = question.git_settings.iter();
     // When a file stops everything, only that one helps the person.
     let settings: Vec<_> = settings
-        .filter(|setting| !is_unreadable || setting.kind == SettingKind::Unreadable)
+        .filter(|setting| !is_unreadable || setting.kind.is_unknown())
         .collect();
     let settings = sorted(settings).into_iter().map(setting).collect();
     let list = details::draw(settings, Row::GitAlone, pages, opening, cx);

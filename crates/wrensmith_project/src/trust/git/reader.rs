@@ -33,7 +33,7 @@ const PARTS: [&str; 7] = [
 ];
 
 /// More hooks than Git has, by far. A folder with more files is for something else, and reading all of them
-/// before each command would take long.
+/// before each command would take long. The window names this number too.
 const MOST_HOOKS: usize = 100;
 
 /// Why a file or folder was read. One can be read for more than one reason.
@@ -129,14 +129,24 @@ impl<'a> Reader<'a> {
         readable(short).into_owned()
     }
 
+    /// Says whether a link on the way leads to another computer. Ask it before everything that follows a link.
+    /// Windows can sign the person in there, long before they trust anything.
+    fn is_far(&self, path: &Path) -> bool {
+        leads_to_another_computer(self.folder, path)
+    }
+
     /// Notes something that we do not know, so it can start a program.
     fn unknown(&mut self, path: &Path) {
+        self.nobody_knows(path, SettingKind::Unreadable);
+    }
+
+    fn nobody_knows(&mut self, path: &Path, kind: SettingKind) {
         let file = self.label(path).into();
         self.programs.push(ProgramSetting {
             file,
             key: Foreign::default(),
             value: Foreign::default(),
-            kind: SettingKind::Unreadable,
+            kind,
         });
     }
 
@@ -150,7 +160,7 @@ impl<'a> Reader<'a> {
         if path.starts_with(self.root.folder()) {
             return Some(self.root.resolve(path).ok()?.absolute().to_owned());
         }
-        if leads_to_another_computer(self.folder, path) {
+        if self.is_far(path) {
             return None;
         }
         path.canonicalize().ok()
@@ -356,12 +366,19 @@ impl<'a> Reader<'a> {
         } else {
             Some(place.to_owned())
         };
-        let Some(common) = common else {
+        let Some(common) = common.filter(|common| !self.is_far(common)) else {
             self.unknown(&shared);
             return Read::UNKNOWN;
         };
         if !self.is_ours(&common) {
             self.belongs.push(common.clone());
+        }
+        // Git goes into both to see whether this is a repository.
+        for part in ["objects", "refs"].map(|name| common.join(name)) {
+            if self.is_far(&part) {
+                self.unknown(&part);
+                return Read::UNKNOWN;
+            }
         }
         self.hooks(&common.join("hooks"));
         let works_in = self.works_in(place, &common, tree);
@@ -477,7 +494,7 @@ impl<'a> Reader<'a> {
     /// Takes what Git can run in a folder outside the repository, to notice a change. It is not shown, because
     /// nobody asked us to look there. Another project can fill that folder.
     fn hooks_outside(&mut self, folder: &Path) {
-        if leads_to_another_computer(self.folder, folder) {
+        if self.is_far(folder) {
             return self.unknown(folder);
         }
         let entries = match folder.read_dir() {
@@ -499,11 +516,20 @@ impl<'a> Reader<'a> {
             let Ok(entry) = entry else {
                 return self.unknown(folder);
             };
-            if count > MOST_HOOKS || !self.budget.step() {
+            if count > MOST_HOOKS {
+                return self.nobody_knows(folder, SettingKind::TooMany);
+            }
+            if !self.budget.step() {
                 return self.unknown(folder);
             }
             let hook = entry.path();
-            if hook.extension() == Some(OsStr::new("sample")) || hook.is_dir() {
+            if hook.extension() == Some(OsStr::new("sample")) {
+                continue;
+            }
+            if self.is_far(&hook) {
+                return self.unknown(folder);
+            }
+            if hook.is_dir() {
                 continue;
             }
             match read::bytes_above(self.folder, &hook, WRITTEN) {
@@ -527,9 +553,13 @@ impl<'a> Reader<'a> {
         }
         let mut waiting = vec![(start, false)];
         while let Some((folder, is_part)) = waiting.pop() {
+            if self.is_far(&folder) {
+                self.unknown(&folder);
+                continue;
+            }
             let has = |name: &str| {
                 let file = folder.join(name);
-                file.symlink_metadata().is_ok() && !file.is_dir()
+                file.symlink_metadata().is_ok() && (self.is_far(&file) || !file.is_dir())
             };
             // The folder `logs` of a repository has a file `HEAD` too.
             let is_repository = if is_part {
@@ -597,9 +627,15 @@ impl<'a> Reader<'a> {
                     self.unknown(&list);
                     continue;
                 };
-                let git = Some(folder.join(".git"));
-                if let Some(git) = git.filter(|git| self.is_ours(git) && *git != tree.join(".git"))
-                    && git.symlink_metadata().is_ok()
+                let git = folder.join(".git");
+                if !self.is_ours(&git) || git == tree.join(".git") {
+                    continue;
+                }
+                if self.is_far(&git) {
+                    self.unknown(&git);
+                    continue;
+                }
+                if git.symlink_metadata().is_ok()
                     && self.seen.insert((What::Submodule, git.clone()))
                 {
                     self.repository(&git);
@@ -724,6 +760,9 @@ impl<'a> Reader<'a> {
 
     /// Lists what Git runs from the folder for hooks. The examples of Git end in `.sample`.
     fn hooks(&mut self, folder: &Path) {
+        if self.is_far(folder) {
+            return self.unknown(folder);
+        }
         if folder.symlink_metadata().is_err() {
             return;
         }

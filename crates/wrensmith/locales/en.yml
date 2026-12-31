@@ -685,15 +685,18 @@ trust:
     downloads: "Changes where packages come from, in %{file}"
     build: "Changes the build, in %{file}"
     unreadable: "Cannot be read, in %{file}"
+    # It stands below the full path of a folder.
+    too_many: "There are more than 100 files in this folder for hooks, and Wrensmith cannot check so many. Keep only the hooks there, or let core.hooksPath name another folder."
   git:
     title: "May Wrensmith use Git in this project?"
     what: "The settings of this repository let Git start these programs. Until you agree, Wrensmith uses no Git here. Everything else works."
-    unreadable: "These settings of Git cannot be read, so nobody knows what Git would start. Repair them, and look again."
+    unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git. Repair this, and look again."
     allow: "Use Git here"
     starts:
       one: "Git starts a program here in %{count} way"
       other: "Git starts programs here in %{count} ways"
     starts_text: "The settings of the repository say so."
+    starts_and_leads_out: "The settings of the repository say so. They also lead out of it, and Wrensmith does not show which programs can start from there."
     refuses: "Git does not work in this repository"
     not_known: "It is not known what Git starts here"
     # Whose the repository is. Git works only in what belongs to you.
@@ -756,7 +759,7 @@ project:
   git:
     look: "Look at Git"
     changed: "Git would start programs here that you did not agree to. Wrensmith uses no Git in this project until you do."
-    unreadable: "The settings of this Git repository cannot be read. Wrensmith uses no Git in this project."
+    unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git in this project."
     refused: "Git does not work in this repository, because it belongs to someone else or is not allowed. The build works without it."
     no_answer: "Git did not say where your own settings are. Wrensmith uses no Git in this project, and asks again when you look."
   no_repository:

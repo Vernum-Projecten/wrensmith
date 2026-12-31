@@ -655,8 +655,57 @@ fn a_change_in_a_folder_for_hooks_outside_is_noticed() -> Outcome {
     for number in 0..100 {
         fs::write(hooks.join(format!("hook{number}")), "")?;
     }
-    place.file.user_trusts(&place.question()?)?.remembered?;
+    let question = place.question()?;
+    let mut kinds = question.git_settings.iter().map(|one| one.kind);
+    assert!(kinds.any(|kind| kind == SettingKind::TooMany));
+    place.file.user_trusts(&question)?.remembered?;
     assert!(asks_for_git(&place.trusted()?), "that is too much to read");
+    Ok(())
+}
+
+/// Windows can sign the person in at a server as soon as somebody follows a link to it. Here this computer is
+/// the server, so the answer shows whether somebody did: only then a folder there is known as one.
+#[cfg(windows)]
+#[test]
+fn a_link_to_another_computer_is_not_followed_in_a_repository() -> Outcome {
+    use std::os::windows::fs::symlink_dir;
+
+    for (config, from) in [
+        ("[core]\nhooksPath = ../hooks\n", "../hooks/more"),
+        ("[core]\nhooksPath = far/hooks\n", "far"),
+        ("", ".git/objects"),
+        ("", ".git/refs"),
+    ] {
+        let place = Place::new()?;
+        let there = place.around.path().join("there");
+        fs::create_dir_all(&there)?;
+        let shared = there.display().to_string().replacen(':', "$", 1);
+        let shared = Path::new(r"\\localhost").join(shared);
+        assert!(shared.is_dir(), "this needs the share of an administrator");
+        place.write(".git/HEAD", "ref: refs/heads/main\n")?;
+        place.write(".git/config", config)?;
+        let link = place.game().join(from);
+        for folder in ["objects", "refs"].map(|name| place.game().join(".git").join(name)) {
+            if folder != link {
+                fs::create_dir_all(folder)?;
+            }
+        }
+        fs::create_dir_all(link.parent().ok_or("no parent")?)?;
+        symlink_dir(&shared, &link)?;
+        let question = place.question()?;
+        let mut kinds = question.git_settings.iter().map(|one| one.kind);
+        assert!(kinds.any(|kind| kind == SettingKind::Unreadable), "{from}");
+    }
+    let place = Place::new()?;
+    let there = place.around.path().join("there/sub");
+    fs::create_dir_all(&there)?;
+    let shared = there.parent().ok_or("no parent")?.display().to_string();
+    let shared = Path::new(r"\\localhost").join(shared.replacen(':', "$", 1));
+    place.write(".git/config", "")?;
+    place.write(".gitmodules", "[submodule \"a\"]\npath = far/sub\n")?;
+    symlink_dir(shared, place.game().join("far"))?;
+    let settings = place.question()?.git_settings;
+    assert_eq!(keys(&settings), [("", SettingKind::Unreadable)]);
     Ok(())
 }
 

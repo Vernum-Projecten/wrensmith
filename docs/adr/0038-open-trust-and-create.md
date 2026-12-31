@@ -141,6 +141,18 @@ folder. It left open what happens when the files change afterwards.
     and the app uses no Git. A folder that your own settings of Git name outside the project is not read.
     One in the folder where Git is installed is not read either. The question says the same sentence at
     `core.hooksPath` then.
+
+    **What can change without a question.** A script in a folder below the hooks, which a hook can start. And a
+    file outside the repository that a hook in it leads to with a link: the app shows the name of the hook, as
+    it does for every hook in the repository, and does not compare what is in it.
+
+    **The look can go to places that the repository names.** On Windows it follows no link to another computer.
+    On macOS and Linux a disk of a network has a folder like any other. When its server does not answer, a
+    call of the system can wait for a long time, and the ten seconds of the look cannot stop it. On macOS a
+    setting such as `include.path = ~/Documents/more` can make the system ask whether Wrensmith may open that
+    folder, before the person trusts the project. The app looks there all the same: without a look it would not
+    notice a change, and then a program could start that nobody agreed to.
+
     The app does not compare whole files here, because Git writes into its settings with each new
     branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
     repository names the worktree back. Your own settings of Git count where they name a folder for

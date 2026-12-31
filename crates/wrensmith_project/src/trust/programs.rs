@@ -60,6 +60,16 @@ pub enum SettingKind {
     Other,
     /// The file is there and cannot be read here. Cargo may still use it.
     Unreadable,
+    /// A folder for hooks outside the repository has too many files to compare them before each command.
+    TooMany,
+}
+
+impl SettingKind {
+    /// Whether nobody knows what starts because of it, so nothing can be agreed to.
+    #[must_use]
+    pub const fn is_unknown(self) -> bool {
+        matches!(self, Self::Unreadable | Self::TooMany)
+    }
 }
 
 /// Everything that Cargo, `rustup` and `rust-analyzer` read before they start something.

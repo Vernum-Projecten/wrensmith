@@ -28,7 +28,7 @@ use owner::{Found, refuses};
 use reader::Reader;
 
 use super::origin::Origin;
-use super::programs::{ProgramSetting, SettingKind};
+use super::programs::ProgramSetting;
 use super::question::OwnFolders;
 use crate::look::budget::Budget;
 use wrensmith_place::ProjectRoot;
@@ -54,7 +54,7 @@ impl Repository {
     /// Says whether every file could be read, so that a change in one would show.
     pub(super) fn is_known(&self) -> bool {
         let mut kinds = self.programs.iter().map(|setting| setting.kind);
-        kinds.all(|kind| kind != SettingKind::Unreadable)
+        kinds.all(|kind| !kind.is_unknown())
     }
 }
 
