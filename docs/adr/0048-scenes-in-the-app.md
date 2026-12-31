@@ -48,8 +48,8 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
    them anyway changes only the picture.
 4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
-   nothing and the things go back. Copies of the drag go too. The engine keeps its preview until the change from
-   the app is there, so nothing jumps. When an agent or a file changes the scene during a drag, that change goes into both at once, and
+   nothing and the things go back. Copies of the drag go too. The engine keeps its preview until the app
+   says that the drag is over. That comes behind the edit, so nothing jumps, and it comes also without an edit. When an agent or a file changes the scene during a drag, that change goes into both at once, and
    the drag goes on with the things that are left.
 5. **The app decides about every wish.** A drag counts only between a press and a release that the app itself passed
    on, because only the desk asks for one. It can set `translation`, `rotation` and `scale` of things in the scene in

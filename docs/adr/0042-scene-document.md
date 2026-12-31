@@ -61,7 +61,9 @@ read its code and ran it. It is made for a game that loads its own files:
    list of their own and never go into this one. Point 7 of ADR 0020 says the same. The list holds 10,000
    steps and 64 MiB, and forgets the oldest.
 8. **Everything else follows the list of changes.** Each command, undo and reload returns which things
-   came and moved, which parts changed and which things went. The 3D view applies those, in that order.
+   came and moved, which parts changed and which things went. The 3D view applies those, in that order. The document
+   stands in the app, and the engine has a copy that hears the same changes with their contents
+   ([ADR 0048](0048-scenes-in-the-app.md)).
 9. **A file that another program changed** is read again as a step by `AnotherProgram`, when nothing is
    unsaved. So undo works over it. With unsaved edits the app gets the steps that are in the way, and
    the person chooses, also when the file is no scene and no text any more. A save looks at the file just
@@ -129,6 +131,7 @@ line for the log. When Bevy has its loader, the project changes one line, and th
   value is changed inside one that the file leaves out, the crate asks for the whole outer value through
   `Types`, because only the engine knows the defaults. So `translation.y` works on a thing whose file has
   only `Transform`. When the engine does not know the type either, the edit is refused
-  (`EditError::ValueNotWritten`).
+  (`EditError::ValueNotWritten`). The app holds the document, so it asks the engine for these values before the
+  command. When no engine runs, the refusal says that the 3D view has to run for this.
 - Values from play that you keep (point 6 of ADR 0020) are not in this list yet. The list for edits outside a
   scene, also for changed code and asset files (point 5), is not built.
