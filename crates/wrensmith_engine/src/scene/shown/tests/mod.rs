@@ -7,6 +7,9 @@ mod bases;
 
 use std::any::TypeId;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant};
 
 use bevy::app::App;
 use bevy::asset::{AssetServer, Assets, Handle};
@@ -565,11 +568,39 @@ fn does(app: &mut App, random: &Random) {
     run(app, wanted);
 }
 
+/// So long a test looks for edits, whatever number of cases is asked for.
+///
+/// At night that is 10,240 cases, and Windows needs much longer than the others. A test may take five
+/// minutes, so this leaves room for making a finding smaller.
+const LOOKS_FOR: Duration = Duration::from_mins(2);
+
+/// Whether a random test tried for long enough. Then it says how many cases it did.
+///
+/// `cargo nextest` gives each test its own process.
+fn time_is_over() -> bool {
+    static START: OnceLock<Instant> = OnceLock::new();
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    static IS_TOLD: Once = Once::new();
+    let is_over = START.get_or_init(Instant::now).elapsed() > LOOKS_FOR;
+    if is_over {
+        IS_TOLD.call_once(|| {
+            let cases = CASES.load(Ordering::Relaxed);
+            println!("the time was over after {cases} random cases");
+        });
+    } else {
+        CASES.fetch_add(1, Ordering::Relaxed);
+    }
+    is_over
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
     #[test]
     fn any_edits_give_the_same_view_as_a_new_one(edits in prop::collection::vec(any_edit(), 1..30)) {
+        if time_is_over() {
+            return Ok(());
+        }
         let (mut app, mut anew) = (app(), app());
         add(app.world_mut(), opened(&path(), &text()));
         check(&app, &mut anew);
