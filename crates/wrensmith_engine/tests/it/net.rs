@@ -239,7 +239,7 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.load("assets/small.bsn")?;
     let about_the_computer = [
         ReasonCode::DrawnByTheProcessor,
-        ReasonCode::SpritesMisplaced,
+        ReasonCode::WrongWithDirectX12,
     ]
     .map(|code| Some(Reason::new(code)));
     let until = Instant::now() + Slow::TIME;
@@ -420,12 +420,10 @@ fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
     assert_eq!(file, Some(scene("assets/a.bsn")));
     let reason = reason.ok_or("a reason")?;
     assert_eq!(reason.code, ReasonCode::MemoryFull);
-    // On a slow disk another file can still be read beside it.
-    let values: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
-    assert!(
-        values.first() == Some(&LIMIT) && values.contains(&"assets/0.hungry"),
-        "{values:?}"
-    );
+    let mut values: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
+    // On a slow disk the cube of this scene can still be read beside it.
+    values.retain(|value| !value.starts_with("assets/models/cube."));
+    assert_eq!(values, [LIMIT, "assets/0.hungry"]);
     starts_again(&running)
 }
 

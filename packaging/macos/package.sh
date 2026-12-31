@@ -12,6 +12,7 @@
 #   WRENSMITH_NOTARY_PROFILE    profile that `notarytool store-credentials` made. Without it Apple
 #                               does not look at the app.
 #   WRENSMITH_KEYCHAIN          keychain that holds both, when it is not the usual one.
+#   WRENSMITH_MAKE_DISK         "yes" lets it make its disk outside of CI.
 # It needs dmgbuild, which requirements.txt names.
 # https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution
 set -euo pipefail
@@ -148,6 +149,10 @@ if [[ "${1:-}" = --self-test ]]; then
   exit
 fi
 [[ $# = 2 ]] || fail "usage: package.sh <folder of the programs> <new folder>"
+# dmgbuild 2.0.0 formats and ejects its disk by the name of the device, and macOS gives that name again. At GitHub
+# nothing else connects a disk meanwhile.
+[[ -n "${CI:-}" || "${WRENSMITH_MAKE_DISK:-}" = yes ]] \
+  || fail "this makes a disk. Let nothing else connect or eject one meanwhile, and say so with WRENSMITH_MAKE_DISK=yes"
 programs="$1" out="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 brand="$here/../../docs/design/brand/icon.svg"

@@ -123,13 +123,33 @@ fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) 
     assert_eq!(starts(&desk).len(), 3);
 }
 
-/// Lets the engine work for a while, and then its driver refuses something.
-fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
-    cx.executor().advance_clock(Duration::from_secs(90));
+/// A line in Problems is true as long as it stands there.
+#[gpui_kit::test]
+fn a_problem_that_is_over_goes_and_can_come_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["fading.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("fading.bsn", window, cx);
+    wait_words("Bevy 0.20 has a fault there", cx);
+    wait_for("the picture", cx, draws("fading.bsn"));
+    click_the_view(window, cx);
+    key_down("g", window, cx);
+    wait_words("There are no problems.", cx);
+    key_down("c", window, cx);
+    wait_words("Bevy 0.20 has a fault there", cx);
+}
+
+fn click_the_view(window: AnyWindowHandle, cx: &mut TestAppContext) {
     activate(window, cx);
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
     let inside = view.origin + point(px(10.), px(20.));
     VisualTestContext::from_window(window, cx).simulate_click(inside, Modifiers::default());
+}
+
+/// Lets the engine work for a while, and then its driver refuses something.
+fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(90));
+    click_the_view(window, cx);
     key_down("x", window, cx);
     let last = starts(desk).pop().unwrap();
     wait_so("the end of the engine", cx, |_| !is_running(last));
@@ -138,12 +158,28 @@ fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppC
 /// Nothing is in the view, so there is no scene to close.
 #[gpui_kit::test]
 fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAppContext) {
+    let desk = end_beside_a_mistake(5, Duration::from_secs(90), cx);
+    // The card tells the mistake in the scene first.
+    click("open-again", cx);
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 5);
+}
+
+/// An engine that ends by chance every few hours comes back each time, also without a scene.
+#[gpui_kit::test]
+fn an_engine_that_worked_for_hours_beside_a_mistake_starts_again(cx: &mut TestAppContext) {
+    let desk = end_beside_a_mistake(6, Duration::from_hours(3), cx);
+    wait_so("the next engine", cx, |_| starts(&desk).len() == 7);
+}
+
+/// Lets so many engines work for so long, with a scene in front that has a mistake.
+fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -> Desk {
     let (desk, folder) = prepare(&["mistake.bsn"]);
     write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("mistake.bsn", window, cx);
-    for times in 1..=3 {
+    for times in 1..=times {
         wait_so("the next engine", cx, |_| starts(&desk).len() == times);
         let last = starts(&desk).pop().unwrap();
         // Until it refused the scene, the card is still the one from the engine before.
@@ -152,14 +188,11 @@ fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAp
             refused.lines().any(|engine| engine == last.to_string())
         });
         wait_words("a bracket is missing", cx);
-        cx.executor().advance_clock(Duration::from_secs(90));
+        cx.executor().advance_clock(work);
         click("open-again", cx);
         wait_so("the end of the engine", cx, |_| !is_running(last));
     }
-    // The card tells the mistake in the scene first.
-    click("open-again", cx);
-    wait_words("The 3D view does not run", cx);
-    assert_eq!(starts(&desk).len(), 3);
+    desk
 }
 
 /// A picture came between the two scenes, so the driver can do its work, and each scene has its own fault.
@@ -195,6 +228,51 @@ fn an_engine_that_ends_before_its_project_is_open_closes_no_scene(cx: &mut TestA
     wait_for("the picture", cx, draws("island.bsn"));
     assert_eq!(starts(&desk).len(), 3);
     assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+/// Each engine needs more than a minute for the project and then ends without a word.
+#[gpui_kit::test]
+fn an_engine_that_never_opens_its_project_has_an_end(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"held ".repeat(9)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    for before in 0..5 {
+        let held = desk.path(&format!("programs/held-{before}"));
+        wait_so("the question", cx, |_| held.exists());
+        cx.executor().advance_clock(Duration::from_secs(90));
+        write(&desk.path(&format!("programs/goes-on-{before}")), "").unwrap();
+    }
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 5);
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+/// The engine crashes right after it said so. Without the reason, the app would start it again and again.
+///
+/// The answer about the scene is there, so the app waits for nothing else. Then some news wake it, and it
+/// finds the end right behind them, before it comes to the answer about the project.
+#[gpui_kit::test]
+fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+    write(&desk.path("programs/ends"), "refuses").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("Its file is gone", cx);
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    let engine = starts(&desk)[0];
+    while is_running(engine) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The threads of the connection hear both, while the app does nothing.
+    std::thread::sleep(Duration::from_millis(100));
+    cx.run_until_parked();
+    // The first tab shows its own answer.
+    choose("other.bsn", window, cx);
+    wait_words("The folder of the game cannot be read", cx);
+    assert_eq!(starts(&desk).len(), 1);
 }
 
 /// The scene ends the engine twice, and in between it was the graphics card.

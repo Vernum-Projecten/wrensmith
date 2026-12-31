@@ -32,6 +32,16 @@ fn fill(disk: &Path, left: usize) -> Result<PathBuf, Box<dyn std::error::Error>>
     Ok(path)
 }
 
+/// Names what could not go away. The system itself only says that somebody holds it.
+fn remove(path: &Path) -> Answer {
+    let done = if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    done.map_err(|error| format!("{} stays: {error}", path.display()).into())
+}
+
 #[test]
 fn a_full_disk_is_named_and_the_app_stays_whole() -> Answer {
     let Some(disk) = Disk::find()? else {
@@ -48,12 +58,12 @@ fn a_full_disk_is_named_and_the_app_stays_whole() -> Answer {
     assert!(matches!(*problem, Problem::DiskFull(_)), "{problem:?}");
     assert_eq!(world.installed()?, "0.1.0");
     // With room again, the same app goes on.
-    fs::remove_file(&filler)?;
+    remove(&filler)?;
     app.updates.download();
     let state = app.rest()?;
     assert!(matches!(state, State::Ready(_)), "{state:?}");
     drop(app);
-    fs::remove_dir_all(disk.place.join("app"))?;
+    remove(&disk.place.join("app"))?;
     if cfg!(windows) {
         return Ok(());
     }
@@ -70,7 +80,7 @@ fn a_full_disk_is_named_and_the_app_stays_whole() -> Answer {
     assert!(matches!(*problem, Problem::DiskFull(_)), "{problem:?}");
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());
-    fs::remove_file(filler)?;
-    fs::remove_dir_all(place)?;
+    remove(&filler)?;
+    remove(&place)?;
     Ok(())
 }

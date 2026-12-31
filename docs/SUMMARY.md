@@ -11,6 +11,7 @@
 - [Questions and answers](guide/questions.md)
 - [Settings and files](settings.md)
 - [Roadmap](roadmap.md)
+- [What is new in 0.1.0](releases/0.1.0.md)
 - [Compared with other engines](comparison.md)
 - [Lessons from another Bevy editor](lessons.md)
 - [All the screens](design/README.md)
@@ -78,3 +79,5 @@
   - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)
   - [0049: A game reads its scenes with a small library of ours](adr/0049-scenes-in-games.md)
   - [0050: Parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)
+  - [0052: Games for the browser and for phones](adr/0052-games-for-web-and-phones.md)
+  - [0053: Wrensmith on ARM](adr/0053-wrensmith-on-arm.md)

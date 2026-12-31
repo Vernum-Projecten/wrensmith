@@ -95,7 +95,7 @@ A view gives a message with `messages::show`, and takes it back with `messages::
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 96 screens and the logo, and
+[screen designs](design/README.md) show every screen and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -140,6 +140,7 @@ While there is no picture, a card in the tab says why:
 | State | What the card offers |
 | --- | --- |
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
+| The picture lacks something for longer than 2 seconds, because the graphics card gets ready. On Windows that can happen at each start | That it does, and how long it can take. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
 | It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
 | The graphics card did not open five times in a row, or its driver refused a shader and no scene was open | That reason, and "Start it again". No scene is closed or counted for it |
@@ -149,6 +150,9 @@ While there is no picture, a card in the tab says why:
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
+| The folder of the project is not there | Nothing. The scene opens when the folder is back |
+| The system does not say which folder it is | "Look and decide". The scene opens when the system says it again |
+| The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
 The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
@@ -162,7 +166,7 @@ that a key, a menu or an agent can do the same.
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
-| Middle button | Slides the camera. In a flat scene the right button does too |
+| Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
 | Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
 | `Escape` | Takes a box or the drag of a handle back |
@@ -331,8 +335,18 @@ agrees to nothing. The buttons that agree take no click in the first second, bec
 row of the list would agree unread. Firefox waits as long. What can start a program stands first, long
 lists come in pages, and a Bevy that is not the released one is named. When a file cannot be read, "Trust and build" is off and the question names the
 file. An adapter of more than 1 MB counts as one, because nobody could look at all of it. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
-change later, the build goes on and the app uses no Git until you agree. When what Cargo starts changes, the
-next build asks first.
+change later, the build goes on and the app uses no Git until you agree.
+
+**When the answer does not count any more,** the window of the project says so and everything of the
+project stops: the build, the game and the 3D view. That happens when another folder is in its place,
+what Cargo starts has changed, or the answer was taken back. The app looks when you come back to the window,
+before a scene opens or a build starts, and every two seconds while a build or a game runs. The question
+agrees to nothing. "Look at the new folder" leads to the question about trust, and Escape leaves the
+window with nothing running. Its page then says why.
+
+A folder that is away, for example because its disk is not connected, asks nothing. The bar at the bottom
+says it, a build and a game end, and nothing starts. When the folder is back, the app builds again and
+shows the scene. A game does not start again by itself.
 
 **Running the game** is the main button once it is built. The app builds what changed, starts the game
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the
@@ -372,9 +386,23 @@ shell, and `--example pictures` draws every state.
 - **A program that does not read** is named in the bar at the bottom, once 32 MB of typed or pasted
   text wait for it and new text is lost.
 - **Selecting with the keyboard** says its keys in the bar at the bottom.
-- **A screen reader** reads the lines on the screen. It hears new ones when the program pauses, or after
-  five seconds when it does not. What the person just typed is left out. When much text comes, only
-  its last lines are said.
+- **A screen reader** reads the lines on the screen. It hears what is new when the program pauses, or
+  after five seconds when it does not.
+  - An answer is said however late it comes, and the same answer twice is said twice. When a program
+    adds to a line, only that is said, such as "Really? [y/n]" behind the first question.
+  - What the person types is left out where the program shows it, in the line in which it was typed. The
+    same word in an answer is said, such as "Hello ruben". Pasted text is left out too. VS Code and Windows
+    Terminal do say pasted text. Saying each key is up to the screen reader. Orca does it. NVDA only
+    does it with its setting "Speak typed characters: Always", and then it also says a password. The
+    guide says so.
+  - Orca finds out itself what is new, so it gets no announcement while the terminal has the focus.
+  - A command that `Arrow up` brings back is said, and so is what `Tab` adds. What a shell suggests in
+    grey is said once the person takes it.
+  - Text that the program does not show, such as a password, is never said. The terminal forgets it when
+    the program answers, and at the latest five seconds after its key. Stars in its place are not said
+    either. What a program does show in its answer is said, also when it is the password.
+  - Without a screen reader nothing is compared, and typed text is forgotten after the same five seconds.
+  - When much text comes, only its last 1,500 signs are said.
 
 The text of a terminal can be read by a screen reader, but not walked through with its own cursor,
 because GPUI has no way to answer it for our own drawing. Lines above the screen have to be scrolled to first.
@@ -485,6 +513,7 @@ look different.
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
 | Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
+| Update | Read what a new version changes, and install it, wait or skip it | The button in the bar opens it. The app never opens it by itself |
 
 ## Rules
 

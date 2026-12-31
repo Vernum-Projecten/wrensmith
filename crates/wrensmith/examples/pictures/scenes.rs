@@ -29,7 +29,10 @@ fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
 }
 
 /// Makes a computer with this engine, and a game with these scenes.
-fn game(engine: &str, scenes: &[(&str, &str)]) -> Result<(Desk, PathBuf), Box<dyn Error>> {
+pub(super) fn game(
+    engine: &str,
+    scenes: &[(&str, &str)],
+) -> Result<(Desk, PathBuf), Box<dyn Error>> {
     let mut desk = new_desk()?;
     desk.has_engine(&built("wrensmith_stand_in")?, &built(engine)?)?;
     let folder = desk.game("evolution", GAME)?;
@@ -39,7 +42,7 @@ fn game(engine: &str, scenes: &[(&str, &str)]) -> Result<(Desk, PathBuf), Box<dy
     Ok((desk, folder))
 }
 
-fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
+pub(super) fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
     let mut scene = Scene::open(desk)?;
     scene.open_folder(folder)?;
     scene.click("trust")?;
@@ -47,18 +50,21 @@ fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
     Ok(scene)
 }
 
-fn show(scene: &mut Scene, name: &str) -> Made {
+pub(super) fn show(scene: &mut Scene, name: &str) -> Made {
     let tab = format!("scene:assets/{name}");
     scene.run("panel::Open", Some(serde_json::json!({ "tab": tab })))
 }
 
-fn wait_for_the_picture(scene: &mut Scene) -> Made {
+pub(super) fn wait_for_the_picture(scene: &mut Scene) -> Made {
     scene.wait("the picture", &|window| {
         window.try_find("view").is_some() && window.try_find("scene-card").is_none()
     })
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
+    folders(to)?;
+    #[cfg(target_os = "macos")]
+    disks(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -88,6 +94,88 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     right_to_left(to)?;
     faults_of_the_card(to)?;
     troubles(to)
+}
+
+/// A project whose folder goes, and then another one in its place.
+fn folders(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_stand_in",
+        &[("island.bsn", ""), ("herd.bsn", "")],
+    )?;
+    let other = game("wrensmith_stand_in", &[])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let usual = fs::metadata(&folder)?.permissions();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000))?;
+        show(&mut scene, "herd.bsn")?;
+        scene.wait_for("decide")?;
+        scene.draw("folder-closed", to)?;
+        fs::set_permissions(&folder, usual)?;
+        wait_for_the_picture(&mut scene)?;
+        show(&mut scene, "island.bsn")?;
+        wait_for_the_picture(&mut scene)?;
+    }
+    fs::rename(&folder, folder.with_file_name("moved"))?;
+    show(&mut scene, "herd.bsn")?;
+    scene.wait_for("scene-card")?;
+    scene.wait("the words", &|window| {
+        window.try_find("build-status").is_some()
+    })?;
+    scene.draw("folder-away", to)?;
+    fs::rename(&other.1, &folder)?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("folder-replaced", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene
+        .cx
+        .update_window(window, |_, window, cx| window.press("escape", cx))?;
+    scene.run("panel::Open", Some(serde_json::json!({ "tab": "game" })))?;
+    scene.draw("folder-not-trusted", to)
+}
+
+/// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
+#[cfg(target_os = "macos")]
+fn disks(to: &Path) -> Made {
+    use wrensmith_test_disks::{Disk, Kind};
+
+    let (desk, usual) = game("wrensmith_stand_in", &[])?;
+    let stick = Disk::make(
+        Kind::ExFat,
+        40,
+        &desk.path("stick.dmg"),
+        &desk.path("stick"),
+    )?;
+    let folder = stick.at.join("evolution");
+    for file in [
+        "Cargo.toml",
+        "src/main.rs",
+        "bevy/Cargo.toml",
+        "bevy/src/lib.rs",
+    ] {
+        desk::write(&folder.join(file), &fs::read_to_string(usual.join(file))?)?;
+    }
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.wait_for("lasts")?;
+    scene.draw("trust-until-the-disk-goes", to)?;
+    scene.click("trust")?;
+    scene.wait_for("run-game")?;
+    stick.take_away()?;
+    // The build looks at the folder first.
+    scene.click("run-game")?;
+    scene.wait_for("build-again")?;
+    scene.draw("disk-away", to)?;
+    stick.connect()?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("disk-was-away", to)?;
+    scene.click("look-at-folder")?;
+    scene.wait_for("because")?;
+    scene.draw("disk-was-away-question", to)
 }
 
 /// What the tab shows until there is a picture.

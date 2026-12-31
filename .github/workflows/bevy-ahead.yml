@@ -34,12 +34,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Libraries of Bevy on Linux
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
-            libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy driver
+          cache: true
       # The next Bevy can need a newer Rust than the one that we use.
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal

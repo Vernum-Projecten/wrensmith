@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The example open_window looks for the letters of nine writings. These are the fonts of a desktop with Ubuntu, and the text
+# system of GPUI asks for them by name first. CJK, with 61 MB, has Chinese, Japanese and Korean. Core, with 13 MB, has Arabic
+# and Hebrew.
+fonts-noto-cjk
+fonts-noto-core
+fonts-noto-color-emoji

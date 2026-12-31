@@ -41,7 +41,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 
 | Part of Bevy | Used | Why |
 | --- | --- | --- |
-| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours. Its `momentum` and `smoothing` are off, see below the table |
 | `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
 | `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
@@ -55,6 +55,17 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 | `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 | `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+**Why the camera does not go on after the hand,** measured on 31 December 2026 on an Apple M5 Pro. The hand
+went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
+settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
+`controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
+farther. `controller/smoothing.rs` spreads a turn over 30 ms of the system's clock and a slide over 10, and what is
+left when the button goes up is lost. With both at zero the camera goes the way of the hand at each of these
+speeds: a turn to 0.001 and a slide to half a point. The wheel and the trackpad do not use this controller. After a flick on some
+trackpads macOS sends scroll events that get weaker over time
+([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
+each one as it comes.
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -162,6 +173,24 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- **macOS can ignore work, and wgpu says nothing.** wgpu 30.0.2 takes a command buffer that ended with an
+  error for one that is done (`Fence::get_latest` in `wgpu-hal/src/metal/mod.rs`). Its issue
+  [9545](https://github.com/gfx-rs/wgpu/issues/9545) is open, and pull request
+  [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
+  on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
+  one of them macOS then ignored all other work, 1184 command buffers, and the app got old
+  memory for each new picture. So each drawing writes a number of its own, all numbers travel with the picture, and a wrong one ends the engine with
+  `GraphicsLost`.
+  - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
+    the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
+    (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
+    buffer of Bevy has to grow, or an image or storage buffer gets another size, Bevy sends what was written
+    until then by itself (`slab_allocator.rs`, `storage.rs` and `texture/gpu_image.rs` of `bevy_render`
+    0.20.1), and that part is not covered. A loss more than 1023 drawings back stays unseen too.
+  - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
+    pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
+    always in another one, so it cannot prove that the pass was done. The next picture is right again.
+  - It goes when wgpu tells such a fault.
 - On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
   compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
   from a file that was not open. Programs without a bundle share one such cache, the folder
@@ -257,7 +286,7 @@ before can be read now: a value twice, `#Door` as a value, a range and a templat
 ### A game inside the engine, measured
 
 Read and run on 30 December 2026 for [#215](https://github.com/Vernum-Projecten/wrensmith/issues/215), with
-Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. The code stands at the tag `spike/game-code`. Decided in
+Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. Decided in
 [ADR 0046](adr/0046-engine-with-the-game.md).
 
 **What was measured.** A small game with parts of its own (a choice, one that draws, one that a system
@@ -410,7 +439,7 @@ Nothing but the game itself is built twice. The view stood on the lean connectio
   ([ADR 0040](adr/0040-directx-compiler.md)), and a graphics card does not make that part faster.
 - **The outline is missing on Windows, for the whole time.** 0 blue points in both Windows jobs up to 33 s, and 2,145 in all four others. Our test for a whole picture counted only the
   crate and the ring, so it did not see this. `outline.wesl` of `bevy_mod_outline` 0.14.0 has `let iid = vertex_no_morph.instance_index;`, the form with which naga 30.0.2 goes
-  wrong for DirectX 12 (see "Sprites with DirectX 12"). That this is the cause is not proven.
+  wrong for DirectX 12 (see "What Bevy draws wrong with DirectX 12"). Proven on 31 December 2026.
 - **The view draws all the time, though nothing in the scene changes.** 739 and 765 pictures in about 30 s on macOS, and the last one less than 0.1 s before the end. The lines of the physics
   ask for them: with `PhysicsDebugPlugin` there were 176 pictures in 3 s before, and 5 without it. Without it the view rests.
 - **A build beside such a view takes longer:** about 2.2 times on macOS, and 1.3 to 1.5 times on Linux and Windows. On Linux and Windows the engine said that the processor
@@ -862,8 +891,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
-window and prints every registered type. It is on the branch
-[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
+window and prints every registered type.
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.
@@ -1445,7 +1473,13 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- `gpui-updater-core` 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
+- Windows 10 ended with build 19045, and Windows 11 began with 22000. So the app can name the system
+  behind a number. A Windows Server has builds of its own. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/release-health/release-information>
+  <https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information>
+- `PRETTY_NAME` in `os-release` is the name of a Linux for people, and a system can leave it out.
+  Read on 2026-12-31. <https://www.freedesktop.org/software/systemd/man/latest/os-release.html>
+- We used `gpui-updater-core` until 2026-12-31 (ADR 0047). Version 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
   signature. Signatures are optional until they are required in its settings. It has one call with
   `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.
@@ -1479,15 +1513,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
   - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
-- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30.
+  Mesa of Fedora, of openSUSE and of the first Ubuntu 24.04 was read on 2026-12-31:
 
   | System | glibc | Mesa | |
   | --- | --- | --- | --- |
   | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
-  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 24.0.5 at first, now 25.2.8 | Runs, tried on Ubuntu |
   | Debian 13 | 2.41 | 25.0.7 | New enough |
-  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
-  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | 25.2.4 and 26.0.3 at first, now 25.3.6 and 26.3.3 | New enough |
+  | openSUSE Leap 16.0 | 2.40 | 24.3.3 | New enough |
   | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
   | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
   | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
@@ -1572,6 +1607,39 @@ Read on 30 December 2026.
 - Apple: Settings in the app menu opens a settings window, with its buttons to minimize and
   maximize dimmed.
   <https://developer.apple.com/design/human-interface-guidelines/settings>
+
+### What a screen reader says in a terminal
+
+Read on 2026-12-31. The source of each program is that of its main branch on that day.
+
+| Terminal | How it finds what is new | Typed text | Pasted text |
+| --- | --- | --- | --- |
+| [xterm.js](https://github.com/xtermjs/xterm.js/blob/master/src/browser/AccessibilityManager.ts), in VS Code | Each sign that the program writes, up to 20 lines | Left out while the output equals the keys | Said |
+| [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/TerminalControl/TermControlAutomationPeer.cpp) | Each text that the program writes | Left out while the output equals the keys | Said |
+| [Alacritty](https://github.com/alacritty/alacritty/issues/5933) | Has no support for screen readers | | |
+
+- We compare the screen with the one before, as NVDA does for a terminal that it knows. A tool that draws
+  its screen again and again would otherwise be read out each time.
+  <https://github.com/nvaccess/nvda/blob/master/source/NVDAObjects/behaviors.py>
+- GPUI has no live region of its own. `LiveRegion` of GPUI Kit has one. The same text again is silent there, and a
+  new ID is said again. <https://gpui-kit.com/docs/accessibility/>
+- AccessKit makes an announcement of it on macOS and Linux, and the event `LiveRegionChanged` on Windows. Read in
+  the source of `accesskit_macos` 0.27.3, `accesskit_atspi_common` 0.21.2 and `accesskit_windows` 0.35.3.
+- `zeroize` 1.9.2 wipes memory. A text that grows leaves its old bytes behind, so we move it ourselves.
+  <https://docs.rs/zeroize/1.9.2/zeroize/>
+
+Heard at GitHub, from the logs of the real programs. Nobody listened to VoiceOver or Narrator yet.
+
+- **Orca** 46.1 on Ubuntu 24.04 and the one of Ubuntu 26.04 say what is new in a focused terminal by themselves.
+  With an announcement they say it twice.
+  <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
+- AccessKit compares the whole text from both ends. So a screen that scrolls is new from its first line, and Orca
+  reads all of it.
+- **NVDA** 2026.3.3 says our announcements. It does not say typed keys with its default setting "Only in edit
+  controls", because AccessKit reports the role `Terminal` as read-only. With the role of a text field it said
+  a hidden word letter by letter. So we keep the role of a terminal. With its setting "Always" it says typed
+  keys in our terminal too, and a hidden word with them.
+  <https://github.com/nvaccess/nvda/blob/release-2026.3.3/source/speech/speech.py>
 
 ## Languages
 
@@ -1866,6 +1934,18 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- Since Git 2.52.0 a setting with a path, such as `core.hooksPath`, can begin with `:(optional)`. Git takes the
+  word off, and passes over the setting when nothing stands there. Git 2.51.0 reads the whole value as a name.
+  `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
+  (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
+  tried with Git 2.54 on macOS.
+- Git sees a relative `core.hooksPath` from the working folder. When `core.worktree` names one, it is that folder while
+  Git runs inside it. Without a working folder Git stays where it runs, and does not go into the repository
+  (`setup.c` of 2.56.1.windows.2). Held on 2026-12-31 against Git 2.56.1 on Ubuntu 24.04 and 26.04 with 198,693 random
+  layouts.
+- Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
+  follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
+  `includeIf "worktree:..."`. We read an included file whatever its condition says.
 - `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
   `dirfd`, so we use `cap-std` until it is stable.
   <https://doc.rust-lang.org/std/fs/struct.Dir.html>
@@ -1993,13 +2073,79 @@ documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/e
 
 The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
 covers the finished files, allows bringing them along in an app for Windows, and lists duties for
-that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+that. So we build it from the source ([ADR 0040](adr/0040-directx-compiler.md)).
 
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
 
-## Sprites with DirectX 12
+### Our own build of it
+
+Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
+`b6a4228f970e6900a4caaf54e8ba95bf0d22f939`.
+
+- **The hash that Windows checks.** Microsoft [announced its open source code](https://devblogs.microsoft.com/directx/open-sourcing-dxil-validator-hash/)
+  in July 2024. Since 1.8.2505 the compiler "will now always use the internal validator instead of searching for
+  an external DXIL.dll" ([release notes](https://github.com/microsoft/DirectXShaderCompiler/blob/v1.10.2611/docs/ReleaseNotes.md)).
+  A real hash needs no Agility SDK. Version 1.615 only adds a way to go without one
+  ([INF-0004](https://github.com/microsoft/hlsl-specs/blob/main/proposals/infra/INF-0004-validator-hashing.md)).
+- **Tried on Windows Server 2025 (build 26100) and 2022 (20348)**, without developer mode. The engine draws, and loads our file and
+  no `dxil.dll`. Windows takes our hash, and answers `E_INVALIDARG` when one bit of it changes. Nine small shaders
+  came out the same from our file and from that of Microsoft, but for the name of the compiler and the hash
+  that follows from it. Server 2022 offers shader model 6.2, and refuses 6.4 to 6.6 from both files.
+- **From which Windows on.** wgpu says Windows 10 1607 (`Dx12Compiler`), and the README of the compiler the
+  Creators Update. Nobody tried Windows 10 or 11 here.
+- **The time to the whole first picture**, in a release build, first start, four rounds on each computer:
+
+  | Computer of GitHub | FXC | Microsoft | Ours, 17.7 MB | Ours, 14.5 MB |
+  | --- | --- | --- | --- | --- |
+  | Server 2025, EPYC 9V74, two of them | 8.8 to 9.1 s | 2.3 to 3.4 s | 2.2 to 2.5 s | 2.3 to 3.7 s |
+  | Server 2025, EPYC 7763 | 11.2 to 11.6 s | 3.9 to 4.0 s | 3.9 s | 4.0 to 4.1 s |
+  | Server 2022, EPYC 7763 | 12.0 to 12.7 s | 2.1 s | 2.0 to 3.7 s | 2.2 to 3.9 s |
+
+- **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
+- **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
+  DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
+  Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
+  licences names RSA.
+- **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
+  (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
+  <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may make a tag.** With "Restrict creations", "only users with bypass permissions can create branches or tags whose name matches the
+  pattern". A bypass counts for "the rules in the ruleset", and the rules of several rulesets are aggregated. So making a tag and moving
+  it stand in two rulesets. Read on 31 December 2026.
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>
+- **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
+  An environment that a job names and that is missing gets made, and "will not have any protection rules".
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  A job can ask before that with its own token: both questions want "Actions" (read), and none for public resources.
+  <https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>.
+  Read on 31 December 2026.
+
+### The C++ libraries of Microsoft in our programs
+
+Read on 31 December 2026. An AI read it, and is no lawyer.
+
+- **In our `dxcompiler.dll`:** parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp`, as its map shows.
+- **In our two programs:** `crt-static` links the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) into them.
+  The library of Rust 1.101.0 has `libc` 0.2.191, which names `libcmt` for that ([source](https://docs.rs/crate/libc/0.2.191/source/src/windows/mod.rs)), and Microsoft
+  says that the linker then uses "`libcmt.lib`, `libvcruntime.lib`, and `libucrt.lib`"
+  ([CRT library features](https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features)). The C++ library `libcpmt` comes "if you include one of the C++ standard library header
+  files". Of all our libraries for Windows only `blake3` builds C or assembly, and none builds C++. We did not make a map of the two programs.
+- The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
+  the computers of GitHub have, are a Word file, last updated on 1 October 2025. For each part of the "Distributable Code" that you distribute you must "add significant primary functionality to it in your applications",
+  "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims, including attorneys’ fees, related to the distribution or use of your
+  applications, except to the extent that any claim is based solely on the Distributable Code".
+- The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
+  packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
+  counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
+  `.lib` files in the folder `ucrt`, "when built as part of your program". The
+  [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
+
+## What Bevy draws wrong with DirectX 12
 
 Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
 Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
@@ -2018,8 +2164,28 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
 - **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
   0.20.1 uses 30.0.2.
-- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
-  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+- **What else it hits,** drawn on 31 December 2026 on `windows-latest` with only Bevy and two add-ons, 13
+  pictures there and 13 on Linux:
+  - Of eight sprites four were missing.
+  - Of eight models with morph targets one kept its old shape. They all had the same target at every point, so
+    this could not show a wrong shape. By reading, a model can get one: the number of its point is too small,
+    and `get_morph_target` in `morph.wesl` then reads a target that lies earlier, which can be that of another
+    model. `decompress_vertex` of Bevy reads the number
+    of a point outside the entry of the shader, and there naga never adds the first one
+    ([Bevy 26798](https://github.com/bevyengine/bevy/issues/26798), open). The repair for sprites does not
+    change that.
+  - Every outline of `bevy_mod_outline` 0.14.0 was missing. `outline.wesl` keeps `instance_index` in a
+    `let`. With only that `let` taken out, all of them were there.
+  - Models, shadows, shapes, letters, the interface, the lines of gizmos and the particles of
+    `bevy_hanabi` were right.
+  - With the repair of naga 31 put into 30.0.2, models with their shadows and all eight morph targets were
+    right too.
+- **Who sees it:** wgpu sorts by the kind of card first, and takes Vulkan before DirectX 12 for the same kind
+  (`request_adapter` in `wgpu-core/src/instance.rs`). So it is a computer whose best card has no Vulkan
+  driver. `WGPU_BACKEND=vulkan` brings no driver. It helps only when another card there has one.
+- **What we do:** the engine tells the user, and takes it back when the scene has no such thing any more
+  (`scene/directx.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 
 ## Checkpoints
@@ -2261,8 +2427,8 @@ Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
 
 ## Exchanging two files on macOS
 
-Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
-`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours.
+It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
 
 | macOS | FAT | exFAT | HFS+ | APFS |
 |---|---|---|---|---|
@@ -2306,10 +2472,9 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
 - Linux makes up the number of a folder on
   [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
   [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
-  can happen while the disk stays connected. It tells the moment on both. On
-  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
-  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
-  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+  can happen while the disk stays connected. The next part says what is steady there. The first folder of a
+  disk has no moment on FAT, and the moment of connecting on
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
 - [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
   `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
   [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
@@ -2325,6 +2490,81 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   computer itself. A shared folder of a virtual machine was not tried.
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+
+## What keeps a folder the same on Linux
+
+Measured on 2026-12-31 on computers of GitHub with Ubuntu 24.04 and 26.04, both with Linux 7.0. Each kind of
+disk had two folders. We made a file, moved one in, let Linux forget its folders with
+[`drop_caches`](https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches), renamed a folder, and let two
+change places.
+
+| Disk | Number after forgetting | Moment when it was made |
+|---|---|---|
+| exFAT | **Another one each time** | **Moves when a file is moved into the folder** |
+| FAT (`vfat`) | **Another one each time** | Steady |
+| exFAT with `exfat-fuse` | **Another one each time** | None |
+| NTFS with `ntfs-3g`, f2fs | Steady | None |
+| NTFS with `ntfs3`, XFS, Btrfs, ext4 | Steady | Steady |
+
+- The moment moves because `exfat_rename` sets `i_crtime` of the folder that gets the file, in
+  [line 1339 of v6.8](https://github.com/torvalds/linux/blob/v6.8/fs/exfat/namei.c#L1339) and
+  [line 1271 of v7.0](https://github.com/torvalds/linux/blob/v7.0/fs/exfat/namei.c#L1271). FAT has no such line.
+  Cargo saves `Cargo.lock` by moving it into place, so a first build is enough.
+- FAT has the moment in steps of 10 milliseconds, so two folders can share it.
+- **A held folder keeps its number, on all of them.** An open folder does it, also one that is open with `O_PATH`,
+  and a watch of [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) too. With an open folder `umount`
+  says "target is busy". With a watch it works, and the watch says `IN_UNMOUNT` and then `IN_IGNORED`.
+- After the disk was away, a folder on exFAT and FAT has another number, held or not, and every connection has a
+  new number.
+- A person has at most
+  [`max_user_instances`](https://man7.org/linux/man-pages/man7/inotify.7.html) of inotify, often 128.
+
+## Packages of Ubuntu in the checks
+
+Read and tried on 31 December 2026, on `ubuntu-24.04` and `ubuntu-26.04` of GitHub (apt 2.8 and 3), after a job got 102 MB at 89 kB a second and was
+stopped after 20 minutes.
+
+- **What GitHub does.** Its computers have a [list of servers](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt-sources.sh)
+  with the one of Azure first, and [15 seconds of silence and one new try](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt.sh).
+  So apt leaves a server that is silent. We found no setting for the least speed, and a slow server keeps the job. `timeout` ends it.
+- **What is large.** Of the 102 MB, Noto CJK is 61, Mesa 23 and Noto Core 13. `open_window` needs the letters and the driver. No crate
+  of the app links OpenSSL, zstd, ALSA, Wayland or `libX11-xcb`, so their five packages went from its list. The app builds, passes its
+  tests and opens without them.
+- **What apt checks.** For a package that lies in its own folder already, it compares only the size (`pkgAcqArchive` in
+  [`acquire-item.cc`](https://github.com/Debian/apt/blob/3.1.0/apt-pkg/acquire-item.cc)). From a source `file:` it checks the hash. We changed
+  one byte of a package, of a list and of `InRelease`, without a network: "Hash Sum mismatch" twice, and "BADSIG".
+- **The lists have to stay as they came.** apt unpacks them, and 24.04 packs them again as lz4, and the signature covers neither there.
+  [`KeepCompressedAs` and `CompressionTypes`](https://github.com/Debian/apt/blob/main/doc/acquire-additional-files.md) keep them as `xz`.
+- **Who can change the cache.** One that a pull request makes "can only be restored by re-runs of the pull request", and not by the
+  base branch. Any job on `main` can write there, and unpacking a cache can write any file of a job, so apt's check does not help against
+  somebody who has that. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+- **The lists never end by themselves.** `InRelease` of Ubuntu has a `Date` and no `Valid-Until`, so apt takes an old mirror without a word. We
+  make it new each night, and a job warns when it is older than 14 days.
+- **What a folder can do.** [sources.list(5)](https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html) knows `Trusted: yes`, which turns the check of the
+  signature off. So no name from the cache goes into that file, only `main` and `universe`.
+- **A download of the cache that hangs** ends after ten minutes, or after `SEGMENT_DOWNLOAD_TIMEOUT_MINS`.
+  <https://github.com/actions/cache/blob/main/tips-and-workarounds.md>
+- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, and 12 to 35 from the mirror without a network. So a good day
+  gets no faster. With 400 kB a second from the first server it took 151 seconds, and with 90 kB from each it stopped after 360 with its message.
+- **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
+  [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
+
+## What the caches of the checks hold
+
+Read and measured on 31 December 2026, with Cargo 1.101 and `rust-cache` 2.9.3.
+
+- **Where the room went.** The caches had 10.51 of the 10 GB that GitHub gives. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB with each library once.
+  876 of its 1182 libraries were from the day before.
+- **Why.** Since Cargo 1.100 each build stands in `build/<library>/<hash>`, and the [layout is internal to Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html).
+  [`cleanup.ts`](https://github.com/Swatinem/rust-cache/blob/d1527c8f67ef9af357290475d4af4b0fab8f12e0/src/cleanup.ts) keeps a folder with the name of a library that is in use, with
+  every hash in it, and looks at the age of the outer folder only. 2.9.3 is the newest release.
+- **What tells the old ones.** [`--message-format=json`](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages) names every file of a build, also those that
+  Cargo did not build again. We moved the others away and built again: no library was compiled. The builds of `test` on Linux went from 1.95 to 0.87 GB, packed and with our own
+  crates, which `rust-cache` leaves out.
+- **Each set also has the crates that Cargo downloaded**, 240 MB packed. We found no setting that shares them between jobs.
+- **Not used:** [`cargo clean gc --max-build-age`](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#gc) deletes builds that were not used for some time. It needs `-Zgc`, which
+  only the nightly Cargo has. When it is stable, it can take the place of our script. A key with the hash of `Cargo.lock` in front keeps the sets small as well, but then a pull
+  request that changes one library builds all of them.
 
 ## Pictures and reports with a pull request
 
@@ -2356,9 +2596,125 @@ Read on 2026-12-30.
   "Settings" in the menu of the app, people expect Command and comma, and options of one document go
   in another menu.
 
+## Games for the web, phones and headsets
+
+Read on 31 December 2026 for [ADR 0052](adr/0052-games-for-web-and-phones.md), in the source of Bevy 0.20.1 and on the pages named here.
+Nothing was built or run for these systems. "Summary" means that a search showed the text and the page itself was not opened.
+
+**What Bevy has**
+
+- [bevy.org](https://bevy.org/) names Windows, macOS, Linux, web, iOS and Android. The steps are in the
+  [README of the examples](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/README.md). WebGPU is "currently experimental".
+- Its [checks](https://github.com/bevyengine/bevy/blob/v0.20.1/.github/workflows/validation-jobs.yml) build the example for Android, install the
+  one for iOS in a simulator, and run four examples in Chromium and Firefox. They use no real phone.
+- Its [Android project](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/mobile/android_example/app/build.gradle) has `targetSdk 33` and the Android
+  Gradle Plugin 8.4.0. Both are too old for Google Play today.
+- A game has to name `android-game-activity` or `android-native-activity`. Neither is in the default features, and
+  `android-activity` 0.6.2 does not compile without one.
+- Automatic registration of types works on Android, iOS and WebAssembly, says
+  [`bevy_reflect`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/lib.rs). Our loader needs it.
+
+**What is open or missing in 0.20.1**
+
+| Subject | State |
+| --- | --- |
+| New Android phones | Galaxy S25 Ultra hangs ([26691](https://redirect.github.com/bevyengine/bevy/issues/26691)), Pixel 10 crashes ([23754](https://redirect.github.com/bevyengine/bevy/issues/23754)), Pixel 11 Pro XL stops before the first picture ([25788](https://redirect.github.com/bevyengine/bevy/issues/25788), reported for 0.19.1) |
+| Shadows and MSAA on Android | Off in the example, because some devices crash ([8214](https://redirect.github.com/bevyengine/bevy/issues/8214), [8229](https://redirect.github.com/bevyengine/bevy/issues/8229)) |
+| Keyboard on the screen | Missing on phones ([13822](https://redirect.github.com/bevyengine/bevy/issues/13822)) |
+| Safe areas | Missing ([23003](https://redirect.github.com/bevyengine/bevy/issues/23003)). `bevy_ios_safearea` 0.8.0 has them for iOS |
+| Controllers | `gilrs-core` 0.6.8 has nothing for Android and iOS |
+| Saved settings | `bevy_settings` finds no folder on phones ([25606](https://redirect.github.com/bevyengine/bevy/issues/25606)). A change was merged on 30 December and is in no release ([26303](https://redirect.github.com/bevyengine/bevy/pull/26303)) |
+| Changed assets on Android | ["Watching for changes is not supported"](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/android.rs) |
+| Web | One thread, so sound can stutter. One build has WebGL2 or WebGPU and never both ([13168](https://redirect.github.com/bevyengine/bevy/issues/13168)) |
+| Apple TV | An open wish ([13058](https://redirect.github.com/bevyengine/bevy/issues/13058)) |
+
+**Tools**
+
+| Tool | Newest | Licence | Use |
+| --- | --- | --- | --- |
+| [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | 4.1.2, August 2025 | MIT or Apache-2.0 | Yes. Bevy's own steps use it, and it asks for pages of 16 KB |
+| [`wasm-bindgen`](https://github.com/wasm-bindgen/wasm-bindgen) | 0.2.132, December 2026 | MIT or Apache-2.0 | Yes |
+| [Bevy CLI](https://github.com/TheBevyFlock/bevy_cli) | 0.1.0-alpha.2, September 2025 | MIT or Apache-2.0 | To be tried for the web. It calls itself unofficial, and has nothing for phones |
+| [`cargo-mobile2`](https://github.com/tauri-apps/cargo-mobile2) | 0.23.0, November 2026 | MIT or Apache-2.0 | No. "We currently cannot offer support or fix issues for uses outside of Tauri" |
+| [`cargo-apk`](https://github.com/rust-mobile/cargo-apk) | 0.11.0, December 2026 | MIT or Apache-2.0 | No. Bevy calls it deprecated |
+| [`bevy_mod_openxr`](https://github.com/awtterpip/bevy_oxr) | 0.6.0, June 2026 | MIT or Apache-2.0 | Later. It is for Bevy 0.19, and [0.20 is an open pull request](https://redirect.github.com/awtterpip/bevy_oxr/pull/212) |
+
+**Rules and costs**
+
+- Google Play: [25 USD once](https://support.google.com/googleplay/android-developer/answer/6112435), an
+  [app bundle](https://developer.android.com/guide/app-bundle), and [API 36](https://developer.android.com/google/play/requirements/target-sdk) since 31 August 2026.
+  From 1 February 2027 it refuses updates without [pages of 16 KB](https://developer.android.com/guide/practices/page-sizes). A new personal account needs
+  [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465).
+- Google [checks who makes an app](https://developer.android.com/developer-verification/guides/faq) also outside its store, since 30 September 2026 in some
+  countries and in 2027 everywhere. `adb` stays free of it.
+- The Android tools need about 1.0 GB on Windows and Linux and 1.3 GB on macOS, by Google's
+  [list of packages](https://dl.google.com/android/repository/repository2-3.xml), without Java, Gradle and Rust. Android Studio is not needed.
+- Apple: [99 USD a year](https://developer.apple.com/programs/enroll/) for the store and TestFlight. Without it a game runs on your own device
+  [for 7 days](https://developer.apple.com/support/compare-memberships/). [Xcode 27](https://developer.apple.com/support/xcode/) needs macOS 26.6.
+- The [agreement for Xcode](https://www.apple.com/legal/sla/docs/xcode.pdf) (EA2002, 2.7) forbids to "install, use or run the Apple Software" on a computer that is
+  not Apple's. GitHub has Macs with Xcode 27 under the label
+  [`xcode-27`](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+- With [Play App Signing](https://developer.android.com/studio/publish/app-signing) Google keeps the real key, and a lost upload key can be replaced.
+
+**Pictures.** Bevy packs them as BCn, or as ASTC when the variable `BEVY_COMPRESSED_IMAGE_SAVER_ASTC` is set
+([note](https://github.com/bevyengine/bevy/blob/v0.20.1/_release-content/release-notes/compressed_image_saver.md)). The choice counts for a whole run. For the web Bevy
+advises Basis Universal. ASTC works on [more than 80 % of Android devices](https://developer.android.com/guide/playcore/asset-delivery/texture-compression).
+
+**Our crates.** By `cargo tree --target`, `wrensmith_bsn` and `wrensmith_loader` bring only Rust code and Bevy on Android, iOS and the web.
+`wrensmith_link` uses a Unix socket on the same computer, so it cannot reach a phone.
+
+**Folders for Gradle and Xcode in other tools.** Expo [makes them again and ignores them in Git](https://docs.expo.dev/workflow/continuous-native-generation/). Tauri
+[makes them once](https://v2.tauri.app/start/project-structure/). Godot puts a Gradle project
+[into the game](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) when somebody needs it.
+
+**Consoles.** Godot received finished code for consoles on
+[4 December 2026](https://godotengine.org/article/godot-foundation-receives-donation-of-console-porting-technology-from-w4-games), and gives it only to developers
+with a licence of the maker. Microsoft's console tools come "under confidential license" (summary of its
+[GDK pages](https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/development-downloads/access-resources?view=gdk-2604)).
+
+## Wrensmith on ARM
+
+Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing was built or run.
+
+| Part | Windows on ARM | Linux on ARM |
+| --- | --- | --- |
+| [Rust](https://doc.rust-lang.org/stable/rustc/platform-support.html) | Tier 1 with host tools | Tier 1 with host tools |
+| [wgpu 30.0.2](https://github.com/gfx-rs/wgpu/blob/v30.0.2/.github/workflows/ci.yml) | Tier 2 | Tier 1 |
+| Bevy 0.20.1, GPUI 0.3.0, GPUI Kit 1.2.0 | Not in their checks. [Zed 1.33.0](https://github.com/zed-industries/zed/releases/tag/v1.33.0) ships with GPUI for it | The same |
+| [Blender 5.3.1](https://download.blender.org/release/Blender5.3/) | Yes | No download |
+| [Claude Code](https://code.claude.com/docs/en/setup), [Codex 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0) | Yes | Yes |
+| [Antigravity](https://antigravity.google/download) | The app. The page names no processor for the CLI | The same |
+| WiX 7.0.1, `appimagetool` 1.9.1 | [Knows ARM64](https://github.com/wixtoolset/wix/blob/v7.0.1/src/api/wix/WixToolset.Data/Platform.cs) | [Has an `aarch64` file](https://github.com/AppImage/appimagetool/releases/tag/1.9.1) |
+
+- **Our `Cargo.lock`.** `cargo tree` for both programs gives nearly the same crates as for x86-64. Of C code, Windows has only `blake3`, which has its own for ARM.
+  `ring` and `aws-lc-sys` need Clang there, and neither program uses them.
+- **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
+  a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
+  `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
+  `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
+  what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
+  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
+- **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
+  a program like ours was found.
+- **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public
+  repositories". A Team plan runs [60 jobs at once](https://docs.github.com/en/actions/reference/limits).
+- **Our checks.** The [run of 31 December](https://github.com/Vernum-Projecten/wrensmith/actions/runs/53024907567) took 14 minutes. Its 15 jobs for the three systems used 119 minutes of
+  computers: Windows 51, macOS 46 and Linux 22.
+- **Raspberry Pi.** Bevy crashed on a Pi 5 ([18867](https://redirect.github.com/bevyengine/bevy/issues/18867), open, for 0.16) and was slow on a Pi 4
+  ([14253](https://redirect.github.com/bevyengine/bevy/issues/14253)). Zed had broken pictures there ([39806](https://redirect.github.com/zed-industries/zed/issues/39806), closed).
+- **Macs with Intel.** macOS 26 is Apple's last version for them (summary of the
+  [release notes](https://developer.apple.com/documentation/macos-release-notes/macos-26_4-release-notes)). A game can still be built for them: Rust has the target in tier 2.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
+- That a game with `wrensmith_loader` runs on Android, iOS and the web ([#328](https://github.com/Vernum-Projecten/wrensmith/issues/328),
+  [#329](https://github.com/Vernum-Projecten/wrensmith/issues/329)).
+- Which reasons a game made with Bevy has to give in Apple's
+  [privacy file](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+- That a program for x86-64 has the fault of Qualcomm graphics too. All reports are of programs for ARM.
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
   and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes

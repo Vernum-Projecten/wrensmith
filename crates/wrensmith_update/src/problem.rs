@@ -3,8 +3,8 @@
 
 use std::error::Error;
 use std::io;
+use std::path::{Path, PathBuf};
 
-use gpui_updater_core::{Error as Core, ErrorKind};
 use semver::Version;
 
 /// Is what lies behind a [`Problem`], for the log.
@@ -34,7 +34,26 @@ pub enum Problem {
     /// This user may not change the folder of the app.
     #[error("this user may not change the folder of the app")]
     NotAllowed(#[source] Cause),
-    /// The app runs from a place where nothing can be replaced, such as a disk image.
+    /// This user may not write in the folder for downloads. It can belong to somebody else, such as after a start
+    /// with `sudo`.
+    #[error("this user may not write in the folder for downloads, {}", .folder.display())]
+    NoFolder {
+        /// The folder.
+        folder: PathBuf,
+        /// What the system says.
+        #[source]
+        cause: Cause,
+    },
+    /// A link, a file or another disk stands in the place of the folder for downloads. The app goes to no other place
+    /// than its own, because it removes old files there.
+    #[error("a link, a file or another disk stands in the place of the folder for downloads, {}", .0.display())]
+    NotAFolder(PathBuf),
+    /// The folder for downloads lies outside of the profile of this user, because a link leads there or another disk is
+    /// connected on the way. Windows does not protect it from other users there, so one of them could change what is
+    /// installed.
+    #[error("the folder for downloads, {}, leads out of the profile of the user", .0.display())]
+    OutsideOfTheProfile(PathBuf),
+    /// Nobody can write in the place of the app any more, although that worked when it started.
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),
     /// The new version did not arrive whole beside the app.
@@ -79,34 +98,21 @@ impl Problem {
             }
             io::ErrorKind::PermissionDenied => Self::NotAllowed(error.into()),
             io::ErrorKind::ReadOnlyFilesystem => Self::WrongPlace(error.into()),
-            // The library gives a cut connection this way too.
-            io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionRefused
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::HostUnreachable
-            | io::ErrorKind::NetworkDown
-            | io::ErrorKind::NetworkUnreachable
-            | io::ErrorKind::NotConnected
-            | io::ErrorKind::TimedOut
-            | io::ErrorKind::UnexpectedEof => Self::NoAnswer(error.into()),
             _ => Self::Other(error.into()),
         }
     }
-}
 
-impl From<Core> for Problem {
-    fn from(error: Core) -> Self {
-        match error {
-            Core::Io(error) => Self::of_the_system(error),
-            Core::ManifestExpired { .. } => Self::WrongDate(error.into()),
-            _ => match error.kind() {
-                ErrorKind::Network => Self::NoAnswer(error.into()),
-                ErrorKind::Metadata | ErrorKind::Unsupported => Self::NothingFits(error.into()),
-                ErrorKind::Verification => Self::NotTrusted(error.into()),
-                ErrorKind::Location => Self::WrongPlace(error.into()),
-                ErrorKind::Permission => Self::NotAllowed(error.into()),
-                _ => Self::Other(error.into()),
+    /// The same, for the folder that holds downloads.
+    pub(crate) fn of_downloads(folder: &Path) -> impl Fn(io::Error) -> Self + Copy {
+        move |error| match error.kind() {
+            io::ErrorKind::NotADirectory | io::ErrorKind::CrossesDevices => {
+                Self::NotAFolder(folder.to_owned())
+            }
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Self::NoFolder {
+                folder: folder.to_owned(),
+                cause: error.into(),
             },
+            _ => Self::of_the_system(error),
         }
     }
 }

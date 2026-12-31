@@ -11,6 +11,7 @@ use gpui_kit::{AssetSource, Result, SharedString};
 icon_assets!(
     Own,
     [
+        ArrowDownToLine,
         Circle,
         CircleQuestionMark,
         Clapperboard,
@@ -19,8 +20,10 @@ icon_assets!(
         GitBranch,
         House,
         Keyboard,
+        RefreshCw,
         SlidersHorizontal,
         SquareTerminal,
+        Terminal,
         Wrench,
     ]
 );

@@ -11,7 +11,7 @@ Status: accepted, 2026-12-31. The owner answered the points that were open. Repl
 The first version that people download has to update itself (issues 223 and 50). The app and the
 engine are two programs of the same version, so an update replaces all files or none.
 
-We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
+We tried a small app with an engine beside it: on macOS 27.2 and 26,
 Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
 real app were tried on Ubuntu 24.04 and 26.04.
 
@@ -38,8 +38,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
    fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
-   that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
-   accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
+   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 comes along
+   once the question at the end of ADR 0040 is answered. The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
 4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
    30 December 2026. We build there, because a program asks for the C library of the computer that built
@@ -81,11 +81,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
 
 10. **The files stand on GitHub Releases.** A small file on `wrensmith.eu` names the newest version,
     the address, size, hash and signature of each file, and has the text of the releases.
-11. **`gpui-updater-core`, pinned to `=0.5.3`, checks and downloads**, in a crate without an
-    interface. We set `Verification::Strict`, `VersionBinding::Required`, our app id and our line of
-    releases. The defaults accept a file without a signature. Each package names the oldest system that it
-    runs on. The library reads that nowhere, so our crate, `wrensmith_update`, reads the version file
-    itself: with the check of the signature that the library has, and with `ureq`, which it brings.
+11. **Our own code checks and downloads**, in `wrensmith_update`, a crate without an interface. See
+    [the next part](#our-own-code-in-place-of-gpui-updater-core).
 12. **There are two keys.** One signs packages and stands in the environment `release`.
     The other signs the version file and stands in the environment `versions`, where nobody approves and only
     `main` can ask. Who may merge into `main` can therefore reach that key. The app trusts the file for 30 days,
@@ -124,8 +121,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
       took away. It does not try the graphics card. The files that it writes for the moment lie in a folder that
       the old app names and removes. An AppImage mounts itself in the usual temporary folder, because AppArmor on
       Ubuntu 26.04 refuses that beside an app in `/opt`.
-    - **After:** the first lines of `main` count the starts, and a window sets the count back. The third start
-      after two without a window shows a message of the system. It names the newest version when that can start on
+    - **After:** the app counts its starts, and a window sets the count back. It counts as soon as it has the place of
+      the only app, so three clicks on a slow app are one start. The third start after two without a window shows a message of the system. It names the newest version when that can start on
       this system, and offers the page of that release, or of the present one. The help keeps nobody out: when
       nobody can be asked, such as on a Linux desktop without `zenity` and `kdialog`, the page opens and the app
       starts. The app gives nobody an older version by itself, because on Windows that means removing the new one
@@ -138,14 +135,15 @@ real app were tried on Ubuntu 24.04 and 26.04.
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
     became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
     file to click on, and is made with issue 223.
-17. **Everybody will be able to prove where a file comes from.** This is planned with the workflow that makes a
-    release ([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). Each package then gets an
-    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub,
-    which names the commit and the workflow (SLSA 1.0, build level 2). A release is
+17. **Everybody can prove where a file comes from.** Each package has an
+    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub, which names
+    the commit and the workflow. The build and the proof stand in
+    [a workflow that others only call](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating),
+    which GitHub names as the way to level 3 of SLSA 1.0. The job that proves runs nothing that was built. A release is
     [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
     its files and its tag cannot change after it is published. That is on since 31 December 2026.
-18. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
-    `apt`, winget or Homebrew stay.
+18. The rules of ADR 0030 about older versions, lines of releases and asking the user stay. Which copy replaces
+    itself stands in point 25.
 
 ### The file about the newest version
 
@@ -169,6 +167,117 @@ real app were tried on Ubuntu 24.04 and 26.04.
     prevent that. The apps work on and hear of no new version. A person has to turn both on again, as
     [the page about releasing](../releasing.md) says, and a new release does it too.
 
+### Our own code in place of `gpui-updater-core`
+
+Until 31 December 2026 the library `gpui-updater-core` downloaded a package, checked it, and said who installed the
+app. The owner decided that we do that ourselves ([issue 287](https://github.com/Vernum-Projecten/wrensmith/issues/287)).
+The updater decides which program runs on the computer of a person, so we want to know every line of it. The library
+has about 14,600 lines, began in May 2026, and one person wrote most of it. We used a small part, and copied nothing.
+Three crates that each do one thing are left of it: `minisign-verify` for signatures, `sha2` for hashes and `ureq`
+for the web.
+
+23. **A package has to be what the signed file about versions says.** That file names its address, size, hash and
+    signature, and a package without one of them is refused. The signature has to come from the key for packages and
+    to name the version on offer. The app reads each byte again after the download, before anything opens the file.
+    **It also reads what it uses later:** the copy beside the app on Linux, and the `.msi` once more right before the
+    app ends on Windows, because it can have waited for days. There nobody can write to it or remove it from that
+    check until the app has ended, and `msiexec` starts right after that. On macOS the seal of the unpacked app counts.
+    **The app works only in a folder of its own.** The download stands in one that only this user can open, whatever the
+    umask is. The app opens that folder without following a link, and then writes, renames and removes everything in
+    the folder that is open, also when somebody puts something else in its place meanwhile. When a link, a file or
+    another disk stands there, it touches nothing, and a download says what is in the way. A person can keep the cache
+    itself elsewhere behind a link. From a folder that others could change, everything with a name of ours goes first.
+
+    **It removes only what has a whole name of ours.** Each name begins with `eu-wrensmith-update-`, so no person gives
+    the same one to a file of their own, and the disk decides whether other letters are the same name. The folder itself
+    always stays. Beside the app, a folder of ours has to belong to this user, and may only hold what an update makes.
+    A disk with FAT keeps no rights, so there nobody can ask for more.
+
+    **Some things go by the path,** because the systems or the tools have nothing else:
+
+    - Beside the app on macOS and Linux: the new folder is made by its path, and opened right after that. The app takes
+      it only when it is empty and belongs to this user. The unpacking, the copy of the AppImage, the start to try it
+      and the change of places go by the path too. The last step removes the folder by its path, and only when it is
+      empty. Whoever can change the folder of the app can change the app too, so the app promises nothing against
+      them. But nothing of a person is removed there.
+    - On Windows `msiexec` and `cmd` only take a path, and Windows removes a file by its path. Nobody can move the
+      folder while the app has it open. After the app has ended, the profile of the user protects it. A link can lead
+      the cache out of the profile, such as to a disk where other users can write. A disk without a letter can also be
+      connected in the profile, and its path does not show that, so the app compares the numbers of the two disks. In
+      both cases it refuses to update, and says why. It looks at the place, and not at the rights, because only unsafe
+      code could read those.
+
+    Some disks keep no owner and give everything to the administrator. The app asks such a disk with a file of its own,
+    and then takes the folder for its own.
+
+    A program of the same user can still change files between a check and their use. It could as well change the
+    installed app itself, which belongs to that user, so we do not promise anything against it.
+24. **A download goes on only in the same file.** When the connection breaks, the app asks for the rest with
+    [`If-Range`](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-range) and the `ETag` of the first answer. When
+    the server names another file or no such tag, it begins again. It gives up after four tries in a row that
+    come no further, and when a server says nothing for 20 seconds that is one try. Half a file has another name, and goes
+    away. All addresses are HTTPS, also after a redirect. A proxy has to stand in the environment, such as in
+    `HTTPS_PROXY`. The proxy in the settings of Windows or macOS is not read.
+25. **The app replaces itself only where it knows that it came in a form of ours.** So no list of package managers has
+    to be complete:
+
+    | System | The app replaces itself when |
+    | --- | --- |
+    | macOS | it runs inside an app that our team signed, in a folder that this user can change |
+    | Windows | it runs from the folder that our `.msi` wrote in the registry of this user |
+    | Linux | it runs inside an AppImage, in a folder that this user can change |
+
+    Somebody with our `.deb` gets the address of the new one. The app knows that by a file in the package, and asks
+    `dpkg-query` whether it was really installed that way. Every other copy only hears that there is a new version.
+    An app that still runs from its `.dmg` says that it has to move to Applications first.
+26. **A version that was ready stays ready.** When the app ends without putting it in place, such as when the
+    system ends the session, the next start checks the kept package and tries it again, without the internet.
+    It goes away when it is not right any more, when the file about versions has ended, and when the app is as new
+    already, such as after a person installed the package by hand.
+
+    **The app still asks for a newer one,** once a day and also after each start with such a version. When the
+    server names another version, or the same one with another package, the ready one is removed and never
+    installed, and the other one is on offer. So a version that we took back goes away as soon as the app hears it.
+    Without an answer, such as offline, the ready one takes its place when the app ends. It was right when it came,
+    and the signed file about versions counts for 30 days at most.
+
+    A newer version that does not run here, because the system is too old or it has no download for this computer,
+    does not take the place of the ready one. The person hears of both, and why the newer one cannot come. But when
+    its text no longer names the ready one, that was taken back, and goes. A signed file counts as an answer for
+    this, also when it has no package for this computer. "Later" keeps a ready version, which is quiet for a day and
+    still comes when the app ends. "Skip" removes it at once. A version that was taken back can so still be
+    installed by who is offline, or turned the daily question off.
+27. **What managers do with our own forms**, read on 31 December 2026:
+    - **winget** and **Chocolatey** run our `.msi` as it is
+      ([winget](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest),
+      [Chocolatey](https://docs.chocolatey.org/en-us/create/functions/install-chocolateyinstallpackage/)). So the app
+      updates itself there. Chocolatey goes on naming the version that it installed.
+    - **Homebrew** puts our `.app` in its place. A cask can say
+      [`auto_updates true`](https://docs.brew.sh/Cask-Cookbook) for an app that updates itself. `brew upgrade` then
+      looks at the version of the app, and leaves one alone that is as new.
+      [Releasing](../releasing.md#when-somebody-makes-a-cask-for-homebrew) has the line.
+    - **[AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher)** and
+      **[Gear Lever](https://github.com/mijorus/gearlever)** move an AppImage to a folder of the person and give it a
+      menu entry. It stays the same file, so the app updates itself. The name of the file and the version in the
+      menu entry stay the old ones. We read this in their code and did not try it.
+    - A company can put our app on many computers and want to update it itself. Nobody asked for that yet.
+
+### From a tag to a release
+
+28. **A person or an agent makes the signed tag with `packaging/release.sh tag`, and a workflow does the rest**
+    ([issue 296](https://github.com/Vernum-Projecten/wrensmith/issues/296)). The rules of the repository let nobody
+    move or remove a tag, so everything is looked at before it exists: the commit, its checks, the version, the text and
+    the number. The workflow looks again before it builds.
+29. **Two approvals.** One comes before Apple's certificate, and is about the commit. The other comes when all files are
+    there, and is about their hashes. The key for updates gets those files and starts nothing from them.
+30. **The release is a draft until everything was tried.** The files are fetched from it and compared, and on each system
+    an older app updates itself from them. Then it is published in one step. After that a job downloads it without any
+    rights, and checks it with the commands of [Releasing](../releasing.md). Only then do the apps hear of it.
+31. **A newer workflow can make the release of an older tag**, because a tag with a fault in a script cannot move. The app
+    comes from the tag, and the scripts from `main`.
+32. **A test release goes the same way** with a version 0.0.N, which is below every real one. It has no tag, and its draft
+    is removed.
+
 ## What the test showed
 
 | Step | macOS | Windows | Linux |
@@ -180,7 +289,7 @@ real app were tried on Ubuntu 24.04 and 26.04.
 | Work after a full disk | Only with our own last step | Yes | Yes |
 | Work after a damaged package that we signed | Yes | When it is no package any more, see below | No, so point 6 |
 
-The spike used the last step of the library on Windows and Linux, and on macOS for all rows but the full
+The spike used the last step of `gpui-updater-core` on Windows and Linux, and on macOS for all rows but the full
 disk. Our own step now does it on macOS and Linux. The tests of `wrensmith_update` go through it for an
 update at quit, a full disk, a cut download, a damaged package and a kill at each step. On Windows
 `packaging/windows/try.ps1` lets the updater install real packages, as a user "Jürgen Try" who is no administrator
@@ -217,7 +326,7 @@ both on Windows Server 2025, Inno Setup the way
 | The old engine still runs | Both programs are the new ones | Both are the new ones. Setup closes the engine by itself |
 | Killed between the two programs | The next installer brings the old version back | **The app is new and the engine is old**, until somebody runs the installer again |
 | A file cannot be written | Both programs are the old ones | **The app is new and the engine is old.** Setup says "Rolling back changes", and that does not bring back a file that it replaced |
-| The updater can run it | Yes | No, the library takes an `.exe` for the app itself, so we would start it ourselves |
+| The updater can run it | Yes | Yes, when we start it ourselves |
 | One page as in the design | Needs a dialog of our own in WiX | Easier |
 | Price | WiX 7 is maintained and asks some companies for a fee. 3.14.1 is free and [archived](https://github.com/wixtoolset/wix3) since February 2025 | Free, asks companies to buy a licence |
 
@@ -253,7 +362,7 @@ From [packaging](https://gpui-kit.com/docs/packaging):
 | A `.tar.gz` with an install script | No. The AppImage is one file and needs no script |
 | `.deb`: files in `/usr/lib`, a desktop file, an icon, `Depends` from `dpkg-shlibdeps`, `--root-owner-group` | Yes |
 | Test on the oldest system that we support | Yes |
-| Publish checksums, and compare a fresh download with them | Yes, with the release |
+| Publish checksums, and compare a fresh download with them | Yes, a job does it after each release |
 | Install N, then N+1, then remove, and look at what stays | Yes |
 
 From [auto update](https://gpui-kit.com/docs/auto-update):
@@ -262,7 +371,7 @@ From [auto update](https://gpui-kit.com/docs/auto-update):
 | --- | --- |
 | macOS: replace and check the whole `.app` | Yes, with our own last step |
 | Windows: the installer owns the files | Yes, `msiexec` |
-| `.deb`: the package manager owns it | Yes. The app only says that there is a new version |
+| `.deb`: the package manager owns it | Yes. The app says that there is a new version, and gives the address of the `.deb` |
 | Never change the owner of an installation | Yes |
 | A contract with identity, line, system, processor, size, hash and signature | Yes, all in the signed version file |
 | Compare versions by a defined scheme | Yes, `semver` |
@@ -283,7 +392,7 @@ The table of tests at the end of that page:
 | Wrong system, missing file, cut file, bad hash, bad signature | Yes, in the tests of the crate |
 | A new version while work is unsaved | With issue 225 |
 | Two checks at once, or a release in between | Two checks are one, in the tests of the crate. The hash belongs to the version that was chosen |
-| A folder that cannot be written, a locked file, a bad seal, a package manager | Yes. The locked file was tried on Windows in the spike, the others in the tests of the crate |
+| A folder that cannot be written, a locked file, a bad seal, a package manager | Yes. The locked file was tried on Windows in the spike, the others in the tests of the crate. A real `.msi`, AppImage and `.deb` each say who looks after them |
 | A cut installation, a failed start, a way back | A cut installation was tried. A new version starts once before it takes its place, and there is no way back by itself |
 
 ## Alternatives
@@ -304,18 +413,14 @@ The table of tests at the end of that page:
   inside does not run either. People then need a new download. So a certificate is only withdrawn when
   somebody else has it, and a stolen one is a serious loss.
 - When the version file is not signed again in time, each check fails until it is. The app works on.
-- Before a download the library makes an empty file beside the app, and leaves it there when the app is
-  killed in that instant. Our next start removes it.
-- `gpui-updater-core` is young. Its repository began on 2026-05-31, one person wrote most of it, and
-  it had four releases in two days. We read what changed before each upgrade. Its licence lets us go on
-  with it ourselves.
 - An update on macOS has to come from our team at Apple. A move from the owner's account to one of
   the company (ADR 0008) needs a version in between that accepts both.
-- **In a virtual machine with an old Linux the window can stay black.** The software driver of Mesa before
-  24.0 draws nothing in a window that can be transparent, and GPUI asks for one on X11.
-  [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). Ubuntu 24.04 has Mesa
-  25.2 and draws. [Issue 260](https://github.com/Vernum-Projecten/wrensmith/issues/260) makes the app say
-  it in words.
+- **The app has no words for a driver that opens a black window**, because we know none on a system that we
+  support. The one that we know is the software driver of Mesa before 24.0. It draws nothing in a window that can be
+  transparent, and GPUI asks for one on X11. [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848).
+  Each system with glibc 2.39 or newer that we looked up has Mesa 24.0 or newer, and both packages refuse an
+  older glibc in words. The numbers are in `docs/research.md`. Without any driver the app says so. A black window with
+  another cause stays without words, and gets an issue when somebody sees one.
 - macOS 15 is the oldest one, because
   [GPUI Kit](https://gpui-kit.com/docs/installation/) needs it. `Info.plist` says so.
 - `deny.toml` gets the licence `CDLA-Permissive-2.0`, for the list of root certificates.

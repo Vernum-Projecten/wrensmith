@@ -4,10 +4,12 @@
 //! Tests of the app through its windows.
 
 mod about;
+mod another_folder;
 mod commit;
 #[path = "../../examples/pictures/desk.rs"]
 mod desk;
 mod direction;
+mod disks;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod drawn;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
@@ -17,7 +19,6 @@ mod gallery;
 mod language;
 mod main_window;
 mod menus;
-mod moved;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod painted;
 #[expect(
@@ -46,6 +47,8 @@ mod reasons;
     reason = "a helper of a test may fail the test"
 )]
 mod scenes;
+#[path = "../../examples/pictures/stand_in.rs"]
+mod stand_in;
 mod theme;
 #[expect(
     clippy::unwrap_used,
@@ -54,5 +57,11 @@ mod theme;
 )]
 mod translations;
 mod troubles;
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "a helper of a test may fail the test"
+)]
+mod updates;
 #[cfg(windows)]
 mod windows_icon;

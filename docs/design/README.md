@@ -169,6 +169,24 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### The folder of the project is away
+
+The folder was moved, or its disk is not connected. The app asks nothing and opens the scene when the folder is back. Requirements: PRJ-4.
+
+![A card in the place of the picture: the folder of this project is not there now, and the scene opens when it is back](view-folder-away.jpg)
+
+### The folder of the project cannot be opened
+
+The system does not let the app look into the folder. When it stays so, you look at the project and decide again. Requirements: PRJ-4.
+
+![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
+
+### 3D view gets ready
+
+A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
+
+![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
 ## Make things for the game
 
 ### Material
@@ -489,9 +507,21 @@ Another program changed a file you are working on. Requirements: SAV-4.
 
 ### Another folder in the place of a project
 
-Somebody moved the project that you have open, and another folder has its name now. The app stops, opens nothing of the new folder, and lets you save your scenes somewhere else. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that, and lets you save your scenes somewhere else. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
+
+### Wrensmith asks about a project again
+
+The trust can end for other reasons, for example because the project starts other programs now or it was away and its disk says too little to know it again. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
+
+![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
+
+### What Git starts in this project changed
+
+You trusted the project before, and since then the settings of its repository name other programs. The app uses no Git there until you agree, and everything else works. A setting that leads out of the repository says that the app does not show what can start from there. Requirements: PRJ-4.
+
+![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
 
 ### Lines that the app adds to a project
 
@@ -511,13 +541,93 @@ A new version of the app, and what changed since yours. The green button at the 
 
 ![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
 
-The button and the window show the download. You can go on working, and stop it.
+Notes that are very long end with "There is more to read about these versions on the website." and the link "All releases". While the pointer rests on a link in the notes, its tip shows the address.
+
+The button and the window show the download. You can go on working, and stop it. "Stop" stands at the start, so that a double click on "Install update" does not hit it.
 
 ![Update screen while it downloads: 31 of 48 MB, with a button to stop](update-loading.jpg)
 
 Before the restart, the window names what is unsaved or still running.
 
-![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to skip this version, to wait or to save and restart](update-ready.jpg)
+
+The app replaces itself only when it came in a form of ours. Somebody with our `.deb` downloads the new one and opens it.
+
+![Update screen for the .deb: a sentence that says to download the new one and open it, with buttons to skip this version, to wait or to download](update-deb.jpg)
+
+Every other copy is updated where it came from, such as in a package manager. The line at the top then leaves out the size of the download.
+
+![Update screen for a copy that was installed in another way: a sentence that says to update it there, a link to all releases, and buttons to skip this version or to wait](update-elsewhere.jpg)
+
+"Check for updates…" always gives an answer, also when there is nothing new.
+
+![Update screen without a new version: you have the newest version, checked just now, with a link to all releases](update-newest.jpg)
+
+While the window stays open, it says how old the answer is: "Wrensmith 0.2.0. Checked 5 minutes ago." The look of each day waits until the window is closed.
+
+When there is a new version and no download of it for this system, nothing is wrong. The screen looks the same then, with "No new version for this computer" and below it "You have 0.2.0. Wrensmith tells you when there is a new one." The second sentence is there only while the app looks by itself.
+
+After the download the app checks the new version and starts it once. Nobody knows how long that takes, so the bar only moves.
+
+![Update screen while the app gets the new version ready: it starts once to see whether it works here](update-preparing.jpg)
+
+A version that is ready goes in when you quit, or at once when you restart.
+
+![Update screen when nothing runs: it is installed when you quit Wrensmith, with buttons to skip this version, to close or to restart now](update-on-quit.jpg)
+
+macOS does not tell the app whether Quit in the Dock or the end of a session ends it, so nothing goes in then. There the window also says "After Quit in the Dock it waits for the next time."
+
+A game or a build that a restart ends has its name there. Below it stands "Without a restart, the update is installed when you quit Wrensmith."
+
+![Update screen when the game runs: one thing is still running, with buttons to skip this version, to wait or to end it and restart](update-running.jpg)
+
+"Later" is quiet for a day. A version that is ready still goes in when you quit. "Skip this version" removes it, and nothing goes in.
+
+When a version is ready and a newer one needs a newer system, the ready one stays, and the window says both. When there is no download of the newer one for this computer, the sentence is "Wrensmith 0.4.0 is out too, but there is no download of it for this computer yet."
+
+![Update screen with a version that is ready and a sentence about a newer one that needs a newer macOS, with buttons to skip this version, to close or to restart now](update-ready-newer.jpg)
+
+A version that needs a newer system says which one, and which one you have.
+
+![Update screen for a system that is too old: the version that it needs and the one that you have, with buttons to skip this version or to close](update-old-system.jpg)
+
+When something goes wrong, your Wrensmith works as before, and the window says so first.
+
+![Update screen after a problem: the disk is full, with buttons to close or to try again](update-failed.jpg)
+
+Every other problem looks the same, with these words:
+
+| What happened | What the window says |
+|---|---|
+| No answer | The server did not answer. Check your connection to the internet, and try again. |
+| No file for this system, when the download begins | There is no download for this computer. |
+| The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
+| No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
+| No right to write in the folder for downloads | Wrensmith may not write in the folder where it keeps the download: (the path) Make sure that this folder is yours, and try again. |
+| A link, a file or another disk in the place of that folder | A link, a file or another disk stands in the place of the folder where Wrensmith keeps the download: (the path) Move it away, and try again. |
+| On Windows a link leads that folder out of the profile | The folder for downloads leads to a place where other users of this computer can change files: (the path) Move it back into your own folder, or download the new version from the website. The button Download opens the page with the versions. |
+| Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
+| A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
+| Not all of it arrived | The new version did not arrive whole. Try again. |
+| It does not start here | Wrensmith 0.3.0 does not start on this computer, so it was not installed. You can skip it and wait for the next one. |
+| Windows installs something else | Windows installs something else at this moment. Try again when that is done. |
+| Unpacking took too long | This computer took too long to unpack the new version. Try again when it has less to do. |
+| It did not take its place | Wrensmith 0.3.0 did not take its place, so the old version started again. Try again. |
+| Anything else | Something went wrong. The log says more. |
+
+The path of a folder has a line of its own, in letters of one width.
+
+After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", and the button at the bottom does not tell it.
+
+A file that is not from us can mean that somebody attacks you, so the words lead to the page that says how to tell us.
+
+![Update screen after a file that is not from us: it was not installed, with a link to tell us](update-not-from-us.jpg)
+
+### Updates in the settings
+
+Which version you have, whether the app looks for a new one by itself, and when it last did. Requirements: Q-7.
+
+![Updates page of the settings: the version with a button to update, a switch, and the last check with a button to check now](settings-updates.jpg)
 
 ### Unfinished restore
 

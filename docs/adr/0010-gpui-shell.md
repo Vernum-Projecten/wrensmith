@@ -71,5 +71,14 @@ with 12 simple creatures. Windows, Linux and a large scene still have to be meas
   `inactive_frame_interval`. Wrensmith turns the limit off while a game plays.
 - After a crash of the game the window stayed, and the game ran again within 0.5 seconds.
 
+## What costs nothing
+
+- A question of the app that only reads a scene or the view makes no picture, and saving makes none
+  either. Until 31 December 2026 each one made three.
+- Nothing in the app waits for the engine on the thread of the window. A test holds this: it does
+  thousands of things in the app while the engine hangs (`tests/it/scenes/held.rs`).
+- `cargo run -p wrensmith --release --example pictures -- --speed view` times the whole way from the pointer
+  through the app and the engine to the drawn window. It needs the release build of the engine.
+
 If the engine cannot run without a window or the delay is too high, the fallback
 is one Bevy app with a Wrensmith theme.

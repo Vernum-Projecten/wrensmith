@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use wrensmith_process::Programs;
 use wrensmith_project::{Access, save};
 
+use crate::keeper::Keeper;
 use crate::problem::Cause;
-use crate::{Fits, Source, system, versions};
+use crate::{Source, system, versions};
 
 /// The message comes after so many starts without a window.
 const ENOUGH: u32 = 2;
@@ -55,7 +56,10 @@ struct Count {
 }
 
 impl Starts {
-    /// Counts this start. Call it in the first lines of `main`, with the folder of the app for its data.
+    /// Counts this start, with the folder of the app for its data. Call it as soon as it is known that no other app
+    /// runs or starts, and before anything that can fail.
+    ///
+    /// A person who starts a slow app three times has three starts, and only the first one opens a window.
     pub fn begin(data: &Path, version: Version) -> Self {
         let file = data.join("starts.json");
         // NOTE: our own design; a count that is lost only makes the message come later.
@@ -73,7 +77,7 @@ impl Starts {
         starts
     }
 
-    /// Sets the count back. Call it when a window shows, and when another app that runs took over.
+    /// Sets the count back. Call it when a window shows.
     pub fn opened(&self) {
         self.write(0);
     }
@@ -116,12 +120,15 @@ impl Starts {
         let (sender, answer) = channel();
         thread::Builder::new()
             .name("newest".into())
-            .spawn(move || drop(sender.send(versions::newest(&source, SystemTime::now()))))
+            .spawn(move || {
+                let newest = versions::newest(&source, Keeper::App, SystemTime::now());
+                drop(sender.send(newest));
+            })
             .ok()?;
-        let newest = answer.recv_timeout(PATIENCE).ok()?.ok()?;
+        let (newest, _) = answer.recv_timeout(PATIENCE).ok()?.ok()?;
         let fits = system::fits(newest.oldest.as_deref(), programs);
-        (newest.release.version > self.version && !matches!(fits, Fits::Needs { .. }))
-            .then_some(newest.release.version)
+        (newest.version > self.version && newest.package.is_some() && !fits.is_no())
+            .then_some(newest.version)
     }
 
     fn text(&self, newer: Option<&Version>, page: &str) -> String {

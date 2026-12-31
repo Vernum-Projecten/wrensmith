@@ -27,7 +27,7 @@ pub(crate) type Answer = Result<(), Box<dyn Error>>;
 pub(crate) const OLD: Version = Version::new(0, 1, 0);
 pub(crate) const NEW: Version = Version::new(0, 2, 0);
 
-/// Longer than the library tries again.
+/// Longer than a download tries again.
 const LIMIT: Duration = Duration::from_secs(90);
 
 /// A key that lives as long as the test.
@@ -137,6 +137,11 @@ impl World {
         if let (Some(file), Some(change)) = (file.as_object_mut(), change.as_object()) {
             file.extend(change.clone());
         }
+        self.tell(&file)
+    }
+
+    /// Serves this as the file about versions, with our signature.
+    pub(crate) fn tell(&self, file: &Value) -> Answer {
         let file = file.to_string().into_bytes();
         let signature = self.versions.sign(&file, "file:versions.json")?;
         self.server.serve("versions.json", File::Whole(file));

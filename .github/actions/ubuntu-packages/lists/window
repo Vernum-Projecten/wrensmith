@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Find a window, press its buttons and take its picture.
+imagemagick
+xdotool

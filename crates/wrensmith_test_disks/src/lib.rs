@@ -169,10 +169,10 @@ impl Holder {
         // While another program reads the disk, `detach` can say that it is busy.
         const HOLDS: &str = r#"trap '' PIPE
             for image; do :; done
-            said=$("$hdiutil" attach "$@") || exit
-            device=$(printf '%s\n' "$said" | awk '$2 == "" || $2 ~ /^\// { print $1; exit }')
+            said=$("$hdiutil" attach "$@" 2>&1) || { echo; echo "$said" | tr '\n' ' '; exit; }
+            device=$(printf '%s\n' "$said" | awk '$1 ~ /^\/dev\// && ($2 == "" || $2 ~ /^\//) { print $1; exit }')
             for _ in $(seq 10); do
-              owner=$(owner_of "$device") && [ "${owner#* }" -ef "$image" ] && break
+              owner=$(owner_of "$device") && [ "${owner#* }" -ef "$image" ] && kill -0 "${owner%% *}" && break
               owner=
               sleep 1
             done
@@ -180,14 +180,16 @@ impl Holder {
             echo "$owner"
             [ -n "$owner" ] || exit
             read -r _
-            for _ in $(seq 30); do
-              if now=$(owner_of "$device"); then
-                [ "$now" = "$owner" ] || exit 0
-                "$hdiutil" detach -force "$device" > /dev/null && exit
-              fi
-              sleep 1
+            for _ in $(seq 60); do
+              is_ours "$device" "$owner"
+              case $? in
+                0) "$hdiutil" detach -force "$device" > /dev/null && exit; end=1 ;;
+                1) exit 0 ;;
+                *) end=2 ;;
+              esac
+              sleep 0.5
             done
-            exit 1"#;
+            exit $end"#;
         let mut process = Command::new("/bin/sh")
             .args(["-c", &format!("{OWNER_OF}{HOLDS}"), "holder"])
             .args(words)
@@ -208,7 +210,7 @@ impl Holder {
             drop(process.stdin.take());
             process.wait()?;
             return Err(if device.is_empty() {
-                format!("{words:?} does not connect").into()
+                format!("{words:?} does not connect: {owner}").into()
             } else {
                 // Taking it away by its name alone could reach another disk.
                 format!("{device} stays connected, and nobody says that it is ours").into()
@@ -223,35 +225,54 @@ impl Holder {
         })
     }
 
-    /// Fails when the device is not the one of our image any more. Ask it before each step that names one.
+    /// Fails when the device is not the one of our image any more, and when nobody says whose it is. Ask it
+    /// before each step that names one.
     fn is_still_ours(&self) -> Answer {
+        const ASKS: &str = r#"
+            for _ in $(seq 10); do
+              is_ours "$1" "$2"
+              case $? in 0) exit 0 ;; 1) echo "$now"; exit 1 ;; esac
+              sleep 0.5
+            done
+            exit 2"#;
         let done = std::process::Command::new("/bin/sh")
-            .args(["-c", &format!("{OWNER_OF}owner_of \"$1\""), "owner"])
-            .arg(&self.device)
+            .args(["-c", &format!("{OWNER_OF}{ASKS}"), "owner"])
+            .args([&self.device, &self.owner])
             .env("hdiutil", &self.hdiutil)
             .output()?;
-        let owner = String::from_utf8_lossy(&done.stdout);
-        if done.status.success() && owner.trim_end() == self.owner {
-            Ok(())
-        } else {
-            Err(format!("{} is not our disk any more", self.device).into())
+        let (device, ours) = (&self.device, &self.owner);
+        let said = String::from_utf8_lossy(&done.stdout);
+        match (done.status.code(), said.trim()) {
+            (Some(0), _) => Ok(()),
+            (Some(1), "") => {
+                Err(format!("no image has {device} any more, and it was {ours:?}").into())
+            }
+            (Some(1), said) => {
+                Err(format!("{device} belongs to {said:?}, and ours is {ours:?}").into())
+            }
+            _ => Err(format!("nobody answered whether {device} is ours").into()),
         }
     }
 
     /// Takes the disk away, and waits until it is gone.
     fn let_go(mut self) -> Answer {
         drop(self.process.stdin.take());
-        if self.process.wait()?.success() {
-            Ok(())
-        } else {
-            Err(format!("{} stays connected", self.device).into())
+        let device = &self.device;
+        match self.process.wait()?.code() {
+            Some(0) => Ok(()),
+            Some(2) => Err(format!("nobody answered whether {device} is ours, so it stays").into()),
+            _ => Err(format!("{device} stays connected").into()),
         }
     }
 }
 
 /// Defines `owner_of`, which writes the process that holds the image of a device, and the file of it.
 ///
-/// It writes nothing when no image has this device, and fails when `hdiutil` does not answer.
+/// It writes a space when no image has this device, and fails when `hdiutil` does not answer.
+///
+/// NOTE: on a busy Mac `hdiutil info` leaves out an image that is connected, in 6 of 3,446 answers on
+/// macOS 27.2, and still says that all went well. So `is_ours` answers 0 for yes and 1 for no, and 2 while
+/// the list has no such device and the process that holds the image goes on.
 #[cfg(target_os = "macos")]
 const OWNER_OF: &str = r#"
     owner_of() {
@@ -260,6 +281,12 @@ const OWNER_OF: &str = r#"
       process="$image/key[.='hdid-pid']/following-sibling::*[1]"
       file="$image/key[.='image-path']/following-sibling::*[1]"
       printf '%s' "$all" | /usr/bin/xmllint --nonet --xpath "concat($process, ' ', $file)" -
+    }
+    is_ours() {
+      now=$(owner_of "$1") || return 2
+      [ "$now" = "$2" ] && return 0
+      [ "$now" = " " ] && kill -0 "${2%% *}" 2> /dev/null && return 2
+      return 1
     }
 "#;
 
@@ -480,6 +507,41 @@ impl Disk {
         ])
     }
 
+    /// Takes it away as a person does it in the menu of the system, which refuses while somebody uses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the tool of the system said.
+    #[cfg(unix)]
+    pub fn eject(&self) -> Answer {
+        let at = self.at.as_os_str();
+        #[cfg(target_os = "linux")]
+        run("sudo", &["-n".as_ref(), "umount".as_ref(), at])?;
+        #[cfg(target_os = "macos")]
+        {
+            // The folder is ours alone, and the name of the device is not. The holder sees that the disk is gone.
+            run("/usr/bin/hdiutil", &["detach".as_ref(), at])?;
+            self.take_away_now()?;
+        }
+        self.is_connected.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Lets Linux forget the folders that nobody uses, as it does when it needs the memory. It makes up the
+    /// numbers of some folders anew then.
+    /// <https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches>
+    ///
+    /// # Errors
+    ///
+    /// Returns what the tool of the system said.
+    pub fn forget(&self) -> Answer {
+        if cfg!(target_os = "linux") {
+            let write = "sync; echo 2 > /proc/sys/vm/drop_caches";
+            run("sudo", &["-n", "sh", "-c", write].map(OsStr::new))?;
+        }
+        Ok(())
+    }
+
     /// Copies the whole disk while it is away, as a person duplicates an image or a stick.
     ///
     /// # Errors
@@ -607,133 +669,4 @@ impl Drop for Disk {
 }
 
 #[cfg(all(test, target_os = "macos"))]
-mod tests {
-    use std::thread;
-    use std::time::Duration;
-
-    use super::*;
-
-    /// Another program reads this disk for a second. A disk in use only opens by its raw device.
-    fn read(device: &str) -> std::io::Result<thread::JoinHandle<()>> {
-        let reader = fs::File::open(device.replace("disk", "rdisk"))?;
-        Ok(thread::spawn(move || {
-            thread::sleep(Duration::from_secs(1));
-            drop(reader);
-        }))
-    }
-
-    fn is_connected(image: &Path) -> Result<bool, Box<dyn Error>> {
-        let all = run("/usr/bin/hdiutil", &["info".as_ref()])?;
-        Ok(all.contains(&*image.to_string_lossy()))
-    }
-
-    #[test]
-    fn a_disk_that_somebody_reads_is_made_and_goes_away() -> Answer {
-        let folder = tempfile::tempdir()?;
-        // `newfs` minds a reader with the first, and the second has more devices.
-        for &kind in &[Kind::ExFat, Kind::Usual] {
-            let image = folder.path().join(format!("{kind:?}.dmg"));
-            fs::File::create_new(&image)?.set_len(40 << 20)?;
-            let holder = Holder::attach(&["-nomount".as_ref(), image.as_os_str()])?;
-            let reader = read(&holder.device)?;
-            newfs(kind, &holder)?;
-            holder.let_go()?;
-            reader.join().map_err(|error| format!("{error:?}"))?;
-
-            let disk = Disk::connected(kind, &image, &folder.path().join("disk"))?;
-            let device = disk.holder().as_ref().ok_or("no device")?.device.clone();
-            let reader = read(&device)?;
-            disk.take_away()?;
-            if is_connected(&image)? {
-                return Err(format!("{kind:?} stays connected").into());
-            }
-            reader.join().map_err(|error| format!("{error:?}"))?;
-        }
-        Ok(())
-    }
-
-    /// Stands in for `hdiutil`. It notes what it is told, and `info` says what stands in a file.
-    const STANDS_IN: &str = r#"#!/bin/sh
-        case "$1" in
-          attach) echo "/dev/disk999" ;;
-          info) cat "$0.info" ;;
-          detach) echo "$@" >> "$0.told"; cp "$0.none" "$0.info" ;;
-        esac"#;
-
-    fn info(device: &str, process: u32, image: &Path) -> String {
-        let image = image.display();
-        format!(
-            "<plist version=\"1.0\"><dict><key>images</key><array><dict>\
-             <key>hdid-pid</key><integer>{process}</integer>\
-             <key>image-path</key><string>{image}</string>\
-             <key>system-entities</key><array><dict>\
-             <key>dev-entry</key><string>{device}</string></dict></array>\
-             </dict></array></dict></plist>"
-        )
-    }
-
-    /// macOS gives the name of a device again. No real disk is in this test.
-    #[test]
-    fn a_disk_that_got_the_name_of_ours_stays() -> Answer {
-        use std::os::unix::fs::PermissionsExt as _;
-        let folder = tempfile::tempdir()?;
-        let at = |name: &str| folder.path().join(name);
-        let (hdiutil, ours, theirs) = (at("hdiutil"), at("ours.dmg"), at("theirs.dmg"));
-        fs::write(&hdiutil, STANDS_IN)?;
-        fs::set_permissions(&hdiutil, fs::Permissions::from_mode(0o755))?;
-        for image in [&ours, &theirs] {
-            fs::write(image, "")?;
-        }
-        let none = "<plist version=\"1.0\"><dict><key>images</key><array/></dict></plist>";
-        fs::write(at("hdiutil.none"), none)?;
-        let name = "/dev/disk999";
-        for (now, is_ours) in [
-            (info(name, 7, &ours), true),
-            // Another one, the same file that somebody connected anew, and no disk at all.
-            (info(name, 8, &theirs), false),
-            (info(name, 8, &ours), false),
-            (info("/dev/disk998", 7, &ours), false),
-            (none.to_owned(), false),
-        ] {
-            fs::write(at("hdiutil.told"), "")?;
-            fs::write(at("hdiutil.info"), info(name, 7, &ours))?;
-            let holder = Holder::attach_with(&hdiutil, &[ours.as_os_str()])?;
-            holder.is_still_ours()?;
-            fs::write(at("hdiutil.info"), &now)?;
-            let says_so = holder.is_still_ours().is_ok();
-            holder.let_go()?;
-            let told = fs::read_to_string(at("hdiutil.told"))?;
-            let expected = if is_ours {
-                "detach -force /dev/disk999\n"
-            } else {
-                ""
-            };
-            if says_so != is_ours || told != expected {
-                return Err(format!("{told:?} for {now}").into());
-            }
-        }
-        Ok(())
-    }
-
-    /// The second one of ours most often gets the name of the first.
-    #[test]
-    fn a_real_disk_that_comes_after_ours_stays() -> Answer {
-        let folder = tempfile::tempdir()?;
-        let images = ["one.dmg", "two.dmg"].map(|name| folder.path().join(name));
-        for image in &images {
-            fs::File::create_new(image)?.set_len(1 << 20)?;
-        }
-        let [one, two] = &images;
-        let attach = |image: &Path| Holder::attach(&["-nomount".as_ref(), image.as_os_str()]);
-        let first = attach(one)?;
-        // Somebody else takes it away, such as a person in the Finder.
-        first.is_still_ours()?;
-        let device = first.device.clone();
-        run("/usr/bin/hdiutil", &["detach".as_ref(), device.as_ref()])?;
-        let second = attach(two)?;
-        println!("{device}, and then {}", second.device);
-        first.let_go()?;
-        second.is_still_ours()?;
-        second.let_go()
-    }
-}
+mod tests;

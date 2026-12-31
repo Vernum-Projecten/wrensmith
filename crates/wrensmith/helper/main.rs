@@ -5,9 +5,10 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
-//! With `mute` it never joins, and `bevy` has another version of Bevy for it. The file `ends` has a
-//! word for each start and says when and how that one ends, see `end_as_wanted`.
+//! `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
+//! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
+//! `end_as_wanted`.
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -17,10 +18,10 @@ use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use wrensmith_link::Invitation;
-use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
+use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Key, Loaded, PathInProject, PixelSize, Reason,
-    ReasonCode, Refusal, Text,
+    Asked, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject, PathInProject,
+    PixelSize, Reason, ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -40,24 +41,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         let file = program.with_file_name(name);
         OpenOptions::new().create(true).append(true).open(file)
     };
-    let (mut sizes, mut inputs) = (list("sizes")?, list("inputs")?);
+    let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
     let link = join(&program)?;
+    // Only the first engine never finds the folder.
+    let lacks = !program.with_file_name("lacked").exists();
     let mut project = None;
     // These get no answer.
     let mut open = Vec::new();
     let mut unreadable = 0;
+    let mut fading = None;
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
+                let Some(reply) = may_open(&link, reply, &program)? else {
+                    crash();
+                };
                 end_as_wanted(&link, &program, Moment::Project)?;
                 project = Some(question.folder.open()?);
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
+                writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, Moment::Scene)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
@@ -71,19 +79,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if scene.contains("prepares") {
                     link.tell(Event::Preparing { goes_on: true })?;
                 }
+                if scene.contains("lacks") && lacks {
+                    File::create(program.with_file_name("lacked"))?;
+                    reply.refuse(Refusal::NotTheTrustedFolder);
+                    continue;
+                }
+                if scene.contains("misses") {
+                    miss_the_folder(&link, &program)?;
+                }
                 if scene.contains("hangs") {
                     thread::sleep(LONG);
                 }
-                if scene.contains("guilty") {
-                    end_with(&link, blame(question.scene.clone()))?;
+                end_because_of(&question.scene, &link)?;
+                for problem in problems(&question.scene) {
+                    link.tell(problem)?;
                 }
-                if scene.contains("lost") {
-                    end_with(&link, lost())?;
-                }
-                if scene.contains("odd") {
-                    for problem in odd(&question.scene) {
-                        link.tell(problem)?;
-                    }
+                if scene.contains("fading") {
+                    fading = Some(question.scene.clone());
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
@@ -112,19 +124,82 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
-                // It hangs until the test lets it go on.
-                if matches!(input, Input::Key { key, down: true, .. } if Key::of("z") == Some(key))
-                {
-                    wait(&program.with_file_name("goes-on"));
-                }
-                if matches!(input, Input::Key { key, down: true, .. } if Key::of("x") == Some(key))
-                {
-                    end_as_wanted(&link, &program, Moment::Key)?;
-                }
+                hear_key(&input, &link, &program, fading.as_ref())?;
             }
             FromApp::Gone(_) => break,
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// Hands the question back, or refuses the project when the test lets it go on. The answer about the scene
+/// and some news go before that.
+fn may_open(
+    link: &Link,
+    reply: Reply<OpenProject>,
+    program: &Path,
+) -> Result<Option<Reply<OpenProject>>, Box<dyn Error>> {
+    if wanted(program)?.as_deref() != Some("refuses") {
+        return Ok(Some(reply));
+    }
+    while let Some(message) = link.next_within(LONG) {
+        if let FromApp::Asked(Asked::LoadScene(_, scene)) = message {
+            scene.refuse(Refusal::SceneNotFound);
+            break;
+        }
+    }
+    wait(&program.with_file_name("goes-on"));
+    link.tell(Event::Preparing { goes_on: true })?;
+    reply.refuse(Refusal::ProjectNotReadable {
+        problem: Text::shortened("The disk has a fault."),
+        reason: None,
+    });
+    Ok(None)
+}
+
+/// Does what a test wants with a key. The key z holds the engine until the test lets it go on.
+fn hear_key(
+    input: &Input,
+    link: &Link,
+    program: &Path,
+    fading: Option<&PathInProject>,
+) -> Result<(), Box<dyn Error>> {
+    let Input::Key {
+        key, down: true, ..
+    } = input
+    else {
+        return Ok(());
+    };
+    let is = |name| Key::of(name).as_ref() == Some(key);
+    if is("z") {
+        wait(&program.with_file_name("goes-on"));
+    }
+    if is("x") {
+        end_as_wanted(link, program, Moment::Key)?;
+    }
+    if let Some(scene) = fading {
+        if is("g") {
+            let reason = ReasonCode::WrongWithDirectX12;
+            let scene = Some(scene.clone());
+            link.tell(Event::ProblemGone { scene, reason })?;
+        }
+        if is("c") {
+            link.tell(wrong(scene))?;
+        }
+    }
+    Ok(())
+}
+
+/// Says once that the folder of the project is not the trusted one, when the test wants it.
+fn miss_the_folder(link: &Link, program: &Path) -> Result<(), Box<dyn Error>> {
+    let missed = program.with_file_name("missed");
+    if !missed.exists() {
+        File::create(program.with_file_name("asked"))?;
+        wait(&program.with_file_name("goes-on"));
+        File::create(missed)?;
+        let found = FolderFound::Another;
+        link.tell(Event::FolderMissing { found })?;
     }
     Ok(())
 }
@@ -174,6 +249,21 @@ fn crash_because_of(scene: &str, program: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Returns the word of the test for this start, if there is one.
+fn wanted(program: &Path) -> io::Result<Option<String>> {
+    let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
+        return Ok(None);
+    };
+    let word = words.split_whitespace().nth(starts_before(program)?);
+    Ok(word.map(ToOwned::to_owned))
+}
+
+/// Returns how many engines the app started before this one.
+fn starts_before(program: &Path) -> io::Result<usize> {
+    let starts = fs::read_to_string(program.with_file_name("starts"))?;
+    Ok(starts.lines().count().saturating_sub(1))
+}
+
 /// When it can end.
 #[derive(Clone, Copy)]
 enum Moment {
@@ -189,14 +279,17 @@ enum Moment {
 
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
 /// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
-/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project.
+/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project,
+/// `held` does so when the test lets it go on, and `refuses` says before that the project cannot be opened.
 fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
-    let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
-        return Ok(());
-    };
-    let starts = fs::read_to_string(program.with_file_name("starts"))?;
-    let before = starts.lines().count().saturating_sub(1);
-    let code = match (now, words.split_whitespace().nth(before)) {
+    let word = wanted(program)?;
+    if matches!(now, Moment::Project) && word.as_deref() == Some("held") {
+        let before = starts_before(program)?;
+        File::create(program.with_file_name(format!("held-{before}")))?;
+        wait(&program.with_file_name(format!("goes-on-{before}")));
+        crash();
+    }
+    let code = match (now, word.as_deref()) {
         (Moment::Scene, Some("crash")) | (Moment::Project, Some("away")) => crash(),
         (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
         (Moment::Project, Some("early"))
@@ -219,6 +312,17 @@ fn wait(file: &Path) {
     while !file.exists() && start.elapsed() < LONG {
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Ends with a reason when the name of the scene wants that.
+fn end_because_of(scene: &PathInProject, link: &Link) -> Result<(), Box<dyn Error>> {
+    if scene.as_str().contains("guilty") {
+        end_with(link, blame(scene.clone()))?;
+    }
+    if scene.as_str().contains("lost") {
+        end_with(link, lost())?;
+    }
+    Ok(())
 }
 
 /// Names a scene as the reason for the end, as the engine does when the memory is full.
@@ -265,6 +369,28 @@ fn odd(scene: &PathInProject) -> Vec<Event> {
             Some(Reason::new(ReasonCode::Unknown)),
         ),
     ]
+}
+
+/// Returns what is wrong with a scene, by its name.
+fn problems(scene: &PathInProject) -> Vec<Event> {
+    let name = scene.as_str();
+    if name.contains("odd") {
+        odd(scene)
+    } else if name.contains("fading") {
+        vec![wrong(scene)]
+    } else {
+        Vec::new()
+    }
+}
+
+/// A problem of a scene that goes with the key g and comes again with the key c.
+fn wrong(scene: &PathInProject) -> Event {
+    Event::Problem {
+        file: None,
+        scene: Some(scene.clone()),
+        text: Text::shortened("It is drawn wrong."),
+        reason: Some(Reason::new(ReasonCode::WrongWithDirectX12)),
+    }
 }
 
 /// Says whether nothing stands in the scene.

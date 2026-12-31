@@ -3,6 +3,10 @@
 
 //! An app that ends in the middle of an update, as in a crash or a power cut.
 
+#[cfg(unix)]
+use std::error::Error;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -110,9 +114,19 @@ fn goes_on_in(world: &World, steps: &[(&str, &[u64])]) -> Answer {
             }
             assert_eq!(present, "0.1.0", "{at}");
             let app = world.start(OLD)?;
-            assert_eq!(world.beside()?, Vec::<String>::new(), "{at}");
-            let state = app.fetch()?;
+            let mut state = app.updates.state();
+            if state.is_busy() {
+                // It was ready, so it becomes that again.
+                state = app.rest()?;
+            } else if !matches!(state, State::Ready(_)) {
+                assert_eq!(world.beside()?, Vec::<String>::new(), "{at}");
+            }
+            if !matches!(state, State::Ready(_)) {
+                state = app.fetch()?;
+            }
             assert!(matches!(state, State::Ready(_)), "{at}: {state:?}");
+            // The next round begins without a version that is ready.
+            std::fs::remove_dir_all(world.folders().cache().join("update"))?;
         }
     }
     assert!(ended > 0, "no program ended in the middle");
@@ -156,17 +170,28 @@ fn an_end_on_a_disk_without_the_swap_loses_no_app() -> Answer {
     Ok(())
 }
 
+/// Makes a folder beside the app, as an update of a user has one.
+#[cfg(unix)]
+fn beside(world: &World, user: u32, end: &str, rights: u32) -> Result<PathBuf, Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut name = std::ffi::OsString::from(".");
+    name.push(world.app.file_name().ok_or("no name")?);
+    name.push(format!(".update-{user}-{end}"));
+    let folder = world.app.with_file_name(name);
+    std::fs::create_dir_all(&folder)?;
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(rights))?;
+    Ok(folder)
+}
+
 /// The moment between the two moves is too short to hit each time, so this makes what it leaves.
 #[cfg(unix)]
 #[test]
 fn an_app_that_had_moved_away_comes_back() -> Answer {
     let world = World::new()?;
-    let mut name = std::ffi::OsString::from(".");
-    name.push(world.app.file_name().ok_or("no name")?);
-    name.push(format!(".update-{}-x", rustix::process::getuid().as_raw()));
-    let folder = world.app.with_file_name(name);
-    std::fs::create_dir_all(&folder)?;
+    let folder = beside(&world, rustix::process::getuid().as_raw(), "aB3dE9", 0o700)?;
     std::fs::rename(&world.app, folder.join("old"))?;
+    // Finder leaves it where a person looked.
+    std::fs::write(folder.join(".DS_Store"), "")?;
     let app = world.start(OLD)?;
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());
@@ -175,32 +200,78 @@ fn an_app_that_had_moved_away_comes_back() -> Answer {
     Ok(())
 }
 
-/// Another app can use the same library, and a file with something in it is no probe.
+/// Others can write beside an app that a whole group may change. Nothing of theirs becomes the app or goes away.
 #[cfg(unix)]
 #[test]
-fn the_probe_of_a_killed_app_goes_away() -> Answer {
+fn a_folder_beside_the_app_that_is_not_ours_is_left_alone() -> Answer {
     let world = World::new()?;
-    let probe = world.app.with_file_name(".gpui-updater-probe-1-2");
-    let other = world.app.with_file_name(".gpui-updater-probe-of-somebody");
-    std::fs::write(&probe, "")?;
-    std::fs::write(&other, "text")?;
+    let me = rustix::process::getuid().as_raw();
+    let mut theirs = Vec::new();
+    for (user, end, rights) in [
+        (me, "holiday", 0o700),
+        (me, "aB3dE9", 0o700),
+        (me + 1, "aB3dE9", 0o700),
+    ] {
+        theirs.push(beside(&world, user, end, rights)?);
+    }
+    // A folder of the person with another name, that somebody gave ours.
+    let beach = theirs.get(1).ok_or("no folder")?.join("beach");
+    std::fs::write(&beach, "sand")?;
+    let holiday = world.path().join("holiday");
+    std::fs::create_dir_all(&holiday)?;
+    theirs.push(holiday.clone());
+    for folder in &theirs {
+        std::fs::write(folder.join("old"), "theirs")?;
+    }
+    let link = beside(&world, me, "aaaaaa", 0o700)?;
+    std::fs::remove_dir(&link)?;
+    std::os::unix::fs::symlink(&holiday, &link)?;
+    let away = world.path().join("away");
+    std::fs::rename(&world.app, &away)?;
     drop(world.start(OLD)?);
-    assert!(!probe.exists());
-    assert!(other.exists());
+    assert!(!world.app.exists(), "something of others became the app");
+    std::fs::rename(&away, &world.app)?;
+    let app = world.start(OLD)?;
+    assert!(matches!(app.fetch()?, State::Ready(_)));
+    app.updates.put_in_place(Next::End)?;
+    assert_eq!(world.installed()?, "0.2.0");
+    for folder in &theirs {
+        assert_eq!(
+            std::fs::read(folder.join("old"))?,
+            b"theirs",
+            "{}",
+            folder.display()
+        );
+    }
+    assert_eq!(std::fs::read(beach)?, b"sand");
+    assert!(link.is_symlink());
     Ok(())
 }
 
 /// The installer of Windows works after the app has ended, so only the next start can see a failure.
 #[test]
 fn the_next_start_says_that_a_version_did_not_take_its_place() -> Answer {
-    let world = World::empty()?;
+    let world = World::new()?;
+    let state = world.start(OLD)?.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
     let data = world.folders().data().to_owned();
     std::fs::create_dir_all(&data)?;
     std::fs::write(data.join("updates.json"), r#"{"placing":"0.2.0"}"#)?;
-    let (step, problem) = failed(world.start(OLD)?.updates.state())?;
-    assert_eq!(step, Step::PutInPlace);
-    assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
-    // It says so once.
+    // Each start says it until somebody has seen it, and a question of the app does not hide it.
+    let long_after = SystemTime::now() + Duration::from_hours(100);
+    for _ in 0..2 {
+        let app = world.start(OLD)?;
+        assert!(!app.updates.is_due(long_after));
+        app.updates.check(Asked::ByApp, long_after);
+        let (step, problem) = failed(app.updates.state())?;
+        assert_eq!(step, Step::PutInPlace);
+        assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
+    }
+    // A person decides whether it tries again.
+    let app = world.start(OLD)?;
+    app.updates.was_seen();
+    assert!(app.updates.is_due(long_after));
+    drop(app);
     assert!(matches!(world.start(OLD)?.updates.state(), State::Unknown));
     Ok(())
 }

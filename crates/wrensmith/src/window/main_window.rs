@@ -29,7 +29,7 @@ use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
 use crate::workspace::start::Start;
 use crate::workspace::{self, Workspace};
-use crate::{APP_NAME, StartError, computer, messages, preferences, tools, window};
+use crate::{APP_NAME, StartError, computer, messages, preferences, tools, updates, window};
 
 /// The window that holds one project, or the start screen: the bars, and what is between them.
 #[derive(Debug)]
@@ -61,7 +61,7 @@ enum Body {
 struct Shown {
     project: Entity<Project>,
     title: SharedString,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Shown {
@@ -82,6 +82,7 @@ impl Shown {
                     projects::the(cx).update(cx, |projects, cx| projects.closed(&root, cx));
                 }),
                 computer::look_again_with(window, cx),
+                project::look_again_with(&project, window, cx),
             ],
             project,
             title: SharedString::default(),
@@ -130,6 +131,7 @@ impl MainWindow {
                 home::is_there(opened.is_ok(), cx);
                 // Nothing of this holds up the window.
                 tools::open(cx);
+                updates::open(cx);
             });
             opened
         })

@@ -62,10 +62,12 @@ fn check() -> Checked {
     let home = Home::new()?;
 
     let mut first = App::start(&home, "the first start")?;
+    home.until_no_start_counts()?;
     let mut second = home.app().arg(PROJECT).spawn()?;
     let ended = wait(&mut second, "the second start")?;
     demand(ended, "the second start did not hand over")?;
     home.until_logged("a later start handed over", 1)?;
+    home.until_no_start_counts()?;
     first.end()?;
     demand(
         home.unfinished_runs() == 0,

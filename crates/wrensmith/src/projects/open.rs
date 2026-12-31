@@ -20,6 +20,11 @@ pub(super) struct Opened {
 }
 
 impl Projects {
+    /// Returns every open project.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &Entity<Project>> {
+        self.open.iter().map(|open| &open.project)
+    }
+
     /// Returns the open project of a folder, as the system names that folder.
     pub(crate) fn open_in(&self, folder: &Path) -> Option<&Entity<Project>> {
         let mut open = self.open.iter();

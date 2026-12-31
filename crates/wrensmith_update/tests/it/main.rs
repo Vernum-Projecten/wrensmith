@@ -15,12 +15,16 @@
 mod answers;
 mod choices;
 mod disk;
+mod disks;
 mod full;
 #[cfg(windows)]
 mod installing;
+mod keeping;
+mod kept;
 mod package;
 #[cfg(unix)]
 mod placing;
+mod release;
 mod server;
 mod stopped;
 mod support;
