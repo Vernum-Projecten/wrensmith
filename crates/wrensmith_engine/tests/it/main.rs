@@ -15,6 +15,7 @@
 
 mod app_side;
 mod desk;
+mod drag_speed;
 mod edits;
 mod ending;
 mod hostile;

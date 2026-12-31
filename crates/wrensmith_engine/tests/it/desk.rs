@@ -21,32 +21,32 @@ use crate::app_side::{Outcome, Process, Running, pixel, pointer, start, view, wa
 use crate::project::{Project, deep_scene, scene, write_cube};
 use crate::tools::two_cubes_text;
 
-const SCENE: &str = "assets/a.bsn";
+pub(crate) const SCENE: &str = "assets/a.bsn";
 
 /// Much longer than anything here takes.
-const LONG: Duration = Duration::from_secs(60);
+pub(crate) const LONG: Duration = Duration::from_secs(60);
 
 /// The arrow to the right of the right cube, and a place on that cube which it leaves when it moves.
 const ARROW: (f32, f32) = (470.0, 200.0);
 const LEFT: (u32, u32) = (392, 185);
 
 /// The app with its desk, without a window.
-struct App {
+pub(crate) struct App {
     files: Project,
-    opened: Opened,
-    news: ProjectNews,
+    pub(crate) opened: Opened,
+    pub(crate) news: ProjectNews,
     desk: Desk,
     _recovery: TempDir,
 }
 
 /// An engine that draws for the desk.
-struct Drawing {
-    engine: Arc<Engine>,
+pub(crate) struct Drawing {
+    pub(crate) engine: Arc<Engine>,
     process: Process,
 }
 
 impl App {
-    fn with(text: &str) -> Outcome<Self> {
+    pub(crate) fn with(text: &str) -> Outcome<Self> {
         let files = Project::new()?;
         write_cube(&files.path("assets"), [0.1, 0.1, 0.6])?;
         files.write(SCENE, text)?;
@@ -68,7 +68,7 @@ impl App {
     }
 
     /// Starts an engine for the scene in front.
-    fn draws(&self) -> Outcome<Drawing> {
+    pub(crate) fn draws(&self) -> Outcome<Drawing> {
         let Running {
             engine, process, ..
         } = start(ENGINE)?;
@@ -83,7 +83,7 @@ impl App {
         Ok(Drawing { engine, process })
     }
 
-    fn wait_for_view(&self) -> Outcome {
+    pub(crate) fn wait_for_view(&self) -> Outcome {
         wait_until("the scene in the view", || {
             let mut news = std::iter::from_fn(|| self.news.now());
             Ok(news.any(|news| matches!(news, News::InView { .. })))
@@ -99,7 +99,7 @@ impl App {
         Ok(self.opened.ask(question).wait()?.all)
     }
 
-    fn undo(&self) -> Outcome {
+    pub(crate) fn undo(&self) -> Outcome {
         let scene = scene(SCENE);
         self.opened.ask(Undo { scene }).wait()?;
         Ok(())
@@ -172,7 +172,7 @@ impl Drawing {
         Ok(press)
     }
 
-    fn wait_for_input(&self, input: InputNumber) -> Outcome {
+    pub(crate) fn wait_for_input(&self, input: InputNumber) -> Outcome {
         self.picture_of(input).map(drop)
     }
 
@@ -200,7 +200,7 @@ impl Drawing {
     }
 }
 
-const fn button(down: bool) -> Input {
+pub(crate) const fn button(down: bool) -> Input {
     let button = Button::Left;
     Input::Button { button, down }
 }
