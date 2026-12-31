@@ -97,11 +97,19 @@ pub(crate) struct Engine {
     /// Starts the engine and listens to it. Another one takes its place.
     work: Option<Task<()>>,
     /// Waits for the scene of the tab in front.
-    loading: Option<Task<()>>,
+    loading: Option<Loading>,
     pictures: Option<Task<()>>,
 }
 
 impl EventEmitter<LacksTheFolder> for Engine {}
+
+/// A scene on its way into the view.
+struct Loading {
+    task: Task<()>,
+    /// Whether the engine has the question. Before that the app looks at the folder, and a disk can take
+    /// very long for that.
+    is_asked: bool,
+}
 
 /// How far the engine is.
 enum Stage {
@@ -536,13 +544,15 @@ impl Engine {
         cx.notify();
     }
 
-    /// Takes what still waits for an answer about the project, and then about the scene.
+    /// Takes what still waits for an answer of the engine about the project, and then about the scene.
     fn last_answers(&mut self) -> [Option<Task<()>>; 2] {
         let opens = match &mut self.stage {
             Stage::Runs(running) => running.opens.take().map(|(_, opens)| opens),
             _ => None,
         };
-        [opens, self.loading.take()]
+        // A look at the folder says nothing about this engine, and the next one needs a look of its own.
+        let loading = self.loading.take().filter(|loading| loading.is_asked);
+        [opens, loading.map(|loading| loading.task)]
     }
 
     /// Asks for the scene of the tab in front. One that is open already is shown again.
@@ -563,7 +573,7 @@ impl Engine {
         // The engine says them again.
         self.problems.forget(&scene);
         self.scenes.insert(scene.clone(), Scene::Opens);
-        self.loading = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             // The window can close at any moment.
             let folder = match looking.await {
                 Ok(folder) => folder,
@@ -577,7 +587,11 @@ impl Engine {
                 let answer = answer.await;
                 drop(this.update(cx, |this, cx| this.loaded(scene, answer, &link, cx)));
             }
-        }));
+        });
+        self.loading = Some(Loading {
+            task,
+            is_asked: false,
+        });
     }
 
     /// Asks the engine for a scene, right after a look at the folder. The first time it opens
@@ -623,6 +637,9 @@ impl Engine {
         let answer = running.link.ask(LoadScene { scene }, ANSWERS);
         // What went down over the scene before never goes up over this one.
         running.link.input(Input::AllReleased {});
+        if let Some(loading) = &mut self.loading {
+            loading.is_asked = true;
+        }
         Some(answer)
     }
 

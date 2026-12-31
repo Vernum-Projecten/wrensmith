@@ -27,7 +27,7 @@ use wrensmith_project::trust::OwnFolders;
 use crate::updates::NewUpdater;
 use crate::{computer, tasks};
 
-pub use outside::Outside;
+pub use outside::{Disk, Outside};
 
 /// How long programs get to end by themselves at the end of the app. Windows gives an app five
 /// seconds at shutdown, and the last saves need a part of them.
@@ -197,6 +197,12 @@ pub(crate) fn places(cx: &App) -> Option<Places> {
 /// Returns what looks for new versions of the app, when something does.
 pub(crate) fn new_updater(cx: &App) -> Option<NewUpdater> {
     cx.try_global::<Tools>()?.outside.updater.clone()
+}
+
+/// Returns the disk with the projects, which every look at one of their folders goes to.
+pub(crate) fn disk(cx: &App) -> Disk {
+    let tools = cx.try_global::<Tools>();
+    tools.map_or_else(Disk::default, |tools| tools.outside.disk.clone())
 }
 
 /// Returns the folders of the app itself.
