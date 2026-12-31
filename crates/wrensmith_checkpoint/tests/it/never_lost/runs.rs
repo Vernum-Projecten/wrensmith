@@ -254,6 +254,67 @@ fn a_checkpoint_of_a_person_with_the_text_is_named() -> Answer {
     Ok(())
 }
 
+/// The text gets a free name that a rule ignores, so no checkpoint has it there. An earlier one has the same text
+/// under its own name.
+#[test]
+fn a_text_with_an_ignored_name_is_told_as_it_is() -> Answer {
+    let below = |at, since, is_renamed, way, around| Phase::CrashWithHeld {
+        name: "b/c",
+        at,
+        since,
+        disk: None,
+        place: (Lies::BelowAClosedFolder, is_renamed),
+        way,
+        around,
+    };
+    let around = |during, stops_after, is_fresh| Around {
+        during,
+        stops_after,
+        is_fresh,
+    };
+    let first = around(vec![(Step::Changing, 0, write("B/a"))], Some(19), false);
+    let second = vec![
+        (Step::Checking, 5, Do::Hold("b/c/d")),
+        (Step::Changing, 4, write("f/x.log")),
+        (Step::Checking, 1, Do::Rename("b/a", ".env")),
+        (Step::Reading, 0, write(".env")),
+    ];
+    let third = vec![
+        (Step::Preparing, 3, Do::Save("b/a")),
+        (Step::Changing, 2, Do::Save("b/a")),
+        (Step::Checking, 4, Do::Rights("b/c", 0o600)),
+    ];
+    let hidden = Do::Write {
+        name: "b/c/d",
+        is_large: false,
+        is_hidden: true,
+    };
+    run(&[
+        Phase::Act(vec![write("f/x.log")]),
+        below(1, Since::Nothing, false, Way::On, first),
+        Phase::CleanUp(3),
+        Phase::Damage(".gitignore"),
+        Phase::Act(vec![
+            write("f/x.log"),
+            hidden,
+            write("b/a"),
+            Do::Ignore(true),
+        ]),
+        below(
+            2,
+            Since::Closed,
+            true,
+            Way::Back,
+            around(second, None, true),
+        ),
+        Phase::Restore {
+            to: 783,
+            around: around(third, None, false),
+        },
+        Phase::LosePack,
+    ])
+}
+
 /// The disk damages a checkpoint after the restore noted that it has the text.
 #[test]
 fn a_checkpoint_that_lost_the_text_is_not_named() -> Answer {

@@ -400,7 +400,13 @@ fn told_rightly(guard: &Guard<'_>, given: &[GivenBack]) -> Answer {
             let text = read(&guard.world.game().join(one.now.raw()));
             let text = text.and_then(|text| name_of(&text));
             let text = text.ok_or_else(|| format!("the text is not there: {one:?}"))?;
-            if guard.recorded()?.contains(&text) {
+            // Another checkpoint can have the same text under another name, such as before the crash.
+            let has_it = |id| {
+                let file = checkpoints.file(id, one.now.raw(), 1_000_000, &quiet());
+                let file = file.ok().flatten().and_then(|file| name_of(&file));
+                file.as_ref() == Some(&text)
+            };
+            if checkpoints.list()?.0.iter().any(|made| has_it(made.id)) {
                 return Err(
                     format!("a checkpoint has the text, and nobody says so: {one:?}").into(),
                 );

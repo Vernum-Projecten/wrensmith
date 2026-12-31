@@ -84,8 +84,9 @@ pub struct GivenBack {
     pub file: Foreign<PathBuf>,
     /// Where it stands now. That is another name when something else took its place.
     pub now: Foreign<PathBuf>,
-    /// The first checkpoint that has it under that name. Without one it stands only in the project. With
-    /// [`Way::Back`] it can be the other way round, because the state before had no such file.
+    /// The first checkpoint that has it under that name. An ignored name is in none, and another checkpoint can
+    /// have the same text elsewhere. With [`Way::Back`] it can stand only in the checkpoint, because the state
+    /// before had no such file.
     pub checkpoint: Option<CheckpointId>,
     /// Whether it still stands there. An earlier try can have given it back, and somebody changed or deleted it
     /// since then. When no checkpoint has it either, say that it is gone.
