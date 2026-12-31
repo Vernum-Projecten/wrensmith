@@ -3,17 +3,18 @@
 
 # 0048: The app holds the open scenes, and the engine follows
 
-Status: accepted, 2026-12-31. The desk and the copy in the engine are built, and the app does not use them yet.
+Status: accepted, 2026-12-31. The desk and the copy in the engine are built, and the app does not use them yet. The
+engine has no edits, no undo and no saves any more.
 Changes point 2 of [ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
 
 ## Context
 
-The engine holds the open scenes and their undo lists today. Soon it also runs code of the game (ADR 0046). A
+When this was decided, the engine held the open scenes and their undo lists. Soon it also runs code of the game (ADR 0046). A
 crash of that code would take the scene along, up to five seconds of edits, and two engines would have to hand
 the list to each other. `wrensmith_scene` has no Bevy, so it can work in the app.
 
 A drag is the hard part. In a scene of 5,000 things, dragging all of them takes about 50 ms for each picture
-today ([#230](https://github.com/Vernum-Projecten/wrensmith/issues/230)): 29 in the command, 13 in the view that
+that way ([#230](https://github.com/Vernum-Projecten/wrensmith/issues/230)): 29 in the command, 13 in the view that
 follows it, 3.5 in making the edits. A way to the app and back for each picture would come on top.
 
 ## Decision
@@ -124,7 +125,7 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
   slowest picture came after 96 ms, and before the change after 244 ms. Letting go of them takes 49 to 63 ms until the desk
   has the edit. The window of the app and the inspector are not in these numbers.
 - "Before" is commit 1e91b0f, and "after" is 46082c57. For "before" the same drag ran against the old commands of the
-  engine. The times of letting go and of undo end at another place in the two programs, so they are not compared.
+  engine, which are gone, so nobody can run it again on a newer commit. The times of letting go and of undo end at another place in the two programs, so they are not compared.
 - Q-6 asks for 60 pictures a second on an M1. Nobody measured one, so that is open.
 - Somebody starts the measurement by hand (`drag_speed` in the tests of the engine). It judges nothing, because the numbers
   belong to the computer and to what else runs on it.
@@ -138,10 +139,12 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 
 - `wrensmith_scene` stays, and gets a way to hand on a change and to follow one.
 - `disk` of the engine moves to `wrensmith_desk` with its tests: saving, watching, recovery, waiting for saves,
-  and the refusal to close.
+  and the refusal to close. Done, apart from the watch: the engine has one too as long as the app lets it read
+  scenes with `LoadScene`.
 - `EditScene`, `Undo`, `Redo`, `SaveScene`, `KeepWork`, `ListThings` and the others about the document leave the
-  protocol and become functions of the desk. The two messages of point 2 take their place.
-- The tools in the view (#93) keep their arithmetic and stop running commands.
+  protocol and become functions of the desk. The two messages of point 2 take their place. The engine refuses
+  them since the first step. The desk still takes the same messages, so they stay in `wrensmith_link` for now.
+- The tools in the view (#93) keep their arithmetic and stop running commands. Done.
 
 ## Tests that decide
 
@@ -158,7 +161,7 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 
 ## Reasons not to take other ways
 
-- **A command for each picture of a drag:** it is what we have, and it is too slow with 5,000 things.
+- **A command for each picture of a drag:** it is what we had, and it was too slow with 5,000 things.
 - **Only the end of a drag goes to the app:** simpler, but a crash then loses the whole drag.
 - **The app works out the movement:** it would need the place of each thing in the world, with parents and the camera,
   and that is Bevy's work.

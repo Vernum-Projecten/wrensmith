@@ -5,8 +5,8 @@
 
 Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1. The owner decided on
 2026-12-30 that it is code of our own ([ADR 0041](0041-no-jackdaw.md)). `wrensmith_scene` has the commands and the list for scenes, and
-[ADR 0042](0042-scene-document.md) says how. The engine runs them today. [ADR 0048](0048-scenes-in-the-app.md) changed point 2 on
-2026-12-30: the app will run them. The crate for that is built, and the app does not use it yet.
+[ADR 0042](0042-scene-document.md) says how. [ADR 0048](0048-scenes-in-the-app.md) changed point 2 on
+2026-12-30: the app runs them, and the engine does no more. The crate for that is built, and no screen uses it yet.
 
 ## Context
 
