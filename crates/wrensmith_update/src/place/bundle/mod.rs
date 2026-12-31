@@ -114,8 +114,8 @@ pub(super) fn check(
         ));
     }
 
-    let ours = match &setup.team {
-        Some(team) => team.clone(),
+    let ours = match setup.wanted_team() {
+        Some(team) => team.to_owned(),
         None => match team(programs, installed)? {
             Some(team) => team,
             None => return Ok(()),

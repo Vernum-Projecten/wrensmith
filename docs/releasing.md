@@ -24,18 +24,28 @@ bash packaging/owner-keys.sh notary       # a new key for the check by Apple
 | `UPDATE_PACKAGES_KEY` | `release` | Never. Without it no installed app accepts an update any more |
 | `UPDATE_VERSIONS_KEY` | `versions` | Never |
 
-The copies stand in the owner's password manager. The script never replaces an update key that is at GitHub.
+The copies stand in the owner's password manager. The script only puts an update key at GitHub when the app has
+its public part, and stops at any other one.
+
+**`versions` has no approval, and that is on purpose**, because a workflow signs that file every week. Only `main`
+can use it. So everybody who may merge into `main` can reach that key with a new workflow. Look at each change in
+`.github/workflows` with that in mind. Who has the key can only offer versions that the other key signed.
 
 ## The first signed package for macOS
 
 This can only run from `main`, after the workflow is there. It makes no release, no tag and no page: the
-workflow may only read the repository. It keeps the files as an artifact for 7 days, and **everybody who is
-signed in at GitHub can download that**, as from each public repository. Apple gets the app to look at, and
-its log keeps the name of the file.
+workflow may only read the repository. Apple gets the app to look at, and its log keeps the name of the file.
+
+**The result is a real Wrensmith that Apple vouches for, and everybody who is signed in at GitHub can download it**,
+as every artifact of a public repository. It is version 0.0.0 and cannot update itself. Only withdrawing the
+certificate stops a copy, and that stops every other copy of Wrensmith too. GitHub has no setting that hides an
+artifact, so it is kept for one day, the shortest time that there is. Delete it on the page of the run when you
+have looked at it.
 
 1. Open [Actions](https://github.com/Vernum-Projecten/wrensmith/actions), choose "macOS download", then "Run
    workflow" with the branch `main`.
-2. The job `package` waits. Look whether the commit is the one that you mean, and approve.
+2. The job `package` waits. Look at the commit before you approve, here and at each release. Everybody who can
+   write in the repository can make a tag `v...`, and its workflow then waits for you in the same way.
 3. The run is green, and has no warning about a certificate. It stops by itself when Apple does not answer
    "Accepted" for the app or for the `.dmg`.
 4. The names of both files have no `not-signed` and no `not-notarized`.
@@ -51,11 +61,10 @@ its log keeps the name of the file.
    you want to open a file from the internet, and gives no warning about an unknown developer.
 7. The 3D view shows a project. The engine is a second program, and the stricter rules for a signed app
    ([hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime)) count for it too.
-8. This has to say that the app satisfies its requirement, because the updater asks the same. `TEAM` is the
-   text between brackets at the end of `codesign -dvv /Applications/Wrensmith.app`:
+8. This has to end without a word, because the updater asks the same, with our team:
 
    ```sh
-   codesign --verify --test-requirement '=notarized and anchor apple generic and certificate leaf[subject.OU] = "TEAM"' /Applications/Wrensmith.app
+   codesign --verify --test-requirement '=notarized and anchor apple generic and certificate leaf[subject.OU] = "A8S2486A44"' /Applications/Wrensmith.app
    ```
 
 9. Unpack the `.tar.gz` and do step 8 with the app in it. An update takes that file.

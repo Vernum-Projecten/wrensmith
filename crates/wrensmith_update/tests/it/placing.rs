@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The last step on macOS and Linux. Windows has an installer for it, which a test with real packages
-//! starts.
+//! The last step on macOS and Linux. Windows has an installer for it, and no test lets the app start that one
+//! yet. `packaging/windows/try.ps1` starts it by itself.
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;

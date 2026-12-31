@@ -88,9 +88,10 @@ real app were tried on Ubuntu 24.04 and 26.04.
     itself: with the check of the signature that the library has, and with `ureq`, which it brings.
 12. **There are two keys.** One signs packages and stands in the environment `release`.
     The other signs the version file and stands in the environment `versions`, where nobody approves and only
-    `main` can ask. The file counts for 30 days, and a workflow signs it again every week. That is our choice,
-    and the owner can change it. A job with that key builds nothing and runs no code of others beside the one
-    tool that signs, which comes by its hash. Who steals
+    `main` can ask. Who may merge into `main` can therefore reach that key. The app trusts the file for 30 days.
+    Planned, in [issue 272](https://github.com/Vernum-Projecten/wrensmith/issues/272): a workflow makes the file and
+    signs it again every week, in a job that builds nothing and runs no code of others beside the one tool that
+    signs, which comes by its hash. The 30 days are our choice, and the owner can change them. Who steals
     the second cannot make a package. They can offer any version that the first key ever signed, also a
     bad one that we withdrew, with any text and any end date. So the app accepts no end date that lies
     further away than the time that we allow, which is one setting. Both public keys stand in `wrensmith_update`.
@@ -118,11 +119,12 @@ real app were tried on Ubuntu 24.04 and 26.04.
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
     became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
     file to click on, and is made with issue 223.
-17. **Everybody can prove where a file comes from.** Each package gets an
+17. **Everybody will be able to prove where a file comes from.** This is planned with the workflow that makes a
+    release ([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). Each package then gets an
     [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub,
     which names the commit and the workflow (SLSA 1.0, build level 2). A release is
     [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
-    its files and its tag cannot change after it is published. The owner turns that on in the settings.
+    its files and its tag cannot change after it is published. That is on since 31 December 2026.
 18. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
     `apt`, winget or Homebrew stay.
 
@@ -152,8 +154,9 @@ update at quit, a full disk, a cut download, a damaged package and a kill at eac
   so nobody could remove it. With `afterInstallFinalize` the old version goes last, and the app works
   and can be removed after a failure and after a full disk. We use that one. When a step fails after
   Windows wrote down what is installed, a normal user cannot undo that. The app works, that one version can
-  no longer be installed, and an old entry stays in the list of apps, also after the next version. So nothing
-  of ours runs that late.
+  no longer be installed, and an old entry stays in the list of apps. The next version is then installed and
+  works, but `msiexec` ends with 1603, as if it had failed, because it cannot remove that entry. So a 1603 alone
+  does not say that the old version is still there. Nothing of ours runs that late.
 - **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
   installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
   checks our signature first. Who downloads by hand has only the checksum until the package is signed

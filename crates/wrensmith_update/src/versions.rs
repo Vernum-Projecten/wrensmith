@@ -7,7 +7,6 @@
 //! without an end or with one that is far away.
 
 use std::env::consts::{ARCH, OS};
-use std::net::IpAddr;
 use std::time::{Duration, SystemTime};
 
 use gpui_updater_core::manifest::{Manifest, ManifestAsset};
@@ -15,7 +14,6 @@ use gpui_updater_core::verify::verify_minisign_bytes;
 use gpui_updater_core::{Asset, Release};
 use semver::Version;
 use ureq::Agent;
-use ureq::http::Uri;
 use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::place::PACKAGE;
@@ -48,7 +46,7 @@ pub(crate) struct Newest {
 
 /// Fetches the file and reads nothing in it before its signature is right.
 pub(crate) fn newest(source: &Source, now: SystemTime) -> Result<Newest, Problem> {
-    let agent = agent(&source.address)?;
+    let agent = agent(source.is_here());
     let file = get(&agent, &source.address, MOST)?;
     let signature = get(
         &agent,
@@ -120,14 +118,7 @@ fn nothing(error: impl Into<crate::Cause>) -> Problem {
 }
 
 /// Speaks HTTPS only. Without it, only a server on this computer answers, as in a test.
-fn agent(address: &str) -> Result<Agent, Problem> {
-    let uri: Uri = address
-        .parse()
-        .map_err(|error: ureq::http::uri::InvalidUri| Problem::Other(error.into()))?;
-    let is_here = uri
-        .host()
-        .and_then(|host| host.parse::<IpAddr>().ok())
-        .is_some_and(|host| host.is_loopback());
+fn agent(is_here: bool) -> Agent {
     let tls = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
         .build();
@@ -139,7 +130,7 @@ fn agent(address: &str) -> Result<Agent, Problem> {
         .timeout_resolve(Some(CONNECT))
         .timeout_connect(Some(CONNECT))
         .timeout_global(Some(LIMIT));
-    Ok(config.build().into())
+    config.build().into()
 }
 
 fn get(agent: &Agent, address: &str, most: u64) -> Result<Vec<u8>, Problem> {

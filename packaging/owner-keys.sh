@@ -103,15 +103,28 @@ keep() { gh secret set "$2" --env "$1" --repo "$repo" > /dev/null; say "  saved 
 
 # ------------------------------------------------------------------ 3
 title "3 of 6. The two keys for updates"
+setup="${WRENSMITH_SETUP:-$(dirname "$0")/../crates/wrensmith_update/src/setup.rs}"
+[ -f "$setup" ] || stop "run this inside the project, because it compares the keys with those that the app trusts."
+# trusted <file name>   prints the public key that the app has, or nothing
+trusted() { sed -n "/fn of_${1#update-}()/,/}/s/.*only(\"\(RW[^\"]*\)\").*/\1/p" "$setup"; }
 update_key() { # <file name> <environment> <secret>
+  local wanted
+  wanted="$(trusted "$1")"
   if [ ! -f "$work/$1.key" ]; then
-    # A new key would stop the updates of every app that is installed.
     if at_github "$2" "$3"; then say "  is at GitHub already, and stays: $3"; return; fi
+    # A new key would stop the updates of every app that is installed.
+    [ -z "$wanted" ] || stop "$3 is not at GitHub, and the app trusts a key already. Take $1.key from your password manager, put it in $work, and run this again."
     # -E: the app reads Ed25519, and minisign 2 makes another kind without it.
     # -W: without a password, because GitHub keeps it as a secret.
     minisign -G -E -W -p "$work/$1.pub" -s "$work/$1.key" > /dev/null
   fi
-  case "$(tail -1 "$work/$1.pub")" in RW*) ;; *) stop "$1 is not an Ed25519 key. Remove $work/$1.key and $work/$1.pub and run this again." ;; esac
+  # From the key itself, because an old file can lie beside it.
+  rm -f "$work/$1.pub"
+  minisign -R -s "$work/$1.key" -p "$work/$1.pub" > /dev/null
+  case "$(tail -1 "$work/$1.pub")" in RW*) ;; *) stop "$1 is not an Ed25519 key. Remove $work/$1.key and run this again." ;; esac
+  if [ -n "$wanted" ] && [ "$(tail -1 "$work/$1.pub")" != "$wanted" ]; then
+    stop "$work/$1.key is another key than the one that the app trusts, so nothing was changed at GitHub. Move that file away and run this again."
+  fi
   keep "$2" "$3" < "$work/$1.key"
 }
 update_key update-packages release UPDATE_PACKAGES_KEY

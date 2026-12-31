@@ -112,4 +112,5 @@ jobs:
             made/*.dmg
             made/*.tar.gz
           if-no-files-found: error
-          retention-days: 7
+          # Everybody can download it, and it is signed.
+          retention-days: 1
