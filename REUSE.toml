@@ -46,7 +46,10 @@ SPDX-FileCopyrightText = [
     "2016 MJP",
     "2016-2021 Intel Corporation",
     "2017 Simon Rodriguez",
+    "2015 Mike Bostock",
+    "2017 Eric Lengyel",
     "2017-2023 World Wide Web Consortium",
+    "2017-2026 Stephen M. Coakley",
     "2018 Jorge Aparicio",
     "2018 dirs-rs contributors",
     "2019 Dmitry Stepanov and Fyrox Engine contributors",
@@ -55,6 +58,10 @@ SPDX-FileCopyrightText = [
     "2023 Tomasz Stachowiak",
     "2024 Advanced Micro Devices, Inc.",
     "2024 CDRIN",
+    "2023 shadcn",
+    "Brainium Studios LLC",
+    "Martin Gallagher",
+    "Microsoft Corporation",
     "Tailwind Labs, Inc.",
 ]
 SPDX-License-Identifier = "MIT"

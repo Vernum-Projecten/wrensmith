@@ -55,4 +55,5 @@ if grep -q "specified in clarification" "$work/about.log"; then
   exit 1
 fi
 cp "$root/crates/wrensmith/fonts/"*-LICENSE.txt "$root/site/licences/"*.txt "$dist/licences/"
+"$root/scripts/checks/notices.py" --write "$dist/licences/notices.txt"
 echo "built: $dist"

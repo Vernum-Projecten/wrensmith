@@ -6,11 +6,10 @@
 use std::path::{Path, PathBuf};
 
 /// What ends up in the app, or decides how it is built, and stands outside the crates.
-const AROUND: [&str; 5] = [
+const AROUND: [&str; 4] = [
     "../../Cargo.toml",
     "../../Cargo.lock",
     "../../rust-toolchain.toml",
-    "../../data/bevy",
     "../../docs/design/brand",
 ];
 
@@ -35,6 +34,21 @@ pub(crate) struct Commit {
     pub(crate) time: String,
     /// Whether a file of the app differs from the commit, or is new.
     pub(crate) is_changed: bool,
+}
+
+/// Returns the seconds from 1970 that the app shows as its day.
+///
+/// They are those of the commit when nothing changed after it, so two builds of one commit have the same. Who
+/// builds can also give them (<https://reproducible-builds.org/specs/source-date-epoch/>). That has to be a
+/// number, because Cargo reads each line that the build script writes as an order.
+pub(crate) fn time_of(given: Option<&str>, commit: Option<&Commit>, now: u64) -> u64 {
+    let read = |text: &str| {
+        let is_number = text.bytes().all(|sign| sign.is_ascii_digit());
+        text.parse().ok().filter(|_| is_number)
+    };
+    let unchanged = commit.filter(|commit| !commit.is_changed);
+    let given = given.and_then(read);
+    given.or_else(|| read(&unchanged?.time)).unwrap_or(now)
 }
 
 /// Returns the commit of the crate in `folder`, whose files are `parts`.

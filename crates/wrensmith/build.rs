@@ -60,19 +60,10 @@ fn find_the_commit() -> Option<Commit> {
     commit::commit(folder, &parts)
 }
 
-/// Returns the seconds since 1970, which are those of the commit when nothing changed after it.
-///
-/// So two builds of one commit have the same time. Who builds can also give one:
-/// <https://reproducible-builds.org/specs/source-date-epoch/>.
 fn build_time(commit: Option<&Commit>) -> Option<String> {
-    if let Ok(given) = env::var("SOURCE_DATE_EPOCH") {
-        return Some(given);
-    }
-    let unchanged = commit.filter(|commit| !commit.is_changed);
-    unchanged.map(|commit| commit.time.clone()).or_else(|| {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-        Some(now.as_secs().to_string())
-    })
+    let given = env::var("SOURCE_DATE_EPOCH").ok();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    Some(commit::time_of(given.as_deref(), commit, now.as_secs()).to_string())
 }
 
 fn locked_version(name: &str) -> Option<String> {

@@ -1478,10 +1478,12 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
   <https://github.com/sobotka/AgX/issues/20>, <https://github.com/MrLixm/AgXc/issues/29>.
 - `bevy_anti_alias` 0.20.1 holds the tables of SMAA with `smaa_luts`. The features for the tables of blue
   noise, of area lights and of `F_AB` (`stbn`, `ltc`, `dfg`) are off, so those are not in the engine.
-- `scripts/checks/notices-inside-bevy.sh` holds the page to the source of Bevy. It found work of others that
+- `scripts/checks/notices.py` holds the page to the source of Bevy, GPUI and GPUI Kit, and writes the notices
+  in the files of all 804 libraries into one text for the page. It found work of others that
   the page did not name: the W3C (names of keys and pointers), Tailwind Labs, David Koloski (`rkyv`),
   Björn Ottosson (`ok_color.h`), Playdead and MJP (the smoothing over time), Morten S. Mikkelsen, the
-  Vulkan Samples and `dirs-sys`. `libm` and `petgraph` are named in words only, so we found those by reading.
+  Vulkan Samples and `dirs-sys` in Bevy. In GPUI and GPUI Kit it found Microsoft, Eric Lengyel, Brainium,
+  Martin Gallagher, Stephen M. Coakley, shadcn, Mike Bostock and arboard. `libm` and `petgraph` are named in words only, so we found those by reading. There can be more.
 - 96 libraries had a licence without the name of a holder. Apache-2.0 asks for no such name, and 74 of them offer
   it. Thirteen others have the real text in their repository or package. Nine name nobody there either.
 
@@ -1509,6 +1511,21 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
   which has no licence either.
   [three.js](https://github.com/mrdoob/three.js/blob/dev/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js)
   follows Filament.
+
+**More work inside Bevy 0.20.1**
+
+- The [compositor of Blender 4.2](https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl),
+  under GPL-2.0-or-later, has the same steps and numbers as `sectional_color_grading` in `tonemapping.wesl`:
+  the limits of dark, middle and light, and then saturation, contrast, gain, lift and gamma.
+- [XeGTAO](https://github.com/GameTechDev/XeGTAO/blob/0d177ce06bfa642f64d8af4de1197ad1bcb862d4/Source/Rendering/Shaders/XeGTAO.h)
+  has the function for the Hilbert curve that `bevy_pbr` has too, under MIT, with the address
+  `shadertoy.com/view/3tB3z3`. The terms of Shadertoy did not open for us.
+- The letters of the gizmos are the [Hershey set](https://paulbourke.net/dataformats/hershey/), which that page
+  calls public domain.
+- The fog has formulas from Microsoft, [Catlike Coding](https://catlikecoding.com/unity/tutorials/license/), whose
+  code is under MIT-0, and iquilezles.org, which did not open. A ray and a triangle meet as in
+  a paper of 1997, after scratchapixel.com, which did not open either. These are formulas and methods.
+- The code for `parallax_mapping.wesl` comes from sunandblackcat.com. Its page has a copyright and no licence.
 
 **The descriptions of KDE**
 

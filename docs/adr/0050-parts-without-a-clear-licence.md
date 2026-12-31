@@ -32,6 +32,22 @@ Bevy, Blender, Godot, Filament, three.js, Debian and Fedora do.
 4. **We follow Bevy and GPUI.** When one of them changes or removes a part, we take that over with the
    new version.
 
+## Open: the owner decides about these
+
+Later the same day we found more work in Bevy whose licence we cannot tell. The page names all of it, and
+each part stays as it is until the owner decided.
+
+- **The order of a Hilbert curve**, in the soft shadows of corners (`bevy_pbr`, `ssao/mod.rs`). Bevy names a
+  page on Shadertoy and no licence. The terms of Shadertoy did not open for us, so nobody here could read
+  them. XeGTAO of Intel has the same steps under the MIT licence and names the same page.
+- **The shapes of a capsule and a ring** (`bevy_mesh`), with code adapted from two articles that name no
+  licence as far as Bevy says.
+- **Depth on flat surfaces** (`bevy_pbr`, `parallax_mapping.wesl`), with code derived from an article on
+  sunandblackcat.com. We found no licence on its page.
+- **The colours of dark, middle and light parts** (`bevy_core_pipeline`, `tonemapping.wesl`). Bevy says that it
+  took the formulas from the compositor of Blender. We compared it with Blender 4.2: the steps and the numbers
+  are the same, and that file says GPL-2.0-or-later. No feature of Bevy takes this part out.
+
 ## Why
 
 - Without `tonemapping_luts` the table of Tony McMapface is gone too. Then the view shows other colours
