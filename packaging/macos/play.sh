@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Installs the app from its disk image, opens a new project in it, trusts it, plays it and removes the app, all with
-# the keys as a person can.
+# the keys as a person can. Before the end it starts the app twice without a window, and the third start has to ask.
 #   play.sh <the .dmg> <folder with the project "played"> <new folder for the pictures>
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
 # It takes the keyboard and changes /Applications, so only a workflow may start it.
@@ -26,6 +26,42 @@ press() { # <key code>...
   local key
   tell 'set frontmost of (first process whose name is "wrensmith") to true' || echo "the app did not come to the front"
   for key in "$@"; do sleep 1; tell "key code $key"; done
+}
+
+# has_count <number>   until so many starts without a window are written down
+has_count() {
+  local file="$HOME/Library/Application Support/eu.wrensmith.Wrensmith/data/starts.json"
+  for _ in $(seq 1200); do
+    [[ "$(jq -r .without_a_window "$file" 2> /dev/null)" = "$1" ]] && return
+    sleep 0.05
+  done
+  fail "the app did not count $1 starts without a window"
+}
+third_start() {
+  local start
+  for start in 1 2; do
+    "$app/Contents/MacOS/wrensmith" > /dev/null 2>&1 &
+    has_count "$start"
+    # As a crash before the window.
+    kill -KILL $!
+    wait $! 2> /dev/null || true
+    has_count "$start"
+  done
+  open "$app"
+  for _ in $(seq 60); do
+    [[ "$(windows osascript)" -gt 0 ]] && break
+    sleep 1
+  done
+  [[ "$(windows osascript)" -gt 0 ]] || fail "the third start asks nothing"
+  sleep 2
+  picture third-start
+  [[ "$(windows wrensmith)" = 0 ]] || fail "the app did not wait"
+  # Escape is "Not now", and then the app goes on.
+  tell 'set frontmost of (first process whose name is "osascript") to true'
+  tell 'key code 53'
+  has_count 0
+  runs || fail "the app did not go on"
+  echo "the third start asked, went on, and the count is back at 0"
 }
 
 [[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
@@ -76,12 +112,17 @@ echo "the game ended in second $second"
 sleep 5
 runs || fail "the app ended with the game"
 picture after
-osascript -e 'tell application id "eu.wrensmith.Wrensmith" to quit'
-for _ in $(seq 30); do
-  runs || break
-  sleep 1
-done
-if runs; then fail "the app does not end"; fi
+quit() {
+  osascript -e 'tell application id "eu.wrensmith.Wrensmith" to quit'
+  for _ in $(seq 30); do
+    runs || return 0
+    sleep 1
+  done
+  fail "the app does not end"
+}
+quit
+third_start
+quit
 rm -r "$app"
 after="$(cd "$project" && find . -path ./target -prune -o -type f -print | sort)"
 echo "new files in the project:" "$(comm -13 <(echo "$before") <(echo "$after") | tr '\n' ' ')"
