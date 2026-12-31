@@ -395,6 +395,29 @@ fn an_empty_cell_before_a_wide_sign_copies_nothing() {
     }
 }
 
+/// From one half of the last column to the other half of it in another line.
+#[test]
+fn columns_behind_the_last_one_copy_nothing() {
+    let mut screen = after("X\r\n".repeat(3));
+    let last = |line| Place { line, column: 19 };
+    screen.select(Unit::Columns, last(1), false);
+    screen.select_to(last(0), true);
+    let _seen = screen.frame();
+    assert_eq!(screen.selected(), None);
+}
+
+/// A program can ask to wait, open another screen and never say that it is done.
+#[test]
+fn the_keyboard_goes_on_when_nobody_ends_the_wait() {
+    let mut screen = after("line\r\n".repeat(300));
+    screen.mark(true);
+    screen.mark_to(Motion::Top, false);
+    screen.feed(b"\x1b[?2026h\x1b[?1049h");
+    screen.wait_no_longer();
+    assert!(screen.frame().is_marking);
+    assert_eq!(screen.term.vi_mode_cursor.point.line, Line(0));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
@@ -410,14 +433,18 @@ proptest! {
         text in "\\PC{0,4}|日|a|👍",
         lines in 0_usize..100,
         gone in 0..3,
+        unit in prop::sample::select(vec![Unit::Sign, Unit::Word, Unit::Line, Unit::Columns]),
+        from in 0_usize..70,
+        to in 0_usize..20,
     ) {
         let mut screen = Screen::new(size(columns, height), for_tests());
         screen.feed(&first);
         screen.feed(&b"\r\n".repeat(lines));
         screen.scroll(scroll);
-        screen.select(Unit::Word, Place { line: 3, column: 9 }, true);
-        screen.select_to(Place { line: 300, column: 900 }, false);
+        screen.select(unit, Place { line: 3, column: from }, to % 2 == 0);
+        screen.select_to(Place { line: to, column: 900 }, from % 2 == 0);
         let _seen = screen.frame();
+        let _text = screen.selected();
         screen.resize(size(height, columns));
         screen.search(&text);
         screen.feed(&second);
