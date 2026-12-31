@@ -6,7 +6,7 @@
 //! A file only gets its real name when every byte of it is right. When the connection breaks, the download goes
 //! on if the server names the same file by its `ETag`, and otherwise it begins again.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::sync::Arc;
@@ -24,9 +24,6 @@ use crate::{Problem, web};
 
 /// A stop is heard within this time.
 const LOOK: Duration = Duration::from_millis(100);
-
-/// A try that got so much further than those before it does not count.
-const FURTHER: u64 = 1024 * 1024;
 
 /// Lets one thread stop the work of another.
 #[derive(Clone, Debug, Default)]
@@ -136,11 +133,17 @@ pub(crate) fn fetch(
         report(package.size);
         return Ok(End::Whole);
     }
+    let refused = Problem::of_downloads(file.parent().unwrap_or(file));
     let part = file.with_extension("part");
+    // Somebody else can still have an old one open.
+    match fs::remove_file(&part) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(refused(error)),
+        _ => {}
+    }
     let end = fetch_part(package, &part, agent, patience, stop, &mut report).and_then(|end| {
         if end == End::Whole {
             seal.check(&part)?;
-            fs::rename(&part, file).map_err(Problem::of_the_system)?;
+            fs::rename(&part, file).map_err(refused)?;
         }
         Ok(end)
     });
@@ -160,7 +163,7 @@ fn fetch_part(
     report: &mut impl FnMut(u64),
 ) -> Result<End, Problem> {
     let mut one = Part {
-        file: File::create(part).map_err(Problem::of_the_system)?,
+        file: new_file(part).map_err(Problem::of_downloads(part.parent().unwrap_or(part)))?,
         done: 0,
         tag: None,
     };
@@ -183,7 +186,8 @@ fn fetch_part(
             }
             Err(Trouble::TryAgain(problem)) => problem,
         };
-        if one.done >= furthest + FURTHER {
+        // A try that came further does not count.
+        if one.done > furthest {
             tries = 0;
         }
         furthest = furthest.max(one.done);
@@ -198,6 +202,15 @@ fn fetch_part(
         );
         stop.wait(patience.pause * tries);
     }
+}
+
+/// Makes a file that only this user can open, whatever the umask is.
+fn new_file(path: &Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
 }
 
 /// The bytes that are here.

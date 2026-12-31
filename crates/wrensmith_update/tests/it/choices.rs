@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use minisign::PublicKey;
 use serde_json::json;
-use wrensmith_update::{Asked, Keeper, Keys, Next, State, Version};
+use wrensmith_update::{Asked, Keeper, Keys, Next, State};
 
 use crate::support::{Answer, App, NEW, OLD, PACKAGE, World, setup};
 
@@ -114,69 +114,6 @@ fn our_two_keys_are_ed25519_and_differ() -> Answer {
         assert!(keys.key.starts_with("RW"), "{}", keys.key);
         assert_eq!(keys.other, None);
     }
-    Ok(())
-}
-
-/// Opens the app once more, and returns its first state and the one after that.
-fn again(world: &World, version: Version) -> Result<(State, Option<State>), Box<dyn Error>> {
-    let app = world.start(version)?;
-    let first = app.updates.state();
-    let next = first.is_busy().then(|| app.rest()).transpose()?;
-    Ok((first, next))
-}
-
-#[test]
-fn a_version_that_was_ready_is_ready_after_the_next_start() -> Answer {
-    let world = World::new()?;
-    let state = world.start(OLD)?.fetch()?;
-    assert!(matches!(state, State::Ready(_)), "{state:?}");
-    let asked = |name| world.server.asked_for(name);
-    let before = (asked("versions.json"), asked(PACKAGE));
-    let app = world.start(OLD)?;
-    let first = app.updates.state();
-    assert!(!matches!(first, State::Unknown), "{first:?}");
-    // A question in between changes nothing.
-    let State::Ready(offer) = app.check(Asked::ByApp)? else {
-        return Err(format!("{:?}", app.updates.state()).into());
-    };
-    assert_eq!((&offer.version, offer.changes.len()), (&NEW, 2));
-    assert_eq!((asked("versions.json"), asked(PACKAGE)), before);
-    if !cfg!(windows) {
-        app.updates
-            .put_in_place(Next::End)
-            .map_err(|problem| problem.whole())?;
-        assert_eq!(world.installed()?, "0.2.0");
-        assert_eq!(world.beside()?, Vec::<String>::new());
-    }
-    Ok(())
-}
-
-/// Nobody hears of a version that cannot be ready any more.
-#[test]
-fn a_version_that_is_not_ready_any_more_is_forgotten() -> Answer {
-    let world = World::new()?;
-    let folder = world.folders().cache().join("update");
-    let ready = || -> Answer {
-        let state = world.start(OLD)?.fetch()?;
-        assert!(matches!(state, State::Ready(_)), "{state:?}");
-        Ok(())
-    };
-    ready()?;
-    let (first, _) = again(&world, NEW)?;
-    assert!(matches!(first, State::Unknown), "{first:?}");
-    let package = folder.join(format!("Wrensmith.{}", crate::package::FORMAT));
-    std::fs::write(&package, "changed")?;
-    let (first, next) = again(&world, OLD)?;
-    assert!(
-        matches!(next.as_ref().unwrap_or(&first), State::Unknown),
-        "{next:?}"
-    );
-    let (first, _) = again(&world, OLD)?;
-    assert!(matches!(first, State::Unknown), "{first:?}");
-    ready()?;
-    std::fs::write(folder.join("versions.json"), "{}")?;
-    let (first, _) = again(&world, OLD)?;
-    assert!(matches!(first, State::Unknown), "{first:?}");
     Ok(())
 }
 

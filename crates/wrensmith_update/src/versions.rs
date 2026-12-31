@@ -10,6 +10,7 @@ use std::{fs, io};
 
 use semver::Version;
 use serde::Deserialize;
+use wrensmith_project::{Access, save};
 
 use crate::keeper::Keeper;
 use crate::place::PACKAGE;
@@ -102,8 +103,10 @@ impl Signed {
 
     /// Keeps both in a folder, for the next start.
     pub(crate) fn keep(&self, folder: &Path) -> io::Result<()> {
-        fs::write(folder.join(Self::FILE), &self.file)?;
-        fs::write(folder.join(Self::SIGNATURE), &self.signature)
+        for (name, bytes) in [(Self::FILE, &self.file), (Self::SIGNATURE, &self.signature)] {
+            save(&folder.join(name), bytes, Access::OnlyUser).map_err(io::Error::other)?;
+        }
+        Ok(())
     }
 
     /// Returns what an earlier start kept.

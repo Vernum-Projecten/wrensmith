@@ -19,6 +19,7 @@ use wrensmith_project::{flush_folder, swap};
 
 #[cfg(target_os = "macos")]
 use super::bundle;
+use crate::seal::Seal;
 use crate::{Next, Problem, Setup};
 
 /// The old app has this name in our folder when the disk cannot swap. It waits there until the new one
@@ -80,6 +81,7 @@ fn bring_back(app: &Path) -> io::Result<()> {
 impl Prepared {
     pub(crate) fn new(
         package: &Path,
+        seal: &Seal,
         app: &Path,
         version: &Version,
         setup: &Setup,
@@ -87,6 +89,8 @@ impl Prepared {
         let folder = folder_beside(app).map_err(Problem::of_the_system)?;
         #[cfg(target_os = "macos")]
         let new = {
+            seal.check(package)?;
+            // After this the seal of the app itself counts, in a folder that nobody else can open.
             let new = bundle::unpack(package, &folder.path().join("new"))?;
             bundle::check(&new, app, version, setup)?;
             setup.try_out(
@@ -101,6 +105,8 @@ impl Prepared {
             // The signature of the file names its version, and nothing here has a seal.
             let new = folder.path().join("new");
             copy(package, &new, app).map_err(Problem::of_the_system)?;
+            // The copy, because the folder of the package is another one.
+            seal.check(&new)?;
             setup.try_out(&new, folder.path(), version)?;
             new
         };

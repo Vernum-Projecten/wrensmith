@@ -122,6 +122,17 @@ fn a_file_of_a_stranger_or_a_changed_one_is_refused() -> Answer {
     refused("no signature")
 }
 
+/// The signature is right, so only the size can be the reason.
+#[test]
+fn a_file_about_versions_that_is_far_too_large_is_no_answer() -> Answer {
+    let world = World::empty()?;
+    let asset = json!({"url": "https://a", "os": "other"});
+    world.publish(&asset, &json!({"notes": "a".repeat(5 * 1024 * 1024)}))?;
+    let (_, problem) = failed(world.start(OLD)?.check(Asked::ByPerson)?)?;
+    assert!(matches!(*problem, Problem::NoAnswer(_)), "{problem:?}");
+    Ok(())
+}
+
 #[test]
 fn an_empty_key_trusts_nobody() -> Answer {
     let world = World::empty()?;

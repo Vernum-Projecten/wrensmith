@@ -105,6 +105,7 @@ function Invoke-Case {
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
       Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
       Check-Version 'updated' $new
+      Check 'who looks after the new app' '' (Test-Keeper $place App)
       Check 'an older version is refused' 1603 (Install "/i $(Msi $old)")
     }
     'plain' {
@@ -153,6 +154,7 @@ function Invoke-Case {
       Check-Version 'after it' $old
       Check 'after an update that works' "wrensmith $new" (Update-Itself $once again $new)
       Check-Version 'after it' $new
+      Check 'who looks after it then' '' (Test-Keeper $place App)
       Check 'after an update at the end of the app' 'nothing' (Update-Itself (Msi $newest) end $newest)
       Check-Version 'after it' $newest
       Check-Removed (Msi $newest)

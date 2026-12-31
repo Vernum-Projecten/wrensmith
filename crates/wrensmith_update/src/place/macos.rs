@@ -15,11 +15,15 @@ pub(super) fn find(setup: &Setup) -> Result<Found, Problem> {
     };
     let team = bundle::team(&setup.programs, app)?;
     let ours = setup.wanted_team().unwrap_or(TEAM);
-    Ok(if team.as_deref() == Some(ours) {
+    Ok(if is_ours(team.as_deref(), ours) {
         Found::Ours(PathBuf::from(app))
     } else {
         Found::Other
     })
+}
+
+fn is_ours(team: Option<&str>, ours: &str) -> bool {
+    team == Some(ours)
 }
 
 /// Returns the app that a program is the main part of.
@@ -32,6 +36,13 @@ fn around(program: &Path) -> Option<&Path> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_our_team_makes_our_app() {
+        assert!(is_ours(Some(TEAM), TEAM));
+        assert!(!is_ours(Some("AB12CD34EF"), TEAM));
+        assert!(!is_ours(None, TEAM));
+    }
 
     #[test]
     fn an_app_stands_around_its_program() {

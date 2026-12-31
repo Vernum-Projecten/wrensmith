@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::io;
+use std::path::{Path, PathBuf};
 
 use semver::Version;
 
@@ -33,6 +34,16 @@ pub enum Problem {
     /// This user may not change the folder of the app.
     #[error("this user may not change the folder of the app")]
     NotAllowed(#[source] Cause),
+    /// This user may not write in the folder for downloads. It can belong to somebody else, such as after a start
+    /// with `sudo`.
+    #[error("this user may not write in the folder for downloads, {}", .folder.display())]
+    NoFolder {
+        /// The folder.
+        folder: PathBuf,
+        /// What the system says.
+        #[source]
+        cause: Cause,
+    },
     /// Nobody can write in the place of the app any more, although that worked when it started.
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),
@@ -79,6 +90,17 @@ impl Problem {
             io::ErrorKind::PermissionDenied => Self::NotAllowed(error.into()),
             io::ErrorKind::ReadOnlyFilesystem => Self::WrongPlace(error.into()),
             _ => Self::Other(error.into()),
+        }
+    }
+
+    /// The same, for the folder that holds downloads.
+    pub(crate) fn of_downloads(folder: &Path) -> impl Fn(io::Error) -> Self + Copy {
+        move |error| match error.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Self::NoFolder {
+                folder: folder.to_owned(),
+                cause: error.into(),
+            },
+            _ => Self::of_the_system(error),
         }
     }
 }
