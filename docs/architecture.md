@@ -170,6 +170,7 @@ sequenceDiagram
   others open. An engine that ended before its project was open had none. When a second scene meets
   the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
   A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
+  An engine that reached no scene did no work, however long it ran, and uses up one of its five starts.
   `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
   it when the engine named a lost graphics card, a driver that built no shader, the system or its own

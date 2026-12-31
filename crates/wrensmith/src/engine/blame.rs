@@ -74,16 +74,16 @@ impl Ends {
 /// what only one scene shows.
 #[derive(Debug, Default)]
 pub(super) struct Refusals {
-    /// How often it came after the engine had worked for a while, with this scene or with none.
-    late: BTreeMap<Option<PathInProject>, u32>,
+    /// How often it came after the engine had worked with a scene for a while.
+    late: BTreeMap<PathInProject, u32>,
     /// The scene that is closed because of it. No picture came since.
     closed: Option<PathInProject>,
 }
 
 impl Refusals {
     /// Notes one after so much work, and says whether it came too often to start again.
-    pub(super) fn add_late(&mut self, scene: Option<&PathInProject>, worked: Duration) -> bool {
-        let count = self.late.entry(scene.cloned()).or_default();
+    pub(super) fn add_late(&mut self, scene: &PathInProject, worked: Duration) -> bool {
+        let count = self.late.entry(scene.clone()).or_default();
         if worked >= LONG_WORK {
             *count = 0;
         }
@@ -108,7 +108,7 @@ impl Refusals {
 
     /// Forgets a scene whose tab closed.
     pub(super) fn forget(&mut self, scene: &PathInProject) {
-        self.late.remove(&Some(scene.clone()));
+        self.late.remove(scene);
         self.closed.take_if(|closed| closed == scene);
     }
 }
@@ -204,11 +204,9 @@ mod tests {
         let [a, _] = scenes();
         let mut refusals = Refusals::default();
         let minutes = Duration::from_mins(2);
-        for scene in [Some(&a), None] {
-            for worked in [minutes, minutes, LONG_WORK, minutes] {
-                assert!(!refusals.add_late(scene, worked));
-            }
-            assert!(refusals.add_late(scene, minutes));
+        for worked in [minutes, minutes, LONG_WORK, minutes] {
+            assert!(!refusals.add_late(&a, worked));
         }
+        assert!(refusals.add_late(&a, minutes));
     }
 }

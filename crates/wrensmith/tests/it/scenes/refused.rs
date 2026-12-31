@@ -147,7 +147,7 @@ fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAp
         let inputs = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
         inputs.matches("AllReleased").count()
     };
-    for times in 1..=3 {
+    for times in 1..=5 {
         let before = questions();
         // Until then the card is still the one from the engine before.
         wait_so("the question", cx, |_| {
@@ -162,7 +162,7 @@ fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAp
     // The card tells the mistake in the scene first.
     click("open-again", cx);
     wait_words("The 3D view does not run", cx);
-    assert_eq!(starts(&desk).len(), 3);
+    assert_eq!(starts(&desk).len(), 5);
 }
 
 /// A picture came between the two scenes, so the driver can do its work, and each scene has its own fault.
@@ -195,6 +195,25 @@ fn an_engine_that_ends_before_its_project_is_open_closes_no_scene(cx: &mut TestA
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     assert_eq!(starts(&desk).len(), 3);
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+/// Each engine needs more than a minute for the project and then ends without a word.
+#[gpui_kit::test]
+fn an_engine_that_never_opens_its_project_has_an_end(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"held ".repeat(9)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    for before in 0..5 {
+        let held = desk.path(&format!("programs/held-{before}"));
+        wait_so("the question", cx, |_| held.exists());
+        cx.executor().advance_clock(Duration::from_secs(90));
+        write(&desk.path(&format!("programs/goes-on-{before}")), "").unwrap();
+    }
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 5);
     assert!(!closed_scenes(&desk).contains("island.bsn"));
 }
 

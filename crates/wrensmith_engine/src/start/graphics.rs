@@ -222,7 +222,7 @@ impl CardWatch {
     ///
     /// The news that it is gone comes when somebody asks the device, together with other news. Bevy
     /// works on those with locks that a thread that just panicked can hold. The question for a
-    /// buffer needs none of that.
+    /// buffer needs some locks too. The thread waits two seconds at most, and then it lets them go.
     pub(super) fn find_trouble(&self) -> Option<Trouble> {
         self.told_for_sure().or_else(|| {
             // What broke can break this question too.
@@ -260,8 +260,7 @@ impl CardWatch {
                 mapped_at_creation,
             })
         };
-        // NOTE: This one is not mapped. wgpu would need a lock to fill it, and the thread that panicked
-        // can hold that one.
+        // It is not mapped, because wgpu would then make a second one of this size and need one more lock.
         drop(ask(MUST_BE_FREE, BufferUsages::COPY_DST, false));
         let buffer = ask(COPY_BUFFER_ALIGNMENT, BufferUsages::MAP_WRITE, true);
         let has_memory = buffer.slice(..).get_mapped_range().is_ok();
