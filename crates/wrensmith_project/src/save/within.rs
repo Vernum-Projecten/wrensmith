@@ -9,8 +9,8 @@ use std::io;
 use std::path::Path;
 use std::thread;
 
-use cap_std::fs::{Dir, OpenOptions, Permissions};
-use wrensmith_place::ProjectPath;
+use cap_std::fs::{OpenOptions, Permissions};
+use wrensmith_place::{OpenFolder, ProjectPath};
 
 use super::{
     Access, LEFT_BEHIND, SaveError, Saving, TEMPORARY, flush, is_held, look_and_try, save_if,
@@ -40,10 +40,13 @@ pub fn save_in_project<E: From<SaveError>>(
     };
     let name = place.relative().file_name();
     let name = Path::new(name.ok_or_else(|| lookup(io::ErrorKind::InvalidFilename.into()))?);
-    let folder = open_folder(&project, place.relative()).map_err(|source| SaveError::Folder {
-        folder: path.parent().unwrap_or(path).to_owned(),
-        source,
-    })?;
+    let around = place.relative().parent().unwrap_or(Path::new(""));
+    let folder = project
+        .make_folder(around)
+        .map_err(|source| SaveError::Folder {
+            folder: path.parent().unwrap_or(path).to_owned(),
+            source,
+        })?;
     let existing = existing_permissions(&folder, name, path)?;
     let write_error = |source| SaveError::Write {
         path: path.to_owned(),
@@ -51,40 +54,45 @@ pub fn save_in_project<E: From<SaveError>>(
     };
     let temporary =
         write_beside(&folder, name, contents, existing.as_ref(), access).map_err(write_error)?;
-    let rename = || folder.rename(&temporary, &folder, name);
+    let temporary = Path::new(&temporary);
+    let rename = || folder.rename(temporary, name);
     let saving = look_and_try(is_held, thread::sleep, &mut last_look, rename);
     if !matches!(saving, Ok(Ok(Saving::Saved))) {
         // NOTE: our own design; what stays takes room, and a later save removes it.
-        drop(folder.remove_file(&temporary));
+        drop(folder.remove_file(temporary));
     }
-    let saving = saving?.map_err(|source| SaveError::Replace {
+    let replace_error = |source| SaveError::Replace {
         path: path.to_owned(),
         source,
-    })?;
-    if saving == Saving::Saved && cfg!(unix) {
-        // NOTE: Linux, fsync(2); the file is saved already and some file systems refuse this.
-        drop(folder.into_std_file().sync_all());
+    };
+    let saving = saving?.map_err(replace_error)?;
+    #[cfg(unix)]
+    if saving == Saving::Saved {
+        is_in_its_place(place, around, &folder).map_err(replace_error)?;
+        flush::told(folder.to_flush().and_then(|folder| flush::folder(&folder)));
     }
     Ok(saving)
 }
 
-/// Opens the folder of a file, and makes it when it is missing.
-fn open_folder(project: &Dir, file: &Path) -> io::Result<Dir> {
-    match file
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        Some(parent) => {
-            project.create_dir_all(parent)?;
-            project.open_dir(parent)
-        }
-        None => project.open_dir("."),
+/// Fails when somebody moved the folder of the file during the save, so that the new file went with it.
+///
+/// Windows moves no folder that is open.
+#[cfg(unix)]
+fn is_in_its_place(place: &ProjectPath, around: &Path, folder: &OpenFolder) -> io::Result<()> {
+    // The save is over when the whole project moved in this moment, so only a folder in it counts.
+    let Ok(Some(project)) = place.enter_to_write() else {
+        return Ok(());
+    };
+    if project.open_folder(around)?.is_the_same_as(folder)? {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::NotFound.into())
     }
 }
 
 /// Returns the permissions to keep, or nothing for a new file.
 fn existing_permissions(
-    folder: &Dir,
+    folder: &OpenFolder,
     name: &Path,
     path: &Path,
 ) -> Result<Option<Permissions>, SaveError> {
@@ -105,7 +113,7 @@ fn existing_permissions(
 
 /// Writes the whole new file beside the old one, and returns its name.
 fn write_beside(
-    folder: &Dir,
+    folder: &OpenFolder,
     name: &Path,
     contents: &[u8],
     existing: Option<&Permissions>,
@@ -125,9 +133,10 @@ fn write_beside(
     #[cfg(not(unix))]
     let _: Access = access;
     let (temporary, mut file) = loop {
-        let number = getrandom::u64().map_err(io::Error::from)?;
-        let temporary = format!("{prefix}{number:016x}{TEMPORARY}");
-        match folder.open_with(&temporary, &options) {
+        // Six signs, because a system limits the length of a name.
+        let number = getrandom::u32().map_err(io::Error::from)? >> 8;
+        let temporary = format!("{prefix}{number:06x}{TEMPORARY}");
+        match folder.open_with(Path::new(&temporary), &options) {
             Ok(file) => break (temporary, file),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
@@ -148,27 +157,28 @@ fn write_beside(
     // Windows may refuse to rename an open file.
     drop(file);
     if let Err(error) = written {
-        drop(folder.remove_file(&temporary));
+        drop(folder.remove_file(Path::new(&temporary)));
         return Err(error);
     }
     Ok(temporary)
 }
 
 /// Removes what a crash during an earlier save of the same file left.
-fn remove_left_behind(folder: &Dir, prefix: &str, fresh: &cap_std::fs::File) {
+fn remove_left_behind(folder: &OpenFolder, prefix: &str, fresh: &cap_std::fs::File) {
     let modified = |found: io::Result<cap_std::fs::Metadata>| found.and_then(|it| it.modified());
     // NOTE: our own design; what stays does no harm, so a failure is no reason to stop the save.
-    let (Ok(now), Ok(entries)) = (modified(fresh.metadata()), folder.entries()) else {
+    let (Ok(now), Ok(names)) = (modified(fresh.metadata()), folder.names()) else {
         return;
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
+    for name in names {
         let bytes = name.as_encoded_bytes();
         let is_ours = bytes.starts_with(prefix.as_bytes()) && bytes.ends_with(TEMPORARY.as_bytes());
-        let is_old = modified(entry.metadata())
-            .is_ok_and(|then| now.duration_since(then).is_ok_and(|age| age > LEFT_BEHIND));
-        if is_ours && is_old {
-            drop(folder.remove_file(&name));
+        let name = Path::new(&name);
+        let is_old = is_ours
+            && modified(folder.symlink_metadata(name))
+                .is_ok_and(|then| now.duration_since(then).is_ok_and(|age| age > LEFT_BEHIND));
+        if is_old {
+            drop(folder.remove_file(name));
         }
     }
 }

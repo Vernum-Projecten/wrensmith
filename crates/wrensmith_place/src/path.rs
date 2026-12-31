@@ -7,8 +7,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use cap_std::fs::Dir;
-
+use crate::folder::OpenFolder;
 use crate::mark::FolderMark;
 use crate::nearby::leads_to_another_computer;
 use crate::readable::{self, without};
@@ -235,7 +234,7 @@ impl ProjectPath {
             return trusted::open_file(|| self.about(), open);
         };
         let folder = trusted.enter()?;
-        let look = || Ok((&folder.metadata(within(&self.relative))?).into());
+        let look = || Ok((&folder.metadata(&self.relative)?).into());
         let open = || folder.open_with(&self.relative, &trusted::reading());
         trusted::open_file(look, || Ok(open()?.into_std()))
     }
@@ -249,7 +248,7 @@ impl ProjectPath {
     pub fn about(&self) -> io::Result<About> {
         match &self.trusted {
             Some(trusted) => {
-                let found = trusted.enter()?.metadata(within(&self.relative))?;
+                let found = trusted.enter()?.metadata(&self.relative)?;
                 Ok((&found).into())
             }
             None => Ok((&self.absolute.metadata()?).into()),
@@ -263,9 +262,7 @@ impl ProjectPath {
     /// Returns the same errors as [`Self::about`].
     pub fn names(&self) -> io::Result<Vec<OsString>> {
         if let Some(trusted) = &self.trusted {
-            let folder = trusted.enter()?;
-            let entries = folder.read_dir(within(&self.relative))?;
-            return Ok(entries.flatten().map(|entry| entry.file_name()).collect());
+            return trusted.enter()?.open_folder(&self.relative)?.names();
         }
         let entries = self.absolute.read_dir()?;
         Ok(entries.flatten().map(|entry| entry.file_name()).collect())
@@ -278,7 +275,7 @@ impl ProjectPath {
     /// # Errors
     ///
     /// Returns the same errors as [`Self::about`].
-    pub fn enter_to_write(&self) -> io::Result<Option<Dir>> {
+    pub fn enter_to_write(&self) -> io::Result<Option<OpenFolder>> {
         let trusted = self.trusted.as_ref();
         trusted.map(|trusted| trusted.enter()).transpose()
     }
@@ -289,15 +286,6 @@ impl ProjectPath {
     #[must_use]
     pub fn relative(&self) -> &Path {
         &self.relative
-    }
-}
-
-/// The folder itself has an empty path, which no system takes.
-fn within(relative: &Path) -> &Path {
-    if relative.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        relative
     }
 }
 

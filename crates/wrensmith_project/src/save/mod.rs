@@ -380,8 +380,8 @@ fn is_held(error: &io::Error) -> bool {
 
 /// Makes new names in a folder survive a power cut, where the system can flush a folder.
 pub fn flush_folder(folder: &Path) {
-    if cfg!(unix) {
-        // NOTE: Linux, fsync(2); the file is saved already and some file systems refuse this.
-        drop(File::open(folder).and_then(|folder| folder.sync_all()));
-    }
+    #[cfg(unix)]
+    flush::told(File::open(folder).and_then(|folder| flush::folder(&folder)));
+    #[cfg(not(unix))]
+    let _: &Path = folder;
 }

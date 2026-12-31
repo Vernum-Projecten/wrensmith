@@ -37,6 +37,8 @@ wrensmith_place.workspace = true
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 rustix.workspace = true
+# Says when a folder is not flushed, which Windows never does.
+tracing.workspace = true
 
 # It asks the disk whether it can exchange two files. Apple documents that question.
 [target.'cfg(target_os = "macos")'.dependencies]

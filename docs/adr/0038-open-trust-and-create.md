@@ -224,7 +224,9 @@ folder. It left open what happens when the files change afterwards.
 - **The engine reads and saves only in the folder that was trusted.** It opens the folder for each file,
   compares its mark, and lets go. Holding the folder all the time would keep a person on Windows from moving
   it, and a disk on macOS from being ejected. On Windows nobody can move the folder while one file is opened
-  or saved, which takes a few milliseconds.
+  or saved. That takes a few milliseconds, and up to two seconds while another program holds the file.
+- **A save fails when somebody moves the folder of the file inside the project meanwhile,** as Git can do.
+  The new text would be in the folder that moved. Two folders that swap back in between are not noticed.
 - Someone who can replace the content of a trusted folder, and not the folder itself, is not
   noticed. They change code, as a pull does.
 - A project whose Cargo settings include a file outside its folder cannot be trusted. Open the

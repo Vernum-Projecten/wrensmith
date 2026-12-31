@@ -15,8 +15,9 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use cap_std::fs::{Dir, OpenOptions};
+use cap_std::fs::OpenOptions;
 
+use crate::folder::OpenFolder;
 use crate::mark::identity::hold;
 use crate::mark::{FolderMark, FolderNow};
 
@@ -26,7 +27,8 @@ const PAUSES: [u64; 5] = [10, 20, 40, 80, 160];
 /// Why nothing of a project can be opened: the folder that the person trusted is not in its place.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum WrongFolder {
-    /// Nothing is there. Its disk is possibly away for a moment.
+    /// Nothing is there. Its disk is possibly away for a moment. A folder that the system does not open now
+    /// is something else, and gives the error of the system.
     #[error("the folder of the project is away")]
     Away,
     /// Another folder is there, or the system cannot tell.
@@ -69,7 +71,7 @@ impl Trusted {
 
     /// Opens the folder when it is still the trusted one. Let go of it soon, because nobody can move the
     /// folder on Windows meanwhile.
-    pub(crate) fn enter(&self) -> io::Result<Dir> {
+    pub(crate) fn enter(&self) -> io::Result<OpenFolder> {
         let entered = self.compare();
         let wrong = entered.as_ref().err().and_then(WrongFolder::of);
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -89,7 +91,7 @@ impl Trusted {
         std::mem::take(&mut seen.untold)
     }
 
-    fn compare(&self) -> io::Result<Dir> {
+    fn compare(&self) -> io::Result<OpenFolder> {
         let mut pauses = PAUSES.into_iter();
         let opened = loop {
             match (hold(&self.folder), pauses.next()) {
@@ -100,15 +102,17 @@ impl Trusted {
             }
         };
         let problem = match opened {
-            Ok(folder) if self.mark.fits(&folder) => return Ok(Dir::from_std_file(folder)),
+            Ok(folder) if self.mark.fits(&folder) => {
+                return Ok(OpenFolder::new(folder, &self.folder));
+            }
             Ok(_) => io::Error::other(WrongFolder::Another),
             Err(error) => error,
         };
         Err(match self.mark.now(&self.folder) {
             FolderNow::Away => io::Error::other(WrongFolder::Away),
             FolderNow::Another => io::Error::other(WrongFolder::Another),
-            // It came back meanwhile, or the system refused for a reason of its own.
-            FolderNow::Same => problem,
+            // It came back meanwhile, or the system does not let us in and says why.
+            FolderNow::Same | FolderNow::Closed => problem,
         })
     }
 }

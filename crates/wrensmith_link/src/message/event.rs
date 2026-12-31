@@ -47,7 +47,8 @@ pub enum Event {
     /// The engine did not find the folder that the person trusted, when it opened or saved a file. The
     /// folder can be back already. An answer that counts only while the disk is there has ended.
     ///
-    /// It comes once for each time that this changes.
+    /// It comes once for each time that this changes, and some can be left out or come in another order. So
+    /// ask the disk what is there now, and do not go by the last one.
     FolderMissing {
         /// What the engine found.
         found: FolderFound,

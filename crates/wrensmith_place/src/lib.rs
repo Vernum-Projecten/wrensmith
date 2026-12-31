@@ -10,12 +10,14 @@
 //! It is a crate of its own because the engine needs it and becomes a part of a game. The app takes all of
 //! it from `wrensmith_project`.
 
+mod folder;
 mod mark;
 mod nearby;
 mod path;
 mod readable;
 mod trusted;
 
+pub use folder::OpenFolder;
 pub use mark::{FolderMark, FolderNow, NotAMark, identity};
 pub use nearby::leads_to_another_computer;
 pub use path::{PathError, ProjectPath, ProjectRoot};

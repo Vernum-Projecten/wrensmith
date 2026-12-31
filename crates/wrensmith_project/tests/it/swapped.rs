@@ -179,3 +179,128 @@ fn another_folder_is_refused_and_ours_works_again() -> Outcome {
     assert_eq!(project.take_seen(), [], "told once");
     Ok(())
 }
+
+/// The person can give the rights back, so this is another answer than a folder that is away.
+#[cfg(unix)]
+#[test]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+fn a_folder_without_rights_is_not_away() -> Outcome {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let around = tempfile::tempdir()?;
+    let place = around.path().join("game");
+    make(&place, "ours")?;
+    let project = trusted(&place)?;
+    let file = project.resolve("assets/a.bsn")?;
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o000))?;
+    let opened = file.open();
+    // The administrator may look everywhere, and some containers run tests as one.
+    let is_refused = fs::read_dir(&place).is_err();
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o755))?;
+    if is_refused {
+        let error = opened.expect_err("a closed folder");
+        assert_eq!(WrongFolder::of(&error), None);
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(project.take_seen(), []);
+    }
+    assert_eq!(io::read_to_string(file.open()?)?, "ours");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_fails_when_its_folder_moves_away_in_the_project() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let place = around.path().canonicalize()?.join("game");
+    make(&place, "ours")?;
+    let project = trusted(&place)?;
+    let file = project.resolve("assets/a.bsn")?;
+    let look = || {
+        // Git does this when somebody goes to another branch.
+        let moved = fs::rename(place.join("assets"), place.join("moved"));
+        moved.and_then(|()| make(&place, "ours")).is_ok()
+    };
+    let look = || Ok::<_, SaveError>(look());
+    let saved = save_in_project(&file, b"new", Access::LikeOtherFiles, look);
+    if !matches!(saved, Err(SaveError::Replace { .. })) {
+        return Err(format!("{saved:?}").into());
+    }
+    if fs::read_to_string(place.join("assets/a.bsn"))? != "ours" {
+        return Err("the old file is gone".into());
+    }
+    Ok(())
+}
+
+/// Some file systems take no name with more than 255 bytes, and the new file has a longer one for a moment.
+#[test]
+fn a_file_with_a_long_name_is_saved() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let place = around.path().join("game");
+    make(&place, "ours")?;
+    let file = trusted(&place)?.resolve(format!("{}.bsn", "a".repeat(229)))?;
+    let look = || Ok::<_, SaveError>(true);
+    save_in_project(&file, b"new", Access::LikeOtherFiles, look)?;
+    if io::read_to_string(file.open()?)? != "new" {
+        return Err("another text".into());
+    }
+    Ok(())
+}
+
+/// A save hides nothing of this, and only a power cut would show it.
+#[cfg(unix)]
+#[test]
+fn the_folder_of_a_save_can_be_flushed() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let place = around.path().join("game");
+    make(&place, "ours")?;
+    let folder = trusted(&place)?.resolve("assets/a.bsn")?.enter_to_write()?;
+    let folder = folder.ok_or("a project with a mark")?;
+    folder
+        .make_folder("assets".as_ref())?
+        .to_flush()?
+        .sync_all()?;
+    Ok(())
+}
+
+/// The share with the whole disk is on every Windows, for people who may administer it.
+#[cfg(windows)]
+#[test]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+fn a_project_on_a_network_share_is_read_and_saved() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let place = around.path().join("game");
+    make(&place, "ours")?;
+    let local = place.to_str().ok_or("a path in Unicode")?;
+    let (disk, rest) = local.split_once(':').ok_or("a path with a letter")?;
+    let share = format!(r"\\localhost\{disk}${rest}");
+    if fs::read_dir(&share).is_err() && std::env::var_os("CI").is_none() {
+        println!("not tried, because this user may not use the share");
+        return Ok(());
+    }
+    let project = trusted(Path::new(&share))?;
+    let look = || Ok::<_, SaveError>(true);
+    for name in ["assets/a.bsn", "assets/new/deeper/b.bsn", "c.bsn"] {
+        let file = project.resolve(name)?;
+        for text in ["one", "two"] {
+            save_in_project(&file, text.as_bytes(), Access::LikeOtherFiles, look)?;
+            assert_eq!(io::read_to_string(file.open()?)?, text, "{name}");
+        }
+        assert_eq!(fs::read_to_string(place.join(name))?, "two", "{name}");
+    }
+    let names = |folder: &str| -> Result<Vec<_>, Box<dyn Error>> {
+        let mut names = project.resolve(folder)?.names()?;
+        names.sort();
+        Ok(names)
+    };
+    // Nothing of a save stays.
+    assert_eq!(names("assets")?, ["a.bsn", "new", "ours"]);
+    assert_eq!(names("assets/new/deeper")?, ["b.bsn"]);
+    assert_eq!(names("")?, ["assets", "c.bsn"]);
+    Ok(())
+}

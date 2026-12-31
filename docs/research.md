@@ -1583,6 +1583,15 @@ Git 2.54:
   and deletes by its path. Its page asks for a handle without `FILE_SHARE_DELETE`, so that nobody moves the
   folder in between. <https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html#method.from_std_file> Read in
   `cap-primitives/src/windows/fs` on 2026-12-30.
+- On a network share that path of `cap-std` 4.0.3 is wrong, so making, renaming, removing and listing fail.
+  It is known (<https://github.com/cap-std/cap-std/issues/453>) and has an open repair
+  (<https://github.com/cap-std/cap-std/pull/454>). 4.0.3 is the newest version. `OpenFolder` does these four
+  with the path that it opened itself, which nobody can move meanwhile. Read on 2026-12-31.
+- On macOS `cap-std` 4.0.3 cannot go through a folder that may be passed and not read (rights `0311`). A
+  repair is merged and not released (<https://github.com/cap-std/cap-std/pull/457>). Such a folder in a project
+  is rare, so we wait for it. Read on 2026-12-31.
+- `cap-std` opens a folder on Linux with `O_PATH`, and such a one cannot be flushed.
+  <https://man7.org/linux/man-pages/man2/open.2.html> `OpenFolder::to_flush` opens it once more to read.
 - Tried on macOS 27.2 on 2026-12-30: a program that holds a folder open does not keep it from being moved or
   deleted, and keeps its disk from being ejected.
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it
