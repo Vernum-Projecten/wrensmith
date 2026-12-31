@@ -31,11 +31,19 @@ struct Says {
 }
 
 impl Says {
-    fn of(why: TrustEnded) -> Self {
+    /// `ran` says that a build or a game can have worked in the folder that is there now.
+    fn of(why: TrustEnded, ran: bool) -> Self {
         if why == TrustEnded::AnotherFolder {
             return Self {
                 title: Text::new("trust.ended.folder_title"),
-                what: vec![Text::new("trust.ended.folder_what")],
+                what: vec![
+                    Text::new("trust.ended.folder_what"),
+                    if ran {
+                        Text::new("trust.ended.folder_ran")
+                    } else {
+                        Text::new("trust.ended.folder_unused")
+                    },
+                ],
                 look: Text::new("trust.ended.look_at_folder"),
             };
         }
@@ -48,7 +56,13 @@ impl Says {
 }
 
 /// Says that everything has stopped, and asks what to do.
-pub(super) fn ask(project: &Entity<Project>, why: TrustEnded, window: &mut Window, cx: &mut App) {
+pub(super) fn ask(
+    project: &Entity<Project>,
+    why: TrustEnded,
+    ran: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let before = window.focused(cx);
     let (focus, is_new) = (cx.focus_handle(), Cell::new(true));
     let project = project.clone();
@@ -56,7 +70,7 @@ pub(super) fn ask(project: &Entity<Project>, why: TrustEnded, window: &mut Windo
         if is_new.replace(false) {
             focus.focus(window, cx);
         }
-        let Says { title, what, look } = Says::of(why);
+        let Says { title, what, look } = Says::of(why, ran);
         let folder = projects::folder_words(project.read(cx).root().folder(), cx);
         let look = button("look-at-folder", look)
             .primary()

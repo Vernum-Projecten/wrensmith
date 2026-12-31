@@ -208,6 +208,32 @@ fn a_look_at_git_can_end_the_trust(cx: &mut TestAppContext) {
     wait_words("This project is not trusted", cx);
 }
 
+/// The trust ends while the person reads the question about Git, and holds again before the answer.
+#[gpui_kit::test]
+fn an_answer_about_git_after_the_trust_ended_opens_the_project_anew(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    repository(&folder, "\tfsmonitor = \"touch git-ran\"\n");
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    wait_work("The game is built", cx);
+    let window = click("look-at-git", cx);
+    wait_id("allow-git", cx);
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    crate::scenes::activate(window, cx);
+    wait_words("have changed since you trusted it. Look at them", cx);
+    press(window, "escape", cx);
+    std::fs::remove_file(folder.join(".cargo/config.toml")).unwrap();
+    click("allow-git", cx);
+    wait_work("The game is built", cx);
+}
+
 /// Enter that no button hears agrees to nothing.
 #[gpui_kit::test]
 fn enter_beside_the_buttons_agrees_to_nothing(cx: &mut TestAppContext) {

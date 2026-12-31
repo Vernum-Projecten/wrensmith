@@ -58,7 +58,11 @@ impl Project {
                 };
                 this.build.details = Foreign::default();
                 cx.notify();
-                matches!(this.stage, Stage::Playing(_))
+                let runs = matches!(this.stage, Stage::Playing(_));
+                if runs {
+                    this.runs_in_the_folder();
+                }
+                runs
             });
             // The window can close at any moment, and the game ends with it.
             let mut goes_on = begun.unwrap_or(false);
@@ -83,12 +87,6 @@ impl Project {
         let Some(end) = end else {
             return true;
         };
-        if let GameEnd::NotStarted(why) = &end
-            && let Some(why) = super::build::trust_ended(why)
-        {
-            self.trust_ended(why, cx);
-            return false;
-        }
         self.stage = match end {
             GameEnd::Crashed { last_words } => Stage::Crashed(last_words),
             // The build tells a mistake in the code with its place.
@@ -103,7 +101,7 @@ impl Project {
         };
         self.tell_about_a_crash(cx);
         self.work = None;
-        self.follow_a_missing_folder(cx);
+        self.follow_the_folder(cx);
         cx.notify();
         false
     }

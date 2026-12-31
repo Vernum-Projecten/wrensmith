@@ -24,6 +24,9 @@ pub(super) struct Follows {
     look: Option<Look>,
     /// Why nobody can look into it now, when it can come back: it is away or closed.
     gone: Option<TrustEnded>,
+    /// Whether a build or a game ran since the last look that found the right folder. Both work with names, so
+    /// they can have used another folder since then.
+    ran: bool,
     /// Takes what a look found, and looks again and again while that matters.
     _work: Option<[Task<()>; 2]>,
 }
@@ -51,6 +54,8 @@ impl Project {
     }
 
     /// Looks at the folder now, and from now on for the answer that the person gave last.
+    ///
+    /// The end of a build or a game needs a look too: Cargo possibly found no folder, or worked in another one.
     pub(super) fn follow_the_folder(&mut self, cx: &mut Context<Self>) {
         self.look_anew(false, cx);
     }
@@ -101,6 +106,7 @@ impl Project {
         self.follows = Follows {
             look: Some(look),
             gone: self.follows.gone,
+            ran: self.follows.ran,
             _work: Some([listens, repeats]),
         };
     }
@@ -109,6 +115,7 @@ impl Project {
         match found {
             Ok(()) => {
                 self.follows.gone = None;
+                self.follows.ran = self.runs();
                 self.engine.update(cx, Engine::folder_is_right);
                 if self.waits_for_the_folder() {
                     self.start_build(cx);
@@ -126,6 +133,16 @@ impl Project {
         cx.notify();
     }
 
+    /// Notes that Cargo or the game began.
+    pub(super) const fn runs_in_the_folder(&mut self) {
+        self.follows.ran = true;
+    }
+
+    /// Whether a program works in the folder now.
+    const fn runs(&self) -> bool {
+        matches!(self.stage, Stage::Building(_) | Stage::Playing(_))
+    }
+
     fn waits_for_the_folder(&self) -> bool {
         matches!(
             self.stage,
@@ -141,19 +158,13 @@ impl Project {
         )
     }
 
-    /// Looks again when Cargo or the game found no folder, because the last look possibly did.
-    pub(super) fn follow_a_missing_folder(&mut self, cx: &mut Context<Self>) {
-        if self.waits_for_the_folder() || self.misses_the_folder() {
-            self.follow_the_folder(cx);
-        }
-    }
-
     /// Stops everything of the project, and asks in its window what to do.
     pub(super) fn trust_ended(&mut self, why: TrustEnded, cx: &mut Context<Self>) {
         if self.agreed.is_none() {
             return;
         }
         tracing::warn!(?why, "the answer about a project does not hold any more");
+        let ran = self.follows.ran;
         self.forbid(Some(why), cx);
         let project = cx.entity();
         cx.defer(move |cx| {
@@ -161,7 +172,7 @@ impl Project {
             if let Some(window) = window {
                 // Fails when the window closes at this moment.
                 drop(window.update(cx, |_, window, cx| {
-                    ended::ask(&project, why, window, cx);
+                    ended::ask(&project, why, ran, window, cx);
                 }));
             }
         });

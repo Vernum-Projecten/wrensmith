@@ -5,7 +5,6 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::thread;
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext as _, BackgroundExecutor, FutureExt as _, Task};
@@ -13,21 +12,13 @@ use semver::Version;
 use wrensmith_link::message::ProjectFolder;
 use wrensmith_project::bevy::SUPPORTED;
 use wrensmith_project::look::{BevyVersion, Game};
-use wrensmith_project::trust::{TrustEnded, TrustedProject};
+use wrensmith_project::trust::TrustedProject;
 
 use super::Why;
 use crate::tasks;
 
 /// How long the disk may take to say whether the folder of the game is there.
 const DISK: Duration = Duration::from_secs(60);
-
-/// How long to wait before each new look at a folder that the system does not open now.
-const LOOKS: [Duration; 4] = [
-    Duration::from_millis(100),
-    Duration::from_millis(200),
-    Duration::from_millis(400),
-    Duration::from_millis(800),
-];
 
 /// The game, as long as the person trusts it.
 #[derive(Clone, Eq, PartialEq)]
@@ -58,7 +49,7 @@ impl Trusted {
     /// can take its place at any moment, so ask each time.
     pub(super) fn folder(&self, cx: &App) -> Task<Result<ProjectFolder, Why>> {
         let game = self.clone();
-        ask(move || look_again(|| game.mark(), thread::sleep), cx)
+        ask(move || game.mark(), cx)
     }
 
     fn mark(&self) -> Result<ProjectFolder, Why> {
@@ -74,21 +65,6 @@ impl Trusted {
         let mark = self.project.mark_of(&place).map_err(Why::Trust)?;
         ProjectFolder::new(&self.place, mark).map_err(|error| Why::project(&error))
     }
-}
-
-/// Looks again after a pause while the system does not open the folder. It can know more in a moment, such
-/// as the name of a disk that just came.
-fn look_again<T>(
-    mut look: impl FnMut() -> Result<T, Why>,
-    mut pause: impl FnMut(Duration),
-) -> Result<T, Why> {
-    for wait in LOOKS {
-        match look() {
-            Err(Why::Trust(TrustEnded::Closed)) => pause(wait),
-            seen => return seen,
-        }
-    }
-    look()
 }
 
 /// Asks the disk on a thread of its own.
@@ -116,11 +92,13 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::sync::mpsc;
+    #[cfg(unix)]
+    use std::thread;
 
     use gpui_kit::TestAppContext;
     use tempfile::TempDir;
     use wrensmith_project::look::look_at;
-    use wrensmith_project::trust::{OwnFolders, TrustFile, TrustQuestion};
+    use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
     use wrensmith_project::{Build, Folders, move_folder};
 
     use super::*;
@@ -147,7 +125,7 @@ mod tests {
     }
 
     fn why(game: &Trusted) -> Option<Why> {
-        look_again(|| game.mark(), |_| ()).err()
+        game.mark().err()
     }
 
     fn moved(folder: &Path) -> PathBuf {
@@ -186,39 +164,6 @@ mod tests {
         let away = moved(&folder);
         std::os::unix::fs::symlink(&away, &folder).unwrap();
         assert_eq!(why(&game), Some(Why::Trust(TrustEnded::AnotherFolder)));
-    }
-
-    #[test]
-    fn a_folder_that_is_closed_for_a_moment_gets_more_looks() {
-        for opens_after in [0, 1, 4, 5] {
-            let (mut looks, mut pauses) = (0, Vec::new());
-            let look = || {
-                looks += 1;
-                if looks > opens_after {
-                    Ok(looks)
-                } else {
-                    Err(Why::Trust(TrustEnded::Closed))
-                }
-            };
-            let seen = look_again(look, |pause| pauses.push(pause));
-            let is_too_late = opens_after == 5;
-            let closed = Err(Why::Trust(TrustEnded::Closed));
-            let wanted = if is_too_late {
-                closed
-            } else {
-                Ok(opens_after + 1)
-            };
-            assert_eq!(seen, wanted);
-            assert_eq!(pauses, LOOKS[..opens_after.min(4)]);
-        }
-        let mut looks = 0;
-        let look = || {
-            looks += 1;
-            Err::<(), _>(Why::Trust(TrustEnded::Away))
-        };
-        let seen = look_again(look, |_| panic!("nothing changes that"));
-        assert_eq!(seen, Err(Why::Trust(TrustEnded::Away)));
-        assert_eq!(looks, 1);
     }
 
     #[gpui_kit::test]

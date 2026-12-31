@@ -163,6 +163,10 @@ impl Page {
         middle.extend(chosen.map(|words| text("chosen-cargo", words).into_any_element()));
         let mut buttons = match way {
             Way::BuildAgain => vec![build_again(cx).primary()],
+            Way::BuildOrDecide => vec![
+                build_again(cx).primary(),
+                Self::ask_again("ask-about-trust", Text::new("build.ask_about_trust"), cx),
+            ],
             Way::RunAgain => vec![
                 run_game(Text::new("game.run_again"), cx).primary(),
                 build_again(cx),

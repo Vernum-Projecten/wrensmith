@@ -501,13 +501,13 @@ Another program changed a file you are working on. Requirements: SAV-4.
 
 ### Another folder in the place of a project
 
-Somebody moved the project that you have open, and another folder has its name now. The app stops, opens nothing of the new folder, and lets you save your scenes somewhere else. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that, and lets you save your scenes somewhere else. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
 
 ### Wrensmith asks about a project again
 
-The trust can end for other reasons, for example because the project starts other programs now or its disk was away. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
+The trust can end for other reasons, for example because the project starts other programs now or it was away and its disk says too little to know it again. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
 
 ![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
 

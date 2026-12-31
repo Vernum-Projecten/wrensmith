@@ -166,6 +166,9 @@ pub enum AnswerLasts {
     /// Until the app ends or the disk goes away. The disk says too little about itself to be known again, as
     /// most with FAT and exFAT, or those of a network.
     UntilTheDiskGoes,
+    /// Until the app ends. The disk is one of those, and Linux can watch no more folders. So the app keeps the
+    /// folder open, and the disk cannot be removed before.
+    WhileItIsHeld,
     /// Not at all, because nothing tells the folder apart from another one. The project cannot be trusted
     /// on this disk. It can on another one.
     Never,
@@ -177,6 +180,7 @@ impl TrustQuestion {
     pub fn answer_lasts(&self) -> AnswerLasts {
         match &self.folder {
             Some(mark) if mark.lasts() => AnswerLasts::Always,
+            Some(mark) if mark.keeps_the_disk() => AnswerLasts::WhileItIsHeld,
             Some(_) => AnswerLasts::UntilTheDiskGoes,
             None => AnswerLasts::Never,
         }

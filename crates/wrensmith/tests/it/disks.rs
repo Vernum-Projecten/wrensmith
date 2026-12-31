@@ -9,6 +9,8 @@ use gpui_kit::test::TestWindowExt;
 use wrensmith_test_disks::{Disk, Kind};
 
 use crate::another_folder::copy;
+#[cfg(unix)]
+use crate::desk::write;
 use crate::person::*;
 use crate::scenes::{activate, choose, draws, open_and_trust, prepare, starts};
 
@@ -55,7 +57,10 @@ fn the_scene_comes_back_with_a_disk_that_says_who_it_is(cx: &mut TestAppContext)
 #[ignore = "it makes a disk"]
 fn a_disk_that_says_little_brings_the_question_when_it_is_back(cx: &mut TestAppContext) {
     pull_out(Kind::ExFat, cx, |cx| {
-        wait_words("cannot tell it apart from another one like it", cx);
+        wait_words(
+            "its disk says too little to tell whether this is the same one",
+            cx,
+        );
         click("look-at-folder", cx);
         wait_words(
             "Your answer counts until you close Wrensmith or remove the disk",
@@ -63,4 +68,24 @@ fn a_disk_that_says_little_brings_the_question_when_it_is_back(cx: &mut TestAppC
         );
         click("cancel", cx);
     });
+}
+
+/// The disk can be back before the app looks, and then only the engine saw that it was away.
+#[cfg(unix)]
+#[gpui_kit::test]
+#[ignore = "it makes a disk"]
+fn a_disk_that_only_the_engine_missed_brings_the_question(cx: &mut TestAppContext) {
+    let (desk, usual) = prepare(&["misses.bsn"]);
+    let stick = Disk::make(Kind::ExFat, 40, &desk.path("one.dmg"), &desk.path("disk")).unwrap();
+    let folder = stick.at.join("herd");
+    copy(&usual, &folder);
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("misses.bsn", window, cx);
+    wait_words(
+        "its disk says too little to tell whether this is the same one",
+        cx,
+    );
+    wait_id("look-at-folder", cx);
 }

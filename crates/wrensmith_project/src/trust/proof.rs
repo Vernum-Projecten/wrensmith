@@ -8,7 +8,7 @@ use super::file::Entry;
 use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
 use super::{FolderMark, FolderNow};
-use wrensmith_place::{ProjectPath, ProjectRoot};
+use wrensmith_place::{ProjectPath, ProjectRoot, look_again};
 
 /// The proof that the user trusts a project.
 ///
@@ -122,6 +122,13 @@ pub enum TrustEnded {
     DiskWasAway,
 }
 
+impl TrustEnded {
+    /// Whether another look a moment later can say something else, because the system did not let us read.
+    const fn passes(self) -> bool {
+        matches!(self, Self::Closed | Self::Unreadable)
+    }
+}
+
 impl TrustedProject {
     /// Makes the proof, unless a file that names programs cannot be read.
     pub(super) fn after(question: &TrustQuestion, answers: Answers) -> Option<Self> {
@@ -148,7 +155,11 @@ impl TrustedProject {
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn still_holds(&self) -> Result<(), TrustEnded> {
-        self.is_the_folder()?;
+        look_again(|| self.holds_now(), |why| why.passes())
+    }
+
+    fn holds_now(&self) -> Result<(), TrustEnded> {
+        self.is_the_folder_now()?;
         let agreed = self.answers.agreed(self, |entry| entry.programs)?;
         match current_fingerprint(&self.root, &self.own) {
             Some(now) if agreed.contains(&now) => Ok(()),
@@ -181,6 +192,10 @@ impl TrustedProject {
     /// Returns [`TrustEnded::Away`], [`TrustEnded::Closed`], [`TrustEnded::AnotherFolder`],
     /// [`TrustEnded::DiskWasAway`] or [`TrustEnded::TakenBack`].
     pub fn is_the_folder(&self) -> Result<(), TrustEnded> {
+        look_again(|| self.is_the_folder_now(), |why| why.passes())
+    }
+
+    fn is_the_folder_now(&self) -> Result<(), TrustEnded> {
         let Answers::In(book) = &self.answers else {
             return self.stands_there();
         };
@@ -238,14 +253,17 @@ impl TrustedProject {
     pub(super) fn mark_with(
         &self,
         folder: &ProjectPath,
-        make: impl FnOnce(&Path, bool) -> Option<FolderMark>,
+        make: impl Fn(&Path, bool) -> Option<FolderMark>,
     ) -> Result<FolderMark, TrustEnded> {
-        self.is_the_folder()?;
         let is_doubted = self.folder.as_ref().is_some_and(|mark| !mark.lasts());
-        let mark = make(folder.absolute(), is_doubted).ok_or(TrustEnded::Closed)?;
-        // Another one could have come in between.
-        self.is_the_folder()?;
-        Ok(mark)
+        let marked = || {
+            self.is_the_folder_now()?;
+            let mark = make(folder.absolute(), is_doubted).ok_or(TrustEnded::Closed)?;
+            // Another one could have come in between.
+            self.is_the_folder_now()?;
+            Ok(mark)
+        };
+        look_again(marked, |why: &TrustEnded| why.passes())
     }
 
     pub(super) const fn folder_mark(&self) -> Option<&FolderMark> {
@@ -296,7 +314,11 @@ impl TrustedGit {
 
     /// `asked` is the folder where Git would run, which counts for `safe.directory = .`.
     fn place_from(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
-        self.project.is_the_folder()?;
+        look_again(|| self.place_now(asked), |why| why.passes())
+    }
+
+    fn place_now(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
+        self.project.is_the_folder_now()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
         let (now, place) =
             current_fingerprint_of_git(&self.project.root, asked, &self.project.own)?;
@@ -390,5 +412,61 @@ mod tests {
             FolderMark::of(folder, is_doubted)
         });
         assert_eq!(marked, Err(TrustEnded::AnotherFolder));
+    }
+
+    /// Linux can give the number of a deleted folder to the next one, so nobody may wait for a look.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_answer_ends_with_the_folder_that_it_is_about() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let own = OwnFolders::default().doubting_disks();
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &own);
+        let project = file.user_trusts(&question).unwrap().project;
+        let Answers::In(book) = &project.answers else {
+            panic!("the answer was not kept");
+        };
+        let mark = project.folder.clone().unwrap();
+        assert_eq!(book.is_about(&project.root, &mark), Ok(()));
+        std::fs::remove_dir_all(&game).unwrap();
+        let after = book.is_about(&project.root, &mark);
+        assert_eq!(after, Err(TrustEnded::DiskWasAway));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_cannot_be_read_for_a_moment_ends_nothing() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::{fs, thread, time};
+
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        let settings = game.join(".cargo/config.toml");
+        fs::create_dir_all(game.join(".cargo")).unwrap();
+        fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        fs::write(&settings, "").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let project = file.user_trusts(&question).unwrap().project;
+        for (place, usual, ended) in [
+            (&game, 0o755, TrustEnded::Closed),
+            (&settings, 0o644, TrustEnded::Unreadable),
+        ] {
+            let allow = |mode| fs::set_permissions(place, fs::Permissions::from_mode(mode));
+            allow(0o000).unwrap();
+            assert_eq!(project.holds_now(), Err(ended));
+            thread::scope(|scope| {
+                let looks = scope.spawn(|| project.still_holds());
+                thread::sleep(time::Duration::from_millis(100));
+                allow(usual).unwrap();
+                assert_eq!(looks.join().unwrap(), Ok(()));
+            });
+            allow(0o000).unwrap();
+            assert_eq!(project.still_holds(), Err(ended), "it has an end");
+            allow(usual).unwrap();
+        }
     }
 }
