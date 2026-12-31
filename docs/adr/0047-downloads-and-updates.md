@@ -201,8 +201,10 @@ for the web.
       them. But nothing of a person is removed there.
     - On Windows `msiexec` and `cmd` only take a path, and Windows removes a file by its path. Nobody can move the
       folder while the app has it open. After the app has ended, the profile of the user protects it. A link can lead
-      the cache out of the profile, such as to a disk where other users can write. The app then refuses to update, and
-      says why. It looks at the place, and not at the rights, because only unsafe code could read those.
+      the cache out of the profile, such as to a disk where other users can write. A disk without a letter can also be
+      connected in the profile, and its path does not show that, so the app compares the numbers of the two disks. In
+      both cases it refuses to update, and says why. It looks at the place, and not at the rights, because only unsafe
+      code could read those.
 
     Some disks keep no owner and give everything to the administrator. The app asks such a disk with a file of its own,
     and then takes the folder for its own.

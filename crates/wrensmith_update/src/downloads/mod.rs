@@ -15,6 +15,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use wrensmith_place::app::{AppFolder, At};
+#[cfg(windows)]
+use wrensmith_place::number_of_disk;
 use wrensmith_project::{Folders, create_private_folder};
 
 use crate::Problem;
@@ -120,8 +122,8 @@ impl Downloads {
         Ok(open)
     }
 
-    /// Refuses a folder outside of the profile of this user, such as one behind a link to another disk. Only the
-    /// profile keeps other users out, and the app itself stands in it too.
+    /// Refuses a folder outside of the profile of this user, such as one behind a link or on a disk that is connected
+    /// in the profile. Only the profile keeps other users out, and the app itself stands in it too.
     ///
     /// The cache is `Wrensmith\cache` there, so the profile is the third folder above this one.
     #[cfg(windows)]
@@ -129,9 +131,14 @@ impl Downloads {
         let real = |path: &std::path::Path| {
             std::fs::canonicalize(path).map_err(Problem::of_downloads(&self.0))
         };
+        let folder = real(&self.0)?;
         let profile = self.0.ancestors().nth(3).map(real).transpose()?;
-        if profile.is_some_and(|profile| real(&self.0).is_ok_and(|real| real.starts_with(profile)))
-        {
+        let is_inside = profile.is_some_and(|profile| {
+            // The path of a disk without a letter stays inside.
+            let disk = number_of_disk(&profile);
+            folder.starts_with(&profile) && disk.is_some() && disk == number_of_disk(&folder)
+        });
+        if is_inside {
             Ok(())
         } else {
             Err(Problem::OutsideOfTheProfile(self.0.clone()))
