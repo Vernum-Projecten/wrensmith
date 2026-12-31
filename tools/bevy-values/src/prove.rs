@@ -23,10 +23,10 @@ use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use bevy::render::RenderApp;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{PipelineCache, TextureFormat};
 use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo};
+use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 
@@ -54,7 +54,7 @@ pub struct Needed {
     makers: &'static [&'static str],
 }
 
-/// So many pictures each game draws. Some mistakes only show when the shaders are ready.
+/// So many pictures each game draws when its shaders are ready. Some mistakes only show then.
 const PICTURES: usize = 30;
 /// A game that takes longer than this hangs.
 const LONGEST: Duration = Duration::from_mins(3);
@@ -93,7 +93,11 @@ fn game() -> PluginGroupBuilder {
     let plugins = DefaultPlugins.build().disable::<WinitPlugin>();
     // Without it, a picture is ready when `update` comes back.
     let plugins = plugins.disable::<PipelinedRenderingPlugin>();
-    plugins.set(window)
+    let render = RenderPlugin {
+        synchronous_pipeline_compilation: true,
+        ..default()
+    };
+    plugins.set(window).set(render)
 }
 
 /// Gets a game ready to draw.
@@ -167,10 +171,19 @@ fn run(part: &Tried, is_camera_ready: bool) -> u8 {
         return said::NO_START_VALUE;
     }
     drop(registry);
-    for _ in 0..PICTURES {
+    let mut drawn = 0;
+    while drawn < PICTURES {
         app.update();
+        drawn = if has_all_shaders(&app) { drawn + 1 } else { 0 };
     }
     if is_known { 0 } else { said::NOBODY_KNOWS_IT }
+}
+
+/// Says whether Bevy waits for no shader. A thing is not drawn before that, and then nothing says what is wrong.
+fn has_all_shaders(app: &App) -> bool {
+    let world = app.get_sub_app(RenderApp).expect("Bevy draws").world();
+    let shaders = world.resource::<PipelineCache>();
+    shaders.waiting_pipelines().next().is_none()
 }
 
 /// Says whether a system, an observer or another part asked for it before anybody added one.
