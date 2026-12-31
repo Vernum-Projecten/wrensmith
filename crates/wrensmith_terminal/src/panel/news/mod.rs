@@ -61,8 +61,8 @@ pub(super) struct Reader {
     typed: Typed,
     /// A command emptied the screen, and what is there now was not said yet.
     is_cleared: bool,
-    /// How many lines the person had sent when the screen was cleared last.
-    sent: usize,
+    /// The screen when the person sent the last line.
+    asked: Option<Lines>,
     steps: Steps,
     listener: Hears,
     news: SharedString,
@@ -97,7 +97,7 @@ impl Reader {
     pub(super) fn step(&mut self, now: &Arc<Frame>) -> (Arc<Frame>, Range<usize>, bool) {
         if FINDS_NEWS {
             let is_recalled = self.typed.did() == Did::Other;
-            self.steps.next(now, is_recalled, self.typed.sent())
+            self.steps.next(now, is_recalled)
         } else {
             (Arc::clone(now), 0..0, false)
         }
@@ -113,7 +113,9 @@ impl Reader {
 
     /// Hears typed or pasted text on its way to the program.
     pub(super) fn wrote(&mut self, text: &str, cx: &mut Context<TerminalPanel>) {
+        let sent = self.typed.sent();
         let key = self.typed.write(text);
+        self.asks(sent);
         // Each text has a time of its own, so that a later key does not keep a password.
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HIDDEN).await;
@@ -125,7 +127,16 @@ impl Reader {
 
     /// Hears a key on its way to the program.
     pub(super) fn pressed(&mut self, key: &Keystroke) {
+        let sent = self.typed.sent();
         self.typed.press(key);
+        self.asks(sent);
+    }
+
+    /// Remembers the screen when the person sends a line. `before` is how many they had sent.
+    fn asks(&mut self, before: usize) {
+        if self.typed.sent() != before && self.listener != Hears::Nobody {
+            self.asked = Some(self.last.clone());
+        }
     }
 
     /// The program did not get the text after all.
@@ -183,11 +194,14 @@ impl Reader {
         let is_other = frame.modes.fills_the_screen();
         if is_other == self.is_other {
             lines.find_typed(&self.last, &mut self.typed);
-            let is_cleared = self.sent != self.typed.sent() && lines.was_cleared_since(&self.last);
-            if is_cleared || lines.cleared() != self.last.cleared() {
-                self.sent = self.typed.sent();
+            let asked = self.asked.as_ref();
+            if let Some(is_cleared) = asked.and_then(|asked| lines.was_cleared_since(asked)) {
+                self.asked = None;
+                self.is_cleared |= is_cleared;
+                if is_cleared {
+                    self.steps.begin_empty();
+                }
             }
-            self.is_cleared |= is_cleared;
         } else if is_other {
             // A program that takes the other screen again begins with an empty one.
             self.known = [std::mem::take(&mut self.known[0]), Lines::default()];

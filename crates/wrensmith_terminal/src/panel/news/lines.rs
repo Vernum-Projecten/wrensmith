@@ -383,19 +383,20 @@ impl Lines {
         news
     }
 
-    pub(super) const fn cleared(&self) -> usize {
-        self.cleared
-    }
-
-    /// Says whether a command emptied the screen, so that everything on it is an answer.
+    /// Says whether a command emptied the screen since the person sent it, so that everything there is an answer.
     ///
-    /// A tool that clears it to draw all again has more below the line in which the person types.
-    pub(super) fn was_cleared_since(&self, before: &Self) -> bool {
-        let below = before
+    /// `asked` is the screen when they did. Nothing means that this is not known yet.
+    pub(super) fn was_cleared_since(&self, asked: &Self) -> Option<bool> {
+        let below = asked
             .cursor
-            .and_then(|(row, _)| before.rows.get(row.saturating_add(1)..));
+            .and_then(|(row, _)| asked.rows.get(row.saturating_add(1)..));
         let is_last = below.is_some_and(|rows| rows.iter().all(|row| row.text.trim().is_empty()));
-        is_last && (self.cleared != before.cleared || self.lost_all_typed(before))
+        if !is_last {
+            // A tool that draws all again has more below the line in which the person types.
+            return Some(false);
+        }
+        let is_cleared = self.cleared != asked.cleared || self.lost_all_typed(asked);
+        is_cleared.then_some(true)
     }
 
     /// Says whether no typed line is left, and the program writes above the place where it was.

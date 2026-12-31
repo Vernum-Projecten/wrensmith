@@ -39,11 +39,17 @@ impl Runs {
         let cursor = frame.cursor.map(|cursor| cursor.place);
         let mut runs = Vec::new();
         for (line, row) in frame.rows.iter().enumerate() {
-            if without.contains(&line) {
+            let is_gone = without.contains(&line);
+            // A screen without any text has no place for text, and then nobody hears what comes into it.
+            if is_gone && (line > 0 || without.len() < frame.rows.len()) {
                 continue;
             }
             let mut signs: Vec<(String, usize)> = Vec::new();
-            let (text, columns) = row.text();
+            let (text, columns) = if is_gone {
+                Default::default()
+            } else {
+                row.text()
+            };
             for (sign, column) in text.chars().zip(columns) {
                 match signs.last_mut() {
                     Some((text, last)) if *last == column => text.push(sign),
@@ -51,7 +57,7 @@ impl Runs {
                 }
             }
             // The cursor often stands behind the last sign.
-            if let Some(cursor) = cursor.filter(|cursor| cursor.line == line) {
+            if let Some(cursor) = cursor.filter(|cursor| cursor.line == line && !is_gone) {
                 let from = signs.last().map_or(0, |(_, last)| last.saturating_add(1));
                 signs.extend((from..cursor.column).map(|column| (" ".to_owned(), column)));
             }

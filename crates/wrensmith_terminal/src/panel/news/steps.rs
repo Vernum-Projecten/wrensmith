@@ -15,17 +15,20 @@ use crate::screen::Frame;
 #[derive(Debug, Default)]
 pub(super) struct Steps {
     last: Option<Arc<Frame>>,
-    /// How many lines the person had sent when the screen was cleared last.
-    sent: usize,
+    begins_empty: bool,
 }
 
 impl Steps {
+    /// Leaves out all of the last screen before the next one.
+    pub(super) const fn begin_empty(&mut self) {
+        self.begins_empty = true;
+    }
+
     /// Returns the screen to show, which of its lines to leave out, and whether another step follows.
     pub(super) fn next(
         &mut self,
         now: &Arc<Frame>,
         is_recalled: bool,
-        sent: usize,
     ) -> (Arc<Frame>, Range<usize>, bool) {
         let last = self.last.replace(Arc::clone(now));
         let whole = (Arc::clone(now), 0..0, false);
@@ -35,16 +38,11 @@ impl Steps {
         }) else {
             return whole;
         };
-        let has_sent = self.sent != sent;
-        if last.cleared != now.cleared {
-            self.sent = sent;
-        }
-        let (old, new) = (Lines::of(&last), Lines::of(now));
-        let gone = if has_sent && new.was_cleared_since(&old) {
+        let gone = if std::mem::take(&mut self.begins_empty) {
             // The same answer again would be no change.
             0..last.rows.len()
         } else {
-            old.that_go(&new, is_recalled)
+            Lines::of(&last).that_go(&Lines::of(now), is_recalled)
         };
         if gone.is_empty() {
             whole
@@ -64,10 +62,10 @@ mod tests {
 
     /// Returns the texts that Orca gets one after the other.
     fn steps(before: &str, more: &str, is_recalled: bool) -> Vec<String> {
-        steps_after(before, more, is_recalled, 0)
+        steps_after(before, more, is_recalled, false)
     }
 
-    fn steps_after(before: &str, more: &str, is_recalled: bool, sent: usize) -> Vec<String> {
+    fn steps_after(before: &str, more: &str, is_recalled: bool, is_cleared: bool) -> Vec<String> {
         let size = TerminalSize {
             columns: 20,
             lines: 4,
@@ -77,15 +75,15 @@ mod tests {
         let mut screen = Screen::new(size, look::for_tests());
         let mut steps = Steps::default();
         screen.feed(before.as_bytes());
-        steps.next(&Arc::new(screen.frame()), false, 0);
-        // The window draws the key before the answer is there.
-        let key = Arc::new(screen.frame());
-        steps.next(&key, false, sent);
+        steps.next(&Arc::new(screen.frame()), false);
+        if is_cleared {
+            steps.begin_empty();
+        }
         screen.feed(more.as_bytes());
         let now = Arc::new(screen.frame());
         let mut texts = Vec::new();
         loop {
-            let (frame, without, goes_on) = steps.next(&now, is_recalled, sent);
+            let (frame, without, goes_on) = steps.next(&now, is_recalled);
             let rows = frame.rows.iter().enumerate();
             let rows = rows.filter(|(line, _)| !without.contains(line));
             let rows: Vec<String> = rows.map(|(_, row)| row.text().0).collect();
@@ -120,7 +118,7 @@ mod tests {
     #[test]
     fn a_command_that_clears_the_screen_begins_with_nothing() {
         let (before, more) = ("ok\r\n$ clear;test", "\r\n\x1b[H\x1b[2Jok\r\n$ ");
-        assert_eq!(steps_after(before, more, false, 1), ["", "ok|$||"]);
+        assert_eq!(steps_after(before, more, false, true), ["", "ok|$||"]);
         // A tool that draws all again did it by itself.
         assert_eq!(steps(before, more, false), ["ok|$||"]);
     }

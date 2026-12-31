@@ -738,6 +738,11 @@ fn a_screen_that_is_emptied_line_by_line_is_cleared(cx: &mut TestAppContext) {
         talk.writes(&format!("{empty}\x1b[Hok\r\nPS> "));
         assert_eq!(talk.says(), "ok\nPS>");
     }
+    // The upper lines can go before the others.
+    talk.types_shown("cls;test").presses("enter").writes("\r\n");
+    talk.writes("\x1b[1;1H\x1b[K")
+        .writes(&format!("{empty}\x1b[H"));
+    assert_eq!(talk.writes("ok\r\nPS> ").says(), "ok\nPS>");
     // A list in which the person chose something goes, and the command above it stays.
     talk.types_shown("choose")
         .presses("enter")
