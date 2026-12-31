@@ -3,61 +3,54 @@
 
 //! The folder in the cache that holds a package and what belongs to it.
 //!
-//! It is opened without following a link in its place, and what goes away in it goes away in that open folder.
-//! Only what has a name of ours is removed, because a person can put something there too.
+//! It is opened without following a link in its place, and everything is written, renamed and removed in that open
+//! folder. A person can put something there too, so only what has a whole name of ours goes away, and the folder
+//! itself always stays.
 
 use std::ffi::OsStr;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::fs::File;
+use std::io::{self, Read as _, Write as _};
+#[cfg(any(windows, test))]
+use std::path::Path;
+use std::path::PathBuf;
 
-use wrensmith_project::{Folders, OpenFolder, create_private_folder};
+use wrensmith_place::app::{AppFolder, At};
+use wrensmith_project::{Folders, create_private_folder};
 
 use crate::Problem;
-use crate::place::PACKAGE;
-use crate::versions::Signed;
+use crate::own;
 
-/// How the names of our folders for the moment begin.
-const FOR_THE_MOMENT: &str = "Wrensmith-";
-
-/// So many letters and numbers come behind it, by chance.
-const LETTERS: usize = 6;
-
-/// Makes a folder for the moment. When the app is stopped before it removes that, a later start does it.
-pub(crate) fn for_the_moment(around: &Path) -> io::Result<tempfile::TempDir> {
-    tempfile::Builder::new()
-        .prefix(FOR_THE_MOMENT)
-        .rand_bytes(LETTERS)
-        .tempdir_in(around)
+/// Puts our identifier before a name, so that no person gives the same one to a file of their own. A script has one
+/// dot alone, because security software blocks others.
+macro_rules! ours {
+    ($name:literal) => {
+        concat!("eu-wrensmith-update-", $name)
+    };
 }
 
-/// The files that belong to one try. Only Windows has the scripts and their logs.
-const OF_ONE_TRY: [&str; 5] = [
-    "Wrensmith.part",
-    "unpack.cmd",
-    "unpack.log",
-    "install.cmd",
-    "install.log",
-];
+/// The name is ours, and never one that a server gives.
+pub(crate) const PACKAGE: &str = if cfg!(target_os = "macos") {
+    ours!("package.tar.gz")
+} else if cfg!(windows) {
+    ours!("package.msi")
+} else {
+    ours!("package.appimage")
+};
+/// The package before each byte of it is there and right.
+pub(crate) const PART: &str = ours!("package.part");
+pub(crate) const VERSIONS: &str = ours!("versions.json");
+pub(crate) const SIGNATURE: &str = ours!("versions.json.minisig");
+#[cfg(windows)]
+pub(crate) const UNPACK: &str = ours!("unpack.cmd");
+#[cfg(windows)]
+pub(crate) const UNPACK_LOG: &str = ours!("unpack.log");
+#[cfg(windows)]
+pub(crate) const INSTALL: &str = ours!("install.cmd");
+#[cfg(windows)]
+pub(crate) const INSTALL_LOG: &str = ours!("install.log");
 
-/// Makes a new file that only this user can open, whatever the umask is, in the place of an old one. Somebody else
-/// can still have that open, and a link would lead elsewhere.
-pub(crate) fn new_file(path: &Path) -> io::Result<File> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
-}
-
-/// Writes a whole file with [`new_file`].
-pub(crate) fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
-    new_file(path)?.write_all(bytes.as_ref())
-}
+/// How the name of a folder begins in which a new version is tried.
+pub(crate) const TRIAL: &str = ours!("trial-");
 
 /// What of ours can be in the folder.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,36 +61,27 @@ pub(crate) enum Ours {
     Versions,
     /// A file of one try.
     OfOneTry,
-    /// A folder for the moment, such as one in which a version was tried.
-    ForTheMoment,
+    /// A folder in which a version was tried.
+    Trial,
 }
 
-impl Ours {
-    fn of(name: &OsStr, is_folder: bool) -> Option<Self> {
-        let name = name.to_str()?;
-        if is_folder {
-            let letters = name.strip_prefix(FOR_THE_MOMENT)?;
-            let is_ours = letters.len() == LETTERS
-                && letters.bytes().all(|letter| letter.is_ascii_alphanumeric());
-            return is_ours.then_some(Self::ForTheMoment);
-        }
-        if name == package_name() {
-            Some(Self::Package)
-        } else if Signed::NAMES.contains(&name) {
-            Some(Self::Versions)
-        } else if OF_ONE_TRY.contains(&name) {
-            Some(Self::OfOneTry)
-        } else {
-            None
-        }
-    }
-}
+/// Each file of ours. Only Windows has the scripts and their logs.
+const FILES: [(&str, Ours); if cfg!(windows) { 8 } else { 4 }] = [
+    (PACKAGE, Ours::Package),
+    (VERSIONS, Ours::Versions),
+    (SIGNATURE, Ours::Versions),
+    (PART, Ours::OfOneTry),
+    #[cfg(windows)]
+    (UNPACK, Ours::OfOneTry),
+    #[cfg(windows)]
+    (UNPACK_LOG, Ours::OfOneTry),
+    #[cfg(windows)]
+    (INSTALL, Ours::OfOneTry),
+    #[cfg(windows)]
+    (INSTALL_LOG, Ours::OfOneTry),
+];
 
-/// The name is ours, and never one that a server gives.
-fn package_name() -> String {
-    format!("Wrensmith.{PACKAGE}")
-}
-
+/// The place of the folder, whatever stands there.
 #[derive(Clone, Debug)]
 pub(crate) struct Downloads(PathBuf);
 
@@ -106,101 +90,155 @@ impl Downloads {
         Self(folders.cache().join("update"))
     }
 
-    pub(crate) fn path(&self) -> &Path {
-        &self.0
-    }
-
-    pub(crate) fn package(&self) -> PathBuf {
-        self.0.join(package_name())
-    }
-
     /// Makes the folder, so that only this user can open it, whatever the umask is.
     ///
-    /// Of one that others could change, our files go first, because somebody can still have one of them open.
-    pub(crate) fn make_private(&self) -> Result<(), Problem> {
-        let make = || -> io::Result<()> {
-            let folder = match OpenFolder::of_the_app(&self.0) {
+    /// Others could change one that was open to them, so all of ours goes then, also a link with a name of ours. The
+    /// folder is closed first, so that nothing new comes.
+    pub(crate) fn make(&self) -> Result<OpenDownloads, Problem> {
+        let make = || -> io::Result<OpenDownloads> {
+            let folder = match self.enter() {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     create_private_folder(&self.0)?;
-                    OpenFolder::of_the_app(&self.0)?
+                    self.enter()?
                 }
                 opened => opened?,
             };
-            if !folder.is_private()? {
-                remove(&folder, |_| true)?;
-                folder.make_private()?;
+            let is_private = folder.is_private()?;
+            let open = OpenDownloads {
+                folder,
+                path: self.0.clone(),
+            };
+            if !is_private {
+                open.folder.make_private()?;
+                open.try_to_remove(|_| true)?;
             }
-            Ok(())
+            Ok(open)
         };
         make().map_err(Problem::of_downloads(&self.0))
     }
 
-    /// Returns what an earlier start kept, when nobody else could change it.
-    pub(crate) fn kept(&self) -> Option<Signed> {
-        let folder = self.open()?;
-        if folder.is_private().unwrap_or(false) {
-            Signed::kept(&self.0).ok()
+    /// Opens the folder when it is one of this user. In that of another one nothing is ours.
+    fn enter(&self) -> io::Result<AppFolder> {
+        let folder = AppFolder::open(&self.0)?;
+        if folder.is_mine()? {
+            Ok(folder)
         } else {
-            None
+            Err(io::ErrorKind::PermissionDenied.into())
         }
+    }
+
+    /// Opens the folder that an earlier start made. Nobody trusts what is in one that others can change.
+    pub(crate) fn open(&self) -> Result<OpenDownloads, Problem> {
+        let open = || -> io::Result<OpenDownloads> {
+            let folder = self.enter()?;
+            if folder.is_private()? {
+                Ok(OpenDownloads {
+                    folder,
+                    path: self.0.clone(),
+                })
+            } else {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        };
+        open().map_err(Problem::of_downloads(&self.0))
     }
 
     /// Removes these of our files and folders. Nobody waits for that, so an error only goes to the log.
     pub(crate) fn remove(&self, which: impl Fn(Ours) -> bool) {
-        let _was_there: bool = self.try_to_remove(which);
-    }
-
-    /// Removes everything of ours, and the folder too when nothing else is in it.
-    pub(crate) fn remove_all(&self) {
-        // Windows would remove a link in its place.
-        if self.try_to_remove(|_| true) {
-            let _stays = fs::remove_dir(&self.0);
-        }
-    }
-
-    /// Returns whether the folder is there and a real one.
-    fn try_to_remove(&self, which: impl Fn(Ours) -> bool) -> bool {
-        let Some(folder) = self.open() else {
-            return false;
-        };
-        if let Err(error) = remove(&folder, which) {
-            tracing::debug!(%error, "an old download stays");
-        }
-        true
-    }
-
-    fn open(&self) -> Option<OpenFolder> {
-        match OpenFolder::of_the_app(&self.0) {
-            Ok(folder) => Some(folder),
-            Err(error) => {
-                if error.kind() != io::ErrorKind::NotFound {
-                    tracing::warn!(folder = %self.0.display(), %error, "the folder for downloads stays as it is");
-                }
-                None
+        let path = self.0.clone();
+        let removed = self
+            .enter()
+            .and_then(|folder| OpenDownloads { folder, path }.try_to_remove(which));
+        match removed {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                tracing::warn!(folder = %self.0.display(), %error, "an old download stays");
             }
+            _ => {}
         }
     }
 }
 
-fn remove(folder: &OpenFolder, which: impl Fn(Ours) -> bool) -> io::Result<()> {
-    let mut first = Ok(());
-    for name in folder.names()? {
-        let path = Path::new(&name);
-        let Ok(found) = folder.symlink_metadata(path) else {
-            continue;
-        };
-        // A link has no name of ours, whatever it is called.
-        if found.is_symlink() || !Ours::of(&name, found.is_dir()).is_some_and(&which) {
-            continue;
-        }
-        let removed = if found.is_dir() {
-            folder.remove_folder(path)
-        } else {
-            folder.remove_file(path)
-        };
-        first = first.and(removed);
+/// The folder while it is open.
+#[derive(Debug)]
+pub(crate) struct OpenDownloads {
+    folder: AppFolder,
+    path: PathBuf,
+}
+
+impl OpenDownloads {
+    /// Returns the path, for the programs of Windows. Nobody can move the folder there while this is open.
+    #[cfg(windows)]
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
-    first
+
+    /// Opens one of our files to read it.
+    pub(crate) fn read(&self, name: &str) -> Result<File, Problem> {
+        self.folder.read(name).map_err(Problem::of_the_system)
+    }
+
+    /// Reads one of our files that is not larger than this.
+    pub(crate) fn read_all(&self, name: &str, most: u64) -> io::Result<Vec<u8>> {
+        let file = self.folder.read(name)?;
+        if file.metadata()?.len() > most {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        let mut bytes = Vec::new();
+        file.take(most).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    /// Makes one of our files anew.
+    pub(crate) fn new_file(&self, name: &str) -> Result<File, Problem> {
+        let made = self.folder.new_file(name);
+        made.map_err(Problem::of_downloads(&self.path))
+    }
+
+    /// Writes one of our files anew.
+    pub(crate) fn write(&self, name: &str, bytes: impl AsRef<[u8]>) -> Result<(), Problem> {
+        let mut file = self.new_file(name)?;
+        file.write_all(bytes.as_ref())
+            .map_err(Problem::of_the_system)
+    }
+
+    /// Gives the package its real name.
+    pub(crate) fn part_is_whole(&self) -> Result<(), Problem> {
+        let renamed = self.folder.rename(PART, PACKAGE);
+        renamed.map_err(Problem::of_downloads(&self.path))
+    }
+
+    /// Removes these of our files and folders.
+    pub(crate) fn remove(&self, which: impl Fn(Ours) -> bool) {
+        if let Err(error) = self.try_to_remove(which) {
+            tracing::warn!(folder = %self.path.display(), %error, "an old download stays");
+        }
+    }
+
+    /// Asks the disk for each name, so that it says itself whether a name in other letters is the same.
+    fn try_to_remove(&self, which: impl Fn(Ours) -> bool) -> io::Result<()> {
+        let mut first = Ok(());
+        for (name, _) in FILES.into_iter().filter(|(_, ours)| which(*ours)) {
+            let name = OsStr::new(name);
+            let removed = match self.folder.at(name) {
+                // We make no folder with that name.
+                Ok(At::Folder) => Ok(()),
+                Ok(At::File | At::Link) => self.folder.remove(name),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(error),
+            };
+            first = first.and(removed);
+        }
+        if which(Ours::Trial) {
+            for name in self.folder.names()? {
+                if own::is_name(&name, OsStr::new(TRIAL))
+                    && self.folder.at(&name).is_ok_and(|at| at != At::File)
+                {
+                    first = first.and(self.folder.remove(&name));
+                }
+            }
+        }
+        first
+    }
 }
 
 #[cfg(test)]

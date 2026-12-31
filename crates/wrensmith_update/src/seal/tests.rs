@@ -54,7 +54,7 @@ fn refused(package: &Package, keys: &Keys, file: &[u8]) -> Result<String, Box<dy
     let path = folder.path().join("one");
     fs::write(&path, file)?;
     let seal = Seal::of(package, &Version::new(0, 2, 0), keys);
-    match seal.and_then(|seal| seal.check(&path)) {
+    match seal.and_then(|seal| seal.check(fs::File::open(&path).map_err(Problem::of_the_system)?)) {
         Err(Problem::NotTrusted(why)) => Ok(why.to_string()),
         Err(problem) => Err(problem.into()),
         Ok(_) => Ok("nothing is wrong".into()),
@@ -167,4 +167,21 @@ fn a_signature_of_the_older_kind_is_refused() -> Tried {
     so(&format!("{small:?}"), "none of our keys")?;
     let wrong = package(b"one", SIGNATURE.into())?;
     so(&refused(&wrong, &keys, b"one")?, "none of our keys")
+}
+
+/// Whoever checked a file goes on with the same one, from its first byte.
+#[test]
+fn a_file_that_is_right_comes_back_at_its_begin() -> Tried {
+    use std::io::Read as _;
+    let key = Key::new()?;
+    let file = b"a package";
+    let package = package(file, key.sign(file, "version:0.2.0 file:package")?)?;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("one");
+    fs::write(&path, file)?;
+    let seal = Seal::of(&package, &Version::new(0, 2, 0), &key.keys())?;
+    let mut found = Vec::new();
+    seal.check(fs::File::open(&path)?)?
+        .read_to_end(&mut found)?;
+    so(&String::from_utf8(found)?, "a package")
 }

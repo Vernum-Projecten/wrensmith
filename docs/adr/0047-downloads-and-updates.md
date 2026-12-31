@@ -182,12 +182,26 @@ for the web.
     **It also reads what it uses later:** the copy beside the app on Linux, and the `.msi` once more right before the
     app ends on Windows, because it can have waited for days. There nobody can write to it or remove it from that
     check until the app has ended, and `msiexec` starts right after that. On macOS the seal of the unpacked app counts.
-    The download stands in a folder that only this user can open, whatever the umask is. From one that others could
-    change, our own files go first. **The app follows no link in the place of that folder,** and removes only what has a
-    name of ours in it. A person can have moved the folder and left a link, and what lies behind it is theirs. A
-    download then says that a link or a file is in the way. A program of the same user can still change files between a check and
-    their use. It could as well change the installed app itself, which belongs to that user, so we do not promise
-    anything against it.
+    **The app works only in a folder of its own.** The download stands in one that only this user can open, whatever the
+    umask is. The app opens that folder without following a link, and then writes, renames and removes everything in
+    the folder that is open, also when somebody puts something else in its place meanwhile. When a link, a file or
+    another disk stands there, it touches nothing, and a download says what is in the way. A person can keep the cache
+    itself elsewhere behind a link. From a folder that others could change, everything with a name of ours goes first.
+
+    **It removes only what has a whole name of ours.** Each name begins with `eu-wrensmith-update-`, so no person gives
+    the same one to a file of their own, and the disk decides whether other letters are the same name. The folder itself
+    always stays. Beside the app, a folder of ours has to belong to this user, and may only hold what an update makes.
+    A disk with FAT keeps no rights, so there nobody can ask for more.
+
+    **Two things go by the path,** because the systems have nothing else:
+
+    - The two apps on macOS and Linux change places by their paths. Whoever can change the folder of the app can
+      change the app too, so the app promises nothing against them.
+    - On Windows `msiexec` and `cmd` only take a path, and Windows removes a file by its path. Nobody can move the
+      folder while the app has it open. After the app has ended, the profile of the user protects it.
+
+    A program of the same user can still change files between a check and their use. It could as well change the
+    installed app itself, which belongs to that user, so we do not promise anything against it.
 24. **A download goes on only in the same file.** When the connection breaks, the app asks for the rest with
     [`If-Range`](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-range) and the `ETag` of the first answer. When
     the server names another file or no such tag, it begins again. It gives up after four tries in a row that
@@ -211,15 +225,18 @@ for the web.
     It goes away when it is not right any more, when the file about versions has ended, and when the app is as new
     already, such as after a person installed the package by hand.
 
-    **The app still asks for a newer one,** once a day and also after each start with such a version. When the server
-    names another version, or the same one with another package, the ready one is removed and never installed, and the
-    other one is on offer. So a version that we took back goes away as soon as the app hears it. Without an
-    answer, such as offline, the ready one takes its place when the app ends. It was right when it came, and the
-    signed file about versions counts for 30 days at most. A newer version that the system is too old for does not
-    take the place of the ready one. The person hears of both, and why the newer one cannot come. But when its text
-    no longer names the ready one, that was taken back, and goes. "Later" keeps a ready version, which is quiet for a
-    day and still comes when the app ends. "Skip" removes it at once. A version that was taken back can so still be installed by
-    who is offline, or turned the daily question off.
+    **The app still asks for a newer one,** once a day and also after each start with such a version. When the
+    server names another version, or the same one with another package, the ready one is removed and never
+    installed, and the other one is on offer. So a version that we took back goes away as soon as the app hears it.
+    Without an answer, such as offline, the ready one takes its place when the app ends. It was right when it came,
+    and the signed file about versions counts for 30 days at most.
+
+    A newer version that does not run here, because the system is too old or it has no download for this computer,
+    does not take the place of the ready one. The person hears of both, and why the newer one cannot come. But when
+    its text no longer names the ready one, that was taken back, and goes. A signed file counts as an answer for
+    this, also when it has no package for this computer. "Later" keeps a ready version, which is quiet for a day and
+    still comes when the app ends. "Skip" removes it at once. A version that was taken back can so still be
+    installed by who is offline, or turned the daily question off.
 27. **What managers do with our own forms**, read on 31 December 2026:
     - **winget** and **Chocolatey** run our `.msi` as it is
       ([winget](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest),

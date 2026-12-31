@@ -39,5 +39,5 @@ pub use save::{
 };
 pub use stamp::{Stamp, has_numbers_of_files};
 pub use wrensmith_place::{
-    About, Kind, OpenFolder, PathError, ProjectPath, ProjectRoot, WrongFolder, readable,
+    About, Kind, PathError, ProjectPath, ProjectRoot, WrongFolder, readable,
 };
