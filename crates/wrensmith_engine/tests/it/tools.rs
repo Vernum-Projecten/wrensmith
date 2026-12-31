@@ -232,7 +232,7 @@ fn the_app_hears_what_the_mouse_did() -> Outcome {
     running.click(410.0, 200.0);
     running.settle()?;
     let mut heard = Vec::new();
-    while let Some(news) = running.news() {
+    for news in running.all_news()? {
         if let News::Event(Event::SelectionChanged { selection, .. }) = news {
             heard.push(selection.things.len());
         }

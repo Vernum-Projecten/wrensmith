@@ -4,7 +4,8 @@
 //! Tests of the public side of `wrensmith_update`, with a server on this computer (Q-7).
 //!
 //! The keys are made for each test and thrown away. Nothing leaves this computer, and nothing is
-//! installed: on Windows the tests end where `msiexec` begins.
+//! installed: on Windows the tests end where `msiexec` begins. Only `installing` goes on, when
+//! `packaging/windows/try.ps1` asks for it.
 
 #![expect(
     clippy::panic_in_result_fn,
@@ -15,6 +16,8 @@ mod answers;
 mod choices;
 mod disk;
 mod full;
+#[cfg(windows)]
+mod installing;
 mod package;
 #[cfg(unix)]
 mod placing;
@@ -22,3 +25,4 @@ mod server;
 mod stopped;
 mod support;
 mod transfer;
+mod trying;

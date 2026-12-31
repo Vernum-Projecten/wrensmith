@@ -7,7 +7,7 @@ use gpui_kit::{Action, App, actions};
 
 use super::{Brightness, Contrast, InterfaceSize, Look, look};
 use crate::language::Text;
-use crate::menus::{MenuName, Menus, Place, State, WINDOW_CONTEXT};
+use crate::menus::{MenuName, Menus, Off, Place, State, WINDOW_CONTEXT};
 use crate::preferences;
 
 actions!(
@@ -75,14 +75,27 @@ pub(crate) fn add_items(menus: &mut Menus) {
     mark(menus, Look::default());
 }
 
+/// Says why the size of the text can not change in this way.
+pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
+    if action.partial_eq(&Larger) {
+        Some(Text::new("menu.view.is_largest"))
+    } else if action.partial_eq(&Smaller) {
+        Some(Text::new("menu.view.is_smallest"))
+    } else if action.partial_eq(&NormalSize) {
+        Some(Text::new("menu.view.is_normal"))
+    } else {
+        None
+    }
+}
+
 /// Shows the current look in the menu.
 pub(super) fn mark(menus: &mut Menus, look: Look) {
     let checked = |checked| State {
         checked,
         ..State::default()
     };
-    let disabled = |disabled| State {
-        disabled,
+    let disabled = |is_there: bool| State {
+        off: is_there.then_some(Off::Grey),
         ..State::default()
     };
     menus.mark(&Larger, disabled(look.size == InterfaceSize::LARGEST));

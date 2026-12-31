@@ -7,7 +7,7 @@ use std::net::TcpListener;
 use std::time::SystemTime;
 
 use serde_json::json;
-use wrensmith_update::{Asked, Fits, Keeper, Problem, State, Step, Version};
+use wrensmith_update::{Asked, Fits, Keeper, Problem, Source, State, Step, Version};
 
 use crate::server::File;
 use crate::support::{Answer, App, Key, NEW, OLD, PACKAGE, World, failed, offered, setup};
@@ -32,6 +32,23 @@ fn a_new_version_comes_with_every_change_since_ours() -> Answer {
         [("0.2.0".to_owned(), "New"), ("0.1.5".to_owned(), "Better")]
     );
     assert_eq!(world.server.asked_for(PACKAGE), 0);
+    Ok(())
+}
+
+/// Reads what every installed app reads. The checks at night run it on each system, once there is a release.
+#[test]
+#[ignore = "WRENSMITH_NEWEST has to name the newest release, and this asks wrensmith.eu"]
+fn the_website_tells_the_newest_version() -> Answer {
+    let newest: Version = std::env::var("WRENSMITH_NEWEST")?.parse()?;
+    let world = World::empty()?;
+    // Before the first version of the line, which can be the newest one.
+    let runs: Version = format!("{}.0.0-0", newest.major).parse()?;
+    let source = Source::of_wrensmith(&runs);
+    let app = App::open(setup(runs, source, world.folders(), world.app.clone())?);
+    let offer = offered(app.check(Asked::ByPerson)?)?;
+    assert_eq!(offer.version, newest);
+    assert_eq!(offer.fits, Fits::Yes);
+    assert!(offer.size.is_some() && !offer.changes.is_empty());
     Ok(())
 }
 

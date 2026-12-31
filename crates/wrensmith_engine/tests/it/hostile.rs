@@ -181,8 +181,8 @@ fn a_model_that_goes_too_deep_is_refused() -> Outcome {
     running.load("assets/b.bsn")?;
     running.settle()?;
     let is_problem = |news: &News| matches!(news, News::Event(Event::Problem { .. }));
-    let mut news = std::iter::from_fn(|| running.news());
-    assert_eq!(news.find(is_problem), None);
+    let news = running.all_news()?;
+    assert_eq!(news.iter().find(|news| is_problem(news)), None);
     still_works(&running)
 }
 

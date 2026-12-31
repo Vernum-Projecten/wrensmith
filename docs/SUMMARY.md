@@ -77,4 +77,4 @@
   - [0046: A game shows itself, with our engine behind a feature](adr/0046-engine-with-the-game.md)
   - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)
   - [0048: The app holds the open scenes, and the engine follows](adr/0048-scenes-in-the-app.md)
-  - [0050: Two parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)
+  - [0050: Parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)

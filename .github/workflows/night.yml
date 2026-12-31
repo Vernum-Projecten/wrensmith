@@ -53,6 +53,24 @@ jobs:
         run: rustup toolchain install
       - name: Build the app as people get it
         run: cargo build --release --locked --workspace
+      # The macOS and Windows of these computers are new enough, and "latest" of Ubuntu too.
+      - name: Read the newest version from the website, as every app does
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+              | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last // empty')"
+          if [ -z "$tag" ]; then echo "there is no release yet"; exit; fi
+          WRENSMITH_NEWEST="${tag#v}" cargo test --release --locked -p wrensmith_update --test it -- \
+            --ignored --exact answers::the_website_tells_the_newest_version
+      - name: Show the message after two starts without a window
+        if: runner.os != 'Linux'
+        run: >-
+          cargo test --release --locked -p wrensmith_update --test it --
+          --ignored --exact trying::the_message_shows_and_hears_both_answers
       - name: Start, end and crash the real app
         run: |
           set -euo pipefail
@@ -102,7 +120,12 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      - name: A small disk
+        id: small
+        uses: ./.github/actions/small-disk
       - name: Tests in a release build, with much random input
+        env:
+          WRENSMITH_SMALL_DISK: ${{ steps.small.outputs.place }}
         run: cargo nextest run --release --locked --workspace --no-fail-fast
       # A pull request tries some of these moments. On Windows a hook cannot end the Git around it.
       - name: End Git at every moment while it copies, undoes and moves commits
@@ -181,41 +204,94 @@ jobs:
             cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast
           fi
 
+  # The website signs the file about versions every week, and the app trusts one for 30 days. Here somebody hears
+  # it with two weeks left, also when that workflow never ran (ADR 0047).
+  versions:
+    name: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      why: ${{ steps.check.outputs.why }}
+      wrong: ${{ steps.check.outputs.wrong }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        name: The website has the newest version, signed not long ago
+        run: |
+          set -euo pipefail
+          MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
+          export MINISIGN
+          if packaging/versions.sh check 14 2> wrong.txt; then exit; fi
+          cat wrong.txt >&2
+          {
+            echo "wrong=true"
+            echo "why<<END-OF-WHY"
+            sed -n 's/^::error:://p; s/^error: //p' wrong.txt
+            echo "END-OF-WHY"
+          } >> "$GITHUB_OUTPUT"
+
+  # A job of its own, because the one above hands on what is wrong.
+  told:
+    name: told
+    needs: versions
+    if: ${{ !cancelled() && needs.versions.outputs.wrong == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Installed apps do not hear of new versions as they should. The job versions says why"
+          exit 1
+
+  # AppArmor of Ubuntu 26.04 lets an AppImage mount itself in some folders only.
+  appimage:
+    name: appimage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: A new version is tried wherever the app lies
+        run: |
+          set -euo pipefail
+          tools="$(packaging/linux/tools.sh "$RUNNER_TEMP/appimage")"
+          while read -r one; do export "${one?}"; done <<< "$tools"
+          sudo install -d -o "$(id -u)" /opt/apps
+          mkdir "$HOME/apps"
+          WRENSMITH_PLACES="/opt/apps:$HOME/apps" cargo test --locked -p wrensmith_update --test it -- \
+            --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies
+
   tell:
     name: tell
-    needs: [release, random, templates]
+    needs: [release, random, templates, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TITLE: The checks at night fail
-      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      NEEDS: ${{ toJSON(needs) }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Open an issue, or add to the one that is open
-        run: |
-          set -euo pipefail
-          text="The checks at night failed on \`${GITHUB_SHA::8}\`: ${RUN}"
-          open="$(gh issue list --state open --limit 500 --json number,title \
-            --jq "map(select(.title == \"${TITLE}\"))[0].number // empty")"
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body "$text"
-            exit
-          fi
-          cat > body.md <<EOF
-          ${text}
-
-          Set the type, priority and effort of this issue when you pick it up.
-
-          ## Acceptance criteria
-          - [ ] The cause is known and repaired
-          - [ ] The checks at night pass again
-
-          ## AI statement
-
-          No AI wrote this. The workflow \`night.yml\` opened it.
-          EOF
-          gh issue create --title "$TITLE" --body-file body.md --label ci
+        run: scripts/gh/tell.sh "The checks at night fail" "The checks at night pass again"

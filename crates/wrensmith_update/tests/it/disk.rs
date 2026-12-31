@@ -42,7 +42,7 @@ impl Disk {
         let (image, place) = (folder.path().join("disk.dmg"), folder.path().join("disk"));
         fs::create_dir_all(&place)?;
         let image = image.display().to_string();
-        let create = ["create", "-size", "40m", "-fs", kind, "-volname", "small"];
+        let create = ["create", "-size", "80m", "-fs", kind, "-volname", "small"];
         tool("hdiutil", &[&create[..], &[&image]].concat())?;
         // From here on the value takes the disk away, also when the next step fails.
         let disk = Self {

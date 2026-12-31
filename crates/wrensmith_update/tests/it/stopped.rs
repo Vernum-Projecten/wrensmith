@@ -3,16 +3,14 @@
 
 //! An app that ends in the middle of an update, as in a crash or a power cut.
 
-use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use wrensmith_project::{Build, Folders};
-use wrensmith_update::{Asked, Keys, Next, Problem, Source, State, Step};
+use wrensmith_update::{Asked, Next, Problem, State, Step};
 
 #[cfg(target_os = "macos")]
 use crate::disk::Disk;
-use crate::support::{Answer, App, NEW, OLD, World, failed, setup};
+use crate::support::{Answer, App, NEW, OLD, World, failed};
 
 const AT: &str = "WRENSMITH_TEST_AT";
 const WORLD: &str = "WRENSMITH_TEST_WORLD";
@@ -27,23 +25,7 @@ fn an_app_that_ends_in_the_middle() -> Answer {
     let (Ok(at), Ok(world)) = (std::env::var(AT), std::env::var(WORLD)) else {
         return Ok(());
     };
-    let lines: Vec<&str> = world.lines().collect();
-    let [address, versions, packages, folder, installed] = lines[..] else {
-        return Err("no world".into());
-    };
-    let keys = |key: &str| Keys {
-        key: key.into(),
-        other: None,
-    };
-    let source = Source {
-        address: address.into(),
-        versions: keys(versions),
-        packages: keys(packages),
-        app: "eu.wrensmith.Test".into(),
-        line: "0.x".into(),
-    };
-    let folders = Folders::inside(&PathBuf::from(folder), Build::Release);
-    let app = App::open(setup(OLD, source, folders, installed.into())?);
+    let app = App::described(&world)?;
     let (step, wait) = at.split_once(' ').ok_or("no step")?;
     let wait = Duration::from_micros(wait.parse()?);
     let end_at = |now: &str| {
@@ -76,14 +58,6 @@ fn an_app_that_ends_in_the_middle() -> Answer {
     reason = "the test ends a program of its own"
 )]
 fn update_and_end(world: &World, at: &str) -> Result<bool, Box<dyn std::error::Error>> {
-    let source = world.source();
-    let about = [
-        source.address,
-        source.versions.key,
-        source.packages.key,
-        world.path().join("app").display().to_string(),
-        world.app.display().to_string(),
-    ];
     let output = std::process::Command::new(std::env::current_exe()?)
         .args([
             "--exact",
@@ -91,7 +65,7 @@ fn update_and_end(world: &World, at: &str) -> Result<bool, Box<dyn std::error::E
             "--nocapture",
         ])
         .env(AT, at)
-        .env(WORLD, about.join("\n"))
+        .env(WORLD, world.description())
         .output()?;
     match output.status.code() {
         Some(WHOLE) => Ok(true),

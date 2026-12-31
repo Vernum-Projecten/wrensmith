@@ -33,16 +33,11 @@ esac
 GH
 cat > "$T/bin/minisign" <<'MINISIGN'
 #!/bin/bash
-make="" again="" kind=""
+[ "$1 $2" = "-R -f" ] || { echo "only the owner makes a new key" >&2; exit 1; }
 while [ $# -gt 0 ]; do
-  case "$1" in -G) make=yes ;; -R) again=yes ;; -E) kind=ed ;; -p) public="$2" ;; -s) secret="$2" ;; esac
+  case "$1" in -p) public="$2" ;; -s) secret="$2" ;; esac
   shift
 done
-if [ -n "$make" ]; then
-  [ "$kind" = ed ] || { echo "without -E it is another kind of key" >&2; exit 1; }
-  printf 'untrusted comment: pretended\nSECRET %s\n' "$RANDOM$RANDOM" > "$secret"
-fi
-[ -n "$make$again" ] || exit 1
 printf 'untrusted comment: pretended\nRW%s\n' "$(sed -n 's/^SECRET //p' "$secret")" > "$public"
 MINISIGN
 cat > "$T/bin/open" <<'OPEN'
@@ -87,7 +82,7 @@ run() {
   ended=0
   # shellcheck disable=SC2059 # The answers hold the ends of the lines.
   printf "$answers" | PATH="$T/bin:/usr/bin:/bin" HOME="$T/home" WRENSMITH_REPO=a/b WRENSMITH_KEYS="$T/keys" \
-    WRENSMITH_PUBLIC="$T/public.txt" WRENSMITH_SETUP="$T/setup.rs" WRENSMITH_DOWNLOADS="$T/down" /bin/bash "$script" "$@" > "$T/out" 2>&1 || ended=$?
+    WRENSMITH_SETUP="$T/setup.rs" WRENSMITH_DOWNLOADS="$T/down" /bin/bash "$script" "$@" > "$T/out" 2>&1 || ended=$?
 }
 ok() { # <what> <command>...
   local what="$1"
@@ -105,7 +100,13 @@ secrets() { cksum "$T"/github/*.*_*; }
 echo "SECRET of another app" > "$T/down/AuthKey_OTHERAPP99.p8"
 touch -t 202001010000 "$T/down/AuthKey_OTHERAPP99.p8"
 
-: > "$T/setup.rs" # The app has no key yet.
+# The app trusts these two, as in setup.rs, and the owner has their copies.
+mkdir -m 700 "$T/keys"
+for name in packages versions; do
+  printf 'untrusted comment: pretended\nSECRET of-%s\n' "$name" > "$T/keys/update-$name.key"
+  printf 'pub fn of_%s() -> Self {\n    Self::only("RWof-%s")\n}\n' "$name" "$name"
+done > "$T/setup.rs"
+chmod 600 "$T"/keys/*
 touch "$T/only-wrong"
 run '\n\n'
 ok "a certificate from the old Sub-CA is passed over" says "Passed over a.cer"
@@ -123,11 +124,6 @@ ok "the key for Apple is ours" grep -q ours "$T/github/release.NOTARY_KEY"
 ok "nobody else can read the files" [ -z "$(find "$T/keys" -type f -perm +077)" ]
 ok "no secret stands in a command" no grep -qE "SECRET|$(cat "$T/keys/certificate.password")" "$T/calls"
 ok "no secret is shown" no grep -qE "SECRET|$(cat "$T/keys/certificate.password")" "$T/out"
-
-# Now the app trusts these two, as in setup.rs.
-for name in packages versions; do
-  printf 'pub fn of_%s() -> Self {\n    Self::only("%s")\n}\n' "$name" "$(sed -n "s/^$name: //p" "$T/public.txt")"
-done > "$T/setup.rs"
 
 for word in certificate notary; do
   run '' "$word"
@@ -155,11 +151,18 @@ ok "and only that changes" [ "$(secrets | grep -vFxf "$T/before" | sed 's/.*\.//
 # A folder from another day has other keys. They look right, also with the file of the right one beside them.
 mkdir -p "$T/keys"
 printf 'untrusted comment: pretended\nSECRET 7\n' > "$T/keys/update-packages.key"
-printf 'untrusted comment: pretended\n%s\n' "$(sed -n 's/^packages: //p' "$T/public.txt")" > "$T/keys/update-packages.pub"
+printf 'untrusted comment: pretended\n%s\n' RWof-packages > "$T/keys/update-packages.pub"
 secrets > "$T/before"
 run ''
 ok "another update key is refused" says "is another key than the one that the app trusts"
 ok "and GitHub keeps its own" [ "$(secrets)" = "$(cat "$T/before")" ]
+# The same when the script cannot read the source any more, here with the key on a line of its own.
+cp "$T/setup.rs" "$T/right.rs"
+tr '(' '\n' < "$T/right.rs" > "$T/setup.rs"
+run ''
+ok "a source without a readable key stops it" says "that this script can read"
+ok "and GitHub keeps its own again" [ "$(secrets)" = "$(cat "$T/before")" ]
+mv "$T/right.rs" "$T/setup.rs"
 rm "$T/keys/update-packages.key" "$T/keys/update-packages.pub"
 mv "$T/github/release.UPDATE_PACKAGES_KEY" "$T/copy"
 run ''
