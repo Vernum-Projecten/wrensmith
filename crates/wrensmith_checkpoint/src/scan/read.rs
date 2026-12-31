@@ -19,8 +19,8 @@ use crate::work::{Step, in_threads};
 use crate::{StoreError, Work};
 
 /// A file that another program writes gets this many chances to stand still, with these pauses in
-/// milliseconds. A text that first shows after the longest one needs the last two looks.
-const PAUSES: [u64; 8] = [5, 20, 80, 160, 320, 640, 0, 0];
+/// milliseconds. A text that first shows after the longest one needs two more looks.
+const PAUSES: [u64; 8] = [5, 20, 80, 160, 320, 640, 40, 40];
 
 /// A file to read, or one whose content is known already.
 #[derive(Debug)]
@@ -232,14 +232,16 @@ mod tests {
     #[test]
     fn a_file_that_is_empty_while_it_is_saved_is_read_again()
     -> Result<(), Box<dyn std::error::Error>> {
-        // The first is a usual save, and the others take about a tenth and half a second.
-        fills_after(1)?;
-        fills_after(3)?;
-        fills_after(4)
+        // The first is a usual save, and the next ones take about a tenth and half a second.
+        fills_between(0, 1)?;
+        fills_between(0, 3)?;
+        fills_between(0, 4)?;
+        // The text comes in the longest pause.
+        fills_between(3, 5)
     }
 
-    /// Lets a program empty the file at the first look, and write it at another one.
-    fn fills_after(look: u32) -> Result<(), Box<dyn std::error::Error>> {
+    /// Lets a program empty the file after one look, and write it after another one.
+    fn fills_between(empties: u32, fills: u32) -> Result<(), Box<dyn std::error::Error>> {
         const TEXT: &[u8] = b"the whole text";
         let around = tempfile::tempdir()?;
         let project = ProjectRoot::open(around.path())?;
@@ -251,14 +253,14 @@ mod tests {
             File::create(&full)?;
             let looks = AtomicU32::new(0);
             let goes_on = || match looks.fetch_add(1, Ordering::Relaxed) {
-                0 => {
+                now if now == empties => {
                     let _empty = File::create(&full);
                     emptied.lock().is_ok_and(|mut at| {
                         *at = Instant::now();
                         true
                     })
                 }
-                now if now == look => fs::write(&full, TEXT).is_ok(),
+                now if now == fills => fs::write(&full, TEXT).is_ok(),
                 _ => true,
             };
             let place = Place {
