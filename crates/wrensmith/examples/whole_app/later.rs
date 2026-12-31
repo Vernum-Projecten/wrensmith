@@ -39,7 +39,7 @@ pub(crate) fn check(home: &Home, name: &str) -> Checked {
         )?;
         thread::sleep(STEP);
     }
-    first.end()
+    first.end_with_project()
 }
 
 /// Writes a small game. Its Bevy is an empty crate beside it, so a build needs no network.

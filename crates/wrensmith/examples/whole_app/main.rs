@@ -255,18 +255,41 @@ impl App {
         #[cfg(unix)]
         self.signal("TERM")?;
         #[cfg(windows)]
-        {
-            // As the close button does. `WM_CLOSE` to the hidden window through which GPUI gets its own
-            // messages would take that window away, and without it the app never ends.
-            // NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
-            let id = self.0.id();
-            let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");
-            let mut shell = Command::new("powershell");
-            let asked = shell.args(["-NoProfile", "-Command", &close]).status()?;
-            demand(asked.success(), "the app could not be asked to end")?;
-        }
+        demand(self.close_window()?, "the app could not be asked to end")?;
         let ended = wait(&mut self.0, "the end")?;
         demand(ended, "the app ended with an error")
+    }
+
+    /// Does what the close button of its window does, and says whether there was a window.
+    ///
+    /// `WM_CLOSE` to the hidden window through which GPUI gets its own messages would take that window
+    /// away, and without it the app never ends.
+    /// NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
+    #[cfg(windows)]
+    fn close_window(&self) -> Result<bool, Box<dyn Error>> {
+        let id = self.0.id();
+        let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");
+        let mut shell = Command::new("powershell");
+        let asked = shell.args(["-NoProfile", "-Command", &close]).status()?;
+        Ok(asked.success())
+    }
+
+    /// Ends an app that has a project. On Windows the start screen comes after the last project, and the
+    /// app ends when that closes too.
+    fn end_with_project(&mut self) -> Checked {
+        #[cfg(windows)]
+        {
+            let start = std::time::Instant::now();
+            while self.0.try_wait()?.is_none() && start.elapsed() < LIMIT {
+                // Between two windows there can be none.
+                self.close_window()?;
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            let ended = wait(&mut self.0, "the end with a project")?;
+            demand(ended, "the app ended with an error")
+        }
+        #[cfg(not(windows))]
+        self.end()
     }
 
     fn crash(mut self) -> Checked {
