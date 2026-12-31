@@ -10,9 +10,6 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
-#[cfg(windows)]
-use process_wrap::std::{ChildWrapper, JobObjectChild};
-
 use super::start::start;
 use super::{App, Channel, Input, Life, Output, PipeWriter};
 use crate::environment::Environment;
@@ -91,20 +88,12 @@ fn spawn_with(
         ));
     }
     // The thread comes first. Without it nobody would wait for the program.
-    #[cfg(unix)]
     let (to_thread, from_here) = mpsc::sync_channel::<Arc<Life>>(1);
-    #[cfg(windows)]
-    let (to_thread, from_here) = mpsc::sync_channel::<(Arc<Life>, Box<dyn ChildWrapper>)>(1);
     thread::Builder::new()
         .name("program".into())
         .spawn(move || {
-            #[cfg(unix)]
             if let Ok(life) = from_here.recv() {
                 life.follow();
-            }
-            #[cfg(windows)]
-            if let Ok((life, child)) = from_here.recv() {
-                life.follow(Some(child));
             }
         })?;
 
@@ -128,30 +117,16 @@ fn spawn_with(
         Arc::new(Life::new(process.id, kin, terminal.is_some(), on_change))
     };
     #[cfg(windows)]
-    let (life, child) = {
-        let mut child = process.child;
-        let outer: &dyn std::any::Any = child.as_ref();
-        let Some(job) = outer.downcast_ref::<JobObjectChild>() else {
-            child.start_kill()?;
-            return Err(io::Error::other("the program has no job object"));
+    let life = {
+        let group = crate::ending::Group {
+            job: process.job,
+            program: process.started,
+            taskkill,
         };
-        let job = job.job_handle().clone();
-        let group = crate::ending::Group { job, taskkill };
-        (Arc::new(Life::new(process.id, group, on_change)), child)
+        Arc::new(Life::new(process.id, group, on_change))
     };
 
-    #[cfg(unix)]
-    let followed = to_thread.send(Arc::clone(&life)).is_ok();
-    #[cfg(windows)]
-    let followed = match to_thread.send((Arc::clone(&life), child)) {
-        Ok(()) => true,
-        Err(mpsc::SendError((_, mut child))) => {
-            child.start_kill()?;
-            false
-        }
-    };
-    if !followed {
-        #[cfg(unix)]
+    if to_thread.send(Arc::clone(&life)).is_err() {
         life.end(Duration::ZERO).map_err(io::Error::other)?;
         return Err(io::Error::other("the thread for the program is gone"));
     }

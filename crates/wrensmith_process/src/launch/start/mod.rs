@@ -7,10 +7,13 @@
 //! - `order`: what the app tells the new process there
 //! - `hand_over`: gives it the order and waits for the answer
 //! - `starter`: the short part of that start that runs in the new process
-//! - `windows`: a job object
+//! - `windows`: a job object, which holds the process before it runs
+//! - `line`: the arguments as the one text that Windows wants
 
 #[cfg(unix)]
 mod hand_over;
+#[cfg(any(windows, test))]
+mod line;
 #[cfg(unix)]
 mod order;
 #[cfg(unix)]
@@ -41,38 +44,11 @@ pub(super) struct Process {
     #[cfg(unix)]
     pub(super) waiting: hand_over::Waiting,
     #[cfg(windows)]
-    pub(super) child: Box<dyn process_wrap::std::ChildWrapper>,
+    pub(super) started: wrensmith_windows::Started,
+    #[cfg(windows)]
+    pub(super) job: wrensmith_windows::Job,
 }
 
 fn boxed(pipe: impl Read + Send + 'static) -> Box<dyn Read + Send> {
     Box::new(pipe)
-}
-
-/// Returns the command without what differs between the systems.
-#[cfg(windows)]
-#[expect(
-    clippy::disallowed_types,
-    reason = "this is the one place that starts programs"
-)]
-fn command(blueprint: &super::Blueprint) -> std::process::Command {
-    use std::process::Stdio;
-
-    use super::{Input, Output};
-    let mut command = std::process::Command::new(&blueprint.program);
-    let pipe = |wanted: Output| match wanted {
-        Output::Ignore => Stdio::null(),
-        Output::Keep { .. } | Output::Direct => Stdio::piped(),
-    };
-    command
-        .args(&blueprint.arguments)
-        .env_clear()
-        .envs(blueprint.environment.iter())
-        .current_dir(&blueprint.folder)
-        .stdin(match blueprint.input {
-            Input::Nothing => Stdio::null(),
-            Input::Open => Stdio::piped(),
-        })
-        .stdout(pipe(blueprint.output))
-        .stderr(pipe(blueprint.errors));
-    command
 }

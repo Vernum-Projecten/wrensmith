@@ -1,13 +1,15 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0044: One small crate calls Windows for Ctrl+C
+# 0044: One small crate calls Windows
 
-Status: accepted, 2026-12-30. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open
-for a call to the system without a safe library. The tests in CI on Windows have to confirm that it is
-enough.
+Status: accepted, 2026-12-30. The calls for the start of a program are from 2026-12-31, and nobody has seen
+them run on Windows yet. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
+the system without a safe library.
 
 ## Context
+
+### Ctrl+C
 
 A program in the terminal has to end when you press Ctrl+C. On Windows it can inherit from the app that
 Ctrl+C is ignored. The app gets that itself when a script or a test runner starts it in a process group of
@@ -18,19 +20,35 @@ for this reason. The [research](../research.md#the-terminal) has the places.
 
 In Rust that call is `unsafe`, and we found no library on crates.io with a safe function for it.
 
+### A program that is in its job from the start
+
+A job object ends every program with the app. The usual way is to start a program stopped, put it into the job and
+let it go. By the code, an app that ends in between leaves the program stopped for good. We have not seen that
+happen. Windows can put a program into a job
+[while it makes it](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute),
+with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10.
+
+The standard library of Rust 1.101 offers that only on nightly
+([`spawn_with_attributes`](https://github.com/rust-lang/rust/issues/114854)). `process-wrap` 11.1.0, `win32job` 2.1.0
+and `winsafe` 0.0.29 do not offer it.
+
 ## Decision
 
-1. **The crate `wrensmith_console` holds this call and nothing else.** Its one function is safe to call, and
-   returns the error of Windows. It uses `windows-sys`, which other libraries bring along already. On macOS
-   and Linux it is empty.
-2. **`wrensmith_process` calls it right before each program in a terminal.** Microsoft says that a process
+1. **The crate `wrensmith_windows` holds these calls and nothing else.** Each module has the calls for one thing:
+   `console` for Ctrl+C, `job` for a group of programs, and `start` for a program in such a group. What the
+   crate offers is safe to call, and returns the error of Windows. It uses `windows-sys`, which other libraries
+   bring along already. On macOS and Linux it is empty.
+2. **`wrensmith_process` calls `console` right before each program in a terminal.** Microsoft says that a process
    can change this at any time, and that programs which run already do not notice. So the order is right
    whatever else in the app changed it, and an app without a terminal is left as it was started.
-3. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
+3. **`start` gives a program exactly three files, its job and nothing else.** The files are named one by one, so it
+   gets no file that another part of the app has open. `wrensmith_process` writes the command line, in safe code
+   with tests that run on every system. Its rules are those of the standard library. `process-wrap` goes away.
+4. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
    `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a second user of this crate.
    `cargo deny` checks the last one too.
 
-## What it changes for the rest
+## What Ctrl+C changes for the rest
 
 The mark belongs to the whole process, so it holds from the first terminal on:
 
@@ -47,11 +65,18 @@ The mark belongs to the whole process, so it holds from the first terminal on:
   caller asked for, also without a terminal, and the tests of `wrensmith_process` would not go through
   the same code as the app.
 - **`ctrlc`** adds a handler, and programs do not inherit handlers.
-- **`winsafe`** has no function for this call.
+- **`winsafe`** has no function for any of these calls.
 - **Ending the program ourselves at Ctrl+C** would take away what many programs do with it, such as saving or
   asking first.
+- **`windows-spawn` 0.1.0 and `win-custody` 0.1.7** start a program in a job, and both have a good licence. The
+  first has one version since August 2026, and the second eight since October. Every program of the app would
+  depend on one of them.
+- **The app in a job of its own** needs no new call, because its programs would inherit the job. A browser that
+  the app opens could end with the app then.
 
 ## Consequences
 
-- Another call without a safe library needs its own decision. It does not go into this crate.
-- When a library offers the call in a safe way, this crate goes away.
+- Another call without a safe library needs its own decision. It gets a module of its own here.
+- When a library offers a call in a safe way, its module goes away. For `start` that is the day on which
+  `spawn_with_attributes` is stable.
+- A program in the terminal is not started this way, because `alacritty_terminal` starts it.

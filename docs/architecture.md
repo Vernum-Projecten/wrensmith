@@ -344,8 +344,8 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   that `cmd.exe` does not look there either.
 - **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
   stands.
-- **Ending.** On Windows a job object holds each program, and the system ends the job with
-  the app. On macOS and Linux each program leads its own session. The app collects a program
+- **Ending.** On Windows a job object holds each program from its first moment, and the system ends
+  the job with the app. On macOS and Linux each program leads its own session. The app collects a program
   only after everything in its session is gone, so the number of the session cannot go to
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
@@ -419,6 +419,9 @@ What it does not do:
   the terminal joins its job just after its start there. The app then looks for what it already
   started and puts that into the job too. Only something whose parent is gone by then stays outside. A
   variable cannot be left out there, so it is empty.
+- On Windows, an app that is killed between the start of a program in the terminal and that moment can leave
+  the program running, when it does not end by itself without its terminal. `alacritty_terminal` starts it, and has no way to name a job for that:
+  not in 0.26.0, and not in its source on 2026-12-31. When it gets one, the app uses it.
 
 ### Opening, making and building a project
 
@@ -634,7 +637,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
+| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, and a program is in its job from the start. Our only `unsafe` code | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |

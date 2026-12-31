@@ -1140,10 +1140,20 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
-- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in a job object on Windows. Without it we would need `unsafe` code. Its source shows that the job gets
-  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
-  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0) puts a program into a job object on Windows after it started
+  it stopped, as its source shows. We used it until we named the job for the start itself.
+  <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- Windows takes a list of jobs for a new program with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10 and Windows
+  Server 2016, and a list of the files that it inherits with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. A batch file needs
+  `cmd.exe` and `/c`, and the variables stand in the order of their names. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute>,
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw>
+- `windows-spawn` 0.1.0 (2026-08-03) and `win-custody` 0.1.7 (2026-12-20), both MIT or Apache-2.0, can start a program in
+  a job. `process-wrap`, `win32job` 2.1.0 and `winsafe` 0.0.29 cannot. The standard library of Rust 1.101.0 can on nightly
+  only. Read on 2026-12-31. <https://github.com/rust-lang/rust/issues/114854>
+- `alacritty_terminal` 0.26.0 is the newest version, from 2026-04-06. Its start on Windows makes room for one attribute,
+  the pseudo-console, and its options name no other one. Its source on GitHub is the same on 2026-12-31.
+  <https://github.com/alacritty/alacritty/blob/master/alacritty_terminal/src/tty/windows/conpty.rs>
 - `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
   Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
   no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
@@ -1357,7 +1367,7 @@ What other terminals let a program do, by their own documentation:
   test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
 - We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
   only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
-  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  `wrensmith_windows` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
   or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
