@@ -116,6 +116,23 @@ fn a_link_with_a_name_of_ours_stays() -> Tried {
     so(&left(&downloads)?, &links)
 }
 
+/// Also a link with the name of a file that we write: it goes away, and what it leads to stays.
+#[test]
+fn an_old_file_is_replaced_and_not_written_to() -> Tried {
+    let around = tempfile::tempdir()?;
+    let (theirs, ours) = (around.path().join("theirs"), around.path().join("ours"));
+    fs::write(&theirs, "theirs")?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&theirs, &ours)?;
+    #[cfg(windows)]
+    fs::hard_link(&theirs, &ours)?;
+    write(&ours, "ours")?;
+    so(
+        &[fs::read_to_string(&theirs)?, fs::read_to_string(&ours)?],
+        &["theirs", "ours"],
+    )
+}
+
 /// Somebody else can still have one of our files open.
 #[cfg(unix)]
 #[test]

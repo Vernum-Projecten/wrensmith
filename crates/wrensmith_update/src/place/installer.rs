@@ -12,7 +12,7 @@ use crate::downloads::for_the_moment;
 use crate::problem::Cause;
 use crate::seal::Seal;
 use crate::trial::Trouble;
-use crate::{Next, Problem, Setup, Trial, trial};
+use crate::{Next, Problem, Setup, Trial, downloads, trial};
 
 /// An installer that `msiexec` starts when the app has ended.
 #[derive(Debug)]
@@ -71,7 +71,7 @@ impl Prepared {
         // https://github.com/AprilNEA/gpui-updater/commit/344b13bd
         let script = self.package.with_file_name("install.cmd");
         let around = script.parent().unwrap_or(&script);
-        fs::write(&script, text).map_err(Problem::of_downloads(around))?;
+        downloads::write(&script, text).map_err(Problem::of_downloads(around))?;
         run_after_this(&script, held).map_err(Problem::of_the_system)?;
         Ok(None)
     }
@@ -101,7 +101,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
         "@echo off\r\n\"%SystemRoot%\\System32\\msiexec.exe\" /a \"%~dp0{name}\" /qn \
          /l*v \"%~dp0unpack.log\" TARGETDIR=\"%~dp0{new}\"\r\n"
     );
-    fs::write(&script, text).map_err(Problem::of_downloads(around))?;
+    downloads::write(&script, text).map_err(Problem::of_downloads(around))?;
     let start = || -> Result<Start, Cause> {
         Ok(Start::new(
             Program::of_the_system(&script)?,
