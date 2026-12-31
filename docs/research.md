@@ -1859,6 +1859,10 @@ Git 2.54:
   `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
   (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
   tried with Git 2.54 on macOS.
+- Git sees a relative `core.hooksPath` from the working folder. When `core.worktree` names one, it is that folder while
+  Git runs inside it. Without a working folder Git stays where it runs, and does not go into the repository
+  (`setup.c` of 2.56.1.windows.2). Held on 2026-12-31 against Git 2.56.1 on Ubuntu 24.04 and 26.04 with 198,693 random
+  layouts.
 - Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
   follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
   `includeIf "worktree:..."`. We read an included file whatever its condition says.
