@@ -360,8 +360,16 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
     finish(guard, Way::Back, &quietly, &recorded)?;
     if checkpoints.unfinished(&quiet())?.is_some() {
         let is_damaged = *lock(&guard.is_damaged);
+        // The first try can have given a text back under a name that only a checkpoint has in the end.
+        guard.check(&"an end that was refused")?;
         match checkpoints.finish_without_damaged(Way::Back, SystemTime::now(), &quiet()) {
-            Ok(Some(_)) if is_damaged => {}
+            Ok(Some(restored)) if is_damaged => {
+                for one in restored.given_back {
+                    let id = one.checkpoint.ok_or("no checkpoint for a text")?;
+                    let there = checkpoints.file(id, one.now.raw(), 1_000_000, &quiet())?;
+                    there.ok_or("the named checkpoint does not have the text")?;
+                }
+            }
             answer => return Err(format!("it stays unfinished: {answer:?}").into()),
         }
     }
@@ -547,6 +555,31 @@ fn a_folder_with_another_name_after_a_crash_loses_nothing() -> Answer {
         }
     }
     Ok(())
+}
+
+/// The first try to go back is refused, because the store is damaged. It gives a text back before that, and
+/// the second one takes the text away again, because the state before the restore had none there.
+#[test]
+fn a_text_from_an_end_that_was_refused_is_in_a_checkpoint() -> Answer {
+    let crash = Phase::CrashWithHeld {
+        name: "a",
+        at: 2,
+        since: Since::Nothing,
+        disk: None,
+        place: (Lies::Usual, false),
+        way: Way::On,
+        around: Around {
+            during: Vec::new(),
+            stops_after: Some(0),
+            is_fresh: true,
+        },
+    };
+    let write = Do::Write {
+        name: "b/c",
+        is_large: false,
+        is_hidden: false,
+    };
+    run(&[crash, Phase::Damage("b/c"), Phase::Act(vec![write])])
 }
 
 /// Records, and compares the checkpoint with what is there.
