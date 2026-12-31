@@ -281,6 +281,10 @@ mod tests {
         assert!(!asks.contains("/passive"), "{asks}");
     }
 
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )]
     #[test]
     fn only_other_terms_open_the_page() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
