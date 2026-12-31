@@ -5,6 +5,7 @@
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
+use std::time::SystemTime;
 
 use wrensmith_update::{Asked, Next, Problem, State, Step, Version};
 
@@ -121,6 +122,7 @@ fn an_app_that_was_replaced_meanwhile_stays() -> Answer {
             drop(app);
             let app = world.start(runs.clone())?;
             assert!(matches!(app.updates.state(), State::Unknown));
+            assert!(app.updates.is_due(SystemTime::now()));
             assert_eq!(app.updates.put_in_place(Next::End).ok(), Some(None));
             assert_eq!(world.installed()?, put);
         }

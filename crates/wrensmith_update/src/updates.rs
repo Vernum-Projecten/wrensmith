@@ -367,6 +367,8 @@ impl Updates {
                 "another app stands in the place of this one, so the new version goes away"
             );
             self.0.forget(Kept { prepared, offer });
+            // The last answer was about another app, so the next start asks again.
+            self.0.remember(|memory| memory.checked = None);
             let _job = self.0.begin(|_| Some(State::Unknown));
             return Err(Arc::new(Problem::Replaced));
         }
