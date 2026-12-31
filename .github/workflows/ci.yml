@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: zizmor@1.30.1
       - name: Audit .github
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: shellcheck@0.11.0
       - name: Every tracked shell program is clean at severity=style
@@ -320,7 +320,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: A small disk
@@ -391,7 +391,7 @@ jobs:
       - name: Toolchain
         run: rustup toolchain install
       # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       # These start many programs and write many files, and they open no window.
@@ -429,7 +429,7 @@ jobs:
       - name: Toolchain
         run: rustup toolchain install
       # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: Tools that make disks on Linux
@@ -486,7 +486,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       # The job of the app formats every crate, and does not run for a change of the engine alone.
@@ -620,7 +620,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-deny@0.22.3
       - run: cargo deny --locked check
@@ -646,7 +646,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: mdbook@0.5.4,cargo-about@0.9.3
       - name: Build, and check every link inside it
