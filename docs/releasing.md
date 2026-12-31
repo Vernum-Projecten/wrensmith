@@ -12,8 +12,8 @@ How a release is made and checked, what to do when it stops halfway, and how its
 published can never be used again. So the script looks at everything before the tag exists.
 
 1. In a pull request, set `version` in the `Cargo.toml` of the workspace, and write `docs/releases/0.1.0.md` with
-   the number of the release. `docs/SUMMARY.md` has to name that file, or the website is not built. It is the text for people who make games, and the app shows the same one. It has the
-   parts "New", "Better" and "Repaired", and only those that it needs:
+   the number of the release. `docs/SUMMARY.md` has to name that file, or the website is not
+   built. It is the text for people who make games, and the app shows the same one. It has the parts "New", "Better" and "Repaired", and only those that it needs:
 
    ```markdown
    ## New
@@ -123,7 +123,13 @@ website make that file again. It runs by itself when a person publishes, changes
 for what a workflow does with its own token. `release.yml` does that, and `packaging/versions.sh --self-test` fails for
 one that does not.
 
-A person can still change the text of a published release, and the app then shows the new text.
+A person can still change the text of a published release, and the app then shows the new text. The app takes a version
+for withdrawn when the text no longer names it, and removes it although it is ready. So the workflow stops at a text
+that hides an older version, such as with a code block without an end.
+
+`packaging/macos/package.sh` makes a disk for the `.dmg`, and its tool `dmgbuild` knows that disk only by the name of its
+device. macOS gives such a name again. So on the computer of a person it only runs with `WRENSMITH_MAKE_DISK=yes`. Connect
+and eject no other disk meanwhile.
 
 ## When somebody makes a cask for Homebrew
 
