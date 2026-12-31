@@ -11,24 +11,26 @@ use bevy::reflect::enums::{Enum, VariantType};
 use bevy::reflect::{PartialReflect, ReflectRef, TypeRegistry};
 use wrensmith_bsn::{is_name, quote};
 
-use crate::scene::source::as_written;
+use super::files::Files;
 
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
 /// cannot hold, such as a list.
-pub(in crate::scene) fn write(
-    registry: &TypeRegistry,
-    value: &dyn PartialReflect,
-) -> Option<String> {
+pub fn write(registry: &TypeRegistry, files: &Files, value: &dyn PartialReflect) -> Option<String> {
     let mut out = String::new();
-    write_into(registry, value, &mut out)?;
+    write_into(registry, files, value, &mut out)?;
     Some(out)
 }
 
-fn write_into(registry: &TypeRegistry, value: &dyn PartialReflect, out: &mut String) -> Option<()> {
+fn write_into(
+    registry: &TypeRegistry,
+    files: &Files,
+    value: &dyn PartialReflect,
+    out: &mut String,
+) -> Option<()> {
     let info = value.get_represented_type_info()?;
     if let Some(handle) = registry.get_type_data::<ReflectHandle>(info.type_id()) {
         let handle = handle.downcast_handle_untyped(value.try_as_reflect()?.as_any())?;
-        let path = handle.path().map(|path| as_written(path).to_string());
+        let path = handle.path().map(|path| files.as_written(path).to_string());
         out.push_str(&quote(&path.unwrap_or_default()));
         return Some(());
     }
@@ -36,18 +38,18 @@ fn write_into(registry: &TypeRegistry, value: &dyn PartialReflect, out: &mut Str
         ReflectRef::Struct(value) => {
             out.push_str(info.type_path());
             let fields = (0..value.field_len()).map(|at| (value.name_at(at), value.field_at(at)));
-            write_named(registry, fields, out)
+            write_named(registry, files, fields, out)
         }
         ReflectRef::TupleStruct(value) => {
             out.push_str(info.type_path());
             let fields = (0..value.field_len()).map(|at| value.field(at));
-            write_listed(registry, fields, out)
+            write_listed(registry, files, fields, out)
         }
         ReflectRef::Tuple(value) => {
             let fields = (0..value.field_len()).map(|at| value.field(at));
-            write_listed(registry, fields, out)
+            write_listed(registry, files, fields, out)
         }
-        ReflectRef::Enum(value) => write_choice(registry, value, info.type_path(), out),
+        ReflectRef::Enum(value) => write_choice(registry, files, value, info.type_path(), out),
         ReflectRef::Opaque(value) => write_leaf(value, out),
         _ => None,
     }
@@ -55,6 +57,7 @@ fn write_into(registry: &TypeRegistry, value: &dyn PartialReflect, out: &mut Str
 
 fn write_choice(
     registry: &TypeRegistry,
+    files: &Files,
     value: &dyn Enum,
     owner: &str,
     out: &mut String,
@@ -69,17 +72,18 @@ fn write_choice(
         VariantType::Unit => Some(()),
         VariantType::Struct => {
             let fields = (0..value.field_len()).map(|at| (value.name_at(at), value.field_at(at)));
-            write_named(registry, fields, out)
+            write_named(registry, files, fields, out)
         }
         VariantType::Tuple => {
             let fields = (0..value.field_len()).map(|at| value.field_at(at));
-            write_listed(registry, fields, out)
+            write_listed(registry, files, fields, out)
         }
     }
 }
 
 fn write_named<'v>(
     registry: &TypeRegistry,
+    files: &Files,
     fields: impl Iterator<Item = (Option<&'v str>, Option<&'v dyn PartialReflect>)>,
     out: &mut String,
 ) -> Option<()> {
@@ -90,7 +94,7 @@ fn write_named<'v>(
         }
         out.push_str(name.filter(|name| is_name(name))?);
         out.push_str(": ");
-        write_into(registry, value?, out)?;
+        write_into(registry, files, value?, out)?;
     }
     out.push_str(" }");
     Some(())
@@ -98,6 +102,7 @@ fn write_named<'v>(
 
 fn write_listed<'v>(
     registry: &TypeRegistry,
+    files: &Files,
     fields: impl Iterator<Item = Option<&'v dyn PartialReflect>>,
     out: &mut String,
 ) -> Option<()> {
@@ -106,7 +111,7 @@ fn write_listed<'v>(
         if at > 0 {
             out.push_str(", ");
         }
-        write_into(registry, value?, out)?;
+        write_into(registry, files, value?, out)?;
     }
     out.push(')');
     Some(())

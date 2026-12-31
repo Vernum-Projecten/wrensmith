@@ -93,6 +93,7 @@ fn opening_again_finds_the_one_scene_that_crashes_the_engine() -> Outcome {
             engine.input(Input::View { size });
         }
         let all = ["one.bsn", "two.bsn", bad, "three.bsn"].map(|name| game.path(name));
+        // The app does not wait for the project either. Its answer still comes before the crash.
         let _opening = game.open(&engine);
         let _loading: Vec<_> = all_at_once(&engine, || {
             all.iter()

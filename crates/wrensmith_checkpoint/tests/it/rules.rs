@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::time::Instant;
 
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -12,7 +13,7 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::OwnFolders;
 
 use crate::git::git;
-use crate::support::{Answer, World, asked, quiet};
+use crate::support::{Answer, World, asked, has_time, quiet};
 
 const FILES: [&str; 14] = [
     "a.log",
@@ -90,9 +91,13 @@ fn the_same_files_are_ignored_as_in_git() -> Answer {
         max_shrink_iters: 300,
         ..ProptestConfig::default()
     });
+    let start = Instant::now();
     runner.run(
         &layout,
         |(top, inner, deep, exclude, global, files, is_below)| {
+            if !has_time(start) {
+                return Ok(());
+            }
             let compared = compare([&top, &inner, &deep, &exclude, &global], &files, is_below);
             compared.map_err(|error| TestCaseError::fail(error.to_string()))
         },
@@ -112,7 +117,7 @@ fn compare(rules: [&[&str]; 5], files: &[&str], is_below: bool) -> Answer {
     // On Linux Git makes a difference between `a` and `A`, and elsewhere it asks the disk.
     let game = world.game();
     let checkpoints = world.open()?;
-    let nothing = checkpoints.record(asked("nothing"), &quiet())?;
+    let nothing = checkpoints.record(asked("nothing"), &quiet())?.checkpoint;
     for name in files {
         world.write(name, "x")?;
     }

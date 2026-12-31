@@ -32,15 +32,21 @@ use crate::tools::{darker, lighter};
 
 /// Two cubes, and one inside a thing that is turned and moved.
 fn table() -> Table {
+    table_and(&[])
+}
+
+/// The same with more things.
+fn table_and(others: &[String]) -> Table {
     let turned = "bevy_transform::components::transform::Transform { rotation: glam::Quat {                   x: 0.0, y: 0.70710677, z: 0.0, w: 0.70710677 }, translation: glam::Vec3 {                   x: 0.0, y: -2.0, z: 0.0 } }";
     let inner = thing("Inner", [0.0, 0.0, 2.0], "");
     let holder = format!("#Holder {turned} bevy_ecs::hierarchy::Children [ {inner} ]");
-    let things = [
+    let mut things = vec![
         camera(),
         thing("One", [0.0; 3], ""),
         thing("Two", [2.0, 0.0, 0.0], ""),
         holder,
     ];
+    things.extend_from_slice(others);
     Table::with(&things, &["One", "Two", "Inner"])
 }
 
@@ -222,12 +228,27 @@ fn what_is_inside_another_selected_thing_moves_once() {
 
 #[test]
 fn everything_at_once_moves() {
-    let mut table = table();
+    let listed = thing("Listed", [4.0, 0.0, 0.0], "");
+    let list = format!("bevy_ecs::hierarchy::Children [ {listed} ]");
+    let mut table = table_and(&[list]);
     let path = table.path.clone();
     let document = table.app.world().resource::<Scenes>().get(&path);
     let all = document.expect("a scene").scene.document().all_things();
-    // One of them is the list of the scene, which has no place.
+    // One of them is a list of others, which has no place.
     assert!(all.len() > 5, "{all:?}");
+    let text_of_listed = |table: &Table| {
+        let scenes = table.app.world().resource::<Scenes>();
+        let document = scenes.get(&table.path).expect("a scene").scene.document();
+        let mut things = all.iter().filter_map(|thing| document.thing(*thing));
+        let listed = things.find(|thing| {
+            let name = thing.name();
+            name.is_some_and(|name| name.raw() == "Listed")
+        });
+        let parts = listed.expect("it is there");
+        let parts = parts.parts().map(|part| part.text().raw().to_owned());
+        parts.collect::<Vec<_>>()
+    };
+    let text = text_of_listed(&table);
     let before = ["One", "Inner"].map(|name| table.place(name).translation());
     let question = MoveThings {
         scene: path,
@@ -245,6 +266,8 @@ fn everything_at_once_moves() {
     for (before, after) in before.into_iter().zip(after) {
         assert!(near(after, before + Vec3::Y, 1e-4), "{before} {after}");
     }
+    // It stands in something without a place, so a way in the world means nothing for it.
+    assert_eq!(text_of_listed(&table), text);
 }
 
 #[test]

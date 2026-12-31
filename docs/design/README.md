@@ -169,6 +169,12 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### 3D view gets ready
+
+A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
+
+![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
 ## Make things for the game
 
 ### Material
@@ -532,6 +538,15 @@ Every other copy is updated where it came from, such as in a package manager. Th
 The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.
 
 ![Unfinished restore screen: 14 of 20 files are done, with buttons to finish it or to go back](unfinished-restore.jpg)
+
+When the restore began in another folder, the screen names it, and no answer is the main button.
+
+![Unfinished restore screen for a restore that began in another folder: a warning that both answers replace files in this project](unfinished-restore-elsewhere.jpg)
+
+When the note about a restore is damaged, nobody can finish it, and the app goes on without it. What can belong
+to another project or to you stays where it is, and the app says where.
+
+![Screen after a restore that nobody can finish: something is still in a folder, with buttons to show the folder, to close and to show the checkpoints](restore-left.jpg)
 
 ## Go deeper
 

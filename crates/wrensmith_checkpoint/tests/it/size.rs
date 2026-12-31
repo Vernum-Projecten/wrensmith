@@ -68,7 +68,7 @@ fn a_large_project() -> Answer {
     };
     let mut first = None;
     measure("first checkpoint", &mut || {
-        first = Some(checkpoints.record(asked("first"), &quiet())?);
+        first = Some(checkpoints.record(asked("first"), &quiet())?.checkpoint);
         Ok(())
     })?;
     let first = first.ok_or("no checkpoint")?;

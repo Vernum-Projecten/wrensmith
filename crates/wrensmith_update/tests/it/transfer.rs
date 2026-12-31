@@ -176,7 +176,7 @@ fn only_this_user_can_change_a_download() -> Answer {
     let world = World::new()?;
     let folder = world.folders().cache().join("update");
     fs::create_dir_all(&folder)?;
-    fs::write(folder.join("Wrensmith.part"), "theirs")?;
+    fs::write(folder.join("eu-wrensmith-update-package.part"), "theirs")?;
     set_permissions(&folder, Permissions::from_mode(0o775))?;
     let state = world.start(OLD)?.fetch()?;
     assert!(matches!(state, State::Ready(_)), "{state:?}");
@@ -230,7 +230,7 @@ fn nothing_behind_a_link_is_touched() -> Answer {
     let folder = world.folders().cache().join("update");
     let documents = world.path().join("Documents");
     fs::rename(&folder, &documents)?;
-    for name in ["holiday", "Wrensmith-summer"] {
+    for name in ["holiday", "eu-wrensmith-update-trial-summer"] {
         fs::create_dir_all(documents.join(name))?;
         fs::write(documents.join(name).join("beach"), name)?;
     }
@@ -270,6 +270,26 @@ fn nothing_behind_a_link_is_touched() -> Answer {
     }
     assert_eq!(all()?, before);
     assert!(fs::symlink_metadata(&folder).is_ok(), "the link is gone");
+    Ok(())
+}
+
+/// There another user could change the script that installs the new version.
+#[cfg(windows)]
+#[test]
+fn a_cache_that_leads_out_of_the_profile_is_refused() -> Answer {
+    let world = World::new()?;
+    let home = std::env::home_dir().ok_or("no home folder")?;
+    let elsewhere = tempfile::tempdir_in(home)?;
+    let cache = world.folders().cache().to_owned();
+    fs::create_dir_all(cache.parent().ok_or("no folder")?)?;
+    link(elsewhere.path(), &cache)?;
+    let (step, problem) = failed(world.start(OLD)?.fetch()?)?;
+    assert_eq!(step, Step::Download);
+    let folder = cache.join("update");
+    assert!(
+        matches!(&*problem, Problem::OutsideOfTheProfile(at) if *at == folder),
+        "{problem:?}"
+    );
     Ok(())
 }
 

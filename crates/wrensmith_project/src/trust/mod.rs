@@ -72,6 +72,8 @@ mod programs;
 mod proof;
 mod question;
 
+use std::path::Path;
+
 pub use ai_files::AiFile;
 pub use file::{
     AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
@@ -92,19 +94,33 @@ pub const ADAPTERS: &str = "wrensmith-adapters";
 /// What tells a project apart from another one, for what the app keeps about it outside its folder.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Marks {
-    /// The number of the folder on its disk, with the moment when it was made. It stays the same when
-    /// the folder moves on that disk, and a copy or a new clone has another one.
+    /// The number of the folder on its disk, with the moment when it was made and the UUID of the disk. It
+    /// stays the same when the folder moves on that disk, and a copy or a new clone has another one.
     pub folder: Option<String>,
+    /// Whether no other disk can have the same mark. Some disks say too little on macOS and Linux, such as
+    /// those with FAT, and then the mark has no UUID. A copy of a whole disk has the same marks everywhere,
+    /// and nothing can tell it apart when only one of the two is connected.
+    pub is_sure: bool,
     /// The id in `wrensmith.toml`, which a copy has too. Everyone can write it.
     pub id: Option<String>,
+}
+
+/// Says whether a place would lie on the same disk as a folder. The place does not have to be there, and
+/// then the last folder above it that is there counts.
+#[must_use]
+pub fn is_on_the_disk_of(place: &Path, folder: &ProjectRoot) -> bool {
+    let there = place.ancestors().find_map(wrensmith_place::number_of_disk);
+    there.is_some() && there == wrensmith_place::number_of_disk(folder.folder())
 }
 
 impl Marks {
     /// Reads the marks of a project.
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
+        let found = wrensmith_place::identity(root.folder());
         Self {
-            folder: wrensmith_place::identity(root.folder()),
+            is_sure: found.as_ref().is_some_and(|(_, is_sure)| *is_sure),
+            folder: found.map(|(folder, _)| folder),
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),
                 id::FoundId::None | id::FoundId::Unreadable => None,
