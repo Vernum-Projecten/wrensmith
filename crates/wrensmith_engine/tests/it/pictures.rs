@@ -194,9 +194,8 @@ fn nothing_is_drawn_before_the_view_has_a_size() -> Outcome {
     running.load("assets/flat.bsn")?;
     running.engine.input(Input::Focus { has: true });
     thread::sleep(QUIET);
+    assert!(running.engine.picture().is_none(), "it was drawn before");
     let size = running.engine.input(view(100, 100, 1.0));
-    let first = running.wait_for_picture(InputNumber::default(), |_| true)?;
-    assert!(first.input() >= size, "it was drawn before");
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     Ok(())
 }
@@ -249,7 +248,7 @@ fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
     running.wait_for_picture(size, |picture| middle(picture)[0] > 200)?;
     running.settle()?;
     stays_still(&running)?;
-    while let Some(news) = running.news() {
+    for news in running.all_news()? {
         let News::Event(Event::Problem { reason, .. }) = news else {
             continue;
         };

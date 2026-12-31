@@ -296,7 +296,23 @@ pub(super) fn is_closed(error: &io::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{connection, is_name_of_a_disk, lasting_disk, of, open};
+    use std::io;
+
+    use super::{connection, is_closed, is_name_of_a_disk, lasting_disk, of, open};
+
+    /// A person who has very many files open would otherwise hear that the disk is away.
+    #[test]
+    fn too_many_open_files_do_not_mean_that_the_folder_is_away() {
+        #[cfg(unix)]
+        let for_now = [rustix::io::Errno::MFILE, rustix::io::Errno::NFILE].map(io::Error::from);
+        #[cfg(windows)]
+        let for_now = [4, 32].map(io::Error::from_raw_os_error);
+        for error in for_now {
+            assert!(is_closed(&error), "{error}");
+        }
+        assert!(is_closed(&io::ErrorKind::PermissionDenied.into()));
+        assert!(!is_closed(&io::ErrorKind::NotFound.into()));
+    }
 
     /// The disk with the folder for tests is a usual one. On macOS this also shows that the name of the
     /// question to Apple is right, and that the disk has a file in `/dev`.

@@ -20,11 +20,15 @@ const KEYS: &str = "[shortcuts]\n\"wrensmith::Larger\" = \"banana\"\n\
                     \"wrensmith::Smaller\" = [\"ctrl-alt-l\", \"ctrl-k ctrl-m\"]\n\
                     \"wrensmith::NormalSize\" = \"ctrl-alt-l\"\n";
 /// Shortcuts that belong to no command.
-const LOST: &str = "[shortcuts]\n\"wrensmith::Gone\" = 5\n\"wrensmith::Old\" = \"banana\"\n";
+const LOST: &str = "[shortcuts]\n\"wrensmith::Gone\" = 5\n\"wrensmith::Old\" = \"banana\"\n\
+                    \"wrensmith::Duplicat\" = \"ctrl-alt-d\"\n";
 const PROGRAMS: &str = "[programs]\ngit = \"/not/there/git\"\ncargo = \"cargo\"\n";
 
+/// What is wrong stands on another page, so a message says it.
+const ELSEWHERE: &str = "[programs]\ngit = \"git\"\n[interface]\nlanguage = \"xx\"\n";
+
 /// The name of a picture, the settings file, the page, and what a person does there.
-const FILES: [(&str, &str, &str, &[&str]); 10] = [
+const FILES: [(&str, &str, &str, &[&str]); 11] = [
     ("nothing-chosen", "", "General", &[]),
     ("dark", "[interface]\ntheme = \"dark\"\n", "General", &[]),
     (
@@ -44,18 +48,19 @@ const FILES: [(&str, &str, &str, &[&str]); 10] = [
     ("shortcut-taken", KEYS, "Shortcuts", &["search", "ask"]),
     ("shortcuts-lost", LOST, "Shortcuts", &[]),
     ("programs", "", "Programs", &[]),
+    ("message", ELSEWHERE, "General", &[]),
     ("programs-gone", PROGRAMS, "Programs", &[]),
 ];
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     for (name, text, page, steps) in FILES {
         one(to, name, text, page, steps)?;
-        if matches!(page, "General") && name != "dark" {
+        if matches!(page, "General") && !matches!(name, "dark" | "message") {
             continue;
         }
         // The same with the largest text, in the smallest window too.
         let large = if text.contains("[interface]") {
-            format!("{text}text_size = 200\n")
+            text.replace("[interface]\n", "[interface]\ntext_size = 200\n")
         } else {
             format!("{text}[interface]\ntext_size = 200\n")
         };

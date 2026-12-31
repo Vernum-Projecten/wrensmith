@@ -74,6 +74,8 @@ fn check() -> Checked {
 
     place::check(&home)?;
 
+    #[cfg(windows)]
+    windows_can_end_it(&home)?;
     #[cfg(unix)]
     ignores_what_it_was_told_to_ignore(&home)?;
 
@@ -135,6 +137,74 @@ fn ignores_what_it_was_told_to_ignore(home: &Home) -> Checked {
     demand(home.logged(HANGUP) == 1, "no log names the signal")
 }
 
+/// Another program and the end of a session ask in their own ways.
+#[cfg(windows)]
+fn windows_can_end_it(home: &Home) -> Checked {
+    let mut app = App::start(home, "the start before taskkill")?;
+    let id = app.0.id().to_string();
+    let asked = Command::new("taskkill").args(["/PID", &id]).status()?;
+    demand(asked.success(), "taskkill could not ask the app to end")?;
+    let ended = wait(&mut app.0, "the end by taskkill")?;
+    demand(ended, "the app ended with an error after taskkill")?;
+
+    let mut app = App::start(home, "the start before the end of a session")?;
+    let id = app.0.id().to_string();
+    let asked = Command::new("powershell")
+        .args(["-NoProfile", "-Command", END_OF_A_SESSION])
+        .env("WRENSMITH_CHECK_ID", id)
+        .status()?;
+    demand(
+        asked.success(),
+        "the app could not hear the end of a session",
+    )?;
+    let ended = wait(&mut app.0, "the end with a session")?;
+    demand(ended, "the app ended with an error at the end of a session")?;
+    demand(
+        home.unfinished_runs() == 0,
+        "an end that Windows asked for looks like a crash",
+    )
+}
+
+/// Tells every window of a process that the person logs off, as Windows does: first
+/// `WM_QUERYENDSESSION` to all, and `WM_ENDSESSION` when each one agreed, both with `ENDSESSION_LOGOFF`.
+/// NOTE: Microsoft, `WM_QUERYENDSESSION` and `WM_ENDSESSION`.
+#[cfg(windows)]
+const END_OF_A_SESSION: &str = r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class Session {
+    delegate bool Each(IntPtr window, IntPtr more);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr more);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint id);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(
+        IntPtr window, uint message, IntPtr first, IntPtr second, uint flags, uint wait, out IntPtr answer);
+    public static void End(uint process) {
+        var windows = new List<IntPtr>();
+        EnumWindows((window, more) => {
+            uint id;
+            GetWindowThreadProcessId(window, out id);
+            if (id == process) windows.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        if (windows.Count == 0) throw new Exception("the app has no window");
+        IntPtr logOff = new IntPtr(unchecked((int)0x80000000));
+        IntPtr answer;
+        foreach (var window in windows) {
+            SendMessageTimeoutW(window, 0x11, IntPtr.Zero, logOff, 2, 5000, out answer);
+            if (answer == IntPtr.Zero) throw new Exception("a window did not agree");
+        }
+        // The process can end at the first of these, and then the others go to nobody.
+        foreach (var window in windows)
+            SendMessageTimeoutW(window, 0x16, new IntPtr(1), logOff, 2, 5000, out answer);
+    }
+}
+'@
+[Session]::End([uint32]$env:WRENSMITH_CHECK_ID)
+"#;
+
 fn demand(is_so: bool, otherwise: &'static str) -> Checked {
     if is_so { Ok(()) } else { Err(otherwise.into()) }
 }
@@ -176,8 +246,8 @@ impl App {
         self.signal("TERM")?;
         #[cfg(windows)]
         {
-            // As the close button does. `taskkill` can also reach the hidden window through
-            // which GPUI gets its own messages, and without that one the app never ends.
+            // As the close button does. `WM_CLOSE` to the hidden window through which GPUI gets its own
+            // messages would take that window away, and without it the app never ends.
             // NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
             let id = self.0.id();
             let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");

@@ -24,7 +24,7 @@ use crate::language::Text;
 use item::Does;
 
 pub(crate) use item::Edit;
-pub use item::{Item, Name, Shortcut, State};
+pub use item::{Item, Name, Off, Shortcut, State};
 pub use place::{MenuName, Place};
 
 /// The system that this app is built for.
@@ -228,7 +228,8 @@ impl Menus {
             let submenu = |(name, items): (Text, Vec<MenuItem>)| {
                 MenuItem::submenu(Menu::new(name).items(items))
             };
-            for item in self.items.iter().filter(|item| item.is_in_menu) {
+            let shown = |item: &&Item| item.is_in_menu && item.state.off != Some(Off::LeftOut);
+            for item in self.items.iter().filter(shown) {
                 let Place(menu, group, _) = item.place;
                 if menu != name {
                     continue;

@@ -10,6 +10,8 @@ mod desk;
 mod direction;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod drawn;
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+mod edges;
 #[path = "../../examples/pictures/gallery/mod.rs"]
 mod gallery;
 mod language;
@@ -31,6 +33,13 @@ mod project_settings;
 mod projects;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod questions;
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a helper of a test may fail the test"
+)]
+mod reasons;
 #[expect(
     clippy::unwrap_used,
     clippy::panic,

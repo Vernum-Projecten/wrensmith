@@ -73,6 +73,10 @@ fn a_program_that_is_not_there_is_named(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_program_that_never_stops_writing_can_be_stopped_at_once(cx: &mut TestAppContext) {
     let (terminal, cx) = open(cx, |folder| helper(folder, "flood"));
+    terminal.until(cx, "the program", |cx| {
+        matches!(terminal.state(cx), State::Running)
+    });
+    cx.update(|window, cx| window.press("enter", cx));
     terminal.until_with(draw_a_while, cx, "a busy program", |_| {
         terminal.has_event(TerminalEvent::Busy)
     });

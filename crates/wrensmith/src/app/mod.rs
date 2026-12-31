@@ -15,7 +15,7 @@ use std::error::Error;
 use std::io;
 use std::time::Instant;
 
-use gpui_kit::{App, AsyncApp, SharedString, Task, application};
+use gpui_kit::{App, AsyncApp, OperatingSystem, SharedString, Task, application};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::language::Text;
@@ -227,6 +227,13 @@ pub fn add_items(menus: &mut Menus) {
     projects::add_items(menus);
     project::add_items(menus);
     computer::add_items(menus);
+}
+
+/// Whether a command that this system does not have is there on macOS.
+pub(crate) fn is_only_on_macos(command: &str) -> bool {
+    let mut menus = Menus::new(OperatingSystem::Mac);
+    add_items(&mut menus);
+    menus.can_have_keys(command)
 }
 
 #[cfg(test)]

@@ -36,27 +36,10 @@ pub(super) struct Row {
 impl Row {
     /// Makes the row, which the search finds by its name and by what it says about itself.
     pub(super) fn item(self, part: impl Fn(&App) -> AnyElement + 'static) -> SettingItem {
-        self.draw_with(part, |_| None)
-    }
-
-    /// Makes the same row with something below it, which says more about the value.
-    pub(super) fn item_with(
-        self,
-        part: impl Fn(&App) -> AnyElement + 'static,
-        more: impl Fn(&mut App) -> AnyElement + 'static,
-    ) -> SettingItem {
-        self.draw_with(part, move |cx| Some(more(cx)))
-    }
-
-    fn draw_with(
-        self,
-        part: impl Fn(&App) -> AnyElement + 'static,
-        more: impl Fn(&mut App) -> Option<AnyElement> + 'static,
-    ) -> SettingItem {
         let words = [Some(self.name), self.what].into_iter().flatten();
         SettingItem::render(move |options, _, cx| {
             let is_narrow = options.layout().is_vertical();
-            let row = self.draw(part(cx), more(cx), is_narrow, cx);
+            let row = self.draw(part(cx), is_narrow, cx);
             v_flex()
                 .w_full()
                 .when(self.is_divided, |this| divided(this, cx))
@@ -66,13 +49,7 @@ impl Row {
         .id(self.id)
     }
 
-    fn draw(
-        self,
-        part: AnyElement,
-        more: Option<AnyElement>,
-        is_narrow: bool,
-        cx: &App,
-    ) -> impl IntoElement + use<> {
+    fn draw(self, part: AnyElement, is_narrow: bool, cx: &App) -> impl IntoElement + use<> {
         let is_chosen = preferences::current(cx).is_chosen(self.setting);
         let muted = cx.theme().muted_foreground;
         let name = h_flex()
@@ -87,16 +64,7 @@ impl Row {
         let what = self.what;
         let what = what.map(|what| Label::new(what).id("what").text_color(muted));
         let words = v_flex().min_w(rems(9.)).flex_1().child(name).children(what);
-        let put_back = is_chosen.then(|| {
-            let setting = self.setting;
-            let name = SharedString::from(self.name);
-            let label = Text::new("editor_settings.put_back_name").with(&[("name", &name)]);
-            let words = Text::new("editor_settings.put_back");
-            button_with_icon("put-back", IconName::Undo2, words, cx)
-                .accessibility_label(label)
-                .flex_shrink_0()
-                .on_click(move |_, _, cx| preferences::change(Edit::PutBack(setting), cx))
-        });
+        let put_back = is_chosen.then(|| put_back(self.setting, self.name, cx));
         let (beside, below) = if self.is_wide || is_narrow {
             (None, Some(part))
         } else {
@@ -121,10 +89,20 @@ impl Row {
                     .children(put_back)
                     .children(beside),
             )
-            .children(more)
             .children(below)
             .children(problem(self.setting, cx))
     }
+}
+
+/// The button that lets the value of the app count again.
+pub(super) fn put_back(setting: Name, name: Text, cx: &App) -> Button {
+    let name = SharedString::from(name);
+    let label = Text::new("editor_settings.put_back_name").with(&[("name", &name)]);
+    let words = Text::new("editor_settings.put_back");
+    button_with_icon("put-back", IconName::Undo2, words, cx)
+        .accessibility_label(label)
+        .flex_shrink_0()
+        .on_click(move |_, _, cx| preferences::change(Edit::PutBack(setting), cx))
 }
 
 /// Puts a line between a row and the one above it.
@@ -144,7 +122,7 @@ fn usual(setting: Name) -> Option<SharedString> {
 }
 
 /// Shows that the file has something for this setting that does not count, and two ways out.
-fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
+pub(super) fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
     let problem = preferences::problem(setting, cx)?;
     let (title, use_usual) = if let Some(usual) = usual(setting) {
         let value = [("value", usual.as_str())];
@@ -173,7 +151,7 @@ fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
 pub(super) fn warning(
     title: SharedString,
     problem: &NotUsed,
-    repair: Button,
+    repair: impl Into<Option<Button>>,
     cx: &App,
 ) -> AnyElement {
     let warning = cx.theme().warning;
@@ -184,7 +162,7 @@ pub(super) fn warning(
         .flex_wrap()
         .gap_2()
         .child(show_file.on_click(move |_, _, cx| crate::messages::show_file(file.clone(), cx)))
-        .child(repair);
+        .children(repair.into());
     let icon = Icon::new(IconName::TriangleAlert)
         .small()
         .flex_shrink_0()

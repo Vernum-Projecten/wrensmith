@@ -76,6 +76,37 @@ pub(super) fn add_panels(menus: &mut Menus, kinds: &[PanelKind]) {
     }
 }
 
+/// Says why a command of a panel can do nothing now. `is_there` says whether the part with the focus can
+/// run a command.
+pub(crate) fn why_not(action: &dyn Action, is_there: &dyn Fn(&dyn Action) -> bool) -> Option<Text> {
+    let is = |other: &dyn Action| action.partial_eq(other);
+    if is(&CloseTab) {
+        return Some(Text::new("panel.why.no_file"));
+    }
+    let of_a_place: [&dyn Action; 4] = [&MoveLeft, &MoveRight, &MoveDown, &MoveToMiddle];
+    let why = if of_a_place.into_iter().any(is) {
+        Text::new("panel.why.is_there")
+    } else if is(&NextTab) || is(&PreviousTab) {
+        Text::new("panel.why.no_other_tab")
+    } else if is(&Hide) {
+        Text::new("panel.why.is_a_file")
+    } else if is(&Wider) || is(&Narrower) {
+        Text::new("panel.why.fixed_width")
+    } else if is(&Taller) || is(&Shorter) {
+        Text::new("panel.why.fixed_height")
+    } else if is(&FillWindow) {
+        Text::new("panel.why.no_panel")
+    } else {
+        return None;
+    };
+    // Each panel can fill the window.
+    Some(if is_there(&FillWindow) {
+        why
+    } else {
+        Text::new("panel.why.no_panel")
+    })
+}
+
 pub(super) fn add_items(menus: &mut Menus) {
     let close = Place(MenuName::File, 80, 5);
     menus.item(close, Text::new("menu.file.close_tab"), CloseTab);

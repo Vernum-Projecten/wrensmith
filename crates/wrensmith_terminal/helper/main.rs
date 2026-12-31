@@ -37,7 +37,11 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             say(b"\x07")?;
             hear()?;
         }
-        (Some("flood"), _) => flood(None)?,
+        (Some("flood"), _) => {
+            // Without a pause in between, a test only comes to an end once it knows that this began.
+            io::stdin().read_line(&mut String::new())?;
+            flood(None)?;
+        }
         (Some("flood-for"), Some(seconds)) => {
             let seconds = seconds.to_str().unwrap_or_default().parse()?;
             flood(Some(Duration::from_secs(seconds)))?;
