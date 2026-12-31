@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use wrensmith_process::Programs;
 use wrensmith_project::{Access, save};
 
+use crate::keeper::Keeper;
 use crate::problem::Cause;
-use crate::{Fits, Source, system, versions};
+use crate::{Source, system, versions};
 
 /// The message comes after so many starts without a window.
 const ENOUGH: u32 = 2;
@@ -116,12 +117,15 @@ impl Starts {
         let (sender, answer) = channel();
         thread::Builder::new()
             .name("newest".into())
-            .spawn(move || drop(sender.send(versions::newest(&source, SystemTime::now()))))
+            .spawn(move || {
+                let newest = versions::newest(&source, Keeper::App, SystemTime::now());
+                drop(sender.send(newest));
+            })
             .ok()?;
-        let newest = answer.recv_timeout(PATIENCE).ok()?.ok()?;
+        let (newest, _) = answer.recv_timeout(PATIENCE).ok()?.ok()?;
         let fits = system::fits(newest.oldest.as_deref(), programs);
-        (newest.release.version > self.version && !matches!(fits, Fits::Needs { .. }))
-            .then_some(newest.release.version)
+        (newest.version > self.version && newest.package.is_some() && !fits.is_no())
+            .then_some(newest.version)
     }
 
     fn text(&self, newer: Option<&Version>, page: &str) -> String {

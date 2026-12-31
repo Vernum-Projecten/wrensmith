@@ -100,7 +100,7 @@ pub struct Setup {
     pub source: Source,
     /// The folders of the app. A download stands in the cache, and what a person chose in the data.
     pub folders: Folders,
-    /// The app that an update replaces, or nothing to find it from the program that runs.
+    /// The app that an update replaces, or nothing to find out how the program that runs came here.
     pub installed: Option<PathBuf>,
     /// The team at Apple that has to have signed a new version. With nothing it is [`TEAM`].
     ///
