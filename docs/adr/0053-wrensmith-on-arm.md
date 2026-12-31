@@ -21,7 +21,7 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 
 1. **On macOS, Wrensmith supports Apple Silicon only.**
 2. **Our engine switches three parts of Bevy off on Qualcomm graphics:** GPU preprocessing, indirect drawing and GPU clustering. That goes away when Bevy or the
-   driver is repaired. It comes with 0.2.0, because the version for x86-64 runs there too
+   driver is repaired. It comes with 0.1.0, because the version for x86-64 runs there too
    ([#341](https://github.com/Vernum-Projecten/wrensmith/issues/341)).
 3. **Both systems are built and tested on ARM at night and before a release,** from 0.7.0
    ([#342](https://github.com/Vernum-Projecten/wrensmith/issues/342)). A pull request does it only when it touches
