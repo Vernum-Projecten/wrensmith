@@ -109,6 +109,7 @@ from_folder() {
   # Its own empty folder, because apt would not look at the hash of a package that a download left.
   use "file:$folder" "$work/none"
   options+=(-o Acquire::By-Hash=no)
+  [[ -z "${only_look:-}" ]] || options+=(--download-only)
   sudo apt-get "${options[@]}" update && sudo apt-get "${options[@]}" install "$@" && say_date "$folder"
 }
 
@@ -179,7 +180,8 @@ mirror() {
   begin
   [[ ! -e "$1" ]] || fail "$1 is there already"
   ask "$@"
-  say_date "$1"
+  # apt reads every package and installs none, before anybody takes this mirror for the old one.
+  only_look=yes from_folder "$@" || fail "apt does not take the new mirror"
 }
 
 self_test() {

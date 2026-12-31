@@ -22,6 +22,10 @@ jobs:
     name: mirror
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # One after the other. When a third one comes, GitHub drops the one that waits, and the third does the same work.
+    concurrency:
+      group: ubuntu-packages-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       actions: write # Removes the mirror of the day before.
       contents: read
@@ -50,6 +54,8 @@ jobs:
           set -euo pipefail
           all="$(gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 --json id,key)"
           jq -e --arg new "$PREFIX$GITHUB_RUN_ID" 'any(.key == $new)' <<< "$all" > /dev/null
-          jq -r --arg new "$PREFIX$GITHUB_RUN_ID" '.[] | select(.key != $new) | .id' <<< "$all" | while read -r id; do
+          # A run that began later has a higher number, and its mirror stays.
+          jq -r --arg prefix "$PREFIX" --argjson run "$GITHUB_RUN_ID" \
+            '.[] | select((.key | ltrimstr($prefix) | tonumber) < $run) | .id' <<< "$all" | while read -r id; do
             gh cache delete "$id"
           done
