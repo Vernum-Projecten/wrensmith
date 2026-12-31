@@ -6,7 +6,6 @@
 mod computer;
 mod facts;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
@@ -17,12 +16,13 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    WindowBounds, WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
+    FocusHandle, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, actions, div, prelude::FluentBuilder, px, rems, size,
 };
 
-use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite, logo};
+use crate::app::logo::Logo;
+use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::pieces::{WithTip, at_start};
@@ -103,7 +103,7 @@ struct AboutWindow {
     reading: Option<Task<()>>,
     /// Runs while the button says that the facts were copied.
     copied: Option<Task<()>>,
-    logo: Arc<Image>,
+    logo: Logo,
     focus: FocusHandle,
     /// The main button, which has the focus first.
     close: FocusHandle,
@@ -136,7 +136,7 @@ impl AboutWindow {
                     cx.notify();
                 }));
             })),
-            logo: logo::large(),
+            logo: Logo::large(),
             focus: cx.focus_handle(),
             close,
             _place: Remembered::new(Which::About, window, cx),
@@ -155,7 +155,7 @@ impl AboutWindow {
         } else {
             row.flex_row_dir(cx).items_center()
         };
-        row.child(at_start(img(Arc::clone(&self.logo)).size_20(), cx).w_auto())
+        row.child(at_start(self.logo.show(rems(5.)), cx).w_auto())
             .child(
                 v_flex()
                     .min_w_0()

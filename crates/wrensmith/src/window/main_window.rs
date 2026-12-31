@@ -1,21 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::sync::Arc;
-
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, Image,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Task, Window, WindowBounds, WindowOptions, div, img, px, rems, size,
+    Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, div, px, rems, size,
 };
 
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::layout::LayoutOwner;
 
-use crate::app::logo;
+use crate::app::logo::Logo;
 use crate::bars::Bars;
 use crate::home::{self, Home};
 use crate::layouts::{self, Known};
@@ -109,7 +107,7 @@ fn of(root: &ProjectRoot, cx: &mut App) -> Entity<Project> {
 }
 
 struct MenuBar {
-    logo: Arc<Image>,
+    logo: Logo,
     menus: Entity<AppMenuBar>,
 }
 
@@ -204,7 +202,7 @@ impl MainWindow {
         let messages = messages::show_in(&focus, window, cx);
         Self {
             menu_bar: window::has_menu_row(SYSTEM).then(|| MenuBar {
-                logo: logo::small(),
+                logo: Logo::small(),
                 menus: AppMenuBar::new(cx),
             }),
             bars,
@@ -301,7 +299,7 @@ impl Render for MainWindow {
                             .flex_row_dir(cx)
                             .h_full()
                             .gap_2()
-                            .child(img(Arc::clone(&bar.logo)).size_5())
+                            .child(bar.logo.show(rems(1.25)))
                             .child(bar.menus.clone()),
                     ),
                 )
