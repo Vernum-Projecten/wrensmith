@@ -32,6 +32,7 @@ def package($all; $end; $os; $arch; $format):
     assets: [
       package($newest.assets; "-macos-arm64.tar.gz"; "macos"; "aarch64"; "tar.gz"),
       package($newest.assets; "-windows-x86_64.msi"; "windows"; "x86_64"; "msi"),
-      package($newest.assets; "-linux-x86_64.AppImage"; "linux"; "x86_64"; "appimage")
+      package($newest.assets; "-linux-x86_64.AppImage"; "linux"; "x86_64"; "appimage"),
+      package($newest.assets; "_amd64.deb"; "linux"; "x86_64"; "deb")
     ]
   }

@@ -134,7 +134,7 @@ fn follow(world: &mut World, mut read: Local<MessageCursor<WindowEvent>>, mut la
         }
     }
     if matches!(world.resource::<Hand>(), Hand::Drags(_)) {
-        // Bevy smooths the way, so it wants to know of a round without a move too.
+        // Bevy goes the last way again in each round, so it wants to know of one without a move too.
         with_camera(world, |mut camera| {
             camera.control.send_screenspace_input(dragged);
         });

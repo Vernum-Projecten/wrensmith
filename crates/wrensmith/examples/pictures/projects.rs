@@ -606,7 +606,9 @@ fn git(to: &Path) -> Made {
     scene.wait("the end of the build", &|window| has_run(window))?;
     scene.run("wrensmith::CloseProject", None)?;
     scene.wait_for("projects")?;
-    fs::write(&config, format!("{text}\tfsmonitor = ./tools/watch\n"))?;
+    let more =
+        "[filter \"lfs\"]\n\tprocess = git-lfs filter-process\n[include]\n\tpath = ../../more\n";
+    fs::write(&config, format!("{text}{more}"))?;
     scene.open_folder(&folder)?;
     scene.wait_for("note-git")?;
     scene.wait("the end of the build", &|window| has_run(window))?;
@@ -617,9 +619,9 @@ fn git(to: &Path) -> Made {
     scene.click("cancel")?;
     desk::write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n")?;
     scene.click("build-again")?;
-    scene.wait_for("look-again")?;
-    scene.draw("project-trust-ended", to)?;
-    scene.click("look-again")?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("trust-ended", to)?;
+    scene.click("look-at-folder")?;
     scene.wait_for("because")?;
     scene.draw("trust-again", to)
 }

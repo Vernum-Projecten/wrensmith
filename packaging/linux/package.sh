@@ -74,6 +74,8 @@ ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run --no-appstream \
 deb="$work/deb"
 common "$deb"
 install -D -m 755 -t "$deb/usr/lib/wrensmith" "$programs/wrensmith" "$programs/wrensmith_engine"
+# With this file the app tells a person to open a new .deb.
+install -m 644 /dev/null "$deb/usr/lib/wrensmith/deb-package"
 mkdir -p "$deb/usr/bin" "$deb/DEBIAN" "$work/debian"
 ln -s ../lib/wrensmith/wrensmith "$deb/usr/bin/wrensmith"
 # The tool of Debian finds the libraries that the programs name. They load Vulkan while they run.

@@ -28,11 +28,13 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    When the engine has its own code, the shell and the engine are checked apart, because
    nothing may depend on the other side.
 4. **Work runs side by side.** Lints and tests are separate jobs on each system.
-   What needs no window, such as the tests with real disks, runs in the job `system`.
+   What needs no window runs in the job `system`, such as the tests of checkpoints, Git and other programs.
+   The tests with real disks run one after the other, in the job `disks`. With it one run uses the 5 macOS jobs of GitHub.
 5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
    performance, and long tests with random input. A failure there opens an issue, and is
    fixed before new work.
-6. **Compiled libraries are saved** by `main` and reused by pull requests.
+6. **Compiled libraries are saved** by `main` and reused by pull requests, also when a step fails. Before that,
+   `scripts/checks/keep-used.sh` asks Cargo which builds the job used, and takes the others away.
 7. **Packages of Ubuntu come from a mirror of our own**, so a job needs their servers only when it wants something new. The night makes
    one mirror for all jobs, always from Ubuntu, with the signed lists as they came. apt checks the signature and each hash every time, and each job says how
    old the lists are. When a job has to ask Ubuntu, it leaves a server that is too slow after two minutes, and stops after six. A release
@@ -54,7 +56,5 @@ touches.
   So one set for all jobs has to stay below that.
 - On 31 December 2026 the caches were over the 10 GB, so each new one pushed out another. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB
   with each library once. Each set also has the same 240 MB of crates that Cargo downloaded. The mirror of Ubuntu has 99 MB, and the night removes the one before.
-- The saved libraries grow with each update, because `rust-cache` 2.9.3 keeps every build of a
-  library that is still in use. One set went from 5.5 to 7.1 GB in a day, by new
-  libraries and by old builds together. The number in `CACHE` in `ci.yml` starts them again, at the
-  price of one slow run on `main`.
+- `rust-cache` 2.9.3 keeps every build of a library that is still in use, and one set went from 5.5 to 7.1 GB in a day, by new
+  libraries and by old builds together. So we take the old ones away ourselves. The number in `CACHE` in `ci.yml` starts all sets again, at the price of one slow run on `main`.

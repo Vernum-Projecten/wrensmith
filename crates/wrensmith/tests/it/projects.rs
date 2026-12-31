@@ -285,7 +285,7 @@ fn a_project_that_changed_what_it_starts_asks_again(cx: &mut TestAppContext) {
     write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
     click("build-again", cx);
     wait_work("have changed since you trusted it. Look at them", cx);
-    click("look-again", cx);
+    click("look-at-folder", cx);
     wait_words("The programs that this project can start have changed", cx);
     click("trust", cx);
     wait_work("The game is built", cx);

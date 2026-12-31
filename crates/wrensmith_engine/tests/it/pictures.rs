@@ -197,6 +197,10 @@ fn nothing_is_drawn_before_the_view_has_a_size() -> Outcome {
     assert!(running.engine.picture().is_none(), "it was drawn before");
     let size = running.engine.input(view(100, 100, 1.0));
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
+    // The number holds on a slow computer too, where an earlier picture would come after that look.
+    let shows = format!(" shows={}", size.get());
+    let line = running.process.wait_for_line(&shows)?;
+    assert!(line.contains(" first=1 "), "{line}");
     Ok(())
 }
 

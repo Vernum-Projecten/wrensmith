@@ -170,6 +170,7 @@ sequenceDiagram
   others open. An engine that ended before its project was open had none. When a second scene meets
   the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
   A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
+  An engine that ran for less than an hour and reached no scene uses up one of its five starts.
   `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
   it when the engine named a lost graphics card, a driver that built no shader, the system or its own
@@ -182,8 +183,8 @@ sequenceDiagram
   is only unknown, as from a newer version, is refused, and the connection stays.
 
 **In the app,** each project window has one engine. It starts with the first scene that somebody
-looks at, and ends with the window or with the trust in the project. The app asks for the scene of
-the tab in front only, so a crash has one suspect. A tab that nobody sees takes no pictures, and
+looks at, and ends with the window or with the trust in the project. The app looks at that trust again
+before each scene. It asks for the scene of the tab in front only, so a crash has one suspect. A tab that nobody sees takes no pictures, and
 gives back the memory of its last one. GPUI gets each picture without a copy, in the pixels that the
 panel covers. While a panel changes size, the last picture fills it until the next one comes.
 
@@ -442,9 +443,12 @@ has the reasons.
   process compare an open folder in the same way. The engine gets one with `OpenProject`, and `ProjectPath`
   then opens, lists and saves each file from the compared folder. With another folder it answers
   `Refusal::NotTheTrustedFolder`, and `FolderAway` when nothing is there. It tells `Event::FolderMissing`
-  as soon as one of its threads sees that. The scenes stay open with their edits. The app does not ask again yet.
-  `TrustFile::give_id` belongs after a saved
-  setting of the project. No screen calls it yet.
+  as soon as one of its threads sees that. The scenes stay open with their edits. The app then asks the
+  disk itself. It also looks when a window comes to the front, every two seconds while a build or a game
+  runs, and right before the engine gets the folder or a scene of it. `Trusted::folder` in `wrensmith` is
+  the only place that gives the engine a folder. When the folder of the game was made anew in the same
+  project, as Git can do it, the mark is another one and a new engine starts.
+  `TrustFile::give_id` belongs after a saved setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by
   itself whether it is there, gone, or on a disk that is not connected.
@@ -634,7 +638,7 @@ sequenceDiagram
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |
+| `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted, and folders that the app makes for itself. The engine needs it in a game too | No |
 | `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |

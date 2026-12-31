@@ -242,7 +242,7 @@ impl CardWatch {
     ///
     /// The news that it is gone comes when somebody asks the device, together with other news. Bevy
     /// works on those with locks that a thread that just panicked can hold. The question for a
-    /// buffer needs none of that.
+    /// buffer needs some locks too. The thread waits two seconds at most, and then it lets them go.
     pub(super) fn find_trouble(&self) -> Option<Trouble> {
         self.told_for_sure().or_else(|| {
             // What broke can break this question too.
@@ -280,8 +280,7 @@ impl CardWatch {
                 mapped_at_creation,
             })
         };
-        // NOTE: This one is not mapped. wgpu would need a lock to fill it, and the thread that panicked
-        // can hold that one.
+        // It is not mapped, because wgpu would then make a second one of this size and need one more lock.
         drop(ask(MUST_BE_FREE, BufferUsages::COPY_DST, false));
         let buffer = ask(COPY_BUFFER_ALIGNMENT, BufferUsages::MAP_WRITE, true);
         let has_memory = buffer.slice(..).get_mapped_range().is_ok();
@@ -368,13 +367,14 @@ impl Drop for News {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::fs;
     use std::path::Path;
     use std::sync::Arc;
 
     use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT};
-    use bevy::render::settings::{Backends, WgpuFeatures, WgpuSettings};
+    use bevy::render::renderer::{RenderDevice, RenderQueue};
+    use bevy::render::settings::{Backends, RenderResources, WgpuFeatures, WgpuSettings};
     use wgpu::hal::DeviceError;
     use wgpu::{Backend, MemoryBudgetThresholds, PollType};
     use wrensmith_link::message::ReasonCode;
@@ -440,6 +440,26 @@ mod tests {
         assert_eq!(Graphics::open(&too_much).err(), Some(Missing::Answer));
     }
 
+    /// Opens the graphics card with these settings.
+    ///
+    /// The driver of a virtual Mac sometimes builds no shader, also none of those that wgpu needs to open
+    /// the card. The app starts another engine then.
+    fn open(settings: &WgpuSettings) -> Graphics {
+        let mut found = Graphics::open(settings);
+        for _ in 0..2 {
+            if matches!(found, Err(Missing::Answer)) {
+                println!("the graphics card did not open, so the test tries again");
+                found = Graphics::open(settings);
+            }
+        }
+        found.expect("something that draws")
+    }
+
+    pub(crate) fn open_card() -> (RenderDevice, RenderQueue) {
+        let RenderResources(device, queue, ..) = open(&WgpuSettings::default()).0;
+        (device, queue)
+    }
+
     /// Finds a card that wgpu gives up when so much of its memory is in use, in percent.
     fn card(limit: Option<u8>) -> (CardWatch, Backend) {
         let settings = WgpuSettings {
@@ -449,16 +469,7 @@ mod tests {
             },
             ..WgpuSettings::default()
         };
-        // The driver of a virtual Mac sometimes builds no shader, also none of those that wgpu needs to
-        // open the card. The app starts another engine then.
-        let mut found = Graphics::open(&settings);
-        for _ in 0..2 {
-            if matches!(found, Err(Missing::Answer)) {
-                println!("the graphics card did not open, so the test tries again");
-                found = Graphics::open(&settings);
-            }
-        }
-        let found = found.expect("something that draws");
+        let found = open(&settings);
         let backend = found.0.2.backend;
         let card = CardWatch::new(found.device());
         card.start(|| {});

@@ -466,10 +466,14 @@ impl TrustFile {
         let name = book
             .name(&question.root)
             .ok_or(NotRemembered::NameIsNoText)?;
-        Ok(self.change(book, &|document| {
+        let changed = self.change(book, &|document| {
             let entry = Entry::with_answer(Some(document), Some(&name), question, saw_git);
             put(document, &name, &entry);
-        })?)
+        })?;
+        if let Some(mark) = &question.folder {
+            book.hold(&name, mark);
+        }
+        Ok(changed)
     }
 
     fn change(&self, book: &Book, edit: &dyn Fn(&mut DocumentMut)) -> Result<Changed, ChangeError> {

@@ -128,8 +128,7 @@ flowchart TB
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_update` finds a new version, checks it and puts it in place
-  ([ADR 0047](adr/0047-downloads-and-updates.md)). It is the only one that uses `gpui-updater-core`. That
-  library starts `msiexec` on Windows and `dpkg-query` on Linux by itself.
+  ([ADR 0047](adr/0047-downloads-and-updates.md)).
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
