@@ -5,6 +5,10 @@
 //!
 //! It does what [`save_if`] does, from an open folder. A path would be looked up anew for each step.
 
+#[cfg(test)]
+mod tests;
+
+use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::thread;
@@ -28,7 +32,30 @@ pub fn save_in_project<E: From<SaveError>>(
     place: &ProjectPath,
     contents: &[u8],
     access: Access,
+    last_look: impl FnMut() -> Result<bool, E>,
+) -> Result<Saving, E> {
+    save_with(place, contents, access, last_look, |what| match what {
+        Flush::File(file) => flush::flush(file),
+        #[cfg(unix)]
+        Flush::Folder(folder) => flush::folder(folder),
+    })
+}
+
+/// What a save brings to the disk.
+enum Flush<'a> {
+    /// The new file, before it gets its name.
+    File(&'a File),
+    /// The folder with the new name in it. Windows has no way to do that.
+    #[cfg(unix)]
+    Folder(&'a File),
+}
+
+fn save_with<E: From<SaveError>>(
+    place: &ProjectPath,
+    contents: &[u8],
+    access: Access,
     mut last_look: impl FnMut() -> Result<bool, E>,
+    mut flush: impl FnMut(Flush<'_>) -> io::Result<()>,
 ) -> Result<Saving, E> {
     let path = place.absolute();
     let lookup = |source| SaveError::Lookup {
@@ -52,8 +79,15 @@ pub fn save_in_project<E: From<SaveError>>(
         path: path.to_owned(),
         source,
     };
-    let temporary =
-        write_beside(&folder, name, contents, existing.as_ref(), access).map_err(write_error)?;
+    let temporary = write_beside(
+        &folder,
+        name,
+        contents,
+        existing.as_ref(),
+        access,
+        &mut flush,
+    )
+    .map_err(write_error)?;
     let temporary = Path::new(&temporary);
     let rename = || folder.rename(temporary, name);
     let saving = look_and_try(is_held, thread::sleep, &mut last_look, rename);
@@ -69,7 +103,8 @@ pub fn save_in_project<E: From<SaveError>>(
     #[cfg(unix)]
     if saving == Saving::Saved {
         is_in_its_place(place, around, &folder).map_err(replace_error)?;
-        flush::told(folder.to_flush().and_then(|folder| flush::folder(&folder)));
+        let folder = folder.to_flush();
+        flush::told(folder.and_then(|folder| flush(Flush::Folder(&folder))));
     }
     Ok(saving)
 }
@@ -118,6 +153,7 @@ fn write_beside(
     contents: &[u8],
     existing: Option<&Permissions>,
     access: Access,
+    flush: &mut impl FnMut(Flush<'_>) -> io::Result<()>,
 ) -> io::Result<String> {
     let prefix = format!(".{}.", name.display());
     let mut options = OpenOptions::new();
@@ -148,7 +184,7 @@ fn write_beside(
         if let Some(permissions) = existing.filter(|_| cfg!(unix)) {
             file.set_permissions(permissions.clone())?;
         }
-        flush::flush(&file.try_clone()?.into_std())
+        flush(Flush::File(&file.try_clone()?.into_std()))
     };
     let written = write();
     if written.is_ok() {

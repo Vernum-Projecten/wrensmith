@@ -147,6 +147,14 @@ fn another_folder_is_refused_and_ours_works_again() -> Outcome {
         file.open().is_err() && project.take_seen().is_empty(),
         "told once"
     );
+    // It is told each time that the folder goes, also when it came back in between.
+    for _ in 0..2 {
+        fs::rename(&ours, &place)?;
+        assert_eq!(io::read_to_string(file.open()?)?, "ours");
+        fs::rename(&place, &ours)?;
+        assert!(file.open().is_err());
+        assert_eq!(project.take_seen(), [WrongFolder::Away], "away again");
+    }
     make(&place, OTHER)?;
     for error in [
         file.open().map(drop),
