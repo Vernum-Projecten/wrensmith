@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use wrensmith::Outside;
+use wrensmith::{NewUpdater, Outside};
 use wrensmith_build::computer::Places;
 use wrensmith_process::{Environment, Setup};
 use wrensmith_project::{Build, Folders, Surroundings, System, readable};
@@ -27,6 +27,8 @@ pub(crate) struct Desk {
     pub(crate) system: System,
     /// Whether the shell or the registry says what programs get.
     pub(crate) asks_the_system: bool,
+    /// What looks for new versions of the app.
+    pub(crate) updater: Option<NewUpdater>,
 }
 
 impl Desk {
@@ -43,6 +45,7 @@ impl Desk {
             system: System::current(),
             // On Windows the tools of the real computer are only in the registry.
             asks_the_system: cfg!(windows),
+            updater: None,
         };
         // The folder of this Cargo also has its compiler, so no other one is used.
         let cargo = std::env::var_os("CARGO").map(PathBuf::from);
@@ -155,6 +158,7 @@ impl Desk {
             places,
             cargo_home: Some(self.home().join(".cargo")),
             user_behind_sudo: None,
+            updater: self.updater.clone(),
         }
     }
 
@@ -230,6 +234,8 @@ pub(crate) fn wait_until(
         if std::time::Instant::now() > end {
             return false;
         }
+        // NOTE: `TestScheduler` of gpui_scheduler 0.3.0 counts each `VisualTestContext` in a `u16`, so a loop
+        // without a pause uses them all up within seconds.
         std::thread::sleep(PAUSE);
     }
 }

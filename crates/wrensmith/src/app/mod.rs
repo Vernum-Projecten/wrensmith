@@ -15,16 +15,17 @@ use std::error::Error;
 use std::io;
 use std::time::Instant;
 
-use gpui_kit::{App, AsyncApp, OperatingSystem, SharedString, Task, application};
+use gpui_kit::{App, AppContext, AsyncApp, OperatingSystem, SharedString, Task, application};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
+use crate::updates::ThisStart;
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
     language, messages, opening, palette, preferences, project, projects, scenes, tasks, theme,
-    tools, window,
+    tools, updates, window,
 };
 
 pub use icons::Icons;
@@ -46,9 +47,14 @@ pub fn run() {
     // NOTE: no specification governs this: our own design. Without a home folder nothing can
     // be kept, and a message says so.
     let folders = Folders::find(Build::current(), &Surroundings::current()).ok();
-    match process::begin(folders.as_ref(), env::args_os().skip(1)) {
-        Beginning::HandedOver => {}
-        Beginning::AlreadyOpen(why) => explain(why, folders),
+    let mut this_start = ThisStart::default();
+    let goes_on = || {
+        this_start = ThisStart::begin(folders.as_ref());
+        this_start.goes_on(folders.as_ref())
+    };
+    match process::begin_when(folders.as_ref(), env::args_os().skip(1), goes_on) {
+        Beginning::HandedOver | Beginning::NotWanted => {}
+        Beginning::AlreadyOpen(why) => explain(why, folders, this_start),
         Beginning::First(mut begun) => {
             begun.install();
             tracing::debug!(milliseconds = milliseconds(started), "the files are read");
@@ -63,7 +69,7 @@ pub fn run() {
                 begun.hear_signals(cx);
                 begun.connect(cx);
                 let opening = MainWindow::open(cx);
-                or_stop(opening, started, cx);
+                or_stop(opening, started, this_start, cx);
             });
         }
     }
@@ -90,7 +96,7 @@ pub fn open_with(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) 
 
 fn begin_in(folders: &Folders, outside: Option<io::Result<Outside>>, cx: &mut App) {
     match process::begin(Some(folders), []) {
-        Beginning::HandedOver => {}
+        Beginning::HandedOver | Beginning::NotWanted => {}
         Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
         Beginning::First(begun) => {
             add_panels(cx);
@@ -112,7 +118,7 @@ fn connect_tools(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) 
 }
 
 /// Says that the app is open already, in the look that the person chose.
-fn explain(why: AlreadyOpen, folders: Option<Folders>) {
+fn explain(why: AlreadyOpen, folders: Option<Folders>, this_start: ThisStart) {
     let started = Instant::now();
     let before = folders.map(|folders| preferences::Before::read(&folders));
     application().with_assets(Icons).run(move |cx| {
@@ -121,18 +127,26 @@ fn explain(why: AlreadyOpen, folders: Option<Folders>) {
             preferences::show(&before, cx);
         }
         let opening = already_open::open(why, cx);
-        or_stop(opening, started, cx);
+        or_stop(opening, started, this_start, cx);
     });
 }
 
 /// Stops the process when its first window does not open.
-fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &mut App) {
+fn or_stop(
+    opening: Task<Result<(), StartError>>,
+    started: Instant,
+    this_start: ThisStart,
+    cx: &mut App,
+) {
     let task = cx.spawn(async move |cx| match opening.await {
         Ok(()) => {
             tracing::info!(
                 milliseconds = milliseconds(started),
                 "the first window is open"
             );
+            // It waits for the disk.
+            cx.background_spawn(async move { this_start.opened() })
+                .await;
         }
         Err(error) => stop(&error, cx).await,
     });
@@ -190,6 +204,7 @@ pub fn start(cx: &mut App) {
     projects::hear_commands(cx);
     opening::connect(cx);
     computer::connect(cx);
+    updates::connect(cx);
     menus::add(cx, add_items);
     cx.on_window_closed(|cx, _| {
         // The windows beside the editor alone do not keep the app running.
@@ -208,6 +223,7 @@ pub fn start(cx: &mut App) {
 fn add_panels(cx: &mut App) {
     project::add_panels(cx);
     scenes::add_panels(cx);
+    updates::add_button(cx);
 }
 
 /// Adds the items of every feature that the app has from the start.
@@ -227,6 +243,7 @@ pub fn add_items(menus: &mut Menus) {
     projects::add_items(menus);
     project::add_items(menus);
     computer::add_items(menus);
+    updates::add_items(menus);
 }
 
 /// Whether a command that this system does not have is there on macOS.
@@ -238,7 +255,32 @@ pub(crate) fn is_only_on_macos(command: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::what_to_do;
+    use std::time::Instant;
+
+    use gpui_kit::{Task, TestAppContext};
+
+    use super::{or_stop, what_to_do};
+    use crate::process::tests::folders;
+    use crate::updates::ThisStart;
+
+    /// Otherwise the third good start would ask whether the person needs help.
+    #[gpui_kit::test]
+    fn a_window_sets_the_count_of_the_starts_back(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let around = tempfile::tempdir().unwrap();
+        let folders = folders(around.path());
+        let begin = || ThisStart::begin(Some(&folders));
+        for _ in 0..3 {
+            let start = begin();
+            assert!(start.goes_on_without_help());
+            cx.update(|cx| or_stop(Task::ready(Ok(())), Instant::now(), start, cx));
+            cx.run_until_parked();
+        }
+        // Without a window it is another thing.
+        drop(begin());
+        drop(begin());
+        assert!(!begin().goes_on_without_help());
+    }
 
     #[test]
     fn a_failed_start_names_a_log_only_when_there_is_one() {

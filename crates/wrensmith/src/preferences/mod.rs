@@ -31,7 +31,7 @@ use gpui_kit::{
     App, AppContext, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window,
 };
 use wrensmith_project::Folders;
-use wrensmith_project::settings::{Settings, SettingsFiles, ValueText};
+use wrensmith_project::settings::{Setting, Settings, SettingsFiles, ValueText};
 
 use crate::language::Text;
 use crate::tasks::EVERY;
@@ -60,6 +60,11 @@ impl Before {
             files: Arc::new(Files::new(files)),
             settings,
         }
+    }
+
+    /// Returns what the files say for a setting that is on or off.
+    pub(crate) fn says(&self, setting: &Setting<bool>) -> bool {
+        self.settings.get(setting)
     }
 }
 
