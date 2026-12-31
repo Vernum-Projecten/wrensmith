@@ -14,7 +14,9 @@ use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
 use crate::messages::Made;
 use crate::projects::{Scene, new_desk};
-use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
+use crate::stand_in::{
+    StandIn, failed, loading, offer, offered, preparing, ready, ready_beside_a_newer_one,
+};
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     let checked = SystemTime::now();
@@ -41,6 +43,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         ),
         ("preparing", preparing(), Keeper::App),
         ("on-quit", ready(), Keeper::App),
+        ("on-quit-and-newer", ready_beside_a_newer_one(), Keeper::App),
         ("not-from-us", not_ours, Keeper::App),
         ("does-not-start", no_start, Keeper::App),
         ("no-answer", no_answer, Keeper::App),

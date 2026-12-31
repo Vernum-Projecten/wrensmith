@@ -561,7 +561,9 @@ A game or a build that a restart ends has its name there.
 
 ![Update screen when the game runs: one thing is still running, with buttons to wait or to end it and restart](update-running.jpg)
 
-A version that needs a newer system says which one, and which one you have.
+"Later" is quiet for a day. A version that is ready still goes in when you quit.
+
+A version that needs a newer system says which one, and which one you have. When an older one is ready, that one stays, and the same sentence stands below it.
 
 ![Update screen for a system that is too old: the version that it needs and the one that you have, with buttons to skip this version or to close](update-old-system.jpg)
 
@@ -578,6 +580,7 @@ Every other problem looks the same, with these words:
 | The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
 | No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
 | No right to write in the folder for downloads | Wrensmith may not write in ~/Library/Caches/eu.wrensmith.Wrensmith, where it keeps the download. Make sure that this folder is yours, and try again. |
+| A link or a file in the place of that folder | A link or a file stands in the place of ~/Library/Caches/eu.wrensmith.Wrensmith, where Wrensmith keeps the download. Move it away, and try again. |
 | Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
 | A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
 | Not all of it arrived | The new version did not arrive whole. Try again. |

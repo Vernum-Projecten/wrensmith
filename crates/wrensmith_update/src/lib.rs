@@ -14,6 +14,7 @@
 //!   try this one, and the second helps when no window came
 
 mod download;
+mod downloads;
 mod keeper;
 mod memory;
 mod offer;

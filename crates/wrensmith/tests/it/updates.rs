@@ -13,7 +13,9 @@ use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
 use crate::desk::{Desk, write};
 use crate::person::*;
-use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
+use crate::stand_in::{
+    StandIn, failed, loading, offer, offered, preparing, ready, ready_beside_a_newer_one,
+};
 
 const WINDOW: &str = "update-window";
 
@@ -194,6 +196,16 @@ fn a_ready_version_goes_in_at_the_end(cx: &mut TestAppContext) {
     assert_eq!(updater.wanted(), ["install"]);
 }
 
+/// The person hears of both, and the ready one still goes in.
+#[gpui_kit::test]
+fn a_ready_version_stands_beside_a_newer_one_that_does_not_fit(cx: &mut TestAppContext) {
+    let (_desk, _updater) = begin(StandIn::new(ready_beside_a_newer_one()), cx);
+    click("update", cx);
+    wait_words("Wrensmith 0.3.0 is ready.", cx);
+    wait_words("Wrensmith 0.4.0 needs", cx);
+    wait_id("restart", cx);
+}
+
 /// The system gives the app only a moment at the end of a session.
 #[gpui_kit::test]
 fn a_ready_version_waits_when_the_system_ends_the_app(cx: &mut TestAppContext) {
@@ -253,6 +265,11 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
     wait_words("Ready. One thing is still running:", cx);
     let window = wait_words("The build of herd goes on.", cx);
     assert_eq!(updater.wanted(), NOTHING, "only a yes restarts it");
+    // It is quiet for a day then, and still goes in at the end.
+    click("leave", cx);
+    wait_wanted(&updater, &["later"], cx);
+    click("update", cx);
+    wait_words("The build of herd goes on.", cx);
     write(&folder.join("go"), "").unwrap();
     wait_work("It is installed when you quit Wrensmith.", cx);
     assert!(cx.windows().contains(&window));
@@ -277,6 +294,10 @@ fn a_problem_says_what_helps(cx: &mut TestAppContext) {
     updater.becomes(&failed(Step::Download, theirs));
     wait_words("Wrensmith may not write in", cx);
     wait_words("downloads, where it keeps the download.", cx);
+    let link = Problem::NotAFolder(desk.home().join("downloads"));
+    updater.becomes(&failed(Step::Download, link));
+    wait_words("A link or a file stands in the place of", cx);
+    wait_words("Move it away, and try again.", cx);
     click("try-again", cx);
     wait_wanted(&updater, &["download"], cx);
     updater.becomes(&failed(Step::Prepare, Problem::DoesNotStart("no".into())));

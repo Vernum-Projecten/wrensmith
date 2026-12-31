@@ -94,6 +94,10 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>, cx: &App) -> Sha
             let folder = projects::folder_words(folder, cx);
             return Text::new("updates.problem.no_folder").with(&[("folder", &folder)]);
         }
+        Problem::NotAFolder(folder) => {
+            let folder = projects::folder_words(folder, cx);
+            return Text::new("updates.problem.not_a_folder").with(&[("folder", &folder)]);
+        }
         Problem::WrongPlace(_) if cfg!(target_os = "macos") => {
             Text::new("updates.problem.not_in_applications")
         }
@@ -135,6 +139,7 @@ pub(super) mod tests {
             page: None,
             deb: None,
             fits: Fits::Yes,
+            newer: None,
         }
     }
 

@@ -460,6 +460,14 @@ impl UpdateWindow {
                 Text::new("updates.ready.end_and_restart").count(count, &[]),
             )
         };
+        // The person hears why it is not the newest one.
+        let newer = offer.newer.as_ref().and_then(|newer| match &newer.fits {
+            Fits::Needs { oldest, present } => {
+                let system = &self.updating.read(cx).system;
+                Some(system.too_old(&newer.version.to_string(), oldest, present))
+            }
+            _ => None,
+        });
         let mark = (count > 0).then(|| {
             let icon = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
             icon.text_color(cx.theme().warning)
@@ -473,16 +481,17 @@ impl UpdateWindow {
                     .children(mark)
                     .child(text("ready", says).font_semibold()),
             )
-            .child(text("running", what).text_color(muted));
+            .child(text("running", what).text_color(muted))
+            .children(newer.map(|says| text("newer", says).text_color(muted)));
         let leave = if count > 0 {
-            Text::new("updates.later")
+            self.later()
         } else {
-            Text::new("updates.close")
+            self.closes(Text::new("updates.close"))
         };
         let restarts = button("restart", name)
             .primary()
             .on_click(|_, _, cx| restart(cx));
-        row(Some(words), vec![self.closes(leave), restarts], cx)
+        row(Some(words), vec![leave, restarts], cx)
     }
 }
 
