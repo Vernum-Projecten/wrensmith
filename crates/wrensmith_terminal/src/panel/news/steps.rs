@@ -15,7 +15,7 @@ use crate::screen::Frame;
 #[derive(Debug, Default)]
 pub(super) struct Steps {
     last: Option<Arc<Frame>>,
-    /// How many lines the person had sent.
+    /// How many lines the person had sent when the screen was cleared last.
     sent: usize,
 }
 
@@ -28,7 +28,6 @@ impl Steps {
         sent: usize,
     ) -> (Arc<Frame>, Range<usize>, bool) {
         let last = self.last.replace(Arc::clone(now));
-        let has_sent = std::mem::replace(&mut self.sent, sent) != sent;
         let whole = (Arc::clone(now), 0..0, false);
         let Some(last) = last.filter(|last| {
             let is_other = last.modes.fills_the_screen() != now.modes.fills_the_screen();
@@ -36,6 +35,10 @@ impl Steps {
         }) else {
             return whole;
         };
+        let has_sent = self.sent != sent;
+        if last.cleared != now.cleared {
+            self.sent = sent;
+        }
         let (old, new) = (Lines::of(&last), Lines::of(now));
         let gone = if has_sent && new.was_cleared_since(&old) {
             // The same answer again would be no change.
@@ -75,6 +78,9 @@ mod tests {
         let mut steps = Steps::default();
         screen.feed(before.as_bytes());
         steps.next(&Arc::new(screen.frame()), false, 0);
+        // The window draws the key before the answer is there.
+        let key = Arc::new(screen.frame());
+        steps.next(&key, false, sent);
         screen.feed(more.as_bytes());
         let now = Arc::new(screen.frame());
         let mut texts = Vec::new();

@@ -59,7 +59,9 @@ pub(super) struct Reader {
     last: Lines,
     is_other: bool,
     typed: Typed,
-    /// How many lines the person had sent the last time that something was said.
+    /// A command emptied the screen, and what is there now was not said yet.
+    is_cleared: bool,
+    /// How many lines the person had sent when the screen was cleared last.
     sent: usize,
     steps: Steps,
     listener: Hears,
@@ -181,6 +183,11 @@ impl Reader {
         let is_other = frame.modes.fills_the_screen();
         if is_other == self.is_other {
             lines.find_typed(&self.last, &mut self.typed);
+            let is_cleared = self.sent != self.typed.sent() && lines.was_cleared_since(&self.last);
+            if is_cleared || lines.cleared() != self.last.cleared() {
+                self.sent = self.typed.sent();
+            }
+            self.is_cleared |= is_cleared;
         } else if is_other {
             // A program that takes the other screen again begins with an empty one.
             self.known = [std::mem::take(&mut self.known[0]), Lines::default()];
@@ -195,8 +202,8 @@ impl Reader {
     fn news(&mut self) -> Vec<String> {
         let [first, other] = &mut self.known;
         let known = if self.is_other { other } else { first };
-        let has_sent = std::mem::replace(&mut self.sent, self.typed.sent()) != self.typed.sent();
-        let news = self.last.since(known, has_sent, self.typed.did());
+        let is_cleared = std::mem::take(&mut self.is_cleared);
+        let news = self.last.since(known, is_cleared, self.typed.did());
         known.clone_from(&self.last);
         if !news.is_empty() {
             self.typed.was_answered();

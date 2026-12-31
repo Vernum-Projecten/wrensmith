@@ -517,6 +517,13 @@ fn the_same_answer_after_the_screen_was_cleared_is_said(cx: &mut TestAppContext)
     talk.types_shown("clear;test").presses("enter");
     talk.writes("\r\n\x1b[H\x1b[2J\x1b[3Jok\r\n$ ");
     assert_eq!(talk.says(), "ok\n$");
+    // Here the command takes a while before it clears.
+    talk.types_shown("again")
+        .presses("enter")
+        .writes("\r\n")
+        .says();
+    talk.writes("\x1b[H\x1b[2J\x1b[3Jok\r\n$ ");
+    assert_eq!(talk.says(), "ok\n$");
 }
 
 #[gpui_kit::test]
@@ -712,4 +719,32 @@ fn a_shell_that_moves_the_cursor_for_each_key_is_silent(cx: &mut TestAppContext)
         .writes("\x1b[?25h");
     talk.presses("enter").writes("\r\none\r\nPS> ");
     assert_eq!(talk.says(), "one\nPS>");
+}
+
+/// Windows does not tell the terminal that a program emptied the screen. It empties each line.
+#[gpui_kit::test]
+fn a_screen_that_is_emptied_line_by_line_is_cleared(cx: &mut TestAppContext) {
+    let empty: String = (1..=6).fold(String::new(), |all, line| {
+        all + &format!("\x1b[{line};1H\x1b[K")
+    });
+    let mut talk = Talk::new(cx);
+    talk.writes("PS> ").says();
+    talk.types_shown("test")
+        .presses("enter")
+        .writes("\r\nok\r\nPS> ")
+        .says();
+    for _ in 0..2 {
+        talk.types_shown("cls;test").presses("enter").writes("\r\n");
+        talk.writes(&format!("{empty}\x1b[Hok\r\nPS> "));
+        assert_eq!(talk.says(), "ok\nPS>");
+    }
+    // A list in which the person chose something goes, and the command above it stays.
+    talk.types_shown("choose")
+        .presses("enter")
+        .writes("\r\none\r\ntwo\r\n> ")
+        .says();
+    talk.types_shown("tw")
+        .presses("enter")
+        .writes("\x1b[2A\r\x1b[Jtwo\r\nPS> ");
+    assert_eq!(talk.says(), "PS>");
 }

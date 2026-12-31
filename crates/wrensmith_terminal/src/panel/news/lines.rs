@@ -330,14 +330,10 @@ impl Lines {
     }
 
     /// Returns what is new since `before` and was not typed, a line for each.
-    pub(super) fn since(&self, before: &Self, has_sent: bool, did: Did) -> Vec<String> {
+    pub(super) fn since(&self, before: &Self, is_cleared: bool, did: Did) -> Vec<String> {
         let has_other_size = !self.has_the_size_of(before);
         let empty = Self::default();
-        let before = if has_sent && self.was_cleared_since(before) {
-            &empty
-        } else {
-            before
-        };
+        let before = if is_cleared { &empty } else { before };
         let had_nothing = before.rows.is_empty();
         // These went elsewhere on the screen. A program that fills it writes all of it again for one
         // change.
@@ -387,6 +383,10 @@ impl Lines {
         news
     }
 
+    pub(super) const fn cleared(&self) -> usize {
+        self.cleared
+    }
+
     /// Says whether a command emptied the screen, so that everything on it is an answer.
     ///
     /// A tool that clears it to draw all again has more below the line in which the person types.
@@ -395,7 +395,25 @@ impl Lines {
             .cursor
             .and_then(|(row, _)| before.rows.get(row.saturating_add(1)..));
         let is_last = below.is_some_and(|rows| rows.iter().all(|row| row.text.trim().is_empty()));
-        self.cleared != before.cleared && is_last
+        is_last && (self.cleared != before.cleared || self.lost_all_typed(before))
+    }
+
+    /// Says whether no typed line is left, and the program writes above the place where it was.
+    ///
+    /// Windows empties the screen line by line for PowerShell, so nothing else tells.
+    fn lost_all_typed(&self, before: &Self) -> bool {
+        let rows = before.rows.iter().enumerate();
+        let mut typed = rows
+            .filter(|(_, row)| !row.typed.is_empty())
+            .filter_map(|(number, old)| Some((self.rows.get(before.place_in(self, number)?)?, old)))
+            .peekable();
+        let is_above = |(now, old): (usize, usize)| {
+            self.first.saturating_add(now) <= before.first.saturating_add(old)
+        };
+        let cursors = self.cursor.zip(before.cursor);
+        typed.peek().is_some()
+            && typed.all(|(now, old)| !now.text.starts_with(&old.text))
+            && cursors.is_some_and(|((now, _), (old, _))| is_above((now, old)))
     }
 
     /// Returns which of these lines go before the screen of `now` comes, as numbers on this screen.
