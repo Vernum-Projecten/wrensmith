@@ -18,9 +18,7 @@ use std::any::TypeId;
 use std::collections::HashSet;
 use std::fmt;
 
-use bevy::asset::{
-    AssetPath, AssetServer, ReflectAsset, ReflectHandle, UntypedAssetId, UntypedHandle,
-};
+use bevy::asset::{AssetPath, AssetServer, ReflectHandle, UntypedAssetId, UntypedHandle};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::IsResource;
@@ -55,9 +53,9 @@ pub struct Maker<'a> {
     pub files: HashSet<UntypedAssetId>,
     /// The values that did not fit.
     pub misfits: Vec<Misfit>,
-    /// The endings of files that this program has no loader for. Without its plugins, a type of Bevy
-    /// is there and its files are not, and Bevy panics when it is asked for one.
-    pub(crate) no_loader: Option<&'a HashSet<String>>,
+    /// The kinds of files that nothing in this program loads. Without its plugins, a type of Bevy is
+    /// there and its files are not, and Bevy panics when it is asked for one.
+    pub(crate) no_loader: Option<&'a HashSet<TypeId>>,
     /// The files that were left out for that.
     pub(crate) not_loaded: Vec<String>,
     /// The way to the value that is being made, for messages.
@@ -455,7 +453,7 @@ impl<'a> Maker<'a> {
             UntypedHandle::default_for_type(asset)
         } else {
             let file = file_path(path).ok_or("this is no path of a file")?;
-            if self.is_without_loader(asset, &file) {
+            if self.no_loader.is_some_and(|kinds| kinds.contains(&asset)) {
                 self.not_loaded.push(path.clone().into_owned());
                 UntypedHandle::default_for_type(asset)
             } else {
@@ -465,18 +463,6 @@ impl<'a> Maker<'a> {
             }
         };
         Ok(handle.typed(made).into_partial_reflect())
-    }
-
-    /// Whether this program runs without the part of Bevy that a file needs.
-    fn is_without_loader(&self, asset: TypeId, file: &AssetPath<'_>) -> bool {
-        // A plugin that brings files of its own says so here, with or without a loader.
-        let is_there = self.registry.get_type_data::<ReflectAsset>(asset).is_some();
-        let ending = file.get_full_extension();
-        !is_there
-            && self
-                .no_loader
-                .zip(ending)
-                .is_some_and(|(endings, ending)| endings.contains(ending))
     }
 
     /// Returns the choice that a name ends with, when the type has choices. Refuses the name of

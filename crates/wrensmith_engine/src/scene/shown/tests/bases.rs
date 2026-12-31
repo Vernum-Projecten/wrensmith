@@ -119,15 +119,25 @@ impl Both {
         game.finish();
         game.cleanup();
         let file = game.world().resource::<AssetServer>().load("a.bsn");
-        let first = game.world_mut().spawn(ScenePatchInstance(file)).id();
+        let first = game
+            .world_mut()
+            .spawn(ScenePatchInstance(file.clone()))
+            .id();
         let begun = Instant::now();
-        while game.world().get::<Children>(first).is_none() {
+        let is_loaded = |game: &App| {
+            let server = game.world().resource::<AssetServer>();
+            server.is_loaded_with_dependencies(&file)
+        };
+        while !is_loaded(&game) {
             if begun.elapsed() > LONG {
                 return Err("the game has no scene".into());
             }
             game.update();
         }
-        game.update();
+        // Bevy spawns it in the next round, and a place counts in the one after.
+        for _ in 0..3 {
+            game.update();
+        }
         let world = game.world();
         // Several things at the top stand in one that the game spawns.
         let tops = scene(&self.view).document().things().count();
@@ -216,6 +226,7 @@ fn node(world: &World, thing: Entity) -> Node {
         TypeId::of::<Children>(),
         TypeId::of::<ChildOf>(),
         TypeId::of::<Link>(),
+        TypeId::of::<super::super::place::Nowhere>(),
     ];
     let registry = world.resource::<AppTypeRegistry>().read();
     let entity = world.entity(thing);
@@ -412,7 +423,8 @@ fn scenes_in_scenes_cannot_fill_the_memory() -> Outcome {
         .collect();
     let both = Both::new(&files)?;
     let shown = both.view.world().resource::<ShownScene>();
-    assert!(shown.size_of_bases <= 10_000, "{}", shown.size_of_bases);
+    let parts = shown.size_of_bases.parts;
+    assert!(parts <= 10_000, "{parts}");
     let told = both.reasons();
     assert!(
         told.iter()
@@ -420,4 +432,198 @@ fn scenes_in_scenes_cannot_fill_the_memory() -> Outcome {
         "{told:?}"
     );
     Ok(())
+}
+
+/// A game finds the type of a list by its whole name only.
+#[test]
+fn a_list_with_a_short_name_is_told() -> Outcome {
+    let both = Both::new(&[("a.bsn", "#Top Transform Children [ #Under Transform ]")])?;
+    assert_eq!(
+        children(both.view.world(), named_entity(&both, "Top")).count(),
+        0
+    );
+    let told = (ReasonCode::UnknownComponents, vec!["Children".to_owned()]);
+    assert_eq!(both.reasons(), [told]);
+    Ok(())
+}
+
+fn named_entity(both: &Both, name: &str) -> Entity {
+    let shown = both.view.world().resource::<ShownScene>();
+    shown.things[&named(&both.view, name)]
+}
+
+#[test]
+fn a_thing_that_moves_into_one_without_a_place_stands_as_in_the_game() -> Outcome {
+    let place = |x: u8| format!("Transform {{ translation: glam::Vec3 {{ x: {x}.0 }} }}");
+    let text = format!(
+        "#Top {} CHILDREN [ #Bare -- #Moves {} CHILDREN [ #In {} ] ]",
+        place(1),
+        place(4),
+        place(2),
+    );
+    let mut both = Both::new(&[("a.bsn", &text)])?;
+    both.check()?;
+    let (moves, bare) = (named(&both.view, "Moves"), named(&both.view, "Bare"));
+    let into = |thing| Edit::Move {
+        things: vec![moves],
+        place: Place::FirstIn(Holder::Thing {
+            thing,
+            relationship: CHILDREN.to_owned(),
+        }),
+    };
+    both.run(into(bare))?;
+    both.check()?;
+    let top = named(&both.view, "Top");
+    both.run(into(top))?;
+    both.check()?;
+    // The same when the thing around it loses its place, and when that comes back.
+    both.run(Edit::RemovePart {
+        things: vec![moves],
+        part: whole("Transform"),
+    })?;
+    both.check()?;
+    both.run(Edit::AddPart {
+        things: vec![moves],
+        part: whole(&place(3)),
+    })?;
+    both.check()?;
+    // A part of the scene goes there with everything in it, and comes back.
+    let text = format!(
+        "#Bare -- #Moves Transform CHILDREN [ #Around Transform CHILDREN [ #In {} ] ]",
+        place(2),
+    );
+    let mut both = Both::new(&[("a.bsn", &text)])?;
+    let (moves, bare) = (named(&both.view, "Moves"), named(&both.view, "Bare"));
+    both.run(Edit::Move {
+        things: vec![moves],
+        place: Place::FirstIn(Holder::Thing {
+            thing: bare,
+            relationship: CHILDREN.to_owned(),
+        }),
+    })?;
+    both.check()?;
+    both.run(Edit::Move {
+        things: vec![moves],
+        place: Place::LastIn(Holder::Top),
+    })?;
+    both.check()
+}
+
+/// The things of another scene belong to nothing in the document, so nobody else removes them.
+#[test]
+fn what_a_base_brought_goes_with_it() -> Outcome {
+    let bird = "#Nest Transform village::Birds [ #Crow Transform ] CHILDREN [ #Egg Transform ]";
+    let mut both = Both::new(&[("a.bsn", "#Top :\"nest.bsn\""), ("nest.bsn", bird)])?;
+    let count = |both: &Both, name: &str| {
+        let world = both.view.world();
+        let names = world.try_query::<&Name>();
+        names.map_or(0, |mut names| {
+            names.iter(world).filter(|it| it.as_str() == name).count()
+        })
+    };
+    assert_eq!((count(&both, "Crow"), count(&both, "Egg")), (1, 1));
+    let top = named(&both.view, "Top");
+    both.run(Edit::Remove { things: vec![top] })?;
+    assert_eq!((count(&both, "Crow"), count(&both, "Egg")), (0, 0));
+    Ok(())
+}
+
+/// Bevy follows a circle for ever.
+#[test]
+fn a_base_cannot_put_its_thing_into_another_one() -> Outcome {
+    let nest = "#Nest Transform bevy_ecs::hierarchy::ChildOf(#Egg) CHILDREN [ #Egg Transform ]";
+    let text = "#Top Transform CHILDREN [ #Home :\"nest.bsn\" ]";
+    let both = Both::new(&[("a.bsn", text), ("nest.bsn", nest)])?;
+    let world = both.view.world();
+    let home = named_entity(&both, "Home");
+    let parent = world.get::<ChildOf>(home).map(ChildOf::parent);
+    assert_eq!(parent, Some(named_entity(&both, "Top")));
+    both.check()
+}
+
+/// Each file has few brackets, and together they would end the engine.
+#[test]
+fn a_scene_that_gets_too_deep_with_another_one_is_left_out() -> Outcome {
+    let deep = |inside: &str, count: usize| {
+        (0..count).fold(inside.to_owned(), |text, _| format!("CHILDREN [ {text} ]"))
+    };
+    for (count, is_told) in [(100, false), (200, true)] {
+        let (outer, inner) = (deep(":\"b.bsn\"", count), deep("#Leaf", 100));
+        let both = Both::new(&[("a.bsn", &outer), ("b.bsn", &inner)])?;
+        let mut told = both.reasons().into_iter();
+        let is_there = told.any(|(code, _)| code == ReasonCode::SceneTooDeep);
+        assert_eq!(is_there, is_told, "{count}");
+    }
+    Ok(())
+}
+
+fn random_thing(depth: u32) -> BoxedStrategy<String> {
+    let part = prop::sample::select(vec![
+        "Link(#A)",
+        "Link(#Leaf)",
+        "Transform",
+        "Transform { translation: glam::Vec3 { x: 4.0 } }",
+        "Transform { scale: glam::Vec3 { y: 2.0 } }",
+        "Visibility",
+        "Visibility::Hidden",
+        ":\"tree.bsn\"",
+        ":\"nest.bsn\"",
+        "#A",
+        "#B",
+        "bevy_ecs::name::Name(\"Long name\")",
+        "bevy_ecs::hierarchy::ChildOf(#A)",
+    ]);
+    let own = prop::collection::vec(part, 0..5);
+    // Something has to stand there.
+    let own = own.prop_map(|parts| format!("{} Transform", parts.join(" ")));
+    if depth == 0 {
+        return own.boxed();
+    }
+    let inside = prop::collection::vec(random_thing(depth.saturating_sub(1)), 0..4);
+    (own, inside)
+        .prop_map(|(own, inside)| match &inside[..] {
+            [] => own,
+            inside => format!("{own} CHILDREN [ {} ]", inside.join(" -- ")),
+        })
+        .boxed()
+}
+
+/// The models of these tests are no files, so a game cannot load them.
+const fn brings_no_model(edit: &Random) -> bool {
+    edit.kind != 9 || edit.value % 7 < 5
+}
+
+fn random_scene() -> impl Strategy<Value = String> {
+    let things = prop::collection::vec(random_thing(2), 1..3);
+    things.prop_map(|things| format!("#First -- {}", things.join(" -- ")))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: None,
+        ..ProptestConfig::with_cases(48)
+    })]
+
+    #[test]
+    fn any_scene_is_the_same_in_the_view_and_in_a_game(text in random_scene()) {
+        let both = Both::new(&[("a.bsn", &text), ("tree.bsn", TREE), ("nest.bsn", NEST)]).unwrap();
+        both.check().unwrap();
+    }
+
+    #[test]
+    fn any_scene_is_the_same_as_in_a_game_after_any_edits(
+        text in random_scene(),
+        edits in prop::collection::vec(any_edit().prop_filter("a model", brings_no_model), 1..8),
+    ) {
+        let mut both = Both::new(&[("a.bsn", &text), ("tree.bsn", TREE), ("nest.bsn", NEST)]).unwrap();
+        for edit in &edits {
+            does(&mut both.view, edit);
+            both.rest().unwrap();
+        }
+        // An empty file shows nothing in a game, so there is nothing to compare.
+        prop_assume!(!things(&both.view).is_empty());
+        both.text = scene(&both.view).document().write();
+        fs::write(both.folder.path().join(PLACE), &both.text).unwrap();
+        both.check().unwrap();
+    }
 }

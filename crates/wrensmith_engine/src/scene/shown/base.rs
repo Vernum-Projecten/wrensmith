@@ -20,9 +20,9 @@ use bevy::ecs::system::Local;
 use bevy::ecs::world::{FromWorld as _, World};
 use bevy::scene::ScenePatch;
 use wrensmith_bsn::PartKind;
-use wrensmith_loader::BsnLoader;
-use wrensmith_loader::host::{Inside, LoadedScene};
-use wrensmith_scene::{ThingId, ThingView};
+use wrensmith_loader::host::{Inside, LoadedScene, Size, check_depth};
+use wrensmith_loader::{BsnLoader, TooLarge};
+use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use crate::scene::open::show_again;
@@ -91,27 +91,37 @@ impl ShownScene {
         known != path_of(view).as_ref()
     }
 
-    /// Gives a thing everything that is in the scene that it starts from. Returns false when the
-    /// view has too many things for that.
-    pub(super) fn bring_base(&mut self, world: &mut World, view: &ThingView<'_>) -> bool {
+    /// Gives a thing everything that is in the scene that it starts from. Returns the limit when that is
+    /// too much.
+    pub(super) fn bring_base(
+        &mut self,
+        world: &mut World,
+        document: &Document,
+        view: &ThingView<'_>,
+    ) -> Result<(), TooLarge> {
         // The file stays loaded while it is taken anew.
         let old = self.remove_base(world, view.id());
         let (Some(path), Some(entity)) = (path_of(view), self.things.get(&view.id())) else {
-            return true;
+            return Ok(());
         };
         let file: Handle<ScenePatch> = world.resource::<AssetServer>().load(path.clone());
         self.add_files(HashSet::from([file.id().untyped()]));
         drop(old);
         let patches = world.resource::<Assets<ScenePatch>>();
         let mut scene = patches.get(&file).and_then(LoadedScene::of);
-        let size = scene.as_ref().map_or(0, LoadedScene::size);
-        let fits = self.size_of_bases.saturating_add(size) <= MOST;
-        if !fits {
+        let size = scene.as_ref().map_or(Size::default(), LoadedScene::size);
+        let depth = scene.as_ref().map_or(0, LoadedScene::depth);
+        let fits = check(
+            self.size_of_bases.with(size),
+            depth_of(document, view),
+            depth,
+        );
+        if fits.is_err() {
             scene = None;
         }
         let mut inside = Inside::default();
         if let Some(scene) = &scene {
-            self.size_of_bases = self.size_of_bases.saturating_add(size);
+            self.size_of_bases = self.size_of_bases.with(size);
             inside = scene.spawn_inside(world, *entity);
             // They stand before the things of the document, as in the game.
             let first: Vec<Entity> = children(world, *entity, &inside).collect();
@@ -130,8 +140,9 @@ impl ShownScene {
     /// Removes what another scene brought into a thing.
     pub(super) fn remove_base(&mut self, world: &mut World, thing: ThingId) -> Option<Base> {
         let base = self.bases.remove(&thing)?;
-        let size = base.scene.as_ref().map_or(0, LoadedScene::size);
-        self.size_of_bases = self.size_of_bases.saturating_sub(size);
+        let size = base.scene.as_ref();
+        let size = size.map_or(Size::default(), LoadedScene::size);
+        self.size_of_bases = self.size_of_bases.without(size);
         for inside in base.inside.iter() {
             // Most went with the thing that they are in.
             if let Ok(inside) = world.get_entity_mut(inside) {
@@ -152,6 +163,26 @@ impl ShownScene {
         let both = parent.zip(base).into_iter();
         both.flat_map(|(parent, base)| children(world, parent, &base.inside))
     }
+}
+
+/// Refuses what the loader of a game refuses. A thing and the top of its other scene are one.
+fn check(size: Size, outside: usize, inside: usize) -> Result<(), TooLarge> {
+    size.check()?;
+    if size.parts > MOST {
+        return Err(TooLarge::Parts(MOST));
+    }
+    check_depth(outside.saturating_add(inside).saturating_sub(1))
+}
+
+/// Counts the things that this one is in, with itself.
+fn depth_of(document: &Document, thing: &ThingView<'_>) -> usize {
+    let mut depth = 1_usize;
+    let mut owner = thing.owner();
+    while let Some((id, _)) = owner {
+        depth = depth.saturating_add(1);
+        owner = document.thing(id).and_then(|thing| thing.owner());
+    }
+    depth
 }
 
 fn children<'a>(

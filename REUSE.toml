@@ -14,6 +14,8 @@ path = [
     "Cargo.lock",
     "LICENSE-APACHE",
     "LICENSE-MIT",
+    "crates/*/LICENSE-APACHE",
+    "crates/*/LICENSE-MIT",
     "data/bevy/*.json",
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",

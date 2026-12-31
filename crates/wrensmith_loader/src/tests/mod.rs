@@ -8,8 +8,13 @@
     reason = "a failed assertion ends the test"
 )]
 
+mod limits;
+mod random;
+mod reload;
+
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -17,7 +22,7 @@ use async_channel::Sender;
 use bevy::app::{App, TaskPoolPlugin};
 use bevy::asset::io::memory::{Dir, MemoryAssetReader};
 use bevy::asset::io::{AssetSourceBuilder, AssetSourceEvent, AssetSourceId, AssetWatcher};
-use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Assets, Handle, LoadState};
+use bevy::asset::{Asset, AssetApp as _, AssetPlugin, AssetServer, Assets, Handle, LoadState};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -28,13 +33,13 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::ResMut;
 use bevy::ecs::world::World;
 use bevy::math::Vec3;
-use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
+use bevy::reflect::{Reflect, TypePath};
 use bevy::scene::{Ready, ScenePatch, ScenePatchInstance, ScenePlugin, WorldSceneExt as _, bsn};
 use bevy::transform::components::Transform;
 
 use crate::BsnPlugin;
-use crate::host::{LeftOut, LoadedScene};
+use crate::host::{LeftOut, LoadedScene, Why};
 
 type Answer = Result<(), Box<dyn std::error::Error>>;
 
@@ -62,6 +67,18 @@ struct RidesOn(Entity);
 #[reflect(Component, Default)]
 #[relationship_target(relationship = RidesOn)]
 struct Riders(Vec<Entity>);
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Sign(String);
+
+/// A kind of file whose plugin this game does not have.
+#[derive(Asset, TypePath)]
+struct NeverLoaded;
+
+#[derive(Clone, Component, Debug, Default, Reflect)]
+#[reflect(Component, Default)]
+struct Picture(Handle<NeverLoaded>);
 
 #[derive(Default, Resource)]
 struct Told(Vec<Entity>);
@@ -121,6 +138,7 @@ impl Game {
         app.register_type::<Transform>()
             .register_type::<House>()
             .register_type::<Lamp>()
+            .register_type::<Sign>()
             .register_type::<RidesOn>()
             .register_type::<Riders>()
             .init_resource::<Told>()
@@ -170,6 +188,29 @@ impl Game {
         let changed = AssetSourceEvent::ModifiedAsset(name.into());
         files.changed.send_blocking(changed)?;
         Ok(self.until(is_so)?)
+    }
+
+    /// Returns why parts of a loaded file are left out.
+    fn left_out(&mut self, file: &str) -> Vec<Why> {
+        let file = self.load(file);
+        let patches = self.app.world().resource::<Assets<ScenePatch>>();
+        let scene = patches.get(&file).and_then(LoadedScene::of);
+        let left_out = scene.map(|scene| scene.left_out().to_vec());
+        let left_out = left_out.into_iter().flatten();
+        left_out.map(|left_out| left_out.why).collect()
+    }
+
+    /// Loads a file that is refused, and returns why.
+    fn refused(&mut self, file: &str) -> Result<String, String> {
+        let scene = self.load(file);
+        self.until(|world| {
+            let server = world.resource::<AssetServer>();
+            let state = server.load_state(&scene);
+            assert!(!state.is_loaded(), "{file} is not refused");
+            state.is_failed()
+        })?;
+        let server = self.app.world().resource::<AssetServer>();
+        Ok(format!("{:?}", server.load_state(&scene)))
     }
 
     fn get<C: Component + Clone>(&self, entity: Entity) -> Option<C> {
@@ -357,45 +398,6 @@ fn a_missing_scene_in_a_scene_leaves_the_rest() -> Answer {
 }
 
 #[test]
-fn scenes_in_a_circle_are_refused() -> Answer {
-    let files = [
-        ("a.bsn", ":\"b.bsn\""),
-        ("b.bsn", ":\"c.bsn\""),
-        ("c.bsn", ":\"a.bsn\""),
-    ];
-    let mut game = Game::new(&files)?;
-    let scene = game.load("a.bsn");
-    game.until(|world| {
-        let server = world.resource::<AssetServer>();
-        matches!(server.load_state(&scene), LoadState::Failed(_))
-    })?;
-    let state = game
-        .app
-        .world()
-        .resource::<AssetServer>()
-        .load_state(&scene);
-    assert!(format!("{state:?}").contains("Circle"), "{state:?}");
-    Ok(())
-}
-
-#[test]
-fn scenes_that_double_each_other_end_at_the_limit() -> Answer {
-    let twice = |name: &str| scene(&format!("CHILDREN [ :\"{name}.bsn\" -- :\"{name}.bsn\" ]"));
-    let mut files = vec![("0.bsn".to_owned(), "#Leaf".to_owned())];
-    for at in 1..40 {
-        files.push((format!("{at}.bsn"), twice(&(at - 1).to_string())));
-    }
-    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (&**a, &**b)).collect();
-    let mut game = Game::new(&files)?;
-    let scene = game.load("39.bsn");
-    game.until(|world| {
-        let server = world.resource::<AssetServer>();
-        matches!(server.load_state(&scene), LoadState::Failed(_))
-    })?;
-    Ok(())
-}
-
-#[test]
 fn a_relationship_of_the_game_joins_both_sides() -> Answer {
     let text = scene("#Horse RIDERS [ #Anna LAMP CHILDREN [ #Hat ] -- #Ben ]");
     let mut game = Game::new(&[("horse.bsn", &text)])?;
@@ -432,78 +434,11 @@ fn a_thing_without_a_name_and_parts_gets_no_place() -> Answer {
     Ok(())
 }
 
-#[test]
-fn a_changed_file_shows_and_the_game_keeps_what_is_its_own() -> Answer {
-    let before = scene(
-        "#Top HOUSE { rooms: 1 } LAMP \
-         CHILDREN [ #Stays HOUSE { rooms: 1 } -- #Goes -- #Moves ]",
-    );
-    let after = scene(
-        "#Top HOUSE { rooms: 2, owner: Some(#Comes) } \
-         CHILDREN [ #Moves -- #Comes CHILDREN [ #Deep LAMP ] -- #Stays HOUSE { rooms: 1 } ]",
-    );
-    let mut game = Game::new(&[("top.bsn", &before)])?;
-    let (one, two) = (game.spawn("top.bsn")?, game.spawn("top.bsn")?);
-    let [stays, goes, moves] = game.children(one)[..] else {
-        return Err("three children".into());
-    };
-    let world = game.app.world_mut();
-    let own = world.spawn(ChildOf(one)).id();
-    // The game changed what the file does not change.
-    let mut house = world.get_mut::<House>(stays).ok_or("a house")?;
-    house.height = 9.0;
-    game.change("top.bsn", &after, |world| {
-        let rooms = |entity| world.get::<House>(entity).map(|house| house.rooms);
-        rooms(one) == Some(2) && rooms(two) == Some(2)
-    })?;
-    assert_eq!(game.get::<Lamp>(one), None);
-    assert!(game.app.world().get_entity(goes).is_err());
-    let children = game.children(one);
-    let [first, comes, third, last] = children[..] else {
-        return Err(format!("four children, and not {children:?}").into());
-    };
-    assert_eq!([first, third, last], [moves, stays, own]);
-    assert_eq!(game.get::<House>(stays).ok_or("a house")?.height, 9.0);
-    assert_eq!(game.get::<House>(one).ok_or("a house")?.owner, Some(comes));
-    let deep = *game.children(comes).first().ok_or("a deep one")?;
-    assert_eq!(game.get::<Lamp>(deep), Some(Lamp));
-    assert_eq!(game.children(two).len(), 3);
-    Ok(())
-}
-
-#[test]
-fn a_changed_scene_in_a_scene_shows() -> Answer {
-    let top = scene("#Top CHILDREN [ :\"house.bsn\" ]");
-    let house = |rooms: u32| scene(&format!("#House HOUSE {{ rooms: {rooms} }}"));
-    let mut game = Game::new(&[("top.bsn", &top), ("house.bsn", &house(1))])?;
-    let _: Entity = game.spawn("top.bsn")?;
-    let inside = game.named("House");
-    game.change("house.bsn", &house(7), |world| {
-        world
-            .get::<House>(inside)
-            .is_some_and(|house| house.rooms == 7)
-    })
-}
-
-#[test]
-fn a_mistake_in_a_changed_file_keeps_the_scene() -> Answer {
-    let mut game = Game::new(&[("top.bsn", "#Top")])?;
-    let top = game.spawn("top.bsn")?;
-    let scene_file = game.load("top.bsn");
-    game.change("top.bsn", "#Top ((", |world| {
-        let server = world.resource::<AssetServer>();
-        matches!(server.load_state(&scene_file), LoadState::Failed(_))
-    })?;
-    assert_eq!(game.named("Top"), top);
-    let text = scene("#Top LAMP");
-    game.change("top.bsn", &text, |world| world.get::<Lamp>(top).is_some())
-}
-
 /// The scene of the 3D template, in a game without anything that draws.
 #[test]
 fn a_game_without_pictures_has_the_places_and_the_code_of_a_scene() -> Answer {
     let text =
-        include_str!("../../wrensmith_project/templates/empty-3d/files/assets/scenes/first.bsn");
+        include_str!("../../../wrensmith_project/templates/empty-3d/files/assets/scenes/first.bsn");
     let mut game = Game::new(&[("first.bsn", text)])?;
     let first = game.spawn("first.bsn")?;
     assert_eq!(game.children(first).len(), 4);
@@ -520,41 +455,72 @@ fn a_game_without_pictures_has_the_places_and_the_code_of_a_scene() -> Answer {
     Ok(())
 }
 
-/// Wrensmith writes a new file and swaps it with the old one, and so do many editors. Bevy has its own
-/// events for that on each system.
+/// All of its names point to a thing, as in `bsn!`.
 #[test]
-fn a_file_that_is_swapped_shows() -> Answer {
-    let folder = tempfile::tempdir()?;
-    // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
-    let folder = folder.path().canonicalize()?;
-    let file = folder.join("top.bsn");
-    let text = |rooms: u32| scene(&format!("#Top HOUSE {{ rooms: {rooms} }}"));
-    fs::write(&file, text(1))?;
-    let assets = AssetPlugin {
-        file_path: folder.to_string_lossy().into_owned(),
-        ..AssetPlugin::default()
-    };
-    let app = Game::start(App::new(), assets);
-    let mut game = Game { app, files: None };
-    let top = game.spawn("top.bsn")?;
-    let begun = Instant::now();
-    // A busy system can lose the news of one change, and somebody who works saves again.
-    for rooms in 2.. {
-        let new = folder.join("top.bsn.new");
-        fs::write(&new, text(rooms))?;
-        fs::rename(&new, &file)?;
-        let saved = Instant::now();
-        while saved.elapsed() < Duration::from_secs(5) {
-            game.app.update();
-            let house = game.get::<House>(top).ok_or("a house")?;
-            if house.rooms > 1 {
-                return Ok(());
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        if begun.elapsed() > LONG {
-            break;
-        }
+fn each_name_of_a_thing_points_to_it_and_the_last_one_shows() -> Answer {
+    let text = scene("#A #B CHILDREN [ HOUSE { owner: Some(#A) } -- HOUSE { owner: Some(#B) } ]");
+    let mut game = Game::new(&[("a.bsn", &text)])?;
+    let top = game.spawn("a.bsn")?;
+    assert_eq!(game.named("B"), top);
+    for child in game.children(top) {
+        assert_eq!(game.get::<House>(child).ok_or("a house")?.owner, Some(top));
     }
-    Err("no change shows".into())
+    assert_eq!(game.left_out("a.bsn"), []);
+    Ok(())
+}
+
+/// Bevy follows a circle for ever, and a file could make one with it.
+#[test]
+fn what_a_thing_is_in_comes_from_a_list_only() -> Answer {
+    let text = scene(
+        "#Top bevy_ecs::hierarchy::ChildOf(#Inside) CHILDREN [ #Inside \
+         wrensmith_loader::tests::RidesOn(#Top) bevy_ecs::hierarchy::ChildOf(#Inside) ]",
+    );
+    let mut game = Game::new(&[("a.bsn", &text)])?;
+    game.app.register_type::<ChildOf>();
+    let top = game.spawn("a.bsn")?;
+    let inside = game.named("Inside");
+    assert_eq!(game.children(top), [inside]);
+    assert!(game.app.world().get::<ChildOf>(top).is_none());
+    assert_eq!(game.get::<RidesOn>(inside), None);
+    Ok(())
+}
+
+#[test]
+fn a_thing_starts_from_its_first_scene() -> Answer {
+    let top = scene(":\"one.bsn\" :\"two.bsn\" #Top");
+    let one = scene("HOUSE { rooms: 1 }");
+    let two = scene("HOUSE { rooms: 2 } LAMP");
+    let files = [("a.bsn", &*top), ("one.bsn", &one), ("two.bsn", &two)];
+    let mut game = Game::new(&files)?;
+    let top = game.spawn("a.bsn")?;
+    assert_eq!(game.get::<House>(top).ok_or("a house")?.rooms, 1);
+    assert_eq!(game.get::<Lamp>(top), None);
+    assert_eq!(game.left_out("a.bsn"), [Why::SecondScene]);
+    Ok(())
+}
+
+/// Bevy ends the program when somebody asks for a file of a kind that nothing here loads.
+#[test]
+fn a_file_that_nothing_here_loads_leaves_the_rest() -> Answer {
+    let mut files = Vec::new();
+    for (at, file) in ["a.png", "a.bsn", "a", "a.scn.ron", "folder/a.unknown"]
+        .into_iter()
+        .enumerate()
+    {
+        let text =
+            format!("#Top HOUSE {{ rooms: 3 }} wrensmith_loader::tests::Picture(\"{file}\")");
+        files.push((format!("{at}.bsn"), scene(&text)));
+    }
+    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let mut game = Game::new(&files)?;
+    game.app
+        .register_type::<Picture>()
+        .register_type::<Handle<NeverLoaded>>();
+    for (file, _) in files {
+        let top = game.spawn(file)?;
+        assert_eq!(game.get::<House>(top).ok_or("a house")?.rooms, 3);
+        assert_eq!(game.left_out(file), [Why::NoLoader], "{file}");
+    }
+    Ok(())
 }

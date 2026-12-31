@@ -12,6 +12,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+readme = "README.md"
 
 # A game loads its scenes with this too, so it uses none of our other crates and stays small.
 [dependencies]

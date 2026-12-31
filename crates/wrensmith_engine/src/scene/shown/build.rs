@@ -15,7 +15,7 @@ use bevy::ecs::observer::On;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
-use bevy::reflect::{PartialReflect, TypeRegistration, TypeRegistry};
+use bevy::reflect::{PartialReflect, TypePath as _, TypeRegistration, TypeRegistry};
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene};
@@ -24,7 +24,6 @@ use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
-use super::base::MOST;
 use super::left_out::LeftOut;
 
 /// Makes the components of things, and collects what is left out.
@@ -71,8 +70,13 @@ impl<'a> Builder<'a> {
             if let Some((_, relationship)) = owner
                 && !is_children(relationship.raw())
             {
-                let relationships = &mut self.left_out.relationships;
-                relationships.insert(relationship.into_raw());
+                let name = relationship.into_raw();
+                // A game finds a type by its whole name only, and leaves these things out.
+                if name.contains("::") {
+                    self.left_out.relationships.insert(name);
+                } else {
+                    self.left_out.unknown.insert(name);
+                }
             }
         }
     }
@@ -95,8 +99,8 @@ impl<'a> Builder<'a> {
         let Some(view) = self.document.thing(thing) else {
             return;
         };
-        if !shown.bring_base(world, &view) {
-            self.left_out.too_many = Some(MOST);
+        if let Err(limit) = shown.bring_base(world, self.document, &view) {
+            self.left_out.too_large = Some(limit);
         }
         if let Some(scene) = shown.scene_of(thing) {
             self.left_out.add_scene(scene);
@@ -373,7 +377,7 @@ fn is_relationship(world: &mut World, kind: &TypeRegistration) -> bool {
     host::is_relationship(world, component)
 }
 
+/// Whether a list is the one that the loader of a game takes for the children of a thing.
 pub(super) fn is_children(relationship: &str) -> bool {
-    let of_bevy = relationship.starts_with("bevy") && relationship.ends_with("::Children");
-    relationship == "Children" || of_bevy
+    relationship == Children::type_path()
 }

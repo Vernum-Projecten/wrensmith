@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use wrensmith_link::message::{Reason, ReasonCode};
+use wrensmith_loader::TooLarge;
 use wrensmith_loader::host::{LoadedScene, Why};
 
 use crate::trouble::Trouble;
@@ -24,8 +25,8 @@ pub(super) struct LeftOut {
     pub(super) relationships: BTreeSet<String>,
     /// The values that do not fit.
     pub(super) misfits: BTreeSet<String>,
-    /// The most parts that other scenes may bring, when they have more.
-    pub(super) too_many: Option<usize>,
+    /// The limit that other scenes go over.
+    pub(super) too_large: Option<TooLarge>,
 }
 
 impl LeftOut {
@@ -55,8 +56,10 @@ impl LeftOut {
             let new = found.into_iter().filter(|name| known.insert(name.clone()));
             new.collect()
         }
-        let too_many = found.too_many.filter(|_| self.too_many.is_none());
-        self.too_many = self.too_many.or(too_many);
+        let too_large = found
+            .too_large
+            .filter(|limit| self.too_large != Some(*limit));
+        self.too_large = too_large.or(self.too_large);
         Self {
             unknown: add(&mut self.unknown, found.unknown),
             no_components: add(&mut self.no_components, found.no_components),
@@ -64,7 +67,7 @@ impl LeftOut {
             scenes: add(&mut self.scenes, found.scenes),
             relationships: add(&mut self.relationships, found.relationships),
             misfits: add(&mut self.misfits, found.misfits),
-            too_many,
+            too_large,
         }
     }
 
@@ -106,12 +109,17 @@ impl LeftOut {
             let text = format!("The view leaves out a value. {misfit}. It stays in the file.");
             Trouble::new(ReasonCode::ValueRefused, text).with(misfit)
         });
-        let too_many = self.too_many.map(|most| {
+        let too_large = self.too_large.map(|limit| {
+            let (code, most) = match limit {
+                TooLarge::Depth(most) => (ReasonCode::SceneTooDeep, most),
+                TooLarge::Bytes(most) => (ReasonCode::FileTooLarge, most >> 20),
+                TooLarge::Parts(most) => (ReasonCode::SceneTooLarge, most),
+                _ => (ReasonCode::SceneTooLarge, 0),
+            };
             let text = format!(
-                "The view leaves out a scene in this scene, because all of them together have more \
-                 than {most} things and components. The game cannot load that either."
+                "The view leaves out a scene in this scene: {limit}. The game cannot load that either."
             );
-            Trouble::new(ReasonCode::SceneTooLarge, text).with(&most.to_string())
+            Trouble::new(code, text).with(&most.to_string())
         });
         [
             unknown,
@@ -119,7 +127,7 @@ impl LeftOut {
             templates,
             scenes,
             relationships,
-            too_many,
+            too_large,
         ]
         .into_iter()
         .flatten()

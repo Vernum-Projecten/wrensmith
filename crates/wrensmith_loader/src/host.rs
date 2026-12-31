@@ -3,7 +3,8 @@
 
 //! A loaded scene for a program that makes the things itself, such as an editor.
 //!
-//! A game does not need this. It spawns the scene on the ways of Bevy.
+//! A game does not need this. It spawns the scene on the ways of Bevy. This part belongs to the editor of
+//! Wrensmith and can change with every version, so it is not in the documentation.
 
 use std::any::TypeId;
 use std::fmt;
@@ -17,6 +18,8 @@ use bevy::reflect::{PartialReflect, TypeRegistry};
 use bevy::scene::ScenePatch;
 
 pub use crate::left_out::{LeftOut, Why};
+pub use crate::relation::know_relationships;
+pub use crate::size::{Size, check_depth};
 
 pub use crate::build::is_relationship;
 use crate::build::{point, spawn};
@@ -55,12 +58,16 @@ impl LoadedScene {
         flat_of(&resolved.scene).cloned().map(Self)
     }
 
-    /// Counts the things and their components.
+    /// Counts the things and their components, with their text.
     #[must_use]
-    pub fn size(&self) -> usize {
-        let things = self.0.things.iter();
-        let sizes = things.map(|thing| thing.components.len().saturating_add(1));
-        sizes.sum()
+    pub fn size(&self) -> Size {
+        self.0.size
+    }
+
+    /// Returns how many things stand inside each other.
+    #[must_use]
+    pub fn depth(&self) -> usize {
+        self.0.depth
     }
 
     /// Returns what the files say and the scene does not have.
@@ -80,13 +87,14 @@ impl LoadedScene {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         let flat = &*self.0;
+        know_relationships(world, &registry);
         let mut entities = vec![None; flat.things.len()];
         if let Some(place) = entities.first_mut() {
             *place = Some(first);
         }
         let inside = 1..flat.things.len();
         spawn(world, &registry, flat, inside.clone(), &mut entities);
-        point(world, &registry, flat, inside, &entities);
+        point(world, &registry, flat, inside, &entities, |_, _| true);
         Inside { entities }
     }
 

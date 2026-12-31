@@ -12,6 +12,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+readme = "README.md"
 
 # This goes into the games of other people. So it brings only Bevy, our reader and what Bevy has anyway.
 [dependencies]
@@ -28,6 +29,7 @@ features = ["bevy_asset", "bevy_scene"]
 
 [dev-dependencies]
 async-channel.workspace = true
+proptest.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies.bevy]

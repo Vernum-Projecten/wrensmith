@@ -17,6 +17,7 @@ use crate::compile::{SourceThing, Text};
 use crate::left_out::{LeftOut, Why};
 use crate::loader::Sources;
 use crate::relation::Relation;
+use crate::size::{Size, TooLarge, check_depth};
 use crate::values::Maker;
 
 /// A scene. The first thing is the one that the game spawns, and each other one stands behind the
@@ -29,8 +30,15 @@ pub(crate) struct Flat {
     /// The files that were put together here, which is one for each use of a scene.
     files: usize,
     pub(crate) left_out: Vec<LeftOut>,
-    /// The endings of files that this program has no loader for.
-    no_loader: HashSet<String>,
+    /// The scenes in it that are not there.
+    pub(crate) missing: Vec<AssetPath<'static>>,
+    /// Nothing at all stands in its own file.
+    pub(crate) is_blank: bool,
+    /// The kinds of files that nothing in this program loads.
+    no_loader: HashSet<TypeId>,
+    pub(crate) size: Size,
+    /// How many things stand inside each other.
+    pub(crate) depth: usize,
 }
 
 #[derive(Default)]
@@ -73,21 +81,6 @@ impl FlatComponent {
     }
 }
 
-/// The scenes in a scene make too many things.
-#[derive(Clone, Copy, Debug, thiserror::Error)]
-#[error("with the scenes in it, the scene has more than {0} parts")]
-pub struct TooLarge(usize);
-
-impl TooLarge {
-    pub(crate) fn check(parts: usize) -> Result<(), Self> {
-        let most = Limits::default().parts;
-        if parts > most {
-            return Err(Self(most));
-        }
-        Ok(())
-    }
-}
-
 impl fmt::Debug for Flat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let things = self.things.len();
@@ -101,7 +94,7 @@ impl Flat {
         sources: &Sources,
         registry: &TypeRegistry,
         server: &AssetServer,
-        no_loader: HashSet<String>,
+        no_loader: HashSet<TypeId>,
     ) -> Result<Self, TooLarge> {
         let mut flat = Self {
             path: path.clone(),
@@ -109,16 +102,22 @@ impl Flat {
             marks: HashMap::new(),
             files: 0,
             left_out: Vec::new(),
+            missing: Vec::new(),
+            is_blank: sources.get(path).is_some_and(|source| source.is_blank),
             no_loader,
+            size: Size::default(),
+            depth: 1,
         };
         let mut flattener = Flattener {
             sources,
             registry,
-            parts: 0,
+            depths: vec![1],
         };
         flattener.add(&mut flat, path, 0)?;
         let left_out = sources.values().flat_map(|source| &source.left_out);
         flat.left_out.extend(left_out.cloned());
+        let missing = sources.iter().filter(|(_, source)| source.is_missing);
+        flat.missing = missing.map(|(path, _)| path.clone()).collect();
         flat.make_values(registry, server);
         Ok(flat)
     }
@@ -141,6 +140,28 @@ impl Flat {
             }
         }
         self.things = things;
+    }
+
+    /// Returns the entities that a component points to, in the order of its text.
+    pub(crate) fn targets(
+        &self,
+        component: &FlatComponent,
+        entities: &[Option<Entity>],
+    ) -> Vec<Option<Entity>> {
+        let mut targets = Vec::new();
+        for layer in &component.layers {
+            for part in &layer.parts {
+                // A `#` in a text only costs a little time.
+                for name in part.text.split('#').skip(1) {
+                    let is_in_name = |sign: char| sign.is_alphanumeric() || sign == '_';
+                    let end = name.find(|sign| !is_in_name(sign)).unwrap_or(name.len());
+                    let name = name.get(..end).unwrap_or_default();
+                    let at = self.marks.get(&(layer.file, Arc::from(name)));
+                    targets.push(at.and_then(|at| *entities.get(*at)?));
+                }
+            }
+        }
+        targets
     }
 
     /// Makes a component from its parts. `find` knows the entity of each thing.
@@ -188,7 +209,8 @@ impl Flat {
 struct Flattener<'a> {
     sources: &'a Sources,
     registry: &'a TypeRegistry,
-    parts: usize,
+    /// How deep each thing stands.
+    depths: Vec<usize>,
 }
 
 impl Flattener<'_> {
@@ -224,15 +246,18 @@ impl Flattener<'_> {
             let at = if has_one && owner.is_none() {
                 root
             } else {
+                let owner = owner.unwrap_or((root, Relation::Child));
+                self.goes_into(flat, owner.0)?;
                 flat.things.push(FlatThing {
-                    owner: Some(owner.unwrap_or((root, Relation::Child))),
+                    owner: Some(owner),
                     ..FlatThing::default()
                 });
                 flat.things.len().saturating_sub(1)
             };
             places.push(at);
-            self.count(thing)?;
-            if let Some(mark) = &thing.mark {
+            flat.size = flat.size.with(thing.size());
+            flat.size.check()?;
+            for mark in &thing.marks {
                 flat.marks.entry((file, Arc::clone(mark))).or_insert(at);
             }
             if let Some(base) = &thing.base {
@@ -243,9 +268,14 @@ impl Flattener<'_> {
         Ok(())
     }
 
-    fn count(&mut self, thing: &SourceThing) -> Result<(), TooLarge> {
-        self.parts = self.parts.saturating_add(thing.size());
-        TooLarge::check(self.parts)
+    /// Notes how deep the next thing stands, over all files.
+    fn goes_into(&mut self, flat: &mut Flat, owner: usize) -> Result<(), TooLarge> {
+        let depth = self.depths.get(owner).copied().unwrap_or(1);
+        let depth = depth.saturating_add(1);
+        check_depth(depth)?;
+        self.depths.push(depth);
+        flat.depth = flat.depth.max(depth);
+        Ok(())
     }
 
     /// Several things at the top of a file stand where they say, and can be seen, only when what they

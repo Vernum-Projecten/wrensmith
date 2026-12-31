@@ -8,16 +8,18 @@ use std::any::TypeId;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::structs::DynamicStruct;
 use bevy::reflect::tuple_struct::DynamicTupleStruct;
 use bevy::reflect::{
-    PartialReflect, ReflectFromReflect, ReflectMut, TypeInfo, TypeRegistration, TypeRegistry,
+    PartialReflect, ReflectFromReflect, ReflectMut, ReflectRef, TypeInfo, TypeRegistration,
+    TypeRegistry,
 };
 
 /// How a thing belongs to another one.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Relation {
     Child,
     /// A relationship of the game, by the type of its list.
@@ -68,6 +70,78 @@ impl Relation {
         }
         Ok(())
     }
+
+    /// Returns what is in the list of a thing. Nothing for a collection of the game that has no order, or
+    /// that nobody can look into.
+    pub(crate) fn listed(
+        self,
+        world: &World,
+        registry: &TypeRegistry,
+        owner: Entity,
+    ) -> Option<Vec<Entity>> {
+        let owner = world.get_entity(owner).ok()?;
+        let list = match self {
+            Self::Child => return Some(owner.get::<Children>()?.iter().copied().collect()),
+            Self::Unknown => return None,
+            Self::Other(list) => registry.get_type_data::<ReflectComponent>(list)?,
+        };
+        match list.reflect(owner)?.reflect_ref() {
+            ReflectRef::TupleStruct(list) => list.iter_fields().find_map(entities_of),
+            ReflectRef::Struct(list) => {
+                let mut fields = list.iter_fields();
+                fields.find_map(|(_, field)| entities_of(field))
+            }
+            _ => None,
+        }
+    }
+
+    /// Puts the list of a thing in this order. It has to hold the same things.
+    pub(crate) fn sort(
+        self,
+        world: &mut World,
+        registry: &TypeRegistry,
+        owner: Entity,
+        order: &[Entity],
+    ) {
+        let list = match self {
+            Self::Child => {
+                if let Ok(mut owner) = world.get_entity_mut(owner) {
+                    owner.replace_children(order);
+                }
+                return;
+            }
+            Self::Unknown => return,
+            Self::Other(list) => list,
+        };
+        let kind = counterpart(world, registry, list);
+        let Some(kind) = kind.and_then(|kind| kind.data::<ReflectComponent>()) else {
+            return;
+        };
+        // A side that cannot be copied whole would lose something, and then the order stays as it is.
+        let sides = order.iter().map(|thing| {
+            let side = kind.reflect(world.get_entity(*thing).ok()?)?;
+            Some((*thing, side.reflect_clone().ok()?))
+        });
+        let Some(sides) = sides.collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        for (thing, side) in sides {
+            // It comes last in the list when it is put in again.
+            if let Ok(mut thing) = world.get_entity_mut(thing) {
+                kind.insert(&mut thing, &*side, registry);
+            }
+        }
+    }
+}
+
+fn entities_of(field: &dyn PartialReflect) -> Option<Vec<Entity>> {
+    let ReflectRef::List(list) = field.reflect_ref() else {
+        return None;
+    };
+    let things = list.iter();
+    things
+        .map(|thing| thing.try_downcast_ref::<Entity>().copied())
+        .collect()
 }
 
 /// Finds the component that points to the owner of a list.
@@ -79,24 +153,30 @@ fn counterpart<'r>(
     let id = registry
         .get_type_data::<ReflectComponent>(list)?
         .register_component(world);
-    let find = |world: &World| {
-        let about = world.components().get_info(id)?;
-        let other = about.relationship_accessor()?.counterpart_id();
-        registry.get(world.components().get_info(other)?.type_id()?)
-    };
-    if let Some(found) = find(world) {
-        return Some(found);
+    let about = world.components().get_info(id)?;
+    let other = about.relationship_accessor()?.counterpart_id();
+    registry.get(world.components().get_info(other)?.type_id()?)
+}
+
+/// How many types the registry had when all of them were made known to the world.
+#[derive(Resource)]
+struct Known(usize);
+
+/// Makes both sides of every relationship known to the world. Before that, Bevy says of neither that it is
+/// one.
+pub fn know_relationships(world: &mut World, registry: &TypeRegistry) {
+    let count = registry.iter().count();
+    let known = world.get_resource::<Known>().map(|known| known.0);
+    if known == Some(count) {
+        return;
     }
-    // Bevy knows both sides after both were used once.
-    for kind in registry.iter() {
-        if let Some(component) = kind.data::<ReflectComponent>() {
-            component.register_component(world);
-            if let Some(found) = find(world) {
-                return Some(found);
-            }
-        }
+    for component in registry
+        .iter()
+        .filter_map(|kind| kind.data::<ReflectComponent>())
+    {
+        component.register_component(world);
     }
-    None
+    world.insert_resource(Known(count));
 }
 
 /// Makes the component that points to a thing. Its first field for a thing gets it.

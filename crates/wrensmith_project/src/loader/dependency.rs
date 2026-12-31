@@ -42,12 +42,14 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
     let Some(dependencies) = dependencies.as_table_like_mut() else {
         return Err(no_table());
     };
-    if let Some(known) = dependencies.get_mut(CRATE) {
+    let key = key_in(dependencies).unwrap_or_else(|| CRATE.to_owned());
+    if let Some(known) = dependencies.get_mut(&key) {
         let table = known.as_table_like();
         let git = table.and_then(|table| table.get("git")?.as_str());
         let is_ours = git == Some(REPOSITORY);
         let is_same = table.is_some_and(|table| is_from(table, source));
-        if !is_ours || is_same {
+        // One with another name in the code is the choice of the person too.
+        if !is_ours || is_same || key != CRATE {
             return Ok(None);
         }
         *known = Item::Value(source.value());
@@ -60,7 +62,7 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
             key.leaf_decor_mut().set_prefix(COMMENT);
         }
     }
-    Ok(Some(write(style, &document)))
+    Ok(Some(write(style, &document, old)))
 }
 
 /// Returns the new text, or nothing when the crate is not there.
@@ -68,8 +70,45 @@ pub(super) fn remove(old: &str) -> Result<Option<String>, FileProblemKind> {
     let (mut document, style) = parse(old)?;
     let dependencies = document.get_mut("dependencies");
     let dependencies = dependencies.and_then(Item::as_table_like_mut);
-    let removed = dependencies.and_then(|dependencies| dependencies.remove(CRATE));
-    Ok(removed.map(|_| write(style, &document)))
+    let Some(dependencies) = dependencies else {
+        return Ok(None);
+    };
+    let key = key_in(dependencies);
+    if key.and_then(|key| dependencies.remove(&key)).is_none() {
+        return Ok(None);
+    }
+    let is_empty = dependencies.is_empty();
+    if is_empty {
+        document.remove("dependencies");
+    } else if let Some(table) = document
+        .get_mut("dependencies")
+        .and_then(Item::as_table_mut)
+        && table.iter().all(|(_, entry)| entry.is_table())
+    {
+        // Tables such as `[dependencies.bevy]` need no line for the one around them.
+        table.set_implicit(true);
+    }
+    Ok(Some(write(style, &document, old)))
+}
+
+/// Returns the name of the library in the code of a game.
+pub(super) fn name_in_code(text: &str) -> String {
+    let document = parse(text).ok().map(|(document, _)| document);
+    let dependencies = document.as_ref().and_then(|document| {
+        let dependencies = document.get("dependencies")?;
+        key_in(dependencies.as_table_like()?)
+    });
+    dependencies.map_or_else(|| CRATE.to_owned(), |key| key.replace('-', "_"))
+}
+
+/// Finds the entry of the library, which can have another name with `package`.
+fn key_in(dependencies: &dyn TableLike) -> Option<String> {
+    let mut entries = dependencies.iter();
+    let found = entries.find(|(key, entry)| {
+        let package = entry.as_table_like().and_then(|table| table.get("package"));
+        package.and_then(Item::as_str).unwrap_or(*key) == CRATE
+    });
+    found.map(|(key, _)| key.to_owned())
 }
 
 /// Whether an entry is from the same place, with the same version.
@@ -109,6 +148,11 @@ fn no_table() -> FileProblemKind {
     }
 }
 
-fn write(style: Text, document: &toml_edit::DocumentMut) -> String {
-    String::from_utf8(style.write(document)).unwrap_or_default()
+fn write(style: Text, document: &toml_edit::DocumentMut, old: &str) -> String {
+    let mut new = String::from_utf8(style.write(document)).unwrap_or_default();
+    // The writer ends the last line, also when the person did not.
+    if !old.ends_with('\n') {
+        new.truncate(new.trim_end_matches(['\r', '\n']).len());
+    }
+    new
 }

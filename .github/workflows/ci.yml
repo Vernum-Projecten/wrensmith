@@ -234,6 +234,15 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+      # A game builds these two with the Rust that its Bevy takes, which is older than ours.
+      - name: The oldest Rust of a game
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          oldest="$(cargo metadata --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')"
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --locked -p wrensmith_loader -p wrensmith_bsn
 
   test:
     name: test (${{ matrix.os }})

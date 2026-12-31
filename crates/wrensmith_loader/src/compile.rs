@@ -4,7 +4,6 @@
 //! One file, with each part found in the registry of Bevy. The scenes in it are only named.
 
 use std::any::TypeId;
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bevy::asset::AssetPath;
@@ -15,23 +14,26 @@ use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
 use crate::left_out::{LeftOut, Why};
 use crate::relation::Relation;
-use crate::values::{file_path, find_type, texts_in};
+use crate::size::Size;
+use crate::values::find_type;
 
 /// The things of a file. Each one stands behind the one that it is in.
 #[derive(Debug, Default)]
 pub(crate) struct Source {
     pub(crate) things: Vec<SourceThing>,
     pub(crate) left_out: Vec<LeftOut>,
-    /// The endings of the files that its values name.
-    pub(crate) endings: BTreeSet<String>,
+    /// The file is not there, so nothing says when it comes.
+    pub(crate) is_missing: bool,
+    /// Nothing at all stands in the file.
+    pub(crate) is_blank: bool,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct SourceThing {
     /// The thing that it is in, and how. Those at the top have none.
     pub(crate) owner: Option<(usize, Relation)>,
-    /// The name that other things point to.
-    pub(crate) mark: Option<Arc<str>>,
+    /// The names that other things point to. The last one is its name in the game.
+    pub(crate) marks: Vec<Arc<str>>,
     /// The name that the game sees.
     pub(crate) name: Option<Arc<str>>,
     pub(crate) base: Option<Base>,
@@ -39,11 +41,13 @@ pub(crate) struct SourceThing {
 }
 
 impl SourceThing {
-    /// Counts itself and its parts.
-    pub(crate) fn size(&self) -> usize {
-        let parts = self.components.iter();
-        let parts = parts.map(|component| component.parts.len());
-        parts.sum::<usize>().saturating_add(1)
+    /// Counts itself and its parts, with their text.
+    pub(crate) fn size(&self) -> Size {
+        let parts = self.components.iter().flat_map(|it| &it.parts);
+        parts.fold(Size { parts: 1, bytes: 0 }, |size, part| Size {
+            parts: size.parts.saturating_add(1),
+            bytes: size.bytes.saturating_add(part.text.len()),
+        })
     }
 }
 
@@ -81,7 +85,10 @@ impl Source {
             path,
             lines: Lines::of(text),
             registry,
-            source: Self::default(),
+            source: Self {
+                is_blank: text.trim().is_empty(),
+                ..Self::default()
+            },
         };
         // A list from the end, so that the things come out in the order of the file.
         let mut waiting: Vec<(&Thing<'_>, Option<(usize, Relation)>)> = scene
@@ -110,8 +117,9 @@ impl Source {
     }
 
     /// Counts the things and their parts.
-    pub(crate) fn size(&self) -> usize {
-        self.things.iter().map(SourceThing::size).sum()
+    pub(crate) fn size(&self) -> Size {
+        let things = self.things.iter().map(SourceThing::size);
+        things.fold(Size::default(), Size::with)
     }
 
     /// Returns the other scenes that this one uses, with its own path and the line.
@@ -143,12 +151,20 @@ impl Reader<'_> {
         for part in &thing.parts {
             match &part.kind {
                 PartKind::Name(name) => {
-                    made.mark = Some((*name).into());
-                    made.name.clone_from(&made.mark);
+                    let name: Arc<str> = (*name).into();
+                    made.marks.push(Arc::clone(&name));
+                    made.name = Some(name);
                 }
                 PartKind::Scene { file, .. } => match AssetPath::try_parse(file) {
                     Ok(_) if made.base.is_some() => {
                         self.leave_out(part.start, file, Why::SecondScene);
+                    }
+                    Ok(base) if base.label().is_some() => {
+                        self.leave_out(part.start, file, Why::PartOfAFile);
+                    }
+                    // Bevy refuses such a path when a game loads it, and has no check for a loader.
+                    Ok(base) if base.is_unapproved() || base.source() != self.path.source() => {
+                        self.leave_out(part.start, file, Why::Outside);
                     }
                     Ok(base) => {
                         made.base = Some(Base {
@@ -195,9 +211,6 @@ impl Reader<'_> {
         if let Err(why) = is_component(kind) {
             return self.leave_out(path.start, &name, why);
         }
-        let files = texts_in(fields).filter_map(file_path);
-        let endings = files.filter_map(|file| Some(file.get_full_extension()?.to_owned()));
-        self.source.endings.extend(endings);
         let kind = kind.type_id();
         let known = thing.components.iter_mut();
         match known.into_iter().find(|known| known.kind == kind) {

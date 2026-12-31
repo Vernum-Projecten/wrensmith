@@ -38,6 +38,8 @@ has no date.
    places and changes nothing before a yes. The Rust code is only divided into words and brackets, so
    nothing of the project runs. When there is not one clear place, the person gets the line to add by hand.
    While other code names the library, the line in `Cargo.toml` stays, because the game would not build.
+   A plugin goes only into `main.rs` or `lib.rs` of the game and never into a test. When it goes, a statement
+   goes as a whole, and one with an attribute or a comment in the way is left to the person.
 
 ### What a scene does in a game
 
@@ -46,11 +48,31 @@ has no date.
 | A part that the game does not know | It is left out, and the log names the file and the line. Bevy plans to refuse the whole file |
 | A value that does not fit | The same, and the rest of the component is there |
 | Another scene that is missing | The log says so, and the thing is there without it |
-| A scene inside itself, or more than 1,000,000 things and parts with the scenes in it | The file is refused. The limits of the reader hold too |
+| A path that leads out of the assets, to another source of files, or to a part of a file with `#` | The other scene is left out, and the log says so. Bevy has no such check for a loader, so it is ours |
+| A scene inside itself, or 64 scenes in a row | The file is refused |
+| Too much with the scenes in it: 1,000,000 things and parts, 64 MiB of text, or more than 256 things inside each other | The file is refused. The text counts for each use of a file, because each use makes its own values |
 | Several things at the top | They stand in one thing that the game spawns, with a place |
 | A part of Bevy that the program runs without | It is left out. That is a note in the log and no error, because the server of a game uses the same scenes |
 | `ChildOf(#Door)` as a component | It is left out, as in the view. It could make a circle, and Bevy follows a circle for ever |
-| A changed file, when Bevy watches the files | Only what is different in the file is made again. What the game added or changed itself stays |
+| A changed file, when Bevy watches the files | Only what is different in the file is made again. What the game added or changed itself stays, and so does what Rust code put over the file |
+| A changed file with nothing in it | What is there stays. Many programs empty a file before they write it |
+| A missing scene in a scene that comes later | It shows, when Bevy watches the files |
+
+### What hot reload keeps
+
+A thing stays the same thing while its name and what it is in stay the same. Of several with one name, their
+order decides. With another name it is a new thing, and what the game changed on it goes. The same happens to
+the things at the top when a file with one of them gets a second one.
+
+On a thing that stays, a component is written again when its text in the file is different, and then what the game
+changed in that component goes. One that points to another thing is also written again when that is a new thing.
+A component that Rust code puts over a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, stays as the code has
+it. The library sees which components were written after its own. One that the thing has already when the file
+gets it for the first time stays as well, unless it only came because another component needs it.
+
+The things in a list stand in the order of the file, before those that the game added. That also counts for a
+relationship of the game, when its list can be read and the side that points can be copied. Otherwise a new
+thing comes last.
 
 ### A thing without a name and without parts
 
@@ -86,10 +108,12 @@ A check that no part of the editor is in a finished game therefore has to allow 
   ground and a cube.
 - A project has one version of `windows` and `wgpu`, because the library brings neither. A test at night
   reads the `Cargo.lock` of a new project on all three systems.
+- `wrensmith_loader` promises only its plugin, its loader and their errors. What the editor uses besides that is
+  hidden in its documentation and can change with every version.
 - A program that has a part of Bevy compiled in, and does not add its plugin, cannot load files for it. Bevy
   0.20.1 panics when it is asked for such a file and does not say so before. The library asks which kinds of
-  files have a loader, and leaves out the others. One case stays: a program with the plugin for glTF and without
-  the one for its materials.
+  files have a loader, and leaves out every value that names another one. One case stays: a program with the
+  plugin for glTF and without the one for its materials.
 
 ## Alternatives
 

@@ -3,13 +3,14 @@
 
 //! The loader of Bevy for a scene file.
 
+use std::any::TypeId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::sync::Arc;
 
 use bevy::asset::io::Reader;
-use bevy::asset::{AssetLoader, AssetPath, AssetServer, LoadContext};
+use bevy::asset::{AssetLoader, AssetPath, AssetServer, LoadContext, ReflectAsset, ReflectHandle};
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::{FromWorld, World};
 use bevy::reflect::TypePath;
@@ -19,8 +20,9 @@ use wrensmith_bsn::Mistake;
 
 use crate::build::FileScene;
 use crate::compile::{Base, Source};
-use crate::flat::{Flat, TooLarge};
+use crate::flat::Flat;
 use crate::left_out::{LeftOut, Why};
+use crate::size::TooLarge;
 
 /// Files stand at most so deep inside each other.
 const DEEPEST: usize = 64;
@@ -76,7 +78,10 @@ pub enum BsnLoaderError {
     /// Scenes include each other without end.
     #[error("the scene {0} is inside itself")]
     Circle(AssetPath<'static>),
-    /// With the scenes in it, it has more things than a scene may have.
+    /// So many scenes stand inside each other that it is no use to go on.
+    #[error("more than {0} scenes stand inside each other")]
+    TooDeep(usize),
+    /// With the scenes in it, it is more than a program can hold.
     #[error(transparent)]
     TooLarge(#[from] TooLarge),
 }
@@ -96,7 +101,7 @@ impl AssetLoader for BsnLoader {
         reader.read_to_end(&mut bytes).await?;
         let path = context.path().clone_owned();
         let sources = self.read_all(&path, bytes, context).await?;
-        let no_loader = self.endings_without_loader(&sources).await;
+        let no_loader = self.kinds_without_loader().await;
         let flat = {
             let registry = self.registry.read();
             Flat::of(&path, &sources, &registry, &self.server, no_loader)?
@@ -144,7 +149,7 @@ impl BsnLoader {
         context: &mut LoadContext<'_>,
     ) -> Result<Sources, BsnLoaderError> {
         let first = self.read(path, &bytes)?;
-        let mut parts = first.size();
+        let mut size = first.size();
         let mut waiting = first.uses(path);
         let mut sources = Sources::from([(path.clone(), first)]);
         while let Some((file, Base { path: base, line })) = waiting.pop() {
@@ -152,7 +157,7 @@ impl BsnLoader {
                 continue;
             }
             let read = self.read_other(&base, context).await;
-            let source = read.unwrap_or_else(|problem| {
+            let source = read.unwrap_or_else(|(problem, is_missing)| {
                 let left_out = LeftOut {
                     file,
                     line,
@@ -161,11 +166,12 @@ impl BsnLoader {
                 };
                 Source {
                     left_out: vec![left_out],
+                    is_missing,
                     ..Source::default()
                 }
             });
-            parts = parts.saturating_add(source.size());
-            TooLarge::check(parts)?;
+            size = size.with(source.size());
+            size.check()?;
             waiting.extend(source.uses(&base));
             sources.insert(base, source);
         }
@@ -173,40 +179,36 @@ impl BsnLoader {
         Ok(sources)
     }
 
-    /// Finds the kinds of files that nothing in this program loads, among those that the scenes name.
-    async fn endings_without_loader(&self, sources: &Sources) -> HashSet<String> {
-        let endings: BTreeSet<&String> = sources.values().flat_map(|it| &it.endings).collect();
+    /// Finds the kinds of files that nothing in this program loads. Bevy ends a program that asks for one.
+    async fn kinds_without_loader(&self) -> HashSet<TypeId> {
+        let asked: BTreeSet<TypeId> = {
+            let registry = self.registry.read();
+            let handles = registry.iter_with_data::<ReflectHandle>();
+            let kinds = handles.map(|(_, handle)| handle.asset_type_id());
+            // A plugin that brings files of its own says so here, with or without a loader.
+            let is_there = |kind| registry.get_type_data::<ReflectAsset>(kind).is_some();
+            kinds.filter(|kind| !is_there(*kind)).collect()
+        };
         let mut missing = HashSet::new();
-        for ending in endings {
-            // Bevy looks for the whole ending first, such as `scn.ron`, and then for the rest of it.
-            let mut rest = Some(ending.as_str());
-            while let Some(part) = rest {
-                if self
-                    .server
-                    .get_asset_loader_with_extension(part)
-                    .await
-                    .is_ok()
-                {
-                    break;
-                }
-                rest = part.split_once('.').map(|(_, rest)| rest);
-            }
-            if rest.is_none() {
-                missing.insert(ending.clone());
+        for kind in asked {
+            let loader = self.server.get_asset_loader_with_asset_type_id(kind);
+            if loader.await.is_err() {
+                missing.insert(kind);
             }
         }
         missing
     }
 
+    /// Reads a scene in a scene. A problem comes with whether the file itself did not come.
     async fn read_other(
         &self,
         base: &AssetPath<'static>,
         context: &mut LoadContext<'_>,
-    ) -> Result<Source, String> {
+    ) -> Result<Source, (String, bool)> {
         let bytes = context.read_asset_bytes(base.clone()).await;
-        let bytes = bytes.map_err(|error| error.to_string())?;
+        let bytes = bytes.map_err(|error| (error.to_string(), true))?;
         let source = self.read(base, &bytes);
-        source.map_err(|error| error.to_string())
+        source.map_err(|error| (error.to_string(), false))
     }
 
     fn read(&self, path: &AssetPath<'static>, bytes: &[u8]) -> Result<Source, BsnLoaderError> {
@@ -235,8 +237,11 @@ fn check_circles(first: &AssetPath<'static>, sources: &Sources) -> Result<(), Bs
         if done.contains(base) {
             continue;
         }
-        if around.len() >= DEEPEST || around.iter().any(|(path, _)| *path == base) {
+        if around.iter().any(|(path, _)| *path == base) {
             return Err(BsnLoaderError::Circle(base.clone()));
+        }
+        if around.len() >= DEEPEST {
+            return Err(BsnLoaderError::TooDeep(DEEPEST));
         }
         around.push((base, bases(base, sources)));
     }

@@ -147,7 +147,9 @@ fn code_that_is_not_clear_is_left_to_the_person() -> Outcome {
         "(".repeat(200_000),
         ")".repeat(200_000)
     );
-    for main in [twice, hidden, "fn main( {", &deep] {
+    // The places behind this mark are counted without it.
+    let marked = format!("\u{feff}{MAIN}");
+    for main in [twice, hidden, "fn main( {", &deep, &marked] {
         let room = Room::with(MANIFEST, &[("main.rs", main)])?;
         let proposal = room.propose(Wish::Add)?;
         assert_eq!(proposal.by_hand, [ByHand::AddPlugin]);
@@ -261,5 +263,126 @@ fn the_bevy_of_a_game_says_what_it_needs() -> Outcome {
         let room = Room::with(&MANIFEST.replace("0.20.1", version), &[("main.rs", MAIN)])?;
         assert_eq!(Wish::of(&room.game()?), wish, "{version}");
     }
+    Ok(())
+}
+
+/// What a person writes who adds the line by hand, and what is left of it.
+#[test]
+fn the_whole_statement_goes_or_it_is_left_to_the_person() -> Outcome {
+    let around = |body: &str| {
+        format!(
+            "use bevy::prelude::*;\n\nfn main() {{\n    let mut app = App::new();\n{body}    app.run();\n}}\n"
+        )
+    };
+    let line = "    app.add_plugins(wrensmith_loader::BsnPlugin);\n";
+    for (body, left) in [
+        (line.to_owned(), Some(String::new())),
+        (
+            format!("    // Reads the scenes.\n{line}"),
+            Some("    // Reads the scenes.\n".to_owned()),
+        ),
+        (
+            "    app.add_plugins(DefaultPlugins); app.add_plugins(wrensmith_loader::BsnPlugin);\n".to_owned(),
+            Some("    app.add_plugins(DefaultPlugins); \n".to_owned()),
+        ),
+        (
+            "    app\n        .add_plugins(DefaultPlugins)\n        // Reads the scenes.\n        .add_plugins(wrensmith_loader::BsnPlugin)\n        .add_systems(Startup, setup);\n".to_owned(),
+            Some("    app\n        .add_plugins(DefaultPlugins)\n        // Reads the scenes.\n        .add_systems(Startup, setup);\n".to_owned()),
+        ),
+        // The `;` would become a part of the comment.
+        (
+            "    app\n        .add_plugins(DefaultPlugins)\n        // Reads the scenes.\n        .add_plugins(wrensmith_loader::BsnPlugin);\n".to_owned(),
+            None,
+        ),
+        (format!("    #[cfg(feature = \"scenes\")]\n{line}"), None),
+        (
+            "    let app = app.add_plugins(wrensmith_loader::BsnPlugin);\n".to_owned(),
+            None,
+        ),
+    ] {
+        let room = Room::with(MANIFEST, &[("main.rs", &around(&body))])?;
+        room.propose(Wish::Add)?.write(&room.root)?;
+        let proposal = room.propose(Wish::Remove)?;
+        proposal.write(&room.root)?;
+        let by_hand = ByHand::RemovePlugin(vec![Path::new("src").join("main.rs")]);
+        if let Some(left) = left {
+            assert_eq!(proposal.by_hand, [], "{body}");
+            assert_eq!(room.read("src/main.rs")?, around(&left));
+            assert_eq!(room.read("Cargo.toml")?, MANIFEST);
+        } else {
+            assert_eq!(proposal.by_hand, [by_hand], "{body}");
+            assert_eq!(room.read("src/main.rs")?, around(&body));
+            // Without it the code would not build.
+            assert!(room.read("Cargo.toml")?.contains("wrensmith_loader"));
+        }
+    }
+    Ok(())
+}
+
+/// The first place that looks right is in a tool or in a test, and the game starts elsewhere.
+#[test]
+fn the_plugin_goes_into_no_other_program() -> Outcome {
+    let game = "fn main() {\n    App::new().add_plugins(plugins::all()).run();\n}\n";
+    let tool = "fn main() {\n    App::new().add_plugins(DefaultPlugins).run();\n}\n";
+    let test = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {\n        App::new().add_plugins(DefaultPlugins);\n    }\n}\n";
+    let own_test = "#[test]\nfn a() {\n    App::new().add_plugins(DefaultPlugins);\n}\n";
+    let whole = format!("#![cfg(test)]\n{tool}");
+    for code in [
+        &[("main.rs", game), ("bin/tool.rs", tool)][..],
+        &[("main.rs", game), ("plugins.rs", tool)],
+        &[("main.rs", &format!("{game}{test}"))],
+        &[("main.rs", &format!("{game}{own_test}"))],
+        &[("main.rs", &whole)],
+    ] {
+        let room = Room::with(MANIFEST, code)?;
+        let proposal = room.propose(Wish::Add)?;
+        assert_eq!(proposal.by_hand, [ByHand::AddPlugin], "{code:?}");
+        assert_eq!(proposal.changes.len(), 1, "only the manifest: {code:?}");
+    }
+    // A test before the game does not hide it.
+    let code = format!("{test}{tool}");
+    let room = Room::with(MANIFEST, &[("main.rs", &code)])?;
+    let proposal = room.propose(Wish::Add)?;
+    assert_eq!(proposal.by_hand, []);
+    let after = &proposal.changes.last().ok_or("a change")?.after;
+    assert!(after.starts_with(test) && after.contains(PLUGIN), "{after}");
+    Ok(())
+}
+
+#[test]
+fn a_manifest_is_the_same_after_both_ways() -> Outcome {
+    let package = "[package]\nname = \"island\"\nversion = \"0.1.0\"\n";
+    for manifest in [
+        format!("{package}\n[dependencies.bevy]\nversion = \"0.20.1\"\n"),
+        format!("{package}\n[dependencies]\nbevy = \"0.20.1\""),
+        format!("{package}\n[dependencies]\nbevy = \"0.20.1\"").replace('\n', "\r\n"),
+    ] {
+        let room = Room::with(&manifest, &[("main.rs", MAIN)])?;
+        room.propose(Wish::Add)?.write(&room.root)?;
+        assert_ne!(room.read("Cargo.toml")?, manifest);
+        room.propose(Wish::Remove)?.write(&room.root)?;
+        assert_eq!(room.read("Cargo.toml")?, manifest);
+        assert_eq!(room.read("src/main.rs")?, MAIN);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_library_with_another_name_is_found() -> Outcome {
+    let own = format!(
+        "{MANIFEST}\n[dependencies.my-scenes]\npackage = \"wrensmith_loader\"\nversion = \"1\"\n"
+    );
+    let room = Room::with(&own, &[("main.rs", MAIN)])?;
+    let proposal = room.propose(Wish::Add)?;
+    assert_eq!(proposal.changes.len(), 1, "the manifest has it already");
+    proposal.write(&room.root)?;
+    assert!(
+        room.read("src/main.rs")?
+            .contains(".add_plugins(my_scenes::BsnPlugin)")
+    );
+    assert_eq!(room.propose(Wish::Add)?, Proposal::default());
+    room.propose(Wish::Remove)?.write(&room.root)?;
+    assert_eq!(room.read("src/main.rs")?, MAIN);
+    assert!(!room.read("Cargo.toml")?.contains("wrensmith_loader"));
     Ok(())
 }

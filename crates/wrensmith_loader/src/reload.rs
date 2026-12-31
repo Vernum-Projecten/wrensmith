@@ -4,27 +4,29 @@
 //! Brings the spawned scenes along when their file changed.
 //!
 //! Bevy reads the file again and leaves the entities as they are. Here only what is different in
-//! the file is made again. So the game keeps its own components, its own children, and every value
-//! that the file did not touch.
+//! the file is made again. So the game keeps its own components, its own children, every value that
+//! the file did not touch, and what Rust code put over the file.
 
+use std::any::TypeId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use bevy::asset::{AssetEvent, Assets};
+use bevy::asset::{AssetEvent, AssetId, AssetPath, AssetServer, Assets, Handle};
 use bevy::ecs::entity::Entity;
-use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
-use bevy::ecs::system::{Commands, Query, Res};
+use bevy::ecs::resource::Resource;
+use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::reflect::TypeRegistry;
 use bevy::scene::{ResolvedScene, ScenePatch};
 use tracing::info;
 
-use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
-use crate::flat::{Flat, FlatThing};
-use crate::relation::Relation;
+use crate::build::{ByCode, FileThing, FromFile, by_code, insert, mark, point, spawn};
+use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
+use crate::relation::{Relation, know_relationships};
+use crate::required::{bring_back, is_only_needed};
 
 /// Looks which files Bevy read again.
 #[expect(
@@ -46,6 +48,11 @@ pub(crate) fn follow_files(
         let Some(new) = resolved.and_then(|resolved| flat_of(&resolved.scene)) else {
             continue;
         };
+        if new.is_blank {
+            // Many programs empty a file before they write it, and Bevy can read it in between.
+            info!("{} is empty now, and what it showed stays", new.path);
+            continue;
+        }
         let mut scenes: HashMap<(Entity, usize), Old> = HashMap::new();
         for (entity, thing) in things {
             if thing.flat.path != new.path || Arc::ptr_eq(&thing.flat, new) {
@@ -55,7 +62,11 @@ pub(crate) fn follow_files(
             let old = scenes.entry(key).or_insert_with(|| Old {
                 flat: Arc::clone(&thing.flat),
                 entities: vec![None; thing.flat.things.len()],
+                by_code: ByCode::Known(Vec::new()),
             });
+            if thing.at == 0 {
+                old.by_code = thing.by_code.clone();
+            }
             if let Some(place) = old.entities.get_mut(thing.at) {
                 *place = Some(entity);
             }
@@ -71,7 +82,7 @@ pub(crate) fn follow_files(
 }
 
 pub(crate) fn flat_of(scene: &ResolvedScene) -> Option<&Arc<Flat>> {
-    let template = scene.get_direct_erased_template(std::any::TypeId::of::<FromFile>())?;
+    let template = scene.get_direct_erased_template(TypeId::of::<FromFile>())?;
     let template: &dyn std::any::Any = template;
     Some(&template.downcast_ref::<FromFile>()?.flat)
 }
@@ -81,6 +92,7 @@ struct Old {
     flat: Arc<Flat>,
     /// The entity of each thing. The game may have removed some.
     entities: Vec<Option<Entity>>,
+    by_code: ByCode,
 }
 
 impl Old {
@@ -88,8 +100,13 @@ impl Old {
         let Some(first) = self.entities.first().copied().flatten() else {
             return;
         };
+        let mut by_code = match self.by_code {
+            ByCode::Known(kinds) => kinds,
+            ByCode::After(dressed) => by_code(world, &self.flat, first, dressed),
+        };
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
+        know_relationships(world, &registry);
         let same = pairs(&self.flat, new);
         let stays: HashSet<usize> = same.iter().flatten().copied().collect();
         for (at, entity) in self.entities.iter().enumerate() {
@@ -123,15 +140,38 @@ impl Old {
                 *place = entity;
             }
             if let (Some(entity), Some(old)) = (entity, self.flat.things.get(old)) {
-                change(world, &registry, entity, old, thing);
+                let mut nothing = Vec::new();
+                let by_code = if at == 0 { &mut by_code } else { &mut nothing };
+                change(world, &registry, entity, (old, thing), by_code);
             }
         }
-        point(world, &registry, new, 0..new.things.len(), &entities);
-        sort_children(world, new, &entities);
+        // What points to the same things as before stays, with what the game changed in it.
+        let mut stays: HashSet<(usize, TypeId)> = by_code.iter().map(|kind| (0, *kind)).collect();
+        for (at, thing) in new.things.iter().enumerate() {
+            let Some(old_at) = same.get(at).copied().flatten() else {
+                continue;
+            };
+            let old = self.flat.things.get(old_at).into_iter();
+            let old: Vec<&FlatComponent> = old.flat_map(|old| &old.components).collect();
+            for component in &thing.components {
+                let known = old.iter().find(|old| old.kind == component.kind);
+                if let FlatValue::Points = component.value
+                    && let Some(known) = known
+                    && known.is_same(component)
+                    && self.flat.targets(known, &self.entities) == new.targets(component, &entities)
+                {
+                    stays.insert((at, component.kind));
+                }
+            }
+        }
+        let is_wanted = |at, kind| !stays.contains(&(at, kind));
+        let things = 0..new.things.len();
+        point(world, &registry, new, things, &entities, is_wanted);
+        sort_lists(world, &registry, new, &entities);
         if let Some(place) = entities.first_mut() {
             *place = Some(first);
         }
-        mark(world, new, &entities);
+        mark(world, new, &entities, &ByCode::Known(by_code));
     }
 }
 
@@ -169,8 +209,8 @@ fn change(
     world: &mut World,
     registry: &TypeRegistry,
     entity: Entity,
-    old: &FlatThing,
-    new: &FlatThing,
+    (old, new): (&FlatThing, &FlatThing),
+    by_code: &mut Vec<TypeId>,
 ) {
     if old.name != new.name
         && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -184,7 +224,8 @@ fn change(
     }
     let is_there = |thing: &FlatThing, kind| thing.components.iter().any(|it| it.kind == kind);
     let gone = old.components.iter().map(|component| component.kind);
-    let gone: Vec<_> = gone.filter(|kind| !is_there(new, *kind)).collect();
+    let gone = gone.filter(|kind| !is_there(new, *kind) && !by_code.contains(kind));
+    let gone: Vec<_> = gone.collect();
     for kind in &gone {
         if let Some(kind) = registry.get_type_data::<ReflectComponent>(*kind)
             && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -192,42 +233,106 @@ fn change(
             kind.remove(&mut entity);
         }
     }
+    bring_back(world, registry, entity, &gone);
     for component in &new.components {
-        let known = old.components.iter().find(|it| it.kind == component.kind);
-        let is_same = known.is_some_and(|known| known.is_same(component));
-        // Another component can need the one that is gone, and gets a default for it only when it
-        // comes itself.
-        if !is_same || !gone.is_empty() {
-            insert(world, registry, entity, component);
+        let kind = component.kind;
+        let known = old.components.iter().find(|it| it.kind == kind);
+        if by_code.contains(&kind) || known.is_some_and(|known| known.is_same(component)) {
+            continue;
+        }
+        if known.is_none() && has(world, registry, entity, kind) {
+            // The code or the game gave it one before the file did.
+            if !is_only_needed(world, registry, entity, kind) {
+                by_code.push(kind);
+                continue;
+            }
+        }
+        insert(world, registry, entity, component);
+    }
+}
+
+fn has(world: &World, registry: &TypeRegistry, entity: Entity, kind: TypeId) -> bool {
+    let kind = registry.get_type_data::<ReflectComponent>(kind);
+    let entity = world.get_entity(entity).ok();
+    kind.zip(entity)
+        .is_some_and(|(kind, entity)| kind.contains(entity))
+}
+
+/// Puts what is in a thing in the order of the file, before what the game added.
+fn sort_lists(
+    world: &mut World,
+    registry: &TypeRegistry,
+    flat: &Flat,
+    entities: &[Option<Entity>],
+) {
+    let mut lists: BTreeMap<(Entity, Relation), Vec<Entity>> = BTreeMap::new();
+    for (at, thing) in flat.things.iter().enumerate() {
+        if let Some((owner, relation)) = thing.owner
+            && let Some(owner) = entities.get(owner).copied().flatten()
+            && let Some(entity) = entities.get(at).copied().flatten()
+        {
+            lists.entry((owner, relation)).or_default().push(entity);
+        }
+    }
+    for ((owner, relation), mut list) in lists {
+        let Some(there) = relation.listed(world, registry, owner) else {
+            continue;
+        };
+        // The game can have moved some to another place.
+        let theirs: HashSet<Entity> = there.iter().copied().collect();
+        list.retain(|thing| theirs.contains(thing));
+        let ours: HashSet<Entity> = list.iter().copied().collect();
+        list.extend(there.iter().copied().filter(|thing| !ours.contains(thing)));
+        if list != there {
+            relation.sort(world, registry, owner, &list);
         }
     }
 }
 
-/// Puts the children in the order of the file, before those that the game added.
-fn sort_children(world: &mut World, flat: &Flat, entities: &[Option<Entity>]) {
-    let mut lists: BTreeMap<Entity, Vec<Entity>> = BTreeMap::new();
-    for (at, thing) in flat.things.iter().enumerate() {
-        if let Some((owner, Relation::Child)) = thing.owner
-            && let Some(owner) = entities.get(owner).copied().flatten()
-            && let Some(entity) = entities.get(at).copied().flatten()
-            && world
-                .get::<ChildOf>(entity)
-                .is_some_and(|of| of.parent() == owner)
-        {
-            lists.entry(owner).or_default().push(entity);
-        }
+/// The scenes that others need and that are not there, each with those that need it.
+#[derive(Default, Resource)]
+pub(crate) struct Missing(HashMap<AssetId<ScenePatch>, Awaited>);
+
+struct Awaited {
+    /// Bevy tells about a new file only while somebody asks for it.
+    _file: Handle<ScenePatch>,
+    needed_by: HashSet<AssetPath<'static>>,
+}
+
+/// Loads a scene again when one in it comes that was missing. Bevy notes only the files that it could
+/// read.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Bevy gives a system its values so"
+)]
+pub(crate) fn await_missing(
+    mut events: MessageReader<'_, '_, AssetEvent<ScenePatch>>,
+    patches: Res<'_, Assets<ScenePatch>>,
+    server: Res<'_, AssetServer>,
+    mut missing: ResMut<'_, Missing>,
+) {
+    if !server.watching_for_changes() {
+        return;
     }
-    for (owner, mut list) in lists {
-        let there: Vec<Entity> = world
-            .get::<Children>(owner)
-            .map(|children| children.iter().copied().collect())
-            .unwrap_or_default();
-        let ours: HashSet<Entity> = list.iter().copied().collect();
-        list.extend(there.iter().copied().filter(|child| !ours.contains(child)));
-        if list != there
-            && let Ok(mut owner) = world.get_entity_mut(owner)
-        {
-            owner.replace_children(&list);
+    for event in events.read() {
+        let AssetEvent::LoadedWithDependencies { id } = event else {
+            continue;
+        };
+        for path in missing.0.remove(id).into_iter().flat_map(|it| it.needed_by) {
+            server.reload(path);
+        }
+        let patch = patches.get(*id);
+        let resolved = patch.and_then(|patch| patch.resolved.as_ref());
+        let Some(flat) = resolved.and_then(|resolved| flat_of(&resolved.scene)) else {
+            continue;
+        };
+        for path in &flat.missing {
+            let file: Handle<ScenePatch> = server.load(path.clone());
+            let awaited = missing.0.entry(file.id()).or_insert_with(|| Awaited {
+                _file: file,
+                needed_by: HashSet::new(),
+            });
+            awaited.needed_by.insert(flat.path.clone());
         }
     }
 }

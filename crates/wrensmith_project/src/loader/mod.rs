@@ -185,11 +185,12 @@ pub fn propose(
         file: manifest.to_owned(),
         problem,
     };
+    let library = dependency::name_in_code(&text);
     match wish {
         Wish::Add => {
             let added = dependency::add(&text, source).map_err(broken)?;
             proposal.changes.extend(change_manifest(added));
-            match code::add(&code) {
+            match code::add(&code, &library) {
                 code::Added::Already => {}
                 code::Added::Here(change) => proposal.changes.push(change),
                 code::Added::Unclear => proposal.by_hand.push(ByHand::AddPlugin),
@@ -197,7 +198,7 @@ pub fn propose(
         }
         Wish::Remove => {
             // The code first. While it names the library, the game does not build without it.
-            let (changes, left) = code::remove(&code);
+            let (changes, left) = code::remove(&code, &library);
             proposal.changes = changes;
             if left.is_empty() {
                 let removed = dependency::remove(&text).map_err(broken)?;
@@ -260,6 +261,8 @@ impl TextChange {
 pub(super) struct Code {
     file: PathBuf,
     text: String,
+    /// Whether the game starts here, and no other program of the package.
+    is_the_game: bool,
 }
 
 fn read_text(root: &ProjectRoot, file: &Path) -> Result<Option<String>, ProposeError> {
@@ -310,7 +313,14 @@ fn read_code(root: &ProjectRoot, folder: &Path) -> Result<Vec<Code>, ProposeErro
     });
     let code = files.into_iter().map(|file| {
         let text = read_text(root, &file)?.unwrap_or_default();
-        Ok(Code { file, text })
+        let is_the_game = ["main.rs", "lib.rs"]
+            .iter()
+            .any(|name| file == src.join(name));
+        Ok(Code {
+            file,
+            text,
+            is_the_game,
+        })
     });
     code.collect()
 }

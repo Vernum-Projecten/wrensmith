@@ -38,6 +38,7 @@ use base::Base;
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
+use wrensmith_loader::host::{Size, know_relationships};
 use wrensmith_loader::values::{file_path, texts_in};
 
 /// Lets go of models that come too late.
@@ -54,8 +55,8 @@ pub(crate) struct ShownScene {
     names: Names,
     /// The other scenes that things start from.
     bases: HashMap<ThingId, Base>,
-    /// How many things and components these have together.
-    size_of_bases: usize,
+    /// How large these are together.
+    size_of_bases: Size,
     /// The files that the scene uses. The watch of the files looks at them from its own thread.
     files: Arc<Mutex<HashSet<UntypedAssetId>>>,
     /// What the user heard already.
@@ -134,6 +135,7 @@ pub(super) fn make_again(
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
+        know_relationships(world, &registry);
         let server = world.resource::<AssetServer>().clone();
         let mut builder = Builder::new(&registry, &server, document);
         for thing in things {
@@ -153,6 +155,7 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
+        know_relationships(world, &registry);
         let server = world.resource::<AssetServer>().clone();
         let mut builder = Builder::new(&registry, &server, document);
         for thing in document.all_things() {
@@ -201,6 +204,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
+        know_relationships(world, &registry);
         let server = world.resource::<AssetServer>().clone();
         let mut builder = Builder::new(&registry, &server, document);
         shown.names.follow(document, changes);
@@ -221,6 +225,8 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         builder.left_out
     };
     place::remove(world, &mut shown, &changes.removed);
+    let edited = changes.parts.iter().map(|part| &part.thing);
+    place::forget_old_places(world, &shown, changes.moved.iter().chain(edited));
     tell(world, path, &mut shown, left_out);
     world.insert_resource(shown);
 }

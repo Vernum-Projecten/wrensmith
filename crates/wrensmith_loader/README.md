@@ -1,0 +1,39 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# wrensmith_loader
+
+Loads the `.bsn` scenes of a game made with Bevy 0.20. Bevy can include a scene file, and has no loader for one
+before version 0.21.
+
+```rust
+use bevy::prelude::*;
+use wrensmith_loader::BsnPlugin;
+
+fn main() {
+    App::new()
+        .add_plugins(DefaultPlugins)
+        .add_plugins(BsnPlugin)
+        .add_systems(Startup, first_scene)
+        .run();
+}
+
+fn first_scene(mut commands: Commands) {
+    commands.queue_spawn_scene(bsn! { :"scenes/first.bsn" });
+}
+```
+
+The file becomes a `ScenePatch` of Bevy, so a game uses only the ways of Bevy. When Bevy loads these files
+itself, take the plugin out and nothing else changes.
+
+- Components of your game work when they have `#[derive(Reflect)]` and `#[reflect(Component)]`.
+- A part that the game does not know is left out. The log names the file and the line.
+- With the feature `file_watcher` of Bevy, a changed file shows at once and the game goes on.
+- It brings our reader for text, and nothing that draws. It needs Rust 1.97.1, as Bevy 0.20 does.
+
+It is a part of [Wrensmith](https://github.com/Vernum-Projecten/wrensmith), a desktop app for making games with
+Bevy. A game does not need the app.
+
+## Licence
+
+MIT or Apache-2.0, as you like. The texts are in `LICENSE-MIT` and `LICENSE-APACHE`.

@@ -64,6 +64,12 @@ pub enum Why {
     /// The name of another scene is no path.
     #[error("this is no path of a file")]
     NoPath,
+    /// The path leads out of the folder with the files of the game, or to another kind of place.
+    #[error("it is outside the files of the game")]
+    Outside,
+    /// The path names a part of a file, behind `#`.
+    #[error("a scene comes as a whole, so its path has no `#`")]
+    PartOfAFile,
     /// The other scene cannot be used.
     #[error("{0}")]
     Scene(String),

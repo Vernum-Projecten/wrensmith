@@ -26,8 +26,9 @@ pub(super) enum Added {
     Unclear,
 }
 
-pub(super) fn add(code: &[Code]) -> Added {
-    if code.iter().any(names_the_crate) {
+/// Finds the place for the plugin. `library` is the name of the library in the code of the game.
+pub(super) fn add(code: &[Code], library: &str) -> Added {
+    if code.iter().any(|code| is_named(&code.text, library)) {
         return Added::Already;
     }
     // `main.rs` and `lib.rs` come first. An example in another file does not make them unclear.
@@ -35,10 +36,13 @@ pub(super) fn add(code: &[Code]) -> Added {
         let calls = calls(&code.text, |inside| {
             words(inside.clone()).any(|word| word == OF_BEVY)
         });
+        // A test is no game.
+        let calls: Vec<&Call> = calls.iter().filter(|call| !call.is_in_test).collect();
         match &calls[..] {
             [] => {}
-            [call] => {
-                return insert(&code.text, call).map_or(Added::Unclear, |after| {
+            // Any other file can belong to another program.
+            [call] if code.is_the_game => {
+                return insert(&code.text, &call.place, library).map_or(Added::Unclear, |after| {
                     Added::Here(TextChange {
                         file: code.file.clone(),
                         before: code.text.clone(),
@@ -52,31 +56,23 @@ pub(super) fn add(code: &[Code]) -> Added {
     Added::Unclear
 }
 
-/// Returns the files without the line, and those that name the library in another way.
-pub(super) fn remove(code: &[Code]) -> (Vec<TextChange>, Vec<PathBuf>) {
+/// Returns the files without the line, and those that the person has to look at.
+pub(super) fn remove(code: &[Code], library: &str) -> (Vec<TextChange>, Vec<PathBuf>) {
     let (mut changes, mut left) = (Vec::new(), Vec::new());
     for code in code {
         let mut after = code.text.clone();
         let calls = calls(&code.text, |inside| {
             let words: Vec<String> = words(inside.clone()).collect();
-            words == [CRATE, "BsnPlugin"]
+            words == [library, "BsnPlugin"]
         });
         // From the end, so that the places before stay right.
         for call in calls.iter().rev() {
-            let line = line_before(&code.text, call.start);
-            let is_alone = line.trim().is_empty();
-            let start = if is_alone {
-                let start = call.start.saturating_sub(line.len());
-                // The end of the line before goes too.
-                let before = code.text.get(..start).unwrap_or_default();
-                let before = before.strip_suffix('\n').unwrap_or(before);
-                before.strip_suffix('\r').unwrap_or(before).len()
-            } else {
-                call.start
-            };
-            after.replace_range(start..call.end, "");
+            if let Some(place) = call.to_remove(&code.text) {
+                after.replace_range(place, "");
+            }
         }
-        if is_named(&after) {
+        // This also finds what was not removed.
+        if is_named(&after, library) {
             left.push(code.file.clone());
         }
         if after != code.text {
@@ -90,14 +86,10 @@ pub(super) fn remove(code: &[Code]) -> (Vec<TextChange>, Vec<PathBuf>) {
     (changes, left)
 }
 
-fn names_the_crate(code: &Code) -> bool {
-    is_named(&code.text)
-}
-
 /// Whether a text names the library, outside of its comments and texts.
-fn is_named(text: &str) -> bool {
+fn is_named(text: &str, library: &str) -> bool {
     // Most files do not, and dividing them takes time.
-    text.contains(CRATE) && read(text).is_none_or(|code| words(code).any(|word| word == CRATE))
+    text.contains(library) && read(text).is_none_or(|code| words(code).any(|word| word == library))
 }
 
 /// Divides a text into words and brackets. Returns nothing when that is no Rust.
@@ -105,42 +97,163 @@ fn read(text: &str) -> Option<TokenStream> {
     text.parse().ok()
 }
 
+/// A call of `.add_plugins(...)`.
+struct Call {
+    /// From its dot to its last bracket.
+    place: Range<usize>,
+    /// Where the word or bracket before it ends.
+    behind: usize,
+    is_in_test: bool,
+    around: Around,
+}
+
+/// What the call is a part of.
+enum Around {
+    /// Other calls, and it can go alone.
+    Chain,
+    /// The whole statement is this call, as in `app.add_plugins(...);`.
+    Statement(Range<usize>),
+    /// Something that nobody can shorten without knowing what it means.
+    Unclear,
+}
+
+impl Call {
+    /// Returns what goes with it, or nothing when that needs a person.
+    fn to_remove(&self, text: &str) -> Option<Range<usize>> {
+        let place = match &self.around {
+            Around::Chain => self.place.clone(),
+            Around::Statement(place) => place.clone(),
+            Around::Unclear => return None,
+        };
+        let line = line_before(text, place.start);
+        if !line.trim().is_empty() {
+            return Some(place);
+        }
+        let start = place.start.saturating_sub(line.len());
+        // The end of the line before goes too.
+        let before = text.get(..start)?;
+        let before = before.strip_suffix('\n').unwrap_or(before);
+        let start = before.strip_suffix('\r').unwrap_or(before).len();
+        // What stands behind it moves to the line before, and that can end in a comment.
+        let rest = text.get(place.end..)?.lines().next().unwrap_or_default();
+        let between = text.get(self.behind..place.start).unwrap_or_default();
+        let joins_a_comment = !rest.trim().is_empty() && !between.trim().is_empty();
+        (!joins_a_comment).then_some(start..place.end)
+    }
+}
+
 /// Finds the calls of `add_plugins` whose brackets hold what is wanted, in the order of the text.
-fn calls(text: &str, is_wanted: impl Fn(&TokenStream) -> bool) -> Vec<Range<usize>> {
+fn calls(text: &str, is_wanted: impl Fn(&TokenStream) -> bool) -> Vec<Call> {
     let mut found = Vec::new();
     // The reader leaves this mark out, and then every place is wrong.
     if text.starts_with('\u{feff}') || !text.contains("add_plugins") {
         return found;
     }
-    let mut waiting: Vec<TokenStream> = read(text).into_iter().collect();
-    while let Some(code) = waiting.pop() {
-        let mut before: [Option<TokenTree>; 2] = [None, None];
-        for token in code {
-            if let TokenTree::Group(group) = &token {
-                if let Some(call) = call(&before, group)
+    let mut waiting: Vec<(TokenStream, bool)> =
+        read(text).into_iter().map(|code| (code, false)).collect();
+    while let Some((code, is_in_test)) = waiting.pop() {
+        let tokens: Vec<TokenTree> = code.into_iter().collect();
+        let mut is_test = is_in_test;
+        for (at, token) in tokens.iter().enumerate() {
+            let before = tokens.get(..at).unwrap_or_default();
+            if ends_a_statement(token) && !matches!(token, TokenTree::Group(_)) {
+                is_test = is_in_test;
+            }
+            let TokenTree::Group(group) = token else {
+                continue;
+            };
+            if is_attribute(before, group) {
+                // `#![cfg(test)]` counts for everything behind it.
+                is_test |= words(group.stream()).any(|word| word == "test");
+            } else {
+                let after = tokens.get(at.saturating_add(1));
+                if let Some(call) = call(before, group, after, is_test)
                     && is_wanted(&group.stream())
                 {
                     found.push(call);
                 }
-                waiting.push(group.stream());
+                waiting.push((group.stream(), is_test));
             }
-            before.rotate_left(1);
-            before[1] = Some(token);
+            if ends_a_statement(token) {
+                is_test = is_in_test;
+            }
         }
     }
-    found.sort_by_key(|call| call.start);
+    found.sort_by_key(|call| call.place.start);
     found
 }
 
-/// Returns the place of `.add_plugins(...)`, from its dot to its last bracket.
-fn call(before: &[Option<TokenTree>; 2], group: &Group) -> Option<Range<usize>> {
-    let [Some(TokenTree::Punct(dot)), Some(TokenTree::Ident(name))] = before else {
+fn call(
+    before: &[TokenTree],
+    group: &Group,
+    after: Option<&TokenTree>,
+    is_in_test: bool,
+) -> Option<Call> {
+    let [receiver @ .., TokenTree::Punct(dot), TokenTree::Ident(name)] = before else {
         return None;
     };
     let is_call = dot.as_char() == '.'
         && *name == "add_plugins"
         && group.delimiter() == Delimiter::Parenthesis;
-    is_call.then(|| dot.span().byte_range().start..group.span().byte_range().end)
+    if !is_call {
+        return None;
+    }
+    let place = dot.span().byte_range().start..group.span().byte_range().end;
+    let behind = receiver.last()?.span().byte_range().end;
+    let start = receiver.iter().rposition(ends_a_statement);
+    let start = start.map_or(0, |end| end.saturating_add(1));
+    let receiver = receiver.get(start..).unwrap_or_default();
+    // A name such as `app` or `self.app`, that alone would be no statement.
+    let is_name = receiver.iter().all(|token| match token {
+        TokenTree::Ident(word) => *word != "return" && *word != "break",
+        TokenTree::Punct(sign) => sign.as_char() == '.',
+        _ => false,
+    });
+    let next = after.and_then(|token| match token {
+        TokenTree::Punct(sign) => Some((sign.as_char(), sign.span().byte_range().end)),
+        _ => None,
+    });
+    let has_calls = receiver
+        .iter()
+        .any(|token| matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Parenthesis));
+    let around = match next {
+        Some(('.', _)) => Around::Chain,
+        Some((';', end)) if is_name => {
+            let first = receiver
+                .first()
+                .map_or(place.start, |first| first.span().byte_range().start);
+            Around::Statement(first..end)
+        }
+        Some((';', _)) if has_calls => Around::Chain,
+        // At the end of a function the type of the rest can be another one.
+        _ => Around::Unclear,
+    };
+    Some(Call {
+        place,
+        behind,
+        is_in_test,
+        around,
+    })
+}
+
+/// Whether some brackets belong to `#[...]` or `#![...]`.
+fn is_attribute(before: &[TokenTree], group: &Group) -> bool {
+    let is_sign = |token: &TokenTree, wanted| matches!(token, TokenTree::Punct(sign) if sign.as_char() == wanted);
+    group.delimiter() == Delimiter::Bracket
+        && match before {
+            [.., sign, mark] if is_sign(mark, '!') => is_sign(sign, '#'),
+            [.., mark] => is_sign(mark, '#'),
+            [] => false,
+        }
+}
+
+/// Whether a new statement can begin behind this.
+fn ends_a_statement(token: &TokenTree) -> bool {
+    match token {
+        TokenTree::Punct(sign) => sign.as_char() == ';',
+        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
+        _ => false,
+    }
 }
 
 /// Goes through the words in some code, with those inside its brackets.
@@ -160,14 +273,15 @@ fn words(code: TokenStream) -> impl Iterator<Item = String> {
 }
 
 /// Puts the line behind a call, on a line of its own when the call has one.
-fn insert(text: &str, call: &Range<usize>) -> Option<String> {
+fn insert(text: &str, call: &Range<usize>, library: &str) -> Option<String> {
+    let plugin = PLUGIN.replace(CRATE, library);
     let line = line_before(text, call.start);
     let new = if line.trim().is_empty() {
         let is_of_windows = text.get(..call.start)?.contains("\r\n");
         let end = if is_of_windows { "\r\n" } else { "\n" };
-        format!("{end}{line}{PLUGIN}")
+        format!("{end}{line}{plugin}")
     } else {
-        PLUGIN.to_owned()
+        plugin
     };
     let (before, after) = text.split_at_checked(call.end)?;
     Some(format!("{before}{new}{after}"))

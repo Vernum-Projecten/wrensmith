@@ -7,11 +7,13 @@
 //! usual. Each of them has one template of ours, which makes its components and everything deeper.
 //! What points to another thing comes last, when all of them are there.
 
+use std::any::TypeId;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use bevy::asset::AssetServer;
+use bevy::asset::{AssetServer, Handle};
+use bevy::ecs::change_detection::Tick;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::error::BevyError;
@@ -23,12 +25,13 @@ use bevy::ecs::template::{Template, TemplateContext};
 use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, TypeInfo, TypeRegistration, TypeRegistry};
 use bevy::scene::{
-    EmptySceneEffect, Ready, ResolveContext, ResolveSceneError, ResolvedScene, Scene,
+    EmptySceneEffect, Ready, ResolveContext, ResolveSceneError, ResolvedScene, Scene, ScenePatch,
 };
 use tracing::error;
 
 use crate::flat::{Flat, FlatComponent, FlatValue};
-use crate::relation::Relation;
+use crate::relation::{Relation, know_relationships};
+use crate::required::is_only_needed;
 
 /// The scene of a file, as Bevy keeps it in a [`ScenePatch`](bevy::scene::ScenePatch).
 pub(crate) struct FileScene(pub(crate) Arc<Flat>);
@@ -106,6 +109,8 @@ struct Spawn {
     entities: Vec<Option<Entity>>,
     /// How many children of the first thing Bevy still makes.
     left: usize,
+    /// The moment after the first thing got its components. Rust code around the file comes later.
+    dressed: Tick,
 }
 
 /// Belongs to each entity of a file while Bevy watches the files.
@@ -115,6 +120,18 @@ pub(crate) struct FileThing {
     pub(crate) at: usize,
     /// The entity of the first thing.
     pub(crate) first: Entity,
+    /// What Rust code gave the first thing itself.
+    pub(crate) by_code: ByCode,
+    /// Bevy reads a file again only while somebody has it, and a scene in `bsn!` is gone after its spawn.
+    _file: Option<Handle<ScenePatch>>,
+}
+
+/// The components that Rust code puts over those of a file, as in `bsn! { :"a.bsn" Size(2) }`.
+#[derive(Clone, Debug)]
+pub(crate) enum ByCode {
+    /// The code comes after this moment, and nobody looked yet.
+    After(Tick),
+    Known(Vec<TypeId>),
 }
 
 fn key(flat: &Arc<Flat>) -> usize {
@@ -133,6 +150,7 @@ fn begin(world: &mut World, flat: &Arc<Flat>, entity: Entity) {
     let left = owners.filter(|owner| is_child(*owner)).count();
     {
         let registry = registry.read();
+        know_relationships(world, &registry);
         dress(world, &registry, flat, 0, entity);
         // The other relationships of the first thing are ours.
         let mut at = 1;
@@ -144,10 +162,17 @@ fn begin(world: &mut World, flat: &Arc<Flat>, entity: Entity) {
             at = end;
         }
     }
-    let spawn = Spawn { entities, left };
     if left == 0 {
-        finish(world, flat, &spawn.entities);
+        point_all(world, flat, &entities, &[]);
+        let by_code = ByCode::After(world.increment_change_tick());
+        finish(world, flat, &entities, &by_code);
     } else {
+        let dressed = world.increment_change_tick();
+        let spawn = Spawn {
+            entities,
+            left,
+            dressed,
+        };
         let mut unfinished = world.resource_mut::<Unfinished>();
         unfinished.0.insert(key(flat), spawn);
     }
@@ -172,7 +197,13 @@ fn go_on(world: &mut World, flat: &Arc<Flat>, at: usize, entity: Entity) {
     }
     spawn_of_all.left = spawn_of_all.left.saturating_sub(1);
     if spawn_of_all.left == 0 {
-        finish(world, flat, &spawn_of_all.entities);
+        // The first thing has its components from the code by now, and they stay.
+        let entities = &spawn_of_all.entities;
+        let first = entities.first().copied().flatten();
+        let by_code = first.map(|first| by_code(world, flat, first, spawn_of_all.dressed));
+        let by_code = by_code.unwrap_or_default();
+        point_all(world, flat, entities, &by_code);
+        finish(world, flat, entities, &ByCode::Known(by_code));
     } else {
         let mut unfinished = world.resource_mut::<Unfinished>();
         unfinished.0.insert(key(flat), spawn_of_all);
@@ -261,20 +292,21 @@ fn put(
     }
 }
 
-/// Whether a component says which thing belongs to which.
+/// Whether a component says which thing belongs to which. Call [`know_relationships`] before.
 pub fn is_relationship(world: &mut World, kind: &ReflectComponent) -> bool {
     let id = kind.register_component(world);
     let about = world.components().get_info(id);
     about.is_some_and(|about| about.relationship_accessor().is_some())
 }
 
-/// Makes the components that point to other things.
+/// Makes the components that point to other things, of those that are wanted.
 pub(crate) fn point(
     world: &mut World,
     registry: &TypeRegistry,
     flat: &Flat,
     things: Range<usize>,
     entities: &[Option<Entity>],
+    is_wanted: impl Fn(usize, TypeId) -> bool,
 ) {
     let server = world.resource::<AssetServer>().clone();
     let find = |at: usize| entities.get(at).copied().flatten();
@@ -282,6 +314,7 @@ pub(crate) fn point(
         let thing = flat.things.get(at).into_iter();
         for component in thing.flat_map(|thing| &thing.components) {
             if let FlatValue::Points = &component.value
+                && is_wanted(at, component.kind)
                 && let Some(entity) = find(at)
                 && let Some(value) = flat.make(registry, &server, component, &find, &mut Vec::new())
             {
@@ -291,17 +324,45 @@ pub(crate) fn point(
     }
 }
 
-fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>]) {
+/// Makes what points to other things, apart from what the code gave the first thing.
+fn point_all(world: &mut World, flat: &Flat, entities: &[Option<Entity>], by_code: &[TypeId]) {
     let registry = world.resource::<AppTypeRegistry>().clone();
-    point(
-        world,
-        &registry.read(),
-        flat,
-        0..flat.things.len(),
-        entities,
-    );
+    let registry = registry.read();
+    let is_wanted = |at: usize, kind| at != 0 || !by_code.contains(&kind);
+    let things = 0..flat.things.len();
+    point(world, &registry, flat, things, entities, is_wanted);
+}
+
+/// Finds the components of the first thing that something else wrote after the file.
+pub(crate) fn by_code(world: &mut World, flat: &Flat, first: Entity, dressed: Tick) -> Vec<TypeId> {
+    let registry = world.resource::<AppTypeRegistry>().clone();
+    let registry = registry.read();
+    let now = world.change_tick();
+    let components = flat.things.first().into_iter();
+    let kinds = components.flat_map(|thing| &thing.components);
+    let kinds: Vec<_> = kinds
+        .map(|it| (it.kind, matches!(it.value, FlatValue::Points)))
+        .collect();
+    let mut found = Vec::new();
+    for (kind, points) in kinds {
+        let Some(component) = registry.get_type_data::<ReflectComponent>(kind) else {
+            continue;
+        };
+        let id = component.register_component(world);
+        let ticks = world.get_entity(first).ok();
+        let ticks = ticks.and_then(|first| first.get_change_ticks_by_id(id));
+        let is_later = ticks.is_some_and(|ticks| ticks.is_changed(dressed, now));
+        // What points to other things comes last, and Bevy can have made one that another part needs.
+        if is_later && !(points && is_only_needed(world, &registry, first, kind)) {
+            found.push(kind);
+        }
+    }
+    found
+}
+
+fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_code: &ByCode) {
     if world.resource::<AssetServer>().watching_for_changes() {
-        mark(world, flat, entities);
+        mark(world, flat, entities, by_code);
     }
     // Bevy tells it for the first thing and its children. Those deepest inside come first.
     for (at, entity) in entities.iter().enumerate().rev() {
@@ -316,16 +377,34 @@ fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>]) {
 }
 
 /// Notes on each entity which thing of the file it is.
-pub(crate) fn mark(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>]) {
+pub(crate) fn mark(
+    world: &mut World,
+    flat: &Arc<Flat>,
+    entities: &[Option<Entity>],
+    by_code: &ByCode,
+) {
     let Some(first) = entities.first().copied().flatten() else {
         return;
     };
+    let server = world.resource::<AssetServer>();
+    let mut file = server.get_handle(flat.path.clone());
     for (at, entity) in entities.iter().enumerate() {
         if let Some(entity) = *entity
             && let Ok(mut entity) = world.get_entity_mut(entity)
         {
             let flat = Arc::clone(flat);
-            entity.insert(FileThing { flat, at, first });
+            let by_code = if at == 0 {
+                by_code.clone()
+            } else {
+                ByCode::Known(Vec::new())
+            };
+            entity.insert(FileThing {
+                flat,
+                at,
+                first,
+                by_code,
+                _file: file.take(),
+            });
         }
     }
 }
