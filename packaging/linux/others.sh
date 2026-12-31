@@ -4,17 +4,19 @@
 # Starts the app where something is missing or strange, and looks at what a person and other programs get.
 #   others.sh words <program>    without a driver for Vulkan, a message has to say what is wrong
 #   others.sh paths <program>    with library paths of a person, and small programs that stand for Git and Cargo
-# It needs xvfb.
+# It needs xvfb and the tools of dbus.
 set -euo pipefail
 
 if [[ -z "${TRY_INSIDE:-}" ]]; then
-  TRY_INSIDE=1 exec xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
+  TRY_INSIDE=1 exec dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
 fi
 work="$(mktemp -d)"
 app=""
 # shellcheck disable=SC2329 # The trap calls it.
 clean() {
-  if [[ -n "$app" ]]; then kill "$app" 2> /dev/null || true; wait "$app" 2> /dev/null || true; fi
+  # shellcheck disable=SC2046 # Each number is a word.
+  kill $(jobs -p) 2> /dev/null || true
+  wait 2> /dev/null || true
   rm -r "$work"
 }
 trap clean EXIT
@@ -33,15 +35,20 @@ wait_for_something() {
 }
 
 words() {
-  # The first tool that a desktop has shows the message.
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >> "%s/seen/shown"\n' "$work" > "$work/tools/zenity"
-  chmod +x "$work/tools/zenity"
-  PATH="$work/tools:$PATH" "$1" > "$work/said" 2>&1 &
+  # Without a window the app sends a notification to the desktop, and this hears what goes over the bus.
+  dbus-monitor --session "type='method_call'" > "$work/bus" 2>&1 &
+  "$1" > "$work/said" 2>&1 &
   app=$!
-  wait_for_something
-  echo "The message:"
-  sed 's/^/  /' "$work/seen/shown"
-  grep -q "driver of your graphics card" "$work/seen/shown" || { echo "it does not say what is missing" >&2; exit 1; }
+  for _ in $(seq 60); do
+    if grep -q "driver of your graphics card" "$work/bus"; then
+      grep "string " "$work/bus" | grep -i "wrensmith\|driver" | sort -u
+      return
+    fi
+    sleep 1
+  done
+  echo "nobody says what is missing. The app said:" >&2
+  tail -30 "$work/said" "$work/bus" >&2
+  exit 1
 }
 
 paths() {
