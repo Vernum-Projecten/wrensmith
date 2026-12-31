@@ -46,6 +46,7 @@ wrensmith_build.workspace = true
 wrensmith_desktop.workspace = true
 wrensmith_link.workspace = true
 wrensmith_process.workspace = true
+wrensmith_ui_open.workspace = true
 wrensmith_project.workspace = true
 wrensmith_moment.workspace = true
 wrensmith_update.workspace = true
