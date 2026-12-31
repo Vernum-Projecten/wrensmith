@@ -1641,7 +1641,7 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 
 ### Two parts without a clear licence (2026-12-31)
 
-[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps both. An AI read these pages and is no lawyer.
+[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps them. An AI read these pages and is no lawyer.
 
 **The tables of AgX and Filmic**
 
@@ -1683,6 +1683,8 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 - The fog has formulas from Microsoft, [Catlike Coding](https://catlikecoding.com/unity/tutorials/license/), whose
   code is under MIT-0, and iquilezles.org, which did not open. A ray and a triangle meet as in
   a paper of 1997, after scratchapixel.com, which did not open either. These are formulas and methods.
+- The article about [the ring](http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html) names no
+  licence. The one about the capsule answered with 403.
 - The code for `parallax_mapping.wesl` comes from sunandblackcat.com. Its page has a copyright and no licence.
 
 **The descriptions of KDE**
