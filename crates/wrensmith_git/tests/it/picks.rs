@@ -408,6 +408,8 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
             reached.replace('\\', "/"),
             FILTER_SLEEPS
         ))?;
+        // Only the app that is killed takes it away, so the filter does not sleep before.
+        app.write("reached", "")?;
         let game = app.game()?;
         game.write(".gitattributes", "two filter=slow\n")?;
         game.save("Slow")?;
