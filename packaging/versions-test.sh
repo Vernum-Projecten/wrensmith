@@ -44,7 +44,7 @@ export PATH="$T/bin:$PATH"
 # release <version> <key that signs> [<more releases as JSON>]
 release() {
   local name hash assets="[]"
-  for name in "Wrensmith-$1-"{macos-arm64.tar.gz,windows-x86_64.msi,linux-x86_64.AppImage} "wrensmith_$1_amd64.deb"; do
+  for name in $("$here/versions.sh" packages "$1"); do
     echo "$name" > "$T/releases/$name"
     "$MINISIGN" -S -W -s "$T/$2.key" -t "version:$1 file:$name" -x "$T/releases/$name.minisig" \
       -m "$T/releases/$name" > /dev/null

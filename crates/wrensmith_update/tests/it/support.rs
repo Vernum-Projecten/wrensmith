@@ -137,6 +137,11 @@ impl World {
         if let (Some(file), Some(change)) = (file.as_object_mut(), change.as_object()) {
             file.extend(change.clone());
         }
+        self.tell(&file)
+    }
+
+    /// Serves this as the file about versions, with our signature.
+    pub(crate) fn tell(&self, file: &Value) -> Answer {
         let file = file.to_string().into_bytes();
         let signature = self.versions.sign(&file, "file:versions.json")?;
         self.server.serve("versions.json", File::Whole(file));
