@@ -144,9 +144,9 @@ fn the_tools_with_5000_things() -> Outcome {
         at: place(0.0, 90.0, 90.0)?,
         target: place(0.0, 0.0, 0.0)?,
     }))?;
-    // The list, the camera and the sun of the scene come first. The camera stands far from the
+    // The camera and the sun of the scene come first. The camera stands far from the
     // cubes, and then the handles are not in the middle of the view.
-    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 4).collect();
+    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 2).collect();
     // Rows from the middle, so that their own middle is in the view.
     let some = |count: usize| cubes[(5000 - count).div_euclid(2)..][..count].to_vec();
     for (what, things) in [("one", some(1)), ("1000", some(1000)), ("5000", some(5000))] {

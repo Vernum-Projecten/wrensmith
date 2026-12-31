@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::PathBuf;
-use std::{env, io};
+use std::sync::Arc;
+use std::{env, fmt, io};
 
 use wrensmith_build::computer::Places;
 use wrensmith_process::{Environment, Setup};
@@ -29,6 +30,39 @@ pub struct Outside {
     pub updater: Option<NewUpdater>,
     /// How the person writes a day. Nothing means that the app asks the system.
     pub writing: Option<Writing>,
+    /// The disk with the projects.
+    pub disk: Disk,
+}
+
+/// What a look at the folder of a project meets.
+///
+/// The usual one is the real disk. A check of the app can make one that takes long.
+#[derive(Clone, Default)]
+pub struct Disk(Option<Arc<dyn Fn() + Send + Sync>>);
+
+impl Disk {
+    /// Makes a disk that does this before each answer, on the thread that asks.
+    pub fn that_first(does: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(Some(Arc::new(does)))
+    }
+
+    /// Call this right before a look.
+    pub(crate) fn begins(&self) {
+        if let Some(does) = &self.0 {
+            does();
+        }
+    }
+}
+
+impl fmt::Debug for Disk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let which = if self.0.is_some() {
+            "of a check"
+        } else {
+            "real"
+        };
+        write!(f, "Disk({which})")
+    }
 }
 
 impl Outside {
@@ -46,6 +80,7 @@ impl Outside {
             user_behind_sudo: user(env::var("SUDO_UID").ok()),
             updater: NewUpdater::of_wrensmith(folders),
             writing: None,
+            disk: Disk::default(),
         })
     }
 
@@ -72,7 +107,7 @@ mod tests {
     use wrensmith_process::{Environment, Setup};
     use wrensmith_project::{Build, Folders};
 
-    use super::{Outside, user};
+    use super::{Disk, Outside, user};
 
     /// Git works for the user behind an administrator too, so the look at a repository has to know
     /// who that is.
@@ -92,6 +127,7 @@ mod tests {
                 user_behind_sudo,
                 updater: None,
                 writing: None,
+                disk: Disk::default(),
             };
             format!("{:?}", outside.own_folders(&folders))
         };
