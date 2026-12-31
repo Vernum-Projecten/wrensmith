@@ -331,7 +331,7 @@ pub(crate) fn copy(from: &Path, to: &Path) {
 #[cfg(unix)]
 const WRITES: &str = "#!/bin/sh
 case \"$*\" in
-  *build*) while :; do echo step >> \"$STEPS\"; echo step >> \"$GAME/wrote\"; /bin/sleep 0.1; done ;;
+  *build*) echo begins >> \"$STEPS\"; while :; do echo step >> \"$STEPS\"; echo step >> \"$GAME/wrote\"; /bin/sleep 0.1; done ;;
   *) echo 'cargo 1.101.0' ;;
 esac
 ";
@@ -383,6 +383,12 @@ fn a_build_goes_on_when_its_folder_is_closed_for_a_moment(cx: &mut TestAppContex
         }
     }
     assert!(has("stop", window, cx), "{:?}", words(window, cx));
+    let begins = fs::read_to_string(&steps).unwrap();
+    assert_eq!(
+        begins.matches("begins").count(),
+        1,
+        "it is still the first one"
+    );
     let count = || fs::read_to_string(&steps).unwrap().lines().count();
     let before = count();
     wait_so("the next step", cx, |_| count() > before);
