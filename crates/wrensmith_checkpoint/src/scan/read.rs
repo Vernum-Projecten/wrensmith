@@ -240,7 +240,7 @@ mod tests {
         fills_between(3, 5)
     }
 
-    /// Lets a program empty the file after one look, and write it after another one.
+    /// Lets a program save after each look, then empty the file after one, and fill it after another one.
     fn fills_between(empties: u32, fills: u32) -> Result<(), Box<dyn std::error::Error>> {
         const TEXT: &[u8] = b"the whole text";
         let around = tempfile::tempdir()?;
@@ -249,17 +249,19 @@ mod tests {
         let full = project.folder().join("scene");
         // A busy computer can need longer than the moment that a save may take, and then it says nothing.
         for _ in 0..100 {
-            let emptied = Mutex::new(Instant::now());
-            File::create(&full)?;
+            let moment = Mutex::new(Instant::now());
+            fs::write(&full, "before")?;
             let looks = AtomicU32::new(0);
             let goes_on = || match looks.fetch_add(1, Ordering::Relaxed) {
                 now if now == empties => {
                     let _empty = File::create(&full);
-                    emptied.lock().is_ok_and(|mut at| {
+                    moment.lock().is_ok_and(|mut at| {
                         *at = Instant::now();
                         true
                     })
                 }
+                // Windows takes no notice when an empty file is emptied, so it has a text until then.
+                now if now < empties => fs::write(&full, format!("before {now}")).is_ok(),
                 now if now == fills => fs::write(&full, TEXT).is_ok(),
                 _ => true,
             };
@@ -277,7 +279,7 @@ mod tests {
                 known: None,
             };
             let done = read_file(&place, &file, false, &Work::new(&|_| {}, &goes_on));
-            let took = emptied.lock().map_err(|_poisoned| "poisoned")?.elapsed();
+            let took = moment.lock().map_err(|_poisoned| "poisoned")?.elapsed();
             match done {
                 Ok(done) if done.hash == Hash::of(TEXT) => return Ok(()),
                 Ok(_) => assert!(took > Duration::from_millis(450), "empty after {took:?}"),

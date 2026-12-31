@@ -188,7 +188,7 @@ fn is_told_after_a_move(is_place_taken: bool) -> Answer {
     let around = world.open_at(world.around())?;
     fs::rename(world.game(), world.path("moved"))?;
     if is_place_taken {
-        fs::create_dir(world.game())?;
+        fs::create_dir_all(world.game())?;
     }
     let recovered = around.recover(&quiet())?;
     assert!(recovered.given_back.is_empty(), "{recovered:?}");

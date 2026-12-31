@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io::{Seek as _, SeekFrom, Write as _};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -296,10 +297,18 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
     Ok(())
 }
 
-/// Here it changes after each time that it was read, so it never stands still. It stands for a program that
-/// saves all the time, and each time as a whole beside the file, so no state of it is there twice.
+/// Here it changes after each time that it was read, so it never stands still.
 #[test]
 fn a_file_that_never_stands_still_is_told() -> Answer {
+    // Each state is whole, and none is there twice.
+    never_stands_still(|path, beside, text| {
+        fs::write(beside, text).and_then(|()| fs::rename(beside, path))
+    })?;
+    // The file is empty for a moment each time.
+    never_stands_still(|path, _, text| fs::write(path, text))
+}
+
+fn never_stands_still(save: impl Fn(&Path, &Path, &str) -> std::io::Result<()> + Sync) -> Answer {
     let world = World::new()?;
     world.write("log", "none of the numbers")?;
     let checkpoints = world.open()?;
@@ -309,7 +318,7 @@ fn a_file_that_never_stands_still_is_told() -> Answer {
         // Several threads ask, so each one saves in a place of its own.
         let count = count.fetch_add(1, Ordering::Relaxed);
         let beside = world.path(&format!("log {count}"));
-        fs::write(&beside, format!("{count}")).is_ok() && fs::rename(beside, &path).is_ok()
+        save(&path, &beside, &format!("{count}")).is_ok()
     };
     let new = wrensmith_checkpoint::NewCheckpoint {
         now: SystemTime::now(),
