@@ -24,6 +24,7 @@ cargo_metadata = "0.23.1"
 dhat = "0.3.3"
 embed-resource = "3.0.12"
 flate2 = "1.2.0"
+futures-lite = "2.7"
 getrandom = { version = "0.4.4", features = ["std"] }
 gix-config = "0.63"
 gix-sec = "0.17"
