@@ -497,9 +497,12 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   - With `Problem::IsItDone` nobody knows whether the step is done. The state has that question too, as
     `unsure`. Show what the step does, its files and the commits `since` then, and give the answer of the
     person to `go_on_after`.
-  - With `Problem::HasChanges` in a rebase, changes are there that belong to no step. The person makes a commit of
-    them with `commit`, or throws them away. After that `go_on` asks about the step. While a step of Git waits for
-    its commit, `commit` answers with `Problem::GoingOn`, and `go_on` makes it.
+  - `OpenStep::waiting` has files when these changes can be the step. Show them. With the answer `StepIs::Done`
+    they become its commit, with its author and message. With `StepIs::Missing` the person first makes a commit of
+    them or throws them away.
+  - With `Problem::HasChanges`, changes are there that belong to no step. The person makes a commit of them with
+    `commit`, or throws them away. After that `go_on` asks about the step. While a step of a rebase waits for its
+    commit, `commit` answers with `Problem::GoingOn`, and `go_on` makes it.
   - With `Problem::StepsAreLost` no list has a step any more. The state has it as `lost`. Show both lists, and
     `stood_there` as what the list had when the rebase began. Offer `leave` first, and `go_on_without`.
   - `WentOn::ToTheEnd` names the commits that have no copy, with the reason when a list says it. Show them,
@@ -510,6 +513,7 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
   `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
   `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+  With `Problem::KeptElsewhere` a lock that has to stay could not go back. Show the folder that has it.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
   reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way

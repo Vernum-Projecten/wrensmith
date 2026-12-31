@@ -195,7 +195,12 @@ impl Repository {
         undoes: bool,
         watch: &Watch<'_>,
     ) -> Result<(), GitError> {
-        let mut order = Order::work(&["commit", "--quiet", "--cleanup=whitespace"]);
+        let mut order = Order::work(&[
+            "commit",
+            "--quiet",
+            "--cleanup=whitespace",
+            "--allow-empty-message",
+        ]);
         if self.inside().join("rebase-merge/signoff").exists() {
             order = order.fixed("--signoff");
         }

@@ -205,8 +205,8 @@ pub(super) fn of_apply(repository: &Repository) -> Option<CommitId> {
     super::plan::number(repository, "rebase-apply/original-commit")
 }
 
-/// Says whether a commit message loses a line in Git, because it takes the line for a comment.
-pub(crate) fn loses_a_line(
+/// Says whether Git shortens a commit message, because it takes a line for a comment, or refuses it as empty.
+pub(super) fn is_changed_by_git(
     repository: &Repository,
     commit: &CommitId,
     watch: &Watch<'_>,
@@ -215,5 +215,5 @@ pub(crate) fn loses_a_line(
     let message = repository.ask(order.word(commit.word()), watch)?;
     let clean = |order: Order| repository.ask(order.input(message.clone()), watch);
     let without = clean(Order::look(&["stripspace", "--strip-comments"]))?;
-    Ok(clean(Order::look(&["stripspace"]))? != without)
+    Ok(without.is_empty() || clean(Order::look(&["stripspace"]))? != without)
 }

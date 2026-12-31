@@ -4,6 +4,7 @@
 //! Several commits that are copied, undone or moved: going on, leaving, and Git that was ended in between.
 
 use std::fs;
+use std::process::Stdio;
 use std::time::Duration;
 
 use wrensmith_git::{GoingOn, Leaving, OpenStep, Problem, Repository, StepIs, WentOn};
@@ -358,6 +359,12 @@ fn a_commit_that_is_there_is_not_made_again() -> Answer {
     Ok(())
 }
 
+/// So many seconds the slow filter sleeps.
+///
+/// Windows ends it with the app, and it sleeps longer than the test waits, to prove that. On the other systems the
+/// guard of the real app does it, which this test has none of.
+const FILTER_SLEEPS: u32 = if cfg!(windows) { 60 } else { 2 };
+
 /// It is the app, in a program of its own. Without the variables it does nothing.
 #[test]
 fn the_app_that_is_killed() -> Answer {
@@ -397,8 +404,9 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
         let app = App::new()?;
         let reached = app.path("reached").display().to_string();
         app.settings(&format!(
-            "[filter \"slow\"]\n\tclean = cat\n\tsmudge = \"test -f '{0}' || {{ touch '{0}'; sleep 60; }}; cat\"",
-            reached.replace('\\', "/")
+            "[filter \"slow\"]\n\tclean = cat\n\tsmudge = \"test -f '{0}' || {{ touch '{0}'; sleep {1}; }}; cat\"",
+            reached.replace('\\', "/"),
+            FILTER_SLEEPS
         ))?;
         let game = app.game()?;
         game.write(".gitattributes", "two filter=slow\n")?;
@@ -412,11 +420,13 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
         game.write("src/main.rs", "both\n")?;
         let mut child = std::process::Command::new(std::env::current_exe()?);
         child.args(["--exact", "picks::the_app_that_is_killed"]);
+        // The filter would hold a pipe, and then this waits for the filter and not for the app.
+        child.stdout(Stdio::null()).stderr(Stdio::null());
         child.env("WRENSMITH_PICKS_ON", app.path(""));
         if skips {
             child.env("WRENSMITH_PICKS_SKIP", "1");
         }
-        assert!(!child.output()?.status.success());
+        assert!(!child.status()?.success());
         let repository = game.open()?;
         until_git_is_gone(&repository)?;
         let state = repository.state(&quiet())?;

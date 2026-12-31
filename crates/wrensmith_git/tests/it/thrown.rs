@@ -90,6 +90,7 @@ fn by_bea(game: &Game<'_>, message: &str) -> Answer {
         "commit",
         "--quiet",
         "--cleanup=verbatim",
+        "--allow-empty-message",
         author,
         "--message",
         message,
@@ -214,16 +215,23 @@ fn a_solved_step_that_was_put_away_for_a_moment_keeps_its_author() -> Answer {
 /// Git takes such a line for a comment. With nothing else in the message, it cannot go on.
 #[test]
 fn a_message_with_the_sign_of_a_comment_stays() -> Answer {
-    for message in ["#123 repair", "Step\n\n#123 is done\nand more"] {
+    for message in ["#123 repair", "Step\n\n#123 is done\nand more", ""] {
         for words in [
             &["rebase", "main"][..],
             &["rebase", "--signoff", "main"],
             &["rebase", "--apply", "main"],
+            &["cherry-pick", "main~1..other"],
         ] {
+            // Only the lists of Git take a commit without a message.
+            if message.is_empty() && words != ["rebase", "main"] {
+                continue;
+            }
             let app = App::new()?;
             let game = app.game()?;
             by_bea(&game, message)?;
-            game.git(&["switch", "--quiet", "other"])?;
+            if words.contains(&"rebase") {
+                game.git(&["switch", "--quiet", "other"])?;
+            }
             assert!(game.git(words).is_err());
             game.write("src/main.rs", "both\n")?;
             game.git(&["add", "--all"])?;
@@ -291,6 +299,25 @@ fn a_conflict_that_git_solves_by_itself_goes_on() -> Answer {
             WentOn::ToTheEnd(vec![])
         );
         assert_eq!(made_two(&game)?, "Bea: Step");
+    }
+    Ok(())
+}
+
+/// One file of the step is gone, so the person hears which files would become the step.
+#[test]
+fn a_part_of_a_step_is_not_taken_for_all_of_it() -> Answer {
+    for words in [&["rebase", "main"][..], &["rebase", "--apply", "main"]] {
+        let app = App::new()?;
+        let game = app.game()?;
+        by_bea(&game, "Step")?;
+        game.git(&["switch", "--quiet", "other"])?;
+        assert!(game.git(words).is_err());
+        game.write("src/main.rs", "both\n")?;
+        game.git(&["add", "--all"])?;
+        game.git(&["rm", "--quiet", "--force", "two"])?;
+        let step = question(&game.open()?)?;
+        let waiting: Vec<String> = step.waiting.iter().map(ToString::to_string).collect();
+        assert_eq!(waiting, ["src/main.rs"], "{words:?}");
     }
     Ok(())
 }

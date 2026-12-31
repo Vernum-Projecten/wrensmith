@@ -113,13 +113,32 @@ to sign in to GitHub and GitLab.
       `git reset --hard` writes a line into the log, a FAT disk writes times that are up to two seconds old,
       and a clock can be wrong. Each of these made the app pass over a commit without a word. So after a
       commit in a terminal that solves a conflict, the app asks once.
-    - **Changes belong to a step of a rebase only while Git still has the message for them** (`MERGE_MSG`).
-      `git reset`, `git stash` and a commit remove it, and leave the list as it is. Git would then commit
-      whatever is staged with the message of the step, and note that as its copy. So the app names the files
-      first (`Problem::HasChanges`). The person commits them, also in the app, or throws them away, and then
-      comes the question about the step. `CHERRY_PICK_HEAD` says nothing here, because `git rebase` takes it
-      away. For a step that joins commits, `rebase-merge/amend` says nothing either, because Git writes it at
-      the conflict already.
+    - **What is staged is held against the step.** Files in the folder of Git only say which step it is, for a
+      rebase of both kinds, a pick and a revert. We first took one of them as the sign that a step waits, and
+      each was wrong somewhere: `git rebase` takes `CHERRY_PICK_HEAD` away, `rebase-merge/amend` is there before
+      the person did anything, and `MERGE_MSG` stays after `git restore`, `git rm` and `git read-tree`. Git asks
+      none of this, and commits whatever is staged with the author and the message of the step. So the app asks
+      Git what the step changes and what is staged against `HEAD`. A file that the other branch renamed, or whose
+      folder it renamed, counts under its new name.
+
+      | What is staged | What the app does |
+      |---|---|
+      | Every file that only the step changes, and Git has its message | It goes on |
+      | The same, and the message is gone, for example after `git stash` and `pop` | It asks. With "done", these files become the step, with its author and message |
+      | A part of those files | It asks in the same way, and names the files |
+      | Files, and none of them is of the step | It names them (`Problem::HasChanges`). They get a commit of the person, and then it asks about the step |
+      | Nothing | It asks about the step. Of a pick or a revert, Git says itself that nothing is left |
+
+      A file that both sides changed may be missing, because "ours" is a solution.
+    - **What this cannot see.** Another change in a file of the step looks like its solution. A file of the person
+      beside a whole step goes into the commit of the step, as with Git, because a solution can need a new
+      file. A step whose files all stay as they are by right looks like one that was thrown away, so the app
+      asks once. In a plain merge it asks nothing, because both sides stay in the history.
+    - The person can make a commit of their own in between. For a pick and a revert, `git commit` would take that
+      for the end of the step. So the app takes `CHERRY_PICK_HEAD` or `REVERT_HEAD` away for that moment.
+    - Git leaves out each line of a message that begins with `#` when it goes on after a conflict, and stops when
+      nothing is left, as with "#123 repair". Then the app makes the commit first, with the message of the
+      step (`git commit --reuse-message --cleanup=whitespace`).
     - When such a step is made again, `exec true` stands before it in the list. Git throws its half message away
       then. Otherwise it would lose the message of a commit that came since, and Git 2.34 would write a wrong one.
     - **A project can hide a submodule** with `ignore = all`. Git then leaves it out of a comparison, and takes two

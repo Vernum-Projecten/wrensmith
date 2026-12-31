@@ -11,6 +11,7 @@
 //! - `waits`: whether the changes in the index are those of the present step
 //! - `lists`: what a rebase lost between them, and what has to be there at its end
 
+mod began;
 mod file;
 mod going_on;
 mod lists;
@@ -23,15 +24,13 @@ use std::time::SystemTime;
 
 use wrensmith_project::Foreign;
 
+pub(crate) use began::{began, is_beside, keeps_its_message, step_waits};
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
 pub(crate) use lists::Expected;
 pub use lists::LostSteps;
-pub(crate) use plan::{
-    Began, Step, began, is_beside, keeps_its_message, present, rebase_list_with, step_waits,
-    still_to_come,
-};
+pub(crate) use plan::{Began, Step, present, rebase_list_with, still_to_come};
 pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};

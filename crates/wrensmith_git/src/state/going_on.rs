@@ -7,8 +7,9 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::began::began;
 use super::lists::LostSteps;
-use super::plan::{Began, OpenStep, Step, began, picks};
+use super::plan::{Began, OpenStep, Step, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;

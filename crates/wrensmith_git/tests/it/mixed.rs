@@ -43,6 +43,8 @@ enum Does {
     Stashes,
     StashesAndPops,
     ResetsAndAdds,
+    /// Only the file that both sides changed stays.
+    TakesAPartBack,
 }
 
 #[derive(Clone, Debug)]
@@ -96,6 +98,7 @@ fn plan() -> impl Strategy<Value = Plan> {
         Does::Stashes,
         Does::StashesAndPops,
         Does::ResetsAndAdds,
+        Does::TakesAPartBack,
     ];
     let step = (
         prop::sample::select(words),
@@ -231,6 +234,18 @@ fn leave_it(game: &Game<'_>, repository: &Repository, does: Does) -> Answer {
                     game.git(&["stash", "pop", "--quiet", "--index"])?;
                 }
             }
+        }
+        Does::TakesAPartBack => {
+            solve(game)?;
+            let words = [
+                "restore",
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                "own *",
+            ];
+            game.git(&words)?;
         }
         Does::ResetsAndAdds => {
             game.git(&["reset", "--quiet"])?;

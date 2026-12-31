@@ -38,7 +38,9 @@ pub(crate) fn time_is_over() -> bool {
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
 
-/// Waits until the Git that holds a lock is gone, after the app was killed. The app ends its programs with it.
+/// Waits until the Git that holds a lock is gone, after the app was killed.
+///
+/// Its number can go to a Git of another test in the meantime, and then this waits for that one too.
 pub(crate) fn until_git_is_gone(repository: &Repository) -> Answer {
     let begun = Instant::now();
     loop {
@@ -49,7 +51,6 @@ pub(crate) fn until_git_is_gone(repository: &Repository) -> Answer {
         {
             return Ok(());
         }
-        // The filter in these tests sleeps longer than this, so its end is not what ends the wait.
         if begun.elapsed() > Duration::from_secs(30) {
             return Err(format!("a Git went on after the app: {locks:?}").into());
         }
