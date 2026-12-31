@@ -352,7 +352,7 @@ editor_settings:
   use_all_ours: "Use the usual shortcuts"
   no_such_command: "No command in this list has this name, so these keys do nothing."
   # The same file is in use on a Mac and on another system.
-  only_on_macos: "This command is only there on macOS, so these keys do nothing here."
+  only_on_macos: "This command exists only on macOS, so these keys do nothing here."
   take_out: "Take it out of the file"
   # What a screen reader says for that button. %{name} is what stands in the file.
   take_out_name: "Take it out of the file: %{name}"

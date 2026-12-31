@@ -565,13 +565,13 @@ Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
 
 ### A shortcut that is taken
 
-When another action has the keys already, you see which one before anything is saved. Requirements: DSK-11.
+When another command has the keys already, you see which one before anything is saved. Requirements: DSK-11.
 
-![A window that asks for new keys and says that another action has them already](shortcut-taken.jpg)
+![A window that asks for new keys and says that another command has them already](shortcut-taken.jpg)
 
 ### Shortcuts for commands that do not exist
 
-When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. Requirements: DSK-11.
+When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. A line for a command that exists only on macOS says so on other systems, and has no button to take it out, because the same file can be in use on a Mac. Requirements: DSK-11.
 
 ![The page Shortcuts with a warning above the list: no command has this name](shortcut-lost.jpg)
 

@@ -427,7 +427,7 @@ fn a_command_of_macos_is_told_and_its_line_stays(cx: &mut TestAppContext) {
     );
     start_app(around.path(), cx);
     let settings = open_page(cx);
-    assert!(says("only there on macOS", settings, cx));
+    assert!(says("exists only on macOS", settings, cx));
     assert!(!says("No command in this list", settings, cx));
     see(settings, cx, |window, _| {
         assert!(window.find_all("take-out").is_empty());
