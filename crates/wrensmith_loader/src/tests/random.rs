@@ -4,7 +4,8 @@
 //! After any change of a file, the running game has what a new start has.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Once, OnceLock};
 
 use proptest::prelude::*;
 
@@ -154,10 +155,23 @@ fn all_things(world: &World, top: Entity) -> Vec<Entity> {
 /// smaller.
 const LOOKS_FOR: Duration = Duration::from_mins(2);
 
-/// Whether the test tried for long enough. `cargo nextest` gives each test its own process.
+/// Whether the test tried for long enough. Then it says how many cases it did.
+///
+/// `cargo nextest` gives each test its own process.
 fn time_is_over() -> bool {
     static START: OnceLock<Instant> = OnceLock::new();
-    START.get_or_init(Instant::now).elapsed() > LOOKS_FOR
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    static IS_TOLD: Once = Once::new();
+    let is_over = START.get_or_init(Instant::now).elapsed() > LOOKS_FOR;
+    if is_over {
+        IS_TOLD.call_once(|| {
+            let cases = CASES.load(Ordering::Relaxed);
+            println!("the time was over after {cases} random cases");
+        });
+    } else {
+        CASES.fetch_add(1, Ordering::Relaxed);
+    }
+    is_over
 }
 
 /// What the game gives a house, and no file.

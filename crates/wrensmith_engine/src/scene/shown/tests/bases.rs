@@ -713,6 +713,9 @@ proptest! {
 
     #[test]
     fn any_scene_is_the_same_in_the_view_and_in_a_game(text in random_scene()) {
+        if time_is_over() {
+            return Ok(());
+        }
         let both = Both::new(&[("a.bsn", &text), ("tree.bsn", TREE), ("nest.bsn", NEST)]).unwrap();
         both.check().unwrap();
     }
@@ -725,6 +728,9 @@ proptest! {
             1..8,
         ),
     ) {
+        if time_is_over() {
+            return Ok(());
+        }
         let files = [("a.bsn", &*text), ("tree.bsn", TREE), ("nest.bsn", NEST), ("bare.bsn", BARE)];
         let mut both = Both::new(&files).unwrap();
         for (edit, thing, base) in &edits {
