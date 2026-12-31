@@ -148,9 +148,7 @@ impl Palette {
     /// The rows keep their places, so that Enter runs what the person was reading. Returns whether
     /// something changed.
     fn look_again(&mut self, window: &Window, cx: &App) -> bool {
-        if !self.before.is_rendered(window) {
-            self.before = self.home.clone();
-        }
+        self.before = self.part(window);
         let mut is_new = false;
         let items = cx.global::<Menus>().items();
         for entry in &mut self.entries {
@@ -165,6 +163,13 @@ impl Palette {
             entry.now = now;
         }
         is_new
+    }
+
+    /// Returns the part of the window that a command acts on.
+    fn part(&self, window: &Window) -> FocusHandle {
+        let is_there = self.before.is_rendered(window);
+        let part = if is_there { &self.before } else { &self.home };
+        part.clone()
     }
 
     /// Returns the command of a row.
@@ -190,7 +195,7 @@ impl Palette {
         let Some(entry) = entry.filter(|entry| entry.now.is_available) else {
             return;
         };
-        let (action, before) = (entry.action.boxed_clone(), self.before.clone());
+        let (action, before) = (entry.action.boxed_clone(), self.part(window));
         // It gives the focus back, and after that the command can move it on.
         window.close_dialog(cx);
         window.defer(cx, move |window, cx| {
@@ -416,7 +421,7 @@ fn show(home: &FocusHandle, why_not: Rc<WhyNot>, window: &mut Window, cx: &mut A
     let give_back = {
         let palette = palette.clone();
         Rc::new(move |window: &mut Window, cx: &mut App| {
-            let before = palette.read(cx).before.clone();
+            let before = palette.read(cx).part(window);
             before.focus(window, cx);
         })
     };
