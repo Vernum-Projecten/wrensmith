@@ -135,10 +135,11 @@ real app were tried on Ubuntu 24.04 and 26.04.
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
     became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
     file to click on, and is made with issue 223.
-17. **Everybody will be able to prove where a file comes from.** This is planned with the workflow that makes a
-    release ([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). Each package then gets an
-    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub,
-    which names the commit and the workflow (SLSA 1.0, build level 2). A release is
+17. **Everybody can prove where a file comes from.** Each package has an
+    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub, which names
+    the commit and the workflow. The build and the proof stand in
+    [a workflow that others only call](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating),
+    which GitHub names as the way to level 3 of SLSA 1.0. The job that proves runs nothing that was built. A release is
     [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
     its files and its tag cannot change after it is published. That is on since 31 December 2026.
 18. The rules of ADR 0030 about older versions, lines of releases and asking the user stay. Which copy replaces
@@ -213,6 +214,22 @@ for the web.
       menu entry. It stays the same file, so the app updates itself. The name of the file and the version in the
       menu entry stay the old ones. We read this in their code and did not try it.
     - A company can put our app on many computers and want to update it itself. Nobody asked for that yet.
+
+### From a tag to a release
+
+28. **A person or an agent makes the signed tag with `packaging/release.sh tag`, and a workflow does the rest**
+    ([issue 296](https://github.com/Vernum-Projecten/wrensmith/issues/296)). The rules of the repository let nobody
+    move or remove a tag, so everything is looked at before it exists: the commit, its checks, the version, the text and
+    the number. The workflow looks again before it builds.
+29. **Two approvals.** One comes before Apple's certificate, and is about the commit. The other comes when all files are
+    there, and is about their hashes. The key for updates gets those files and starts nothing from them.
+30. **The release is a draft until everything was tried.** The files are fetched from it and compared, and on each system
+    an older app updates itself from them. Then it is published in one step. After that a job downloads it without any
+    rights, and checks it with the commands of [Releasing](../releasing.md). Only then do the apps hear of it.
+31. **A newer workflow can make the release of an older tag**, because a tag with a fault in a script cannot move. The app
+    comes from the tag, and the scripts from `main`.
+32. **A test release goes the same way** with a version 0.0.N, which is below every real one. It has no tag, and its draft
+    is removed.
 
 ## What the test showed
 
@@ -298,7 +315,7 @@ From [packaging](https://gpui-kit.com/docs/packaging):
 | A `.tar.gz` with an install script | No. The AppImage is one file and needs no script |
 | `.deb`: files in `/usr/lib`, a desktop file, an icon, `Depends` from `dpkg-shlibdeps`, `--root-owner-group` | Yes |
 | Test on the oldest system that we support | Yes |
-| Publish checksums, and compare a fresh download with them | Yes, with the release |
+| Publish checksums, and compare a fresh download with them | Yes, a job does it after each release |
 | Install N, then N+1, then remove, and look at what stays | Yes |
 
 From [auto update](https://gpui-kit.com/docs/auto-update):

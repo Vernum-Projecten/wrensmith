@@ -3,8 +3,90 @@
 
 # Releasing
 
-How the keys of a release are renewed, and what to look at when a signed package is made for the first time.
+How a release is made and checked, what to do when it stops halfway, and how its keys are renewed.
 [ADR 0047](adr/0047-downloads-and-updates.md) has the reasons.
+
+## Making a release
+
+**A tag stays for good.** The rules of the repository let nobody move or remove a tag `v...`, and a number that was
+published can never be used again. So the script looks at everything before the tag exists.
+
+1. In a pull request, set `version` in the `Cargo.toml` of the workspace, and write `docs/releases/0.1.0.md` with
+   the number of the release. It is the text for people who make games, and the app shows the same one. It has the
+   parts "New", "Better" and "Repaired", and only those that it needs:
+
+   ```markdown
+   ## New
+   - Find a file, a thing in a scene or a word in your code from one place
+   ```
+
+2. After the merge, wait until the checks of `main` are green.
+3. Make a test release first, as below, when something in `packaging` or `.github` changed since the last one.
+4. Make the tag. The script shows the commit, its checks and the text, and asks twice. It signs the tag as this
+   computer signs commits:
+
+   ```sh
+   packaging/release.sh tag 0.1.0
+   ```
+
+5. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) begins. It
+   looks at the same things again, and waits twice for an approval. The page of the run shows what is asked:
+   - **First** the commit and the version. After it, Apple vouches for the app.
+   - **Then** the list of all files with their hashes. After it, the key for updates signs them.
+6. The rest goes by itself. All files go into a draft, and are fetched and compared again. On each system an older app
+   updates itself from them. Then the release is published, a job looks at it as somebody without rights does, and the
+   website tells the apps.
+7. Look whether <https://wrensmith.eu/updates/0.x.json> names the new version.
+
+### Checking a file
+
+Each release has `SHA256SUMS`, and everybody can check a file with the
+[GitHub CLI](https://cli.github.com). The first command says whether the file is the one of the release. The second
+says that our workflow built it, and from which commit:
+
+```sh
+gh release verify-asset v0.1.0 Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith
+gh attestation verify Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith \
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml
+```
+
+The files for macOS come from `macos-download.yml`, and the one for Windows from `windows-download.yml`. When a release
+was made again from an older tag, as below, the second command names the commit of the workflow, and the first the
+commit of the tag.
+
+### A test release
+
+Start the workflow Release by hand on `main` and leave the field empty:
+
+```sh
+gh workflow run release.yml --ref main
+```
+
+It goes the same way with the version 0.0.N, where N is the number of the run. No app takes that as a new version. It
+gets no tag, and stays a draft that only people see who can write here. The draft goes away at the end, also after a
+failure. Two things stay, and both name the test: the proofs of its files in the public log of GitHub, and the record of
+the app at Apple. The files themselves stand on the page of the run for one to seven days, and those for macOS are signed.
+
+### When it stops halfway
+
+| Where it stopped | What people see | What to do |
+| --- | --- | --- |
+| Before the tag, in the script | Nothing | Repair what it names, and start it again |
+| The first look, after the tag | Nothing | The tag stays without a release. Repair it on `main`, raise the number and make a new tag |
+| While it builds, packs or signs | Nothing | `gh run rerun <run> --failed`. Its files are kept for a day. After that, `gh run rerun <run>` |
+| The draft, or an app does not update itself | Nothing, because nobody else sees a draft | The same. The draft is made anew |
+| A fault in a workflow or a script of the tag | Nothing | Repair it on `main`. Then start it for the old tag. The app still comes from the tag |
+| Published, and the look as a stranger fails | The release. The apps hear nothing | Find out why before anything else. Nothing can be changed any more, so a repair is a new version |
+| Only the website | The release. The apps hear nothing | `gh workflow run pages.yml --ref main` |
+
+For a tag that is there already:
+
+```sh
+gh workflow run release.yml --ref main -f tag=v0.1.0
+```
+
+A release that turns out to be bad can be deleted, and then the website offers the one before it. Who has it already
+keeps it, so make a new version soon.
 
 ## The keys
 
@@ -31,27 +113,17 @@ its public part. It stops at any other one, and makes no new one.
 can use it. So everybody who may merge into `main` can reach that key with a new workflow. Look at each change in
 `.github/workflows` with that in mind. Who has the key can only offer versions that the other key signed.
 
-## What a release has to start
+## How the apps hear of it
 
 The app hears about a release from the website. The workflow [Released](https://github.com/Vernum-Projecten/wrensmith/blob/main/.github/workflows/released.yml) lets the
 website make that file again. It runs by itself when a person publishes, changes or deletes a release.
 
 **A workflow that publishes a release has to call it as its last job**, because
 [GitHub starts nothing](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
-for what a workflow does with its own token. Nothing publishes a release yet
-([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). This belongs in that workflow, and
-`packaging/versions.sh --self-test` fails without it:
+for what a workflow does with its own token. `release.yml` does that, and `packaging/versions.sh --self-test` fails for
+one that does not.
 
-```yaml
-  website:
-    needs: publish
-    permissions:
-      actions: write
-    uses: ./.github/workflows/released.yml
-```
-
-Then look whether <https://wrensmith.eu/updates/0.x.json> names the new version. A person can still change the
-text of a published release, and the app then shows the new text.
+A person can still change the text of a published release, and the app then shows the new text.
 
 ## When somebody makes a cask for Homebrew
 

@@ -1,0 +1,315 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes a release from a signed tag (docs/releasing.md). Started by hand on `main` it makes a test, with a version
+# 0.0.N that no app takes for a new one, and leaves no release behind. With the name of a tag it makes the release
+# of that tag, with the workflows and scripts of `main`, because a tag with a fault in them can never move.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A tag whose own run had a fault. Leave it empty for a test.
+        required: false
+
+# Two at once would not know which one is the newest.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  look:
+    name: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read # Reads whether the checks of the commit are green.
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+      commit: ${{ steps.look.outputs.commit }}
+      version: ${{ steps.look.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is everything right?
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Start it on main"
+            exit 1
+          fi
+          if [[ -n "$TAG" ]]; then
+            commit="$(packaging/release.sh look "$TAG")"
+            version="${TAG#v}"
+            what="Wrensmith $version, for everybody"
+          else
+            commit="$GITHUB_SHA"
+            version="0.0.$GITHUB_RUN_NUMBER"
+            TAG="test-$version"
+            what="Test $version, for nobody"
+          fi
+          printf 'tag=%s\ncommit=%s\nversion=%s\n' "$TAG" "$commit" "$version" >> "$GITHUB_OUTPUT"
+          {
+            printf '## %s\n\n' "$what"
+            printf 'The app comes from [%s](%s/%s/commit/%s).\n\n' "$commit" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$commit"
+            printf 'The first approval lets Apple vouch for the app that this commit makes. The second one comes when all files are there, and signs them for installed apps.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The keys of Apple stand in the environment of one job in there.
+  macos:
+    name: macOS
+    needs: look
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/macos-download.yml
+    with:
+      commit: ${{ needs.look.outputs.commit }}
+      version: ${{ needs.look.outputs.version }}
+    secrets: inherit # zizmor: ignore[secrets-inherit] The repository has none outside the environments.
+
+  windows:
+    name: Windows
+    needs: look
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/windows-download.yml
+    with:
+      commit: ${{ needs.look.outputs.commit }}
+      version: ${{ needs.look.outputs.version }}
+
+  linux:
+    name: Linux
+    needs: look
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/linux-download.yml
+    with:
+      commit: ${{ needs.look.outputs.commit }}
+      version: ${{ needs.look.outputs.version }}
+
+  # Without all three systems nothing goes on.
+  gather:
+    name: gather
+    needs: [look, macos, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-download"
+          path: made
+      - name: All packages, and nothing else
+        env:
+          VERSION: ${{ needs.look.outputs.version }}
+        run: |
+          set -euo pipefail
+          packaging/release.sh gather made files "$VERSION"
+          {
+            printf '## The files of %s\n\nThe second approval signs these:\n\n' "$VERSION"
+            packaging/release.sh list files
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: files
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # The key of the packages gets files, and starts nothing that was in them.
+  sign:
+    name: sign
+    needs: [look, gather]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      # Before the key comes, so that nothing is fetched while it is there.
+      - name: Tool
+        id: tool
+        run: |
+          set -euo pipefail
+          (cd files && sha256sum --check SHA256SUMS)
+          minisign="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
+          echo "minisign=$minisign" >> "$GITHUB_OUTPUT"
+      - name: Sign, and check it with the key that the app has
+        env:
+          MINISIGN: ${{ steps.tool.outputs.minisign }}
+          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
+          VERSION: ${{ needs.look.outputs.version }}
+        run: packaging/versions.sh sign-packages files "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signed
+          path: files
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Nobody without rights sees a draft. A run that stopped halfway left one, and this makes it anew.
+  draft:
+    name: draft
+    needs: [look, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Makes the draft, and reads it again. GitHub shows a draft to nobody else.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signed
+          path: files
+      - name: Make the draft, and look at each file in it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.look.outputs.tag }}
+          COMMIT: ${{ needs.look.outputs.commit }}
+          VERSION: ${{ needs.look.outputs.version }}
+        run: |
+          set -euo pipefail
+          packaging/release.sh draft files "$TAG" "$COMMIT" "$VERSION"
+          packaging/release.sh fetch "$TAG" draft
+          MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
+          export MINISIGN
+          packaging/versions.sh from draft/release.json draft draft/versions.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-draft
+          path: draft
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # An app with an older version updates itself from the files of the draft.
+  update:
+    name: update (${{ matrix.os }})
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-draft
+          path: draft
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Update
+        shell: bash
+        run: |
+          set -euo pipefail
+          WRENSMITH_RELEASE="$PWD/draft" cargo test --locked -p wrensmith_update --test it -- \
+            --ignored --exact release::an_older_app_updates_itself_from_a_release --nocapture
+
+  publish:
+    name: publish
+    if: startsWith(needs.look.outputs.tag, 'v')
+    needs: [look, draft, update]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Publishes the draft. After that nobody can change it.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.look.outputs.tag }}
+        run: packaging/release.sh publish "$TAG"
+
+  # When this fails, the apps hear nothing about the release.
+  stranger:
+    name: as a stranger
+    needs: [look, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Download and check as docs/releasing.md says
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.look.outputs.tag }}
+        run: packaging/release.sh stranger "$TAG" files/SHA256SUMS
+
+  # The website tells the apps. GitHub starts nothing for what a workflow publishes.
+  website:
+    needs: stranger
+    permissions:
+      actions: write
+    uses: ./.github/workflows/released.yml
+
+  forget:
+    name: forget the test
+    if: always() && startsWith(needs.look.outputs.tag, 'test-')
+    needs: [look, draft, update]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Removes the draft.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.look.outputs.tag }}
+        run: packaging/release.sh forget "$TAG"
