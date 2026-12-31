@@ -115,7 +115,7 @@ impl Engine {
         }
     }
 
-    fn begin_after_a_pause(&mut self, why: Option<Why>, cx: &mut Context<Self>) {
+    pub(super) fn begin_after_a_pause(&mut self, why: Option<Why>, cx: &mut Context<Self>) {
         match self.tries.next() {
             Some(pause) => self.begin(pause, true, cx),
             None => self.gave_up(why, cx),

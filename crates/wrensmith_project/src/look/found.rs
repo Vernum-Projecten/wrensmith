@@ -11,7 +11,7 @@ use super::members::{self, MANIFEST, Member, Members};
 use super::read::{self, FileProblem, FileProblemKind, LOCK, WRITTEN};
 use super::version::{self, BevyInUse, Locked};
 use crate::Foreign;
-use wrensmith_place::{ProjectPath, ProjectRoot};
+use wrensmith_place::{FolderMark, ProjectPath, ProjectRoot};
 
 /// What stands in a folder.
 #[derive(Clone, Debug)]
@@ -28,6 +28,8 @@ pub struct Look {
     pub incomplete: bool,
     /// The folders of its packages, from the folder of the project.
     pub(crate) packages: Vec<PathBuf>,
+    /// The folder that was there before the look. It holds the folder, so that no other one is taken for it.
+    pub(crate) folder: Option<FolderMark>,
 }
 
 /// Whether a folder holds a game.
@@ -124,6 +126,7 @@ impl LocalCode {
 
 pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
     let mut look = Look {
+        folder: FolderMark::of(root.folder(), false),
         found: Found::NoCargoProject,
         root,
         code: LocalCode::default(),

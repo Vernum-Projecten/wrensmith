@@ -12415,6 +12415,7 @@ dependencies = [
  "wrensmith_link",
  "wrensmith_process",
  "wrensmith_project",
+ "wrensmith_test_disks",
 ]
 
 [[package]]

@@ -7,15 +7,16 @@ use gpui_kit::SharedString;
 use wrensmith_build::{Failure, Phase, Progress};
 use wrensmith_project::trust::TrustEnded;
 
-use super::build::Why;
+use super::build::{AtWork, Why};
 use crate::language::Text;
 
 /// What the person can do from the card.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Way {
     BuildAgain,
+    /// The person can also look at the project and decide about it anew.
+    BuildOrDecide,
     RunAgain,
-    AskAgain,
     ShowComputer,
 }
 
@@ -47,7 +48,8 @@ pub(super) fn failure(failure: &Failure) -> (SharedString, Way) {
 /// Says why Cargo did not start.
 pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
     match why {
-        Why::Trust(why) => (trust_ended(*why).into(), Way::AskAgain),
+        Why::Gone(why @ TrustEnded::Closed) => (trust_ended(*why).into(), Way::BuildOrDecide),
+        Why::Gone(why) => (trust_ended(*why).into(), Way::BuildAgain),
         Why::FolderGone => (
             Text::new("build.not_started.folder_gone").into(),
             Way::BuildAgain,
@@ -65,6 +67,14 @@ pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
             Text::new("build.not_started.system").with(&[("reason", words)]),
             Way::BuildAgain,
         ),
+    }
+}
+
+/// Says what ended because nobody can look into the folder of the project.
+pub(super) fn cut_off(at_work: AtWork) -> Text {
+    match at_work {
+        AtWork::Build => Text::new("build.title.cut_off"),
+        AtWork::Game => Text::new("game.title.cut_off"),
     }
 }
 
