@@ -176,7 +176,7 @@ fn only_this_user_can_change_a_download() -> Answer {
     let world = World::new()?;
     let folder = world.folders().cache().join("update");
     fs::create_dir_all(&folder)?;
-    fs::write(folder.join("Wrensmith.part"), "theirs")?;
+    fs::write(folder.join("eu-wrensmith-update-package.part"), "theirs")?;
     set_permissions(&folder, Permissions::from_mode(0o775))?;
     let state = world.start(OLD)?.fetch()?;
     assert!(matches!(state, State::Ready(_)), "{state:?}");
@@ -230,7 +230,7 @@ fn nothing_behind_a_link_is_touched() -> Answer {
     let folder = world.folders().cache().join("update");
     let documents = world.path().join("Documents");
     fs::rename(&folder, &documents)?;
-    for name in ["holiday", "Wrensmith-summer"] {
+    for name in ["holiday", "eu-wrensmith-update-trial-summer"] {
         fs::create_dir_all(documents.join(name))?;
         fs::write(documents.join(name).join("beach"), name)?;
     }

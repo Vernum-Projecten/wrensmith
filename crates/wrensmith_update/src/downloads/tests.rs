@@ -10,41 +10,53 @@ use super::*;
 
 type Tried = Result<(), Box<dyn Error>>;
 
-const THEIRS: [&str; 5] = [
-    "holiday/one",
-    "Wrensmith.txt",
-    "versions",
-    "Wrensmith-notes/one",
-    "my versions.json",
+/// What a person can have there. Some of it has a name that is nearly ours.
+const THEIRS: [&str; 9] = [
+    "Wrensmith-summer/one",
+    "Wrensmith-backup/one",
+    "wrensmith.PART",
+    "Wrensmith.msi",
+    "versions.json",
+    "install.cmd",
+    "eu-wrensmith-update-trial-holiday/one",
+    "eu-wrensmith-update-package",
+    "eu-wrensmith-update-trial-aB3dE9.txt",
 ];
+
+const TRIED: &str = "eu-wrensmith-update-trial-aB3dE9";
 
 /// Has one of everything that is ours, and files and folders of a person beside it.
 fn full(around: &Path) -> Result<Downloads, Box<dyn Error>> {
     let downloads = Downloads::of(&Folders::inside(around, Build::Release));
-    let package = package_name();
-    let ours = ["Wrensmith-aB3dE9/deep/one", &package, "Wrensmith.part"];
-    let more = ["versions.json", "versions.json.minisig", "install.log"];
-    for name in THEIRS.iter().chain(&ours).chain(&more) {
-        let path = downloads.path().join(name);
+    let ours = FILES.map(|(name, _)| name.to_owned());
+    let tried = format!("{TRIED}/deep/one");
+    let theirs = THEIRS.map(ToOwned::to_owned);
+    for name in theirs.into_iter().chain(ours).chain([tried]) {
+        let path = downloads.0.join(&name);
         fs::create_dir_all(path.parent().ok_or("no folder")?)?;
-        fs::write(path, *name)?;
+        fs::write(path, name)?;
     }
+    #[cfg(unix)]
+    rights(&downloads, 0o700)?;
     Ok(downloads)
+}
+
+#[cfg(unix)]
+fn rights(downloads: &Downloads, rights: u32) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(&downloads.0, fs::Permissions::from_mode(rights))
 }
 
 /// Returns the names in the folder that are not of the person, after a look at every file of that one.
 fn left(downloads: &Downloads) -> Result<Vec<String>, Box<dyn Error>> {
     for name in THEIRS {
-        if fs::read(downloads.path().join(name))? != name.as_bytes() {
+        if fs::read(downloads.0.join(name))? != name.as_bytes() {
             return Err(format!("{name} is another one").into());
         }
     }
     let mut left = Vec::new();
-    for entry in fs::read_dir(downloads.path())? {
-        let name = entry?
-            .file_name()
-            .into_string()
-            .map_err(|name| format!("no text: {}", name.display()))?;
+    for entry in fs::read_dir(&downloads.0)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
         if !THEIRS
             .iter()
             .any(|theirs| theirs.split('/').next() == Some(&name))
@@ -57,6 +69,8 @@ fn left(downloads: &Downloads) -> Result<Vec<String>, Box<dyn Error>> {
 }
 
 fn so(found: &[String], wanted: &[&str]) -> Tried {
+    let mut wanted = wanted.to_vec();
+    wanted.sort_unstable();
     if found == wanted {
         Ok(())
     } else {
@@ -64,96 +78,98 @@ fn so(found: &[String], wanted: &[&str]) -> Tried {
     }
 }
 
+/// All of ours is in the list, or a file would stay for good.
+#[test]
+fn each_name_is_one_that_no_person_gives() -> Tried {
+    let names = FILES.map(|(name, _)| name);
+    for name in names.into_iter().chain([TRIAL]) {
+        if !name.starts_with("eu-wrensmith-update-") {
+            return Err(format!("a person can have {name}").into());
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn only_what_has_a_name_of_ours_goes_away() -> Tried {
     let around = tempfile::tempdir()?;
     let downloads = full(around.path())?;
-    let package = package_name();
-    downloads.remove(|ours| ours == Ours::ForTheMoment);
-    let files = [
-        "Wrensmith.part",
-        "install.log",
-        "versions.json",
-        "versions.json.minisig",
-    ];
-    let mut all = [&files[..], &[&package]].concat();
-    all.sort_unstable();
-    so(&left(&downloads)?, &all)?;
+    let files = FILES.map(|(name, _)| name);
+    so(&left(&downloads)?, &[&files[..], &[TRIED]].concat())?;
+    downloads.remove(|ours| ours == Ours::Trial);
+    so(&left(&downloads)?, &files)?;
     downloads.remove(|ours| ours != Ours::Package);
-    so(&left(&downloads)?, &[&package])?;
-    downloads.remove_all();
+    so(&left(&downloads)?, &[PACKAGE])?;
+    downloads.remove(|_| true);
     so(&left(&downloads)?, &[])
 }
 
+/// The disk says whether two names are the same. So the same letters in another case are ours exactly where they are
+/// the same file, and a new file of ours goes to no other one.
 #[test]
-fn a_folder_with_nothing_else_goes_away_too() -> Tried {
+fn the_disk_says_which_names_are_the_same() -> Tried {
     let around = tempfile::tempdir()?;
     let downloads = Downloads::of(&Folders::inside(around.path(), Build::Release));
-    downloads
-        .make_private()
+    let open = downloads.make().map_err(|problem| problem.whole())?;
+    let other = downloads.0.join(PART.to_uppercase());
+    fs::write(&other, "other")?;
+    let is_the_same = downloads.0.join(PART).exists();
+    open.write(PART, "ours")
         .map_err(|problem| problem.whole())?;
-    fs::write(downloads.package(), "package")?;
-    downloads.remove_all();
-    if downloads.path().exists() {
-        return Err("it stays".into());
+    let found = fs::read(downloads.0.join(PART))?;
+    if found != b"ours" || (!is_the_same && fs::read(&other)? != b"other") {
+        return Err("it is another file".into());
     }
-    // Without the folder there is nothing to do.
-    downloads.remove_all();
+    open.remove(|_| true);
+    if other.exists() == is_the_same {
+        return Err(format!("the disk says {is_the_same}, and the app another thing").into());
+    }
     Ok(())
 }
 
-/// We make no links, so one with a name of ours is not from us.
-#[cfg(unix)]
+/// A person can make a folder with any name. Ours are files.
 #[test]
-fn a_link_with_a_name_of_ours_stays() -> Tried {
+fn a_folder_with_the_name_of_a_file_stays() -> Tried {
     let around = tempfile::tempdir()?;
-    let downloads = full(around.path())?;
-    let links = ["Wrensmith-aaaaaa", "unpack.log"];
-    for (name, to) in links.iter().zip(["holiday", "Wrensmith.txt"]) {
-        std::os::unix::fs::symlink(to, downloads.path().join(name))?;
+    let downloads = Downloads::of(&Folders::inside(around.path(), Build::Release));
+    let open = downloads.make().map_err(|problem| problem.whole())?;
+    let one = downloads.0.join(PACKAGE).join("one");
+    fs::create_dir_all(downloads.0.join(PACKAGE))?;
+    fs::write(&one, "one")?;
+    open.remove(|_| true);
+    fs::read(one)?;
+    if open.write(PACKAGE, "ours").is_ok() || open.read(PACKAGE).is_ok() {
+        return Err("a folder is no file".into());
     }
-    downloads.remove_all();
-    so(&left(&downloads)?, &links)
+    Ok(())
 }
 
-/// Also a link with the name of a file that we write: it goes away, and what it leads to stays.
-#[test]
-fn an_old_file_is_replaced_and_not_written_to() -> Tried {
-    let around = tempfile::tempdir()?;
-    let (theirs, ours) = (around.path().join("theirs"), around.path().join("ours"));
-    fs::write(&theirs, "theirs")?;
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&theirs, &ours)?;
-    #[cfg(windows)]
-    fs::hard_link(&theirs, &ours)?;
-    write(&ours, "ours")?;
-    so(
-        &[fs::read_to_string(&theirs)?, fs::read_to_string(&ours)?],
-        &["theirs", "ours"],
-    )
-}
-
-/// Somebody else can still have one of our files open.
+/// Somebody else can still have one of our files open, or have made a link with a name of ours.
 #[cfg(unix)]
 #[test]
-fn a_folder_that_was_open_to_others_loses_our_files_and_is_closed() -> Tried {
-    use std::os::unix::fs::PermissionsExt as _;
+fn a_folder_that_was_open_to_others_loses_our_names_and_is_closed() -> Tried {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
     let around = tempfile::tempdir()?;
     let downloads = full(around.path())?;
-    fs::set_permissions(downloads.path(), fs::Permissions::from_mode(0o775))?;
-    if downloads.kept().is_some() {
-        return Err("it trusts a file that others can change".into());
+    let theirs = downloads.0.join(THEIRS[0]);
+    for (name, to) in [
+        (VERSIONS, &*theirs),
+        ("eu-wrensmith-update-trial-aaaaaa", around.path()),
+    ] {
+        let at = downloads.0.join(name);
+        let _none = fs::remove_file(&at);
+        symlink(to, at)?;
     }
-    downloads
-        .make_private()
-        .map_err(|problem| problem.whole())?;
+    rights(&downloads, 0o775)?;
+    if downloads.open().is_ok() {
+        return Err("it trusts what others can change".into());
+    }
+    downloads.make().map_err(|problem| problem.whole())?;
     so(&left(&downloads)?, &[])?;
-    let rights = fs::metadata(downloads.path())?.permissions().mode() & 0o777;
-    so(&[format!("{rights:o}")], &["700"])?;
+    let found = fs::metadata(&downloads.0)?.permissions().mode() & 0o777;
+    so(&[format!("{found:o}")], &["700"])?;
     // Its own files stay the next time.
-    fs::write(downloads.package(), "package")?;
-    downloads
-        .make_private()
-        .map_err(|problem| problem.whole())?;
-    so(&left(&downloads)?, &[&package_name()])
+    fs::write(downloads.0.join(PACKAGE), "package")?;
+    downloads.make().map_err(|problem| problem.whole())?;
+    so(&left(&downloads)?, &[PACKAGE])
 }

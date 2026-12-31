@@ -4,16 +4,17 @@
 //! Reads the signed file about versions. `packaging/versions.jq` makes it.
 
 use std::env::consts::{ARCH, OS};
-use std::path::Path;
+use std::io;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use std::{fs, io};
 
 use semver::Version;
 use serde::Deserialize;
 
+use crate::downloads::{OpenDownloads, SIGNATURE, VERSIONS};
 use crate::keeper::Keeper;
 use crate::place::PACKAGE;
-use crate::{Problem, Source, downloads, seal, web};
+use crate::{Problem, Source, seal, web};
 
 /// So many days the file about versions counts after it was signed. The workflow that signs it reads
 /// this number.
@@ -63,6 +64,8 @@ pub(crate) struct Release {
     pub(crate) version: Version,
     /// The package for this copy of the app. A copy that came in another way than ours has none.
     pub(crate) package: Option<Package>,
+    /// Why there is no package, when this copy of the app needs one. The file still says which versions there are.
+    pub(crate) without: Option<Arc<Problem>>,
     /// The oldest system that the package runs on.
     pub(crate) oldest: Option<String>,
     pub(crate) notes: String,
@@ -87,11 +90,6 @@ pub(crate) struct Signed {
 }
 
 impl Signed {
-    /// The names on this computer.
-    const FILE: &str = "versions.json";
-    const SIGNATURE: &str = "versions.json.minisig";
-    pub(crate) const NAMES: [&str; 2] = [Self::FILE, Self::SIGNATURE];
-
     fn fetch(source: &Source) -> Result<Self, Problem> {
         let agent = web::for_small_files(source.is_here());
         let signature = format!("{}.minisig", source.address);
@@ -101,26 +99,17 @@ impl Signed {
         })
     }
 
-    /// Keeps both in a folder, for the next start.
-    pub(crate) fn keep(&self, folder: &Path) -> io::Result<()> {
-        for (name, bytes) in [(Self::FILE, &self.file), (Self::SIGNATURE, &self.signature)] {
-            downloads::write(&folder.join(name), bytes)?;
-        }
-        Ok(())
+    /// Keeps both beside the package, for the next start.
+    pub(crate) fn keep(&self, folder: &OpenDownloads) -> Result<(), Problem> {
+        folder.write(VERSIONS, &self.file)?;
+        folder.write(SIGNATURE, &self.signature)
     }
 
     /// Returns what an earlier start kept.
-    pub(crate) fn kept(folder: &Path) -> io::Result<Self> {
-        let read = |name: &str, most: u64| {
-            let path = folder.join(name);
-            if fs::metadata(&path)?.len() > most {
-                return Err(io::ErrorKind::FileTooLarge.into());
-            }
-            fs::read(path)
-        };
+    pub(crate) fn kept(folder: &OpenDownloads) -> io::Result<Self> {
         Ok(Self {
-            file: read(Self::FILE, MOST)?,
-            signature: read(Self::SIGNATURE, MOST_OF_A_SIGNATURE)?,
+            file: folder.read_all(VERSIONS, MOST)?,
+            signature: folder.read_all(SIGNATURE, MOST_OF_A_SIGNATURE)?,
         })
     }
 
@@ -161,6 +150,7 @@ fn read(file: &[u8], source: &Source, keeper: Keeper, now: SystemTime) -> Result
     let mut release = Release {
         version: file.version.parse().map_err(nothing)?,
         package: None,
+        without: None,
         oldest: None,
         notes: file.notes.unwrap_or_default(),
         published: file.published_at.as_deref().and_then(moment),
@@ -171,13 +161,17 @@ fn read(file: &[u8], source: &Source, keeper: Keeper, now: SystemTime) -> Result
         Keeper::DebPackage => "deb",
         Keeper::Elsewhere => return Ok(release),
     };
-    let asset = file
-        .assets
-        .into_iter()
-        .find(|asset| asset.is_for(format))
-        .ok_or_else(|| nothing(format!("there is no {format} for {OS} on {ARCH}")))?;
-    release.oldest.clone_from(&asset.minimum_os_version);
-    release.package = Some(asset.package()?);
+    let asset = file.assets.into_iter().find(|asset| asset.is_for(format));
+    let package = asset
+        .ok_or_else(|| nothing(format!("there is no {format} for {OS} on {ARCH}")))
+        .and_then(|asset| {
+            release.oldest.clone_from(&asset.minimum_os_version);
+            asset.package()
+        });
+    match package {
+        Ok(package) => release.package = Some(package),
+        Err(problem) => release.without = Some(Arc::new(problem)),
+    }
     Ok(release)
 }
 
@@ -304,11 +298,20 @@ mod tests {
         )
     }
 
+    /// Returns why there is no package for this computer.
+    fn without(keeper: Keeper, change: &serde_json::Value) -> Option<Arc<Problem>> {
+        let release = answer_for(keeper, change).expect("the file is ours");
+        assert_eq!(release.version, Version::new(0, 2, 0));
+        assert!(release.package.is_none(), "{change}");
+        release.without
+    }
+
     #[test]
     fn it_takes_the_package_for_this_computer() {
         let newest = answer(&json!({})).expect("a package");
         assert_eq!(newest.oldest.as_deref(), Some("15.0"));
         assert_eq!(newest.version, Version::new(0, 2, 0));
+        assert!(newest.without.is_none());
         let package = newest.package.expect("a package");
         assert_eq!((&*package.url, package.size), ("https://d", 7));
         assert_eq!((package.sha256[0], package.sha256[31]), (0xaf, 0x09));
@@ -359,8 +362,8 @@ mod tests {
     #[test]
     fn our_deb_hears_where_the_new_one_is() {
         assert!(matches!(
-            answer_for(Keeper::DebPackage, &json!({})),
-            Err(Problem::NothingFits(_))
+            without(Keeper::DebPackage, &json!({})).as_deref(),
+            Some(Problem::NothingFits(_))
         ));
         for (url, told) in [("https://a", Some("https://a")), ("file:///a", None)] {
             let asset = json!({
@@ -394,8 +397,8 @@ mod tests {
             asset[piece] = value;
             assert!(
                 matches!(
-                    answer(&json!({"assets": [asset]})),
-                    Err(Problem::NotTrusted(_))
+                    without(Keeper::App, &json!({"assets": [asset]})).as_deref(),
+                    Some(Problem::NotTrusted(_))
                 ),
                 "{asset}"
             );
@@ -405,11 +408,12 @@ mod tests {
     #[test]
     fn a_file_without_our_system_fits_nothing() {
         let assets = json!({"assets": [{"name": "a", "url": "https://a", "os": "other"}]});
-        assert!(matches!(answer(&assets), Err(Problem::NothingFits(_))));
-        assert!(matches!(
-            answer(&json!({"assets": []})),
-            Err(Problem::NothingFits(_))
-        ));
+        for none in [assets, json!({"assets": []})] {
+            assert!(matches!(
+                without(Keeper::App, &none).as_deref(),
+                Some(Problem::NothingFits(_))
+            ));
+        }
         assert!(matches!(
             answer(&json!({"schema_version": 2})),
             Err(Problem::NothingFits(_))

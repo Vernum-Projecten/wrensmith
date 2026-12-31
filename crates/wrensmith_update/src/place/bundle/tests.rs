@@ -95,3 +95,34 @@ fn the_name_of_a_folder_is_no_team() {
     assert!(matches!(team_in(&said("not set")), Ok(None)));
     assert!(team_in("nothing").is_err());
 }
+
+/// Only our own archive comes so far. This holds what the library promises, so that a mistake of ours cannot write
+/// into the files of a person.
+#[test]
+fn an_archive_writes_nothing_outside_its_folder() -> Result<(), Box<dyn std::error::Error>> {
+    use std::fs::{self, File};
+
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+
+    let around = tempfile::tempdir()?;
+    let theirs = around.path().join("theirs");
+    fs::create_dir_all(&theirs)?;
+    let archive = around.path().join("archive");
+    let mut packed =
+        tar::Builder::new(GzEncoder::new(File::create(&archive)?, Compression::fast()));
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    packed.append_link(&mut link, "One.app/out", &theirs)?;
+    let mut file = tar::Header::new_gnu();
+    file.set_size(4);
+    file.set_mode(0o644);
+    packed.append_data(&mut file, "One.app/out/one", &b"ours"[..])?;
+    packed.into_inner()?.finish()?;
+    let unpacked = super::unpack(File::open(&archive)?, &around.path().join("new"));
+    if fs::read_dir(&theirs)?.count() != 0 {
+        return Err(format!("it wrote outside: {unpacked:?}").into());
+    }
+    Ok(())
+}

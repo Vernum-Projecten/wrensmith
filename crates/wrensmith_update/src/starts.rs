@@ -16,7 +16,7 @@ use wrensmith_project::{Access, save};
 
 use crate::keeper::Keeper;
 use crate::problem::Cause;
-use crate::{Fits, Source, system, versions};
+use crate::{Source, system, versions};
 
 /// The message comes after so many starts without a window.
 const ENOUGH: u32 = 2;
@@ -124,7 +124,7 @@ impl Starts {
             .ok()?;
         let (newest, _) = answer.recv_timeout(PATIENCE).ok()?.ok()?;
         let fits = system::fits(newest.oldest.as_deref(), programs);
-        (newest.version > self.version && !matches!(fits, Fits::Needs { .. }))
+        (newest.version > self.version && newest.package.is_some() && !fits.is_no())
             .then_some(newest.version)
     }
 

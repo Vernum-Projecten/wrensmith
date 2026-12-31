@@ -22,7 +22,8 @@ fn a_new_version_takes_its_place_at_the_end() -> Answer {
     drop(app);
     let app = world.start(NEW)?;
     assert!(matches!(app.updates.state(), State::Unknown));
-    assert!(!world.folders().cache().join("update").exists());
+    let left = std::fs::read_dir(world.folders().cache().join("update"))?;
+    assert_eq!(left.count(), 0);
     assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
     Ok(())
 }

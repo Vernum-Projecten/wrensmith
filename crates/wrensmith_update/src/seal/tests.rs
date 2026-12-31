@@ -54,7 +54,7 @@ fn refused(package: &Package, keys: &Keys, file: &[u8]) -> Result<String, Box<dy
     let path = folder.path().join("one");
     fs::write(&path, file)?;
     let seal = Seal::of(package, &Version::new(0, 2, 0), keys);
-    match seal.and_then(|seal| seal.check(&path)) {
+    match seal.and_then(|seal| seal.check(fs::File::open(&path).map_err(Problem::of_the_system)?)) {
         Err(Problem::NotTrusted(why)) => Ok(why.to_string()),
         Err(problem) => Err(problem.into()),
         Ok(_) => Ok("nothing is wrong".into()),
