@@ -65,11 +65,6 @@ impl OpenFolder {
     ///
     /// The other systems can say no.
     #[cfg(windows)]
-    #[expect(
-        clippy::unused_self,
-        clippy::unnecessary_wraps,
-        reason = "the other systems have to ask"
-    )]
     pub fn is_private(&self) -> io::Result<bool> {
         Ok(true)
     }
@@ -91,11 +86,6 @@ impl OpenFolder {
     ///
     /// The other systems can say no.
     #[cfg(windows)]
-    #[expect(
-        clippy::unused_self,
-        clippy::unnecessary_wraps,
-        reason = "the other systems have to ask"
-    )]
     pub fn make_private(&self) -> io::Result<()> {
         Ok(())
     }

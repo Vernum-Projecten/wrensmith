@@ -7,7 +7,8 @@
 //! Only what has a name of ours is removed, because a person can put something there too.
 
 use std::ffi::OsStr;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use wrensmith_project::{Folders, OpenFolder, create_private_folder};
@@ -38,6 +39,25 @@ const OF_ONE_TRY: [&str; 5] = [
     "install.cmd",
     "install.log",
 ];
+
+/// Makes a new file that only this user can open, whatever the umask is, in the place of an old one. Somebody else
+/// can still have that open, and a link would lead elsewhere.
+pub(crate) fn new_file(path: &Path) -> io::Result<File> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
+/// Writes a whole file with [`new_file`].
+pub(crate) fn write(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    new_file(path)?.write_all(bytes.as_ref())
+}
 
 /// What of ours can be in the folder.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -137,7 +157,7 @@ impl Downloads {
     /// Removes everything of ours, and the folder too when nothing else is in it.
     pub(crate) fn remove_all(&self) {
         self.remove(|_| true);
-        let _stays = std::fs::remove_dir(&self.0);
+        let _stays = fs::remove_dir(&self.0);
     }
 
     fn open(&self) -> Option<OpenFolder> {
