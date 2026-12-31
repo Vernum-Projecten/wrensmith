@@ -64,15 +64,25 @@ right() {
     | sed -n "s/^v\(${version%%.*}\.[0-9]*\.[0-9]*\)\$/\1/p")
 }
 
-# look <tag>   prints the commit of a tag that is right
-look() {
+# commit_of <tag>   prints the commit of a signed tag, as GitHub has it now
+commit_of() {
   local tag="$1" kind sha
-  [[ "$tag" = v* ]] || fail "the tag of a release looks like v0.1.0"
   read -r kind sha < <(gh api "repos/{owner}/{repo}/git/ref/tags/$tag" --jq '.object | "\(.type) \(.sha)"')
   [[ "$kind" = tag ]] || fail "$tag has no signature"
   read -r kind sha < <(gh api "repos/{owner}/{repo}/git/tags/$sha" --jq '"\(.verification.verified) \(.object.sha)"')
   [[ "$kind" = true ]] || fail "GitHub does not know who signed $tag"
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$tag names no commit"
+  printf '%s\n' "$sha"
+}
+
+# still <tag> <commit>
+still() { [[ "$(commit_of "$1")" = "$2" ]] || fail "$1 does not name $2 any more"; }
+
+# look <tag>   prints the commit of a tag that is right
+look() {
+  local tag="$1" sha
+  [[ "$tag" = v* ]] || fail "the tag of a release looks like v0.1.0"
+  sha="$(commit_of "$tag")"
   git cat-file -e "$sha" 2> /dev/null || git fetch --quiet --depth 1 origin "$sha"
   right "${tag#v}" "$sha"
   printf '%s\n' "$sha"
@@ -160,12 +170,13 @@ forget() {
 
 # draft <folder> <tag> <commit> <version>
 draft() {
-  local folder="$1" tag="$2" commit="$3" version="$4" notes title="Wrensmith $4" again
+  local folder="$1" tag="$2" commit="$3" version="$4" notes title="Wrensmith $4"
   (cd "$folder" && sha --check --quiet SHA256SUMS) || fail "a file is not the one of the list"
   # One of a run that stopped halfway.
   forget "$tag"
   notes="$(mktemp)"
   if [[ "$tag" = v* ]]; then
+    still "$tag" "$commit"
     git cat-file -e "$commit" 2> /dev/null || git fetch --quiet --depth 1 origin "$commit"
     text "$commit" "$version" > "$notes"
     [[ -s "$notes" ]] || fail "docs/releases/$version.md is empty"
@@ -176,10 +187,16 @@ draft() {
     set -- --target "$commit" --prerelease
   fi
   gh release create "$tag" --draft --title "$title" --notes-file "$notes" "$@" "$folder"/*
+  same "$folder" "$tag"
+}
+
+# same <folder> <tag>   compares the files of a draft with the ones that were signed
+same() {
+  local again
   again="$(mktemp -d)"
-  fetch "$tag" "$again/files"
+  fetch "$2" "$again/files"
   rm "$again/files/release.json"
-  diff -r "$folder" "$again/files" || fail "GitHub has other files than we sent"
+  diff -r "$1" "$again/files" || fail "GitHub has other files than we sent"
 }
 
 # fetch <tag> <new folder>
@@ -192,10 +209,17 @@ fetch() {
   gh api "repos/{owner}/{repo}/releases/$id" > "$2/release.json"
 }
 
+# publish <folder> <tag> <commit>
 publish() {
-  local tag="$1" found
+  local folder="$1" tag="$2" commit="$3" found kind
   [[ "$tag" = v* ]] || fail "$tag is a test, and nobody publishes that"
-  gh release edit "$tag" --draft=false --verify-tag --latest
+  read -r _ kind < <(state "$tag") || fail "there is no release $tag"
+  # After a stop it can be published already.
+  if [[ "$kind" = draft ]]; then
+    still "$tag" "$commit"
+    same "$folder" "$tag"
+    gh release edit "$tag" --draft=false --verify-tag --latest
+  fi
   found="$(gh api "repos/{owner}/{repo}/releases/tags/$tag" --jq '"\(.draft) \(.immutable)"')"
   [[ "$found" = "false true" ]] || fail "$tag is published, and GitHub says that it can still change"
 }
@@ -216,7 +240,8 @@ stranger() {
   gh release verify "$tag"
   while read -r hash name; do
     gh release verify-asset "$tag" "$name"
-    gh attestation verify "$name" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/$(maker "$name")"
+    gh attestation verify "$name" --repo "$GH_REPO" --source-ref "${GITHUB_REF:?}" \
+      --signer-workflow "$GH_REPO/.github/workflows/$(maker "$name")"
   done < SHA256SUMS
 }
 
@@ -237,7 +262,7 @@ case "${1:-}" in
   list) list "${2:?which folder}" ;;
   draft) draft "${2:?which folder}" "${3:?which tag}" "${4:?which commit}" "${5:?which version}" ;;
   fetch) fetch "${2:?which tag}" "${3:?which new folder}" ;;
-  publish) publish "${2:?which tag}" ;;
+  publish) publish "${2:?which folder}" "${3:?which tag}" "${4:?which commit}" ;;
   stranger) stranger "${2:?which tag}" "${3:?which list}" ;;
   forget) forget "${2:?which tag}" ;;
   *) echo "usage: release.sh tag <version>, and docs/releasing.md says more" >&2; exit 2 ;;

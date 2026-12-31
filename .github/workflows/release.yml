@@ -114,13 +114,16 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "*-download"
+          # By number, because every job of this run could put something else in the place of a name.
+          artifact-ids: ${{ needs.macos.outputs.artifact }},${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
           path: made
       - name: All packages, and nothing else
         env:
@@ -133,6 +136,7 @@ jobs:
             packaging/release.sh list files
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: release-files
           path: files
@@ -149,13 +153,15 @@ jobs:
     environment: release
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-files
+          artifact-ids: ${{ needs.gather.outputs.artifact }}
           path: files
       # Before the key comes, so that nothing is fetched while it is there.
       - name: Tool
@@ -163,6 +169,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd files && sha256sum --check SHA256SUMS)
+          { printf '## The key signs these\n\n'; packaging/release.sh list files; } | tee -a "$GITHUB_STEP_SUMMARY"
           minisign="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
           echo "minisign=$minisign" >> "$GITHUB_OUTPUT"
       - name: Sign, and check it with the key that the app has
@@ -172,6 +179,7 @@ jobs:
           VERSION: ${{ needs.look.outputs.version }}
         run: packaging/versions.sh sign-packages files "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: release-signed
           path: files
@@ -187,13 +195,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # Makes the draft, and reads it again. GitHub shows a draft to nobody else.
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-signed
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
           path: files
       - name: Make the draft, and look at each file in it
         env:
@@ -210,6 +220,7 @@ jobs:
           export MINISIGN
           packaging/versions.sh from draft/release.json draft draft/versions.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: release-draft
           path: draft
@@ -235,7 +246,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-draft
+          artifact-ids: ${{ needs.draft.outputs.artifact }}
           path: draft
       - name: Toolchain
         run: rustup toolchain install
@@ -249,7 +260,7 @@ jobs:
   publish:
     name: publish
     if: startsWith(needs.look.outputs.tag, 'v')
-    needs: [look, draft, update]
+    needs: [look, sign, draft, update]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -258,17 +269,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          path: files
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.look.outputs.tag }}
-        run: packaging/release.sh publish "$TAG"
+          COMMIT: ${{ needs.look.outputs.commit }}
+        run: packaging/release.sh publish files "$TAG" "$COMMIT"
 
   # When this fails, the apps hear nothing about the release.
   stranger:
     name: as a stranger
-    needs: [look, publish]
+    needs: [look, gather, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -279,7 +295,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-files
+          artifact-ids: ${{ needs.gather.outputs.artifact }}
           path: files
       - name: Download and check as docs/releasing.md says
         env:

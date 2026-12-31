@@ -47,12 +47,13 @@ says that our workflow built it, and from which commit:
 ```sh
 gh release verify-asset v0.1.0 Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith
 gh attestation verify Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith \
-  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml \
+  --source-ref refs/tags/v0.1.0
 ```
 
 The files for macOS come from `macos-download.yml`, and the one for Windows from `windows-download.yml`. When a release
-was made again from an older tag, as below, the second command names the commit of the workflow, and the first the
-commit of the tag.
+was made again from an older tag, as below, the workflow ran on `main`. Then the second command needs
+`--source-ref refs/heads/main` and names the commit of the workflow, and the first the commit of the tag.
 
 ### A test release
 
@@ -76,7 +77,7 @@ the app at Apple. The files themselves stand on the page of the run for one to s
 | While it builds, packs or signs | Nothing | `gh run rerun <run> --failed`. Its files are kept for a day. After that, `gh run rerun <run>` |
 | The draft, or an app does not update itself | Nothing, because nobody else sees a draft | The same. The draft is made anew |
 | A fault in a workflow or a script of the tag | Nothing | Repair it on `main`. Then start it for the old tag. The app still comes from the tag |
-| Published, and the look as a stranger fails | The release. The apps hear nothing | Find out why before anything else. Nothing can be changed any more, so a repair is a new version |
+| Published, and the look as a stranger fails | The release. The apps hear nothing yet, but **the website tells them when it is made again**: on Monday, or after a merge that changes it | Find out why at once. When a file is wrong, delete the release before that. Nothing in it can be changed, so a repair is a new version |
 | Only the website | The release. The apps hear nothing | `gh workflow run pages.yml --ref main` |
 
 For a tag that is there already:

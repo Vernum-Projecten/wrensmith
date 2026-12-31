@@ -9,7 +9,7 @@ T="$(mktemp -d)"
 export T
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home" "$T/work" "$T/drafts" "$T/www"
-export TMPDIR="$T/work" HOME="$T/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/home/git" GH_REPO=a/b
+export TMPDIR="$T/work" HOME="$T/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/home/git" GH_REPO=a/b GITHUB_REF=refs/tags/v0.2.0
 unset GITHUB_ACTIONS
 
 # A false GitHub. The files in $T say what it knows.
@@ -198,22 +198,43 @@ ok "a file that changed on the way is heard" no run draft "$T/files" v0.2.0 "$co
 rm "$T/spoil"
 ok "a draft can be fetched" run fetch v0.2.0 "$T/fetched"
 ok "with the release" [ "$(jq .id "$T/fetched/release.json")" = 7 ]
-ok "it is published" run publish v0.2.0
+echo "$first" > "$T/commit"
+ok "a tag that moved gets no release" no run publish "$T/files" v0.2.0 "$commit"
+ok "and says so" says "does not name $commit any more"
+ok "and no draft" no run draft "$T/files" v0.2.0 "$commit" 0.2.0
+echo "$commit" > "$T/commit"
+ok "a draft after that" run draft "$T/files" v0.2.0 "$commit" 0.2.0
+echo x >> "$T/drafts/files/wrensmith_0.2.0_amd64.deb"
+ok "a draft with another file is not published" no run publish "$T/files" v0.2.0 "$commit"
+ok "and says so" says "other files than we sent"
+ok "it stays a draft" [ "$(jq '.[0].draft' "$T/releases")" = true ]
+cp "$T/files/wrensmith_0.2.0_amd64.deb" "$T/drafts/files/"
+ok "it is published" run publish "$T/files" v0.2.0 "$commit"
+ok "and once more after a stop" run publish "$T/files" v0.2.0 "$commit"
 ok "no second draft takes its place" no run draft "$T/files" v0.2.0 "$commit" 0.2.0
 ok "nobody removes it" no run forget v0.2.0
 echo false > "$T/immutable"
-ok "a release that can change is heard" no run publish v0.2.0
+jq '.[0].draft = true' "$T/releases" > "$T/more" && mv "$T/more" "$T/releases"
+ok "a release that can change is heard" no run publish "$T/files" v0.2.0 "$commit"
 good
 cp "$T/files/"* "$T/www/"
 ok "a stranger gets the same files" run stranger v0.2.0 "$T/files/SHA256SUMS"
 ok "and asks who built each" [ "$(grep -c -- '--signer-workflow a/b/.github/workflows/.*-download.yml' "$T/asked")" = 5 ]
+ok "and from which tag" [ "$(grep -c -- '--source-ref refs/tags/v0.2.0 ' "$T/asked")" = 5 ]
 echo x >> "$T/www/wrensmith_0.2.0_amd64.deb"
 ok "another file is heard" no run stranger v0.2.0 "$T/files/SHA256SUMS"
 rm "$T/asked"
 rm -r "$T/drafts/files"
 ok "a test has a draft too" run draft "$T/files" test-0.0.7 "$commit" 0.0.7
 ok "with a name that says so" grep -q 'Test 0.0.7. Never publish this' "$T/asked"
-ok "nobody publishes it" no run publish test-0.0.7
+ok "nobody publishes it" no run publish "$T/files" test-0.0.7 "$commit"
 ok "it goes away" run forget test-0.0.7
 ok "and nothing is left" [ ! -e "$T/drafts/files" ]
+
+# A job takes the files of another one by number, because a name can get other files.
+for one in release macos-download windows-download linux-download; do
+  one="$here/../.github/workflows/$one.yml"
+  all="$(grep -c 'actions/download-artifact@' "$one")"
+  ok "$one takes a file by its name" [ "$(grep -cE 'artifact-ids: \$\{\{ needs\.' "$one")" = "$all" ]
+done
 echo "release.sh: a tag becomes a release, and a test leaves none"
