@@ -535,7 +535,7 @@ The button and the window show the download. You can go on working, and stop it.
 
 Before the restart, the window names what is unsaved or still running.
 
-![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to skip this version, to wait or to save and restart](update-ready.jpg)
 
 The app replaces itself only when it came in a form of ours. Somebody with our `.deb` downloads the new one and opens it.
 
@@ -555,15 +555,19 @@ After the download the app checks the new version and starts it once. Nobody kno
 
 A version that is ready goes in when you quit, or at once when you restart.
 
-![Update screen when nothing runs: it is installed when you quit Wrensmith, with buttons to close or to restart now](update-on-quit.jpg)
+![Update screen when nothing runs: it is installed when you quit Wrensmith, with buttons to skip this version, to close or to restart now](update-on-quit.jpg)
 
 A game or a build that a restart ends has its name there.
 
-![Update screen when the game runs: one thing is still running, with buttons to wait or to end it and restart](update-running.jpg)
+![Update screen when the game runs: one thing is still running, with buttons to skip this version, to wait or to end it and restart](update-running.jpg)
 
-"Later" is quiet for a day. A version that is ready still goes in when you quit.
+"Later" is quiet for a day. A version that is ready still goes in when you quit. "Skip this version" removes it, and nothing goes in.
 
-A version that needs a newer system says which one, and which one you have. When an older one is ready, that one stays, and the same sentence stands below it.
+When a version is ready and a newer one needs a newer system, the ready one stays, and the window says both.
+
+![Update screen with a version that is ready and a sentence about a newer one that needs a newer macOS, with buttons to skip this version, to close or to restart now](update-ready-newer.jpg)
+
+A version that needs a newer system says which one, and which one you have.
 
 ![Update screen for a system that is too old: the version that it needs and the one that you have, with buttons to skip this version or to close](update-old-system.jpg)
 

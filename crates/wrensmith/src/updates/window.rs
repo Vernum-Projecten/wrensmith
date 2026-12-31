@@ -491,7 +491,7 @@ impl UpdateWindow {
         let restarts = button("restart", name)
             .primary()
             .on_click(|_, _, cx| restart(cx));
-        row(Some(words), vec![leave, restarts], cx)
+        row(Some(words), vec![self.skip(), leave, restarts], cx)
     }
 }
 

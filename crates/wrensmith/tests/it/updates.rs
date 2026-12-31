@@ -206,6 +206,18 @@ fn a_ready_version_stands_beside_a_newer_one_that_does_not_fit(cx: &mut TestAppC
     wait_id("restart", cx);
 }
 
+/// Who changes their mind after the download gets rid of it.
+#[gpui_kit::test]
+fn a_ready_version_can_be_skipped(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(ready()), cx);
+    click("update", cx);
+    click("skip", cx);
+    wait_wanted(&updater, &["skip"], cx);
+    updater.becomes(&State::Declined(Arc::new(offer())));
+    let window = cx.windows()[0];
+    wait_so("no button", cx, |cx| !has("update", window, cx));
+}
+
 /// The system gives the app only a moment at the end of a session.
 #[gpui_kit::test]
 fn a_ready_version_waits_when_the_system_ends_the_app(cx: &mut TestAppContext) {
