@@ -167,10 +167,10 @@ impl Talk {
             .unwrap()
             .values()
             .find_map(|node| {
-                let id = node["element_id"].as_str()?;
+                // The name of the element is only there in a debug build. No other status is on the screen here.
+                let id = node["accesskit_id"].as_str()?;
                 let text = node["aria"]["label"].as_str()?;
-                id.contains("terminal-news")
-                    .then(|| (id.to_owned(), text.to_owned()))
+                (node["aria"]["role"] == "Status").then(|| (id.to_owned(), text.to_owned()))
             })
     }
 }
