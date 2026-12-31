@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes a release from a signed tag (docs/releasing.md). Started by hand on `main` it makes a test, with a version
+# Makes a release from a signed tag (ADR 0047). Started by hand on `main` it makes a test, with a version
 # 0.0.N that no app takes for a new one, and leaves no release behind. With the name of a tag it makes the release
 # of that tag, with the workflows and scripts of `main`, because a tag with a fault in them can never move.
 name: Release

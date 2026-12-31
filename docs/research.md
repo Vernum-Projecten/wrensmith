@@ -41,7 +41,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 
 | Part of Bevy | Used | Why |
 | --- | --- | --- |
-| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours. Its `momentum` and `smoothing` are off, see below the table |
 | `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
 | `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
@@ -55,6 +55,17 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 | `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 | `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+**Why the camera does not go on after the hand,** measured on 31 December 2026 on an Apple M5 Pro. The hand
+went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
+settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
+`controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
+farther. `controller/smoothing.rs` spreads a turn over 30 ms of the system's clock and a slide over 10, and what is
+left when the button goes up is lost. With both at zero the camera goes the way of the hand at each of these
+speeds: a turn to 0.001 and a slide to half a point. The wheel and the trackpad do not use this controller. After a flick on some
+trackpads macOS sends scroll events that get weaker over time
+([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
+each one as it comes.
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -162,6 +173,24 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- **macOS can ignore work, and wgpu says nothing.** wgpu 30.0.2 takes a command buffer that ended with an
+  error for one that is done (`Fence::get_latest` in `wgpu-hal/src/metal/mod.rs`). Its issue
+  [9545](https://github.com/gfx-rs/wgpu/issues/9545) is open, and pull request
+  [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
+  on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
+  one of them macOS then ignored all other work, 1184 command buffers, and the app got old
+  memory for each new picture. So each drawing writes a number of its own, all numbers travel with the picture, and a wrong one ends the engine with
+  `GraphicsLost`.
+  - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
+    the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
+    (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
+    buffer of Bevy has to grow, or an image or storage buffer gets another size, Bevy sends what was written
+    until then by itself (`slab_allocator.rs`, `storage.rs` and `texture/gpu_image.rs` of `bevy_render`
+    0.20.1), and that part is not covered. A loss more than 1023 drawings back stays unseen too.
+  - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
+    pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
+    always in another one, so it cannot prove that the pass was done. The next picture is right again.
+  - It goes when wgpu tells such a fault.
 - On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
   compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
   from a file that was not open. Programs without a bundle share one such cache, the folder
@@ -2386,6 +2415,53 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   computer itself. A shared folder of a virtual machine was not tried.
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+
+## Packages of Ubuntu in the checks
+
+Read and tried on 31 December 2026, on `ubuntu-24.04` and `ubuntu-26.04` of GitHub (apt 2.8 and 3), after a job got 102 MB at 89 kB a second and was
+stopped after 20 minutes.
+
+- **What GitHub does.** Its computers have a [list of servers](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt-sources.sh)
+  with the one of Azure first, and [15 seconds of silence and one new try](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt.sh).
+  So apt leaves a server that is silent. We found no setting for the least speed, and a slow server keeps the job. `timeout` ends it.
+- **What is large.** Of the 102 MB, Noto CJK is 61, Mesa 23 and Noto Core 13. `open_window` needs the letters and the driver. No crate
+  of the app links OpenSSL, zstd, ALSA, Wayland or `libX11-xcb`, so their five packages went from its list. The app builds, passes its
+  tests and opens without them.
+- **What apt checks.** For a package that lies in its own folder already, it compares only the size (`pkgAcqArchive` in
+  [`acquire-item.cc`](https://github.com/Debian/apt/blob/3.1.0/apt-pkg/acquire-item.cc)). From a source `file:` it checks the hash. We changed
+  one byte of a package, of a list and of `InRelease`, without a network: "Hash Sum mismatch" twice, and "BADSIG".
+- **The lists have to stay as they came.** apt unpacks them, and 24.04 packs them again as lz4, and the signature covers neither there.
+  [`KeepCompressedAs` and `CompressionTypes`](https://github.com/Debian/apt/blob/main/doc/acquire-additional-files.md) keep them as `xz`.
+- **Who can change the cache.** One that a pull request makes "can only be restored by re-runs of the pull request", and not by the
+  base branch. Any job on `main` can write there, and unpacking a cache can write any file of a job, so apt's check does not help against
+  somebody who has that. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+- **The lists never end by themselves.** `InRelease` of Ubuntu has a `Date` and no `Valid-Until`, so apt takes an old mirror without a word. We
+  make it new each night, and a job warns when it is older than 14 days.
+- **What a folder can do.** [sources.list(5)](https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html) knows `Trusted: yes`, which turns the check of the
+  signature off. So no name from the cache goes into that file, only `main` and `universe`.
+- **A download of the cache that hangs** ends after ten minutes, or after `SEGMENT_DOWNLOAD_TIMEOUT_MINS`.
+  <https://github.com/actions/cache/blob/main/tips-and-workarounds.md>
+- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, and 12 to 35 from the mirror without a network. So a good day
+  gets no faster. With 400 kB a second from the first server it took 151 seconds, and with 90 kB from each it stopped after 360 with its message.
+- **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
+  [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
+
+## What the caches of the checks hold
+
+Read and measured on 31 December 2026, with Cargo 1.101 and `rust-cache` 2.9.3.
+
+- **Where the room went.** The caches had 10.51 of the 10 GB that GitHub gives. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB with each library once.
+  876 of its 1182 libraries were from the day before.
+- **Why.** Since Cargo 1.100 each build stands in `build/<library>/<hash>`, and the [layout is internal to Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html).
+  [`cleanup.ts`](https://github.com/Swatinem/rust-cache/blob/d1527c8f67ef9af357290475d4af4b0fab8f12e0/src/cleanup.ts) keeps a folder with the name of a library that is in use, with
+  every hash in it, and looks at the age of the outer folder only. 2.9.3 is the newest release.
+- **What tells the old ones.** [`--message-format=json`](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages) names every file of a build, also those that
+  Cargo did not build again. We moved the others away and built again: no library was compiled. The builds of `test` on Linux went from 1.95 to 0.87 GB, packed and with our own
+  crates, which `rust-cache` leaves out.
+- **Each set also has the crates that Cargo downloaded**, 240 MB packed. We found no setting that shares them between jobs.
+- **Not used:** [`cargo clean gc --max-build-age`](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#gc) deletes builds that were not used for some time. It needs `-Zgc`, which
+  only the nightly Cargo has. When it is stable, it can take the place of our script. A key with the hash of `Cargo.lock` in front keeps the sets small as well, but then a pull
+  request that changes one library builds all of them.
 
 ## Pictures and reports with a pull request
 
