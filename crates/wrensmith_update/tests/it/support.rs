@@ -143,6 +143,19 @@ impl World {
         }
     }
 
+    /// Says everything that another program needs to be the app here.
+    pub(crate) fn description(&self) -> String {
+        let source = self.source();
+        [
+            source.address,
+            source.versions.key,
+            source.packages.key,
+            self.path().join("app").display().to_string(),
+            self.app.display().to_string(),
+        ]
+        .join("\n")
+    }
+
     /// Opens the app in this version.
     pub(crate) fn start(&self, version: Version) -> Result<App, Box<dyn Error>> {
         Ok(App::open(setup(
@@ -214,6 +227,27 @@ impl App {
         Self { updates, states }
     }
 
+    /// Is version 0.1.0 in the world of another program.
+    pub(crate) fn described(world: &str) -> Result<Self, Box<dyn Error>> {
+        let lines: Vec<&str> = world.lines().collect();
+        let [address, versions, packages, folder, installed] = lines[..] else {
+            return Err("no world".into());
+        };
+        let keys = |key: &str| Keys {
+            key: key.into(),
+            other: None,
+        };
+        let source = Source {
+            address: address.into(),
+            versions: keys(versions),
+            packages: keys(packages),
+            app: "eu.wrensmith.Test".into(),
+            line: "0.x".into(),
+        };
+        let folders = Folders::inside(Path::new(folder), Build::Release);
+        Ok(Self::open(setup(OLD, source, folders, installed.into())?))
+    }
+
     /// Waits for a state, and returns it with all that came before.
     pub(crate) fn until(
         &self,
@@ -250,7 +284,6 @@ impl App {
     }
 
     /// Goes the whole way.
-    #[cfg(unix)]
     pub(crate) fn update(
         &self,
         next: wrensmith_update::Next,
