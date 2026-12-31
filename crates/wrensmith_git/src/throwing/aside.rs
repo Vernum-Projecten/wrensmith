@@ -350,7 +350,8 @@ pub(super) fn put(from: &Path, to: &Path) -> io::Result<bool> {
         return Ok(false);
     }
     match move_to_free_place(from, to) {
-        Ok(()) => Ok(true),
+        // Nobody saves in our own folder, from which everything here moves.
+        Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),
     }

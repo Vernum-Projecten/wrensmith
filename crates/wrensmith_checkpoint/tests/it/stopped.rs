@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use wrensmith_checkpoint::{Progress, RestoreError, Rule, Step, StoreError, Way, Work};
 
-use crate::support::{Answer, There, World, differences, later, link, quiet};
+use crate::support::{Answer, There, World, differences, later, link, quiet, without_hash};
 
 const FOLDER: &str = "WRENSMITH_TEST_FOLDER";
 const AT: &str = "WRENSMITH_TEST_AT";
@@ -241,7 +241,19 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
         // Somebody works in the place by now, and that counts as well.
         world.write("a", "3")?;
         let checkpoints = world.open()?;
-        checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        // Nobody would look for it otherwise.
+        let mut told = Vec::new();
+        for one in finished.ok_or("nothing to finish")?.given_back {
+            let made = one.checkpoint.ok_or("no checkpoint")?;
+            let text = checkpoints.file(made, one.now.raw(), 99, &quiet())?;
+            assert_eq!(text.as_deref(), Some(&b"2 and more"[..]), "{way:?}");
+            told.push((one.file.to_string(), one.now.to_string()));
+        }
+        told.sort();
+        let new = Path::new("folder").join("new").display().to_string();
+        let expected = [("a".to_owned(), "a 1".to_owned()), (new.clone(), new)];
+        assert_eq!(told, expected, "{way:?}");
         let mut found = Vec::new();
         for one in checkpoints.list()?.0 {
             // Somebody wrote to `a` in the meantime, so the other one has a free name.
@@ -260,7 +272,7 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
 }
 
 /// A program that had `folder/a` open when the app ended, and wrote to it afterwards.
-fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
+pub(crate) fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
     for text in ["first", "second"] {
@@ -278,7 +290,7 @@ fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
 }
 
 /// Says whether a text is in a file of the project or of a checkpoint.
-fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+pub(crate) fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
     let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     let there = world.there()?;
     if there
@@ -294,8 +306,11 @@ fn is_recorded(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::E
     let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     let checkpoints = world.open()?;
     for one in checkpoints.list()?.0 {
-        for name in ["folder/a", "folder/a 1", "folder/a 2", "a 1"] {
-            let file = checkpoints.file(one.id, name.as_ref(), 1_000_000, &quiet());
+        let folders = ["folder", "moved", "other", "deep/other", "back", ""];
+        let names =
+            folders.map(|folder| ["a", "a 1", "a 2"].map(|name| Path::new(folder).join(name)));
+        for name in names.iter().flatten() {
+            let file = checkpoints.file(one.id, name, 1_000_000, &quiet());
             // One that the disk damaged is no copy.
             if matches!(&file, Ok(Some(bytes)) if has(bytes)) {
                 return Ok(true);
@@ -407,7 +422,7 @@ pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
     let place = world.game().join(disk);
     std::fs::rename(world.game().join(&ours), place.join(&ours))?;
     let note = world.store()?.join("restoring.json");
-    let mut text: serde_json::Value = serde_json::from_slice(&std::fs::read(&note)?)?;
+    let mut text: serde_json::Value = without_hash(&note)?;
     let mark = Marks::of(&ProjectRoot::open(&place)?).folder;
     let folder = serde_json::json!({
         "path": [disk, ours],
@@ -450,10 +465,18 @@ fn a_file_and_a_folder_with_one_name_change_places() -> Answer {
 /// Nobody can wait for ever for a disk, so the restore ends without it.
 #[test]
 fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
-    for way in [Way::On, Way::Back] {
+    for (way, has_mark) in [
+        (Way::On, true),
+        (Way::Back, true),
+        // It is told as a disk also when it says too little about itself, as one with FAT.
+        (Way::Back, false),
+    ] {
         let held = b"held text";
         let world = with_a_held_file(held)?;
         lies_on_a_disk(&world, "folder")?;
+        if !has_mark {
+            crate::never_lost::forget_mark(&world)?;
+        }
         let (disk, away) = (world.game().join("folder"), world.path("away"));
         std::fs::rename(&disk, &away)?;
         std::fs::create_dir_all(&disk)?;
@@ -573,7 +596,14 @@ fn a_text_on_a_disk_that_comes_back_while_finishing_is_not_lost() -> Answer {
         if let Ok(finished) = finished {
             let finished = finished.ok_or("nothing to finish")?;
             let places = finished.not_connected.iter().map(ToString::to_string);
-            assert_eq!(places.collect::<Vec<_>>(), ["folder"], "{step:?} {way:?}");
+            // The search looks everywhere before anything else does, so it finds the disk at once.
+            let (away, given) = if step == Step::Looking {
+                (vec![], 1)
+            } else {
+                (vec!["folder".to_owned()], 0)
+            };
+            assert_eq!(places.collect::<Vec<_>>(), away, "{step:?} {way:?}");
+            assert_eq!(finished.given_back.len(), given, "{step:?} {way:?}");
         }
         assert_eq!(checkpoints.unfinished(&quiet())?, None);
     }
@@ -584,7 +614,7 @@ fn a_text_on_a_disk_that_comes_back_while_finishing_is_not_lost() -> Answer {
 #[test]
 fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer {
     // So often it asks whether to go on, and one of these is between the look and the cleaning.
-    for moment in 0..6 {
+    for moment in 0..20 {
         let held = b"held text";
         let world = with_a_held_file(held)?;
         lies_on_a_disk(&world, "folder")?;
@@ -595,13 +625,13 @@ fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer 
         checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
         // A second folder of ours, which is there, so that there is something to look at.
         let waiting = world.store()?.join("waiting.json");
-        let mut text: serde_json::Value = serde_json::from_slice(&std::fs::read(&waiting)?)?;
+        let mut text: serde_json::Value = without_hash(&waiting)?;
         let folders = text.pointer_mut("/0/tries/0/folders").ok_or("no folders")?;
         let folders = folders.as_array_mut().ok_or("no list")?;
         let ours = format!("{OURS}second");
         folders.push(serde_json::json!({ "path": [ours], "disk": null }));
         std::fs::write(&waiting, serde_json::to_vec(&text)?)?;
-        world.write(&format!("{ours}/0-x"), "text of its own")?;
+        world.write(&format!("{ours}/0-old"), "text of its own")?;
         let asked = AtomicU64::new(0);
         let goes_on = || {
             if asked.fetch_add(1, Ordering::Relaxed) == moment {

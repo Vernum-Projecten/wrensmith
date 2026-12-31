@@ -572,17 +572,44 @@ A checkpoint is the state of every file of a project that belongs in it. It lies
 project names, and the repository of the project is never written to.
 
 - **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
-  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
-- **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
-  `would_leave_out` says that before the first one.
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`. `unread` names the
+  stores that are damaged. One of them can be the store of a project that seems to have no checkpoint.
+- **`Stores::list`** has every store, with the place of its project, the number of checkpoints and the date of
+  the last one. A project without a checkpoint needs a way to it, for the case that the app does not know it
+  again. Answer with `Choice::ByHand`. Say before that this project gets a copy of the checkpoints, that the
+  first store stays as it is for its own project, and that the user can delete it in this list. `InUse::Unknown`
+  means that its disk is away or says too little, so say that before you offer to delete it. `unread` names
+  the stores that nobody can read. `StoreError::Taken` means that the list is old, so load it again.
+- **`Checkpoints::record`** keeps the present state, and names earlier checkpoints that are damaged.
+  `left_out` says what is not in it and why, and `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
   both sides.
-- **`restore`** records the present state and then brings the earlier one back. `Restored` names what
-  stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
+- **`restore`** records the present state and then brings the earlier one back. `Restored` names what stayed
+  as it is, and `given_back` where a text went that a program wrote during a crash. `NoRights` and `InUse`
+  name what is in the way, and nothing has changed then.
+- **`restore_without_damaged`** is the offer after `Damaged`, which names the files that the store has lost.
+  `finish_without_damaged` is the same for a restore that stopped. `NoList` says that a checkpoint has lost
+  its first list, so nothing of it can come back.
+- **`check`** reads the whole store and returns the damaged checkpoints. Call it when nothing else happens.
+  Stopping it forgets nothing that it found.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
-  middle goes on or back with `finish`.
-- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
-  the disks that were away when a restore looked for them. A text that somebody wrote there comes back with this.
+  middle goes on or back with `finish`. `began_in` names the folder in which it began, when that is another one
+  than now. The project moved then, or got the checkpoints of another one. The question names it, and says that
+  both answers replace files in this project.
+- **`fetch_from_disks`** belongs after that, whenever a disk comes back, and right after a `finish` that names
+  a disk in `not_connected`, because that one can be there by now. `Restored::not_connected` names
+  the disks that were away when a restore looked for them, and `not_found` our folders that are nowhere in
+  the project. A text that somebody wrote there comes back with this. `waits_for` lists what is still missing,
+  and `stop_waiting` gives it up. Only the user may ask for that.
+- **`recover`** is the offer after `DamagedNote`, from any call. The question says that a restore stopped, that
+  nobody can finish it, and that the project can be a mix of two states. The answer names the texts that got
+  a place in the project, and in `stays` each folder in which something is left or can be. `WhyStays` has the
+  reason, such as `Closed` for one that nobody could look into or take a text out of. Offer it again when `left_out` names a folder
+  of ours.
+- **`GivenBack`** says where a text stands again, and `is_there` whether it still does. Without that and without
+  a `checkpoint` somebody deleted or changed it in the meantime, so say that it is gone.
+- **`ProjectMoved` and `Taken`** can come from every call. Another folder stands in the place of the project,
+  or its checkpoints went to another one. Open the project again.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
 
 Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
