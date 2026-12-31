@@ -8,6 +8,7 @@
 
 mod answers;
 mod guard;
+mod runs;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -22,7 +23,7 @@ use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_checkpoint::{NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
 
-use guard::{Disk, Guard, contents, give, lock, name_of, names, open_below, read};
+use guard::{Disk, Guard, contents, give, in_open_folder, lock, name_of, names, open_below, read};
 
 use crate::repair::damage;
 use crate::stopped::{lies_on_a_disk, restore_and_end};
@@ -455,7 +456,8 @@ fn crash_with_held(
     };
     match (disk, folder) {
         (Some(back), Some(at)) if is_unfinished && !is_closed && is_real_folder(at) => {
-            lies_on_a_disk(guard.world, at)?;
+            let folder = guard.world.game().join(at);
+            in_open_folder(&folder, &folder, |_| lies_on_a_disk(guard.world, at))?;
             if place == Lies::OnAnUnsureDisk {
                 forget_mark(guard.world)?;
             }
@@ -547,114 +549,6 @@ fn fetch(guard: &Guard<'_>) -> Answer {
         return Ok(());
     }
     fetched?;
-    Ok(())
-}
-
-/// The folder of a disk got another name after the app stopped, and nobody finished in between. Our folder
-/// with the held text lies in it.
-#[test]
-fn a_folder_with_another_name_after_a_crash_loses_nothing() -> Answer {
-    // `e` is a file. Only Windows lets a folder take its place.
-    for name in ["e", "g", "A"] {
-        for way in [Way::On, Way::Back] {
-            let stopped = Around {
-                during: Vec::new(),
-                stops_after: Some(0),
-                is_fresh: false,
-            };
-            let crash = Phase::CrashWithHeld {
-                name: "b/c",
-                at: 2,
-                since: Since::Nothing,
-                disk: Some(None),
-                place: (Lies::Usual, false),
-                way,
-                around: stopped,
-            };
-            // Only a disk that keeps upper and lower case apart has a place for `A` beside `a`.
-            run(&[crash, Phase::Act(vec![Do::Rename("b", name)])])?;
-        }
-    }
-    Ok(())
-}
-
-/// The first try to go back is refused, because the store is damaged. It gives a text back before that, and
-/// the second one takes the text away again, because the state before the restore had none there.
-#[test]
-fn a_text_from_an_end_that_was_refused_is_in_a_checkpoint() -> Answer {
-    let crash = Phase::CrashWithHeld {
-        name: "a",
-        at: 2,
-        since: Since::Nothing,
-        disk: None,
-        place: (Lies::Usual, false),
-        way: Way::On,
-        around: Around {
-            during: Vec::new(),
-            stops_after: Some(0),
-            is_fresh: true,
-        },
-    };
-    let write = Do::Write {
-        name: "b/c",
-        is_large: false,
-        is_hidden: false,
-    };
-    run(&[crash, Phase::Damage("b/c"), Phase::Act(vec![write])])
-}
-
-/// Somebody put a file in the place of the folder, so no disk can begin there.
-#[test]
-fn a_file_in_the_place_of_a_folder_is_no_disk() -> Answer {
-    for way in [Way::On, Way::Back] {
-        let crash = Phase::CrashWithHeld {
-            name: "b/c",
-            at: 0,
-            since: Since::Nothing,
-            disk: Some(None),
-            place: (Lies::Usual, false),
-            way,
-            around: Around {
-                during: Vec::new(),
-                stops_after: None,
-                is_fresh: false,
-            },
-        };
-        let file = Do::Write {
-            name: "b",
-            is_large: false,
-            is_hidden: false,
-        };
-        run(&[Phase::Act(vec![Do::Remove("b"), file]), crash])?;
-    }
-    Ok(())
-}
-
-/// The system connects a disk whatever the rights of the folder in its place are.
-#[test]
-fn a_disk_comes_back_to_a_closed_folder() -> Answer {
-    for mode in [0o000, 0o444, 0o555] {
-        for back in [None, Some((Step::Changing, 0))] {
-            let during = vec![
-                (Step::Looking, 0, Do::Save("b/a")),
-                (Step::Looking, 1, Do::Rights("b", mode)),
-            ];
-            let crash = Phase::CrashWithHeld {
-                name: "b/c",
-                at: 2,
-                since: Since::Nothing,
-                disk: Some(back),
-                place: (Lies::Usual, false),
-                way: Way::On,
-                around: Around {
-                    during,
-                    stops_after: None,
-                    is_fresh: true,
-                },
-            };
-            run(&[crash]).map_err(|error| format!("{mode:o} {back:?}: {error}"))?;
-        }
-    }
     Ok(())
 }
 

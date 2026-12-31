@@ -125,6 +125,19 @@ pub(super) fn open_below(folder: PathBuf) {
     }
 }
 
+/// Does something with a folder whatever its rights are, and gives them back at the place where it is then.
+/// The test plays the system here, which asks for no rights.
+pub(super) fn in_open_folder<E: From<std::io::Error>>(
+    folder: &Path,
+    afterwards: &Path,
+    what: impl FnOnce(&Path) -> Result<(), E>,
+) -> Result<(), E> {
+    let rights = folder.metadata()?.permissions();
+    give(folder, 0o700)?;
+    what(afterwards)?;
+    Ok(fs::set_permissions(afterwards, rights)?)
+}
+
 pub(super) fn names(contents: BTreeSet<(String, PathBuf)>) -> BTreeSet<String> {
     contents.into_iter().map(|(name, _)| name).collect()
 }
@@ -182,7 +195,7 @@ impl Guard<'_> {
     pub(super) fn take_away(&self, disk: Disk) -> Answer {
         let at = self.world.game().join(disk.at);
         self.let_go_on_windows();
-        fs::rename(&at, self.world.path("disk"))?;
+        in_open_folder(&at, &self.world.path("disk"), |away| fs::rename(&at, away))?;
         fs::create_dir_all(at)?;
         *lock(&self.disk) = Some(disk);
         Ok(())
@@ -209,7 +222,8 @@ impl Guard<'_> {
         open_below(at.clone());
         let _hidden = fs::remove_dir_all(&at).or_else(|_| fs::remove_file(&at));
         self.let_go_on_windows();
-        if let Err(error) = fs::rename(self.world.path("disk"), at) {
+        let away = self.world.path("disk");
+        if let Err(error) = in_open_folder(&away, &at, |at| fs::rename(&away, at)) {
             *lock(&self.failed) = Some(format!("the test could not connect the disk: {error:?}"));
         }
         let present = contents(&game);
