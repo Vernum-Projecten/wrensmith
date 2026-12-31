@@ -4,8 +4,9 @@
 //! Saving, changes from outside and what is kept for a crash (SAV-2 to SAV-5, SAV-7), over a real
 //! connection.
 
-use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
+use std::{fs, io, thread};
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
@@ -36,6 +37,23 @@ fn size(desk: &mut Desk, value: &str) -> Outcome {
 
 fn door(size: u8) -> String {
     TEXT.replace('1', &size.to_string())
+}
+
+/// Moves a folder as soon as the system allows it.
+///
+/// Windows refuses while a file in it is open, with "access denied" or a sharing violation. The engine looks
+/// at the files of its scenes twice a second, and opens the folder only for that moment.
+fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+    let start = Instant::now();
+    loop {
+        let moved = fs::rename(from, to);
+        let is_open = |error: &io::Error| matches!(error.raw_os_error(), Some(5 | 32));
+        if !cfg!(windows) || !moved.as_ref().is_err_and(is_open) || start.elapsed() > LONG {
+            println!("moved after {:?}: {moved:?}", start.elapsed());
+            return moved;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Works until the disk has what is kept for a crash, or no longer has it.
@@ -558,7 +576,7 @@ fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
     let b = PathInProject::try_from("assets/b.bsn".to_owned())?;
     let other = "#Other\nvillage::Size(7)\n";
     desk.changes();
-    std::fs::rename(game, &ours)?;
+    move_folder(game, &ours)?;
     desk.wait("a look at the file", |state| {
         state.file == SceneFile::Unknown
     })?;
@@ -579,8 +597,8 @@ fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
     assert_eq!(desk.text(), door(2), "the edits are still there");
     wait_for_kept(&mut desk, &room, 1)?;
 
-    std::fs::rename(game, game.with_file_name("other"))?;
-    std::fs::rename(&ours, game)?;
+    move_folder(game, &game.with_file_name("other"))?;
+    move_folder(&ours, game)?;
     desk.wait("the trusted folder", |state| state.file == SceneFile::Known)?;
     desk.ask(SaveScene { scene: scene() })?;
     assert_eq!(room.read()?, door(2));
@@ -594,7 +612,7 @@ fn a_project_opens_only_with_the_mark_of_its_folder() -> Outcome {
     let file = room.file();
     let game = file.ancestors().nth(2).ok_or("a folder")?.canonicalize()?;
     let mark = FolderMark::of(&game, false).ok_or("a folder without a mark")?;
-    std::fs::rename(&game, game.with_file_name("ours"))?;
+    move_folder(&game, &game.with_file_name("ours"))?;
     std::fs::create_dir_all(game.join("assets"))?;
     room.write(TEXT)?;
     let opened = desk.ask(OpenProject {
