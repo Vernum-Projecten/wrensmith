@@ -170,14 +170,20 @@ fn a_later_start_brings_the_window_forward_and_opens_its_project(cx: &mut TestAp
     let around = tempfile::tempdir().unwrap();
     start_app(around.path(), cx);
     assert_eq!(cx.update(|cx| cx.active_window()), None);
-    let second = {
-        let folders = folders(around.path());
-        let project = around.path().join("my game");
-        thread::spawn(move || {
-            let request = Request::open([project]).unwrap();
-            start::start(&folders, &request, LIMIT, |_| {}, |_| {}).unwrap()
-        })
-    };
+    start_again_with(&around.path().join("my game"), around.path(), cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(cx.windows()[0]));
+    // Nothing is in that folder, and the person hears it in the window that came forward.
+    assert_eq!(
+        asks_about(cx.windows()[0], cx),
+        "“my game” cannot be opened"
+    );
+}
+
+/// Starts the app a second time with a folder, and waits until the first one took it.
+fn start_again_with(folder: &Path, around: &Path, cx: &mut TestAppContext) {
+    let (folders, request) = (folders(around), Request::open([folder.to_owned()]).unwrap());
+    let second =
+        thread::spawn(move || start::start(&folders, &request, LIMIT, |_| {}, |_| {}).unwrap());
     let end = Instant::now() + LIMIT;
     while !second.is_finished() && Instant::now() < end {
         cx.run_until_parked();
@@ -185,12 +191,38 @@ fn a_later_start_brings_the_window_forward_and_opens_its_project(cx: &mut TestAp
     }
     let second = second.join().unwrap();
     assert!(matches!(second, Start::HandedOver { .. }), "{second:?}");
-    assert_eq!(cx.update(|cx| cx.active_window()), Some(cx.windows()[0]));
-    // Nothing is in that folder, and the person hears it in the window that came forward.
-    assert_eq!(
-        asks_about(cx.windows()[0], cx),
-        "“my game” cannot be opened"
-    );
+}
+
+/// A second folder never takes the place of the dialog that a person has to answer.
+#[gpui_kit::test]
+fn a_later_start_waits_behind_an_open_dialog(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    start_again_with(&around.path().join("one"), around.path(), cx);
+    assert_eq!(asks_about(window, cx), "“one” cannot be opened");
+    cx.update(|cx| cx.dispatch_action(&crate::EditorSettings));
+    cx.run_until_parked();
+    let settings = cx.windows()[1];
+    cx.update_window(settings, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(settings));
+
+    start_again_with(&around.path().join("two"), around.path(), cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+    assert_eq!(asks_about(window, cx), "“one” cannot be opened");
+    let on_cancel = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.find("cancel").focused()
+    });
+    // The keyboard is on the button that changes nothing.
+    assert_eq!(on_cancel.unwrap(), Some(true));
+
+    click("cancel", window, cx);
+    let end = Instant::now() + LIMIT;
+    while asks_about(window, cx) != "“two” cannot be opened" {
+        assert!(Instant::now() < end, "the second folder got lost");
+    }
 }
 
 /// GPUI ends the app a moment after it is asked to. The person who starts it then gets a new one.

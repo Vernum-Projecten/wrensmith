@@ -8,6 +8,7 @@
 //!
 //! - `console`: programs hear Ctrl+C again
 //! - `job`: a group of programs that ends with this one
+//! - `regional`: how the person writes a day and a time
 //! - `start`: a program that is in such a group from its first moment
 
 #[cfg(windows)]
@@ -15,11 +16,15 @@ mod console;
 #[cfg(windows)]
 mod job;
 #[cfg(windows)]
+mod regional;
+#[cfg(windows)]
 mod start;
 
 #[cfg(windows)]
 pub use console::hear_control_c;
 #[cfg(windows)]
 pub use job::Job;
+#[cfg(windows)]
+pub use regional::{Regional, regional};
 #[cfg(windows)]
 pub use start::{Files, Request, Started, start};

@@ -60,6 +60,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0047](0047-downloads-and-updates.md) | How downloads are made, and how an update takes their place | Accepted |
 | [0049](0049-scenes-in-games.md) | A game reads its scenes with a small library of ours, until Bevy can | Accepted |
 | [0050](0050-parts-without-a-clear-licence.md) | Parts without a clear licence stay, and the page with the licences names them | Accepted |
+| [0051](0051-days-and-times.md) | The system says how a day is written, and the app says in which language | Accepted |
 | [0052](0052-games-for-web-and-phones.md) | Games for the browser and for phones, with the tools of each platform | Accepted |
 | [0053](0053-wrensmith-on-arm.md) | Wrensmith on ARM: Apple Silicon now, Windows and Linux with 0.17.0 | Accepted |
 

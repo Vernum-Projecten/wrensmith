@@ -445,6 +445,13 @@ settings.
 - **No window at all.** The app counts starts that showed no window. A start while another one is still
   opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
 
+### Days and times
+
+`moments` in the app writes every day and time, with `wrensmith_moment` ([ADR 0051](adr/0051-days-and-times.md)).
+Until the system answered, a day has the form of no region. The app asks for the region, the clock, the
+calendar and the time zone on a thread of its own: at the start, each minute, and when a window comes to the
+front. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
+
 ### Opening, making and building a project
 
 The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)
@@ -662,7 +669,8 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, and a program is in its job from the start. Our only `unsafe` code | No |
+| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, a program is in its job from the start, and the regional format of the person. Our only `unsafe` code | No |
+| `wrensmith_moment` | Days and times in the language of the app, with the region, clock and calendar of the person | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted, and folders that the app makes for itself. The engine needs it in a game too | No |
@@ -675,6 +683,7 @@ sequenceDiagram
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_update` | A new version of the app: the signed file about it, the download, one start to try it, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
+| `wrensmith_ui_open` | Opening a web page or a folder outside of the app | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |

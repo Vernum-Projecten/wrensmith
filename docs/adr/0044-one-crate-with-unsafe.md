@@ -3,7 +3,7 @@
 
 # 0044: One small crate calls Windows
 
-Status: accepted, 2026-12-30. The calls for the start of a program are from 2026-12-31. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
+Status: accepted, 2026-12-30. The calls for the start of a program and for the regional format are from 2026-12-31. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
 the system without a safe library.
 
 ## Context
@@ -32,11 +32,18 @@ The standard library of Rust 1.101 offers that only on nightly
 ([`spawn_with_attributes`](https://github.com/rust-lang/rust/issues/114854)). `process-wrap` 11.1.0, `win32job` 2.1.0
 and `winsafe` 0.0.29 do not offer it.
 
+### How the person writes a day
+
+The app also has to know the region, the clock and the calendar of the person
+([ADR 0051](0051-days-and-times.md)). Windows tells them with
+[`GetLocaleInfoEx`](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex), which
+is `unsafe` in Rust too. `winsafe` 0.0.29 does not have it.
+
 ## Decision
 
 1. **The crate `wrensmith_windows` holds these calls and nothing else.** Each module has the calls for one thing:
-   `console` for Ctrl+C, `job` for a group of programs, and `start` for a program in such a group. What the
-   crate offers is safe to call, and returns the error of Windows. It uses `windows-sys`, which other libraries
+   `console` for Ctrl+C, `job` for a group of programs, `start` for a program in such a group, and `regional` for
+   the regional format. What the crate offers is safe to call, and returns the error of Windows. It uses `windows-sys`, which other libraries
    bring along already. On macOS and Linux it is empty.
 2. **`wrensmith_process` calls `console` right before each program in a terminal.** Microsoft says that a process
    can change this at any time, and that programs which run already do not notice. So the order is right
@@ -45,8 +52,8 @@ and `winsafe` 0.0.29 do not offer it.
    gets no file that another part of the app has open. `wrensmith_process` writes the command line, in safe code
    with tests that run on every system. Its rules are those of the standard library. `process-wrap` goes away.
 4. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
-   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a second user of this crate.
-   `cargo deny` checks the last one too.
+   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a third user of this crate. The second one is
+   `wrensmith_moment`, for `regional`. `cargo deny` checks the last one too.
 
 ## What Ctrl+C changes for the rest
 

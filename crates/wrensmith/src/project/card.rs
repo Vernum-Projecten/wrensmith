@@ -74,7 +74,7 @@ impl Page {
                 )
             }
             // Without words of Cargo there are no details to point to.
-            Stage::Failed(Failure::Other) if project.details().raw().trim().is_empty() => {
+            Stage::Failed(Failure::Other) if project.build.details.raw().trim().is_empty() => {
                 let what = Text::new("build.failed.silent").into();
                 self.failed(Text::new("build.title.failed"), what, Way::BuildAgain, cx)
             }
@@ -91,7 +91,7 @@ impl Page {
                 self.failed(words::cut_off(*at_work), what, way, cx)
             }
         };
-        let has_details = !project.details().raw().trim().is_empty();
+        let has_details = !project.build.details.raw().trim().is_empty();
         let shows_details = project.build.shows_details;
         if has_details {
             let name = if shows_details {
@@ -195,7 +195,7 @@ impl Page {
     /// Shows the last lines that Cargo wrote, and copies all that are kept.
     fn words_of_cargo(&self, cx: &App) -> AnyElement {
         let project = self.project.read(cx);
-        let all = project.details().with_its_lines();
+        let all = project.build.details.with_its_lines();
         let lines: Vec<&str> = all.lines().collect();
         let skipped = lines.len().saturating_sub(MOST_LINES);
         let shown = lines.get(skipped..).unwrap_or_default().join("\n");

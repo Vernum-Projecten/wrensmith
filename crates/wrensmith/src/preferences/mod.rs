@@ -36,7 +36,7 @@ use wrensmith_project::settings::{Setting, Settings, SettingsFiles, ValueText};
 use crate::language::Text;
 use crate::tasks::EVERY;
 use crate::theme::{self, Look};
-use crate::{menus, tools};
+use crate::{menus, moments, tools};
 use job::{Files, Round};
 use seen::Follows;
 use trouble::{Found, Reading, Sorted, Trouble};
@@ -310,6 +310,7 @@ pub(crate) fn look_again_with<V: 'static>(
         let active = window.is_window_active();
         if active && !was_active {
             look_again(cx);
+            moments::look_again(cx);
             if let Some(this) = cx.try_global::<Preferences>() {
                 this.follows.look.at_once();
             }

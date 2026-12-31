@@ -34,6 +34,7 @@ that people and AI follow while coding.
 flowchart TB
   APP["wrensmith<br/>GPUI shell"]
   TERM["wrensmith_terminal"]
+  OPEN["wrensmith_ui_open"]
   ENG["wrensmith_engine<br/>Bevy"]
   MCP["wrensmith_mcp"]
   AG["wrensmith_agents"]
@@ -48,12 +49,15 @@ flowchart TB
   PLA["wrensmith_place"]
   PROC["wrensmith_process"]
   CON["wrensmith_windows"]
+  MOM["wrensmith_moment"]
   BUILD["wrensmith_build"]
   GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
   LOAD["wrensmith_loader"]
   APP --> TERM
+  APP --> OPEN
+  TERM --> OPEN
   APP --> AG
   APP --> CHK
   APP --> TASK
@@ -82,6 +86,8 @@ flowchart TB
   BL --> PRJ
   PROC --> PRJ
   PROC --> CON
+  APP --> MOM
+  MOM --> CON
   APP --> PRJ
   APP --> PROC
   APP --> BUILD
@@ -131,8 +137,14 @@ flowchart TB
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
   the app.
+- `wrensmith_ui_open` opens a web page or a folder outside of the app, for the shell and the terminal. It is the
+  one place that calls `open_url` and `reveal_path` of GPUI, which start a program on Linux. A lint in
+  `clippy.toml` checks it.
 - `wrensmith_windows` holds the calls to Windows that no library has, and is the only crate with `unsafe`
-  code. Only `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+  code. Only `wrensmith_process` and `wrensmith_moment` use it
+  ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+- `wrensmith_moment` writes a day and a time as the person knows them, and nothing else in the app does
+  ([ADR 0051](adr/0051-days-and-times.md)). It has no texts: the app puts the words around it.
 - `wrensmith_test_disks` makes real disks with FAT and other kinds. Only tests use it, and it is in no app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,

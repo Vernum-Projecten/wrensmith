@@ -9,7 +9,12 @@ use std::{fs, io};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, px, size};
+use jiff::tz::TimeZone;
+use wrensmith::Writing;
 use wrensmith::theme::{InterfaceSize, Look, set_look};
+use wrensmith_moment::Wishes;
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::recent::RecentFile;
 
 use crate::desk::{LONG, wait_until, write};
 
@@ -614,4 +619,32 @@ fn a_right_click_on_a_project_has_the_choices_of_its_button(cx: &mut TestAppCont
     press(home, "escape", cx);
     let shown = words(home, cx);
     assert!(!shown.iter().any(|it| it == "Remove from the list"));
+}
+
+/// Close to midnight the day of the person is another one than in universal time.
+#[gpui_kit::test]
+fn the_list_has_the_days_of_the_person(cx: &mut TestAppContext) {
+    for (place, opened, whole) in [
+        ("en-NL", "Opened 6 January 2020", "6 January 2020 at 01:30"),
+        ("en-US", "Opened January 6, 2020", "January 6, 2020 at 1:30"),
+    ] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        let mut desk = new_desk();
+        desk.writing = Writing {
+            wishes: Wishes::like(place).unwrap(),
+            zone: TimeZone::fixed(jiff::tz::offset(2)),
+        };
+        let folder = desk.game("herd", MAIN).unwrap();
+        let root = ProjectRoot::open(&folder).unwrap();
+        let then = "2020-01-05T23:30:00Z".parse().unwrap();
+        RecentFile::new(&desk.folders().unwrap())
+            .opened(&root, "herd", then)
+            .unwrap();
+        start(&desk, cx);
+        let home = wait_words(opened, cx);
+        let said = words(home, cx).join("\n");
+        assert!(said.contains(whole), "{whole}: {said}");
+        cx.quit();
+    }
 }
