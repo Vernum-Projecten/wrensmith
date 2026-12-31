@@ -25,20 +25,34 @@ pub(crate) type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
 /// How many pictures follow the one that shows an input. The engine draws them for what Bevy
 /// brings in a little later, see `pace::redraw`.
-pub(crate) const AFTERWARDS: usize = 2;
+pub(crate) const AFTERWARDS: u64 = 2;
 
-/// Longer than the engine is silent without a reason: it holds a picture back for two seconds
-/// before it says that the graphics card gets ready, and a still view has a round each second.
+/// Longer than a still engine is silent, which has a round each second.
 pub(crate) const QUIET: Duration = Duration::from_secs(4);
 
-/// More than the slowest computer needs that draws with its processor.
+/// Longer than the slowest computer shows no sign of its work, when it draws with its processor.
 pub(crate) const LONG: Duration = Duration::from_secs(120);
 
 /// A process that ends with this value, also when a test fails.
 pub(crate) struct Process {
     pub(crate) child: RefCell<Child>,
     log: Receiver<String>,
+    /// What was read of the log while something else was looked for.
+    read: RefCell<VecDeque<String>>,
 }
+
+/// What an engine logs while it gets the graphics card ready. No picture comes meanwhile.
+const WORKS: [&str; 3] = [
+    "a pipeline is ready",
+    "a new pipeline",
+    "the graphics card is slow",
+];
+
+/// How often a still view is drawn at most before a test gives up.
+const MOST_TOUCHES: usize = 20;
+
+/// So many pictures without a rest come from a view that never rests.
+const MOST_PICTURES: usize = 1000;
 
 impl Process {
     /// Starts the engine, or another program that plays it.
@@ -55,6 +69,10 @@ impl Process {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
+        // A release build says only then when the view is still.
+        if std::env::var_os("WRENSMITH_ENGINE_LOG").is_none() {
+            command.env("WRENSMITH_ENGINE_LOG", "own");
+        }
         prepare(&mut command);
         let mut child = command.spawn()?;
         let (tell, log) = channel();
@@ -71,7 +89,14 @@ impl Process {
         Ok(Self {
             child: RefCell::new(child),
             log,
+            read: RefCell::default(),
         })
+    }
+
+    /// Returns the next line, when one comes in this time.
+    fn next_line(&self, limit: Duration) -> Result<String, RecvTimeoutError> {
+        let read = self.read.borrow_mut().pop_front();
+        read.map_or_else(|| self.log.recv_timeout(limit), Ok)
     }
 
     pub(crate) fn invite(&mut self, door: &Door) -> io::Result<()> {
@@ -98,7 +123,7 @@ impl Process {
     /// Waits until the process writes a line with this, and returns it.
     pub(crate) fn wait_for_line(&self, part: &str) -> Outcome<String> {
         loop {
-            let line = self.log.recv_timeout(LONG)?;
+            let line = self.next_line(LONG)?;
             if line.contains(part) {
                 return Ok(line);
             }
@@ -107,7 +132,9 @@ impl Process {
 
     /// Returns what the process wrote since the last time.
     pub(crate) fn new_lines(&self) -> Vec<String> {
-        self.log.try_iter().collect()
+        let mut lines: Vec<String> = self.read.take().into();
+        lines.extend(self.log.try_iter());
+        lines
     }
 
     /// Returns the rest of the log, and how the process ended when it did. A process that says
@@ -115,7 +142,7 @@ impl Process {
     fn last_words(&self) -> (Vec<String>, Option<ExitStatus>) {
         let mut log = Vec::new();
         loop {
-            match self.log.recv_timeout(QUIET) {
+            match self.next_line(QUIET) {
                 Ok(line) => log.push(line),
                 Err(RecvTimeoutError::Timeout) => return (log, None),
                 Err(RecvTimeoutError::Disconnected) => {
@@ -130,7 +157,7 @@ impl Process {
         let mut log = Vec::new();
         loop {
             // The output of the process closes when it ends.
-            match self.log.recv_timeout(LONG) {
+            match self.next_line(LONG) {
                 Ok(line) => log.push(line),
                 Err(RecvTimeoutError::Disconnected) => {
                     return Ok((self.child.get_mut().wait()?, log));
@@ -150,7 +177,7 @@ impl Drop for Process {
         drop(child.kill());
         drop(child.wait());
         if thread::panicking() {
-            for line in self.log.try_iter() {
+            for line in self.new_lines() {
                 println!("engine: {line}");
             }
         }
@@ -167,15 +194,25 @@ pub(crate) struct Running {
     preparing: Cell<bool>,
     /// Whether the button of the pointer is down, as far as `touch` knows.
     pressed: Cell<bool>,
+    /// The number of the last picture when the view was still.
+    still_at: Cell<u64>,
 }
 
-/// The pictures around one input.
+/// The pictures around one input, also those that a newer one overtook.
 pub(crate) struct Touch {
-    /// The ones that were drawn before it.
-    pub(crate) before: usize,
-    /// The ones after the first that shows it.
-    pub(crate) after: usize,
+    /// The ones between the last time that the view was still and this input.
+    pub(crate) before: u64,
+    /// The ones after the first that shows it, until the view was still.
+    pub(crate) after: u64,
     last: Picture,
+}
+
+/// Reads the line with which the engine says that nothing goes on: the number of the last picture, and
+/// the last input that it knew.
+fn is_still(line: &str) -> Option<(u64, u64)> {
+    let (_, about) = line.split_once("the view is still last=")?;
+    let (last, shows) = about.split_once(" shows=")?;
+    Some((last.parse().ok()?, shows.parse().ok()?))
 }
 
 pub(crate) fn expected() -> Expected {
@@ -202,6 +239,7 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
         waiting: RefCell::default(),
         preparing: Cell::new(false),
         pressed: Cell::new(false),
+        still_at: Cell::new(0),
     })
 }
 
@@ -227,7 +265,7 @@ pub(crate) const fn press(down: bool) -> Input {
 
 impl Running {
     pub(crate) fn open(&self, project: &Project) -> Outcome {
-        let folder = (&project.root()?).into();
+        let folder = project.trusted()?;
         let answer = self
             .engine
             .ask(
@@ -265,35 +303,41 @@ impl Running {
         })
     }
 
-    /// Waits for a picture that shows this input and is as expected.
+    /// Waits for a picture that shows this input and is as expected. It gives up when the engine shows
+    /// no sign of its work for a long time, however long all of it takes.
     pub(crate) fn wait_for_picture(
         &self,
         shows: InputNumber,
         fits: impl Fn(&Picture) -> bool,
     ) -> Outcome<Picture> {
-        self.look_for_picture(shows, fits, || {})
-    }
-
-    /// The same, and calls `other` for each picture before that.
-    fn look_for_picture(
-        &self,
-        shows: InputNumber,
-        fits: impl Fn(&Picture) -> bool,
-        mut other: impl FnMut(),
-    ) -> Outcome<Picture> {
-        let start = Instant::now();
         let mut last = None;
-        while start.elapsed() < LONG {
+        let mut works = Instant::now();
+        let mut others = 0;
+        while works.elapsed() < LONG && others < MOST_PICTURES {
             match self.engine.picture() {
                 Some(picture) if picture.input() >= shows && fits(&picture) => return Ok(picture),
                 Some(picture) => {
-                    other();
                     last = Some(picture);
+                    others += 1;
+                    works = Instant::now();
                 }
                 None => thread::sleep(Duration::from_millis(1)),
             }
+            self.read_log(|line| {
+                if WORKS.iter().any(|sign| line.contains(sign)) {
+                    works = Instant::now();
+                }
+            });
         }
         Err(self.explain_no_picture(last.as_ref()).into())
+    }
+
+    /// Looks at each new line of the log, and keeps it for others.
+    fn read_log(&self, mut look: impl FnMut(&str)) {
+        for line in self.process.log.try_iter() {
+            look(&line);
+            self.process.read.borrow_mut().push_back(line);
+        }
     }
 
     /// Says what the engine told, and what it draws when it is made to draw once more. That parts
@@ -310,7 +354,7 @@ impl Running {
         let next = next.as_ref().map(about);
         let preparing = self.is_preparing();
         let news: Vec<News> = std::iter::from_fn(|| self.news()).collect();
-        let log: Vec<String> = self.process.log.try_iter().collect();
+        let log = self.process.new_lines();
         format!(
             "no such picture, and the last one is {last:?}. After {input:?} it is {next:?}. The \
              graphics card gets ready: {preparing}. The engine told {news:?}, with {log:#?}"
@@ -338,46 +382,62 @@ impl Running {
         self.preparing.get()
     }
 
-    /// Presses or releases a key, and counts the pictures around that.
+    /// Presses or releases a key, waits until the view is still, and counts the pictures around that.
     ///
-    /// Pictures come in the order in which they are drawn, and each one says which input it shows.
-    /// So nothing here depends on how long a picture takes.
+    /// Each picture has a number and says which input it shows, and the engine says in its log when it
+    /// has nothing to do any more. So nothing here depends on how long anything takes.
     pub(crate) fn touch(&self) -> Outcome<Touch> {
         let down = !self.pressed.replace(!self.pressed.get());
-        let sent = Instant::now();
         let input = self.engine.input(press(down));
-        let mut before = 0;
-        let first = self.look_for_picture(input, |_| true, || before += 1)?;
-        // A picture can be on its way for as long as this one was, and a few can wait in a row.
-        let window = QUIET.max(sent.elapsed() * 4);
-        let start = Instant::now();
-        let mut touch = Touch {
-            before,
-            after: 0,
-            last: first,
-        };
-        while start.elapsed() < window {
-            match self.engine.picture() {
-                Some(picture) => (touch.after, touch.last) = (touch.after + 1, picture),
-                None => thread::sleep(Duration::from_millis(1)),
+        let first = self.wait_for_picture(input, |_| true)?;
+        let before = first.number() - self.still_at.get() - 1;
+        let (number, mut last) = (first.number(), first);
+        let mut still_at = None;
+        let mut works = Instant::now();
+        while still_at.is_none_or(|at| last.number() < at) {
+            if let Some(picture) = self.engine.picture() {
+                last = picture;
+                works = Instant::now();
+            } else {
+                thread::sleep(Duration::from_millis(1));
+            }
+            self.read_log(|line| {
+                if WORKS.iter().any(|sign| line.contains(sign)) {
+                    works = Instant::now();
+                }
+                still_at = still_at.or_else(|| {
+                    let (at, shows) = is_still(line)?;
+                    (shows >= input.get()).then_some(at)
+                });
+            });
+            let pictures = usize::try_from(last.number() - number)?;
+            if works.elapsed() > LONG || pictures > MOST_PICTURES {
+                return Err(format!(
+                    "the view never rests: {pictures} pictures came, and the engine says {still_at:?}"
+                )
+                .into());
             }
         }
-        Ok(touch)
+        self.still_at.set(last.number());
+        Ok(Touch {
+            before,
+            after: last.number() - number,
+            last,
+        })
     }
 
     /// Waits until the view is at rest, and returns the last picture. It fails when that does not
     /// happen.
     pub(crate) fn settle(&self) -> Outcome<Picture> {
-        let start = Instant::now();
-        let mut pictures = 0;
-        while start.elapsed() < LONG {
+        let mut pictures = Vec::new();
+        for _ in 0..MOST_TOUCHES {
             let touch = self.touch()?;
             if touch.after <= AFTERWARDS && !self.is_preparing() {
                 return Ok(touch.last);
             }
-            pictures += touch.before + 1 + touch.after;
+            pictures.push(touch.after);
         }
-        Err(format!("the view never rests, and {pictures} pictures came").into())
+        Err(format!("the view never rests, and {pictures:?} pictures came after a key").into())
     }
 
     /// Waits for a problem that has this in its text.
@@ -393,14 +453,14 @@ impl Running {
                     others.push(text.as_str().to_owned());
                 }
                 Some(News::Gone { how, .. }) => {
-                    let log: Vec<String> = self.process.log.iter().collect();
+                    let log = self.process.last_words().0;
                     return Err(format!("{how:?} after {others:?}, with {log:#?}").into());
                 }
                 Some(news) => others.push(format!("{news:?}")),
                 None => thread::sleep(Duration::from_millis(1)),
             }
         }
-        let log: Vec<String> = self.process.log.try_iter().collect();
+        let log = self.process.new_lines();
         Err(format!("no problem with {part:?}, only {others:?}, with {log:#?}").into())
     }
 
@@ -416,6 +476,18 @@ impl Running {
         }
         Err("the engine stays".into())
     }
+}
+
+/// Asks again and again until it is so.
+pub(crate) fn wait_until(what: &str, is_so: impl Fn() -> Outcome<bool>) -> Outcome {
+    let start = Instant::now();
+    while !is_so()? {
+        if start.elapsed() > LONG {
+            return Err(format!("{what} never comes").into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
 }
 
 /// Returns a pixel as red, green and blue.

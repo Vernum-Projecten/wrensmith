@@ -8,7 +8,9 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
+use std::path::Path;
 use std::process::ExitCode;
+use std::thread;
 use std::time::{Duration, Instant};
 
 fn main() -> Result<ExitCode, Box<dyn Error>> {
@@ -24,6 +26,15 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             let lock = File::open(file)?;
             lock.lock_shared()?;
             say(&std::fs::read(file)?)?;
+            hear()?;
+        }
+        (Some("ring"), Some(sign)) => {
+            say(b"ready")?;
+            // The test makes this file when everything is as it has to be.
+            while !Path::new(sign).exists() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            say(b"\x07")?;
             hear()?;
         }
         (Some("flood"), _) => flood(None)?,

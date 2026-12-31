@@ -13,6 +13,7 @@
 mod answers;
 mod git;
 mod owner;
-mod place;
+pub(crate) mod place;
 mod programs;
 mod real_git;
+mod taken;

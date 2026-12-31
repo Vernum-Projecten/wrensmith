@@ -1550,6 +1550,7 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`gix-sec`](https://docs.rs/gix-sec/0.17.0/gix_sec/) | 0.17.0 | MIT or Apache-2.0 | Says on Windows whether a folder belongs to the user, without `unsafe` in our code. The `gitoxide` project, and `gix-config` brings it along | One function |
 | [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
+| [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
 Who owns a repository, read on 2026-12-30 in the source of
@@ -1631,6 +1632,24 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
+  `dirfd`, so we use `cap-std` until it is stable.
+  <https://doc.rust-lang.org/std/fs/struct.Dir.html>
+- `cap-std` 4.0.3 opens files on Windows from the handle of the folder (`NtCreateFile`), and lists, renames
+  and deletes by its path. Its page asks for a handle without `FILE_SHARE_DELETE`, so that nobody moves the
+  folder in between. <https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html#method.from_std_file> Read in
+  `cap-primitives/src/windows/fs` on 2026-12-30.
+- On a network share that path of `cap-std` 4.0.3 is wrong, so making, renaming, removing and listing fail.
+  It is known (<https://github.com/cap-std/cap-std/issues/453>) and has an open repair
+  (<https://github.com/cap-std/cap-std/pull/454>). 4.0.3 is the newest version. `OpenFolder` does these four
+  with the path that it opened itself, which nobody can move meanwhile. Read on 2026-12-31.
+- On macOS `cap-std` 4.0.3 cannot go through a folder that may be passed and not read (rights `0311`). A
+  repair is merged and not released (<https://github.com/cap-std/cap-std/pull/457>). Such a folder in a project
+  is rare, so we wait for it. Read on 2026-12-31.
+- `cap-std` opens a folder on Linux with `O_PATH`, and such a one cannot be flushed.
+  <https://man7.org/linux/man-pages/man2/open.2.html> `OpenFolder::to_flush` opens it once more to read.
+- Tried on macOS 27.2 on 2026-12-30: a program that holds a folder open does not keep it from being moved or
+  deleted, and keeps its disk from being ejected.
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it
   to another folder later.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
@@ -1941,6 +1960,54 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
   A list of the kinds that can do it would work too, but it would say nothing about a network disk.
 - The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
+
+## Telling a disk apart from another one
+
+Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The rest is from the pages named.
+
+- On FAT and exFAT the first folder of a disk always has the same number, and no real moment when it was made.
+  The next folder had the number 2 on both disks with FAT and 6 on both with exFAT.
+- On APFS and HFS+ a project that `ditto`, `cp -Rp` or `rsync -a` copied to a new disk had the same number on
+  both disks, and the same moment with its fractions. Plain `cp -R` makes a new moment.
+- macOS gives each disk a UUID:
+  [`NSURLVolumeUUIDStringKey`](https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey).
+  `objc2-foundation` has a safe call for it. On FAT it follows from the 32-bit number of the disk, which
+  anybody can set, and with the number 0 there is none.
+- macOS can give the number of a disk (`st_dev`) to the next one after the first is gone. The file of the disk
+  in `/dev` got another number of its own each time that a disk was connected: 42073, 42077 and 42081, always
+  as `/dev/disk8`. No page of Apple promises it.
+- `f_fsid` of `statfs(2)` holds the folded UUID on
+  [ext4](https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c),
+  [Btrfs](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c) and
+  [tmpfs](https://github.com/torvalds/linux/blob/v6.12/mm/shmem.c). On
+  [XFS](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/xfs_super.c), f2fs and FAT it is the number of the
+  device, which another disk can get. Nobody needs rights to ask. `/dev/disk/by-uuid` has the UUID of XFS and
+  f2fs, and needs `udev`. With Linux 7.0 on a computer of GitHub two disks with XFS had the same `f_fsid`, two
+  with f2fs too, and each had its own name in that list. Two with Btrfs had their own `f_fsid`. `FS_IOC_GETFSUUID` tells it from Linux 6.9 on, and needs unsafe code.
+- `mkfs.ext4` gives the first folder a moment in whole seconds, so two new disks can look the same without the
+  UUID. That happened on a computer of GitHub with Ubuntu 26.04.
+- Linux makes up the number of a folder on
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
+  can happen while the disk stays connected. It tells the moment on both. On
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
+  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
+  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+- [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
+  `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
+  [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
+  system of a pool. When two have the same one at the same time, the second gets another random number. So
+  a project there is known again, and at worst the app asks once more. We did not try it on a real pool.
+- Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
+  twice while the computer runs. An older one gives the number of `STATX_MNT_ID` to the next disk.
+  <https://man7.org/linux/man-pages/man2/statx.2.html>
+- Windows shows a whole disk at a folder as a link to `\\?\Volume{GUID}\`.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+- A folder of WSL, as `\\wsl.localhost\Ubuntu-24.04`, has the number 0 for its disk on Windows. A shared folder
+  has the number of the disk that it lies on. Tried on 2026-12-31 on `windows-latest`, with a share of the
+  computer itself. A shared folder of a virtual machine was not tried.
+- The 64-bit number of a folder on Windows may not be unique on ReFS.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 
 ## Pictures and reports with a pull request
 

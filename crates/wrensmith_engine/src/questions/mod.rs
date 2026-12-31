@@ -151,7 +151,7 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             let files = world.resource::<Files>();
             let reading = Reading::start(question, reply, files, move || {
                 let opened = folder.open();
-                opened.map_err(|error| scene::explain_path(&error).in_project())
+                opened.map_err(|error| scene::refuse_project(&error))
             });
             questions.reading = reading.map(Answering::OpenProject);
         }
@@ -322,7 +322,7 @@ fn look_at_file(
         return None;
     }
     let (place, known) = (opened.place.clone(), opened.scene.known());
-    let read = move || look(place.absolute(), &known).map_err(|error| scene::refuse_file(&error));
+    let read = move || look(&place, &known).map_err(|error| scene::refuse_file(&error));
     let reading = Reading::start(question, reply, world.resource::<Files>(), read);
     reading.map(Answering::AnswerFileChange)
 }

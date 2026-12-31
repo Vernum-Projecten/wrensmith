@@ -11,8 +11,8 @@ use crate::Foreign;
 use crate::document::{self, ChangeError, Changed};
 use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
-use crate::path::ProjectRoot;
 use crate::save::{Access, ChangeLock, StillHeld};
+use wrensmith_place::ProjectRoot;
 
 /// The list in the file, with the project that was opened last at the end.
 const PROJECTS: &str = "project";

@@ -52,6 +52,7 @@ pub(super) const READY: Outlook = Outlook {
     can_send: true,
     is_whole: true,
     is_late: false,
+    has_all: true,
 };
 
 pub(crate) fn engine() -> App {
