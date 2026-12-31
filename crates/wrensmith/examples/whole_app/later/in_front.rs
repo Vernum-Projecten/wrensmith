@@ -33,7 +33,6 @@ $button.Text = 'Start it'
 $button.Dock = 'Fill'
 $form.Controls.Add($button)
 $button.Add_Click({
-    $form.TopMost = $false
     if ([Win.User]::GetForegroundWindow() -ne $form.Handle) { throw 'the click did not bring it to the front' }
     $start = New-Object System.Diagnostics.ProcessStartInfo $env:WRENSMITH_CHECK_APP
     $start.Arguments = '"' + $env:WRENSMITH_CHECK_PROJECT + '"'
