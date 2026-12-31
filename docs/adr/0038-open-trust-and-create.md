@@ -62,7 +62,9 @@ folder. It left open what happens when the files change afterwards.
    tells two disks with FAT apart, so a project there cannot be trusted.
 
    **A folder that is away is not another one.** While its disk is gone, nothing starts and nothing is
-   asked. An empty folder counts as away too, because Linux leaves one where a disk was connected.
+   asked. An empty folder counts as away too, because Linux leaves one where a disk was connected. For a
+   moment after that, Linux can still not know which disk it is. Nothing starts then either, and the
+   earlier answer holds again as soon as Linux knows it.
 
    **Your answer writes nothing in the project.** A new project gets its id from its template. Any other
    one is known by the number of its folder until you save a setting of the project. Then the file

@@ -136,6 +136,19 @@ fn an_answer_about_a_disk_that_says_little_ends_when_it_was_away() -> Outcome {
     Ok(())
 }
 
+/// Linux can need a moment to learn the UUID of a disk, and the file has the answer all the time.
+#[test]
+fn an_answer_in_the_file_is_not_called_new_on_a_disk_that_says_nothing_yet() -> Outcome {
+    let place = Place::new()?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskWasAway);
+    place.trusted()?;
+    fs::rename(place.game(), place.around.path().join("away"))?;
+    place.write("Cargo.toml", GAME)?;
+    assert_eq!(asks(&place.file, &place)?, AskBecause::AnotherProject);
+    Ok(())
+}
+
 /// The engine rests on such a mark, so it has to be as strict as the answer of the user.
 #[test]
 fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
@@ -145,7 +158,7 @@ fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
     let folder = project.root().resolve("")?;
     let mark = String::from(project.mark_of(&folder)?);
     // It has the connection of the disk, because the answer has it.
-    assert!(mark.contains('@'), "{mark}");
+    assert!(mark.contains('@'));
     fs::rename(place.game(), &away)?;
     // Asking for a mark is enough to see that the disk was away.
     assert_eq!(project.mark_of(&folder), Err(TrustEnded::Away));
@@ -155,7 +168,7 @@ fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
 
     let project = place.file.user_trusts(&place.question()?)?.project;
     let mark = String::from(project.mark_of(&folder)?);
-    assert!(!mark.contains('@'), "{mark}");
+    assert!(!mark.contains('@'));
     fs::rename(place.game(), &away)?;
     place.write("Cargo.toml", GAME)?;
     assert_eq!(project.mark_of(&folder), Err(TrustEnded::AnotherFolder));

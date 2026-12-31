@@ -72,8 +72,9 @@ fn is_name_of_a_disk(target: &str) -> bool {
 /// number of a deleted folder to a new one. A copy can have both, so the disk has to come with it.
 ///
 /// Linux makes up the number of a folder on FAT each time that it reads the folder. So there only the moment
-/// counts, and the number only for the first folder, or on exFAT, whose moments Linux does not tell:
+/// counts, and the number only for the first folder of FAT, which has none:
 /// <https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c>
+/// <https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c>
 #[cfg(unix)]
 pub(super) fn of(folder: &File) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
@@ -117,20 +118,24 @@ pub(super) fn lasting_disk(folder: &File, _number: &str) -> Option<String> {
 
 /// Returns the UUID of the disk.
 ///
-/// Linux folds it into `f_fsid` for these kinds. Others, such as XFS, put the number of the device there,
+/// Linux folds it into `f_fsid` for these kinds. ZFS has a random number of its own for each file system in
+/// a pool there, which it keeps on the disk. Others, such as XFS, put the number of the device there,
 /// which another disk can get, and so the list of the system has to tell it. `FS_IOC_GETFSUUID` tells it
 /// from Linux 6.9 on, but only unsafe code can ask that.
 /// <https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c>
 /// <https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c>
 /// <https://github.com/torvalds/linux/blob/v6.12/mm/shmem.c>
+/// <https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c>
 #[cfg(target_os = "linux")]
 fn uuid(folder: &File) -> Option<String> {
-    // NOTE: statfs(2) of Linux, `EXT4_SUPER_MAGIC`, `BTRFS_SUPER_MAGIC` and `TMPFS_MAGIC`.
+    // NOTE: statfs(2) of Linux, `EXT4_SUPER_MAGIC`, `BTRFS_SUPER_MAGIC` and `TMPFS_MAGIC`. The one of ZFS is
+    // `ZFS_SUPER_MAGIC` of OpenZFS.
     const EXT: rustix::fs::FsWord = 0xef53;
     const BTRFS: rustix::fs::FsWord = 0x9123_683e;
     const MEMORY: rustix::fs::FsWord = 0x0102_1994;
+    const ZFS: rustix::fs::FsWord = 0x2fc1_2fc1;
     let kind = rustix::fs::fstatfs(folder).ok()?.f_type;
-    if ![EXT, BTRFS, MEMORY].contains(&kind) {
+    if ![EXT, BTRFS, MEMORY, ZFS].contains(&kind) {
         return name_of_udev(folder);
     }
     let name = rustix::fs::fstatvfs(folder).ok()?.f_fsid;
@@ -297,8 +302,8 @@ mod tests {
         let name = lasting_disk(&folder, &number).unwrap();
         let connection = connection(&folder).unwrap();
         if cfg!(target_os = "macos") {
-            assert_eq!(name.split('-').count(), 5, "{name}");
-            assert_eq!(connection.split('-').count(), 2, "{connection}");
+            assert_eq!(name.split('-').count(), 5);
+            assert_eq!(connection.split('-').count(), 2);
         }
     }
 

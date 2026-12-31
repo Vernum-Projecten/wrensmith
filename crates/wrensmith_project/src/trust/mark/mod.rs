@@ -47,7 +47,8 @@ pub enum FolderNow {
     Away,
     /// Another one. Nothing of it may be opened before the user agreed.
     Another,
-    /// Something is there, and the app may not look into it or cannot at this moment.
+    /// Something is there, and the app may not look into it or cannot at this moment. So it is too as long as
+    /// the system does not know yet which disk it is.
     Closed,
 }
 
@@ -123,6 +124,14 @@ impl FolderMark {
             Err(error) if identity::is_closed(&error) => FolderNow::Closed,
             Err(_) => FolderNow::Away,
             Ok(open) if self.fits(&open) => FolderNow::Same,
+            Ok(open)
+                if self.has_no_name_yet(
+                    identity::of(&open).as_deref(),
+                    Self::lasting(&open).as_ref(),
+                ) =>
+            {
+                FolderNow::Closed
+            }
             // Linux leaves an empty folder where a disk was connected.
             Ok(_) if is_empty(folder) => FolderNow::Away,
             Ok(_) => FolderNow::Another,
@@ -134,6 +143,24 @@ impl FolderMark {
     pub(super) fn has_the_connection_of(&self, other: &Self) -> bool {
         let connection = |mark: &Self| Some(mark.0.split_once(CONNECTION)?.1.to_owned());
         connection(self).is_some_and(|own| connection(other) == Some(own))
+    }
+
+    /// Says whether both folders have the same number and moment, whatever their disks say.
+    pub(super) fn has_the_number_of(&self, other: &Self) -> bool {
+        self.number() == other.number()
+    }
+
+    fn number(&self) -> &str {
+        let text = self.0.split(CONNECTION).next().unwrap_or(&self.0);
+        let end = text.match_indices('-').nth(1);
+        end.and_then(|(end, _)| text.get(..end)).unwrap_or(text)
+    }
+
+    /// Says whether an open folder has the same number and moment, and its disk does not say its name now.
+    ///
+    /// Linux can need a moment for that after a disk was connected.
+    fn has_no_name_yet(&self, number: Option<&str>, lasting: Option<&Self>) -> bool {
+        self.lasts() && lasting.is_none() && number == Some(self.number())
     }
 
     /// Says whether it still means something after the disk was away.
@@ -210,5 +237,26 @@ mod tests {
             assert_eq!(mark.lasts(), !is_doubted);
             assert_eq!(format!("{mark:?}"), "FolderMark(..)");
         }
+    }
+
+    /// Linux tells the name of some disks a moment after it connected them.
+    #[test]
+    fn a_disk_without_a_name_yet_is_not_another_one() {
+        let mark = |text: &str| FolderMark::try_from(text.to_owned()).unwrap();
+        let then = mark("7-9-4E92-D923");
+        for (number, lasting, expected) in [
+            (Some("7-9"), None, true),
+            (Some("7-9"), Some("7-9-0000-0000"), false),
+            (Some("8-9"), None, false),
+            (None, None, false),
+        ] {
+            let lasting = lasting.map(mark);
+            let is_waiting = then.has_no_name_yet(number, lasting.as_ref());
+            assert_eq!(is_waiting, expected, "{number:?}");
+        }
+        assert!(!mark("7-9@3").has_no_name_yet(Some("7-9"), None));
+        assert!(then.has_the_number_of(&mark("7-9@3")));
+        assert!(!then.has_the_number_of(&mark("7-8@3")));
+        assert!(!then.has_the_number_of(&mark("7-90@3")));
     }
 }
