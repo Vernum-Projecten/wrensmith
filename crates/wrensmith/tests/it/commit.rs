@@ -170,6 +170,13 @@ fn every_file_that_goes_into_the_app_counts() {
             {
                 continue;
             }
+            // These go to crates.io with a library, and the code can still take one in.
+            if ["README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+                .map(OsStr::new)
+                .contains(&&*name)
+            {
+                continue;
+            }
             if entry.path().is_dir() {
                 put_in(&entry.path(), &mut found);
             } else if name == "windows.rc" {
