@@ -80,7 +80,10 @@ $part.Intersect([Windows.Forms.Screen]::PrimaryScreen.Bounds)
 # The frame of a window has some colours too.
 $colours = Save-Part 'game-alone' $part
 if ($colours -lt 100) { Stop-Here "the game shows nothing, only $colours colours" }
-$null = $game.CloseMainWindow()
+# As a click on the cross. The processor draws, so an answer can take a while.
+Write-Host "the game was asked to close: $($game.CloseMainWindow())"
+if (-not $game.WaitForExit(60000)) { Stop-Here 'the game does not end' }
+Write-Host "the game ended with $($game.ExitCode)"
 Start-Sleep 5
 if ($running.HasExited) { Stop-Here 'the app ended with the game' }
 Save-Screen after

@@ -64,7 +64,13 @@ xdotool getwindowname "$game" > /dev/null 2>&1 || fail "the game ended by itself
 import -window "$game" "$pictures/play-game-alone.png"
 colours="$(identify -format %k "$pictures/play-game-alone.png")"
 [[ "$colours" -gt 100 ]] || fail "the game shows nothing, only $colours colours"
-xdotool windowclose "$game"
+# As a click on the cross. The processor draws, so an answer can take a while.
+xdotool windowquit "$game"
+for _ in $(seq 60); do
+  pgrep -x played > /dev/null || break
+  sleep 1
+done
+if pgrep -x played > /dev/null; then fail "the game does not end"; fi
 sleep 5
 kill -0 "$app" 2> /dev/null || fail "the app ended with the game"
 picture after
