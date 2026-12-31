@@ -5,14 +5,15 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
+    App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window, div,
 };
 
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
+use crate::pieces::OffBecause;
 use crate::projects;
 use crate::theme::TextSizes;
 
@@ -64,7 +65,7 @@ impl Render for Status {
         };
         let project = project.read(cx);
         match self.part {
-            Part::Game => game(project).into_any_element(),
+            Part::Game => game(project, cx).into_any_element(),
             Part::Build => match build(project) {
                 Some(words) => StatusWords::new("build-status", words).into_any_element(),
                 None => div().into_any_element(),
@@ -86,7 +87,7 @@ impl Render for Status {
 }
 
 /// Runs the game, or stops the one that runs.
-fn game(project: &Project) -> Button {
+fn game(project: &Project, cx: &App) -> Button {
     let look = |button: Button, name: Text| {
         button
             .ghost()
@@ -101,12 +102,19 @@ fn game(project: &Project) -> Button {
         )
         .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
     }
-    let can_run = project.agreed.is_some() && !project.is_busy();
+    let reason = if project.agreed.is_none() {
+        Some(Text::new("game.run_after_trust"))
+    } else {
+        project.is_busy().then(|| Text::new("game.run_after_build"))
+    };
     look(
-        Button::new("bar-run").icon(IconName::Play),
+        Button::new("bar-run").icon(match reason {
+            Some(_) => Icon::new(IconName::Play),
+            None => Icon::new(IconName::Play).text_color(cx.theme().success),
+        }),
         Text::new("game.run"),
     )
-    .disabled(!can_run)
+    .off_because(reason)
     .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
@@ -117,6 +125,7 @@ fn build(project: &Project) -> Option<SharedString> {
         Stage::Playing(_) => Text::new("game.title.runs").into(),
         Stage::Crashed(_) => Text::new("game.title.crashed").into(),
         Stage::Failed(_) => Text::new("build.title.failed").into(),
+        Stage::Unheard => Text::new("build.title.unheard").into(),
         Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
         Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
         Stage::NotTrusted => Text::new("build.title.not_trusted").into(),

@@ -138,7 +138,7 @@ impl TerminalPanel {
                                 IconName::ChevronUp,
                                 Words::new("terminal.find.previous"),
                             )
-                            .disabled(!has_any)
+                            .map(|button| if has_any { button } else { off(button) })
                             .on_click(cx.listener(
                                 |_, _: &ClickEvent, window, cx| {
                                     window.dispatch_action(Box::new(FindPrevious), cx);
@@ -151,7 +151,7 @@ impl TerminalPanel {
                                 IconName::ChevronDown,
                                 Words::new("terminal.find.next"),
                             )
-                            .disabled(!has_any)
+                            .map(|button| if has_any { button } else { off(button) })
                             .on_click(cx.listener(
                                 |_, _: &ClickEvent, window, cx| {
                                     window.dispatch_action(Box::new(FindNext), cx);
@@ -185,6 +185,14 @@ fn bar() -> Div {
         .py_1()
         .border_b_1()
         .text_sm()
+}
+
+/// Turns a button off that has nowhere to go, and says that.
+#[expect(clippy::disallowed_methods, reason = "it gives the reason beside it")]
+fn off(button: Button) -> Button {
+    button
+        .disabled(true)
+        .tooltip(Words::new("terminal.find.nowhere"))
 }
 
 fn icon_button(id: &'static str, icon: IconName, words: Words) -> Button {

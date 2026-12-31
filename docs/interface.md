@@ -196,8 +196,9 @@ that a key, a menu or an agent can do the same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top has the layouts, every panel and the three sides, under headings.
-  A mark stands before what you see now. The picture of it has no sides.
+- The layout button at the top has the layouts, every panel and the sides, under headings. A mark
+  stands before what you see now. What cannot do anything now, such as an empty side, stands in the
+  View menu in grey and not here. The picture of it has no sides.
 - A tab has a name and no icon, which differs from the pictures. The dock of GPUI Kit 1.2.0 draws
   either the name or a view of ours, and a tab with our view has no name for a screen reader.
 - A command works on the panel with the focus, and also while its tab has the focus.
@@ -482,6 +483,8 @@ look different.
 
 ## Rules
 
+- **A button that is off says why,** in its tip and to a screen reader, such as "You can run the
+  game after you trust this project". Clippy refuses a button that is turned off without a reason.
 - **Every state is designed:** empty, loading, failed, unknown and disabled. An
   empty panel says what belongs there and offers the first step.
 - **Long work shows progress.** It names the current step, can be cancelled and

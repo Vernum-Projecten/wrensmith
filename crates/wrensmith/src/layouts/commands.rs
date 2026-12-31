@@ -12,7 +12,7 @@ use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::{ActiveTheme, Disableable, WindowExt, v_flex};
+use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::{
     Action, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, IntoElement,
     ParentElement, Render, SharedString, Styled, Subscription, Window, actions,
@@ -23,6 +23,7 @@ use serde::Deserialize;
 use super::names;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Name, Place};
+use crate::pieces::OffBecause;
 use crate::theme::{TextSizes, scaled};
 
 /// The group of the View menu that holds the commands for layouts.
@@ -92,6 +93,15 @@ impl NameField {
         self.input.read(cx).value().trim().to_owned().into()
     }
 
+    /// Returns why the name cannot be saved.
+    fn problem(&self, cx: &App) -> Option<Text> {
+        if self.name(cx).is_empty() {
+            return Some(Text::new("layout.save.needs_a_name"));
+        }
+        let (hint, works) = self.hint(cx);
+        (!works).then_some(hint)
+    }
+
     /// Returns why the name does not work, or what it will do.
     fn hint(&self, cx: &App) -> (Text, bool) {
         let name = self.name(cx);
@@ -137,7 +147,7 @@ struct NameButtons {
 
 impl Render for NameButtons {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (_, works) = self.field.read(cx).hint(cx);
+        let problem = self.field.read(cx).problem(cx);
         DialogFooter::new()
             .flex_wrap()
             .child(
@@ -149,7 +159,7 @@ impl Render for NameButtons {
                 Button::new("save")
                     .primary()
                     .label(Text::new("layout.save.save"))
-                    .disabled(!works)
+                    .off_because(problem)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
                     }),

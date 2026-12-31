@@ -12,7 +12,7 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
-use gpui_kit::component::{ActiveTheme, Disableable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
@@ -27,7 +27,7 @@ use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::keys::{Command, belong_to_fields};
 use crate::menus::{Menus, SYSTEM};
-use crate::pieces::{button, button_with_icon, card};
+use crate::pieces::{OffBecause, button, button_with_icon, card};
 use crate::preferences::{self, Edit, Name, NewKeys, NotUsed};
 use crate::theme::{TextSizes, scaled};
 
@@ -379,7 +379,7 @@ impl Render for Answers {
             .child(
                 button("take", use_them)
                     .primary()
-                    .disabled(!has_keys)
+                    .off_because((!has_keys).then(|| Text::new("editor_settings.press_first")))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
                     }),

@@ -28,6 +28,7 @@ disallowed-methods = [
   { path = "gpui::yellow", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui_component::theme::Colorize::parse_hex", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui::Styled::text_xs", reason = "it is 11 pixels, so use `text_small` of `theme::TextSizes`", allow-invalid = true },
+  { path = "gpui_base::Disableable::disabled", reason = "a button that is off says why, so use `off_because`", allow-invalid = true },
   { path = "gpui::KeyBinding::new", reason = "it panics on a typing mistake, so use `KeyBinding::load`", allow-invalid = true },
   # Text that lives as long as the app counts as our own when a program is started.
   { path = "alloc::string::String::leak", reason = "a text of a project could become an argument of a program" },

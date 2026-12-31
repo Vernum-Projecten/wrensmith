@@ -177,9 +177,13 @@ impl Shared {
         });
     }
 
-    /// Whether Cargo itself said that everything is built.
-    pub(super) fn is_built(&self) -> bool {
-        self.lock().went_well == Some(true)
+    /// Waits until Cargo itself said how the build went. Nothing comes back when it does not say it.
+    pub(super) fn last_line(&self, limit: Duration) -> Option<bool> {
+        self.wait_until(limit, |state| {
+            let is_over = state.ended_outputs >= 2 || state.must_stop;
+            (state.went_well.is_some() || is_over).then_some(state.went_well)
+        })
+        .flatten()
     }
 
     /// Returns the file of the program that `cargo run` would start.
@@ -290,6 +294,20 @@ mod tests {
             Some(BuildEvent::Finished(Outcome::Stopped))
         ));
         assert!(shared.wait(Duration::ZERO).is_none());
+    }
+
+    #[test]
+    fn a_last_line_that_never_comes_is_not_waited_for_without_end() {
+        let shared = Shared::default();
+        let begun = Instant::now();
+        assert_eq!(shared.last_line(Duration::from_millis(50)), None);
+        // Nothing more can come when both outputs ended.
+        shared.an_output_ended();
+        shared.an_output_ended();
+        assert_eq!(shared.last_line(Duration::from_secs(600)), None);
+        shared.take(Said::Finished { went_well: true });
+        assert_eq!(shared.last_line(Duration::ZERO), Some(true));
+        assert!(begun.elapsed() < Duration::from_secs(300));
     }
 
     /// A later Cargo can draw another bar, and then the finished parts are what we know.

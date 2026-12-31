@@ -9,7 +9,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{Disableable, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, Styled, Subscription, Window, canvas, div,
@@ -20,7 +20,7 @@ use super::refusal::{Refusal, Way};
 use super::{Now, Opening, Stage, choose_folder, game_words, git, question};
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{button, muted, text};
+use crate::pieces::{OffBecause, button, muted, text};
 use crate::theme::{TextSizes, scaled};
 use crate::window::reading;
 use crate::{home, projects};
@@ -308,7 +308,11 @@ impl Buttons {
                         button("trust", Text::new("trust.trust"))
                             .primary()
                             .loading(now.is_keeping)
-                            .disabled(cannot || now.is_keeping),
+                            .off_because(match (now.is_keeping, cannot) {
+                                (true, _) => Some(Text::new("trust.is_keeping")),
+                                (false, true) => Some(Text::new("trust.unreadable.text")),
+                                (false, false) => None,
+                            }),
                         Opening::trust,
                     ),
                 );
@@ -320,7 +324,7 @@ impl Buttons {
                             button("allow-git", Text::new("trust.git.allow"))
                                 .primary()
                                 .loading(now.is_keeping)
-                                .disabled(now.is_keeping),
+                                .off_because(now.is_keeping.then(|| Text::new("trust.is_keeping"))),
                             Opening::allow_git,
                         ),
                     );

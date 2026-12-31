@@ -115,6 +115,8 @@ layout:
     name: "Name of the layout"
     save: "Save"
     what_it_is: "You can use it in every project."
+    # The tip of Save while the field is empty.
+    needs_a_name: "Type a name first."
     replaces: "This replaces the layout with the same name."
     # This is the name of the layout that comes with the app, such as Default.
     taken: "The layout of the app has this name. Choose another one."
@@ -318,6 +320,8 @@ editor_settings:
   # What a screen reader says for that button. %{name} is what stands in the file.
   take_out_name: "Take it out of the file: %{name}"
   keys_for: "Shortcut for “%{name}”"
+  # The tip of the button that saves, before any key.
+  press_first: "Press the new keys first."
   keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
   keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."
   keys_in_fields: "A text field uses these keys itself, so there they may not work."
@@ -454,6 +458,8 @@ new_project:
   git: "Start a Git repository"
   instructions: "Add instructions for AI tools"
   place: "The project goes into %{folder}"
+  # The tip of the button while Wrensmith works on it.
+  is_making: "Wrensmith makes your project now."
   what: "A normal Rust project with Bevy %{version}. It also runs without Wrensmith, with cargo run in a terminal."
   first_build: "The first build starts right away and takes a while, because it builds all of Bevy. You can use the app while it runs."
   create: "Create project"
@@ -551,6 +557,8 @@ trust:
   incomplete: "Wrensmith did not get to the end, so there can be more than this."
   trust: "Trust and build"
   open_without: "Open without trust"
+  # The tip of a button while the answer is written to the disk.
+  is_keeping: "Wrensmith writes your answer down."
   look_inside: "Show"
   hide: "Hide"
   show_more: "Show more"
@@ -695,9 +703,14 @@ project:
 # The game while it runs in its own window.
 game:
   run: "Run the game"
+  # Two tips of that button while it is off.
+  run_after_trust: "You can run the game after you trust this project."
+  run_after_build: "You can run the game when the build is done."
   run_again: "Run it again"
   stop: "Stop the game"
   stopping: "Stopping…"
+  # The tip while it stops.
+  wait_for_the_end: "The game gets a moment to end by itself."
   title:
     runs: "The game runs"
     crashed: "The game stopped with an error"
@@ -721,8 +734,11 @@ build:
     built: "The game is built"
     stopped: "The build is stopped"
     failed: "The build failed"
+    # Cargo ended without an error, and never said that it is done.
+    unheard: "It is not clear whether the game is built"
     not_started: "The build did not start"
   not_trusted: "Nothing of it runs, so it cannot be built or played. Look at what it can start, and then decide."
+  unheard: "Cargo ended and did not say how it went. That can happen on a very busy computer, or when you chose another program as Cargo in the settings. Build again. That takes seconds when everything was finished."
   ask_about_trust: "Look and decide…"
   checking: "Looking at the tools on this computer"
   parts_missing: "Install this, and the build starts by itself when you come back to this window."
@@ -744,6 +760,8 @@ build:
     other: "Busy for %{count} minutes"
   stop: "Stop the build"
   stopping: "Stopping…"
+  # The tip while it stops.
+  wait_for_the_end: "Wrensmith waits for Cargo to end."
   stopped: "The finished parts are kept, so it goes on from there."
   go_on_building: "Go on building"
   again: "Build again"
@@ -910,6 +928,8 @@ computer:
     ready: "Everything that a game needs is here."
     missing: "Install what is missing. Wrensmith looks again when you come back, and installs nothing by itself."
     unknown: "You can build all the same. The build says it when something is missing."
+  # The tip of the button that checks again.
+  still_checking: "Wrensmith still looks."
   needed: "Needed to build a game"
   useful: "Works together with Wrensmith"
   check_again: "Check again"

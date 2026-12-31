@@ -44,6 +44,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     refusals(to)?;
     questions(to)?;
     builds(to)?;
+    not_clear(to)?;
     games(to)
 }
 
@@ -456,6 +457,24 @@ fn builds(to: &Path) -> Made {
     let mut scene = missing_part()?;
     scene.wait_for("check-again")?;
     scene.draw("project-parts-missing", to)
+}
+
+/// A program that ends well and is no Cargo.
+fn not_clear(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    let other = if cfg!(windows) {
+        r"C:\Windows\System32\cmd.exe"
+    } else {
+        "/bin/echo"
+    };
+    let settings = desk.folders()?.settings().join("settings.toml");
+    desk::write(&settings, &format!("programs.cargo = '{other}'\n"))?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    scene.wait_for("build-again")?;
+    scene.draw("project-not-clear", to)
 }
 
 /// The game in a window of its own, and one that crashes.

@@ -10,7 +10,7 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, Styled, div, rems,
@@ -18,6 +18,25 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::theme::TextSizes;
+
+/// Is a button that can be off, and then says why.
+pub(crate) trait OffBecause: Sized {
+    /// Turns the button off when there is a reason. Its tip and a screen reader say the reason.
+    fn off_because(self, reason: Option<impl Into<SharedString>>) -> Self;
+}
+
+impl OffBecause for Button {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is the place that adds the reason"
+    )]
+    fn off_because(self, reason: Option<impl Into<SharedString>>) -> Self {
+        match reason {
+            Some(reason) => self.disabled(true).tooltip(reason),
+            None => self,
+        }
+    }
+}
 
 /// Makes a button whose name continues on the next line when it is long.
 pub(crate) fn button(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Button {

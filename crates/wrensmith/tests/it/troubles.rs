@@ -57,6 +57,21 @@ fn a_chosen_cargo_that_is_gone_is_named_until_it_is_put_back(cx: &mut TestAppCon
     cx.quit();
 }
 
+/// Another program ends well too, and then nobody knows of a game.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_program_that_is_no_cargo_never_gives_a_built_game(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(&settings, "programs.cargo = '/bin/echo'\n").unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("It is not clear whether the game is built", cx);
+    wait_id("build-again", cx);
+}
+
 /// The file is there and starts, and it is another program.
 #[cfg(unix)]
 #[gpui_kit::test]

@@ -51,6 +51,8 @@ pub(crate) enum Stage {
     /// The person stopped it. What is finished stays.
     Stopped,
     Failed(Failure),
+    /// It ended, and nobody said whether the game is built.
+    Unheard,
     NotStarted(Why),
 }
 
@@ -273,6 +275,7 @@ impl Project {
         let body = match &self.stage {
             Stage::Built => Text::new("build.told.built"),
             Stage::Failed(_) => Text::new("build.told.failed"),
+            Stage::Unheard => Text::new("build.title.unheard"),
             _ => return,
         };
         if cx.active_window().is_some() {
@@ -315,6 +318,7 @@ fn end(outcome: Outcome, cx: &mut App) -> Stage {
         Outcome::Succeeded { .. } => Stage::Built,
         Outcome::Stopped => Stage::Stopped,
         Outcome::Failed(failure) => Stage::Failed(failure),
+        Outcome::Unheard => Stage::Unheard,
         Outcome::NotStarted(why) => Stage::NotStarted(why_not(why, cx)),
     }
 }

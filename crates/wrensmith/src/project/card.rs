@@ -3,13 +3,14 @@
 
 //! The build on the page of a project, in each of its stages.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::progress::Progress;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, rems,
@@ -22,7 +23,7 @@ use super::words::{self, Way};
 use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
-use crate::pieces::{at_start, button, card, command, muted, text};
+use crate::pieces::{OffBecause, at_start, button, button_with_icon, card, command, muted, text};
 use crate::theme::TextSizes;
 
 /// So many lines of the words of Cargo stand on the page. The button copies more.
@@ -56,6 +57,15 @@ impl Page {
                 self.failed(Text::new("game.title.not_started"), what, way, cx)
             }
             Stage::Stopped => stopped(cx),
+            Stage::Unheard => {
+                let title = Text::new("build.title.unheard");
+                self.failed(
+                    title,
+                    Text::new("build.unheard").into(),
+                    Way::BuildAgain,
+                    cx,
+                )
+            }
             Stage::Failed(failure) => {
                 let (what, way) = words::failure(failure);
                 self.failed(Text::new("build.title.failed"), what, way, cx)
@@ -73,12 +83,14 @@ impl Page {
             } else {
                 Text::new("build.show_details")
             };
-            let details = button("details", name).on_click(cx.listener(|this, _, _, cx| {
-                this.project.update(cx, |project, cx| {
-                    project.build.shows_details = !project.build.shows_details;
-                    cx.notify();
-                });
-            }));
+            let details = button_with_icon("details", IconName::SquareTerminal, name, cx).on_click(
+                cx.listener(|this, _, _, cx| {
+                    this.project.update(cx, |project, cx| {
+                        project.build.shows_details = !project.build.shows_details;
+                        cx.notify();
+                    });
+                }),
+            );
             parts.buttons.push(details);
         }
         let details = (has_details && shows_details).then(|| self.words_of_cargo(cx));
@@ -113,7 +125,7 @@ impl Page {
             buttons: vec![
                 Self::ask_again("ask-about-trust", Text::new("build.ask_about_trust"), cx)
                     .primary(),
-                show_folder(),
+                show_folder(cx),
             ],
         }
     }
@@ -129,10 +141,10 @@ impl Page {
         let mut middle = vec![text("what", what).into_any_element()];
         middle.extend(counts(project, cx));
         let mut buttons = match way {
-            Way::BuildAgain => vec![build_again().primary()],
+            Way::BuildAgain => vec![build_again(cx).primary()],
             Way::RunAgain => vec![
-                run_game(Text::new("game.run_again")).primary(),
-                build_again(),
+                run_game(Text::new("game.run_again"), cx).primary(),
+                build_again(cx),
             ],
             Way::AskAgain => {
                 vec![Self::ask_again("look-again", Text::new("build.look_again"), cx).primary()]
@@ -141,11 +153,11 @@ impl Page {
                 button("show-computer", Text::new("build.show_computer"))
                     .primary()
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowComputer), cx)),
-                build_again(),
+                build_again(cx),
             ],
         };
-        buttons.extend(show_problems(project));
-        buttons.push(show_folder());
+        buttons.extend(show_problems(project, cx));
+        buttons.push(show_folder(cx));
         Parts {
             title,
             middle,
@@ -201,24 +213,34 @@ impl Page {
     }
 }
 
-fn build_again() -> Button {
-    button("build-again", Text::new("build.again"))
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(BuildGame), cx))
+fn build_again(cx: &App) -> Button {
+    button_with_icon(
+        "build-again",
+        IconName::RefreshCw,
+        Text::new("build.again"),
+        cx,
+    )
+    .on_click(|_, window, cx| window.dispatch_action(Box::new(BuildGame), cx))
 }
 
-fn show_folder() -> Button {
-    button("show-folder", Text::new("project.show_folder"))
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjectFolder), cx))
+fn show_folder(cx: &App) -> Button {
+    button_with_icon(
+        "show-folder",
+        IconName::FolderOpen,
+        Text::new("project.show_folder"),
+        cx,
+    )
+    .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjectFolder), cx))
 }
 
-fn stop(is_stopping: bool) -> Button {
+fn stop(is_stopping: bool, cx: &App) -> Button {
     let name = if is_stopping {
         Text::new("build.stopping")
     } else {
         Text::new("build.stop")
     };
-    button("stop", name)
-        .disabled(is_stopping)
+    button_with_icon("stop", IconName::Square, name, cx)
+        .off_because(is_stopping.then(|| Text::new("build.wait_for_the_end")))
         .on_click(|_, window, cx| window.dispatch_action(Box::new(StopBuild), cx))
 }
 
@@ -237,7 +259,7 @@ fn checking(cx: &App) -> Parts {
             bar(None),
             muted("step", Text::new("build.checking"), cx).into_any_element(),
         ],
-        buttons: vec![stop(false)],
+        buttons: vec![stop(false, cx)],
     }
 }
 
@@ -252,12 +274,17 @@ fn parts_missing(project: &Project, cx: &App) -> Parts {
         title: Text::new("build.title.parts_missing"),
         middle,
         buttons: vec![
-            button("check-again", Text::new("computer.check_again"))
-                .primary()
-                .on_click({
-                    let computer = project.computer.clone();
-                    move |_, _, cx| computer.update(cx, super::super::computer::Computer::check)
-                }),
+            button_with_icon(
+                "check-again",
+                IconName::RefreshCw,
+                Text::new("computer.check_again"),
+                cx,
+            )
+            .primary()
+            .on_click({
+                let computer = project.computer.clone();
+                move |_, _, cx| computer.update(cx, super::super::computer::Computer::check)
+            }),
         ],
     }
 }
@@ -298,7 +325,7 @@ fn building(project: &Project, running: &Running, cx: &App) -> Parts {
     Parts {
         title,
         middle,
-        buttons: vec![stop(running.is_stopping)],
+        buttons: vec![stop(running.is_stopping, cx)],
     }
 }
 
@@ -308,9 +335,12 @@ fn built(project: &Project, cx: &App) -> Parts {
         middle.push(command("run", 0, line, cx));
     }
     middle.extend(counts(project, cx));
-    let mut buttons = vec![run_game(Text::new("game.run")).primary(), build_again()];
-    buttons.extend(show_problems(project));
-    buttons.push(show_folder());
+    let mut buttons = vec![
+        run_game(Text::new("game.run"), cx).primary(),
+        build_again(cx),
+    ];
+    buttons.extend(show_problems(project, cx));
+    buttons.push(show_folder(cx));
     Parts {
         title: Text::new("build.title.built"),
         middle,
@@ -318,8 +348,9 @@ fn built(project: &Project, cx: &App) -> Parts {
     }
 }
 
-fn run_game(name: Text) -> Button {
-    button("run-game", name).on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+fn run_game(name: Text, cx: &App) -> Button {
+    button_with_icon("run-game", IconName::Play, name, cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
 fn playing_now(is_stopping: bool, cx: &App) -> Parts {
@@ -335,8 +366,8 @@ fn playing_now(is_stopping: bool, cx: &App) -> Parts {
             muted("ends", Text::new("game.ends_with_the_window"), cx).into_any_element(),
         ],
         buttons: vec![
-            button("stop-game", name)
-                .disabled(is_stopping)
+            button_with_icon("stop-game", IconName::Square, name, cx)
+                .off_because(is_stopping.then(|| Text::new("game.wait_for_the_end")))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx)),
         ],
     }
@@ -361,9 +392,9 @@ fn crashed(last_words: &Foreign<String>, cx: &App) -> Parts {
         title: Text::new("game.title.crashed"),
         middle,
         buttons: vec![
-            run_game(Text::new("game.run_again")).primary(),
-            build_again(),
-            show_folder(),
+            run_game(Text::new("game.run_again"), cx).primary(),
+            build_again(cx),
+            show_folder(cx),
         ],
     }
 }
@@ -373,10 +404,15 @@ fn stopped(cx: &App) -> Parts {
         title: Text::new("build.title.stopped"),
         middle: vec![muted("what", Text::new("build.stopped"), cx).into_any_element()],
         buttons: vec![
-            button("build-again", Text::new("build.go_on_building"))
-                .primary()
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(BuildGame), cx)),
-            show_folder(),
+            button_with_icon(
+                "build-again",
+                IconName::Play,
+                Text::new("build.go_on_building"),
+                cx,
+            )
+            .primary()
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(BuildGame), cx)),
+            show_folder(cx),
         ],
     }
 }
@@ -397,11 +433,16 @@ impl Project {
 }
 
 /// Goes to the messages of the compiler, when there are any.
-fn show_problems(project: &Project) -> Option<Button> {
+fn show_problems(project: &Project, cx: &App) -> Option<Button> {
     let has_some = !project.build.messages.is_empty();
     has_some.then(|| {
-        button("show-problems", Text::new("problems.show"))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
+        button_with_icon(
+            "show-problems",
+            IconName::TriangleAlert,
+            Text::new("problems.show"),
+            cx,
+        )
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
     })
 }
 
