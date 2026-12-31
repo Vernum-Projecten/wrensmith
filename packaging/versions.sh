@@ -5,8 +5,8 @@
 # https://wrensmith.eu/updates/0.x.json is one (ADR 0047).
 #   versions.sh make <new folder>            from the published releases, after a look at every package
 #   versions.sh sign <folder>                with the key in UPDATE_VERSIONS_KEY
-#   versions.sh gather <site> <new> <old>    put them in the site. The website, or else the folder of an earlier
-#                                            run, gives what is not new. Ends with 3 when the website lost one
+#   versions.sh gather <site> <new> <old> <keep>   put them in the site. The website, or else what an earlier
+#                                            run kept, gives what is not new. Ends with 3 when the website lost one
 #   versions.sh earlier <artifact> <folder>  fetch what an earlier run on this branch kept
 #   versions.sh check <days>                 the website has them, and they count for so many days more
 #   versions.sh tool <new folder>            fetch minisign by its hash, and print where it is
@@ -63,7 +63,7 @@ verified() {
 
 # make_line <releases> <line> <new file>
 make_line() {
-  local all="$1" line="$2" work tag version end name packages
+  local all="$1" line="$2" work tag version name packages
   packages="$(key packages)"
   work="$(mktemp -d)"
   tag="$(jq -r --arg line "$line" '[.[] | select((.draft or .prerelease) | not) | .tag_name
@@ -71,8 +71,7 @@ make_line() {
     | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last' "$all")"
   version="${tag#v}"
   mkdir "$work/$tag"
-  for end in macos-arm64.tar.gz windows-x86_64.msi linux-x86_64.AppImage; do
-    name="Wrensmith-$version-$end"
+  for name in "Wrensmith-$version-"{macos-arm64.tar.gz,windows-x86_64.msi,linux-x86_64.AppImage} "wrensmith_${version}_amd64.deb"; do
     gh release download "$tag" --dir "$work/$tag" --pattern "$name" --pattern "$name.minisig"
     # GitHub counted this hash, and the app compares it with its download.
     [[ "sha256:$(shasum -a 256 "$work/$tag/$name" | cut -d' ' -f1)" \
@@ -140,12 +139,14 @@ fetch() {
   mv "$work/$1.json" "$work/$1.json.minisig" "$2/"
 }
 
-# gather_files <site> <new files> <files of an earlier run>   says 3 when a line lost its file
+# gather_files <site> <new files> <what an earlier run kept> <what to keep>   says 3 when a line lost its file
 gather_files() {
-  local target="$1/updates" all line lost=0
+  local target="$1/updates" all line lost=0 had="$4/lines.txt"
   [[ -d "$1" ]] || fail "there is no site in $1"
   [[ ! -e "$target" ]] || fail "the site has a folder updates of its own"
-  mkdir "$target"
+  mkdir "$target" "$4"
+  # Each line that ever had a file. So a loss stays an error in every later run, until there is a file again.
+  if [[ -f "$3/lines.txt" ]]; then cp "$3/lines.txt" "$had"; else : > "$had"; fi
   all="$(mktemp)"
   releases "$all"
   # Each line stands alone, so that one with a wrong release never holds back another.
@@ -156,13 +157,17 @@ gather_files() {
     # A new site takes the place of the whole old one, so what is there now has to come along.
     elif (fetch "$line" "$target"); then
       echo "$line.json stays as it is" >&2
-    elif [[ -f "$3/$line.json" ]]; then
+    elif grep -qxF "$line" "$had"; then
       echo "::error::$site gives no $line.json. The one of an earlier run takes its place" >&2
       lost=3
-      (put "$line" "$3" "$target") || true
+      (put "$line" "$3" "$target") || echo "::error::That one is not right either, so there is no $line.json" >&2
     else
       # Its first release was never right, or could not be signed.
       echo "::warning::$line.json is not there. This line never had a file" >&2
+    fi
+    if [[ -f "$target/$line.json" ]]; then
+      cp "$target/$line.json" "$target/$line.json.minisig" "$4/"
+      grep -qxF "$line" "$had" || echo "$line" >> "$had"
     fi
   done < <(lines "$all")
   rmdir "$target" 2> /dev/null || true
@@ -218,7 +223,8 @@ check_site() {
     left="$(days_left "$work/$line.json")"
     echo "$line.json names $(jq -r .version "$work/$line.json") and counts for $left days more"
     if ((left < $1)); then
-      echo "::error::$line.json was not signed again. After $left days no app hears about a new version" >&2
+      # Without the number, so that the same trouble has the same words each night.
+      echo "::error::$line.json was not signed again, and counts for less than $1 days" >&2
       bad=1
     fi
   done < <(lines "$work/all.json")
@@ -239,7 +245,7 @@ self_test() {
   local work given="$here/tests/releases.json" wanted="$here/tests/versions.json" change
   work="$(mktemp -d)"
   jq -n '{"Wrensmith-0.10.0-macos-arm64.tar.gz": "one\n", "Wrensmith-0.10.0-windows-x86_64.msi": "two\n",
-    "Wrensmith-0.10.0-linux-x86_64.AppImage": "three\n"}' > "$work/signatures.json"
+    "Wrensmith-0.10.0-linux-x86_64.AppImage": "three\n", "wrensmith_0.10.0_amd64.deb": "four\n"}' > "$work/signatures.json"
   # The crate reads the same file in a test, so both sides agree about it.
   made "$given" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > "$work/0.x.json"
   diff "$wanted" "$work/0.x.json" >&2 || fail "it makes another file"
@@ -249,7 +255,7 @@ self_test() {
     "$given" > "$work/more.json"
   [[ "$(lines "$work/more.json")" = 0.x ]] || fail "a draft or a prerelease counts: $(lines "$work/more.json")"
   # A release that lacks something is never told to anybody.
-  for change in 'del(.[1].assets[0])' '.[1].assets[1].digest = null' '.[1].assets[2].name = "other"' \
+  for change in 'del(.[1].assets[0])' '.[1].assets[1].digest = null' '.[1].assets[2].name = "other"' 'del(.[1].assets[4])' \
     '.[1].assets += [.[1].assets[0]]'; do
     jq "$change" "$given" > "$work/less.json"
     if made "$work/less.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then
@@ -283,7 +289,7 @@ case "${1:-}" in
   make) make_files "${2:?which folder}" ;;
   make-line) make_line "$2" "$3" "$4" ;;
   sign) sign_files "${2:?which folder}" ;;
-  gather) gather_files "${2:?which site}" "${3:?which folder}" "${4:?which folder of an earlier run}" ;;
+  gather) gather_files "${2:?which site}" "${3:?which folder}" "${4:?what an earlier run kept}" "${5:?where to keep}" ;;
   earlier) earlier "${2:?which artifact}" "${3:?which folder}" ;;
   check) check_site "${2:?how many days}" ;;
   tool) tool "${2:?which folder}" ;;

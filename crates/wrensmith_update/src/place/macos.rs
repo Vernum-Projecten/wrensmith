@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::env;
+use std::path::{Path, PathBuf};
+
+use super::{Found, bundle};
+use crate::{Problem, Setup, TEAM};
+
+/// Our app has the signature of our team. One that somebody built has none, or another one.
+pub(super) fn find(setup: &Setup) -> Result<Found, Problem> {
+    let program = env::current_exe().map_err(Problem::of_the_system)?;
+    let Some(app) = around(&program) else {
+        return Ok(Found::Other);
+    };
+    let team = bundle::team(&setup.programs, app)?;
+    let ours = setup.wanted_team().unwrap_or(TEAM);
+    Ok(if team.as_deref() == Some(ours) {
+        Found::Ours(PathBuf::from(app))
+    } else {
+        Found::Other
+    })
+}
+
+/// Returns the app that a program is the main part of.
+fn around(program: &Path) -> Option<&Path> {
+    let programs = program.parent()?;
+    let app = programs.parent()?.parent()?;
+    (programs.ends_with("Contents/MacOS") && app.extension()? == "app").then_some(app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_stands_around_its_program() {
+        let app = Path::new("/a/Wrensmith.app");
+        assert_eq!(around(&app.join("Contents/MacOS/wrensmith")), Some(app));
+        for wrong in [
+            "/a/Wrensmith.app/wrensmith",
+            "/a/b/Contents/MacOS/wrensmith",
+            "/wrensmith",
+        ] {
+            assert_eq!(around(Path::new(wrong)), None, "{wrong}");
+        }
+    }
+}

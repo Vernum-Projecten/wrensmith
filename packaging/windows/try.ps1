@@ -10,6 +10,8 @@ $ErrorActionPreference = 'Stop'
 $old = '1.0.0'
 $new = '1.1.0'
 $newest = '1.2.0'
+$broken = '1.1.9'
+$hanging = '1.1.8'
 $place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
 $app = Join-Path $place 'wrensmith.exe'
 $engine = Join-Path $place 'wrensmith_engine.exe'
@@ -46,6 +48,16 @@ function Get-Entry {
   }
   $known -join ' and '
 }
+# Starts the updater from a folder, and returns what it says when it does not see this keeper.
+function Test-Keeper([string] $Folder, [string] $Keeper) {
+  $copy = Join-Path $Folder "keeper-$env:USERNAME.exe"
+  Copy-Item (Join-Path $Work 'updater.exe') $copy
+  $env:WRENSMITH_KEEPER = $Keeper
+  $said = & $copy --ignored --exact keeping::who_looks_after_this_copy --nocapture 2>&1
+  $good = $LASTEXITCODE -eq 0 -and "$said" -match '1 passed'
+  Remove-Item $copy
+  if (-not $good) { "$said" }
+}
 function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFolderPath($Where)) 'Wrensmith.lnk') }
 function Check-Version([string] $When, [string] $Version) {
   Check "$When, the programs" "$Version and $Version" (Get-Programs)
@@ -60,14 +72,19 @@ function Check-Removed([string] $Package) {
 
 # Lets our updater install a package as the app does, and returns what started after it. $script:ended is the
 # code of msiexec, which the app does not see.
-function Update-Itself([string] $Package, [string] $Next) {
+function Update-Itself([string] $Package, [string] $Next, [string] $Offers) {
+  $env:WRENSMITH_OFFERS = $Offers
   $env:WRENSMITH_PACKAGE = $Package
   $env:WRENSMITH_NEXT = $Next
   $env:STAND_IN_TRACE = Join-Path $env:TEMP "started-$([guid]::NewGuid()).txt"
   $said = & (Join-Path $Work 'updater.exe') --ignored --exact installing::the_app_installs_a_real_package --nocapture 2>&1
   $trace = $env:STAND_IN_TRACE
   $env:STAND_IN_TRACE = $null
-  if ($LASTEXITCODE -ne 0) { $said | Out-Host; return 'an error' }
+  if ($LASTEXITCODE -ne 0) {
+    if ("$said" -match '(DoesNotStart|DiskFull|AnotherInstallation|TooSlow)\(') { return $Matches[1] }
+    $said | Out-Host
+    return 'an error'
+  }
   $script:ended = "$said" -replace '(?s).*msiexec ended with (\d+).*', '$1'
   if (Test-Path $trace) { (Get-Content $trace) -join ' and ' } else { 'nothing' }
 }
@@ -81,6 +98,8 @@ function Invoke-Case {
       Check 'icon in the Start menu' True (Test-Icon Programs)
       Check 'icon on the desktop' True (Test-Icon Desktop)
       Check 'Explorer starts' "`"$app`" `"%1`"" (Get-ItemProperty "$verb\command").'(default)'
+      Check 'who looks after the installed app' '' (Test-Keeper $place App)
+      Check 'who looks after a copy of it' '' (Test-Keeper $Work Elsewhere)
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
@@ -111,7 +130,7 @@ function Invoke-Case {
       Check 'an update that fails at the very end' 1603 (Install "/i $(Msi $new '-last')")
       Check 'after it, the programs' "$old and $old" (Get-Programs)
       # It ends with 1603, because that entry cannot be removed, and the app has to start all the same.
-      Check 'what starts after the version after that' "wrensmith $newest" (Update-Itself (Msi $newest) again)
+      Check 'what starts after the version after that' "wrensmith $newest" (Update-Itself (Msi $newest) again $newest)
       Check 'the version after that, the programs' "$newest and $newest" (Get-Programs)
       Check 'removing it' 0 (Install "/x $(Msi $newest)")
       Check 'its folder is gone' False (Test-Path $place)
@@ -120,14 +139,43 @@ function Invoke-Case {
     }
     'itself' {
       $once = Msi $new '-early'
-      Check 'after an update that fails' "wrensmith $old" (Update-Itself $once again)
+      Check 'a version that does not start' DoesNotStart (Update-Itself (Msi $broken) again $broken)
+      Check 'a version that says another number' DoesNotStart (Update-Itself (Msi $new) again $newest)
+      $env:WRENSMITH_TRIAL = 30
+      $begin = Get-Date
+      Check 'a version that hangs' DoesNotStart (Update-Itself (Msi $hanging) again $hanging)
+      Check 'it is stopped in time' True (((Get-Date) - $begin).TotalSeconds -lt 90)
+      Check 'nothing of it runs' '' (Get-Process wrensmith -ErrorAction Ignore)
+      $env:WRENSMITH_TRIAL = $null
+      Check-Version 'after all three' $old
+      Check 'after an update that fails' "wrensmith $old" (Update-Itself $once again $new)
       Check 'what msiexec says then' 1603 $script:ended
       Check-Version 'after it' $old
-      Check 'after an update that works' "wrensmith $new" (Update-Itself $once again)
+      Check 'after an update that works' "wrensmith $new" (Update-Itself $once again $new)
       Check-Version 'after it' $new
-      Check 'after an update at the end of the app' 'nothing' (Update-Itself (Msi $newest) end)
+      Check 'after an update at the end of the app' 'nothing' (Update-Itself (Msi $newest) end $newest)
       Check-Version 'after it' $newest
       Check-Removed (Msi $newest)
+      return
+    }
+    'busy' {
+      $slow = Start-Process msiexec -PassThru -ArgumentList "/i $(Msi $new '-slow') /qn"
+      for ($i = 0; $i -lt 30 -and -not (Get-Process ping -ErrorAction Ignore); $i++) { Start-Sleep 1 }
+      Check 'an update while Windows installs something' AnotherInstallation (Update-Itself (Msi $newest) again $newest)
+      $slow.WaitForExit()
+      Check-Version 'after it' $new
+      Check-Removed (Msi $new '-slow')
+      return
+    }
+    # There is room for the download, and not for the unpacked app.
+    'little' {
+      $file = [IO.File]::Create((Join-Path $Work "$env:USERNAME\full.bin"))
+      $file.SetLength([IO.DriveInfo]::new('C').AvailableFreeSpace - 52MB)
+      Check 'an update without room' DiskFull (Update-Itself (Msi $newest) again $newest)
+      $file.Close()
+      Remove-Item $file.Name
+      Check-Version 'after it' $old
+      Check-Removed (Msi $old)
       return
     }
     'cut' {
@@ -185,7 +233,7 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
 }
 
 function New-Packages {
-  foreach ($version in $old, $new, $newest) {
+  foreach ($version in $old, $new, $newest, $broken, $hanging) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
     $env:STAND_IN = $version
@@ -327,7 +375,7 @@ New-Item $policy -Force | Out-Null
 New-ItemProperty $policy -Name DisableMSI -Value 0 -PropertyType DWord -Force | Out-Null
 New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
-foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'cut', 'full6', 'full30') { Start-Case $name }
+foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
 Test-Page $(if ($Real) { (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }

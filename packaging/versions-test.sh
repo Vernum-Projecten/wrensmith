@@ -43,9 +43,8 @@ export PATH="$T/bin:$PATH"
 
 # release <version> <key that signs> [<more releases as JSON>]
 release() {
-  local end name hash assets="[]"
-  for end in macos-arm64.tar.gz windows-x86_64.msi linux-x86_64.AppImage; do
-    name="Wrensmith-$1-$end"
+  local name hash assets="[]"
+  for name in "Wrensmith-$1-"{macos-arm64.tar.gz,windows-x86_64.msi,linux-x86_64.AppImage} "wrensmith_$1_amd64.deb"; do
     echo "$name" > "$T/releases/$name"
     "$MINISIGN" -S -W -s "$T/$2.key" -t "version:$1 file:$name" -x "$T/releases/$name.minisig" \
       -m "$T/releases/$name" > /dev/null
@@ -69,14 +68,14 @@ echo '[]' > "$T/releases.json"
 ok "no release is no mistake" versions check 14
 ok "no release makes no file" versions make "$T/none"
 mkdir "$T/earlier"
-ok "a site without a release" versions gather "$T/site" "$T/none" "$T/earlier"
+ok "a site without a release" versions gather "$T/site" "$T/none" "$T/earlier" "$T/keep1"
 ok "has no folder for it" [ ! -e "$T/site/updates" ]
 
 release 0.1.0 packages
 ok "a file for a release" versions make "$T/new"
 ok "a missing file is heard" no versions check 14
 # Also when that first release came long ago.
-ok "without a file so far, a text can go out" versions gather "$T/site" "$T/none" "$T/earlier"
+ok "without a file so far, a text can go out" versions gather "$T/site" "$T/none" "$T/earlier" "$T/keep2"
 ok "with a word about it" says "0.x.json is not there. This line never had a file"
 UPDATE_VERSIONS_KEY="$(cat "$T/versions.key")"
 export UPDATE_VERSIONS_KEY
@@ -84,11 +83,12 @@ ok "it is signed" versions sign "$T/new"
 ok "no key is shown" no grep -qF "$(tail -1 "$T/versions.key")" "$T/out"
 cp "$T/new/0.x.json" "$T/copy"
 sed -i.old 's/0.1.0/0.9.0/' "$T/new/0.x.json"
-ok "a file that changed after it was signed stays out" versions gather "$T/site" "$T/new" "$T/earlier"
+ok "a file that changed after it was signed stays out" versions gather "$T/site" "$T/new" "$T/earlier" "$T/keep3"
 ok "really" [ ! -e "$T/site/updates" ]
 cp "$T/copy" "$T/new/0.x.json"
-ok "it goes in the site" versions gather "$T/site" "$T/new" "$T/earlier"
-cp "$T/site/updates/"* "$T/earlier/"
+ok "it goes in the site" versions gather "$T/site" "$T/new" "$T/earlier" "$T/keep4"
+cp "$T/keep4/"* "$T/earlier/"
+ok "the line is remembered" [ "$(cat "$T/earlier/lines.txt")" = 0.x ]
 mv "$T/site/updates/"* "$T/www/updates/"
 rmdir "$T/site/updates"
 ok "the website has it" versions check 14
@@ -96,14 +96,14 @@ ok "with its version" says "names 0.1.0 and counts for 29 days"
 ok "a file that ends soon is heard" no versions check 31
 
 # The site is made again, and nothing could be signed.
-ok "the old file comes along" versions gather "$T/site" "$T/none" "$T/none"
+ok "the old file comes along" versions gather "$T/site" "$T/none" "$T/none" "$T/keep5"
 ok "byte for byte" cmp "$T/site/updates/0.x.json" "$T/www/updates/0.x.json"
 rm -r "$T/site/updates"
 
 # lost   the website does not give the file any more, and the one of an earlier run comes back
 lost() {
   local code=0
-  versions gather "$T/site" "$T/none" "$T/earlier" || code=$?
+  versions gather "$T/site" "$T/none" "$T/earlier" "$T/kept $1" || code=$?
   ok "$1: it is told" [ "$code" = 3 ]
   ok "$1: the earlier file is there" cmp "$T/site/updates/0.x.json.minisig" "$T/earlier/0.x.json.minisig"
   rm -r "$T/site/updates"
@@ -115,6 +115,20 @@ mv "$T/www/updates/0.x.json.minisig" "$T/half"
 lost "with half a file"
 mv "$T/www/updates/0.x.json" "$T/whole"
 lost "with nothing"
+# The kept one is not right either. Each later run stays red, until there is a file again.
+mv "$T/earlier" "$T/right"
+mkdir "$T/earlier"
+echo 0.x > "$T/earlier/lines.txt"
+for run in 1 2; do
+  code=0
+  versions gather "$T/site" "$T/none" "$T/earlier" "$T/after $run" || code=$?
+  ok "without any file it is told each time" [ "$code" = 3 ]
+  ok "and nothing is in the site" [ ! -e "$T/site/updates" ]
+  mv "$T/earlier" "$T/before $run"
+  cp -R "$T/after $run" "$T/earlier"
+done
+mv "$T/earlier" "$T/last"
+mv "$T/right" "$T/earlier"
 mv "$T/half" "$T/www/updates/0.x.json.minisig"
 mv "$T/whole" "$T/www/updates/0.x.json"
 
@@ -124,7 +138,7 @@ release 0.2.0 packages '[{"tag_name": "v9.9.9", "draft": false, "prerelease": fa
 ok "a wrong release is heard" no versions make "$T/two"
 ok "and the other line has its file" [ "$(cd "$T/two" && echo *)" = 0.x.json ]
 ok "which can be signed" versions sign "$T/two"
-ok "and goes out" versions gather "$T/site" "$T/two" "$T/earlier"
+ok "and goes out" versions gather "$T/site" "$T/two" "$T/earlier" "$T/keep7"
 ok "alone" [ "$(cd "$T/site/updates" && echo *)" = "0.x.json 0.x.json.minisig" ]
 ok "as the new one" grep -q '"version": "0.2.0"' "$T/site/updates/0.x.json"
 rm -r "$T/site/updates"

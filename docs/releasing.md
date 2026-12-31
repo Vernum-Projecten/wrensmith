@@ -53,6 +53,17 @@ for what a workflow does with its own token. Nothing publishes a release yet
 Then look whether <https://wrensmith.eu/updates/0.x.json> names the new version. A person can still change the
 text of a published release, and the app then shows the new text.
 
+## When somebody makes a cask for Homebrew
+
+There is none yet. The app updates itself, so a cask needs this line:
+
+```ruby
+auto_updates true
+```
+
+`brew upgrade` then looks at the version of the installed app, and leaves one alone that is as new as the cask
+([Cask Cookbook](https://docs.brew.sh/Cask-Cookbook), read on 31 December 2026).
+
 ## After 60 days of rest
 
 GitHub [turns every workflow with a schedule off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

@@ -4,7 +4,6 @@
 use std::error::Error;
 use std::io;
 
-use gpui_updater_core::{Error as Core, ErrorKind};
 use semver::Version;
 
 /// Is what lies behind a [`Problem`], for the log.
@@ -40,6 +39,16 @@ pub enum Problem {
     /// The new version did not arrive whole beside the app.
     #[error("the new version is not whole")]
     NotWhole(#[source] Cause),
+    /// The new version did not start on this computer, or not in time, or it says that it is another one. It
+    /// never took the place of the old one.
+    #[error("the new version does not start on this computer")]
+    DoesNotStart(#[source] Cause),
+    /// Windows installs one thing at a time, and does something else now. It works again after that.
+    #[error("Windows is installing something else")]
+    AnotherInstallation(#[source] Cause),
+    /// This computer did not get the new version ready in time.
+    #[error("this computer took too long to unpack the new version")]
+    TooSlow(#[source] Cause),
     /// The app ended to make place for this version, and the old one started again.
     #[error("version {0} did not take its place")]
     NotInPlace(Version),
@@ -69,34 +78,7 @@ impl Problem {
             }
             io::ErrorKind::PermissionDenied => Self::NotAllowed(error.into()),
             io::ErrorKind::ReadOnlyFilesystem => Self::WrongPlace(error.into()),
-            // The library gives a cut connection this way too.
-            io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionRefused
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::HostUnreachable
-            | io::ErrorKind::NetworkDown
-            | io::ErrorKind::NetworkUnreachable
-            | io::ErrorKind::NotConnected
-            | io::ErrorKind::TimedOut
-            | io::ErrorKind::UnexpectedEof => Self::NoAnswer(error.into()),
             _ => Self::Other(error.into()),
-        }
-    }
-}
-
-impl From<Core> for Problem {
-    fn from(error: Core) -> Self {
-        match error {
-            Core::Io(error) => Self::of_the_system(error),
-            Core::ManifestExpired { .. } => Self::WrongDate(error.into()),
-            _ => match error.kind() {
-                ErrorKind::Network => Self::NoAnswer(error.into()),
-                ErrorKind::Metadata | ErrorKind::Unsupported => Self::NothingFits(error.into()),
-                ErrorKind::Verification => Self::NotTrusted(error.into()),
-                ErrorKind::Location => Self::WrongPlace(error.into()),
-                ErrorKind::Permission => Self::NotAllowed(error.into()),
-                _ => Self::Other(error.into()),
-            },
         }
     }
 }

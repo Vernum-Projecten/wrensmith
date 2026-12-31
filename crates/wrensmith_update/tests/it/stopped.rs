@@ -11,6 +11,8 @@ use wrensmith_update::{Asked, Next, Problem, State, Step};
 #[cfg(target_os = "macos")]
 use crate::disk::Disk;
 use crate::support::{Answer, App, NEW, OLD, World, failed};
+#[cfg(target_os = "macos")]
+use wrensmith_test_disks::Kind;
 
 const AT: &str = "WRENSMITH_TEST_AT";
 const WORLD: &str = "WRENSMITH_TEST_WORLD";
@@ -142,14 +144,14 @@ fn an_end_while_it_takes_its_place_leaves_one_whole_app() -> Answer {
 #[cfg(target_os = "macos")]
 #[test]
 fn an_end_on_a_disk_without_the_swap_loses_no_app() -> Answer {
-    for kind in ["HFS+", "ExFAT", "MS-DOS"] {
-        let disk = Disk::find(kind)?.ok_or("no disk")?;
+    for &kind in Kind::COARSE {
+        let disk = Disk::make(kind)?;
         let mut world = World::new()?;
         let place = disk.place.join("Applications");
         std::fs::create_dir_all(&place)?;
         world.app = crate::package::app(&place, "0.1.0")?;
         goes_on_in(&world, &[("placing", &[500, 5_000])])
-            .map_err(|error| format!("{kind}: {error}"))?;
+            .map_err(|error| format!("{kind:?}: {error}"))?;
     }
     Ok(())
 }
@@ -170,21 +172,6 @@ fn an_app_that_had_moved_away_comes_back() -> Answer {
     assert_eq!(world.beside()?, Vec::<String>::new());
     let state = app.fetch()?;
     assert!(matches!(state, State::Ready(_)), "{state:?}");
-    Ok(())
-}
-
-/// Another app can use the same library, and a file with something in it is no probe.
-#[cfg(unix)]
-#[test]
-fn the_probe_of_a_killed_app_goes_away() -> Answer {
-    let world = World::new()?;
-    let probe = world.app.with_file_name(".gpui-updater-probe-1-2");
-    let other = world.app.with_file_name(".gpui-updater-probe-of-somebody");
-    std::fs::write(&probe, "")?;
-    std::fs::write(&other, "text")?;
-    drop(world.start(OLD)?);
-    assert!(!probe.exists());
-    assert!(other.exists());
     Ok(())
 }
 

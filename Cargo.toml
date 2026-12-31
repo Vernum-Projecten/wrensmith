@@ -29,8 +29,6 @@ gix-config = "0.63"
 gix-sec = "0.17"
 glob = "0.3.4"
 gpui-kit = "=1.2.0"
-# It decides what an app installs, so its version changes only after somebody read what is new.
-gpui-updater-core = "=0.5.3"
 ignore = "0.4.35"
 icu_locale_core = "2.4"
 icu_plurals = "2.4"
@@ -42,6 +40,7 @@ ktx2 = "0.5.0"
 libproc = "0.15"
 memchr = "2.8"
 minisign = "0.11"
+minisign-verify = "0.2.5"
 nix = { version = "0.32", default-features = false, features = ["user"] }
 # The version of `alacritty_terminal`, for one type of it.
 miow = "0.6.1"

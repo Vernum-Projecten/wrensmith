@@ -20,12 +20,14 @@ test = false
 doc = false
 
 [dependencies]
-gpui-updater-core.workspace = true
 jiff.workspace = true
+minisign-verify.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sysinfo.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
@@ -34,16 +36,20 @@ wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
-tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 flate2.workspace = true
 tar.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+winsafe = { workspace = true, features = ["shell"] }
+
 [dev-dependencies]
 minisign.workspace = true
-sha2.workspace = true
-tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+wrensmith_test_disks.workspace = true
 
 [lints]
 workspace = true

@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use semver::Version;
 use ureq::http::Uri;
 use wrensmith_process::Programs;
 use wrensmith_project::Folders;
+
+use crate::{Problem, trial};
 
 /// The team at Apple that signs Wrensmith. It stands in every signed app, and is no secret.
 pub const TEAM: &str = "A8S2486A44";
@@ -97,18 +100,47 @@ pub struct Setup {
     pub source: Source,
     /// The folders of the app. A download stands in the cache, and what a person chose in the data.
     pub folders: Folders,
-    /// The app that an update replaces, or nothing to find it from the program that runs.
+    /// The app that an update replaces, or nothing to find out how the program that runs came here.
     pub installed: Option<PathBuf>,
     /// The team at Apple that has to have signed a new version. With nothing it is [`TEAM`].
     ///
     /// Only for a server on this computer, as in a test, nothing means the team of the installed app, and an app
     /// without one then takes every app with the right signature.
     pub team: Option<String>,
+    /// Whether a new version has to start once beside the old one. Take [`TRIAL`].
+    pub trial: Trial,
     /// Starts the tools of macOS that check an app.
     pub programs: Arc<Programs>,
 }
 
+/// Says whether a new version has to start once before it takes the place of the old one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Trial {
+    /// It has to start within this time.
+    Within(Duration),
+    /// It is not tried, so one that does not start can take the place. Only for a test whose package has no
+    /// program in it.
+    Skipped,
+}
+
+/// The first start can take long, because macOS and scanners for viruses look at every file.
+pub const TRIAL: Trial = Trial::Within(Duration::from_mins(2));
+
 impl Setup {
+    /// Lets the new version start once. Its files for the moment stand in `around`.
+    pub(crate) fn try_out(
+        &self,
+        program: &Path,
+        around: &Path,
+        version: &Version,
+    ) -> Result<(), Problem> {
+        let Trial::Within(limit) = self.trial else {
+            tracing::warn!("nobody tries whether the new version starts");
+            return Ok(());
+        };
+        trial::starts(program, around, version, limit, &self.programs)
+    }
+
     /// Returns the team that has to have signed a new version, or nothing to take that of the installed app.
     #[cfg_attr(
         not(target_os = "macos"),
@@ -153,6 +185,7 @@ mod tests {
             folders: Folders::inside(folder.path(), Build::Release),
             installed: None,
             team: None,
+            trial: Trial::Skipped,
             programs: Programs::open(programs)?.into(),
         };
         for address in [

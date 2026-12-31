@@ -3,21 +3,20 @@
 
 use std::fmt;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::SystemTime;
 
-use gpui_updater_core::{
-    BundleVersion, CancelToken, CodeSigning, EngineConfig, Error, Release, UpdateEngine,
-    UpdateSource, Verification, VersionBinding,
-};
 use semver::Version;
 
+use crate::download::{self, End, Patience, Stop};
 use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
-use crate::{Amount, Fits, Offer, Problem, Setup, State, Step, system, versions};
+use crate::seal::Seal;
+use crate::versions::Release;
+use crate::{Amount, Fits, Offer, Problem, Setup, State, Step, system, versions, web};
 
 /// So many bytes come between two reports of a download.
 const REPORT: u64 = 256 * 1024;
@@ -65,7 +64,7 @@ struct Now {
     memory: Memory,
     /// Counts the jobs. What an older one says no longer counts.
     job: u64,
-    cancel: CancelToken,
+    stop: Stop,
     release: Option<Release>,
     prepared: Option<Prepared>,
 }
@@ -91,17 +90,7 @@ impl Updates {
     /// [`Updates::state`], and it has to return at once.
     #[must_use]
     pub fn open(setup: Setup, tell: impl Fn(&State) + Send + Sync + 'static) -> Self {
-        let found = setup.installed.clone().map_or_else(
-            || {
-                place::installed().unwrap_or_else(|error| {
-                    tracing::warn!(%error, "nobody knows where the app stands");
-                    None
-                })
-            },
-            Some,
-        );
-        let installed = found.map(place::real);
-        let keeper = installed.as_deref().map_or(Keeper::Unknown, Keeper::of);
+        let (keeper, installed) = place::installation(&setup);
         let file = MemoryFile::in_folder(setup.folders.data());
         let mut now = Now {
             memory: file.read(),
@@ -109,6 +98,7 @@ impl Updates {
         };
         if let (Keeper::App, Some(app)) = (&keeper, &installed) {
             place::clean(app);
+            remove_trials(&setup);
         }
         if let Some(version) = now.memory.placing.take() {
             file.write(&now.memory);
@@ -142,8 +132,8 @@ impl Updates {
 
     /// Returns who looks after this installation. Only [`Keeper::App`] has a download.
     #[must_use]
-    pub fn keeper(&self) -> &Keeper {
-        &self.0.keeper
+    pub fn keeper(&self) -> Keeper {
+        self.0.keeper
     }
 
     /// Returns when the app last read the file about versions.
@@ -255,7 +245,8 @@ impl Updates {
     /// the app ends, when all its programs have ended. It takes a moment.
     ///
     /// Returns the program to start once this one has ended. It is nothing when no version is ready, and
-    /// always nothing with [`Next::End`].
+    /// always nothing with [`Next::End`]. On Windows it is nothing too: a script waits for the end of this
+    /// program, installs the new version and starts it. So the app only has to end then.
     ///
     /// # Errors
     ///
@@ -292,35 +283,18 @@ impl Updates {
     }
 }
 
-/// The release that our own reader found, for the library.
-struct Found(Release);
-
-impl UpdateSource for Found {
-    fn fetch_latest(&self) -> Result<Release, Error> {
-        Ok(self.0.clone())
+/// Removes folders in which a new version was tried on Windows. One stays when the installer still wrote there.
+fn remove_trials(setup: &Setup) {
+    for entry in in_downloads(setup) {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            drop(std::fs::remove_dir_all(entry.path()));
+        }
     }
 }
 
-/// Insists on a signature of the package, and on the version inside that signature.
-fn engine(setup: &Setup, installed: Option<&PathBuf>, release: &Release) -> UpdateEngine<Found> {
-    let mut config = EngineConfig::new(setup.version.clone())
-        .verification(Verification::Strict)
-        .version_binding(VersionBinding::Required)
-        .download_dir(place::downloads(&setup.folders));
-    for key in setup.source.packages.all() {
-        config = config.minisign_public_key(key);
-    }
-    if cfg!(target_os = "macos") {
-        // The library looks for these in a disk image only. We look at the version and the team ourselves,
-        // in the app that takes the place of the old one.
-        config = config
-            .bundle_version(BundleVersion::Ignore)
-            .code_signing(CodeSigning::Off);
-    }
-    if let Some(app) = installed {
-        config = config.install_root(app);
-    }
-    UpdateEngine::new(Found(release.clone()), config)
+fn in_downloads(setup: &Setup) -> impl Iterator<Item = std::fs::DirEntry> {
+    let folder = std::fs::read_dir(place::downloads(&setup.folders));
+    folder.into_iter().flatten().flatten()
 }
 
 fn remove_downloads(setup: &Setup) {
@@ -339,8 +313,8 @@ impl Inner {
         let (job, state) = {
             let mut now = lock(&self.now);
             let state = change(&now.state)?;
-            now.cancel.cancel();
-            now.cancel = CancelToken::new();
+            now.stop.stop();
+            now.stop = Stop::default();
             now.job = now.job.wrapping_add(1);
             now.state = state.clone();
             (now.job, state)
@@ -402,11 +376,7 @@ impl Inner {
     }
 
     fn look(&self, job: u64, asked: Asked, now: SystemTime, before: &State) {
-        let answer = versions::newest(&self.setup.source, now).and_then(|newest| {
-            let engine = engine(&self.setup, self.installed.as_ref(), &newest.release);
-            Ok(engine.check()?.map(|release| (release, newest.oldest)))
-        });
-        let release = match answer {
+        let release = match versions::newest(&self.setup.source, self.keeper, now) {
             Ok(release) => release,
             Err(error) if asked == Asked::ByApp => {
                 tracing::info!(
@@ -422,14 +392,15 @@ impl Inner {
             }
         };
         self.remember(|memory| memory.checked = Some(now));
-        let Some((release, oldest)) = release else {
+        if release.version <= self.setup.version {
             self.change(job, &State::Newest { checked: now }, |now| {
                 now.release = None;
             });
             return;
-        };
-        let fits = system::fits(oldest.as_deref(), &self.setup.programs);
-        let offer = Arc::new(Offer::new(&release, &self.setup.version, fits));
+        }
+        let fits = system::fits(release.oldest.as_deref(), &self.setup.programs);
+        let offer = Offer::new(&release, self.keeper, &self.setup.version, fits);
+        let offer = Arc::new(offer);
         let wanted = asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now);
         let state = if wanted {
             State::Offered(offer)
@@ -441,38 +412,18 @@ impl Inner {
 
     fn fetch(&self, job: u64, offer: &Arc<Offer>) {
         let kept = || Some(Arc::clone(offer));
-        let (release, cancel) = {
+        let (release, stop) = {
             let now = lock(&self.now);
             if now.job != job {
                 return;
             }
-            (now.release.clone(), now.cancel.clone())
+            (now.release.clone(), now.stop.clone())
         };
-        // The keeper is the app itself, so it has a place, and an offer comes with its release.
+        // The app is the keeper, so it has a place, and its offer comes with a release.
         let (Some(release), Some(app)) = (release, &self.installed) else {
             return;
         };
-        self.remove_other_downloads(&release);
-        let mut told = 0;
-        let downloaded = place::check(app).and_then(|()| {
-            let report = |done: u64, total| {
-                if done < told || done.saturating_sub(told) >= REPORT {
-                    told = done;
-                    let state = State::Downloading {
-                        offer: Arc::clone(offer),
-                        amount: Amount { done, total },
-                    };
-                    self.change(job, &state, |_| {});
-                }
-            };
-            let engine = engine(&self.setup, Some(app), &release);
-            match engine.download_cancellable(&release, &cancel, report) {
-                Ok(package) => Ok(Some(package)),
-                Err(Error::Cancelled) => Ok(None),
-                Err(error) => Err(error.into()),
-            }
-        });
-        let package = match downloaded {
+        let package = match self.download(job, offer, &release, app, &stop) {
             Ok(Some(package)) => package,
             Ok(None) => return,
             Err(problem) => return self.fail(job, Step::Download, problem, kept()),
@@ -480,7 +431,7 @@ impl Inner {
         if !self.change(job, &State::Preparing(Arc::clone(offer)), |_| {}) {
             return;
         }
-        match Prepared::new(package.path(), app, &offer.version, &self.setup) {
+        match Prepared::new(&package, app, &offer.version, &self.setup) {
             Ok(prepared) => {
                 self.change(job, &State::Ready(Arc::clone(offer)), |now| {
                     now.prepared = Some(prepared);
@@ -490,11 +441,52 @@ impl Inner {
         }
     }
 
-    /// Makes room. The package of this release stays, because it may be whole.
-    fn remove_other_downloads(&self, release: &Release) {
+    /// Returns the package when it is whole, and nothing when somebody stopped the download.
+    fn download(
+        &self,
+        job: u64,
+        offer: &Arc<Offer>,
+        release: &Release,
+        app: &Path,
+        stop: &Stop,
+    ) -> Result<Option<PathBuf>, Problem> {
+        let package = release
+            .package
+            .as_ref()
+            .ok_or_else(|| Problem::NothingFits("the version has no package".into()))?;
+        let source = &self.setup.source;
+        let seal = Seal::of(package, &release.version, &source.packages)?;
+        place::check(app)?;
         let folder = place::downloads(&self.setup.folders);
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            if entry.file_name() != *release.asset.name {
+        std::fs::create_dir_all(&folder).map_err(Problem::of_the_system)?;
+        // The name is ours, and never one that a server gives.
+        let file = folder.join(format!("Wrensmith.{}", place::PACKAGE));
+        self.remove_other_downloads(&file);
+        let mut told = 0;
+        let report = |done: u64| {
+            if done < told || done.saturating_sub(told) >= REPORT || done == package.size {
+                told = done;
+                let state = State::Downloading {
+                    offer: Arc::clone(offer),
+                    amount: Amount {
+                        done,
+                        total: Some(package.size),
+                    },
+                };
+                self.change(job, &state, |_| {});
+            }
+        };
+        let patience = Patience::USUAL;
+        let agent = web::for_large_files(source.is_here(), patience.silent);
+        let end = download::fetch(package, &seal, &file, &agent, patience, stop, report)?;
+        Ok((end == End::Whole).then_some(file))
+    }
+
+    /// Makes room. The package stays, because it may be whole.
+    fn remove_other_downloads(&self, package: &Path) {
+        remove_trials(&self.setup);
+        for entry in in_downloads(&self.setup) {
+            if entry.path() != package {
                 drop(std::fs::remove_file(entry.path()));
             }
         }

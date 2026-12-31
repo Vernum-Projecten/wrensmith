@@ -11,7 +11,7 @@ use wrensmith_update::{Asked, Problem, State, Step};
 
 use crate::package;
 use crate::server::File;
-use crate::support::{Answer, Key, OLD, PACKAGE, World, failed, hex};
+use crate::support::{Answer, App, Key, OLD, PACKAGE, World, failed, hex};
 
 #[test]
 fn the_interface_hears_every_step_in_order() -> Answer {
@@ -137,5 +137,68 @@ fn a_folder_for_downloads_that_cannot_be_made_says_so() -> Answer {
     let (step, _) = failed(world.start(OLD)?.fetch()?)?;
     assert_eq!(step, Step::Download);
     assert_eq!(world.server.asked_for(PACKAGE), 0);
+    Ok(())
+}
+
+const PROXY: &str = "WRENSMITH_TEST_PROXY";
+
+/// The test below starts it, and otherwise it does nothing.
+#[test]
+fn an_app_behind_a_proxy() -> Answer {
+    let (Ok(world), Ok(wanted)) = (std::env::var(PROXY), std::env::var("WRENSMITH_TEST_WANTED"))
+    else {
+        return Ok(());
+    };
+    let app = App::described(&world)?;
+    let state = app.check(Asked::ByPerson)?;
+    if wanted == "NoAnswer" {
+        let (_, problem) = failed(state)?;
+        assert!(matches!(*problem, Problem::NoAnswer(_)), "{problem:?}");
+        return Ok(());
+    }
+    app.updates.download();
+    let state = app.rest()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    Ok(())
+}
+
+/// Nobody listens at the address of the versions, so only the proxy can have given them.
+#[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a proxy stands in the environment of a whole program"
+)]
+fn a_proxy_in_the_environment_is_asked() -> Answer {
+    const NOBODY: &str = "http://127.0.0.9:9";
+    let world = World::empty()?;
+    let package = package::package(world.path(), "0.2.0")?;
+    let signature = world
+        .packages
+        .sign(&package, "version:0.2.0 file:package")?;
+    let asset = json!({
+        "url": format!("{NOBODY}/{PACKAGE}"), "size": package.len(),
+        "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+        "format": package::FORMAT, "signature": signature, "sha256": hex(&package),
+    });
+    world.publish(&asset, &json!({}))?;
+    world.server.serve(PACKAGE, File::Whole(package));
+    let described = world.description().replace(&world.server.address, NOBODY);
+    for (proxy, wanted) in [
+        (&*world.server.address, "Ready"),
+        ("http://127.0.0.8:9", "NoAnswer"),
+    ] {
+        let mut command = std::process::Command::new(std::env::current_exe()?);
+        for name in ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"] {
+            command.env_remove(name).env_remove(name.to_lowercase());
+        }
+        let done = command
+            .args(["--exact", "transfer::an_app_behind_a_proxy", "--nocapture"])
+            .env("ALL_PROXY", proxy)
+            .env(PROXY, &described)
+            .env("WRENSMITH_TEST_WANTED", wanted)
+            .output()?;
+        assert!(done.status.success(), "{wanted}: {done:?}");
+    }
+    assert_eq!(world.server.asked_for(PACKAGE), 1);
     Ok(())
 }

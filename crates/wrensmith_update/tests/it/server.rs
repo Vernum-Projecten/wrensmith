@@ -91,10 +91,12 @@ fn answer(
             break;
         }
         if let Some(rest) = line.strip_prefix("GET ") {
-            rest.split(' ')
-                .next()
-                .unwrap_or_default()
-                .clone_into(&mut name);
+            let asked = rest.split(' ').next().unwrap_or_default();
+            // A proxy gets the whole address.
+            let path = asked
+                .strip_prefix("http://")
+                .and_then(|address| address.find('/').and_then(|begin| address.get(begin..)));
+            path.unwrap_or(asked).clone_into(&mut name);
         }
         if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
             from = range.trim_end_matches('-').parse().unwrap_or(0);

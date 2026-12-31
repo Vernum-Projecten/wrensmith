@@ -18,7 +18,7 @@ const AWAY: &str = "The folder of this project is not there now";
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 fn pull_out(kind: Kind, cx: &mut TestAppContext, came_back: impl FnOnce(&mut TestAppContext)) {
     let (desk, usual) = prepare(&["island.bsn"]);
-    let stick = Disk::make(kind, &desk.path("one.dmg"), &desk.path("disk")).unwrap();
+    let stick = Disk::make(kind, 40, &desk.path("one.dmg"), &desk.path("disk")).unwrap();
     let folder = stick.at.join("herd");
     copy(&usual, &folder);
     start(&desk, cx);

@@ -150,7 +150,7 @@ fn quoted(team: &str) -> Result<Foreign<String>, Problem> {
 }
 
 /// Returns the team that signed an app, or nothing for one without a certificate.
-fn team(programs: &Programs, app: &Path) -> Result<Option<String>, Problem> {
+pub(super) fn team(programs: &Programs, app: &Path) -> Result<Option<String>, Problem> {
     let words = vec![Word::fixed("-dv"), path(app)?];
     team_in(&run(programs, CODESIGN, words)?.errors)
 }

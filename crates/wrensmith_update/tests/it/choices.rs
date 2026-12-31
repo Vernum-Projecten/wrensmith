@@ -51,33 +51,43 @@ fn later_is_a_day() -> Answer {
     Ok(())
 }
 
+/// The program of this test came in no form of ours.
 #[test]
-fn an_app_of_a_package_manager_only_tells() -> Answer {
-    let world = world()?;
-    let app = PathBuf::from("/snap/wrensmith/12/wrensmith");
-    let app = App::open(setup(OLD, world.source(), world.folders(), app)?);
-    assert!(
-        matches!(app.updates.keeper(), Keeper::Manager { command: Some(command), .. } if command.contains("wrensmith")),
-        "{:?}",
-        app.updates.keeper()
-    );
-    app.check(Asked::ByPerson)?;
-    app.updates.download();
-    assert!(matches!(app.updates.state(), State::Offered(_)));
-    assert_eq!(world.server.asked_for(PACKAGE), 0);
-    Ok(())
-}
-
-#[test]
-fn a_program_that_somebody_built_replaces_nothing() -> Answer {
+fn a_copy_that_came_in_another_way_replaces_nothing() -> Answer {
     let world = world()?;
     let mut setup = setup(OLD, world.source(), world.folders(), PathBuf::new())?;
     setup.installed = None;
-    let app = App::open(setup);
-    assert_eq!(*app.updates.keeper(), Keeper::Unknown);
-    app.check(Asked::ByPerson)?;
+    only_tells(&world, &App::open(setup))
+}
+
+/// Somebody else put the app there, such as an `AppImage` in `/opt`.
+#[cfg(unix)]
+#[test]
+fn a_copy_in_a_folder_of_somebody_else_replaces_nothing() -> Answer {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = world()?;
+    let folder = world.app.parent().ok_or("no folder")?;
+    set_permissions(folder, Permissions::from_mode(0o555))?;
+    let told = world.start(OLD).and_then(|app| only_tells(&world, &app));
+    set_permissions(folder, Permissions::from_mode(0o755))?;
+    told
+}
+
+/// It has no package for this computer in mind, so it also hears of a version that has none.
+fn only_tells(world: &World, app: &App) -> Answer {
+    assert_eq!(app.updates.keeper(), Keeper::Elsewhere);
+    world.publish(&json!({"url": "https://a", "os": "other"}), &json!({}))?;
+    let offer = crate::support::offered(app.check(Asked::ByPerson)?)?;
+    assert_eq!(
+        (&offer.version, offer.size, &offer.deb),
+        (&NEW, None, &None)
+    );
     app.updates.download();
     assert!(matches!(app.updates.state(), State::Offered(_)));
+    assert_eq!(world.server.asked_for(PACKAGE), 0);
+    app.updates.skip();
+    assert!(matches!(app.updates.state(), State::Declined(_)));
     Ok(())
 }
 
