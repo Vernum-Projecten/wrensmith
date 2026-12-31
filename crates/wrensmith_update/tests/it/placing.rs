@@ -6,7 +6,7 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 
-use wrensmith_update::{Asked, Next, Problem, State, Step};
+use wrensmith_update::{Asked, Next, Problem, State, Step, Version};
 
 use crate::support::{Answer, NEW, OLD, PACKAGE, World, failed};
 
@@ -84,29 +84,47 @@ fn an_app_that_was_removed_does_not_come_back() -> Answer {
     assert!(matches!(state, State::Ready(_)), "{state:?}");
     let gone = world.path().join("trash");
     fs::rename(&world.app, &gone)?;
-    assert!(app.updates.put_in_place(Next::End).is_err());
-    let (step, _) = failed(app.updates.state())?;
-    assert_eq!(step, Step::PutInPlace);
+    let ended = app.updates.put_in_place(Next::End);
+    assert!(matches!(ended, Err(problem) if matches!(*problem, Problem::Replaced)));
+    assert!(matches!(app.updates.state(), State::Unknown));
     assert!(!world.app.exists());
     assert_eq!(world.beside()?, Vec::<String>::new());
     Ok(())
 }
 
-/// A person puts a newer app there while the old one still runs.
+/// A person puts another app there while the old one still runs, also an older one after a bad version.
 #[test]
 fn an_app_that_was_replaced_meanwhile_stays() -> Answer {
-    let world = World::new()?;
-    let app = world.start(OLD)?;
-    let state = app.fetch()?;
-    assert!(matches!(state, State::Ready(_)), "{state:?}");
-    let by_hand = world.path().join("by hand");
-    fs::create_dir_all(&by_hand)?;
-    let newer = crate::package::app(&by_hand, "0.3.0")?;
-    fs::rename(&world.app, world.path().join("trash"))?;
-    fs::rename(newer, &world.app)?;
-    let put = app.updates.put_in_place(Next::End);
-    assert_eq!(world.installed()?, "0.3.0", "{put:?}");
-    assert_eq!(world.beside()?, Vec::<String>::new());
+    for (put, runs) in [
+        ("0.3.0", Version::new(0, 3, 0)),
+        ("0.0.9", Version::new(0, 0, 9)),
+    ] {
+        for next in [Next::End, Next::StartAgain] {
+            let world = World::new()?;
+            let app = world.start(OLD)?;
+            let state = app.fetch()?;
+            assert!(matches!(state, State::Ready(_)), "{state:?}");
+            let by_hand = world.path().join("by hand");
+            fs::create_dir_all(&by_hand)?;
+            let other = crate::package::app(&by_hand, put)?;
+            fs::rename(&world.app, world.path().join("trash"))?;
+            fs::rename(other, &world.app)?;
+            let ended = app.updates.put_in_place(next);
+            assert!(
+                matches!(ended.as_deref(), Err(Problem::Replaced)),
+                "{ended:?}"
+            );
+            assert_eq!(world.installed()?, put);
+            assert_eq!(world.beside()?, Vec::<String>::new());
+            // Nobody hears of it, now or after the next start, and nothing is ready any more.
+            assert!(matches!(app.updates.state(), State::Unknown));
+            drop(app);
+            let app = world.start(runs.clone())?;
+            assert!(matches!(app.updates.state(), State::Unknown));
+            assert_eq!(app.updates.put_in_place(Next::End).ok(), Some(None));
+            assert_eq!(world.installed()?, put);
+        }
+    }
     Ok(())
 }
 

@@ -102,7 +102,9 @@ real app were tried on Ubuntu 24.04 and 26.04.
     app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
     place first, and for a moment no app stands there. When the computer stops in that moment, the old app
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
-    one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
+    one the person installs again, and the settings and projects are untouched. Right before the change we look whether
+    the app on the disk is still the one that started. When a person or another program put one there meanwhile, that
+    one stays, because it can be a newer one, and the version that was ready goes away. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
     certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
     Windows `msiexec` works after the app has ended, started by a script of ours. That names `msiexec` with its whole
     path and works in the folder of Windows, so nothing in the folder of a project can take its place (T-18). It

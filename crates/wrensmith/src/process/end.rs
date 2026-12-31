@@ -139,6 +139,10 @@ pub(super) fn quit_for_the_system(cx: &mut App) {
 }
 
 /// Ends the app, puts the version that is ready in its place, and starts it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the new app has to outlive this one, and everything that `wrensmith_process` starts ends with it"
+)]
 pub(crate) fn restart(cx: &mut App) {
     cx.set_global(Quitting::Person);
     // Only the updater knows where the app stands, which an AppImage does not say itself. On Windows its
