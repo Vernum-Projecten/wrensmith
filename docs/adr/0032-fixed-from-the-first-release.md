@@ -3,7 +3,7 @@
 
 # 0032: Names, folders and formats that are fixed from the first release
 
-Status: accepted, 2026-12-29
+Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31.
 
 ## Context
 
@@ -78,10 +78,26 @@ file stays, and the app can list the files whose project is gone.
 
 8. One function starts every other program: the AI tools, Cargo, `rust-analyzer`, Blender and
    the engine. It finds the user's own `PATH`, also when the app starts from Finder or a
-   Linux launcher.
+   Linux launcher. A web page and a folder open through GPUI, which starts the program of the desktop on
+   Linux. `wrensmith_ui_open` is the one place that asks GPUI for it, and a lint refuses every other one.
+   A browser has to stay when the app ends, and only GPUI can bring it to the front on Wayland.
 9. Recovery data is written while someone works. macOS and Windows can end the app without
    letting it ask anything, for example at shutdown.
-10. A second start hands its project to the app that already runs.
+10. A second start hands its project to the app that already runs, and ends. The first app opens the project
+    and asks to come to the front. A lock on a file in the data folder says who is first. The system frees it
+    when a process ends, so a crash never blocks the next start, and two starts at once give one app.
+    - **Who may ask:** only programs of the same user. The first app listens on a socket in a folder that only
+      the user can open, or on a pipe with rights for this user.
+    - **What it may ask:** to open a path, and nothing else. The path is no proof of trust. The app asks about
+      trust as it does for every folder.
+    - **Two versions of the app:** the one that runs opens the project, also when the second one is newer. When
+      the two do not understand each other, the second says that the person has to end the first.
+    - **Several packages of one user,** such as a `.deb` and an AppImage, have the same data folder. So they are
+      one app here.
+    - **A build from source** has a data folder of its own. It runs beside the installed app, and neither one
+      hears of the other.
+    - **Coming to the front on Wayland is a limit.** The desktop gives a token to the second start. GPUI 0.3.0
+      uses a token only for the first window of a process, so the desktop may only mark the window of the app.
 
 ### Installing
 

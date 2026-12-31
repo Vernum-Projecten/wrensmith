@@ -20,6 +20,7 @@ use gpui_kit::{
     ImageSource, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
 };
+use wrensmith_ui_open::{Address, is_page, open_address, open_page};
 use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
 use super::notes::{Note, Notes};
@@ -589,11 +590,18 @@ fn row(words: Option<Div>, buttons: Vec<Button>, cx: &App) -> Div {
         })
 }
 
+/// Opens a page from our signed file, and nothing when that is no page.
+fn open_somewhere(page: &str, cx: &App) {
+    if let Some(address) = Address::new(page).filter(|_| is_page(page)) {
+        open_address(&address, cx);
+    }
+}
+
 /// Makes the button for a person who installs the new version by hand.
 fn download(address: String) -> Button {
     button("download", Text::new("updates.download"))
         .primary()
-        .on_click(move |_, _, cx| cx.open_url(&address))
+        .on_click(move |_, _, cx| open_somewhere(&address, cx))
 }
 
 /// Makes the button for the folder with the log.
@@ -645,11 +653,7 @@ fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
         .link(|link, _| is_page(&link.url).then(|| link.clone()))
         // The words of a link can say something else than the page that it opens.
         .link_tooltip(|page, window, cx| tip(page.clone()).build(window, cx))
-        .on_link_click(|page, _, _, cx| {
-            if is_page(page) {
-                cx.open_url(page);
-            }
-        })
+        .on_link_click(|page, _, _, cx| open_somewhere(page, cx))
         .selectable(true);
     let heading = (!change.heading.is_empty()).then(|| {
         Label::new(change.heading.clone())
@@ -679,10 +683,6 @@ fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
         )
         .child(markdown)
         .into_any_element()
-}
-
-fn is_page(address: &str) -> bool {
-    address.starts_with("https://")
 }
 
 impl Render for UpdateWindow {
@@ -770,7 +770,7 @@ fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement
         Some(Problem::NotTrusted(_)) => {
             let words = Text::new("updates.problem.not_trusted").with(&[("page", SECURITY)]);
             TextView::markdown("why", words)
-                .on_link_click(|_, _, _, cx| cx.open_url(SECURITY))
+                .on_link_click(|_, _, _, cx| open_page(SECURITY, cx))
                 .into_any_element()
         }
         Some(problem) => match words::about_a_folder(problem) {

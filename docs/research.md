@@ -681,8 +681,15 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
-  start cannot pass its token on, and the system may only mark the window.
+  start cannot pass its token on, and the system may only mark the window. `org.freedesktop.Application`
+  over D-Bus gives the app the same token, so it changes nothing. Read again on 2026-12-31.
   <https://wayland.app/protocols/xdg-activation-v1>
+- On Linux `open_url` of GPUI 0.3.0 starts `xdg-open` or the next program of the crate `open` 5.4.5, with the token of
+  the last click, and asks the desktop over D-Bus only when none works. `reveal_path` asks over D-Bus first. The
+  program gets the environment of the app. Our AppImage finds its libraries with `rpath` and sets no
+  `LD_LIBRARY_PATH`, so a browser gets only variables such as `APPIMAGE` and `APPDIR` from it. GPUI Kit 1.2.0 also
+  opens addresses by itself: `Link::href`, `link` of a menu, a link in a `TextView` without `on_link_click`, and the
+  pop-ups of its editor. Read in the sources on 2026-12-31, not tried in an AppImage.
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
