@@ -17,12 +17,13 @@ use gpui_kit::{
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::{Foreign, scenes};
 
-use super::look::{EVERY, Found, Look};
+use super::look::{self, Found};
 use super::{SCENE, name};
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
 use crate::pieces::{mark, muted, text};
 use crate::project::Project;
+use crate::tasks::{EVERY, Look};
 use crate::theme::TextSizes;
 
 /// The panel with every scene of the game. A click or Enter opens one.
@@ -36,7 +37,8 @@ pub(super) struct SceneList {
     focus: FocusHandle,
     look: Option<Look>,
     listens: Option<Task<()>>,
-    _repeats: Task<()>,
+    /// Asks for a look again and again, while the window is in front.
+    repeats: Option<Task<()>>,
     _changes: [Subscription; 2],
 }
 
@@ -55,12 +57,13 @@ impl SceneList {
                     }
                 }),
                 // The person comes back from another program, which can have made a scene.
-                cx.observe_window_activation(window, |this, window, _| {
+                cx.observe_window_activation(window, |this, window, cx| {
                     if let Some(look) = &this.look
                         && window.is_window_active()
                     {
                         look.at_once();
                     }
+                    this.look_while_in_front(window, cx);
                 }),
             ],
             project,
@@ -70,19 +73,10 @@ impl SceneList {
             focus: cx.focus_handle(),
             look: None,
             listens: None,
-            _repeats: cx.spawn_in(window, async move |this, cx| {
-                loop {
-                    cx.background_executor().timer(EVERY).await;
-                    if this
-                        .update_in(cx, |this, window, _| this.look_again(window))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-            }),
+            repeats: None,
         };
         this.begin(window, cx);
+        this.look_while_in_front(window, cx);
         this
     }
 
@@ -92,7 +86,7 @@ impl SceneList {
         let Some(folder) = self.folder.clone() else {
             return;
         };
-        let (look, found) = Look::begin(folder, cx);
+        let (look, found) = look::begin(folder, cx);
         self.look = Some(look);
         self.listens = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(found) = found.recv().await {
@@ -104,10 +98,22 @@ impl SceneList {
         }));
     }
 
-    fn look_again(&self, window: &Window) {
-        if let Some(look) = &self.look
-            && window.is_window_active()
-        {
+    /// Asks every two seconds for a look, until the window is no longer in front.
+    fn look_while_in_front(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.repeats = window.is_window_active().then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(EVERY).await;
+                    if this.update(cx, |this, _| this.look_again()).is_err() {
+                        return;
+                    }
+                }
+            })
+        });
+    }
+
+    fn look_again(&self) {
+        if let Some(look) = &self.look {
             look.again();
         }
     }
@@ -322,6 +328,46 @@ impl ListDelegate for Rows {
         if let Some(scene) = self.chosen() {
             let tab = documents::name(SCENE, scene.as_str());
             window.dispatch_action(Box::new(Open { tab }), cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::SceneList;
+    use crate::process::tests::start_app;
+    use crate::project::Project;
+    use crate::tasks::EVERY;
+
+    #[gpui_kit::test]
+    fn no_timer_runs_while_the_window_is_not_in_front(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        start_app(around.path(), cx);
+        let folder = around.path().join("game");
+        fs::create_dir_all(&folder).unwrap();
+        let root = ProjectRoot::open(&folder).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let window = cx.add_window(|window, cx| SceneList::new(project, window, cx));
+        for _ in 0..2 {
+            window
+                .update(cx, |_, window, _| window.activate_window())
+                .unwrap();
+            cx.run_until_parked();
+            cx.executor().advance_clock(EVERY);
+            let runs = |cx: &mut TestAppContext| {
+                cx.run_until_parked();
+                window
+                    .update(cx, |list, _, _| list.repeats.is_some())
+                    .unwrap()
+            };
+            assert!(runs(cx));
+            VisualTestContext::from_window(window.into(), cx).deactivate_window();
+            assert!(!runs(cx));
         }
     }
 }

@@ -37,11 +37,24 @@ deleted at any time.
 ### Settings
 
 3. A setting has up to four levels, and the last one wins: the default, the user, the
-   project as shared in Git, and the project on this computer.
+   project as shared in Git, and the project on this computer. The interface calls the level of
+   the user "Editor settings" and the levels of a project "Project settings".
 4. **A project never names a program to start**, its arguments or its environment. Only the
-   user's own settings do. A downloaded project could otherwise run anything. The one
+   editor settings do. A downloaded project could otherwise run anything. The one
    exception is an adapter for an AI tool, which counts only after the trust prompt has shown
    its command (threat T-16).
+
+The theme, the contrast, the text size, the language and the check for updates are editor settings.
+They never count in a project, and all windows have one look. The owner decided this on 2026-12-30.
+No setting of today can stand in a project, so the app reads the editor settings only, and says
+nothing about a value in a project. `wrensmith_project` reads, checks and reports all four levels.
+The first setting that a project may decide connects that to the app (DSK-13, PRJ-6), with one
+reading for each project, so that a disk that is away holds up nothing else.
+
+Godot has "Editor Settings" and "Project Settings". Unreal Engine and Unity have "Project Settings"
+too, and call the other kind "Editor Preferences" and "Preferences"
+([sources](../research.md#names-for-settings)). The menu item for the editor settings is "Settings…"
+with `Mod+,`, as Apple asks, and "Project settings…" is an item of its own.
 
 The settings of a project on this computer stand in the settings folder of the user, as
 `projects/<name of the folder>-<hash of the full path>.toml`, with the path inside. They do not
@@ -89,6 +102,7 @@ Read on 2026-12-29:
 [Bevy's type reader](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/serde/de/registrations.rs),
 [Bevy asset metadata](https://docs.rs/bevy_asset/0.20.1/bevy_asset/meta/struct.AssetMeta.html),
 [Godot's MissingNode](https://docs.godotengine.org/en/stable/classes/class_missingnode.html),
+[the theme of GPUI Kit](https://docs.rs/gpui-component/1.2.0/gpui_component/theme/struct.Theme.html),
 [levels of settings in VS Code](https://code.visualstudio.com/docs/configure/settings),
 [shutdown on Windows](https://learn.microsoft.com/en-us/windows/win32/shutdown/shutdown-changes-for-windows-vista),
 [folders on Linux](https://specifications.freedesktop.org/basedir/latest/).

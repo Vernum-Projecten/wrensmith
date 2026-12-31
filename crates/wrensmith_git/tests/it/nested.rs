@@ -11,7 +11,7 @@ use wrensmith_git::{
 };
 
 use crate::support::{
-    Answer, App, Game, file, listed, new_commit, problem, quiet, throw, told, whole,
+    Answer, App, Game, file, leave, listed, new_commit, problem, quiet, throw, told, whole,
 };
 use crate::throwing::Everything;
 
@@ -228,16 +228,17 @@ fn branches_and_servers_start_no_program_of_a_nested_repository() -> Answer {
             .map_err(|error| told(&error))?;
         assert!(matches!(pulled, Pulled::Conflicts(_)), "{pulled:?}");
         is_silent(&app, "a conflict")?;
-        repository
-            .leave(&Everything, &quiet())
-            .map_err(|error| told(&error))?;
+        leave(&repository, false, &Everything).map_err(|error| told(&error))?;
         is_silent(&app, "leaving a merge or a rebase")?;
     }
     repository.pull(Join::Rebase, &quiet())?;
     game.write("src/main.rs", "both\n")?;
     let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
-    let done = repository.go_on_with_rebase(&solved, &quiet());
-    assert_eq!(done.map_err(|error| told(&error))?, Pulled::Joined);
+    let done = repository.go_on(&solved, false, &quiet());
+    assert_eq!(
+        done.map_err(|error| told(&error))?,
+        wrensmith_git::WentOn::ToTheEnd
+    );
     is_silent(&app, "going on with a rebase")?;
 
     game.write("src/main.rs", "bad\n")?;

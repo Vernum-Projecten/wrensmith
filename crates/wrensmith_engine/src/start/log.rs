@@ -10,8 +10,6 @@ use tracing_subscriber::filter::FilterFn;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::{SubscriberInitExt as _, TryInitError};
 
-use crate::scene::ReaderWords;
-
 /// Set to `all`, it adds the warnings of Bevy and the libraries under it. Only a development build
 /// looks at it, because they hold content of the project.
 const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
@@ -24,8 +22,7 @@ const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
 ///
 /// # Errors
 ///
-/// Returns an error when another log is there already. The user would then never hear what the
-/// reader of scenes left out.
+/// Returns an error when another log is there already. Ours would then never reach the app.
 pub(super) fn start() -> Result<(), TryInitError> {
     let level = if cfg!(debug_assertions) {
         LevelFilter::DEBUG
@@ -45,8 +42,5 @@ pub(super) fn start() -> Result<(), TryInitError> {
         .with_writer(io::stderr)
         .with_filter(ours)
         .with_filter(level);
-    tracing_subscriber::registry()
-        .with(lines)
-        .with(ReaderWords::listen())
-        .try_init()
+    tracing_subscriber::registry().with(lines).try_init()
 }

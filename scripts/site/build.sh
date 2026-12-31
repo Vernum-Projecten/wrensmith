@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Builds wrensmith.eu into site/dist: the front page, and the documentation under /docs/.
-# Needs mdBook. Look at it with: python3 -m http.server --directory site/dist
+# Builds wrensmith.eu into site/dist: the front page, the documentation under /docs/, and the
+# licences of our libraries and fonts under /licences/. Needs mdBook, Cargo and cargo-about. Look at it with: python3 -m http.server --directory site/dist
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dist="$root/site/dist"
@@ -43,4 +43,16 @@ cp "$root/docs/design/brand/icon.svg" "$root/docs/design/brand/social-preview.jp
 for name in scene several-things review-pictures code scene-2d terrain light-and-sky animation; do
   cp "$root/docs/design/$name.jpg" "$dist/img/"
 done
+mkdir -p "$dist/licences"
+# The app links to this page. It fails for a licence that about.toml does not know.
+cargo about generate --workspace --locked --fail \
+  --manifest-path "$root/Cargo.toml" --output-file "$dist/licences/index.html" "$root/site/licences.hbs" \
+  2> "$work/about.log" || { cat "$work/about.log" >&2; exit 1; }
+cat "$work/about.log" >&2
+# cargo-about only warns when a text differs from about.toml, and then leaves it out.
+if grep -q "specified in clarification" "$work/about.log"; then
+  echo "about.toml does not fit a library any more. Read its new licence, and change the checksum." >&2
+  exit 1
+fi
+cp "$root/crates/wrensmith/fonts/"*-LICENSE.txt "$root/site/licences/"*.txt "$dist/licences/"
 echo "built: $dist"

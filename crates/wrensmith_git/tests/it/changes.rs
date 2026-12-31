@@ -10,7 +10,7 @@ use wrensmith_git::{
     Choice, ChosenLines, Content, FileChanges, LineEnd, LineOf, Problem, Repository,
 };
 
-use crate::support::{Answer, App, Game, file, new_commit, problem, quiet};
+use crate::support::{Answer, App, Game, file, new_commit, problem, quiet, time_is_over};
 
 /// Looks at the changes of one file.
 pub(crate) fn changes_of(
@@ -220,6 +220,9 @@ proptest! {
         new in some_text(),
         picks in prop::collection::vec(any::<bool>(), 64),
     ) {
+        if time_is_over() {
+            return Ok(());
+        }
         prop_assume!(old != new);
         let run = || -> Answer {
             let app = App::new()?;

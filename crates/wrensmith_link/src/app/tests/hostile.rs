@@ -32,7 +32,7 @@ fn an_answer_to_no_question_ends_the_connection() -> Outcome {
 #[test]
 fn a_question_gets_one_answer_and_no_second() -> Outcome {
     let (engine, puppet) = meet(NO_PULSE)?;
-    let pending = engine.ask(CloseProject {}, LONG);
+    let pending = engine.ask(CloseProject::default(), LONG);
     let number = puppet.hear(Kind::Question)?;
     puppet.say(Kind::Answer, number, &Done::new())?;
     assert_eq!(pending.wait(), Ok(Done::new()));
@@ -57,7 +57,7 @@ fn a_message_that_only_the_app_sends_ends_the_connection() -> Outcome {
 #[test]
 fn bytes_that_are_no_message_end_the_connection_and_every_question() -> Outcome {
     let (engine, puppet) = meet(NO_PULSE)?;
-    let pending = engine.ask(CloseProject {}, LONG);
+    let pending = engine.ask(CloseProject::default(), LONG);
     puppet.say_bytes(b"GET / HTTP/1.1\r\n\r\n")?;
     assert_eq!(pending.wait(), Err(AskError::Gone));
     assert!(matches!(
@@ -65,7 +65,7 @@ fn bytes_that_are_no_message_end_the_connection_and_every_question() -> Outcome 
         Some(Gone::Rubbish(Rubbish::TooLong(_)))
     ));
     assert_eq!(
-        engine.ask(CloseProject {}, LONG).wait(),
+        engine.ask(CloseProject::default(), LONG).wait(),
         Err(AskError::Gone)
     );
     Ok(())
@@ -85,11 +85,11 @@ fn what_cannot_be_read_is_left_out_and_the_connection_stays() -> Outcome {
     puppet.say(Kind::Event, 0, &"an event of tomorrow")?;
     assert_eq!(hear(&engine), Some(News::NotUnderstood));
 
-    let pending = engine.ask(CloseProject {}, LONG);
+    let pending = engine.ask(CloseProject::default(), LONG);
     puppet.say(Kind::Answer, puppet.hear(Kind::Question)?, &17)?;
     assert_eq!(pending.wait(), Err(AskError::NotUnderstood));
 
-    let pending = engine.ask(CloseProject {}, LONG);
+    let pending = engine.ask(CloseProject::default(), LONG);
     puppet.say(
         Kind::Refusal,
         puppet.hear(Kind::Question)?,
@@ -133,7 +133,7 @@ fn a_question_with_no_time_goes_out_before_it_is_taken_back() -> Outcome {
     for _ in 0..2000 {
         // The app may still have to read the refusals of the questions before.
         let late = loop {
-            match engine.ask(CloseProject {}, Duration::ZERO).wait() {
+            match engine.ask(CloseProject::default(), Duration::ZERO).wait() {
                 Err(AskError::TooMany) => thread::yield_now(),
                 late => break late,
             }

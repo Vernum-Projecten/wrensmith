@@ -41,6 +41,7 @@ impl Problem {
                 ReasonCode::GraphicsLost
                     | ReasonCode::GraphicsHang
                     | ReasonCode::ShaderRefused
+                    | ReasonCode::GraphicsNotOpened
                     | ReasonCode::SystemRefused
                     | ReasonCode::EngineBroke
             )
@@ -138,6 +139,7 @@ mod tests {
         };
         for (code, blames) in [
             (ReasonCode::ShaderRefused, false),
+            (ReasonCode::GraphicsNotOpened, false),
             (ReasonCode::GraphicsMemoryFull, true),
         ] {
             let problem = problem(code);

@@ -28,8 +28,8 @@ use semver::Version;
 
 pub use crate::handshake::{Abilities, Introduction};
 use crate::message::{
-    Done, Event, Input, InputNumber, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    Question,
+    Done, Event, Input, InputNumber, KeepWork, Leaving, LoadScene, Loaded, OpenProject,
+    PathInProject, Question, UnsavedEdits,
 };
 pub use crate::picture::{Picture, PixelFormat};
 use crate::queue::Next;
@@ -208,6 +208,9 @@ impl Engine {
         if let Some(size) = last.view() {
             self.input(Input::View { size });
         }
+        // The engine takes the questions in order, so the unsaved edits come back with the scenes.
+        let work = last.work().cloned();
+        let work = work.map(|folder| self.ask(KeepWork { folder }, limit));
         let scenes: Vec<_> = last
             .scenes()
             .filter(|scene| !leave_closed.contains(scene))
@@ -218,19 +221,26 @@ impl Engine {
             let mut state = self.shared.state();
             state.plans(folder.clone(), scenes.clone());
             drop(state);
-            self.ask(OpenProject { folder }, limit)
+            // An engine that just started has no edits yet.
+            let unsaved = UnsavedEdits::Keep;
+            self.ask(OpenProject { folder, unsaved }, limit)
         });
-        self.open_scenes(project, scenes.into(), limit)
+        self.open_scenes(work, project, scenes.into(), limit)
     }
 
     /// Opens one scene after the other when the project is open.
     async fn open_scenes(
         &self,
+        work: Option<Pending<Done>>,
         project: Option<Pending<Done>>,
         mut waiting: VecDeque<PathInProject>,
         limit: Duration,
     ) -> OpenedAgain {
         let mut scenes = Vec::new();
+        if let Some(work) = work {
+            // Without it the scenes still open, and the engine tells that nothing is kept.
+            drop(work.await);
+        }
         let project = match project {
             Some(answer) => Some(answer.await),
             None => None,

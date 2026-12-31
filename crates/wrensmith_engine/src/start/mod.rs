@@ -28,8 +28,8 @@ use crate::picture;
 use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
-use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
+use graphics::{Graphics, Missing};
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -57,7 +57,7 @@ const CRASHED: i32 = 101;
 /// can start the engine again.
 pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     if let Err(error) = log::start() {
-        // There is no log to write to. Without one the user misses problems, so this ends here.
+        // There is no log to write to, and without one nobody can find a fault, so this ends here.
         drop(writeln!(io::stderr(), "the engine has no log: {error}"));
         return ExitCode::FAILURE;
     }
@@ -92,10 +92,15 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let Some(graphics) = graphics else {
-        error!("no graphics card can draw, and there is no driver that draws without one");
-        link.leave(Leaving::NoGraphics);
-        return ExitCode::FAILURE;
+    let graphics = match graphics {
+        Ok(graphics) => graphics,
+        Err(Missing::Everything) => {
+            error!("no graphics card can draw, and there is no driver that draws without one");
+            link.leave(Leaving::NoGraphics);
+            return ExitCode::FAILURE;
+        }
+        // The app starts another engine, and says so when that does not help either.
+        Err(Missing::Answer) => crash(&link, explain(ReasonCode::GraphicsNotOpened), None),
     };
     info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
     end_with_the_app(link.handle());

@@ -10,12 +10,15 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-/// How the engine logs this reason.
-const REASON: &str = "why=ShaderRefused";
+/// How the engine logs this reason, and how wgpu does it for a shader of its own while the card opens.
+const REASONS: [&str; 2] = [
+    "why=ShaderRefused",
+    "indirect-validation error: ComputePipeline(Internal(",
+];
 
 /// Looks at a line that an engine logged.
 pub(crate) fn note(line: &str) {
-    if line.contains(REASON)
+    if REASONS.iter().any(|reason| line.contains(reason))
         && let Some(mark) = mark()
     {
         fs::write(mark, line).expect("the second try reads this");

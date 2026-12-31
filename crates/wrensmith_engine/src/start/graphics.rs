@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::any::Any;
 use std::env;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
@@ -10,12 +11,40 @@ use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_
 use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use wgpu::ErrorFilter;
 use wgpu::hal::DeviceError;
 use wrensmith_link::message::ReasonCode;
 
 use crate::trouble::Trouble;
+
+/// Why nothing draws.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Missing {
+    /// This computer has no graphics card and no driver that can.
+    Everything,
+    /// There is one, and it did not open. The next try can work.
+    Answer,
+}
+
+impl Missing {
+    /// Finds out which of the two made Bevy panic. Only its text tells them apart. An unknown one
+    /// means the second, because then somebody tries again.
+    fn of(panic: &(dyn Any + Send)) -> Self {
+        let text = panic.downcast_ref::<String>().map(String::as_str);
+        let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+        match text {
+            Some(text) if text.starts_with(NOT_FOUND) => Self::Everything,
+            _ => Self::Answer,
+        }
+    }
+}
+
+/// How Bevy 0.20.1 begins `GPU_NOT_FOUND_ERROR_MESSAGE`, which it keeps for itself.
+const NOT_FOUND: &str = "Unable to find a GPU";
+
+/// How often the engine tries to open the graphics card before it says that this does not work.
+const TRIES: usize = 3;
 
 /// The graphics card, or a driver that draws with the processor.
 pub(super) struct Graphics(RenderResources);
@@ -24,16 +53,16 @@ impl Graphics {
     /// Finds what can draw, as Bevy does it for every game.
     ///
     /// The variables of Bevy count, such as `WGPU_BACKEND` and `WGPU_FORCE_FALLBACK_ADAPTER`.
-    pub(super) fn find() -> Option<Self> {
+    pub(super) fn find() -> Result<Self, Missing> {
         let program = env::current_exe().ok();
         let compiler = find_compiler(program.as_deref().and_then(Path::parent));
-        let graphics = match compiler {
+        let graphics = open_again(|| match &compiler {
             // Where its library cannot be loaded, the one of Windows is still there.
             Dx12Compiler::DynamicDxc { .. } => {
-                Self::find_with(compiler).or_else(|| Self::find_with(Dx12Compiler::Fxc))
+                Self::find_with(compiler.clone()).or_else(|_| Self::find_with(Dx12Compiler::Fxc))
             }
-            compiler => Self::find_with(compiler),
-        }?;
+            compiler => Self::find_with(compiler.clone()),
+        })?;
         let card = &graphics.0.2;
         info!(
             name = card.name,
@@ -43,25 +72,28 @@ impl Graphics {
             kind = ?card.device_type,
             "the engine draws with this"
         );
-        Some(graphics)
+        Ok(graphics)
     }
 
-    fn find_with(compiler: Dx12Compiler) -> Option<Self> {
+    fn find_with(compiler: Dx12Compiler) -> Result<Self, Missing> {
         if cfg!(windows) {
             let is_new = matches!(compiler, Dx12Compiler::DynamicDxc { .. });
             info!(is_new, "the compiler for DirectX 12");
         }
-        let settings = WgpuSettings {
+        Self::open(&WgpuSettings {
             dx12_shader_compiler: compiler,
             ..WgpuSettings::default()
-        };
-        let backends = settings.backends?;
+        })
+    }
+
+    fn open(settings: &WgpuSettings) -> Result<Self, Missing> {
+        let backends = settings.backends.ok_or(Missing::Everything)?;
         // Bevy panics when it finds nothing. `RenderPlugin` would do the same later, and the app
         // could not tell that from a crash.
         let found = panic::catch_unwind(AssertUnwindSafe(|| {
-            block_on(initialize_renderer(backends, None, &settings))
+            block_on(initialize_renderer(backends, None, settings))
         }));
-        found.ok().map(Self)
+        found.map(Self).map_err(|panic| Missing::of(&*panic))
     }
 
     pub(super) fn device(&self) -> RenderDevice {
@@ -82,6 +114,20 @@ impl Graphics {
     pub(super) fn into_creation(self) -> RenderCreation {
         self.0.into()
     }
+}
+
+/// Tries again when a card is there and does not open. The compiler of macOS refuses a shader now and
+/// then without a reason, also one that wgpu needs to open the card.
+fn open_again<T>(mut open: impl FnMut() -> Result<T, Missing>) -> Result<T, Missing> {
+    let mut opened = open();
+    for tried in 1..TRIES {
+        if !matches!(opened, Err(Missing::Answer)) {
+            break;
+        }
+        warn!(tried, "the graphics card did not open");
+        opened = open();
+    }
+    opened
 }
 
 /// Finds what compiles shaders for DirectX 12: the library of Microsoft beside this program, or
@@ -234,6 +280,10 @@ pub(crate) fn explain(code: ReasonCode) -> Trouble {
         ReasonCode::GraphicsLost => {
             "The connection to the graphics card was lost, so the view stopped."
         }
+        ReasonCode::GraphicsNotOpened => {
+            "The graphics card did not open. Close other programs that use it, update its driver, \
+             and start the 3D view again."
+        }
         ReasonCode::GraphicsMemoryFull => {
             "The graphics card has no memory left for this scene, so the view stopped."
         }
@@ -270,13 +320,16 @@ mod tests {
     use std::sync::Arc;
 
     use bevy::render::renderer::initialize_renderer;
-    use bevy::render::settings::WgpuSettings;
+    use bevy::render::settings::{Backends, WgpuFeatures, WgpuSettings};
     use bevy::tasks::block_on;
     use wgpu::hal::DeviceError;
     use wgpu::{Backend, MemoryBudgetThresholds, PollType};
     use wrensmith_link::message::ReasonCode;
 
-    use super::{CardWatch, Dx12Compiler, News, code_of, explain, find_compiler, reason_of};
+    use super::{
+        CardWatch, Dx12Compiler, Graphics, Missing, News, code_of, explain, find_compiler,
+        open_again, reason_of,
+    };
 
     const FULL: ReasonCode = ReasonCode::GraphicsMemoryFull;
     const LOST: ReasonCode = ReasonCode::GraphicsLost;
@@ -315,6 +368,41 @@ mod tests {
         ] {
             assert_eq!(code_of(&why), code, "{why:?}");
         }
+    }
+
+    /// This also fails when Bevy says it with other words.
+    #[test]
+    fn a_card_that_does_not_open_is_no_missing_card() {
+        let nothing = WgpuSettings {
+            // The engine is built without this one.
+            backends: Some(Backends::GL),
+            ..WgpuSettings::default()
+        };
+        assert_eq!(Graphics::open(&nothing).err(), Some(Missing::Everything));
+        let too_much = WgpuSettings {
+            // No card has every feature, so wgpu refuses to open it.
+            features: WgpuFeatures::all(),
+            ..WgpuSettings::default()
+        };
+        assert_eq!(Graphics::open(&too_much).err(), Some(Missing::Answer));
+    }
+
+    #[test]
+    fn a_card_that_does_not_open_gets_more_tries() {
+        let count = |answers: &[Result<(), Missing>]| {
+            let mut all = answers.iter().copied();
+            let opened = open_again(|| all.next().expect("no more tries"));
+            (opened, answers.len() - all.len())
+        };
+        let (none, shut) = (Err(Missing::Everything), Err(Missing::Answer));
+        assert_eq!(count(&[Ok(()), shut]), (Ok(()), 1));
+        assert_eq!(count(&[shut, Ok(()), shut]), (Ok(()), 2));
+        assert_eq!(count(&[shut, shut, shut, shut]), (shut, 3));
+        assert_eq!(
+            count(&[none, shut]),
+            (none, 1),
+            "it does not come by itself"
+        );
     }
 
     /// Finds a card that wgpu gives up when so much of its memory is in use, in percent.

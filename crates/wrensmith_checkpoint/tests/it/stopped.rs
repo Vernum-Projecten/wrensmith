@@ -90,6 +90,41 @@ fn without_checkpoint()
     world()?.there()
 }
 
+/// A disk with FAT cannot exchange two files, so the old one goes aside before the new one comes.
+#[test]
+fn a_crash_between_the_two_moves_of_a_file_loses_nothing() -> Answer {
+    for has_come in [false, true] {
+        for (way, expected) in [(Way::On, "old text"), (Way::Back, "text of now")] {
+            let world = World::new()?;
+            world.write("folder/a", "old text")?;
+            world.record()?;
+            world.write("folder/a", "text of now")?;
+            assert!(!restore_and_end(world.around(), "changing 0")?);
+            let mut ours = None;
+            let scene = world.game().join("folder/a");
+            for entry in world.game().read_dir()? {
+                let entry = entry?;
+                if entry.file_name().to_string_lossy().starts_with(OURS) {
+                    ours = Some(entry.path());
+                }
+            }
+            let ours = ours.ok_or("no folder of ours")?;
+            std::fs::rename(&scene, ours.join("0-old"))?;
+            if has_come {
+                std::fs::rename(ours.join("0"), &scene)?;
+            }
+            let checkpoints = world.open()?;
+            let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+            assert_eq!(finished.ok_or("nothing to finish")?.kept, []);
+            let case = format!("{has_come} {way:?}");
+            assert_eq!(std::fs::read_to_string(&scene)?, expected, "{case}");
+            assert!(!ours.exists(), "{case}");
+            assert!(is_recorded(&world, b"text of now")?, "{case}");
+        }
+    }
+    Ok(())
+}
+
 /// A crash at every single step, and then both ways.
 #[test]
 fn a_restore_that_ends_in_the_middle_goes_on_or_back() -> Answer {

@@ -28,7 +28,7 @@ use crate::{
 
 pub use icons::Icons;
 
-pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
+pub(crate) use help::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 
 /// The main window could not be opened.
 #[derive(Debug, thiserror::Error)]
@@ -51,7 +51,9 @@ pub fn run() {
         Beginning::First(mut begun) => {
             begun.install();
             tracing::debug!(milliseconds = milliseconds(started), "the files are read");
-            application().with_assets(Icons).run(move |cx| {
+            let application = application().with_assets(Icons);
+            begun.hear_folders(&application);
+            application.run(move |cx| {
                 start(cx);
                 add_panels(cx);
                 if let Some(folders) = &folders {

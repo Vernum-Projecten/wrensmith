@@ -278,6 +278,10 @@ jobs:
           tool: cargo-nextest@0.9.154
       - name: Tests
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
+      # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep.
+      - name: Files on disks of other kinds
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: cargo nextest run --locked -p wrensmith_project --run-ignored only --no-fail-fast disks
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
@@ -470,7 +474,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: mdbook@0.5.4
+          tool: mdbook@0.5.4,cargo-about@0.9.3
       - name: Build, and check every link inside it
         run: |
           set -euo pipefail

@@ -49,12 +49,13 @@ not rewritten. A later record replaces it and both link to each other.
 | [0036](0036-follow-bevy.md) | Keep a list of what Bevy has, and move projects along with rules | Accepted |
 | [0037](0037-pictures-without-shared-memory.md) | Pictures go over a socket of their own, and messages are MessagePack | Accepted |
 | [0038](0038-open-trust-and-create.md) | How a project is looked at, trusted, made and built | Accepted |
-| [0039](0039-scene-files.md) | Scenes are `.bsn` files, read with `jackdaw_bsn` | Accepted |
+| [0039](0039-scene-files.md) | Scenes are `.bsn` files | Accepted |
 | [0040](0040-directx-compiler.md) | The compiler for DirectX 12 lies beside the engine | Proposed, licence |
 | [0041](0041-no-jackdaw.md) | No parts of another editor in our engine | Accepted |
 | [0042](0042-scene-document.md) | A scene is a document that keeps every byte, and a thing has a number in memory | Accepted |
 | [0043](0043-terminal.md) | What the terminal lets a program do | Accepted |
 | [0044](0044-one-crate-with-unsafe.md) | One small crate calls Windows for Ctrl+C | Accepted |
 | [0045](0045-many-small-releases.md) | Many small releases up to a stable 1.0.0 | Accepted |
+| [0046](0046-engine-with-the-game.md) | A game shows itself in the editor, with our engine behind a feature | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

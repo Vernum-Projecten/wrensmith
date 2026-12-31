@@ -8,6 +8,11 @@
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
 
+# It ends Git at 220 moments. That took 12 minutes on a busy Mac.
+[[profile.default.overrides]]
+filter = "package(wrensmith_git) and test(every_kill_point)"
+slow-timeout = { period = "5m", terminate-after = 8 }
+
 # These build and play a whole game for each template. It took 43 minutes on Windows.
 [[profile.default.overrides]]
 filter = "package(wrensmith_build) and test(/^slow::/)"

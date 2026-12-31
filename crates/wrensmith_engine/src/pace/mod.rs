@@ -14,7 +14,7 @@ mod redraw;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bevy::app::{App, Plugin};
 use bevy::render::RenderApp;
@@ -22,13 +22,17 @@ use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
-use crate::scene::{Files, Problems};
+use crate::scene::{Files, Problems, Scenes};
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
-use crate::{input, picture, questions, view};
+use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
+
+/// How long the engine may work on scenes before the app takes it for one that hangs. The largest
+/// edits of the largest scenes stay far below.
+const LONGEST_WORK: Duration = Duration::from_mins(2);
 
 pub(crate) struct PacePlugin;
 
@@ -52,6 +56,15 @@ pub(crate) enum Ended {
 
 /// Works until the app ends the engine, or is gone.
 pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
+    let ended = rounds(app, link, card);
+    // The app waits for it when it asked for the end, so that is done already.
+    if !matches!(ended, Ended::Asked) {
+        disk::finish(app.world_mut());
+    }
+    ended
+}
+
+fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     view::prepare(app.world_mut());
     app.update();
     let mut clock = Clock::new(Instant::now());
@@ -62,7 +75,11 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             Err(ended) => return ended,
         };
         clock.begins(Instant::now());
+        // The answer to a long edit comes late, and the app must not start another engine for it.
+        let works = link.handle().works(LONGEST_WORK);
+        disk::work(app.world_mut());
         questions::work(app.world_mut());
+        drop(works);
         let (moves, is_late) = update(app);
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);
@@ -80,6 +97,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             );
             return Ended::Broken(why);
         }
+        app.world_mut().resource_mut::<Scenes>().tell(link);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {
@@ -107,6 +125,7 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
         heard = true;
         match message {
             FromApp::Asked(Asked::End(_, reply)) => {
+                disk::finish(world);
                 reply.give(Done::new());
                 return Err(Ended::Asked);
             }

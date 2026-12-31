@@ -3,11 +3,13 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use wrensmith_process::{Folder, Word};
-use wrensmith_project::trust::{GitPlace, GitTree, TrustedGit};
+use wrensmith_project::trust::{GitPlace, GitTree, TrustedGit, both_sides};
 use wrensmith_project::{Foreign, readable};
 
 use crate::names::{CommitId, RepoPath};
@@ -101,31 +103,56 @@ impl Repository {
         watch: &Watch<'_>,
     ) -> Result<Done, GitError> {
         let mut names = BTreeSet::new();
+        let mut lists = vec![Word::fixed(":.gitmodules")];
         // Git takes the file, and the one in the index when there is no file.
-        if self.top.join(".gitmodules").symlink_metadata().is_ok() {
-            let file = Order::look(&["config", "-z", "--file", ".gitmodules"]);
-            names.extend(self.submodules_in(file, watch)?);
+        let file = self.top.join(".gitmodules");
+        if file.symlink_metadata().is_ok() {
+            // With a conflict in it, the index has the version of each side.
+            // https://git-scm.com/docs/gitrevisions#Documentation/gitrevisions.txt-emltngtltpathgtemegem0READMEememREADMEem
+            let sides = [":2:.gitmodules", ":3:.gitmodules"].map(Word::fixed);
+            let mut has_sides = false;
+            for side in sides {
+                has_sides |= self.commit_at(side.clone(), watch)?.is_some();
+                lists.push(side);
+            }
+            let list = match fs::read(file) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+                list => list?,
+            };
+            match self.submodules_in(list, watch) {
+                Err(error) if has_sides && matches!(error.problem(), Problem::OddModules) => {}
+                found => names.extend(found?),
+            }
         }
         let of_commit = to
             .map(|commit| Word::name(&Foreign::<String>::from(format!("{commit}:.gitmodules"))))
             .transpose()?;
-        for list in [Some(Word::fixed(":.gitmodules")), of_commit]
-            .into_iter()
-            .flatten()
-        {
+        lists.extend(of_commit);
+        for list in lists {
             if let Some(content) = self.commit_at(list, watch)? {
-                let blob = Order::look(&["config", "-z", "--blob"]).word(content.word());
-                names.extend(self.submodules_in(blob, watch)?);
+                let order = Order::look(&["cat-file", "blob"]).word(content.word());
+                names.extend(self.submodules_in(self.ask(order, watch)?, watch)?);
             }
         }
         self.run(order.not_into(&names), watch)
     }
 
-    fn submodules_in(&self, order: Order, watch: &Watch<'_>) -> Result<Vec<OsString>, GitError> {
-        let order = order.fixed("--name-only").fixed("--get-regexp");
-        let done = self.run(order.fixed(r"^submodule\..*\.path$"), watch)?;
-        if !done.ended.went_well() && !done.words.is_empty() {
-            return Err(GitError::after(done));
+    /// Returns the names in a list of submodules. One that has the marks of a conflict names those of both
+    /// sides.
+    fn submodules_in(&self, list: Vec<u8>, watch: &Watch<'_>) -> Result<Vec<OsString>, GitError> {
+        let read = |list: Vec<u8>| {
+            let words = ["config", "-z", "--file", "-", "--name-only", "--get-regexp"];
+            let order = Order::look(&words).fixed(r"^submodule\..*\.path$");
+            self.run(order.input(list), watch)
+        };
+        let is_read = |done: &Done| done.ended.went_well() || done.words.is_empty();
+        let both = both_sides(&String::from_utf8_lossy(&list));
+        let mut done = read(list)?;
+        if let Some(both) = both.filter(|_| !is_read(&done)) {
+            done = read(both.into_bytes())?;
+        }
+        if !is_read(&done) {
+            return Err(GitError::with_words(Problem::OddModules, done.words));
         }
         let names = done.output.split(|byte| *byte == 0);
         let names =

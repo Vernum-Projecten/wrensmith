@@ -13,7 +13,7 @@ use wrensmith_bsn::Mistake;
 
 use crate::command::Command;
 use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId};
-use crate::edit::{EditError, Work};
+use crate::edit::{EditError, Types, Work};
 use crate::file::Fingerprint;
 use crate::reload;
 pub(crate) use step::Step;
@@ -120,7 +120,15 @@ pub struct OpenScene {
     pub(crate) saved: Option<usize>,
     /// What the file had when it was last read or written. Nothing when there is no file.
     pub(crate) disk: Option<Fingerprint>,
+    /// The saves that were taken and of which nobody told yet whether they worked.
+    pub(crate) saving: Vec<(u64, Fingerprint)>,
+    pub(crate) next_save: u64,
+    /// The first save that can still tell something new.
+    pub(crate) first_save: u64,
     pub(crate) forgot_unsaved: bool,
+    /// The last step that the file had when it went away. Without an edit since then, it can come
+    /// back with anything.
+    pub(crate) went_at: Option<StepId>,
     /// The newest step that left the list because it was full.
     pub(crate) forgotten: StepId,
     limits: Limits,
@@ -153,7 +161,11 @@ impl OpenScene {
             next_step: 1,
             saved: None,
             disk: None,
+            saving: Vec::new(),
+            next_save: 0,
+            first_save: 0,
             forgot_unsaved: false,
+            went_at: None,
             forgotten: StepId(0),
             limits: LIMITS,
             revision: 0,
@@ -191,7 +203,33 @@ impl OpenScene {
     ///
     /// Returns the first edit that was refused. Then nothing changed.
     pub fn run(&mut self, command: &Command) -> Result<Done, CommandError> {
+        self.carry_out(command, None)
+    }
+
+    /// Carries out a command with somebody who knows the types of the game.
+    ///
+    /// Then a value can also be set inside one that the file leaves out.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`OpenScene::run`].
+    pub fn run_knowing(
+        &mut self,
+        command: &Command,
+        types: &dyn Types,
+    ) -> Result<Done, CommandError> {
+        self.carry_out(command, Some(types))
+    }
+
+    fn carry_out(
+        &mut self,
+        command: &Command,
+        types: Option<&dyn Types>,
+    ) -> Result<Done, CommandError> {
         let mut work = Work::start(&mut self.document.tree);
+        if let Some(types) = types {
+            work = work.knowing(types);
+        }
         let mut edit = 0;
         let mut run = || {
             let mut things: Vec<ThingId> = Vec::new();
@@ -344,6 +382,27 @@ impl OpenScene {
         Ok(step)
     }
 
+    /// Returns the step that undo would take back.
+    #[must_use]
+    pub fn next_undo(&self) -> Option<StepId> {
+        self.done.back().map(|step| step.id)
+    }
+
+    /// Returns the step that redo would do again.
+    #[must_use]
+    pub fn next_redo(&self) -> Option<StepId> {
+        self.undone.last().map(|step| step.id)
+    }
+
+    /// Returns a step of the list.
+    #[must_use]
+    pub fn step(&self, step: StepId) -> Option<StepView> {
+        let done = self.done.iter().rev().map(|step| (step, true));
+        let mut all = done.chain(self.undone.iter().map(|step| (step, false)));
+        let (step, is_done) = all.find(|(found, _)| found.id == step)?;
+        Some(step.view(is_done))
+    }
+
     /// Returns the steps, from the oldest to the newest. Those that were taken back come last.
     pub fn steps(&self) -> impl Iterator<Item = StepView> + '_ {
         let done = self.done.iter().map(|step| step.view(true));
@@ -373,8 +432,11 @@ impl OpenScene {
 
     /// Takes a new text of the file when nothing is unsaved, as one step that can be undone.
     ///
+    /// A file that went away and comes back is taken too when nobody edited the scene in between,
+    /// as when somebody changes the branch in Git and goes back.
+    ///
     /// A thing that is the same in both keeps its identity, also when it moved or changed a
-    /// little.
+    /// little. When the file has what the scene has, the unsaved edits are in it already.
     ///
     /// # Errors
     ///
@@ -382,7 +444,8 @@ impl OpenScene {
     pub fn read_again(&mut self, text: &str) -> Result<Done, ReadAgainError> {
         // A broken file stands in the way of nothing.
         let other = Document::read(text)?;
-        if self.has_unsaved_edits() {
+        let is_untouched = !self.has_unsaved_edits() || self.went_at == Some(self.moment());
+        if !is_untouched && self.document.write() != text {
             return Err(self.unsaved_edits().into());
         }
         self.take_other(text, &other)
@@ -418,7 +481,8 @@ impl OpenScene {
     pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
         self.saved = Some(self.done.len());
         self.disk = Some(disk);
-        self.forgot_unsaved = false;
+        self.forget_saves();
+        (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
     }
 
@@ -436,14 +500,31 @@ impl OpenScene {
             None => (moment == self.forgotten).then_some(0),
         };
         self.disk = Some(disk);
-        self.forgot_unsaved = false;
+        (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
+    }
+
+    /// Returns the last step that the file has, when a step leads there.
+    fn saved_moment(&self) -> Option<StepId> {
+        let Some(last) = self.saved?.checked_sub(1) else {
+            return Some(self.forgotten);
+        };
+        let mut steps = self.done.iter().chain(self.undone.iter().rev());
+        steps.nth(last).map(|step| step.id)
     }
 
     /// Notes that no file has any state of this scene.
     pub(crate) fn is_nowhere(&mut self) {
+        self.went_at = self.saved_moment().or(self.went_at);
         (self.saved, self.disk) = (None, None);
+        self.forget_saves();
         self.count_revision();
+    }
+
+    /// Notes that something else is known about the file than what the saves on their way tell.
+    fn forget_saves(&mut self) {
+        self.saving.clear();
+        self.first_save = self.next_save;
     }
 
     /// Makes the next command a step of its own.
@@ -523,7 +604,7 @@ impl OpenScene {
             self.document = document;
         }
         (self.done, self.undone, self.saved) = (VecDeque::new(), Vec::new(), None);
-        self.forgot_unsaved = true;
+        (self.forgot_unsaved, self.went_at) = (true, None);
     }
 
     /// Empties the list when it cannot be trusted.

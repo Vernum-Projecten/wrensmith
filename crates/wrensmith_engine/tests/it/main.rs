@@ -14,9 +14,11 @@
 )]
 
 mod app_side;
+mod edits;
 mod ending;
 mod hostile;
 mod joining;
+mod large;
 mod limits;
 mod measure;
 mod net;
@@ -24,6 +26,7 @@ mod pictures;
 mod project;
 mod scenes;
 mod second_try;
+mod sprites;
 
 /// The engine that Cargo built for these tests.
 const ENGINE: &str = env!("CARGO_BIN_EXE_wrensmith_engine");

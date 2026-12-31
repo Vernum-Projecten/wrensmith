@@ -149,21 +149,29 @@ palette:
 
 about:
   title: "About Wrensmith"
-  tagline: "A game editor for Rust and Bevy"
+  tagline: "Make games with Bevy, by hand and with your own AI"
   failed: "The About window could not be opened. Try again."
   version: "Version"
+  # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
+  version_of: "%{version}, %{day}"
   commit: "Commit"
-  build_date: "Build date"
+  # The app was made from this commit and from changes that are in no commit.
+  changed: "%{commit}, with later changes"
   system: "System"
-  architecture: "Architecture"
   graphics_card: "Graphics card"
   # Stands in place of a fact that the app cannot find out.
   not_known: "Not known"
+  # The name of a system, such as Windows.
+  version_not_known: "%{name} (version not known)"
   website: "Website"
-  guide: "Guide"
   source_code: "Source code"
   licence: "Licence"
-  copy: "Copy this information"
+  licences: "Licences of what we use"
+  copy: "Copy"
+  # The same button for two seconds after the click.
+  copied: "Copied"
+  copy_tip: "Copy these facts, for a report of a problem"
+  close: "Close"
   # One line of the copied information, such as "Version: 1.2.0".
   copied_line: "%{name}: %{value}"
 
@@ -210,17 +218,16 @@ settings:
     more:
       one: "%{count} more problem is in the file."
       other: "%{count} more problems are in the file."
-    line: "Line %{line} has a mistake. The usual settings count until you repair it."
-    broken: "It is no settings file any more. The usual settings count until you repair it."
-    newer: "A newer Wrensmith made it. This one leaves it as it is and uses the usual settings."
+    line: "Line %{line} has a mistake. No setting in it counts until you repair it."
+    broken: "It is no settings file any more. No setting in it counts until you repair it."
+    newer: "A newer Wrensmith made it. This one leaves it as it is, and no setting in it counts."
     # For each of these, the settings that Wrensmith read before keep counting.
     no_access: "You have no permission to read it. What it says counts when you have access to it."
     too_large: "It is larger than 4 MB, which is too large for settings. What it says counts when it is smaller."
-    is_a_folder: "A folder has this name. Your settings count when it is a file again."
-    no_folder: "A file stands in the place of its folder. Your settings count when the folder is back."
+    is_a_folder: "A folder has this name. What it says counts when it is a file again."
+    no_folder: "A file stands in the place of its folder. What it says counts when the folder is back."
     unreadable: "The system cannot read it. What it says counts when that works again."
     # %{setting} is a name in the file, such as interface.theme.
-    not_allowed: "%{setting} can only stand in your own settings."
     no_texts: "There are no texts in the language %{language} yet, so the app is in English."
   # What a value in the file has to be.
   needs:
@@ -728,6 +735,7 @@ reason:
   graphics_hang: "The graphics card does not answer."
   graphics_memory_full: "The scene needs more memory than the graphics card has, so the 3D view stopped. Your files did not change."
   graphics_failed: "The graphics card refused to draw this scene, so the 3D view stopped. Your files did not change."
+  graphics_not_opened: "The graphics card did not open. Close other programs that use it, update its driver, and start the 3D view again. Your files did not change."
   shader_refused: "The driver of the graphics card could not prepare a part of the 3D view, so it stopped. Your files did not change."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:

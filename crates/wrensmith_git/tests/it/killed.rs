@@ -241,7 +241,10 @@ fn no_work_is_lost_when_the_app_is_killed_while_it_puts_back() -> Answer {
         }
         let (in_place, named) = work(&game)?;
         assert_eq!(in_place + named, FILES);
-        game.write(name(FILES - 2), "newer\n")?;
+        // The files go side by side, so any of them can still be in its place.
+        let gone = (0..FILES).find(|number| !game.folder.join(name(*number)).exists());
+        let gone = gone.ok_or("no file is gone")?;
+        game.write(name(gone), "newer\n")?;
         kill(&app, &game.folder, "back", moment)?;
         let (in_place, named) = work(&game)?;
         assert_eq!(in_place + named, FILES, "{moment:?}");
@@ -250,7 +253,7 @@ fn no_work_is_lost_when_the_app_is_killed_while_it_puts_back() -> Answer {
             game.open()?.put_back(&left, &quiet())?;
         }
         assert_eq!(work(&game)?, (FILES - 1, 1), "{moment:?}");
-        assert_eq!(game.read(&name(FILES - 2))?, "newer\n");
+        assert_eq!(game.read(&name(gone))?, "newer\n");
     }
     assert!(in_the_middle >= 1, "{in_the_middle}");
     Ok(())

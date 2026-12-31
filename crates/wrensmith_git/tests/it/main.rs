@@ -17,13 +17,20 @@ mod commit;
 mod copy;
 #[cfg(target_os = "macos")]
 mod disks;
+// A hook ends the Git around it, and the shell of Git for Windows cannot do that.
+#[cfg(unix)]
+mod ended;
 mod killed;
 mod left;
+mod locks;
 mod names;
 mod nested;
+mod odd;
+mod picks;
 mod servers;
 mod speed;
 mod state;
 mod support;
 mod throwing;
+mod tools;
 mod web;

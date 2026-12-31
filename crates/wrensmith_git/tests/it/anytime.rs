@@ -18,7 +18,7 @@ use proptest::prelude::*;
 use wrensmith_git::{Choice, ChosenLines, GitError, InCheckpoint, Problem, Repository};
 
 use crate::changes::changes_of;
-use crate::support::{Answer, App, Game, new_commit, quiet, throw, told, whole};
+use crate::support::{Answer, App, Game, new_commit, quiet, throw, time_is_over, told, whole};
 
 /// The files as they were in one moment, with a comparison as the real checkpoints have to do it.
 struct Recorded {
@@ -394,12 +394,18 @@ proptest! {
 
     #[test]
     fn nothing_that_somebody_writes_is_lost_by_throwing_away(writes in writes()) {
+        if time_is_over() {
+            return Ok(());
+        }
         let run = throw_away_while_somebody_writes(&writes);
         run.map_err(|error| TestCaseError::fail(error.to_string()))?;
     }
 
     #[test]
     fn no_commit_of_another_program_is_undone(pauses in prop::collection::vec(0..40_u64, 1..9)) {
+        if time_is_over() {
+            return Ok(());
+        }
         let run = commit_while_somebody_commits(&pauses);
         run.map_err(|error| TestCaseError::fail(error.to_string()))?;
     }

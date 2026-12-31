@@ -6,15 +6,22 @@
 //! The files are read once before the first window, so that its first frame is right. After
 //! that every read and every save is a job in the background. A choice counts at once. It
 //! stays until the file has it, also when saving fails, and then a message says so.
+//!
+//! No setting can stand in a project yet, so the app reads the file of the person only.
+//!
+//! - `job`: the reading and the saving
+//! - `seen`: how the app notices that another program changed the file
+//!
+//! While a window is in front, the app looks every two seconds.
 
 mod job;
 mod language;
 mod messages;
+mod seen;
 #[cfg(test)]
 mod tests;
 mod trouble;
 mod values;
-mod watch;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -23,8 +30,10 @@ use gpui_kit::{App, AppContext, BorrowAppContext, Context, Global, Subscription,
 use wrensmith_project::Folders;
 use wrensmith_project::settings::{Settings, SettingsFiles};
 
+use crate::tasks::EVERY;
 use crate::theme::{self, Look};
 use job::{Files, Round};
+use seen::Follows;
 use trouble::{Found, Reading};
 use values::{Edit, Name, Values};
 
@@ -38,10 +47,10 @@ impl Before {
     /// Reads the files. Only the start may call it, because it waits for the disk.
     pub(crate) fn read(folders: &Folders) -> Self {
         let files = SettingsFiles::new(folders);
-        // TODO(#88): read the levels of the project in the window too.
+        // No project is open yet.
         let settings = files.read(None);
         Self {
-            files: Arc::new(Files::new(files, folders.settings().to_owned())),
+            files: Arc::new(Files::new(files)),
             settings,
         }
     }
@@ -58,13 +67,15 @@ enum Saving {
 /// The settings of the app while it runs.
 struct Preferences {
     files: Arc<Files>,
-    /// What the files said last.
+    /// What the file said last.
     values: Values,
     /// What the file said when it could last be used. Only a difference with this is a change
     /// by someone.
     usable: Option<Values>,
     /// What the person chose and the file does not have yet.
     choices: BTreeMap<Name, (Edit, Saving)>,
+    /// How far the file could be used at the last look.
+    reading: Reading,
     /// What was wrong at the last look.
     found: Vec<Found>,
     /// The part of it that the person has read, because they closed the message.
@@ -73,14 +84,16 @@ struct Preferences {
     job: Option<Task<()>>,
     /// Something changed after that job began.
     again: bool,
-    /// Follows changes by other programs, until the app is gone.
-    _follows: Task<()>,
+    /// Follows changes of the file of the person by other programs.
+    follows: Follows,
+    /// Asks for a look again and again, while a window is in front.
+    repeats: Option<Task<()>>,
 }
 
 impl Global for Preferences {}
 
 impl Preferences {
-    /// Returns what counts now: the files, and on top the choices that they do not have yet.
+    /// Returns what counts now: the file, and over it the choices that it does not have yet.
     fn current(&self) -> Values {
         let mut values = self.values.clone();
         for (edit, _) in self.choices.values() {
@@ -94,17 +107,19 @@ impl Preferences {
 pub(crate) fn connect(before: Before, cx: &mut App) {
     let (values, found) = trouble::sort(&before.settings);
     let reading = Reading::of(&found, &before.files.file());
-    let follows = follow(Arc::clone(&before.files), cx);
+    let follows = Follows::begin(&before.files, cx);
     cx.set_global(Preferences {
         files: before.files,
         usable: (reading == Reading::Whole).then(|| values.clone()),
         values,
         choices: BTreeMap::new(),
+        reading,
         found: Vec::new(),
         closed: Vec::new(),
         job: None,
         again: false,
-        _follows: follows,
+        follows,
+        repeats: None,
     });
     apply(cx);
     tell(found, cx);
@@ -154,16 +169,23 @@ fn try_again(cx: &mut App) {
 
 /// Reads the files again when a person comes back to a window.
 ///
-/// This finds what no message of the system tells, such as a change on a network drive.
+/// Nothing looks for changes while no window is in front.
 pub(crate) fn look_again_with<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> Subscription {
     let mut was_active = window.is_window_active();
+    if was_active {
+        look_while_in_front(cx);
+    }
     cx.observe_window_activation(window, move |_, window, cx| {
         let active = window.is_window_active();
         if active && !was_active {
             look_again(cx);
+            if let Some(this) = cx.try_global::<Preferences>() {
+                this.follows.look.at_once();
+            }
+            look_while_in_front(cx);
         }
         was_active = active;
     })
@@ -229,6 +251,7 @@ fn finish(round: Round, cx: &mut App) {
             not_saved = Some(failure);
         }
     }
+    this.reading = reading;
     this.values = match (reading, &this.usable) {
         // It can last a moment only, and the look would jump there and back.
         (Reading::Refused, Some(usable)) => usable.clone(),
@@ -301,28 +324,39 @@ fn close(problems: &[Found], cx: &mut App) {
     cx.update_global(|this: &mut Preferences, _| this.closed.extend_from_slice(problems));
 }
 
-/// Reads the files again whenever another program changes them.
-fn follow(files: Arc<Files>, cx: &App) -> Task<()> {
-    let (sender, changes) = async_channel::bounded(1);
-    let watch = cx.background_spawn(async move { files.watch(sender) });
-    cx.spawn(async move |cx| {
-        let _watch = match watch.await {
-            Ok(watch) => watch,
-            Err(error) => {
-                // Coming back to a window still reads the files.
-                tracing::warn!(%error, "changes of the settings by others are not noticed at once");
+/// Asks every two seconds whether another program changed the file, until no window is in front.
+fn look_while_in_front(cx: &mut App) {
+    if !cx.has_global::<Preferences>() || cx.global::<Preferences>().repeats.is_some() {
+        return;
+    }
+    let repeats = cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(EVERY).await;
+            if !cx.update(look_for_changes) {
                 return;
             }
-        };
-        // The file may have changed between the start and this moment.
-        cx.update(look_again);
-        while changes.recv().await.is_ok() {
-            // Many programs save a file in several steps, which belong to one change.
-            cx.background_executor().timer(watch::QUIET).await;
-            while changes.try_recv().is_ok() {}
-            cx.update(look_again);
         }
-    })
+    });
+    cx.global_mut::<Preferences>().repeats = Some(repeats);
+}
+
+/// Asks once, and says whether a person can see the answer.
+fn look_for_changes(cx: &mut App) -> bool {
+    let is_in_front = cx.active_window().is_some();
+    let this = cx.global_mut::<Preferences>();
+    if !is_in_front {
+        if let Some(repeats) = this.repeats.take() {
+            // It runs this very function, and ends with it.
+            repeats.detach();
+        }
+        return false;
+    }
+    this.follows.look.again();
+    if this.reading == Reading::Refused {
+        // The end of a lock changes nothing that the system tells about the file.
+        start_job(cx);
+    }
+    true
 }
 
 /// Saves what is not in the file yet. The end of the app waits for the task.

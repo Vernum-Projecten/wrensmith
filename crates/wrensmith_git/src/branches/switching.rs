@@ -82,7 +82,7 @@ impl Repository {
             self.a_branch_leads_to(from, watch)?;
         }
         self.nothing_in_the_way(from.as_ref(), &target, None, watch)?;
-        // Stopping halfway would leave files of both, so this step goes to its end.
+        // Stopping halfway would leave files of both, so this step goes to its end, also when the app ends.
         let done = self.run_on_files(order, Some(&target), &watch.without_stop())?;
         // This hook cannot change anything any more, and its code is still the one of the command.
         // https://git-scm.com/docs/githooks#_post_checkout
