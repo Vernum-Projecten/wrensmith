@@ -286,7 +286,7 @@ before can be read now: a value twice, `#Door` as a value, a range and a templat
 ### A game inside the engine, measured
 
 Read and run on 30 December 2026 for [#215](https://github.com/Vernum-Projecten/wrensmith/issues/215), with
-Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. The code stands at the tag `spike/game-code`. Decided in
+Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. Decided in
 [ADR 0046](adr/0046-engine-with-the-game.md).
 
 **What was measured.** A small game with parts of its own (a choice, one that draws, one that a system
@@ -891,8 +891,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
-window and prints every registered type. It is on the branch
-[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
+window and prints every registered type.
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.
@@ -1514,15 +1513,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
   - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
-- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30.
+  Mesa of Fedora, of openSUSE and of the first Ubuntu 24.04 was read on 2026-12-31:
 
   | System | glibc | Mesa | |
   | --- | --- | --- | --- |
   | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
-  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 24.0.5 at first, now 25.2.8 | Runs, tried on Ubuntu |
   | Debian 13 | 2.41 | 25.0.7 | New enough |
-  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
-  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | 25.2.4 and 26.0.3 at first, now 25.3.6 and 26.3.3 | New enough |
+  | openSUSE Leap 16.0 | 2.40 | 24.3.3 | New enough |
   | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
   | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
   | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
@@ -2088,13 +2088,17 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
 
 Read on 31 December 2026. An AI read it, and is no lawyer.
 
-- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
-  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
-  in our two programs. We did not make a map of those.
+- **In our `dxcompiler.dll`:** parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp`, as its map shows.
+- **In our two programs:** `crt-static` links the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) into them.
+  The library of Rust 1.101.0 has `libc` 0.2.191, which names `libcmt` for that ([source](https://docs.rs/crate/libc/0.2.191/source/src/windows/mod.rs)), and Microsoft
+  says that the linker then uses "`libcmt.lib`, `libvcruntime.lib`, and `libucrt.lib`"
+  ([CRT library features](https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features)). The C++ library `libcpmt` comes "if you include one of the C++ standard library header
+  files". Of all our libraries for Windows only `blake3` builds C or assembly, and none builds C++. We did not make a map of the two programs.
 - The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
-  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  the computers of GitHub have, are a Word file, last updated on 1 October 2025. For each part of the "Distributable Code" that you distribute you must "add significant primary functionality to it in your applications",
   "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
-  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims, including attorneys’ fees, related to the distribution or use of your
+  applications, except to the extent that any claim is based solely on the Distributable Code".
 - The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
   packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
   counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
@@ -2383,8 +2387,8 @@ Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
 
 ## Exchanging two files on macOS
 
-Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
-`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours.
+It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
 
 | macOS | FAT | exFAT | HFS+ | APFS |
 |---|---|---|---|---|
@@ -2552,9 +2556,120 @@ Read on 2026-12-30.
   "Settings" in the menu of the app, people expect Command and comma, and options of one document go
   in another menu.
 
+## Games for the web, phones and headsets
+
+Read on 31 December 2026 for [ADR 0052](adr/0052-games-for-web-and-phones.md), in the source of Bevy 0.20.1 and on the pages named here.
+Nothing was built or run for these systems. "Summary" means that a search showed the text and the page itself was not opened.
+
+**What Bevy has**
+
+- [bevy.org](https://bevy.org/) names Windows, macOS, Linux, web, iOS and Android. The steps are in the
+  [README of the examples](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/README.md). WebGPU is "currently experimental".
+- Its [checks](https://github.com/bevyengine/bevy/blob/v0.20.1/.github/workflows/validation-jobs.yml) build the example for Android, install the
+  one for iOS in a simulator, and run four examples in Chromium and Firefox. They use no real phone.
+- Its [Android project](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/mobile/android_example/app/build.gradle) has `targetSdk 33` and the Android
+  Gradle Plugin 8.4.0. Both are too old for Google Play today.
+- A game has to name `android-game-activity` or `android-native-activity`. Neither is in the default features, and
+  `android-activity` 0.6.2 does not compile without one.
+- Automatic registration of types works on Android, iOS and WebAssembly, says
+  [`bevy_reflect`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/lib.rs). Our loader needs it.
+
+**What is open or missing in 0.20.1**
+
+| Subject | State |
+| --- | --- |
+| New Android phones | Galaxy S25 Ultra hangs ([26691](https://redirect.github.com/bevyengine/bevy/issues/26691)), Pixel 10 crashes ([23754](https://redirect.github.com/bevyengine/bevy/issues/23754)), Pixel 11 Pro XL stops before the first picture ([25788](https://redirect.github.com/bevyengine/bevy/issues/25788), reported for 0.19.1) |
+| Shadows and MSAA on Android | Off in the example, because some devices crash ([8214](https://redirect.github.com/bevyengine/bevy/issues/8214), [8229](https://redirect.github.com/bevyengine/bevy/issues/8229)) |
+| Keyboard on the screen | Missing on phones ([13822](https://redirect.github.com/bevyengine/bevy/issues/13822)) |
+| Safe areas | Missing ([23003](https://redirect.github.com/bevyengine/bevy/issues/23003)). `bevy_ios_safearea` 0.8.0 has them for iOS |
+| Controllers | `gilrs-core` 0.6.8 has nothing for Android and iOS |
+| Saved settings | `bevy_settings` finds no folder on phones ([25606](https://redirect.github.com/bevyengine/bevy/issues/25606)). A change was merged on 30 December and is in no release ([26303](https://redirect.github.com/bevyengine/bevy/pull/26303)) |
+| Changed assets on Android | ["Watching for changes is not supported"](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/android.rs) |
+| Web | One thread, so sound can stutter. One build has WebGL2 or WebGPU and never both ([13168](https://redirect.github.com/bevyengine/bevy/issues/13168)) |
+| Apple TV | An open wish ([13058](https://redirect.github.com/bevyengine/bevy/issues/13058)) |
+
+**Tools**
+
+| Tool | Newest | Licence | Use |
+| --- | --- | --- | --- |
+| [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | 4.1.2, August 2025 | MIT or Apache-2.0 | Yes. Bevy's own steps use it, and it asks for pages of 16 KB |
+| [`wasm-bindgen`](https://github.com/wasm-bindgen/wasm-bindgen) | 0.2.132, December 2026 | MIT or Apache-2.0 | Yes |
+| [Bevy CLI](https://github.com/TheBevyFlock/bevy_cli) | 0.1.0-alpha.2, September 2025 | MIT or Apache-2.0 | To be tried for the web. It calls itself unofficial, and has nothing for phones |
+| [`cargo-mobile2`](https://github.com/tauri-apps/cargo-mobile2) | 0.23.0, November 2026 | MIT or Apache-2.0 | No. "We currently cannot offer support or fix issues for uses outside of Tauri" |
+| [`cargo-apk`](https://github.com/rust-mobile/cargo-apk) | 0.11.0, December 2026 | MIT or Apache-2.0 | No. Bevy calls it deprecated |
+| [`bevy_mod_openxr`](https://github.com/awtterpip/bevy_oxr) | 0.6.0, June 2026 | MIT or Apache-2.0 | Later. It is for Bevy 0.19, and [0.20 is an open pull request](https://redirect.github.com/awtterpip/bevy_oxr/pull/212) |
+
+**Rules and costs**
+
+- Google Play: [25 USD once](https://support.google.com/googleplay/android-developer/answer/6112435), an
+  [app bundle](https://developer.android.com/guide/app-bundle), and [API 36](https://developer.android.com/google/play/requirements/target-sdk) since 31 August 2026.
+  From 1 February 2027 it refuses updates without [pages of 16 KB](https://developer.android.com/guide/practices/page-sizes). A new personal account needs
+  [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465).
+- Google [checks who makes an app](https://developer.android.com/developer-verification/guides/faq) also outside its store, since 30 September 2026 in some
+  countries and in 2027 everywhere. `adb` stays free of it.
+- The Android tools need about 1.0 GB on Windows and Linux and 1.3 GB on macOS, by Google's
+  [list of packages](https://dl.google.com/android/repository/repository2-3.xml), without Java, Gradle and Rust. Android Studio is not needed.
+- Apple: [99 USD a year](https://developer.apple.com/programs/enroll/) for the store and TestFlight. Without it a game runs on your own device
+  [for 7 days](https://developer.apple.com/support/compare-memberships/). [Xcode 27](https://developer.apple.com/support/xcode/) needs macOS 26.6.
+- The [agreement for Xcode](https://www.apple.com/legal/sla/docs/xcode.pdf) (EA2002, 2.7) forbids to "install, use or run the Apple Software" on a computer that is
+  not Apple's. GitHub has Macs with Xcode 27 under the label
+  [`xcode-27`](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+- With [Play App Signing](https://developer.android.com/studio/publish/app-signing) Google keeps the real key, and a lost upload key can be replaced.
+
+**Pictures.** Bevy packs them as BCn, or as ASTC when the variable `BEVY_COMPRESSED_IMAGE_SAVER_ASTC` is set
+([note](https://github.com/bevyengine/bevy/blob/v0.20.1/_release-content/release-notes/compressed_image_saver.md)). The choice counts for a whole run. For the web Bevy
+advises Basis Universal. ASTC works on [more than 80 % of Android devices](https://developer.android.com/guide/playcore/asset-delivery/texture-compression).
+
+**Our crates.** By `cargo tree --target`, `wrensmith_bsn` and `wrensmith_loader` bring only Rust code and Bevy on Android, iOS and the web.
+`wrensmith_link` uses a Unix socket on the same computer, so it cannot reach a phone.
+
+**Folders for Gradle and Xcode in other tools.** Expo [makes them again and ignores them in Git](https://docs.expo.dev/workflow/continuous-native-generation/). Tauri
+[makes them once](https://v2.tauri.app/start/project-structure/). Godot puts a Gradle project
+[into the game](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) when somebody needs it.
+
+**Consoles.** Godot received finished code for consoles on
+[4 December 2026](https://godotengine.org/article/godot-foundation-receives-donation-of-console-porting-technology-from-w4-games), and gives it only to developers
+with a licence of the maker. Microsoft's console tools come "under confidential license" (summary of its
+[GDK pages](https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/development-downloads/access-resources?view=gdk-2604)).
+
+## Wrensmith on ARM
+
+Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing was built or run.
+
+| Part | Windows on ARM | Linux on ARM |
+| --- | --- | --- |
+| [Rust](https://doc.rust-lang.org/stable/rustc/platform-support.html) | Tier 1 with host tools | Tier 1 with host tools |
+| [wgpu 30.0.2](https://github.com/gfx-rs/wgpu/blob/v30.0.2/.github/workflows/ci.yml) | Tier 2 | Tier 1 |
+| Bevy 0.20.1, GPUI 0.3.0, GPUI Kit 1.2.0 | Not in their checks. [Zed 1.33.0](https://github.com/zed-industries/zed/releases/tag/v1.33.0) ships with GPUI for it | The same |
+| [Blender 5.3.1](https://download.blender.org/release/Blender5.3/) | Yes | No download |
+| [Claude Code](https://code.claude.com/docs/en/setup), [Codex 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0) | Yes | Yes |
+| [Antigravity](https://antigravity.google/download) | The app. The page names no processor for the CLI | The same |
+| WiX 7.0.1, `appimagetool` 1.9.1 | [Knows ARM64](https://github.com/wixtoolset/wix/blob/v7.0.1/src/api/wix/WixToolset.Data/Platform.cs) | [Has an `aarch64` file](https://github.com/AppImage/appimagetool/releases/tag/1.9.1) |
+
+- **Our `Cargo.lock`.** `cargo tree` for both programs gives nearly the same crates as for x86-64. Of C code, Windows has only `blake3`, which has its own for ARM.
+  `ring` and `aws-lc-sys` need Clang there, and neither program uses them.
+- **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
+  a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
+  `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
+  a program like ours was found.
+- **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public
+  repositories". A Team plan runs [60 jobs at once](https://docs.github.com/en/actions/reference/limits).
+- **Our checks.** The [run of 31 December](https://github.com/Vernum-Projecten/wrensmith/actions/runs/53024907567) took 14 minutes. Its 15 jobs for the three systems used 119 minutes of
+  computers: Windows 51, macOS 46 and Linux 22.
+- **Raspberry Pi.** Bevy crashed on a Pi 5 ([18867](https://redirect.github.com/bevyengine/bevy/issues/18867), open, for 0.16) and was slow on a Pi 4
+  ([14253](https://redirect.github.com/bevyengine/bevy/issues/14253)). Zed had broken pictures there ([39806](https://redirect.github.com/zed-industries/zed/issues/39806), closed).
+- **Macs with Intel.** macOS 26 is Apple's last version for them (summary of the
+  [release notes](https://developer.apple.com/documentation/macos-release-notes/macos-26_4-release-notes)). A game can still be built for them: Rust has the target in tier 2.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
+- That a game with `wrensmith_loader` runs on Android, iOS and the web ([#328](https://github.com/Vernum-Projecten/wrensmith/issues/328),
+  [#329](https://github.com/Vernum-Projecten/wrensmith/issues/329)).
+- Which reasons a game made with Bevy has to give in Apple's
+  [privacy file](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+- That a program for x86-64 has the fault of Qualcomm graphics too. All reports are of programs for ARM.
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
   and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes
