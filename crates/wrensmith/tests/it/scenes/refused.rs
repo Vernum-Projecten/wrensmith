@@ -1,0 +1,227 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What the app does when the graphics card or its driver ends the engine, and which scene it closes.
+
+use super::*;
+
+/// Whether the card in the tab says this. Problems says it too.
+fn is_on_the_card(text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let all = words(window, cx);
+    all.iter().filter(|words| words.contains(text)).count() == 2
+}
+
+#[gpui_kit::test]
+fn a_graphics_card_that_does_not_open_is_tried_often_and_then_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"card ".repeat(5)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    let clock = cx.executor().now();
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    assert!(is_on_the_card("The graphics card did not open", window, cx));
+    assert_eq!(starts(&desk).len(), 5, "the first start and four more");
+    let took = cx.executor().now().duration_since(clock);
+    assert!(took >= Duration::from_secs(20), "only {took:?} of pauses");
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 6);
+}
+
+/// The refusal came while the project opened, so there is no scene that it could belong to.
+#[gpui_kit::test]
+fn a_shader_that_is_refused_before_any_scene_closes_none(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), "early").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 2, "it starts again by itself");
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+#[gpui_kit::test]
+fn a_shader_that_is_always_refused_before_any_scene_is_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"early ".repeat(5)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    let words = "could not prepare a part of the 3D view";
+    assert!(is_on_the_card(words, window, cx));
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// Only what this scene shows can need that shader, so the others open.
+#[gpui_kit::test]
+fn a_scene_whose_shader_is_always_refused_stays_closed_and_the_others_open(
+    cx: &mut TestAppContext,
+) {
+    let (desk, folder) = prepare(&["island.bsn", "good.bsn"]);
+    write(&desk.path("programs/ends"), &"shader ".repeat(5)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    let clock = cx.executor().now();
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    let words = "could not prepare a part of the 3D view";
+    assert!(is_on_the_card(words, window, cx));
+    assert_eq!(starts(&desk).len(), 5, "the first start and four more");
+    let took = cx.executor().now().duration_since(clock);
+    assert!(took >= Duration::from_secs(20), "only {took:?} of pauses");
+    choose("good.bsn", window, cx);
+    wait_for("the picture", cx, draws("good.bsn"));
+    choose("island.bsn", window, cx);
+    click("open-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert!(
+        !closed_scenes(&desk).contains("island.bsn"),
+        "a driver changes"
+    );
+}
+
+#[gpui_kit::test]
+fn a_driver_that_refuses_shaders_in_two_scenes_is_told_as_such(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "good.bsn"]);
+    write(&desk.path("programs/ends"), &"shader ".repeat(10)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    choose("good.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    let words = "could not prepare a part of the 3D view";
+    assert!(is_on_the_card(words, window, cx));
+    assert_eq!(starts(&desk).len(), 10);
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("good.bsn"));
+}
+
+/// Each engine works for more than a minute, so the pauses begin anew every time.
+#[gpui_kit::test]
+fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    for times in 1..=3 {
+        wait_for("the picture", cx, draws("island.bsn"));
+        assert_eq!(starts(&desk).len(), times);
+        refuse_a_shader_later(&desk, window, cx);
+    }
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3);
+}
+
+/// Lets the engine work for a while, and then its driver refuses something.
+fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(90));
+    activate(window, cx);
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    VisualTestContext::from_window(window, cx).simulate_click(inside, Modifiers::default());
+    key_down("x", window, cx);
+    let last = starts(desk).pop().unwrap();
+    wait_so("the end of the engine", cx, |_| !is_running(last));
+}
+
+/// Nothing is in the view, so there is no scene to close.
+#[gpui_kit::test]
+fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["mistake.bsn"]);
+    write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("mistake.bsn", window, cx);
+    // The app sends this one right after each question for a scene.
+    let questions = || {
+        let inputs = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
+        inputs.matches("AllReleased").count()
+    };
+    for times in 1..=3 {
+        let before = questions();
+        // Until then the card is still the one from the engine before.
+        wait_so("the question", cx, |_| {
+            starts(&desk).len() == times && questions() > before
+        });
+        wait_words("a bracket is missing", cx);
+        cx.executor().advance_clock(Duration::from_secs(90));
+        click("open-again", cx);
+        let last = starts(&desk).pop().unwrap();
+        wait_so("the end of the engine", cx, |_| !is_running(last));
+    }
+    // The card tells the mistake in the scene first.
+    click("open-again", cx);
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 3);
+}
+
+/// A picture came between the two scenes, so the driver can do its work, and each scene has its own fault.
+#[gpui_kit::test]
+fn two_scenes_whose_shaders_are_refused_stay_closed_after_a_picture_in_between(
+    cx: &mut TestAppContext,
+) {
+    let (desk, folder) = prepare(&["island.bsn", "good.bsn"]);
+    let ends = "shader ".repeat(5) + &"later ".repeat(3);
+    write(&desk.path("programs/ends"), &ends).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    choose("good.bsn", window, cx);
+    for _ in 0..3 {
+        wait_for("the picture", cx, draws("good.bsn"));
+        refuse_a_shader_later(&desk, window, cx);
+    }
+    wait_words("This scene stays closed", cx);
+}
+
+/// It ended twice in a row without a word, and it never came to the scene.
+#[gpui_kit::test]
+fn an_engine_that_ends_before_its_project_is_open_closes_no_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), "away away").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 3);
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+/// The scene ends the engine twice, and in between it was the graphics card.
+fn stays_closed_after_the_second_time(fault: &str, cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &format!("crash {fault} crash")).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert!(closed_scenes(&desk).contains("island.bsn"));
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_is_known_although_the_card_did_not_open_once(
+    cx: &mut TestAppContext,
+) {
+    stays_closed_after_the_second_time("card", cx);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_is_known_although_a_shader_was_refused_once(
+    cx: &mut TestAppContext,
+) {
+    stays_closed_after_the_second_time("shader", cx);
+}

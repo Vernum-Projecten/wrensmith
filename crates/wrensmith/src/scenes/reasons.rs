@@ -104,6 +104,8 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::GraphicsHang => Text::new("reason.graphics_hang"),
         ReasonCode::GraphicsMemoryFull => Text::new("reason.graphics_memory_full"),
         ReasonCode::GraphicsFailed => Text::new("reason.graphics_failed"),
+        ReasonCode::ShaderRefused => Text::new("reason.shader_refused"),
+        ReasonCode::GraphicsNotOpened => Text::new("reason.graphics_not_opened"),
         ReasonCode::SystemRefused => Text::new("reason.system_refused"),
         _ => return None,
     })
