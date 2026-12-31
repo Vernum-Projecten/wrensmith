@@ -70,6 +70,7 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         for file in [
             "Cargo.toml",
             "AGENTS.md",
+            "src/lib.rs",
             "src/main.rs",
             "wrensmith.toml",
             "assets/scenes/first.bsn",
@@ -80,6 +81,9 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
                 "{file}: {text}"
             );
         }
+        let code = |file| fs::read_to_string(created.root().folder().join("src").join(file));
+        assert_eq!(code("main.rs")?, "fn main() {\n    my_island::main();\n}\n");
+        assert!(code("lib.rs")?.contains("#[bevy_main]\npub fn main() {"));
         let look = look_at(created.root().folder())?;
         assert_eq!(look.problems, []);
         assert_eq!(look.code.build_scripts, Vec::<PathBuf>::new());
@@ -93,6 +97,11 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         let source = LoaderSource::of_this_version();
         let proposal = propose(created.root(), &game, Wish::Add, &source)?;
         assert_eq!(proposal, Proposal::default());
+        // It can take its two lines away again, and `main.rs` has none of them.
+        let proposal = propose(created.root(), &game, Wish::Remove, &source)?;
+        let files: Vec<_> = proposal.changes.iter().map(|change| &change.file).collect();
+        assert_eq!(files, [Path::new("src/lib.rs"), Path::new("Cargo.toml")]);
+        assert_eq!(proposal.by_hand, []);
         let scenes = find(created.root());
         assert_eq!(scenes.scenes, [PathBuf::from("assets/scenes/first.bsn")]);
     }
