@@ -82,9 +82,10 @@ this and is no lawyer. What could be done:
 
 - The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too,
   and only the rules of the repository for tags can stop another tag. They cover `v*` and not `dxc-*` yet, which is a setting of the owner.
-- The release waits for an approval in the environment `release`, which lets in `main` and the tags `v*`. Until the owner adds `dxc-*`
-  there, GitHub refuses to publish. The rule for tags comes first: a tag on another commit brings its own workflow, and after an
-  approval that could read the keys of this environment.
+- The release waits for an approval in an environment of its own, `directx-compiler`, which holds no key. The one of the app, `release`, has the
+  keys, and a tag on another commit brings its own workflow. GitHub makes an environment that is missing without any protection, so the
+  workflow asks GitHub first, and stops when nobody has to approve or anything but a tag `dxc-*` gets in. That check stands in the
+  tagged commit too, so the rule for tags has to come first. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the order.
 - An update is a new commit in the workflow, a new number in `version.inc`, one run, and a look at the
   licences. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the steps. The makers published five
   versions in 2026 that were no preview.

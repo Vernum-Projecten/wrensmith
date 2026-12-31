@@ -2025,8 +2025,12 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
   (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
   <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
 - **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
-  Ours, `release`, has `main` and `v*`, and asks the owner. We read that from GitHub on 31 December 2026.
   <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
+  An environment that a job names and that is missing gets made, and "will not have any protection rules".
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  A job can ask before that with its own token: both questions want "Actions" (read), and none for public resources.
+  <https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>.
+  Read on 31 December 2026.
 
 ### The C++ libraries of Microsoft in our programs
 

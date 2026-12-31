@@ -59,6 +59,14 @@ We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). 
 the app and the website do not see them. **There is none yet, and nobody pushes such a tag before the owner answered the open
 question in that record.** Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
 
+Before the first tag, the owner sets this once, in this order:
+
+- the ruleset "release tags" gets `refs/tags/dxc-*`
+- a new environment `directx-compiler`, with the owner as the required reviewer, only the tags `dxc-*`, and no secret
+
+The workflow refuses a tag while that environment is missing or open for more. The ruleset comes first, because a tag
+on another commit brings its own copy of that check.
+
 1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
    Put its commit, with the full hash, in `.github/workflows/directx-compiler-build.yml`. The version goes in
    `packaging/windows/compiler/version.inc`. Its last number starts at 1 and goes up when we build the same version again.
@@ -66,8 +74,7 @@ question in that record.** Look for a new version when wgpu or Bevy goes up, or 
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
 3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
    takes less than an hour. It looks at the version, who signed it and `main` before it builds. When two computers made the same file and all tests of
-   the engine pass with it, it waits for an approval, and then publishes. Before the first one, `dxc-*` has to stand in the ruleset "release tags",
-   and after that in the tags of the environment `release`.
+   the engine pass with it, it waits for an approval, and then publishes.
 
    ```sh
    git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1
