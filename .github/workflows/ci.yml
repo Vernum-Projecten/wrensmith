@@ -157,6 +157,8 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
+      - name: Packages of Ubuntu
+        run: .github/actions/ubuntu-packages/packages.sh --self-test
       - name: What a release has to know
         run: |
           set -euo pipefail
@@ -164,14 +166,16 @@ jobs:
           packaging/version.sh --self-test
           packaging/linux/start.sh
           packaging/versions.sh --self-test
+          packaging/windows/compiler/tag.sh --self-test
           scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
+      - name: Tools of a Linux desktop
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: desktop
+          cache: true
       - name: What a Linux desktop shows about the app
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
-          packaging/linux/check.sh
+        run: packaging/linux/check.sh
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).
@@ -229,12 +233,10 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -290,14 +292,10 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev \
-            xvfb libvulkan1 mesa-vulkan-drivers \
-            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app display driver fonts
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -366,6 +364,12 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      - name: Tools that make disks on Linux
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: disks
+          cache: true
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
@@ -373,9 +377,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get install -y --no-install-recommends dosfstools exfatprogs e2fsprogs
-          fi
           cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
             --no-fail-fast -E 'test(/^disks::/)'
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
@@ -409,10 +410,10 @@ jobs:
           persist-credentials: false
       - name: A driver that draws without a graphics card on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: driver
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -438,6 +439,19 @@ jobs:
         env:
           WRENSMITH_ENGINE_LOG: all
         run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
+      # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
+      # the count of our engine's errors.
+      - name: Work that macOS stopped or ignored
+        if: always() && runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          log show --last 40m --style compact --predicate \
+            'process == "wrensmith_engine" AND eventMessage CONTAINS "command buffer was aborted"' |
+            sed -nE 's/^[0-9-]+ ([0-9:]+).* wrensmith_engine\[([0-9]+):.*:kIOGPUCommandBufferCallbackError([A-Za-z]+).*/\2 \3 \1/p' |
+            awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
+              END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
+                if (!NR) print "none" }'
       # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which check what
       # users get. The library stays in this job, and without the download only this number lacks.
       - name: The compiler of Microsoft for DirectX 12
@@ -467,6 +481,8 @@ jobs:
           'there=true' >> $env:GITHUB_OUTPUT
       - name: The first picture with the compiler of Microsoft
         if: steps.compiler.outputs.there == 'true'
+        env:
+          WRENSMITH_COMPILER: dxcompiler.dll
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
@@ -498,12 +514,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Libraries of Bevy on Linux
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
-            libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy driver
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
