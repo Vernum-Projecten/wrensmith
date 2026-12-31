@@ -506,6 +506,79 @@ fn a_choice_by_hand_takes_nothing_from_an_open_project() -> Answer {
     Ok(())
 }
 
+/// The numbers of files say less on such a disk, and on Windows it has none.
+#[test]
+#[ignore = "it makes a disk"]
+fn a_like_file_on_such_a_disk_is_noticed() -> Answer {
+    for kind in Kind::COARSE {
+        let on = on_a_disk(*kind)?;
+        crate::record::notices_a_like_file(&on.world)
+            .map_err(|error| format!("{kind:?}: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Such a disk keeps no moment for a change of its own and no number. After it was away, a file that was
+/// replaced with the old time looks like the one before.
+#[cfg(unix)]
+#[test]
+#[ignore = "it makes a disk"]
+fn a_like_file_is_noticed_after_the_disk_was_away() -> Answer {
+    let moment = SystemTime::now() - Duration::from_hours(1);
+    let put = |path: &Path, text: &str| {
+        fs::write(path, text)?;
+        let file = fs::File::options().write(true).open(path)?;
+        file.set_modified(moment)
+    };
+    let ways = [
+        "rm game/a && cp -p like/a game/a",
+        "cp -p like/a game/a",
+        "tar -cf like.tar -C like a && tar -xf like.tar -C game",
+        "",
+    ];
+    for kind in Kind::COARSE {
+        for way in ways {
+            let case = format!("{kind:?} {way}");
+            let world = World::new()?;
+            let disk = make_disk(*kind, &world.path("disk.dmg"), &world.path("disk"))?;
+            let (game, like) = (disk.at.join("game"), disk.at.join("like"));
+            fs::create_dir_all(&game)?;
+            fs::create_dir_all(&like)?;
+            put(&game.join("a"), "first")?;
+            put(&like.join("a"), "other")?;
+            // The project stays open, because the app asks each time that it opens one on such a disk.
+            let checkpoints = world.open_at(&game)?;
+            let again = || disk.take_away().and_then(|()| disk.connect());
+            again()?;
+            checkpoints.record(asked("one"), &quiet())?;
+            if way.is_empty() {
+                put(&game.join("a"), "other")?;
+            } else {
+                run_there(&disk.at, way)?;
+            }
+            again()?;
+            assert_eq!(fs::read(game.join("a"))?, b"other", "{case}");
+            let made = checkpoints.record(asked("two"), &quiet())?.checkpoint;
+            let recorded = checkpoints.file(made.id, "a".as_ref(), 99, &quiet())?;
+            assert_eq!(recorded.as_deref(), Some(&b"other"[..]), "{case}");
+        }
+    }
+    Ok(())
+}
+
+/// Runs a line as a person types it. A tool can complain that such a disk has no owners.
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test waits for a small tool of the system"
+)]
+fn run_there(folder: &Path, line: &str) -> Answer {
+    let mut shell = std::process::Command::new("sh");
+    shell.arg("-c").arg(line).current_dir(folder);
+    let _complained = shell.output()?;
+    Ok(())
+}
+
 /// Such a disk knows no second name for a file, so the copy is a real one.
 #[test]
 #[ignore = "it makes a disk"]

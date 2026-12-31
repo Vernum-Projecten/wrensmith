@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use wrensmith_checkpoint::{Progress, Rule, Step, StoreError, Way, Work};
+#[cfg(unix)]
+use wrensmith_checkpoint::{RestoreError, Restored};
 
 use crate::stopped::{is_somewhere, lies_on_a_disk, with_a_held_file};
 use crate::support::{Answer, World, asked, later, quiet, without_hash};
@@ -166,6 +168,55 @@ fn a_folder_that_left_the_project_is_told_and_waited_for() -> Answer {
             assert_eq!(checkpoints.waits_for(&quiet())?.len(), 0);
         }
         checkpoints.delete(finished.before, &quiet())?;
+    }
+    Ok(())
+}
+
+/// Nobody may look into the folder that ours lies in, for a time. Before the end the app says so and changes
+/// nothing, and after it the text is waited for.
+#[cfg(unix)]
+#[test]
+fn a_text_in_a_folder_that_is_closed_is_not_forgotten() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    for mode in [0o000, 0o444] {
+        for is_on_a_disk in [true, false] {
+            let case = format!("{mode:o} {is_on_a_disk}");
+            let world = stopped(is_on_a_disk)?;
+            let (folder, outside) = (world.game().join("folder"), world.path("outside"));
+            let set =
+                |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode));
+            let checkpoints = world.open()?;
+            let there = world.there()?;
+            set(&folder, mode)?;
+            let answer = checkpoints.finish(Way::Back, SystemTime::now(), &quiet());
+            let is_told =
+                |restored: &Restored| restored.not_connected.len() + restored.not_found.len() == 1;
+            match &answer {
+                Err(RestoreError::NoRights(named)) if named.len() == 1 => {
+                    set(&folder, 0o755)?;
+                    assert_eq!(world.there()?, there, "{case}");
+                    fs::rename(&folder, &outside)?;
+                    let finished = checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
+                    assert!(finished.as_ref().is_some_and(is_told), "{case}");
+                }
+                // The names can be read, so the rest came back.
+                Ok(Some(restored)) if mode == 0o444 && is_told(restored) => {
+                    set(&folder, 0o755)?;
+                    fs::rename(&folder, &outside)?;
+                    fs::create_dir_all(&folder)?;
+                }
+                _ => return Err(format!("{case}: {answer:?}").into()),
+            }
+            fs::remove_dir_all(&folder)?;
+            fs::rename(&outside, &folder)?;
+            set(&folder, mode)?;
+            let fetched = checkpoints.fetch_from_disks(&quiet());
+            let waits = checkpoints.waits_for(&quiet())?.len();
+            set(&folder, 0o755)?;
+            assert_eq!((fetched?.len(), waits), (0, 1), "{case}");
+            assert_eq!(checkpoints.fetch_from_disks(&quiet())?.len(), 1, "{case}");
+            is_over(&world, &case)?;
+        }
     }
     Ok(())
 }

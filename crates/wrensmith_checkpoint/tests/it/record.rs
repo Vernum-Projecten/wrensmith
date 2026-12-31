@@ -228,7 +228,10 @@ fn a_link_out_of_the_project_is_recorded_and_not_followed() -> Answer {
 /// that tells two of the same size apart.
 #[test]
 fn a_file_that_takes_the_name_of_a_like_one_is_noticed() -> Answer {
-    let world = World::new()?;
+    notices_a_like_file(&World::new()?)
+}
+
+pub(crate) fn notices_a_like_file(world: &World) -> Answer {
     world.write(".gitignore", "/ignored/\n")?;
     let moment = SystemTime::now() - Duration::from_hours(1);
     let times = fs::FileTimes::new().set_modified(moment);
@@ -248,7 +251,7 @@ fn a_file_that_takes_the_name_of_a_like_one_is_noticed() -> Answer {
     let [at, beside, ignored] = &places;
     for (from, text) in [(beside, "other"), (ignored, "third")] {
         fs::rename(from, at)?;
-        let made = checkpoints.record(asked(text), &quiet())?.id;
+        let made = checkpoints.record(asked(text), &quiet())?.checkpoint.id;
         let recorded = checkpoints.file(made, "a".as_ref(), 99, &quiet())?;
         assert_eq!(recorded.as_deref(), Some(text.as_bytes()));
     }

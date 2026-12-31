@@ -127,7 +127,9 @@ pub fn has_numbers_of_files(folder: &Path) -> bool {
 
 /// Says whether the disk of a folder gives each file a number that no other one gets.
 ///
-/// Every disk has numbers on macOS and Linux.
+/// macOS and Linux tell a number for every disk. FAT and exFAT keep none, so another file can get one that was
+/// free, and it can change when the disk is connected again. Whoever trusts the number there first asks
+/// whether the marks of the disk are sure.
 #[cfg(unix)]
 #[must_use]
 pub const fn has_numbers_of_files(_folder: &Path) -> bool {

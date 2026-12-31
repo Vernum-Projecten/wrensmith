@@ -66,9 +66,10 @@ pub struct Restored {
     /// [`Checkpoints::fetch_from_disks`] gets it when the disk is there.
     pub not_connected: Vec<Foreign<PathBuf>>,
     /// Folders of ours that a try before this one made and that are nowhere in the project now. Somebody
-    /// deleted them, or moved a folder with one out of the project. A text that a program wrote in the
-    /// moment of the crash can be in there. [`Checkpoints::fetch_from_disks`] gets it when the folder is
-    /// back, and [`Checkpoints::stop_waiting`] gives it up.
+    /// deleted them, or moved a folder with one out of the project. One in a folder that nobody may look into
+    /// is here too. A text that a program wrote in the moment of the crash can be in there.
+    /// [`Checkpoints::fetch_from_disks`] gets it when the folder is back, and
+    /// [`Checkpoints::stop_waiting`] gives it up.
     pub not_found: Vec<Foreign<PathBuf>>,
     /// Texts that a program wrote to an open file while an earlier try stopped, also those that a try
     /// gave back before this one. Tell the user where they are, because nothing else shows it.
