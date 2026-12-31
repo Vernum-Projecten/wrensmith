@@ -118,6 +118,7 @@ pub(super) enum Quitting {
     /// A person, who then gets the version that is ready.
     Person,
     /// The system, which gives the app only a moment. The version that is ready waits for the next end.
+    #[cfg(unix)]
     System,
 }
 

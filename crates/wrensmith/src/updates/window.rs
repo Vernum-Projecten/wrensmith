@@ -659,7 +659,7 @@ fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement
                 .into_any_element()
         }
         Some(problem) => text("why", words::problem(problem, offer)).into_any_element(),
-        None => text("why", Text::new("updates.problem.other")).into_any_element(),
+        None => text("why", Text::new("updates.problem.not_known")).into_any_element(),
     };
     let words = v_flex().flex_1().min_w_0().child(words);
     // It stands below the words of the heading, and not below its mark.

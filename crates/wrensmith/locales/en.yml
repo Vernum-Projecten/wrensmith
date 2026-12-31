@@ -583,7 +583,7 @@ updates:
     another_installation: "Windows installs something else at this moment. Try again when that is done."
     too_slow: "This computer took too long to unpack the new version. Try again when it has less to do."
     not_in_place: "Wrensmith %{version} did not take its place, so the old version started again. Try again."
-    other: "Something went wrong. The log says more."
+    not_known: "Something went wrong. The log says more."
 
 # The page that makes a new project.
 new_project:

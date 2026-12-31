@@ -104,7 +104,7 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
             let version = version.to_string();
             return Text::new("updates.problem.not_in_place").with(&[("version", &version)]);
         }
-        _ => Text::new("updates.problem.other"),
+        _ => Text::new("updates.problem.not_known"),
     };
     text.into()
 }
