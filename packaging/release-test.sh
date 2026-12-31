@@ -136,7 +136,7 @@ printf '<!-- SPDX -->\n\n## New\n- One\n```\n# code\n```\n' > docs/releases/0.2.
 save good
 commit="$(git rev-parse HEAD)"
 # An older line, another kind of tag and a draft hold nothing back.
-echo '[{"tag_name": "v1.0.0", "draft": false}, {"tag_name": "dxc-9.9.9-1", "draft": false},
+echo '[{"tag_name": "v1.0.0", "draft": false}, {"tag_name": "other-9.9.9", "draft": false},
   {"tag_name": "v0.9.0", "draft": true}, {"tag_name": "v0.1.9", "draft": false}]' > "$T/releases"
 ok "the tag is made and sent" answers 0.2.0 send
 ok "for the right commit" [ "$(git ls-remote origin 'refs/tags/v0.2.0^{}' | cut -f1)" = "$commit" ]
@@ -154,7 +154,7 @@ echo tag > "$T/kind"
 echo false > "$T/verified"
 ok "one that nobody knows" no run look v0.2.0
 good
-ok "a tag of another kind" no run look dxc-1.0.0-1
+ok "a tag of another kind" no run look other-1.0.0
 
 # The scripts of a newer commit pack the app of the tag.
 echo new | tee app packaging/tool packaging/oldest.json > /dev/null

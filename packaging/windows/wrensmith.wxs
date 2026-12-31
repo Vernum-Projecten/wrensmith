@@ -43,6 +43,11 @@
       <Component>
         <File Id="Engine" Source="$(Programs)\wrensmith_engine.exe" />
       </Component>
+      <!-- The compiler for DirectX 12 (ADR 0040). Its version only goes up with its source. When
+           the one that is there has the same version, Windows Installer keeps it, and both are right. -->
+      <Component>
+        <File Id="Compiler" Source="$(Programs)\dxcompiler.dll" />
+      </Component>
       <Files Directory="LICENCES" Include="$(Programs)\licences\**" />
     </ComponentGroup>
 

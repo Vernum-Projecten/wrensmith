@@ -103,6 +103,7 @@ function Invoke-Case {
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
+      Check 'the compiler beside the engine' True (Test-Path (Join-Path $place 'dxcompiler.dll'))
       Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
       Check-Version 'updated' $new
       Check 'who looks after the new app' '' (Test-Keeper $place App)
@@ -250,6 +251,8 @@ function New-Packages {
       $file.Close()
     }
     Remove-Item "$programs\*.pdb" -ErrorAction Ignore
+    # Two releases mostly bring the same compiler, with the same version in it.
+    Copy-Item "$env:SystemRoot\System32\version.dll" "$programs\dxcompiler.dll"
     'one' | Set-Content "$programs\licences\$version.txt"
     'two' | Set-Content "$programs\licences\deep\two.txt"
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
