@@ -21,7 +21,9 @@
 //! 4. [`LoadScene`](wrensmith_link::message::LoadScene) opens a scene and puts it in front. Its answer comes from the
 //!    file, also without an engine. [`News::InView`] says that the picture shows it, and [`News::NotInView`] that the
 //!    engine does not take it.
-//! 5. Before the app closes something, it takes [`Project::person_decides`], and keeps that until the person decided.
+//! 5. Before the app closes something, it takes [`Project::person_decides`], and keeps that until the person decided and
+//!    the desk answered. Every window that asks takes its own one. Without it a save of an agent that waits still writes
+//!    the file while the person looks at the question.
 //!    Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
 //!    same ones back with [`Unsaved::ThrowAway`].
 //! 6. The app passes a press in the view on to the engine, and tells the desk with [`Project::drag_begins`], and

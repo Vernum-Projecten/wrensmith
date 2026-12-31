@@ -3,7 +3,7 @@
 
 # 0048: The app holds the open scenes, and the engine follows
 
-Status: proposed, 2026-12-30. The desk and the copy in the engine are built, and the app does not use them yet.
+Status: accepted, 2026-12-31. The desk and the copy in the engine are built, and the app does not use them yet.
 Changes point 2 of [ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
 
 ## Context
@@ -30,7 +30,7 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
      and asks again about anything newer, such as an edit that came just before.
    - While the person is asked about unsaved edits, agents wait with everything that changes a scene or a file. After
      two seconds they get the answer that the person is asked, and that they can ask again. So "do not save" keeps its
-     meaning. The app says when it asks, from before the question until its answer is carried out.
+     meaning. Every window that asks says so to the desk, from before the question until its answer is carried out.
 2. **The engine holds a copy without a list of undo.** Its view goes on reading a `Document`, as now.
 
    | From the app | What is in it |

@@ -133,6 +133,10 @@ impl Project {
 }
 
 /// The person decides about unsaved edits as long as this is there.
+///
+/// Drop it after the answer to [`Unsaved::ThrowAway`], and not before, or a save that waits can come first. It keeps the
+/// desk open as a [`Project`] does. The last one of them closes the desk and waits for the disk, so that must never
+/// happen on the thread of a window.
 #[must_use = "agents go on as soon as it is dropped"]
 #[derive(Debug)]
 pub struct PersonDecides(Project);
