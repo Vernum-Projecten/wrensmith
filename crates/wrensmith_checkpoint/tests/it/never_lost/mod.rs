@@ -434,8 +434,13 @@ fn crash_with_held(
     recorded = guard.check(&(name, at, since))?;
     guard.act(Do::Hold(name), &recorded);
     let is_unfinished = guard.world.open()?.unfinished(&quiet())?.is_some();
+    // Somebody can have put a file or a link in the place of the folder, and no disk begins there.
+    let is_real_folder = |at: &str| {
+        let there = guard.world.game().join(at).symlink_metadata();
+        there.is_ok_and(|there| there.is_dir())
+    };
     match (disk, folder) {
-        (Some(back), Some(at)) if is_unfinished && !is_closed => {
+        (Some(back), Some(at)) if is_unfinished && !is_closed && is_real_folder(at) => {
             lies_on_a_disk(guard.world, at)?;
             if place == Lies::OnAnUnsureDisk {
                 forget_mark(guard.world)?;
@@ -580,6 +585,33 @@ fn a_text_from_an_end_that_was_refused_is_in_a_checkpoint() -> Answer {
         is_hidden: false,
     };
     run(&[crash, Phase::Damage("b/c"), Phase::Act(vec![write])])
+}
+
+/// Somebody put a file in the place of the folder, so no disk can begin there.
+#[test]
+fn a_file_in_the_place_of_a_folder_is_no_disk() -> Answer {
+    for way in [Way::On, Way::Back] {
+        let crash = Phase::CrashWithHeld {
+            name: "b/c",
+            at: 0,
+            since: Since::Nothing,
+            disk: Some(None),
+            place: (Lies::Usual, false),
+            way,
+            around: Around {
+                during: Vec::new(),
+                stops_after: None,
+                is_fresh: false,
+            },
+        };
+        let file = Do::Write {
+            name: "b",
+            is_large: false,
+            is_hidden: false,
+        };
+        run(&[Phase::Act(vec![Do::Remove("b"), file]), crash])?;
+    }
+    Ok(())
 }
 
 /// Records, and compares the checkpoint with what is there.

@@ -237,6 +237,16 @@ proptest! {
     }
 }
 
+/// The changes of the second commit lay in the folder and were thrown away. Then the first copy was taken for
+/// it, and the app said that everything was done.
+#[test]
+fn a_commit_whose_changes_were_thrown_away_is_made() -> Answer {
+    for number in [15, 16] {
+        goes_on_after_a_kill(Does::Copies, number).map_err(|error| format!("{number}: {error}"))?;
+    }
+    Ok(())
+}
+
 /// Git can be ended where it cannot go on by itself any more. Then leaving is the way.
 #[test]
 fn a_rebase_that_was_ended_anywhere_can_be_left() -> Answer {
