@@ -450,7 +450,8 @@ jobs:
           WRENSMITH_ENGINE_LOG: all
         run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
       # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
-      # its own log (docs/research.md). This log is public, so only the errors of our engine are counted.
+      # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
+      # the count of our engine's errors.
       - name: Work that macOS stopped or ignored
         if: always() && runner.os == 'macOS'
         run: |
