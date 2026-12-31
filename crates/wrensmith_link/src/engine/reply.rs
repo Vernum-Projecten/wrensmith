@@ -36,17 +36,13 @@ impl<Q: Question> Reply<Q> {
     pub fn give(self, answer: Q::Answer) {
         let number = self.slip.number;
         let answer = Box::new(answer);
-        let shared = self
-            .slip
-            .opens_project
-            .then(|| Arc::clone(&self.slip.shared));
         self.slip.send(Outgoing::Answer { number, answer });
-        if let Some(shared) = shared {
-            let _is_heard = shared.flush(HEARD);
-        }
     }
 
     /// Says why there is no result.
+    ///
+    /// For an [`OpenProject`](crate::message::OpenProject) this waits too. Without the reason the app
+    /// would start one engine after the other for a folder that none can open.
     pub fn refuse(self, refusal: Refusal) {
         self.slip.refuse(refusal);
     }
@@ -105,6 +101,9 @@ impl ReplySlip {
     fn send(mut self, answer: Outgoing) {
         self.used = true;
         self.shared.answer(self.number, answer);
+        if self.opens_project {
+            let _is_heard = self.shared.flush(HEARD);
+        }
     }
 }
 

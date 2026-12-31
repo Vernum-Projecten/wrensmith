@@ -229,6 +229,18 @@ fn an_engine_that_never_opens_its_project_has_an_end(cx: &mut TestAppContext) {
     assert!(!closed_scenes(&desk).contains("island.bsn"));
 }
 
+/// The engine crashes right after it said so. Without the reason, the app would start it again and again.
+#[gpui_kit::test]
+fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), "refuses").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("The folder of the game cannot be read", cx);
+    assert_eq!(starts(&desk).len(), 1);
+}
+
 /// The scene ends the engine twice, and in between it was the graphics card.
 fn stays_closed_after_the_second_time(fault: &str, cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["island.bsn"]);

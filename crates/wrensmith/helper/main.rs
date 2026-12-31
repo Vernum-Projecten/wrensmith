@@ -52,6 +52,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
+                if wanted(&program)?.as_deref() == Some("refuses") {
+                    reply.refuse(Refusal::FolderAway);
+                    crash();
+                }
                 end_as_wanted(&link, &program, Moment::Project)?;
                 project = Some(question.folder.open()?);
                 reply.give(Done::new());
@@ -174,6 +178,21 @@ fn crash_because_of(scene: &str, program: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Returns the word of the test for this start, if there is one.
+fn wanted(program: &Path) -> io::Result<Option<String>> {
+    let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
+        return Ok(None);
+    };
+    let word = words.split_whitespace().nth(starts_before(program)?);
+    Ok(word.map(ToOwned::to_owned))
+}
+
+/// Returns how many engines the app started before this one.
+fn starts_before(program: &Path) -> io::Result<usize> {
+    let starts = fs::read_to_string(program.with_file_name("starts"))?;
+    Ok(starts.lines().count().saturating_sub(1))
+}
+
 /// When it can end.
 #[derive(Clone, Copy)]
 enum Moment {
@@ -190,20 +209,16 @@ enum Moment {
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
 /// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
 /// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project,
-/// and `held` does so when the test lets it go on.
+/// `held` does so when the test lets it go on, and `refuses` says before that the project cannot be opened.
 fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
-    let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
-        return Ok(());
-    };
-    let starts = fs::read_to_string(program.with_file_name("starts"))?;
-    let before = starts.lines().count().saturating_sub(1);
-    let word = words.split_whitespace().nth(before);
-    if matches!(now, Moment::Project) && word == Some("held") {
+    let word = wanted(program)?;
+    if matches!(now, Moment::Project) && word.as_deref() == Some("held") {
+        let before = starts_before(program)?;
         File::create(program.with_file_name(format!("held-{before}")))?;
         wait(&program.with_file_name(format!("goes-on-{before}")));
         crash();
     }
-    let code = match (now, word) {
+    let code = match (now, word.as_deref()) {
         (Moment::Scene, Some("crash")) | (Moment::Project, Some("away")) => crash(),
         (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
         (Moment::Project, Some("early"))

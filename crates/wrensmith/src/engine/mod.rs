@@ -108,7 +108,7 @@ struct Running {
     /// The graphics card gets its programs ready, so the picture lacks something.
     is_preparing: bool,
     /// Waits until the project is open.
-    _opens: Task<()>,
+    opens: Option<Task<()>>,
     /// Dropping it ends the process.
     _process: Process,
 }
@@ -468,10 +468,10 @@ impl Engine {
             while let Some(news) = link.next_news().await {
                 if matches!(news, News::Gone { .. }) {
                     // The link ends each question before it says this, so what the engine still told about
-                    // the scene comes first, such as a mistake in it.
-                    let loading = this.update(cx, |this, _| this.loading.take());
-                    if let Ok(Some(loading)) = loading {
-                        loading.await;
+                    // the project and the scene comes first, such as a mistake in it.
+                    let answers = this.update(cx, |this, _| this.last_answers());
+                    for answer in answers.into_iter().flatten().flatten() {
+                        answer.await;
                     }
                 }
                 if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
@@ -533,13 +533,22 @@ impl Engine {
             since: cx.background_executor().now(),
             is_silent: false,
             is_preparing: false,
-            _opens: opens,
+            opens: Some(opens),
             _process: process,
         });
         self.problems.forget_the_engine();
         self.load(cx);
         self.look(cx);
         cx.notify();
+    }
+
+    /// Takes what still waits for an answer about the project, and then about the scene.
+    fn last_answers(&mut self) -> [Option<Task<()>>; 2] {
+        let opens = match &mut self.stage {
+            Stage::Runs(running) => running.opens.take(),
+            _ => None,
+        };
+        [opens, self.loading.take()]
     }
 
     /// Asks for the scene of the tab in front. One that is open already is shown again.

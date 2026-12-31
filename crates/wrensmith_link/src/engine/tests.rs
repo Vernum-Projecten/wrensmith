@@ -14,7 +14,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders};
 
 use super::shared::{Incoming, LastPicture};
-use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
+use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat, Reply};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
 use crate::channel::{Listener, Stream};
@@ -104,6 +104,15 @@ fn a_question_that_nobody_knows_is_refused_and_the_next_one_works() -> Outcome {
 /// A crash at the first scene cannot take this answer along, because the engine does not go on before.
 #[test]
 fn the_answer_about_a_project_waits_until_it_is_out() -> Outcome {
+    waits_until_it_is_out(Kind::Answer, |reply| reply.give(Done::new()))
+}
+
+#[test]
+fn a_refused_project_waits_until_that_is_out() -> Outcome {
+    waits_until_it_is_out(Kind::Refusal, |reply| reply.refuse(Refusal::FolderAway))
+}
+
+fn waits_until_it_is_out(expected: Kind, answer: impl FnOnce(Reply<OpenProject>)) -> Outcome {
     const BUSY: Duration = Duration::from_millis(300);
     let (link, app) = meet()?;
     let around = tempfile::tempdir()?;
@@ -131,13 +140,13 @@ fn the_answer_about_a_project_waits_until_it_is_out() -> Outcome {
         all_said(&messages)
     });
     let start = Instant::now();
-    reply.give(Done::new());
+    answer(reply);
     assert!(start.elapsed() >= BUSY, "{:?}", start.elapsed());
     drop(link);
     let said = finish("the app reads", reads);
     assert!(
         said.iter()
-            .any(|(kind, number, _)| (*kind, *number) == (Kind::Answer, 1))
+            .any(|(kind, number, _)| (*kind, *number) == (expected, 1))
     );
     Ok(())
 }
