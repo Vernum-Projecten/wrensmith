@@ -77,7 +77,7 @@ pub(super) struct Pivot;
 #[derive(Component, Debug)]
 struct HandleCamera;
 
-/// A drag that goes on.
+/// A drag that goes on, in a scene that the engine holds. It goes when the app uses `wrensmith_desk`.
 #[derive(Debug, Default, Resource)]
 struct Dragging {
     now: Option<Drag>,
@@ -446,6 +446,31 @@ pub(super) fn end(world: &mut World) {
     state.active = false;
     state.axis = None;
     state.entity = None;
+}
+
+/// Works something out from the places that the things had before the drags of now.
+///
+/// What an agent does during a drag of the person stays when that drag is taken back, and the drag may not
+/// be in it.
+pub(crate) fn without_drags<T>(world: &mut World, work: impl FnOnce(&mut World) -> T) -> T {
+    let mut moved: Vec<(Group, Shift)> = Vec::new();
+    if let Some(drag) = world
+        .get_resource::<Dragging>()
+        .and_then(|all| all.now.as_ref())
+    {
+        moved.extend(drag.done.map(|by| (drag.group.clone(), by)));
+    }
+    if let Some(previews) = world.get_resource::<preview::Previews>() {
+        moved.extend(previews.moved().map(|(group, by)| (group.clone(), by)));
+    }
+    for (group, by) in moved.iter().rev() {
+        group.show(world, by.none());
+    }
+    let answer = work(world);
+    for (group, by) in &moved {
+        group.show(world, *by);
+    }
+    answer
 }
 
 /// Takes a drag back that goes on.

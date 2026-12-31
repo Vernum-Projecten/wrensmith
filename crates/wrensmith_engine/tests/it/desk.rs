@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
-use wrensmith_desk::{Desk, DragView, News, Project as Opened, Unsaved};
+use wrensmith_desk::{Desk, DragView, News, Project as Opened, ProjectNews, Unsaved};
 use wrensmith_link::app::{Engine, Picture};
 use wrensmith_link::message::{
     Button, CameraMove, CameraStand, ChangeView, EditScene, HandleTool, Input, InputNumber,
@@ -34,6 +34,7 @@ const LEFT: (u32, u32) = (392, 185);
 struct App {
     files: Project,
     opened: Opened,
+    news: ProjectNews,
     desk: Desk,
     _recovery: TempDir,
 }
@@ -51,7 +52,7 @@ impl App {
         files.write(SCENE, text)?;
         let recovery = tempfile::tempdir()?;
         let desk = Desk::open(Some(recovery.path().to_owned()))?;
-        let opened = desk.open_project(files.trusted()?, Unsaved::Keep).wait()?;
+        let (opened, news) = desk.open_project(files.trusted()?, Unsaved::Keep).wait()?;
         opened
             .ask(LoadScene {
                 scene: scene(SCENE),
@@ -60,6 +61,7 @@ impl App {
         Ok(Self {
             files,
             opened,
+            news,
             desk,
             _recovery: recovery,
         })
@@ -83,7 +85,7 @@ impl App {
 
     fn wait_for_view(&self) -> Outcome {
         wait_until("the scene in the view", || {
-            let mut news = std::iter::from_fn(|| self.opened.news());
+            let mut news = std::iter::from_fn(|| self.news.now());
             Ok(news.any(|news| matches!(news, News::InView { .. })))
         })
     }
@@ -114,7 +116,7 @@ impl App {
     fn wait_for_drag(&self) -> Outcome<DragView> {
         let found = std::cell::RefCell::new(None);
         wait_until("news of the drag", || {
-            if let Some(view) = self.opened.dragged() {
+            if let Some(view) = self.news.dragged() {
                 *found.borrow_mut() = Some(view);
             }
             Ok(found.borrow().is_some())
@@ -155,8 +157,12 @@ impl Drawing {
 
     /// Presses the button on the arrow, and moves the pointer to the right.
     fn begin(&self, app: &App) -> Outcome<InputNumber> {
+        self.begin_with(app, false)
+    }
+
+    fn begin_with(&self, app: &App, copies: bool) -> Outcome<InputNumber> {
         let press = self.engine.input(button(true));
-        app.opened.drag_begins(press, false);
+        app.opened.drag_begins(press, copies);
         self.wait_for_input(press)?;
         for step in 1..=12_u8 {
             let to = pointer(ARROW.0 + 5.0 * f32::from(step), ARROW.1);
@@ -233,6 +239,35 @@ fn a_drag_in_the_view_is_an_edit_of_the_app() -> Outcome {
 }
 
 #[test]
+fn a_drag_with_copies_is_one_step_and_the_first_one_stays() -> Outcome {
+    let text = two_cubes_text();
+    let app = App::with(&text)?;
+    let drawing = app.draws()?;
+    app.wait_for_view()?;
+    drawing.select()?;
+    let press = drawing.begin_with(&app, true)?;
+    let dragged = app.wait_for_drag()?;
+    assert_eq!(dragged.places.len(), 1);
+    assert_ne!(dragged.places[0].thing, ThingNumber(2), "it is the copy");
+    drawing.engine.input(button(false));
+    app.opened.let_go(press);
+    wait_until("the end of the drag", || {
+        let mut news = std::iter::from_fn(|| app.news.now());
+        Ok(news.any(|news| news == News::DragOver))
+    })?;
+    assert_eq!(app.steps()?, 1);
+    drawing.wait_for("the first cube in its place", is_blue)?;
+    let saved = app.save()?;
+    assert_eq!(
+        saved.matches("cube.gltf").count(),
+        text.matches("cube.gltf").count() + 1
+    );
+    app.undo()?;
+    assert_eq!(app.save()?, text);
+    Ok(())
+}
+
+#[test]
 fn an_engine_that_ends_in_a_drag_loses_nothing() -> Outcome {
     let text = two_cubes_text();
     let app = App::with(&text)?;
@@ -299,7 +334,7 @@ fn an_engine_can_end_at_any_moment() -> Outcome {
     let _whole = app.draws()?;
     app.wait_for_view()?;
     let began = Instant::now();
-    app.desk.close();
+    app.desk.close().wait()?;
     assert!(began.elapsed() < Duration::from_secs(10));
     Ok(())
 }

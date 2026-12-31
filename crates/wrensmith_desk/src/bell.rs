@@ -2,23 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::task::Wake;
 
 use crate::desk::Message;
 
 /// Lets the thread of the desk come round, because something is done on another thread.
 #[derive(Clone, Debug)]
-pub(crate) struct Bell(Sender<Message>);
+pub(crate) struct Bell(SyncSender<Message>);
 
 impl Bell {
-    pub(crate) const fn new(to: Sender<Message>) -> Self {
+    pub(crate) const fn new(to: SyncSender<Message>) -> Self {
         Self(to)
     }
 
     pub(crate) fn ring(&self) {
-        // Without a desk nobody waits for it.
-        let _is_heard = self.0.send(Message::LookRound);
+        // Without a desk nobody waits for it, and in a full row something else wakes the desk.
+        let _is_heard = self.0.try_send(Message::LookRound);
     }
 }
 

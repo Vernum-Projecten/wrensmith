@@ -377,7 +377,8 @@ pub(super) fn work_out(
         return Err(Refusal::NotInView);
     }
     // Something without a place cannot move, such as a thing that only holds settings.
-    let group = Group::of(world, &things).ok_or(Refusal::NoSuchThing)?;
+    let group = tools::without_drags(world, |world| Group::of(world, &things));
+    let group = group.ok_or(Refusal::NoSuchThing)?;
     let space = match space {
         HandleSpace::World => Quat::IDENTITY,
         HandleSpace::Local => group.turn,

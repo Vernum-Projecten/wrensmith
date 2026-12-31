@@ -166,6 +166,7 @@ fn questions() -> Vec<Sample> {
         question(ShowScene {
             scene: scene(),
             version: 7,
+            at: 1,
             more: 2,
             piece: vec![0, 200].into(),
         }),

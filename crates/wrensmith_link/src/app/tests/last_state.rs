@@ -24,6 +24,7 @@ fn show(name: &str, more: u32) -> AnyQuestion {
     ShowScene {
         scene: scene(name),
         version: 1,
+        at: 0,
         more,
         piece: vec![1, 2, 3].into(),
     }

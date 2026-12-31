@@ -21,16 +21,18 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 1. **A new crate, `wrensmith_desk`, holds the open scenes in the app.** It has no GPUI and no Bevy. It takes
    over opening, commands, undo, saving, the watch of the files, the recovery data and the refusal to close.
    It works on a thread of its own, so a large scene never holds up the window. The interface and the MCP server call the
-   same functions, and nothing else changes a scene. Two rules came out of the review of #181:
+   same functions, and nothing else changes a scene. Three rules came out of the reviews:
    - A question about a scene goes through the project that opened. So it never reaches a scene with the same name in the
      next project.
+   - Closing the desk itself has no time limit, because that would decide about work of a person. The desk says which
+     scenes are still to be written, and which edits could not be. The app goes on waiting or asks.
    - Closing throws away only the edits that the person was asked about. The desk names the scenes with their version,
      and asks again about anything newer, such as an edit of an agent in the meantime.
 2. **The engine holds a copy without a list of undo.** Its view goes on reading a `Document`, as now.
 
    | From the app | What is in it |
    | --- | --- |
-   | The whole scene | The text and the number of each thing, in pieces of 1 MiB, because a scene of 16 MiB does not fit one message. For the start, another scene in front, and a new engine |
+   | The whole scene | The text and the number of each thing, in numbered pieces of 1 MiB, because a scene of 16 MiB does not fit one message. An engine that misses one refuses the scene, and gets all of it again. For the start, another scene in front, and a new engine |
    | A change | The pieces of the document that differ, from version 7 to 8. It is the form in which a step of undo is kept, so a command, undo, redo and a file that changed all go the same way |
 
    | From the engine | What is in it |
@@ -70,6 +72,10 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    the end of the drag. After that the desk makes the command of the newest state and takes no later answer for this
    drag. When the engine wakes up, it gets the command as every other change, and shows what the scene has. When it does
    not, the app ends it as it does with every silent engine.
+
+   **What the person asks after the release waits for the end of the drag.** Undo, redo, a save and every other question
+   come after the step of that drag, also when they are here before the engine said where the things are. While the
+   button is still down, they end the drag first. An edit does not, so an agent can work during a drag.
 7. **A value inside a value that the file leaves out needs the engine.** For `translation.x` in a
    file without `translation`, somebody has to know the other two, and only Bevy's types do. The desk finds out before
    it runs the command, asks the engine for these values, and keeps later commands of that scene waiting.

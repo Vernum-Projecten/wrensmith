@@ -150,10 +150,10 @@ fn escape_leaves_a_thing_where_an_agent_put_it() {
     table.select(&["One", "Two"]);
     let start = grab(&mut table, Vec3::X);
     drag_on(&mut table, start, 80.0);
-    let one = table.inner_place("One").translation;
+    // The agent asked for a way up, and the drag that goes back is not in it.
     an_agent_moves(&mut table, "One");
     escape(&mut table);
-    assert_eq!(table.inner_place("One").translation, one + Vec3::Y);
+    assert_eq!(table.inner_place("One").translation, Vec3::Y);
     let two = table.inner_place("Two").translation;
     assert_eq!(two, Vec3::new(2.0, 0.0, 0.0), "nobody else moved this one");
 }

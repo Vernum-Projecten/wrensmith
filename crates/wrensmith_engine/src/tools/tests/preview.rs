@@ -3,17 +3,26 @@
 
 //! A drag in a scene that the app holds, with the app's side in this test.
 
+use bevy::app::Update;
+use bevy::ecs::name::Name;
+use bevy::ecs::query::With;
+use bevy::ecs::system::Query;
+use bevy::gizmos::transform_gizmo::TransformGizmoMode;
 use bevy::math::{Vec2, Vec3};
+use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
-    Button, ChangeShown, Dragged, FollowDrag, ForgetScene, HandleTool, Input, InputNumber, Key,
-    NamedKey, PathInProject, ShowScene, ThingAt, ThingNumber, ViewChange,
+    Button, ChangeShown, Dragged, FindPlaces, FollowDrag, ForgetScene, HandleSpace, HandleTool,
+    Input, InputNumber, Key, NamedKey, PathInProject, Position, Refusal, ShowScene, ThingAt,
+    ThingMove, ThingNumber, ViewChange,
 };
-use wrensmith_scene::{Author, Command, Done, Edit, OpenScene, ThingId};
+use wrensmith_scene::{Author, Command, Done, Edit, Holder, OpenScene, Place, ThingId};
 
-use super::change;
+use super::{VIEW_RING_MAJOR, change, grey_ring, near};
 use crate::pace::tests::{engine, hear, round};
+use crate::questions::find_places;
 use crate::scene;
 use crate::select::{self, Selected};
+use crate::tools::handles::Pivot;
 use crate::tools::table::{Table, button, camera, key, thing, to};
 use crate::tools::{TRANSFORM, end_drag, news};
 use crate::{gaze, input};
@@ -96,8 +105,12 @@ impl Both {
     /// the press.
     fn grab(&mut self, middle: Vec3) -> (Vec2, InputNumber) {
         let start = self.table.in_view(middle) + Vec2::new(50.0, 0.0);
+        (start, self.grab_at(start))
+    }
+
+    fn grab_at(&mut self, start: Vec2) -> InputNumber {
         self.inputs(&[to(start), button(Button::Left, true)]);
-        (start, self.last.into())
+        self.last.into()
     }
 
     fn drag_on(&mut self, start: Vec2, by: f32) {
@@ -147,11 +160,12 @@ impl Both {
 fn show(table: &mut Table, path: &PathInProject, scene: &OpenScene, version: u64) {
     let pieces = scene.document().hand_over();
     let mut more = u32::try_from(pieces.len()).expect("few pieces");
-    for piece in pieces {
+    for (at, piece) in (0..).zip(pieces) {
         more -= 1;
         let question = ShowScene {
             scene: path.clone(),
             version,
+            at,
             more,
             piece: piece.into_bytes().into(),
         };
@@ -420,4 +434,217 @@ fn a_scene_that_closed_is_forgotten() {
     scene::forget(world, &path("b"));
     assert_eq!(scene::in_view(world), None);
     assert_eq!(world.resource::<Selected>().of(&path("b")).len(), 0);
+}
+
+/// The person can grab the next thing before the app is done with the drag before.
+#[test]
+fn every_drag_goes_back_that_the_app_ends_without_an_edit() {
+    let mut both = both();
+    let mut presses = Vec::new();
+    for (name, x) in [("One", 0.0), ("Two", 2.0)] {
+        both.select(&[name]);
+        let (start, press) = both.grab(Vec3::new(x, 0.0, 0.0));
+        both.drag_on(start, 80.0);
+        places(both.ask(press, false, None));
+        both.let_go();
+        assert!(both.x(name) > x + 0.5);
+        presses.push(press);
+    }
+    both.end(presses[0]);
+    assert_eq!(both.x("One"), 0.0);
+    assert!(both.x("Two") > 2.5, "that one is not over");
+    both.end(presses[1]);
+    assert_eq!((both.x("One"), both.x("Two")), (0.0, 2.0));
+}
+
+#[test]
+fn the_end_of_a_drag_leaves_the_next_one_of_the_same_thing() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, first) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    places(both.ask(first, false, None));
+    both.let_go();
+    let there = both.x("One");
+    let (start, second) = both.grab(Vec3::new(there, 0.0, 0.0));
+    both.drag_on(start, 40.0);
+    places(both.ask(second, false, None));
+    let now = both.x("One");
+    assert!(now > there + 0.1, "{there} {now}");
+    end_drag(both.table.app.world_mut(), first);
+    assert_eq!(both.x("One"), now);
+    both.end(second);
+    assert_eq!(both.x("One"), 0.0);
+}
+
+fn find(both: &mut Both, name: &str, version: u64) -> Result<Vec<ThingAt>, Refusal> {
+    let thing = both.table.thing(name);
+    let question = FindPlaces {
+        scene: both.table.path.clone(),
+        version,
+        things: vec![ThingNumber(thing.number())],
+        by: ThingMove::Move(Position::new(0.0, 3.0, 0.0).expect("a way")),
+        space: HandleSpace::World,
+    };
+    find_places(both.table.app.world_mut(), &question).map(|found| found.places)
+}
+
+/// Escape takes the drag back and leaves what the agent did, so no drag may be in that.
+#[test]
+fn an_agent_moves_a_thing_from_where_the_scene_has_it_during_a_drag() {
+    let mut both = both();
+    let (one, two) = (both.table.thing("One"), both.table.thing("Two"));
+    // What is inside a thing that is dragged moves along in the picture.
+    let into = Edit::Move {
+        things: vec![two],
+        place: Place::LastIn(Holder::Thing {
+            thing: one,
+            relationship: "bevy_ecs::hierarchy::Children".to_owned(),
+        }),
+    };
+    both.edit(into);
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 80.0);
+    places(both.ask(press, false, None));
+    let there = both.x("One");
+    assert!(there > 0.5);
+    let version = both.version;
+    for (name, x) in [("One", 0.0), ("Two", 2.0)] {
+        let found = find(&mut both, name, version).expect("places");
+        assert_eq!(found[0].translation, Some([x, 3.0, 0.0]), "{name}");
+    }
+    assert_eq!(
+        both.x("One").to_bits(),
+        there.to_bits(),
+        "the picture stays"
+    );
+    let found = find(&mut both, "One", version).expect("places");
+    both.edit(edit_of(&found[0]));
+    both.escape();
+    let place = both.table.inner_place("One").translation;
+    assert_eq!(place, Vec3::new(0.0, 3.0, 0.0));
+}
+
+#[test]
+fn places_come_only_for_the_version_in_the_view() {
+    let mut both = both();
+    let version = both.version;
+    for other in [version - 1, version + 1] {
+        assert_eq!(find(&mut both, "One", other), Err(Refusal::OtherVersion));
+    }
+    assert!(find(&mut both, "One", version).is_ok());
+}
+
+/// Where the handles are, in the world.
+fn handles(both: &mut Both) -> Vec3 {
+    let world = both.table.app.world_mut();
+    let mut pivots = world.query_filtered::<&GlobalTransform, With<Pivot>>();
+    pivots.single(world).expect("the handles").translation()
+}
+
+/// The things and the handles are drawn in one picture, and what is inside a thing is too.
+#[test]
+fn the_handles_and_the_things_are_at_one_place_in_each_picture() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    places(both.ask(press, false, None));
+    for by in [60.0, 80.0, 100.0] {
+        both.drag_on(start, by);
+        let thing = both.table.place("One").translation();
+        assert!(thing.x > 0.1);
+        assert!(near(handles(&mut both), thing, 1e-4), "{thing}");
+    }
+}
+
+#[test]
+fn a_drag_turns_and_scales_in_the_picture_too() {
+    for tool in [HandleTool::Turn, HandleTool::Scale] {
+        let mut both = both();
+        change(&mut both.table, &[ViewChange::Tool(tool)]);
+        both.select(&["One"]);
+        let before = both.table.inner_place("One");
+        round(&mut both.table.app);
+        let press = if tool == HandleTool::Turn {
+            // The grey ring goes around the thing, and a pull along it turns that.
+            let ring = grey_ring(&mut both.table.app, TransformGizmoMode::Rotate);
+            let start = ring.transform_point(Vec3::X * VIEW_RING_MAJOR);
+            let start = both.table.in_view(start);
+            let press = both.grab_at(start);
+            both.inputs(&[to(start + Vec2::new(0.0, 60.0))]);
+            press
+        } else {
+            let (start, press) = both.grab(Vec3::ZERO);
+            both.drag_on(start, 60.0);
+            press
+        };
+        let (moved, _) = places(both.ask(press, false, None));
+        let now = both.table.inner_place("One");
+        assert_eq!(now.translation, before.translation);
+        let (turn, scale) = (now.rotation.to_array(), now.scale.to_array());
+        // It turns around its own middle, so it stays where it is.
+        let place = before.translation.to_array();
+        assert_eq!(moved[0].translation, Some(place));
+        if tool == HandleTool::Turn {
+            assert_ne!(now.rotation, before.rotation);
+            assert_eq!((moved[0].rotation, moved[0].scale), (Some(turn), None));
+        } else {
+            assert_ne!(now.scale, before.scale);
+            assert_eq!((moved[0].rotation, moved[0].scale), (None, Some(scale)));
+        }
+        both.end(press);
+        assert_eq!(both.table.inner_place("One"), before);
+    }
+}
+
+#[test]
+fn a_drag_of_another_scene_has_no_news() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 80.0);
+    let question = FollowDrag {
+        scene: path("b"),
+        press,
+        with_copies: false,
+        copies: None,
+    };
+    let world = both.table.app.world_mut();
+    assert_eq!(news(world, &question), Some(Dragged::Nothing {}));
+    round(&mut both.table.app);
+    assert_eq!(both.x("One"), 0.0, "and nothing moves");
+}
+
+/// The systems of a game move things in every frame. What the app writes into the file comes from the scene and from
+/// the mouse alone.
+#[test]
+fn what_a_system_of_a_game_moves_is_not_in_the_places_of_a_drag() {
+    fn game(mut things: Query<&mut Transform, With<Name>>) {
+        for mut thing in &mut things {
+            thing.translation += Vec3::new(0.25, 0.5, 0.0);
+            thing.scale *= 1.5;
+        }
+    }
+    let mut ends = Vec::new();
+    for has_game in [false, true] {
+        let mut both = both();
+        both.select(&["One"]);
+        let (start, press) = both.grab(Vec3::ZERO);
+        both.drag_on(start, 40.0);
+        places(both.ask(press, false, None));
+        if has_game {
+            both.table.app.add_systems(Update, game);
+        }
+        for by in [60.0, 80.0, 120.0] {
+            both.drag_on(start, by);
+            both.ask(press, false, None);
+        }
+        both.let_go();
+        let (last, over) = places(both.ask(press, false, None));
+        assert!(over);
+        ends.push(last);
+    }
+    assert_eq!(ends[0], ends[1]);
 }

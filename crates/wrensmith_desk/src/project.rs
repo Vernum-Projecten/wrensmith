@@ -11,7 +11,7 @@ use wrensmith_link::message::{InputNumber, PathInProject};
 use crate::ask::{Ask, DeskError, Pending, Reply};
 use crate::desk::{Inner, Message, News};
 use crate::drag::DragView;
-use crate::questions::{Order, Wish};
+use crate::questions::Wish;
 
 /// Tells one open project from the next, also when both have the same folder.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,8 +36,6 @@ pub(crate) type DragSlot = Arc<Mutex<Option<DragView>>>;
 pub struct Project {
     desk: Arc<Inner>,
     number: ProjectNumber,
-    news: Receiver<News>,
-    dragged: DragSlot,
 }
 
 impl Project {
@@ -92,27 +90,37 @@ impl Project {
         self.desk.send(Message::LetGo(self.number, press));
     }
 
-    /// Takes the newest places of the drag that goes on.
-    #[must_use]
-    pub fn dragged(&self) -> Option<DragView> {
-        let mut slot = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
-        slot.take()
+    fn send(&self, wish: Wish) {
+        self.desk.order(Some(self.number), wish);
     }
+}
 
+/// What the desk tells about a project by itself.
+///
+/// There is one for each project that opens, and it cannot be copied. Two would take the news from each other.
+#[derive(Debug)]
+pub struct ProjectNews {
+    news: Receiver<News>,
+    dragged: DragSlot,
+}
+
+impl ProjectNews {
     /// Waits for the next news. Returns nothing when the project is closed.
-    pub async fn next_news(&self) -> Option<News> {
+    pub async fn next(&self) -> Option<News> {
         self.news.recv().await.ok()
     }
 
     /// Returns the next news, when there is some.
     #[must_use]
-    pub fn news(&self) -> Option<News> {
+    pub fn now(&self) -> Option<News> {
         self.news.try_recv().ok()
     }
 
-    fn send(&self, wish: Wish) {
-        let project = Some(self.number);
-        self.desk.send(Message::Order(Order { project, wish }));
+    /// Takes the newest places of the drag that goes on.
+    #[must_use]
+    pub fn dragged(&self) -> Option<DragView> {
+        let mut slot = self.dragged.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.take()
     }
 }
 
@@ -136,7 +144,7 @@ impl Opening {
     /// # Errors
     ///
     /// Returns an error when it does not open.
-    pub async fn answer(self) -> Result<Project, DeskError> {
+    pub async fn answer(self) -> Result<(Project, ProjectNews), DeskError> {
         let opened = self.pending.answer().await?;
         Ok(project(self.desk, opened))
     }
@@ -146,19 +154,22 @@ impl Opening {
     /// # Errors
     ///
     /// Returns an error when it does not open.
-    pub fn wait(self) -> Result<Project, DeskError> {
+    pub fn wait(self) -> Result<(Project, ProjectNews), DeskError> {
         let opened = self.pending.wait()?;
         Ok(project(self.desk, opened))
     }
 }
 
-fn project(desk: Arc<Inner>, opened: Opened) -> Project {
-    Project {
+fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
+    let project = Project {
         desk,
         number: opened.number,
+    };
+    let news = ProjectNews {
         news: opened.news,
         dragged: opened.dragged,
-    }
+    };
+    (project, news)
 }
 
 /// What happens to edits that are not saved.

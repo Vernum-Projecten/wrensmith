@@ -62,3 +62,19 @@ fn damaged_bytes_are_refused() {
         }
     }
 }
+
+/// Other programs put a byte order mark at the start of a file, or take it away.
+#[test]
+fn a_copy_follows_the_mark_at_the_start_of_the_file() {
+    let mut scene = OpenScene::from_file("#A").unwrap();
+    let mut copy = Document::copy_of(&scene.document().hand_over()).unwrap();
+    for text in ["\u{feff}#A\n--\n#B", "#A\n--\n#B", "\u{feff}#A"] {
+        let done = scene.read_again(text).unwrap();
+        copy.follow(&scene.document().hand_over_change(&done))
+            .unwrap();
+        assert_eq!(scene.document().write(), text);
+        assert_eq!(copy.write(), text);
+        let whole = Document::copy_of(&scene.document().hand_over()).unwrap();
+        assert_eq!(whole.write(), text);
+    }
+}

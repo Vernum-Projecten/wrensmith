@@ -53,6 +53,8 @@ pub(crate) struct Room {
     pub(crate) view: View,
     pub(crate) questions: Questions,
     pub(crate) drag: Option<Drag>,
+    /// Those that began before the engine told the end of the one before.
+    pub(crate) next_drags: VecDeque<Drag>,
     pub(crate) bell: Bell,
     waker: Waker,
     waiting: VecDeque<News>,
@@ -69,6 +71,7 @@ impl Room {
             view: View::default(),
             questions: Questions::default(),
             drag: None,
+            next_drags: VecDeque::new(),
             waker: Waker::from(Arc::new(bell.clone())),
             bell,
             waiting: VecDeque::new(),
@@ -110,6 +113,9 @@ impl Room {
     pub(crate) fn project_closed(&mut self) {
         self.project = None;
         self.waiting.clear();
+        // A press after the question to close has no scene any more.
+        self.drag = None;
+        self.next_drags.clear();
         self.view.set_engine(None);
     }
 
@@ -157,7 +163,12 @@ impl Room {
         self.work_with_the_disk();
         self.answer_questions();
         loop {
+            let before = self.drag.as_ref().map(Drag::number);
             self.work_on_drag();
+            // Questions that came between this drag and the next one have their turn now.
+            if before.is_some() && before != self.drag.as_ref().map(Drag::number) {
+                self.answer_questions();
+            }
             let front = self.scenes.front();
             let front = front.map(|opened| opened.scene.document());
             if let Some(news) = self.view.work(front, &self.waker) {
@@ -172,7 +183,8 @@ impl Room {
 
     /// Returns how long the desk may rest when nobody rings.
     pub(crate) fn rest(&self) -> Duration {
-        let until = self.drag.as_ref().and_then(Drag::until);
+        let drag = self.drag.as_ref().and_then(Drag::until);
+        let until = drag.into_iter().chain(self.view.until()).min();
         let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         let mut scenes = self.scenes.iter();
         let rest =

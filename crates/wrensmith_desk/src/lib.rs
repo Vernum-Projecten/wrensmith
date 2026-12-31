@@ -12,8 +12,9 @@
 //! # How the app uses it
 //!
 //! 1. A window opens one [`Desk`], with the folder for unsaved edits.
-//! 2. [`Desk::open_project`] gives a [`Project`]. Every question goes through it, and so does an agent. After
-//!    another project opened, the old one answers [`DeskError::OtherProject`].
+//! 2. [`Desk::open_project`] gives a [`Project`] and its [`ProjectNews`]. Every question goes through the project, and
+//!    an agent gets a clone of it. The window has the news alone. After another project opened, the old one answers
+//!    [`DeskError::OtherProject`].
 //! 3. The app asks the engine to open the same project, waits for the answer, and gives it to
 //!    [`Project::draw_with`]. When the engine is gone, the app gives `None`, and later the next engine. The scenes
 //!    and their lists of undo are the same all the time.
@@ -24,8 +25,9 @@
 //!    same ones back with [`Unsaved::ThrowAway`].
 //! 6. The app passes a press in the view on to the engine, and tells the desk with [`Project::drag_begins`], and
 //!    after the release with [`Project::let_go`]. The desk makes the edit. [`News::Dragged`] says that the inspector can
-//!    show newer places, which are in [`Project::dragged`].
-//! 7. [`Desk::close`] writes down what is not saved, before the app ends.
+//!    show newer places, which are in [`ProjectNews::dragged`].
+//! 7. [`Desk::close`] writes down what is not saved, before the app ends. The app waits for its [`Closing`], which
+//!    says what could not be written, and can ask the person when it takes long.
 //!
 //! # Example
 //!
@@ -39,7 +41,7 @@
 //! # fn run(folders: &Folders, folder: ProjectFolder) -> Result<(), Box<dyn std::error::Error>> {
 //! let desk = Desk::open(Some(Recovery::folder(folders)))?;
 //! let scene = PathInProject::try_from("assets/village.bsn".to_owned())?;
-//! let project = desk.open_project(folder, Unsaved::Keep).wait()?;
+//! let (project, _news) = desk.open_project(folder, Unsaved::Keep).wait()?;
 //! project.ask(LoadScene { scene: scene.clone() }).wait()?;
 //! project.ask(Undo { scene }).wait()?;
 //! # Ok(())
@@ -56,6 +58,7 @@
 
 mod ask;
 mod bell;
+mod closing;
 mod desk;
 mod disk;
 mod drag;
@@ -70,6 +73,7 @@ mod trouble;
 mod view;
 
 pub use ask::{Ask, DeskError, Pending};
+pub use closing::{Closing, NotWritten};
 pub use desk::{Desk, News};
 pub use drag::DragView;
-pub use project::{Opening, Project, Unsaved, UnsavedScene};
+pub use project::{Opening, Project, ProjectNews, Unsaved, UnsavedScene};

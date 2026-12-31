@@ -4,15 +4,17 @@
 //! No order of questions loses an edit that nobody threw away, or reaches another project.
 
 use std::fs;
+use std::time::Duration;
 
 use tempfile::tempdir;
 use wrensmith_link::message::{
-    LoadScene, LookAtScene, PathInProject, Refusal, SaveScene, SceneEdit, ThingHolder, ThingPlace,
-    Undo,
+    LoadScene, LookAtScene, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdit, ThingHolder,
+    ThingPlace, Undo,
 };
 use wrensmith_project::ProjectRoot;
 
 use super::{App, Outcome, Place, command, folder_of, scene};
+use crate::desk::{Look, Message};
 use crate::{Desk, DeskError, Unsaved, UnsavedScene};
 
 const TEXT: &str = "#Door\n";
@@ -142,7 +144,7 @@ fn a_question_never_reaches_another_project() -> Outcome {
     // It is asked before anybody knows whether the next one opens.
     let opening = app.desk.open_project(next.project()?, Unsaved::Keep);
     let late = app.begin(LoadScene { scene: scene() });
-    let project = opening.wait()?;
+    let (project, _news) = opening.wait()?;
     assert_eq!(late.wait(), Err(DeskError::OtherProject));
     project.ask(LoadScene { scene: scene() }).wait()?;
     assert_eq!(app.text(), "#Next\n");
@@ -152,7 +154,7 @@ fn a_question_never_reaches_another_project() -> Outcome {
     project.ask(look()).wait()?;
 
     // The same folder again is another project too.
-    let again = app
+    let (again, _news) = app
         .desk
         .open_project(next.project()?, Unsaved::Keep)
         .wait()?;
@@ -185,7 +187,7 @@ fn closing_the_desk_keeps_the_newest_edits() -> Outcome {
     let app = place.start()?;
     add(&app)?;
     let edited = app.text();
-    app.desk.close();
+    app.desk.close().wait()?;
     assert_eq!(place.kept(), 1);
     assert_eq!(
         app.ask(LookAtScene { scene: scene() }),
@@ -193,16 +195,99 @@ fn closing_the_desk_keeps_the_newest_edits() -> Outcome {
     );
     drop(app);
     // Dropping the last one closes it too.
-    let App { desk, project } = place.start()?;
+    let App {
+        desk,
+        project,
+        news,
+    } = place.start()?;
     drop(desk);
     project.ask(Undo { scene: scene() }).wait()?;
     add(&App {
         desk: Desk::open(None)?,
         project: project.clone(),
+        news,
     })?;
     drop(project);
     let app = place.start()?;
     assert_eq!(app.text(), edited);
     assert!(!app.ask(SAVE())?.is_unsaved);
+    Ok(())
+}
+
+/// Only the disk decides how long it takes, and the app can see what is still to come.
+#[test]
+fn closing_waits_for_a_slow_disk() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    add(&app)?;
+    let edited = app.text();
+    app.look(|room| room.disk.rest(Duration::from_millis(1500)));
+    let closing = app.desk.close();
+    super::wait("the scenes that are left", || {
+        Ok(closing.left() == [scene()])
+    })?;
+    assert_eq!(place.kept(), 0);
+    assert_eq!(closing.wait(), Ok(Vec::new()));
+    assert_eq!(place.kept(), 1);
+    assert_eq!(app.desk.close().wait(), Err(DeskError::Closed), "once more");
+    assert_eq!(place.start()?.text(), edited);
+    Ok(())
+}
+
+#[test]
+fn closing_names_the_edits_that_are_not_written() -> Outcome {
+    let place = Place::with(TEXT)?;
+    // A file is in the way of the folder.
+    fs::write(place.work(), "")?;
+    let nowhere = Desk::open(None)?;
+    for desk in [Desk::open(Some(place.work()))?, nowhere] {
+        let (project, news) = desk.open_project(place.project()?, Unsaved::Keep).wait()?;
+        let app = App {
+            desk,
+            project,
+            news,
+        };
+        app.ask(LoadScene { scene: scene() })?;
+        add(&app)?;
+        let missing = app.desk.close().wait()?;
+        assert_eq!(missing.len(), 1);
+        assert_eq!(missing[0].scene, scene());
+        assert_eq!(missing[0].reason.code, ReasonCode::WorkNotKept);
+    }
+    Ok(())
+}
+
+/// An agent that asks without an end hears that it has to wait.
+#[test]
+fn too_many_questions_are_refused_and_the_others_answered() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    app.desk.send(Message::Test(Look(Box::new(|_| {
+        std::thread::sleep(Duration::from_millis(500));
+    }))));
+    let look = || LookAtScene { scene: scene() };
+    let asked: Vec<_> = (0..2000).map(|_| app.begin(look())).collect();
+    let answers = asked.into_iter().map(|asked| asked.wait().map(drop));
+    let (answered, refused): (Vec<_>, Vec<_>) = answers.partition(Result::is_ok);
+    assert!(answered.len() >= 256, "{}", answered.len());
+    assert!(refused.len() > 1000, "{}", refused.len());
+    let is_told = |answer: &Result<(), DeskError>| *answer == Err(DeskError::TooMany);
+    assert!(refused.iter().all(is_told));
+    assert!(!app.state()?.is_unsaved, "there is room again");
+    Ok(())
+}
+
+#[test]
+fn another_project_waits_for_a_save_of_the_one_before() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    add(&app)?;
+    let edited = app.text();
+    app.look(|room| room.disk.rest(Duration::from_millis(500)));
+    let saved = app.begin(SAVE());
+    let opened = app.desk.open_project(place.project()?, Unsaved::Keep);
+    assert!(!saved.wait()?.is_unsaved);
+    opened.wait()?;
+    assert_eq!(place.read()?, edited);
     Ok(())
 }

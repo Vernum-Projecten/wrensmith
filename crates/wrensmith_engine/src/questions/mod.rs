@@ -31,6 +31,8 @@ use crate::pace::Redraw;
 use crate::scene::{self, Files, Opened, Scenes, ShownScene};
 use crate::trouble::Trouble;
 use held::Following;
+#[cfg(test)]
+pub(crate) use held::find_places;
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]

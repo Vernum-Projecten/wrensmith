@@ -141,6 +141,16 @@ impl Keeper {
         jobs
     }
 
+    /// Notes that the thread that writes is gone. What was on its way is not written, and is tried again.
+    pub(super) fn lost(&mut self) {
+        for kept in self.scenes.values_mut().filter(|kept| kept.is_on_its_way) {
+            kept.is_on_its_way = false;
+            // An older file can still be there, so there is something to throw away later.
+            kept.revision = Some(u64::MAX);
+            kept.refused = Some(Instant::now());
+        }
+    }
+
     /// Notes how a write ended, and returns what the user has to hear of it.
     pub(super) fn is_kept(
         &mut self,

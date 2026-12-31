@@ -4,6 +4,9 @@
 //! From the words of the link to those of `wrensmith_scene`, and back.
 //!
 //! The link speaks to an app of another version, and the scene does not. So each has its own.
+//!
+//! The app does not use `wrensmith_desk` yet, which has this too. A repair here belongs there as well, and this goes when
+//! the app uses it.
 
 use wrensmith_link::message::{
     PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,

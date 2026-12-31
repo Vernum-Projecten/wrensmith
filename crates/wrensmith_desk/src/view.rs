@@ -8,7 +8,7 @@ use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tracing::warn;
 use wrensmith_link::app::{AskError, Engine, Pending};
@@ -30,6 +30,12 @@ const VALUES: Duration = Duration::from_secs(2);
 /// The most questions on their way. An engine takes 64, and the app asks it other things too.
 const MOST_ON_THE_WAY: usize = 16;
 
+/// So often the engine gets a whole scene again that did not arrive.
+const MOST_TRIES: u32 = 5;
+
+/// How long the desk waits for room when the app asks the engine too much at once.
+const PAUSE: Duration = Duration::from_millis(100);
+
 /// The most changes that wait. After more, the engine gets the whole scene when it is ready.
 const MOST_CHANGES: usize = 64;
 
@@ -49,10 +55,15 @@ pub(crate) struct View {
     needs_whole: bool,
     /// Counts the whole scenes. An older answer says nothing about the newest one.
     whole: u64,
+    /// How many whole scenes in a row did not arrive.
+    lost: u32,
+    /// The whole scene goes after this moment, because the engine had no room.
+    pause: Option<Instant>,
 }
 
 struct Waiting {
     whole: u64,
+    scene: PathInProject,
     answer: Expected,
 }
 
@@ -64,7 +75,7 @@ enum Outgoing {
 
 enum Expected {
     /// The last piece of a scene.
-    Scene(PathInProject, Answer<Loaded>),
+    Scene(Answer<Loaded>),
     /// A piece before that.
     Piece(Answer<Loaded>),
     Change(Answer<Done>),
@@ -83,8 +94,18 @@ impl View {
     pub(crate) fn show(&mut self, scene: &PathInProject) {
         self.shown = Some(scene.clone());
         self.needs_whole = true;
+        self.lost = 0;
         // Nobody wants the rest of the one before.
         self.next.clear();
+    }
+
+    /// Gives the engine a scene as a whole, when it is in the view.
+    pub(crate) fn show_again(&mut self, scene: &PathInProject) {
+        if self.shown.as_ref() == Some(scene) {
+            self.version = self.version.saturating_add(1);
+            self.needs_whole = self.engine.is_some();
+            self.next.clear();
+        }
     }
 
     /// Lets the engine forget a scene that closed.
@@ -177,39 +198,58 @@ impl View {
             };
             let is_newest = done.whole == self.whole;
             match (answer, done.answer) {
-                (Ok(Some(loaded)), Expected::Scene(scene, _)) if is_newest => {
+                (Ok(Some(loaded)), Expected::Scene(_)) if is_newest => {
+                    self.lost = 0;
                     let is_empty = loaded.is_empty;
+                    let scene = done.scene;
                     news = Some(News::InView { scene, is_empty });
                 }
                 (Ok(_), _) => {}
                 (Err(AskError::Gone), _) => self.set_engine(None),
                 (Err(_), _) if !is_newest => {}
+                // The app asked it too much at once. There is room again when it answered some of that.
+                (Err(AskError::TooMany), _) => {
+                    self.pause = Instant::now().checked_add(PAUSE);
+                    self.send_whole();
+                }
                 // Without this change its copy is old.
                 (
-                    Err(
-                        AskError::Refused(Refusal::OtherVersion)
-                        | AskError::TooMany
-                        | AskError::TooLarge,
-                    ),
+                    Err(AskError::Refused(Refusal::OtherVersion) | AskError::TooLarge),
                     Expected::Change(_),
-                ) => {
-                    self.next.clear();
-                    self.needs_whole = self.shown.is_some();
+                ) => self.send_whole(),
+                // A scene without one of its pieces is none.
+                (
+                    Err(AskError::Refused(Refusal::OtherVersion)),
+                    Expected::Piece(_) | Expected::Scene(_),
+                ) if self.lost < MOST_TRIES => {
+                    warn!("a piece of a scene did not arrive");
+                    self.lost = self.lost.saturating_add(1);
+                    self.send_whole();
                 }
-                // The last piece says it too.
-                (Err(error), Expected::Piece(_)) => {
-                    warn!(%error, "the engine did not take a piece of a scene");
-                }
-                (Err(error), Expected::Scene(..) | Expected::Change(_)) => {
+                (Err(error), _) => {
                     warn!(%error, "the engine did not take a scene or a change");
                     // Another try would end the same way, so a person decides about it.
-                    self.next.clear();
-                    let scene = self.shown.clone();
-                    news = scene.map(|scene| News::NotInView { scene, error });
+                    if self.shown.as_ref() == Some(&done.scene) {
+                        self.next.clear();
+                    }
+                    let scene = done.scene;
+                    news = Some(News::NotInView { scene, error });
                 }
             }
         }
         news
+    }
+
+    /// Forgets what is on its way, and plans the whole scene.
+    fn send_whole(&mut self) {
+        self.whole = self.whole.saturating_add(1);
+        self.next.clear();
+        self.needs_whole = self.shown.is_some();
+    }
+
+    /// Returns the moment when the desk has to come round for the view.
+    pub(crate) fn until(&self) -> Option<Instant> {
+        self.pause.filter(|_| self.needs_whole)
     }
 
     /// Cuts the whole scene into pieces when the engine needs that and has answered everything else.
@@ -217,6 +257,10 @@ impl View {
         if !self.needs_whole || !self.waiting.is_empty() || self.engine.is_none() {
             return;
         }
+        if self.pause.is_some_and(|until| Instant::now() < until) {
+            return;
+        }
+        self.pause = None;
         let (Some(scene), Some(document)) = (&self.shown, front) else {
             return;
         };
@@ -224,11 +268,12 @@ impl View {
         self.whole = self.whole.saturating_add(1);
         let pieces = document.hand_over();
         let mut more = u32::try_from(pieces.len()).unwrap_or(u32::MAX);
-        for piece in pieces {
+        for (at, piece) in (0..).zip(pieces) {
             more = more.saturating_sub(1);
             self.next.push_back(Outgoing::Piece(ShowScene {
                 scene: scene.clone(),
                 version: self.version,
+                at,
                 more,
                 piece: piece.into_bytes().into(),
             }));
@@ -244,16 +289,22 @@ impl View {
         while self.waiting.len() < MOST_ON_THE_WAY
             && let Some(next) = self.next.pop_front()
         {
-            let answer = match next {
+            let (scene, answer) = match next {
                 Outgoing::Piece(piece) => {
-                    let last = (piece.more == 0).then(|| piece.scene.clone());
+                    let (scene, is_last) = (piece.scene.clone(), piece.more == 0);
                     let answer = Box::pin(engine.ask(piece, ANSWERS));
-                    match last {
-                        Some(scene) => Expected::Scene(scene, answer),
-                        None => Expected::Piece(answer),
-                    }
+                    let answer = if is_last {
+                        Expected::Scene(answer)
+                    } else {
+                        Expected::Piece(answer)
+                    };
+                    (scene, answer)
                 }
-                Outgoing::Change(change) => Expected::Change(Box::pin(engine.ask(change, ANSWERS))),
+                Outgoing::Change(change) => {
+                    let scene = change.scene.clone();
+                    let answer = Box::pin(engine.ask(change, ANSWERS));
+                    (scene, Expected::Change(answer))
+                }
                 Outgoing::EndDrag(end) => {
                     engine.ask(end, ANSWERS).let_go();
                     is_sent = true;
@@ -261,7 +312,11 @@ impl View {
                 }
             };
             let whole = self.whole;
-            self.waiting.push_back(Waiting { whole, answer });
+            self.waiting.push_back(Waiting {
+                whole,
+                scene,
+                answer,
+            });
             is_sent = true;
         }
         is_sent
@@ -283,7 +338,7 @@ impl View {
 impl Expected {
     fn poll(&mut self, context: &mut Context<'_>) -> Poll<Result<Option<Loaded>, AskError>> {
         match self {
-            Self::Scene(_, answer) | Self::Piece(answer) => {
+            Self::Scene(answer) | Self::Piece(answer) => {
                 answer.as_mut().poll(context).map(|answer| answer.map(Some))
             }
             Self::Change(answer) => answer

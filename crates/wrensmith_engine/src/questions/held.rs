@@ -55,7 +55,10 @@ pub(super) fn tell_drag(world: &mut World) {
     }
 }
 
-fn find_places(world: &mut World, question: &FindPlaces) -> Result<FoundPlaces, Refusal> {
+pub(crate) fn find_places(
+    world: &mut World,
+    question: &FindPlaces,
+) -> Result<FoundPlaces, Refusal> {
     if !scene::has_version(world, &question.scene, question.version) {
         return Err(Refusal::OtherVersion);
     }

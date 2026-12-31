@@ -11,19 +11,20 @@ mod keep;
 mod watch;
 mod worker;
 
-use std::time::Duration;
-
 use tracing::error;
 use wrensmith_link::message::{
     AnswerFileChange, FileAnswer, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdited,
     SceneFile, SceneState, StepNumber, Text,
 };
 use wrensmith_project::{SaveError, WrongFolder};
+#[cfg(test)]
+use wrensmith_scene::file::Known;
 use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved};
 use wrensmith_scene::{Done, ReadAgainError};
 
 use crate::ask::Reply;
 use crate::bell::Bell;
+use crate::closing::{NotWritten, Writes};
 use crate::open::{Opened, Scenes};
 use crate::read::{describe, explain_mistake, refuse_folder, too_large};
 use crate::room::Room;
@@ -33,9 +34,6 @@ pub(crate) use keep::{Came, look_for_work, name_of};
 use watch::{Seen, Watch};
 pub(crate) use worker::Wait;
 use worker::{Finished, Job, Worker};
-
-/// How long the desk waits for the disk when it closes.
-const LAST_WRITES: Duration = Duration::from_millis(400);
 
 /// The two threads for the files of scenes.
 pub(crate) struct Disk {
@@ -70,6 +68,21 @@ impl Disk {
         self.worker.wait(&self.bell)
     }
 
+    /// Hands over a job. Returns it when nobody writes.
+    fn start(&mut self, job: Job) -> Option<Job> {
+        let refused = self.worker.start(job, &self.bell);
+        if refused.is_some() {
+            self.lost_the_worker();
+        }
+        refused
+    }
+
+    /// Whoever waits for its answers would wait for ever.
+    fn lost_the_worker(&mut self) {
+        self.saving.clear();
+        self.keeper.lost();
+    }
+
     /// Notes a scene that came, with what is known of its kept edits.
     pub(crate) fn opened(&mut self, path: &PathInProject, came: Came) {
         self.keeper.opened(path, came);
@@ -78,7 +91,7 @@ impl Disk {
     /// Throws away the kept edits of a scene that was closed.
     pub(crate) fn closed(&mut self, opened: &Opened) {
         if let Some(job) = self.keeper.closed(opened) {
-            self.worker.start(job, &self.bell);
+            self.start(job);
         }
     }
 
@@ -86,7 +99,7 @@ impl Disk {
     /// its unsaved edits are kept again from now on.
     pub(crate) fn forget(&mut self, file: String, open: Option<&PathInProject>) {
         if let Some(folder) = self.keeper.folder.clone() {
-            self.worker.start(Job::Forget { folder, file }, &self.bell);
+            self.start(Job::Forget { folder, file });
         }
         if let Some(open) = open {
             self.keeper.forgot(open);
@@ -122,9 +135,9 @@ impl Disk {
             reply,
         };
         if let Some(keep) = self.keeper.before_save(opened) {
-            self.worker.start(keep, &self.bell);
+            self.start(keep);
         }
-        match self.worker.start(job, &self.bell) {
+        match self.start(job) {
             Some(Job::Save { reply, .. }) => reply.refuse(Refusal::NotAnswered),
             _ => self.saving.push(path.clone()),
         }
@@ -138,8 +151,7 @@ impl Disk {
             self.saving.swap_remove(at);
         }
         if finished.is_none() && !self.worker.is_running() {
-            // Whoever waits for these would wait for ever.
-            self.saving.clear();
+            self.lost_the_worker();
         }
         finished
     }
@@ -151,9 +163,21 @@ impl Disk {
 
     /// Leaves it as after a panic of the thread that writes.
     #[cfg(test)]
-    pub(crate) fn lose_the_thread(&mut self, saving: PathInProject) {
+    pub(crate) fn lose_the_thread(&mut self, saving: PathInProject, scenes: &Scenes) {
         self.worker.lose_the_thread();
         self.saving.push(saving);
+        drop(self.keeper.jobs(scenes, true));
+    }
+
+    /// Keeps edits only before a save from now on.
+    #[cfg(test)]
+    pub(crate) const fn keep_only_before_saves(&mut self) {
+        self.keeper.rests = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rest(&mut self, time: std::time::Duration) {
+        self.start(Job::Rest(time));
     }
 }
 
@@ -175,21 +199,37 @@ impl Room {
         let disk = &mut self.disk;
         disk.watch.follow(&self.scenes, &disk.bell);
         for job in disk.keeper.jobs(&self.scenes, false) {
-            disk.worker.start(job, &disk.bell);
+            disk.start(job);
         }
         self.tell_about_the_folder();
     }
 
-    /// Keeps all unsaved edits before the desk closes, and waits for the disk for a moment.
-    pub(crate) fn finish_with_the_disk(&mut self) {
+    /// Keeps all unsaved edits before the desk closes, and says which ones are not on the disk then.
+    pub(crate) fn finish_with_the_disk(&mut self, writes: Writes) {
+        writes.are_left(self.unsaved_scenes());
         // What a save on its way has is not unsaved any more.
-        self.disk.wait_for_writes().at_most(LAST_WRITES);
+        self.disk.wait_for_writes().until_done();
         self.take_finished();
-        let disk = &mut self.disk;
-        for job in disk.keeper.jobs(&self.scenes, true) {
-            disk.worker.start(job, &disk.bell);
+        writes.are_left(self.unsaved_scenes());
+        for job in self.disk.keeper.jobs(&self.scenes, true) {
+            self.disk.start(job);
         }
-        self.disk.wait_for_writes().at_most(LAST_WRITES);
+        self.disk.wait_for_writes().until_done();
+        self.take_finished();
+        let missing = self.scenes.iter().filter_map(|opened| {
+            let trouble = self.disk.keeper.is_missing(opened)?;
+            Some(NotWritten {
+                scene: opened.path.clone(),
+                reason: trouble.into_reason(),
+            })
+        });
+        writes.are_done(missing.collect());
+    }
+
+    fn unsaved_scenes(&self) -> Vec<PathInProject> {
+        let scenes = self.scenes.iter();
+        let unsaved = scenes.filter(|opened| opened.scene.has_unsaved_edits());
+        unsaved.map(|opened| opened.path.clone()).collect()
     }
 
     fn take_finished(&mut self) {
@@ -260,6 +300,13 @@ impl Room {
             // Closing waits for the save, so this comes only when the project went another way.
             _ => Err(Refusal::SceneNotOpen),
         }
+    }
+
+    /// Hears of a look that began when the scene knew something else of its file.
+    #[cfg(test)]
+    pub(crate) fn hear_late(&mut self, path: PathInProject, known: Known, text: String) {
+        let look = Ok(Look::Changed(text));
+        self.take_look(Seen { path, known, look });
     }
 
     /// Does what belongs to a file that another program changed, or that is there again.

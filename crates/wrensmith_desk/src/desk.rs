@@ -3,21 +3,33 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
 
-use crate::ask::Reply;
+use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
+use crate::closing::{Closing, Writes};
 use crate::project::{Opening, ProjectNumber, Unsaved};
 use crate::questions::{Order, Wish};
 use crate::room::Room;
 
 /// The stack of the thread. Reading a scene calls itself for each bracket.
 const STACK: usize = 16 * 1024 * 1024;
+
+/// The most questions that wait. After that the answer is [`DeskError::TooMany`].
+const MOST_QUESTIONS: usize = 256;
+
+/// The most that waits for the thread. Beside the questions there is room for the mouse and for bells.
+const MOST_WAITING: usize = 4 * MOST_QUESTIONS;
+
+/// How often the desk looks for the end of a drag while it closes.
+const LAST_DRAG: Duration = Duration::from_millis(10);
 
 /// What the desk tells the app by itself.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +44,7 @@ pub enum News {
         /// Nothing stands in it, so its picture shows nothing.
         is_empty: bool,
     },
-    /// [`Project::dragged`](crate::Project::dragged) has something new. This comes once until somebody
+    /// [`ProjectNews::dragged`](crate::ProjectNews::dragged) has something new. This comes once until somebody
     /// looks.
     Dragged,
     /// The drag is over. Its edit came before this, when there is one.
@@ -71,7 +83,7 @@ pub(crate) enum Message {
     LetGo(ProjectNumber, InputNumber),
     /// Something is done on another thread.
     LookRound,
-    Close,
+    Close(Writes),
     #[cfg(test)]
     Test(Look),
     /// Ends as in a crash, without a last write.
@@ -81,8 +93,8 @@ pub(crate) enum Message {
 
 /// The open scenes of the app, on a thread of their own.
 ///
-/// It closes when the last one of its clones and of its projects is dropped, and writes unsaved edits down for the next
-/// start.
+/// Close it with [`Desk::close`] before the app ends, which says what could not be written down. When the last one of
+/// its clones and of its projects is dropped, it closes too, and waits as long as the disk takes.
 #[derive(Clone, Debug)]
 pub struct Desk {
     inner: Arc<Inner>,
@@ -90,7 +102,9 @@ pub struct Desk {
 
 #[derive(Debug)]
 pub(crate) struct Inner {
-    to: Sender<Message>,
+    to: SyncSender<Message>,
+    /// How many questions wait.
+    questions: Arc<AtomicUsize>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -103,7 +117,7 @@ impl Desk {
     ///
     /// Returns an error when the system gives no thread.
     pub fn open(recovery: Option<PathBuf>) -> io::Result<Self> {
-        let (to, inbox) = mpsc::channel();
+        let (to, inbox) = mpsc::sync_channel(MOST_WAITING);
         let bell = Bell::new(to.clone());
         let thread = thread::Builder::new()
             .name("scenes".to_owned())
@@ -111,7 +125,11 @@ impl Desk {
             .spawn(move || work(Room::new(recovery, bell), &inbox))?;
         let thread = Mutex::new(Some(thread));
         Ok(Self {
-            inner: Arc::new(Inner { to, thread }),
+            inner: Arc::new(Inner {
+                to,
+                questions: Arc::default(),
+                thread,
+            }),
         })
     }
 
@@ -124,17 +142,20 @@ impl Desk {
             unsaved,
             reply,
         };
-        let project = None;
-        self.inner.send(Message::Order(Order { project, wish }));
+        self.inner.order(None, wish);
         Opening {
             desk: Arc::clone(&self.inner),
             pending,
         }
     }
 
-    /// Closes the desk and waits until the unsaved edits are written down, for less than a second.
-    pub fn close(&self) {
-        self.inner.close();
+    /// Closes the desk, and writes the unsaved edits down for the next start. Questions get
+    /// [`DeskError::Closed`] from now on.
+    ///
+    /// Only the disk decides how long that takes. The answer says what is still to be written, so the app can go on
+    /// waiting or ask the person.
+    pub fn close(&self) -> Closing {
+        self.inner.close()
     }
 
     #[cfg(test)]
@@ -146,11 +167,55 @@ impl Desk {
 impl Inner {
     pub(crate) fn send(&self, message: Message) {
         // A closed desk drops the question, and whoever waits hears that.
-        let _is_open = self.to.send(message);
+        if let Err(TrySendError::Full(message)) = self.to.try_send(message) {
+            tracing::error!("the scenes are too busy");
+            if let Message::Order(order) = message {
+                order.wish.refuse(DeskError::TooMany);
+            }
+        }
     }
 
-    fn close(&self) {
-        self.send(Message::Close);
+    pub(crate) fn order(&self, project: Option<ProjectNumber>, wish: Wish) {
+        let seat = Seat::take(&self.questions);
+        let Some(seat) = seat else {
+            return wish.refuse(DeskError::TooMany);
+        };
+        self.send(Message::Order(Order {
+            project,
+            wish,
+            seat,
+        }));
+    }
+
+    fn close(&self) -> Closing {
+        let (writes, closing) = Writes::new();
+        // It waits for a place in the row, because this may not get lost. A closed desk has nothing to write.
+        let _is_open = self.to.send(Message::Close(writes));
+        closing
+    }
+}
+
+/// The place of a question in the row. It is free again when somebody begins with the question.
+#[derive(Debug)]
+pub(crate) struct Seat(Arc<AtomicUsize>);
+
+impl Seat {
+    fn take(taken: &Arc<AtomicUsize>) -> Option<Self> {
+        let seat = Self(Arc::clone(taken));
+        (taken.fetch_add(1, Ordering::Relaxed) < MOST_QUESTIONS).then_some(seat)
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        // After `Desk::close` there is nothing left to write, and this comes back at once.
+        drop(self.close());
         let mut thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(thread) = thread.take()
             && thread.join().is_err()
@@ -160,19 +225,13 @@ impl Inner {
     }
 }
 
-impl Drop for Inner {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
-
 fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
     loop {
         let mut next = inbox.recv_timeout(room.rest());
         // Everything that is there comes before the work, which is the same for one and for many.
         loop {
             match next {
-                Ok(Message::Order(order)) => room.questions.add(order),
+                Ok(Message::Order(order)) => room.add_question(order),
                 Ok(Message::Engine(project, engine)) => room.draw_with(project, engine),
                 Ok(Message::DragBegins {
                     project,
@@ -181,11 +240,10 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
                 }) => room.drag_begins(project, press, with_copies),
                 Ok(Message::LetGo(project, press)) => room.drag_let_go(project, press),
                 Ok(Message::LookRound) | Err(RecvTimeoutError::Timeout) => {}
-                Ok(Message::Close) | Err(RecvTimeoutError::Disconnected) => {
-                    room.work();
-                    room.end_drag();
-                    room.finish_with_the_disk();
-                    return;
+                Ok(Message::Close(writes)) => return finish(room, inbox, writes),
+                // Whoever holds the other end sends the message above first.
+                Err(RecvTimeoutError::Disconnected) => {
+                    return finish(room, inbox, Writes::new().0);
                 }
                 #[cfg(test)]
                 Ok(Message::Test(look)) => (look.0)(&mut room),
@@ -199,4 +257,16 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
         }
         room.work();
     }
+}
+
+/// Does the last things before the thread ends.
+fn finish(mut room: Room, inbox: &mpsc::Receiver<Message>, writes: Writes) {
+    room.work();
+    while room.waits_for_a_drag() {
+        // The engine rings. Whoever asks something now hears that the desk is closed.
+        drop(inbox.recv_timeout(LAST_DRAG));
+        room.work();
+    }
+    room.end_drag();
+    room.finish_with_the_disk(writes);
 }

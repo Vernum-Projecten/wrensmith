@@ -26,9 +26,10 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
 use wrensmith_scene::file::Recovery;
 
+use crate::closing::Writes;
 use crate::desk::{Look, Message};
 use crate::room::Room;
-use crate::{Ask, Desk, DeskError, News, Pending, Project, Unsaved};
+use crate::{Ask, Desk, DeskError, News, Pending, Project, ProjectNews, Unsaved};
 
 type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -84,8 +85,12 @@ impl Place {
     fn start_empty(&self) -> Outcome<App> {
         let desk = Desk::open(Some(self.work()))?;
         let folder = self.project()?;
-        let project = desk.open_project(folder, Unsaved::Keep).wait()?;
-        Ok(App { desk, project })
+        let (project, news) = desk.open_project(folder, Unsaved::Keep).wait()?;
+        Ok(App {
+            desk,
+            project,
+            news,
+        })
     }
 
     fn project(&self) -> Outcome<ProjectFolder> {
@@ -131,6 +136,7 @@ const fn command(scene: PathInProject, edits: Vec<SceneEdit>) -> EditScene {
 struct App {
     desk: Desk,
     project: Project,
+    news: ProjectNews,
 }
 
 impl App {
@@ -175,7 +181,7 @@ impl App {
         for _ in 0..2 {
             let _is_open = self.state();
         }
-        let news = std::iter::from_fn(|| self.project.news());
+        let news = std::iter::from_fn(|| self.news.now());
         let events = news.filter_map(|news| match news {
             News::Event(event) => Some(event),
             _ => None,
@@ -227,7 +233,7 @@ impl App {
 
     /// Writes down what is not saved, as when the desk closes.
     fn finish(&self) {
-        self.look(Room::finish_with_the_disk);
+        self.look(|room| room.finish_with_the_disk(Writes::new().0));
     }
 
     /// Asks two things right after each other, and returns both answers.

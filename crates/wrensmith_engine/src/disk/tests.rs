@@ -19,6 +19,7 @@ use wrensmith_scene::file::Recovery;
 
 use super::finish;
 use crate::desk::{Desk, LONG, Outcome, Room, scene};
+use crate::scene::Scenes;
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
 
@@ -605,4 +606,20 @@ fn a_project_opens_only_with_the_mark_of_its_folder() -> Outcome {
     let loaded = desk.ask(LoadScene { scene: scene() });
     assert_eq!(loaded, Err(AskError::Refused(Refusal::NoProject)));
     Ok(())
+}
+
+/// The edits on their way go with the thread, and the next one writes them.
+#[test]
+fn edits_are_kept_after_the_thread_that_writes_is_gone() -> Outcome {
+    let room = Room::with(TEXT)?;
+    let mut desk = room.start()?;
+    size(&mut desk, "2")?;
+    let world = desk.app.world_mut();
+    world.resource_scope(
+        |world, mut disk: bevy::ecs::change_detection::Mut<super::Disk>| {
+            disk.lose_the_thread(world.resource::<Scenes>());
+        },
+    );
+    assert_eq!(room.kept(), 0);
+    wait_for_kept(&mut desk, &room, 1)
 }

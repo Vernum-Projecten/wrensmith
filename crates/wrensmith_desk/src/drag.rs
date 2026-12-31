@@ -45,11 +45,15 @@ pub struct DragView {
 
 /// A press in the view, and what comes of it.
 pub(crate) struct Drag {
+    /// When it began, compared with the questions.
+    number: u64,
     scene: PathInProject,
     press: InputNumber,
     engine: Arc<Engine>,
     gesture: Gesture,
     copies: Copies,
+    /// The person let go before it was its turn.
+    is_let_go: bool,
     /// The question that waits for news. Nothing when it has to be asked again.
     asked: Option<Pin<Box<Pending<Dragged>>>>,
     newest: Vec<ThingAt>,
@@ -83,6 +87,10 @@ impl std::fmt::Debug for Drag {
 }
 
 impl Drag {
+    pub(crate) const fn number(&self) -> u64 {
+        self.number
+    }
+
     pub(crate) const fn until(&self) -> Option<Instant> {
         self.until
     }
@@ -98,39 +106,85 @@ impl Room {
         if self.project_number() != Some(project) {
             return;
         }
-        self.end_drag();
         let (Some(engine), Some(front)) = (self.view.engine(), self.scenes.front()) else {
             return;
         };
         let scene = front.path.clone();
-        self.drag = Some(Drag {
+        let number = self.count();
+        let drag = Drag {
+            number,
             scene,
             press,
             engine,
-            gesture: Gesture(OURS | self.count()),
+            gesture: Gesture(OURS | number),
             copies: if with_copies {
                 Copies::Wanted
             } else {
                 Copies::NotWanted
             },
+            is_let_go: false,
             asked: None,
             newest: Vec::new(),
             until: None,
-        });
-    }
-
-    pub(crate) fn drag_let_go(&mut self, project: ProjectNumber, press: InputNumber) {
-        if self.project_number() == Some(project)
-            && let Some(drag) = &mut self.drag
-            && drag.press == press
-        {
-            drag.until = Instant::now().checked_add(END);
+        };
+        match &mut self.drag {
+            // The person let go of that one, and the engine did not say yet where the things are.
+            Some(before) => {
+                before.is_let_go = true;
+                before.until = before.until.or_else(|| Instant::now().checked_add(END));
+                self.next_drags.push_back(drag);
+            }
+            None => self.drag = Some(drag),
         }
     }
 
-    /// Ends a drag where it is, because something else comes, or the engine is gone.
+    pub(crate) fn drag_let_go(&mut self, project: ProjectNumber, press: InputNumber) {
+        if self.project_number() != Some(project) {
+            return;
+        }
+        if let Some(drag) = self.drag.as_mut().filter(|drag| drag.press == press) {
+            drag.is_let_go = true;
+            drag.until = Instant::now().checked_add(END);
+        }
+        let mut waiting = self.next_drags.iter_mut();
+        if let Some(drag) = waiting.find(|drag| drag.press == press) {
+            drag.is_let_go = true;
+        }
+    }
+
+    /// Whether the person let go of a drag before this moment, and the engine did not say yet where the things
+    /// are.
+    pub(crate) fn has_drag_let_go_before(&self, number: u64) -> bool {
+        let mut drags = self.drag.iter().chain(&self.next_drags);
+        drags.any(|drag| drag.is_let_go && drag.number < number)
+    }
+
+    pub(crate) fn waits_for_a_drag(&self) -> bool {
+        self.has_drag_let_go_before(u64::MAX)
+    }
+
+    /// Ends every drag where it is, because something else comes, or the engine is gone.
     pub(crate) fn end_drag(&mut self) {
-        if let Some(drag) = self.drag.take() {
+        // The answer about the end can be here already.
+        self.work_on_drag();
+        self.end_all_drags();
+    }
+
+    /// Ends a drag that began before this moment. One that began later belongs to what comes then.
+    pub(crate) fn end_drag_before(&mut self, number: u64) {
+        let is_before = |room: &Self| room.drag.as_ref().is_some_and(|drag| drag.number < number);
+        if is_before(self) {
+            self.work_on_drag();
+        }
+        while is_before(self)
+            && let Some(drag) = self.drag.take()
+        {
+            self.finish_drag(&drag, End::Keep);
+        }
+    }
+
+    fn end_all_drags(&mut self) {
+        while let Some(drag) = self.drag.take() {
             self.finish_drag(&drag, End::Keep);
         }
     }
@@ -150,6 +204,7 @@ impl Room {
             if drag.until.is_some_and(|until| Instant::now() >= until) {
                 warn!("the engine does not end a drag");
                 self.finish_drag(&drag, End::Keep);
+                self.end_all_drags();
             } else {
                 self.drag = Some(drag);
             }
@@ -269,6 +324,12 @@ impl Room {
         // It stands behind the edit, so nothing jumps.
         self.view.end_drag(drag.press);
         self.drag_is_over();
+        self.drag = self.next_drags.pop_front();
+        if let Some(next) = &mut self.drag
+            && next.is_let_go
+        {
+            next.until = Instant::now().checked_add(END);
+        }
     }
 }
 

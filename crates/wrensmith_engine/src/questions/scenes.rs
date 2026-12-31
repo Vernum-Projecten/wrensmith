@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Edits of the scenes that are open, and looks into them. All of it works with memory.
+//!
+//! The app does not use `wrensmith_desk` yet, which has this too. A repair here belongs there as well, and this goes when
+//! the app uses it.
 
 use bevy::ecs::world::World;
 use wrensmith_link::message::{

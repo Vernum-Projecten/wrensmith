@@ -7,6 +7,8 @@
 //! and says when that is done. Nothing moves before the app asked, because it says whether the press may
 //! move something, and whether that is a copy.
 
+use std::collections::HashSet;
+
 use bevy::app::App;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -33,9 +35,12 @@ pub(crate) struct Previews {
     press: InputNumber,
     /// The one that goes on.
     now: Option<Preview>,
-    /// The one before. The person let go, and the edit is on its way.
-    over: Option<Preview>,
+    /// Those before. The person let go, and the edits are on their way.
+    over: Vec<Preview>,
 }
+
+/// The most drags that wait for the app. It ends each one that it knows.
+const MOST: usize = 8;
 
 #[derive(Debug)]
 struct Preview {
@@ -48,6 +53,28 @@ struct Preview {
     /// What the app knows.
     told: Option<Shift>,
     is_called_off: bool,
+    /// The things that the picture does not have where the scene has them.
+    aside: HashSet<ThingId>,
+}
+
+impl Preview {
+    /// Shows the things where the handles are. Returns whether that is something new.
+    fn show(&mut self, world: &mut World) -> bool {
+        let Some((group, by)) = self.moved() else {
+            return false;
+        };
+        let is_new = group.show(world, by);
+        if is_new {
+            self.aside = group.things().collect();
+        }
+        is_new
+    }
+
+    /// Returns the things that move in the picture, and how.
+    fn moved(&self) -> Option<(&Group, Shift)> {
+        let is_shown = !self.is_called_off && !matches!(self.moves, Moves::Nothing);
+        Some((&self.group, self.by.filter(|_| is_shown)?))
+    }
 }
 
 /// What moves in the picture.
@@ -63,8 +90,14 @@ enum Moves {
 
 impl Previews {
     fn find(&mut self, press: InputNumber) -> Option<&mut Preview> {
-        let all = [&mut self.now, &mut self.over].into_iter().flatten();
-        all.into_iter().find(|preview| preview.press == press)
+        let mut all = self.now.iter_mut().chain(&mut self.over);
+        all.find(|preview| preview.press == press)
+    }
+
+    /// Returns what the drags move in the picture.
+    pub(super) fn moved(&self) -> impl Iterator<Item = (&Group, Shift)> {
+        let all = self.over.iter().chain(&self.now);
+        all.filter_map(Preview::moved)
     }
 }
 
@@ -94,10 +127,7 @@ pub(super) fn follow(world: &mut World, is_active: bool) {
     {
         preview.by = Some(by);
     }
-    if let Some(by) = preview.by
-        && !matches!(preview.moves, Moves::Nothing)
-        && preview.group.show(world, by)
-    {
+    if preview.show(world) {
         handles::place_again(world);
         world.resource_mut::<Redraw>().ask();
     }
@@ -116,14 +146,18 @@ fn begin(world: &mut World) -> Option<Preview> {
         by: None,
         told: None,
         is_called_off: false,
+        aside: HashSet::new(),
     })
 }
 
 /// Ends a drag where it is. The things stay there in the picture until the app says that its edit is done.
 pub(super) fn let_go(world: &mut World) {
     let mut previews = world.resource_mut::<Previews>();
-    if let Some(now) = previews.now.take() {
-        previews.over = Some(now);
+    let now = previews.now.take();
+    previews.over.extend(now);
+    if previews.over.len() > MOST {
+        let mut oldest = previews.over.remove(0);
+        put_back(world, &mut oldest);
     }
 }
 
@@ -134,13 +168,20 @@ pub(super) fn call_off(world: &mut World) {
     };
     preview.is_called_off = true;
     put_back(world, &mut preview);
-    world.resource_mut::<Previews>().over = Some(preview);
+    world.resource_mut::<Previews>().over.push(preview);
 }
 
 /// Lets the picture show what the scene has, and selects what was selected before there were copies.
 fn put_back(world: &mut World, preview: &mut Preview) {
-    let things = preview.group.things().collect();
+    let mut things: Vec<ThingId> = preview.aside.drain().collect();
+    things.sort_unstable();
     scene::put_back(world, &preview.scene, things);
+    // Another drag can have moved the same things on.
+    let mut previews = std::mem::take(&mut *world.resource_mut::<Previews>());
+    for other in previews.over.iter_mut().chain(&mut previews.now) {
+        other.show(world);
+    }
+    *world.resource_mut::<Previews>() = previews;
     if preview.is_called_off
         && let Moves::Copies(before) = std::mem::replace(&mut preview.moves, Moves::Nothing)
     {
@@ -150,17 +191,33 @@ fn put_back(world: &mut World, preview: &mut Preview) {
 
 /// Lets the picture show what the scene has, because the app is done with a drag.
 pub(crate) fn end_drag(world: &mut World, press: InputNumber) {
-    let is_now = |preview: &Option<Preview>| preview.as_ref().is_some_and(|it| it.press == press);
-    if is_now(&world.resource::<Previews>().now) {
+    let now = world.resource::<Previews>().now.as_ref();
+    if now.is_some_and(|now| now.press == press) {
         // The app ended it and not the person, for example because another scene comes to the front.
         hand::let_go(world);
         let_go(world);
     }
     let over = &mut world.resource_mut::<Previews>().over;
-    if is_now(over)
-        && let Some(mut preview) = over.take()
-    {
+    if let Some(at) = over.iter().position(|preview| preview.press == press) {
+        let mut preview = over.remove(at);
         put_back(world, &mut preview);
+    }
+}
+
+/// Notes that the picture has things where the scene has them, because a change came. Then nothing has to
+/// put them back.
+pub(crate) fn are_placed(world: &mut World, things: impl Iterator<Item = ThingId>) {
+    let Some(mut previews) = world.get_resource_mut::<Previews>() else {
+        return;
+    };
+    let previews = &mut *previews;
+    if previews.now.is_none() && previews.over.is_empty() {
+        return;
+    }
+    for thing in things {
+        for preview in previews.over.iter_mut().chain(&mut previews.now) {
+            preview.aside.remove(&thing);
+        }
     }
 }
 

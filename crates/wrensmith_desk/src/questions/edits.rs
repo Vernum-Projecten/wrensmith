@@ -7,8 +7,8 @@ use std::task::{Poll, Waker};
 
 use tracing::warn;
 use wrensmith_link::message::{
-    CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneEdited, SceneText,
-    StepNumber, Text, ValueInside,
+    CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
+    SceneText, StepNumber, Text, ValueInside,
 };
 use wrensmith_scene::{
     Broken, Command, CommandError, Done, EditError, FoundValues, MissingValue, OpenScene,
@@ -165,6 +165,9 @@ pub(super) fn travel(
     match done {
         Some(Ok(edited)) => Ok(edited),
         Some(Err(broken)) => {
+            // Some steps can be done before the broken one, and nobody has a list of what they changed.
+            room.view.show_again(path);
+            room.tell_changes(path, SceneChanges::everything());
             let text = "The list of undo did not fit the scene, so it is empty now. The scene \
                         itself is whole.";
             room.tell_problem(path, Trouble::new(ReasonCode::UndoLost, text));

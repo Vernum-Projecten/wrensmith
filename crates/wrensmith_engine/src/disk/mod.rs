@@ -6,6 +6,9 @@
 //! One thread writes: saves, and the unsaved edits for a crash. It does one thing after the other,
 //! so an older save never comes after a newer one. Another thread looks whether a file of a scene
 //! changed outside.
+//!
+//! The app does not use `wrensmith_desk` yet, which has this too. A repair here belongs there as well, and this goes when
+//! the app uses it.
 
 mod keep;
 #[cfg(test)]
@@ -79,7 +82,7 @@ impl Disk {
     /// Throws away the kept edits of a scene that was closed.
     pub(crate) fn closed(&mut self, opened: &scene::Opened, files: &Files) {
         if let Some(job) = self.keeper.closed(opened) {
-            self.worker.start(job, files);
+            self.start(job, files);
         }
     }
 
@@ -87,7 +90,7 @@ impl Disk {
     /// its unsaved edits are kept again from now on.
     pub(crate) fn forget(&mut self, file: String, open: Option<&PathInProject>, files: &Files) {
         if let Some(folder) = self.keeper.folder.clone() {
-            self.worker.start(Job::Forget { folder, file }, files);
+            self.start(Job::Forget { folder, file }, files);
         }
         if let Some(open) = open {
             self.keeper.forgot(open);
@@ -100,6 +103,21 @@ impl Disk {
             Some(scene) => self.saving.contains(scene),
             None => !self.saving.is_empty(),
         }
+    }
+
+    /// Hands over a job. Returns it when nobody writes.
+    fn start(&mut self, job: Job, files: &Files) -> Option<Job> {
+        let refused = self.worker.start(job, files);
+        if refused.is_some() {
+            self.lost_the_worker();
+        }
+        refused
+    }
+
+    /// Whoever waits for its answers would wait for ever.
+    fn lost_the_worker(&mut self) {
+        self.saving.clear();
+        self.keeper.lost();
     }
 
     fn take_finished(&mut self, world: &mut World) {
@@ -126,14 +144,20 @@ impl Disk {
             }
         }
         if !self.worker.is_running() {
-            // Whoever waits for these would wait for ever.
-            self.saving.clear();
+            self.lost_the_worker();
         }
     }
 
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
         self.worker.is_idle()
+    }
+
+    /// Leaves it as after a panic of the thread that writes, with the kept edits on their way.
+    #[cfg(test)]
+    pub(crate) fn lose_the_thread(&mut self, scenes: &Scenes) {
+        self.worker.lose_the_thread();
+        drop(self.keeper.jobs(scenes, true));
     }
 }
 
@@ -157,9 +181,9 @@ pub(crate) fn save(world: &mut World, question: &SaveScene, reply: Reply<SaveSce
             world.resource_scope(|world, mut disk: Mut<Disk>| {
                 let opened = world.resource::<Scenes>().get(path);
                 if let Some(keep) = opened.and_then(|opened| disk.keeper.before_save(opened)) {
-                    disk.worker.start(keep, &files);
+                    disk.start(keep, &files);
                 }
-                match disk.worker.start(job, &files) {
+                match disk.start(job, &files) {
                     Some(Job::Save { reply, .. }) => reply.refuse(Refusal::NotAnswered),
                     _ => disk.saving.push(path.clone()),
                 }
@@ -181,7 +205,7 @@ pub(crate) fn work(world: &mut World) {
         let scenes = world.resource::<Scenes>();
         disk.watch.follow(scenes, &files);
         for job in disk.keeper.jobs(scenes, false) {
-            disk.worker.start(job, &files);
+            disk.start(job, &files);
         }
     });
     // Any thread that opens a file can see that the folder is not in its place.
@@ -204,7 +228,7 @@ pub(crate) fn finish(world: &mut World) {
         disk.worker.wait(&files).at_most(LAST_WRITES);
         disk.take_finished(world);
         for job in disk.keeper.jobs(world.resource::<Scenes>(), true) {
-            disk.worker.start(job, &files);
+            disk.start(job, &files);
         }
         disk.worker.wait(&files).at_most(LAST_WRITES);
     });

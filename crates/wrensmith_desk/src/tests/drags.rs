@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::message::{
-    Dragged, Input, InputNumber, ListSteps, LoadScene, Redo, SceneEdit, ThingAt, ThingNumber, Undo,
+    Dragged, EditScene, GoToStep, Input, InputNumber, ListSteps, LoadScene, Redo, SaveScene,
+    SceneAuthor, SceneCommand, SceneEdit, Text, ThingAt, ThingNumber, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
@@ -76,7 +77,7 @@ impl Table {
         wait("the drag", || {
             Ok(self
                 .app
-                .project
+                .news
                 .dragged()
                 .is_some_and(|view| view.places == places))
         })
@@ -141,7 +142,7 @@ fn a_drag_is_one_step_with_the_last_places() -> Outcome {
     assert_eq!(table.app.text(), TEXT);
     table.app.ask(Redo { scene: scene() })?;
     assert_eq!(table.app.text(), text);
-    let over = std::iter::from_fn(|| table.app.project.news());
+    let over = std::iter::from_fn(|| table.app.news.now());
     assert_eq!(over.filter(|news| *news == News::DragOver).count(), 1);
     Ok(())
 }
@@ -300,7 +301,7 @@ fn a_drag_becomes_an_edit_before_its_scene_closes() -> Outcome {
 
     table.press(false);
     table.drags(&at(&[DOOR], 5.0))?;
-    table.app.desk.close();
+    table.app.desk.close().wait()?;
     let app = table.place.start()?;
     assert!(is_at(&app.text(), "5.0"), "the next start has it");
     Ok(())
@@ -319,7 +320,209 @@ fn places_that_make_no_sense_are_left_out() -> Outcome {
     table.wait_for_end(press)?;
     let text = table.app.text();
     assert!(!text.contains("NaN") && !text.contains("inf"), "{text}");
+    assert!(!text.contains("8.0"), "a second place of the same thing");
     assert!(text.contains("rotation: glam::Quat { x: 0.0"), "{text}");
     assert_eq!(table.steps()?, 1);
+    Ok(())
+}
+
+/// Who works fast grabs the next thing before the engine told where the first one is.
+#[test]
+fn a_drag_is_not_lost_when_the_next_one_begins() -> Outcome {
+    let table = Table::new()?;
+    let first = table.press(false);
+    table.app.project.let_go(first);
+    let second = table.press(false);
+    table.app.project.let_go(second);
+    let third = table.press(true);
+    for (press, thing, x) in [(first, DOOR, 4.5), (second, WALL, 5.5)] {
+        let places = at(&[thing], x);
+        table
+            .engine
+            .look(|copy| copy.says.push_back((press, Dragged::LetGo { places })));
+        table.wait_for_end(press)?;
+    }
+    table.says(Dragged::Nothing {});
+    table.wait_for_end(third)?;
+    let text = table.app.text();
+    assert!(is_at(&text, "4.5") && is_at(&text, "5.5"), "{text}");
+    assert_eq!(table.steps()?, 2);
+    Ok(())
+}
+
+/// Each of them could take two seconds, and the person waits.
+#[test]
+fn drags_that_wait_end_with_an_engine_that_hangs() -> Outcome {
+    let table = Table::new()?;
+    let first = table.press(false);
+    table.drags(&at(&[DOOR], 3.0))?;
+    let second = table.press(false);
+    let begun = Instant::now();
+    table.wait_for_end(first)?;
+    table.wait_for_end(second)?;
+    let took = begun.elapsed();
+    assert!(took < Duration::from_millis(3500), "{took:?}");
+    assert!(is_at(&table.app.text(), "3.0"));
+    assert_eq!(table.steps()?, 1);
+    Ok(())
+}
+
+fn rename(table: &Table, name: &str) -> Outcome {
+    table.app.edit(SceneEdit::Rename {
+        thing: WALL,
+        name: Some(name.into()),
+    })?;
+    Ok(())
+}
+
+/// The engine says a moment after the release where the things are. The person does not wait for that.
+#[test]
+fn what_comes_after_the_release_comes_after_the_step_of_the_drag() -> Outcome {
+    for asks in ["undo", "redo", "go to", "save"] {
+        let table = Table::new()?;
+        rename(&table, "Fence")?;
+        rename(&table, "Gate")?;
+        table.undo()?;
+        let renamed = table.app.text();
+        let press = table.press(false);
+        table.drags(&at(&[DOOR], 1.0))?;
+        table.app.project.let_go(press);
+        let scene = scene();
+        let asked = match asks {
+            "undo" => table.app.begin(Undo { scene }),
+            "redo" => table.app.begin(Redo { scene }),
+            "go to" => table.app.begin(GoToStep { scene, step: None }),
+            _ => {
+                let saved = table.app.begin(SaveScene { scene });
+                std::thread::sleep(Duration::from_millis(100));
+                assert!(!saved.is_ready());
+                let places = at(&[DOOR], 2.0);
+                table.says(Dragged::LetGo { places });
+                assert!(!saved.wait()?.is_unsaved);
+                assert_eq!(table.place.read()?, table.app.text());
+                assert!(is_at(&table.place.read()?, "2.0"));
+                continue;
+            }
+        };
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!asked.is_ready(), "{asks} waits for the drag");
+        table.says(Dragged::LetGo {
+            places: at(&[DOOR], 2.0),
+        });
+        asked.wait()?;
+        table.wait_for_end(press)?;
+        let text = table.app.text();
+        match asks {
+            "undo" => assert_eq!(text, renamed),
+            // The drag is a new step, so there is nothing to go on to.
+            "redo" => assert!(is_at(&text, "2.0") && text.contains("#Fence"), "{text}"),
+            _ => assert_eq!(text, TEXT),
+        }
+        assert_eq!(table.steps()?, 2, "{asks} loses no step");
+    }
+    Ok(())
+}
+
+/// The button is still down, so the drag ends where the things are.
+#[test]
+fn undo_in_a_drag_takes_that_drag_back() -> Outcome {
+    let table = Table::new()?;
+    rename(&table, "Fence")?;
+    let renamed = table.app.text();
+    let press = table.press(false);
+    table.drags(&at(&[DOOR], 1.0))?;
+    table.undo()?;
+    table.wait_for_end(press)?;
+    assert_eq!((table.app.text(), table.steps()?), (renamed, 2));
+    table.app.ask(Redo { scene: scene() })?;
+    assert!(is_at(&table.app.text(), "1.0"));
+    Ok(())
+}
+
+/// Each question belongs to the moment when the person asked it.
+#[test]
+fn a_question_between_two_drags_comes_between_their_steps() -> Outcome {
+    let table = Table::new()?;
+    let first = table.press(false);
+    table.app.project.let_go(first);
+    let undone = table.app.begin(Undo { scene: scene() });
+    let second = table.press(false);
+    table.app.project.let_go(second);
+    for (press, thing, x) in [(first, DOOR, 4.5), (second, WALL, 5.5)] {
+        let places = at(&[thing], x);
+        table
+            .engine
+            .look(|copy| copy.says.push_back((press, Dragged::LetGo { places })));
+        table.wait_for_end(press)?;
+    }
+    undone.wait()?;
+    let text = table.app.text();
+    assert!(!is_at(&text, "4.5") && is_at(&text, "5.5"), "{text}");
+    Ok(())
+}
+
+/// Both ask the same things, and there is one list for them (ADR 0020).
+#[test]
+fn a_person_and_an_agent_edit_in_turn() -> Outcome {
+    let table = Table::new()?;
+    let agent = table.app.project.clone();
+    let mut texts = vec![table.app.text()];
+    for round in 0..4_u8 {
+        let press = table.press(false);
+        table.drags(&at(&[DOOR], f32::from(round) + 0.25))?;
+        // It comes in the middle of the drag, and the drag goes on.
+        let edited = agent.ask(EditScene {
+            scene: scene(),
+            command: SceneCommand {
+                name: None,
+                author: SceneAuthor::Agent {
+                    tool: Text::shortened("a tool"),
+                    task: Text::shortened("a task"),
+                },
+                edits: vec![SceneEdit::Rename {
+                    thing: WALL,
+                    name: Some(format!("Wall{round}").into()),
+                }],
+                gesture: None,
+            },
+        });
+        assert!(edited.wait()?.step.is_some());
+        texts.push(table.app.text());
+        table.says(Dragged::LetGo {
+            places: at(&[DOOR], f32::from(round) + 0.5),
+        });
+        table.wait_for_end(press)?;
+        texts.push(table.app.text());
+    }
+    assert_eq!(table.steps()?, 8);
+    let last = texts.len() - 1;
+    for text in texts[..last].iter().rev() {
+        table.undo()?;
+        assert_eq!(table.app.text(), *text);
+    }
+    for text in &texts[1..] {
+        agent.ask(Redo { scene: scene() }).wait()?;
+        assert_eq!(table.app.text(), *text);
+    }
+    table.engine.wait_for(texts.last().map(String::as_str))
+}
+
+#[test]
+fn another_engine_ends_a_drag_where_it_is() -> Outcome {
+    let table = Table::new()?;
+    let press = table.press(false);
+    table.drags(&at(&[DOOR], 3.0))?;
+    let next = FakeEngine::start(Manner::Good)?;
+    table.app.project.draw_with(Some(Arc::clone(&next.app)));
+    assert!(is_at(&table.app.text(), "3.0"));
+    assert_eq!(table.steps()?, 1);
+    next.wait_for(Some(&table.app.text()))?;
+    // The one before has nothing to say any more.
+    table.app.project.let_go(press);
+    table.says(Dragged::LetGo {
+        places: at(&[DOOR], 9.0),
+    });
+    assert_eq!(table.steps()?, 1);
+    assert!(is_at(&table.app.text(), "3.0"));
     Ok(())
 }

@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position, ReasonCode, Redo,
-    Refusal, SceneAuthor, SceneEdit, ThingMove, ThingNumber, Undo,
+    ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
+    ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, ThingMove, ThingNumber, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
-use super::{App, Outcome, Place, command, scene, wait};
+use super::{App, LONG, Outcome, Place, command, scene, wait};
 use crate::{DeskError, News, Unsaved};
 
 const TEXT: &str = "#Door // of oak\nTransform\n--\n#Wall Transform\n";
@@ -53,8 +53,7 @@ fn the_engine_follows_each_edit() -> Outcome {
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     wait("the news", || {
-        Ok(std::iter::from_fn(|| app.project.news())
-            .any(|news| matches!(news, News::InView { .. })))
+        Ok(std::iter::from_fn(|| app.news.now()).any(|news| matches!(news, News::InView { .. })))
     })?;
     for _ in 0..100 {
         duplicate(&app)?;
@@ -288,7 +287,7 @@ fn an_engine_that_does_not_take_the_scene_is_told() -> Outcome {
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     let told = std::cell::RefCell::new(Vec::new());
     wait("the news", || {
-        let news = std::iter::from_fn(|| app.project.news());
+        let news = std::iter::from_fn(|| app.news.now());
         let news = news.filter(|news| !matches!(news, News::Event(_)));
         told.borrow_mut().extend(news);
         Ok(!told.borrow().is_empty())
@@ -299,5 +298,184 @@ fn an_engine_that_does_not_take_the_scene_is_told() -> Outcome {
     assert_eq!(*told.borrow(), [News::NotInView { scene, error }]);
     assert_eq!(engine.look(|copy| copy.asked), 1);
     duplicate(&app)?;
+    Ok(())
+}
+
+/// The app can ask an engine too much at once, and then a piece of the scene does not arrive.
+#[test]
+fn a_scene_that_did_not_arrive_goes_again() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    engine.look(|copy| copy.loses = 2);
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    assert_eq!(engine.look(|copy| copy.loses), 0);
+    // It does not go on without an end.
+    let engine = FakeEngine::start(Manner::Good)?;
+    engine.look(|copy| copy.loses = usize::MAX);
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    wait("the news", || {
+        let mut news = std::iter::from_fn(|| app.news.now());
+        Ok(news.any(|news| matches!(news, News::NotInView { .. })))
+    })
+}
+
+/// The person can open another scene before the engine says no.
+#[test]
+fn a_refused_scene_is_named_also_when_another_one_is_in_front() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let other = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    std::fs::write(place.file().with_file_name("b.bsn"), "#B\n")?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Refuses)?;
+    let front = other.clone();
+    // The desk hears the answer after the other scene came.
+    let shown = Arc::clone(&engine.app);
+    let number = app.look(|room| room.project_number()).ok_or("a project")?;
+    app.look(move |room| {
+        room.draw_with(number, Some(shown));
+        room.work();
+        std::thread::sleep(Duration::from_millis(300));
+        room.view.show(&front);
+        room.work();
+    });
+    let told = std::cell::RefCell::new(Vec::new());
+    wait("the news", || {
+        let news = std::iter::from_fn(|| app.news.now());
+        told.borrow_mut()
+            .extend(news.filter(|news| matches!(news, News::NotInView { .. })));
+        Ok(!told.borrow().is_empty())
+    })?;
+    let error = AskError::Refused(Refusal::NotUnderstood);
+    let first = News::NotInView {
+        scene: scene(),
+        error,
+    };
+    assert_eq!(told.borrow().first(), Some(&first));
+    Ok(())
+}
+
+#[test]
+fn a_scene_goes_again_when_nobody_knows_what_changed() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    let whole = engine.look(|copy| copy.whole);
+    app.look(|room| room.view.show_again(&scene()));
+    wait("the whole scene", || {
+        Ok(engine.look(|copy| copy.whole) == whole + 1)
+    })
+}
+
+/// Holds the engine up until `work` is done, so that nothing is answered in between.
+fn while_it_is_busy(engine: &FakeEngine, app: &App, work: impl FnOnce() -> Outcome) -> Outcome {
+    engine.look(|_| {
+        work()?;
+        // The view has its turn behind the last answer, and this comes behind that.
+        app.look(|_| ());
+        app.look(|_| ());
+        Ok(())
+    })
+}
+
+#[test]
+fn a_change_that_the_engine_has_no_room_for_brings_the_whole_scene() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    let other = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    let mut held = Vec::new();
+    while_it_is_busy(&engine, &app, || {
+        for _ in 0..wrensmith_link::app::MOST_QUESTIONS {
+            let scene = other.clone();
+            held.push(engine.app.ask(ForgetScene { scene }, LONG));
+        }
+        duplicate(&app)?;
+        // Many tries go by before there is room.
+        std::thread::sleep(Duration::from_millis(800));
+        Ok(())
+    })?;
+    engine.wait_for(Some(&app.text()))?;
+    assert_eq!(engine.look(|copy| copy.whole), 2);
+    let mut news = std::iter::from_fn(|| app.news.now());
+    assert!(!news.any(|news| matches!(news, News::NotInView { .. })));
+    Ok(())
+}
+
+#[test]
+fn a_change_that_is_too_large_brings_the_whole_scene() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    // The scene is as large as one may be, and a message has the same limit for all of it.
+    let label = "a".repeat((8 << 20) - 50);
+    let text = format!("#Door Text(\"{label}\")\n--\n#Wall Text(\"{label}\")\n");
+    place.write(&text)?;
+    engine.wait_for(Some(&text))?;
+    assert_eq!(engine.look(|copy| copy.whole), 2);
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_is_far_behind_gets_the_whole_scene() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    while_it_is_busy(&engine, &app, || (0..200).try_for_each(|_| duplicate(&app)))?;
+    engine.wait_for(Some(&app.text()))?;
+    assert_eq!(engine.look(|copy| copy.whole), 2);
+    Ok(())
+}
+
+#[test]
+fn an_engine_for_an_older_project_gets_no_scene() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let opening = app.desk.open_project(place.project()?, Unsaved::Keep);
+    let (project, _news) = opening.wait()?;
+    project.ask(LoadScene { scene: scene() }).wait()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    assert!(app.look(|room| room.view.engine().is_none()));
+    project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))
+}
+
+/// An app that is busy for a while does not get each change, and hears that everything may be different.
+#[test]
+fn news_that_nobody_reads_become_one_about_everything() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    for _ in 0..200 {
+        duplicate(&app)?;
+    }
+    let mut changes = app.changes();
+    loop {
+        // The rest comes when there is room for it.
+        let more = app.changes();
+        if more.is_empty() {
+            break;
+        }
+        changes.extend(more);
+    }
+    assert!(changes.len() < 140, "{}", changes.len());
+    let everything = SceneChanges::everything();
+    let all = changes
+        .iter()
+        .skip(1)
+        .rposition(|(what, _)| *what == everything);
+    let after = changes.len() - 1 - all.ok_or("the news about everything")?;
+    assert!(after <= 65, "{after} came one by one after it");
+    let last = changes.last().ok_or("news")?;
+    assert_eq!(last.1, app.state()?);
     Ok(())
 }

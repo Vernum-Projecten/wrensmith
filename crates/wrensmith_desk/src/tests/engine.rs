@@ -30,6 +30,8 @@ pub(super) struct Copy {
     pub(super) whole: usize,
     /// How many pieces came.
     pub(super) asked: usize,
+    /// How many pieces get lost from here on.
+    pub(super) loses: usize,
     /// What it says about the drag of a press, one after the other.
     pub(super) says: VecDeque<(InputNumber, Dragged)>,
     /// The questions about a drag.
@@ -133,6 +135,10 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
             Asked::ShowScene(_, reply) if manner == Manner::Refuses => {
                 copy.asked += 1;
                 reply.refuse(Refusal::NotUnderstood);
+            }
+            Asked::ShowScene(_, reply) if copy.loses > 0 => {
+                copy.loses -= 1;
+                reply.refuse(Refusal::OtherVersion);
             }
             Asked::ShowScene(question, reply) => {
                 copy.show(question);

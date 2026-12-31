@@ -15,6 +15,7 @@ use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::{Recovery, SaveSceneError};
 
 use super::{App, Outcome, Place, scene};
+use crate::room::Room;
 use crate::{DeskError, Unsaved};
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
@@ -386,13 +387,31 @@ fn closing_does_not_wait_for_a_thread_that_is_gone() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     size(&app, "2")?;
-    app.look(|room| room.disk.lose_the_thread(scene()));
+    app.look(lose_the_thread);
     app.throw_away()?;
     // The next save gets another thread.
     app.ask(LoadScene { scene: scene() })?;
     size(&app, "3")?;
     app.ask(SaveScene { scene: scene() })?;
     assert_eq!(place.read()?, door(3));
+    Ok(())
+}
+
+fn lose_the_thread(room: &mut Room) {
+    room.disk.lose_the_thread(scene(), &room.scenes);
+}
+
+/// The edits on their way go with the thread, and the next one writes them.
+#[test]
+fn edits_are_kept_after_the_thread_that_writes_is_gone() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    size(&app, "2")?;
+    app.look(lose_the_thread);
+    assert_eq!(place.kept(), 0);
+    app.wait_for_kept(&place, 1)?;
+    app.crash();
+    assert_eq!(place.start()?.text(), door(2));
     Ok(())
 }
 
@@ -403,6 +422,7 @@ fn a_crash_right_after_a_save_brings_nothing_older_back() -> Outcome {
     let app = place.start()?;
     size(&app, "2")?;
     app.wait_for_kept(&place, 1)?;
+    app.look(|room| room.disk.keep_only_before_saves());
     size(&app, "3")?;
     // The edit comes while the save is on its way, and the crash before it is kept.
     let edit = EditScene {
@@ -434,6 +454,24 @@ fn a_crash_right_after_a_save_brings_nothing_older_back() -> Outcome {
     );
     app.ask(Undo { scene: scene() })?;
     assert_eq!(app.text(), door(2), "the list of undo came back too");
+    Ok(())
+}
+
+/// The thread that looks can be slow, and tell of the file as it was before a save.
+#[test]
+fn a_late_look_at_a_file_does_not_undo_a_save() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let known = app.look(|room| {
+        let opened = room.scenes.get(&scene()).expect("an open scene");
+        opened.scene.known()
+    });
+    size(&app, "2")?;
+    app.ask(SaveScene { scene: scene() })?;
+    let before = app.state()?;
+    app.look(move |room| room.hear_late(scene(), known, door(7)));
+    assert_eq!(app.text(), door(2));
+    assert_eq!(app.state()?, before);
     Ok(())
 }
 

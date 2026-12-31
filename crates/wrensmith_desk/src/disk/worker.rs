@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
-use std::time::Duration;
 
 use tracing::error;
 use wrensmith_link::message::{PathInProject, SceneState};
@@ -34,6 +33,9 @@ pub(super) enum Job {
     Forget { folder: PathBuf, file: String },
     /// Says that all before it is done.
     Tell(Sender<()>),
+    /// Is as slow as a busy disk.
+    #[cfg(test)]
+    Rest(std::time::Duration),
 }
 
 /// Something that was written, or not.
@@ -146,14 +148,6 @@ impl Wait {
             let _is_gone = told.recv();
         }
     }
-
-    pub(super) fn at_most(self, limit: Duration) {
-        if let Some(told) = self.0
-            && told.recv_timeout(limit).is_err()
-        {
-            error!("the disk is too slow for the last unsaved edits");
-        }
-    }
 }
 
 fn begin(bell: &Bell) -> Option<Running> {
@@ -188,6 +182,11 @@ fn begin(bell: &Bell) -> Option<Running> {
                     if let Err(error) = Recovery::forget(&folder, &file) {
                         error!(kind = ?error.kind(), "kept edits stay where they are");
                     }
+                    continue;
+                }
+                #[cfg(test)]
+                Job::Rest(time) => {
+                    thread::sleep(time);
                     continue;
                 }
                 Job::Tell(tell) => {

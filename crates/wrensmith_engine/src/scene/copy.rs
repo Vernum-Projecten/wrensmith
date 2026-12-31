@@ -27,8 +27,27 @@ const MOST_VALUES: usize = 10_000;
 #[derive(Debug, Default, Resource)]
 pub(crate) struct SceneCopy {
     now: Option<Following>,
-    /// The pieces of the next one, until the last is here.
+    /// The next one, until its last piece is here.
+    coming: Option<Coming>,
+}
+
+/// A scene of which some pieces are here.
+#[derive(Debug)]
+struct Coming {
+    path: PathInProject,
+    version: u64,
+    more: u32,
     pieces: Vec<Handover>,
+}
+
+impl Coming {
+    /// Whether a piece is the next one of this scene. The app can fail to send one.
+    fn goes_on_with(&self, piece: &ShowScene) -> bool {
+        self.path == piece.scene
+            && self.version == piece.version
+            && u32::try_from(self.pieces.len()) == Ok(piece.at)
+            && self.more.checked_sub(1) == Some(piece.more)
+    }
 }
 
 #[derive(Debug)]
@@ -98,15 +117,31 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: Vec<Thi
     });
 }
 
-/// Takes a piece of a scene, and shows it when it is the last one.
+/// Takes a piece of a scene, and shows it when it is the last one. After a piece that is missing, the app has to
+/// begin anew.
 pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Refusal> {
     let mut copy = world.resource_mut::<SceneCopy>();
-    copy.pieces
-        .push(Handover::from_bytes(question.piece.into_bytes()));
+    let mut coming = if question.at == 0 {
+        Coming {
+            path: question.scene.clone(),
+            version: question.version,
+            more: question.more,
+            pieces: Vec::new(),
+        }
+    } else {
+        let coming = copy.coming.take();
+        let coming = coming.filter(|coming| coming.goes_on_with(&question));
+        coming.ok_or(Refusal::OtherVersion)?
+    };
+    let piece = Handover::from_bytes(question.piece.into_bytes());
+    coming.pieces.push(piece);
+    coming.more = question.more;
     if question.more > 0 {
+        copy.coming = Some(coming);
         return Ok(Loaded::default());
     }
-    let pieces = std::mem::take(&mut copy.pieces);
+    copy.coming = None;
+    let pieces = coming.pieces;
     let path = question.scene;
     let loading = world.resource::<Files>().loading().clone();
     let document = loading.read_scene(&path, || Document::copy_of(&pieces));
@@ -152,6 +187,9 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
         }
         if !changes.is_empty() {
             shown::follow(world, &now.path, &now.document, &changes);
+            let places = changes.parts.iter();
+            let places = places.filter(|part| part.keys.iter().any(|key| key == TRANSFORM));
+            tools::are_placed(world, places.map(|part| part.thing));
             world.resource_mut::<Redraw>().ask();
         }
         Ok(Done::new())
@@ -171,7 +209,7 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
 /// Empties the view when a copy is in it.
 pub(crate) fn hide(world: &mut World) {
     let mut copy = world.resource_mut::<SceneCopy>();
-    copy.pieces.clear();
+    copy.coming = None;
     let was_shown = copy.now.take().is_some();
     if was_shown {
         shown::take(world);

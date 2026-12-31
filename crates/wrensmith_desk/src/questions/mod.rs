@@ -20,6 +20,7 @@ use wrensmith_scene::file::{Look, look};
 use wrensmith_scene::{OpenScene, StepId};
 
 use crate::ask::{Asked, DeskError, Reply};
+use crate::desk::Seat;
 use crate::disk::{self, Came};
 use crate::open;
 use crate::project::{Opened, ProjectNumber, Unsaved, UnsavedScene};
@@ -36,6 +37,15 @@ pub(crate) struct Order {
     /// Nothing for a project that is to open.
     pub(crate) project: Option<ProjectNumber>,
     pub(crate) wish: Wish,
+    pub(crate) seat: Seat,
+}
+
+/// An order in the row.
+#[derive(Debug)]
+struct Waiting {
+    order: Order,
+    /// When it came, compared with the drags.
+    number: u64,
 }
 
 #[derive(Debug)]
@@ -58,7 +68,7 @@ pub(crate) enum Wish {
 }
 
 impl Wish {
-    fn refuse(self, error: DeskError) {
+    pub(crate) fn refuse(self, error: DeskError) {
         match self {
             Self::OpenProject { reply, .. } => reply.refuse(error),
             Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
@@ -72,9 +82,9 @@ impl Wish {
 /// The questions that have no answer yet.
 #[derive(Debug, Default)]
 pub(crate) struct Questions {
-    waiting: VecDeque<Order>,
+    waiting: VecDeque<Waiting>,
     /// One that closes scenes, and waits until their saves are on the disk.
-    closing: Option<Order>,
+    closing: Option<Waiting>,
     /// The one that waits for the disk or for the engine.
     open: Option<Answering>,
 }
@@ -98,13 +108,12 @@ struct ReadScene {
     trouble: Option<Trouble>,
 }
 
-impl Questions {
-    pub(crate) fn add(&mut self, order: Order) {
-        self.waiting.push_back(order);
-    }
-}
-
 impl Room {
+    pub(crate) fn add_question(&mut self, order: Order) {
+        let number = self.count();
+        self.questions.waiting.push_back(Waiting { order, number });
+    }
+
     /// Answers what can be answered now.
     pub(crate) fn answer_questions(&mut self) {
         loop {
@@ -114,38 +123,49 @@ impl Room {
                     return;
                 }
             }
-            let Some(order) = self.next_order() else {
+            let Some(Waiting { order, number }) = self.next_order() else {
                 return;
             };
-            let is_of_another = order.project.is_some() && order.project != self.project_number();
-            if is_of_another {
-                order.wish.refuse(DeskError::OtherProject);
+            let Order {
+                project,
+                wish,
+                seat,
+            } = order;
+            drop(seat);
+            if project.is_some() && project != self.project_number() {
+                wish.refuse(DeskError::OtherProject);
             } else {
-                self.begin(order.wish);
+                self.begin(wish, number);
             }
         }
     }
 
     /// Returns the next order that can be done now. One that closes scenes waits for their saves.
-    fn next_order(&mut self) -> Option<Order> {
-        let order = self.questions.closing.take();
-        let order = order.or_else(|| self.questions.waiting.pop_front())?;
-        let is_early = match &order.wish {
+    ///
+    /// All of them wait for a drag that the person let go before. It is a step of the scene as soon as the
+    /// engine says where the things are.
+    fn next_order(&mut self) -> Option<Waiting> {
+        let next = self.questions.closing.take();
+        let next = next.or_else(|| self.questions.waiting.pop_front())?;
+        if self.has_drag_let_go_before(next.number) {
+            self.questions.waiting.push_front(next);
+            return None;
+        }
+        let is_early = match &next.order.wish {
             Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
             Wish::Ask(_) => false,
         };
         if is_early {
-            self.questions.closing = Some(order);
+            self.questions.closing = Some(next);
             return None;
         }
-        Some(order)
+        Some(next)
     }
 
-    fn begin(&mut self, wish: Wish) {
-        // Its things would leave the view, and a drag is an edit that nobody was asked about.
-        if !matches!(&wish, Wish::Ask(asked) if !matches!(asked, Asked::LoadScene(..))) {
-            self.end_drag();
+    fn begin(&mut self, wish: Wish, number: u64) {
+        if ends_a_drag(&wish) {
+            self.end_drag_before(number);
         }
         match wish {
             Wish::OpenProject {
@@ -324,7 +344,7 @@ impl Room {
         };
         if self.scenes.put_in_front(&question.scene) {
             self.view.show(&question.scene);
-            return reply.give(Loaded::default());
+            return reply.give(self.loaded(&question.scene));
         }
         let folder = self.disk.work_folder().cloned();
         // The scene can be on its way to the disk, or its kept edits on their way out.
@@ -368,7 +388,13 @@ impl Room {
         if let Some(trouble) = read.trouble {
             self.tell_problem(path, trouble);
         }
-        reply.give(Loaded::default());
+        reply.give(self.loaded(path));
+    }
+
+    /// Says whether anything stands in a scene.
+    fn loaded(&self, scene: &PathInProject) -> Loaded {
+        let opened = self.scenes.get(scene);
+        Loaded::new(opened.is_some_and(|it| it.scene.document().things().next().is_none()))
     }
 
     /// Looks at the file of a scene, for the answer of the person about it.
@@ -387,6 +413,25 @@ impl Room {
         };
         let reading = Reading::start(question, reply, &self.bell, read);
         self.questions.open = reading.map(Answering::AnswerFileChange);
+    }
+}
+
+/// Whether a drag that goes on ends before this.
+///
+/// Its things would leave the view, or it would miss in the file or in the list of steps. An edit does not end it,
+/// because an agent can work while the person drags.
+const fn ends_a_drag(wish: &Wish) -> bool {
+    match wish {
+        Wish::OpenProject { .. } | Wish::CloseProject { .. } | Wish::CloseScene { .. } => true,
+        Wish::Ask(asked) => matches!(
+            asked,
+            Asked::LoadScene(..)
+                | Asked::Undo(..)
+                | Asked::Redo(..)
+                | Asked::GoToStep(..)
+                | Asked::SaveScene(..)
+                | Asked::AnswerFileChange(..)
+        ),
     }
 }
 

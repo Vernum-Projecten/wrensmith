@@ -22,6 +22,8 @@ pub struct ShowScene {
     pub scene: PathInProject,
     /// The version of the scene, which [`ChangeShown`] goes on from.
     pub version: u64,
+    /// Which piece this is. The first one is 0, and it begins anew.
+    pub at: u32,
     /// How many pieces come behind this one.
     pub more: u32,
     /// The piece.

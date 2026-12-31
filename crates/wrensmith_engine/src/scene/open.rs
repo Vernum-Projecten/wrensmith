@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The scenes that are open, how each one stands, and what the app hears about them.
+//!
+//! The app does not use `wrensmith_desk` yet, which has this too. A repair here belongs there as well, and this goes when
+//! the app uses it.
 
 use std::collections::VecDeque;
 

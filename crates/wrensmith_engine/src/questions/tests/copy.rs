@@ -9,7 +9,8 @@ use bevy::ecs::query::With;
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, ForgetScene, Refusal, SceneText, ShowScene, ValueInside,
+    ChangeShown, CloseProject, CompleteValues, ForgetScene, Refusal, SceneText, ShowScene,
+    ValueInside,
 };
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
@@ -30,18 +31,27 @@ impl Held {
     }
 
     fn show(&self, desk: &mut Desk) -> Result<(), AskError> {
-        let pieces = self.scene.document().hand_over();
-        let mut more = u32::try_from(pieces.len()).expect("few pieces");
-        for piece in pieces {
-            more -= 1;
-            desk.ask(ShowScene {
-                scene: scene(),
-                version: self.version,
-                more,
-                piece: piece.into_bytes().into(),
-            })?;
+        for piece in self.pieces() {
+            desk.ask(piece)?;
         }
         Ok(())
+    }
+
+    fn pieces(&self) -> Vec<ShowScene> {
+        let pieces = self.scene.document().hand_over();
+        let mut more = u32::try_from(pieces.len()).expect("few pieces");
+        let mut all = Vec::new();
+        for (at, piece) in (0..).zip(pieces) {
+            more -= 1;
+            all.push(ShowScene {
+                scene: scene(),
+                version: self.version,
+                at,
+                more,
+                piece: piece.into_bytes().into(),
+            });
+        }
+        all
     }
 
     fn change(
@@ -170,5 +180,59 @@ fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
         texts,
         [Some("glam::Vec3 { x: 2.0, y: 0.0, z: 0.0 }"), None, None]
     );
+    Ok(())
+}
+
+/// The app can fail to send one, and half a scene would look like a whole one.
+#[test]
+fn a_scene_without_one_of_its_pieces_is_not_shown() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let long = "x".repeat(400_000);
+    let things: Vec<String> = (0..10)
+        .map(|at| format!("#Thing{at} {TRANSFORM} village::Sign(\"{long}\")"))
+        .collect();
+    let held = Held::new(&things.join("\n--\n"))?;
+    let pieces = held.pieces();
+    assert!(pieces.len() > 3, "{}", pieces.len());
+    let door = Held::new(&format!("#Door {TRANSFORM}\n"))?;
+    for lost in 0..pieces.len() {
+        door.show(&mut desk)?;
+        let mut last = None;
+        for (at, piece) in pieces.iter().enumerate() {
+            if at != lost {
+                last = Some(desk.ask(piece.clone()).map(drop));
+            }
+        }
+        if lost + 1 < pieces.len() {
+            let other = Err(AskError::Refused(Refusal::OtherVersion));
+            assert_eq!(last, Some(other), "{lost}");
+        }
+        assert_eq!(names(&mut desk), ["Door"], "{lost}");
+    }
+    // What is left over does not get into the next scene.
+    door.show(&mut desk)?;
+    held.show(&mut desk)?;
+    assert_eq!(names(&mut desk).len(), 10);
+    // Pieces of two versions do not go together.
+    desk.ask(pieces[0].clone())?;
+    let mut other = pieces[1].clone();
+    other.version += 1;
+    let refused = Err(AskError::Refused(Refusal::OtherVersion));
+    assert_eq!(desk.ask(other).map(drop), refused);
+    Ok(())
+}
+
+#[test]
+fn the_view_is_empty_after_its_project_closed() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
+    held.show(&mut desk)?;
+    desk.ask(CloseProject::default())?;
+    assert_eq!(names(&mut desk).len(), 0);
+    let change = held.duplicate_first();
+    let other = Err(AskError::Refused(Refusal::OtherVersion));
+    assert_eq!(desk.ask(change).map(drop), other);
     Ok(())
 }

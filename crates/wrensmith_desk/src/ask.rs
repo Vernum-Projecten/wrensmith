@@ -31,6 +31,8 @@ pub enum DeskError {
     UnsavedEdits(Vec<UnsavedScene>),
     /// The project is closed, and another one may be open.
     OtherProject,
+    /// So many questions wait already that this one was not taken. Ask again later.
+    TooMany,
     /// The desk is closed.
     Closed,
 }
@@ -47,6 +49,7 @@ impl fmt::Display for DeskError {
             Self::Refused(refusal) => refusal.fmt(f),
             Self::UnsavedEdits(_) => f.write_str("there are unsaved edits"),
             Self::OtherProject => f.write_str("the project is closed"),
+            Self::TooMany => f.write_str("too many questions wait"),
             Self::Closed => f.write_str("the scenes are closed"),
         }
     }
