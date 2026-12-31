@@ -8,6 +8,7 @@
 //! The app does not use `wrensmith_desk` yet, which has this too. A repair here belongs there as well, and this goes when
 //! the app uses it.
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,
     SceneText, StepInfo, StepNumber, Text, ThingContent, ThingHolder, ThingInfo, ThingNumber,
@@ -20,7 +21,6 @@ use wrensmith_scene::{
 };
 
 use crate::scene::explain_mistake;
-use crate::trouble::Trouble;
 
 /// A part of a command that this version does not know, or that says nothing.
 type Refused = (usize, Trouble);

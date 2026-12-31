@@ -5,6 +5,7 @@
 //!
 //! An agent can be of another version, and the scene is not. So each has its own.
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,
     SceneText, StepInfo, StepNumber, Text, ThingContent, ThingHolder, ThingInfo, ThingNumber,
@@ -17,7 +18,6 @@ use wrensmith_scene::{
 };
 
 use crate::read::explain_mistake;
-use crate::trouble::Trouble;
 
 /// A part of a command that this version does not know, or that says nothing.
 type Refused = (usize, Trouble);

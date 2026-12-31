@@ -7,6 +7,7 @@
 //! the app uses it.
 
 use bevy::ecs::world::World;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     CopiedThings, CopyThings, EditScene, ListSteps, ListThings, PathInProject, ReadThing,
     ReasonCode, Refusal, SceneEdited, SceneState, StepNumber, Steps, ThingContent, ThingHolder,
@@ -16,7 +17,6 @@ use wrensmith_scene::{Broken, Changes, Document, Done, OpenScene, StepId, ThingV
 
 use super::words;
 use crate::scene::{self, KnownTypes, Opened, Scenes, split_done};
-use crate::trouble::Trouble;
 
 /// The most things or steps in one answer.
 const MOST: u32 = 1000;

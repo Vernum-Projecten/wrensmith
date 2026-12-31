@@ -12,6 +12,7 @@ mod watch;
 mod worker;
 
 use tracing::error;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, FileAnswer, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdited,
     SceneFile, SceneState, StepNumber, Text,
@@ -28,7 +29,6 @@ use crate::closing::{NotWritten, Writes};
 use crate::open::{Opened, Scenes};
 use crate::read::{describe, explain_mistake, refuse_folder, too_large};
 use crate::room::Room;
-use crate::trouble::Trouble;
 use keep::Keeper;
 pub(crate) use keep::{Came, look_for_work, name_of};
 use watch::{Seen, Watch};

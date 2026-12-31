@@ -17,6 +17,7 @@ use bevy::app::{App, Last, Plugin};
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     AnswerFileChange, Asked, Done, ForgetWork, LoadScene, Loaded, OpenProject, PathInProject,
@@ -29,7 +30,6 @@ use wrensmith_scene::file::{Look, look};
 use crate::disk::{self, Came, Disk};
 use crate::pace::Redraw;
 use crate::scene::{self, Files, Opened, Scenes, ShownScene};
-use crate::trouble::Trouble;
 use held::Following;
 #[cfg(test)]
 pub(crate) use held::find_places;

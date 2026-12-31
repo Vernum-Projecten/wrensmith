@@ -294,7 +294,7 @@ fn to_message(changes: Changes) -> SceneChanges {
 pub(crate) fn tell_problem(
     world: &mut World,
     path: &PathInProject,
-    trouble: crate::trouble::Trouble,
+    trouble: wrensmith_link::Trouble,
 ) {
     let mut problems = world.resource_mut::<Problems>();
     problems.add_of(path, trouble);

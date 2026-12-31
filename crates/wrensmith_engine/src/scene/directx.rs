@@ -15,10 +15,10 @@ use bevy::mesh::morph::MeshMorphWeights;
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::sprite::Sprite;
 use wgpu::Backend;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use super::Problems;
-use crate::trouble::Trouble;
 
 const TEXT: &str = "This computer draws with DirectX 12, and Bevy 0.20 has a fault there. Sprites and \
                     outlines can be missing or in the wrong place, and a model that changes its shape \

@@ -20,13 +20,13 @@ use std::time::Duration;
 use bevy::app::App;
 use tracing::{error, info, warn};
 use wrensmith_link::Invitation;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::{Abilities, Handle, Introduction, Link};
 use wrensmith_link::message::{Event, Leaving, PathInProject, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::{Files, Problems, Signal};
-use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
@@ -277,7 +277,7 @@ pub(crate) mod tests {
 
     use super::{BEVY, last_words};
     pub(crate) use crate::start::graphics::tests::open_card;
-    use crate::trouble::Trouble;
+    use wrensmith_link::Trouble;
 
     #[test]
     fn a_shader_that_the_driver_refuses_names_no_scene() {

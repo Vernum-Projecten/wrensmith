@@ -23,6 +23,7 @@ use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use tracing::error;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     Event, FolderFound, PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, SceneState, Text,
@@ -32,7 +33,6 @@ use wrensmith_scene::file::{Look, ReadError, SaveSceneError};
 use wrensmith_scene::{Changes, ReadAgainError};
 
 use crate::scene::{self, Files, Problems, Scenes, describe, explain_mistake, split_done};
-use crate::trouble::Trouble;
 use keep::Keeper;
 pub(crate) use keep::{Came, look_for_work, name_of};
 use watch::{Seen, Watch};

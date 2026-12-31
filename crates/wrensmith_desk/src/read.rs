@@ -7,12 +7,11 @@ use std::error::Error;
 use std::io;
 
 use wrensmith_bsn::Limits;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode, Refusal};
 use wrensmith_project::{Kind, PathError, ProjectPath, ProjectRoot, WrongFolder};
 use wrensmith_scene::file::{self, ReadError};
 use wrensmith_scene::{Mistake, MistakeKind, OpenScene};
-
-use crate::trouble::Trouble;
 
 /// Finds the file of a scene in the project. The file itself can be missing.
 pub(crate) fn find(path: &PathInProject, project: &ProjectRoot) -> Result<ProjectPath, Refusal> {

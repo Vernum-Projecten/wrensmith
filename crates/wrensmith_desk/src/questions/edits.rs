@@ -6,6 +6,7 @@
 use std::task::{Poll, Waker};
 
 use tracing::warn;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
     SceneText, StepNumber, Text, ValueInside,
@@ -17,7 +18,6 @@ use wrensmith_scene::{
 use super::words;
 use crate::ask::Reply;
 use crate::room::Room;
-use crate::trouble::Trouble;
 use crate::view::Values;
 
 /// The most values that the engine works out at once.

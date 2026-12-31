@@ -15,6 +15,7 @@ pub(crate) use edits::travel;
 use std::collections::VecDeque;
 use std::time::Instant;
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
     SceneEdited, SceneFile,
@@ -31,7 +32,6 @@ use crate::open;
 use crate::project::{Asker, Opened, ProjectNumber, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
-use crate::trouble::Trouble;
 use edits::{Asking, Editing};
 use moving::Moving;
 use reading::{Read, Reading};

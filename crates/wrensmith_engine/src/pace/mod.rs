@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use bevy::app::{App, Plugin};
 use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::render::RenderApp;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
@@ -28,7 +29,6 @@ use crate::questions::Questions;
 use crate::scene::{Files, Problems, Scenes};
 use crate::select::Selected;
 use crate::start::CardWatch;
-use crate::trouble::Trouble;
 use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;

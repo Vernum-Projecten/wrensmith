@@ -10,6 +10,7 @@ use std::task::Waker;
 use std::time::{Duration, Instant};
 
 use async_channel::{Sender, TrySendError, bounded};
+use wrensmith_link::Trouble;
 use wrensmith_link::app::Engine;
 use wrensmith_link::message::{Event, FolderFound, PathInProject, SceneChanges, ThingAt};
 use wrensmith_project::{ProjectRoot, WrongFolder};
@@ -22,7 +23,6 @@ use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
 use crate::project::{self, DragSlot, ProjectNumber};
 use crate::questions::Questions;
-use crate::trouble::Trouble;
 use crate::view::View;
 
 /// The most news that waits for an app that is busy.

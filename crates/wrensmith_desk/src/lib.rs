@@ -72,7 +72,6 @@ mod read;
 mod room;
 #[cfg(test)]
 mod tests;
-mod trouble;
 mod view;
 
 pub use ask::{Ask, DeskError, Pending};

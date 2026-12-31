@@ -14,9 +14,8 @@ use bevy::tasks::block_on;
 use tracing::{error, info, warn};
 use wgpu::hal::DeviceError;
 use wgpu::{Backend, ErrorFilter};
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
-
-use crate::trouble::Trouble;
 
 /// Why nothing draws.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

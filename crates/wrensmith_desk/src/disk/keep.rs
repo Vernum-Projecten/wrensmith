@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 use wrensmith_project::{ProjectPath, SaveError};
 use wrensmith_scene::OpenScene;
@@ -15,7 +16,6 @@ use wrensmith_scene::file::{self, RecoverError, Recovery};
 use super::worker::Job;
 use crate::open::{Opened, Scenes};
 use crate::read::describe;
-use crate::trouble::Trouble;
 
 /// A scene is kept when nobody edits it for so long.
 const QUIET: Duration = Duration::from_secs(1);

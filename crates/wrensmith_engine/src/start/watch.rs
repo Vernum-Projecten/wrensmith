@@ -14,11 +14,11 @@ use std::time::{Duration, Instant};
 use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{info, warn};
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 
 use crate::scene::{Loading, SLOW, Signal, Stuck};
-use crate::trouble::Trouble;
 
 /// Lowers the limit for the memory of the engine, in MiB. It cannot raise it.
 const LOWER: &str = "WRENSMITH_ENGINE_MEMORY";

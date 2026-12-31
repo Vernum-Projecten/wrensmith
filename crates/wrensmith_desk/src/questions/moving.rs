@@ -7,6 +7,7 @@
 use std::task::{Poll, Waker};
 
 use tracing::warn;
+use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, MoveThings, ReasonCode, Refusal, SceneEdited, Text, ThingAt,
@@ -18,7 +19,6 @@ use super::words;
 use crate::ask::Reply;
 use crate::drag;
 use crate::room::Room;
-use crate::trouble::Trouble;
 use crate::view::Places;
 
 /// How often the engine is asked. The first time its copy can be old, or the scene changes meanwhile.
