@@ -84,6 +84,12 @@ pub(crate) fn is_one(window: WindowId, cx: &App) -> bool {
     })
 }
 
+/// Whether this window is that one.
+pub(crate) fn is(which: Single, window: WindowId, cx: &App) -> bool {
+    let shown = cx.try_global::<Singles>().and_then(|it| it.0.get(&which));
+    matches!(shown, Some(Shown::Yes(one)) if one.window_id() == window)
+}
+
 fn say(failed: Text, cx: &mut App) {
     let place = cx
         .active_window()

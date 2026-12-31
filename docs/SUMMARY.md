@@ -79,3 +79,5 @@
   - [0048: The app holds the open scenes, and the engine follows](adr/0048-scenes-in-the-app.md)
   - [0049: A game reads its scenes with a small library of ours](adr/0049-scenes-in-games.md)
   - [0050: Parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)
+  - [0052: Games for the browser and for phones](adr/0052-games-for-web-and-phones.md)
+  - [0053: Wrensmith on ARM](adr/0053-wrensmith-on-arm.md)

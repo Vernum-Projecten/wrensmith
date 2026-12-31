@@ -47,6 +47,8 @@ mod reasons;
     reason = "a helper of a test may fail the test"
 )]
 mod scenes;
+#[path = "../../examples/pictures/stand_in.rs"]
+mod stand_in;
 mod theme;
 #[expect(
     clippy::unwrap_used,
@@ -55,5 +57,11 @@ mod theme;
 )]
 mod translations;
 mod troubles;
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "a helper of a test may fail the test"
+)]
+mod updates;
 #[cfg(windows)]
 mod windows_icon;

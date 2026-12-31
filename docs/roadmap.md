@@ -3,7 +3,7 @@
 
 # Roadmap
 
-Wrensmith grows in small releases up to 1.0.0. Each one adds one thing that you can do, and
+Wrensmith grows in eighteen small releases up to 1.0.0. Each one adds one thing that you can do, and
 works on Windows, macOS and Linux. The order puts the largest risks first, and nothing comes before
 what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 
@@ -21,9 +21,17 @@ what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 | 0.10.0 | Make animation, sound and effects |
 | 0.11.0 | Make large worlds with terrain, simple blocks, paths, characters that decide, and cutscenes |
 | 0.12.0 | Make a finished game that others can download |
-| 0.13.0 | Work together, with history, pull requests, merging and several agents |
-| 0.14.0 | Install it with a signature on Windows, and learn it with a guide and a tour |
+| 0.13.0 | Play your game in the browser, and share it on a website |
+| 0.14.0 | Play your game on an Android phone, and get it ready for the store |
+| 0.15.0 | Play your game on an iPhone or iPad, and get it ready for the store |
+| 0.16.0 | Work together, with history, pull requests, merging and several agents |
+| 0.17.0 | Install it with a signature on Windows, use it on computers with ARM, and learn it with a guide and a tour |
 | 1.0.0 | Trust it: everything above is tested and stays compatible |
+| 1.1.0 | Take first steps with headsets (XR) |
+
+The releases for phones depend on tests with real devices, in 0.7.0 for Android and in 0.12.0 for iPhone. When these find
+faults of Bevy that we cannot avoid, such a release moves behind 1.0.0
+([ADR 0052](adr/0052-games-for-web-and-phones.md)).
 
 The [milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) hold the issues of each
 release. Releases stand together in phases, and a phase ends when its proof is shown on all three
@@ -74,14 +82,14 @@ models, and say what they missed.
 
 ## Phase 3: share and work together
 
-Releases 0.12.0 and 0.13.0.
+Releases 0.12.0 to 0.16.0.
 
-**Proof:** someone without Rust starts a game that was made with Wrensmith, on each system. Two
-people work on one game, and no work is lost.
+**Proof:** someone without Rust starts a game that was made with Wrensmith, on each system, in a
+browser and on a phone. Two people work on one game, and no work is lost.
 
 ## Phase 4: the stable release
 
-Releases 0.14.0 and 1.0.0. Signing for Windows is arranged here, with a test on a clean computer
+Releases 0.17.0 and 1.0.0. Signing for Windows is arranged here, with a test on a clean computer
 (S7). A user guide and a template gallery belong to it too.
 
 **Proof:** someone outside the project goes from download to a changed, running game in under 30
@@ -101,4 +109,6 @@ manual check.
 | A full editor is a lot of work. | Build one panel at a time, each useful in the example game, and use what Bevy already has. |
 | Without a game of our own we miss what hurts. | Find testers from phase 2 on, and let them make their own games. |
 | A library we chose stops following Bevy. | One boundary per area ([ADR 0022](adr/0022-game-libraries.md)), and a game opens without it. |
+| New phones draw a game wrong, and only Bevy or the maker of a driver can repair it. | Real phones are tried before the plan depends on them, and 1.0.0 does not wait for phones. |
+| The stores for phones change their rules each year. | The app checks the rules before a build, and offers a change to the project. |
 | The project grows into an engine. | The non-goals, and the list of what is left out in the [comparison](comparison.md). |
