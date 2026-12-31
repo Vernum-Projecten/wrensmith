@@ -13,10 +13,12 @@
 #       own      Bevy cannot read it, so we write its fields ourselves
 #       not-built  Bevy lists it, with a feature that our tool cannot build
 # needs: the features of Bevy that a project gets with it, beside the usual ones
-# code: the lines that `main` of the game has to have as well, exactly as a person gets them. A plugin of
-#       `DefaultPlugins` is there already
+# code: the lines that `main` of the game has to have as well, exactly as a person gets them. `prove` builds a
+#       program with each of them, and starts it. A plugin of `DefaultPlugins` is there already
 # runs_on: a key of `computer`, which says what a computer has to have
 # before: what a person has to do first, and the app cannot. Without it, Bevy stops or draws with errors
+# camera: what `before` asks of the camera, "no-smooth-edges" or "depth". `prove` then tries it with and without
+# alone: why nothing in Bevy asks for the part before it is there. Without it, `prove` says that its code is missing
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy.
 #
@@ -1422,6 +1424,7 @@ name = "Soft shadows in corners"
 group = "effects"
 use = "add"
 before = "Switch off \"Smooth edges\" of the camera first."
+camera = ["no-smooth-edges"]
 first = [
     ["quality_level", "Quality"],
     ["radius", "Size", "m"],
@@ -1526,6 +1529,7 @@ name = "Skip what is hidden"
 group = "effects"
 use = "add"
 before = "Give the camera \"Depth for effects\" first."
+camera = ["depth"]
 
 [part."bevy_core_pipeline::prepass::background_motion_vectors::NoBackgroundMotionVectors"]
 name = "No blur in the background"
@@ -1979,6 +1983,7 @@ use = "add"
 name = "Name for a screen reader"
 group = "menus"
 use = "add"
+alone = "Bevy does its work in the moment it is added."
 first = [
     ["0", "Name"],
 ]
@@ -2222,6 +2227,7 @@ first = [
 name = "Has the focus at the start"
 group = "controls"
 use = "add"
+alone = "Bevy does its work in the moment it is added."
 
 [part."bevy_ui::auto_directional_navigation::AutoDirectionalNavigation"]
 name = "Arrow keys and controller find it"
@@ -2322,6 +2328,7 @@ first = [
 name = "Shape of the mouse in the window"
 group = "input"
 use = "add"
+alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 first = [
     ["0", "Shape"],
 ]
@@ -3069,6 +3076,7 @@ first = [
 name = "Endless grid"
 group = "tests"
 use = "add"
+alone = "The plugin draws it by its settings and by what is visible."
 needs = ["render_dev_tools"]
 code = ["app.add_plugins(bevy::dev_tools::infinite_grid::InfiniteGridPlugin);"]
 

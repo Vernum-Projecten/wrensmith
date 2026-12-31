@@ -43,10 +43,20 @@ found this about Bevy 0.20.1:
 7. **Parts that Bevy does not list** are added to the list by us when Bevy can read them. For the
    others, such as `Atmosphere`, we write the fields ourselves.
    A part also says which features and which lines of code a game needs for it, and what a computer has to have.
-   `check` holds that against Bevy. It reads the features from the source of Bevy, and what each of them asks from a
-   graphics card. It fails when a feature or `runs_on` is missing, and when nothing says why a feature is there. For
-   a few parts the source does not show it, because they are there without the feature and then do nothing. They
-   stand in `does_nothing`, with the feature. It does not build the lines of code, so a wrong line passes.
+   Two programs hold that against Bevy:
+   - `check` reads the features from the source of Bevy, and what each of them asks from a graphics card. It fails
+     when a feature or `runs_on` is missing, and when nothing says why a feature is there. For a few parts the
+     source does not show it, because they are there without the feature and then do nothing. They stand in
+     `does_nothing`, with the feature.
+   - `prove` builds a program with each line of code exactly as a person gets it. Then it starts a small game for
+     each part that can be added, without a window, with the first values of Bevy. It fails when the game ends,
+     when Bevy writes an error, and when nothing in Bevy knows the part, because then a line is missing.
+     `before` can give the reason, or a graphics card that the computer lacks. A few parts work without anything that
+     knows them, and `alone` says why. A reason that is no longer true fails too.
+
+   This cannot see everything. A part that a person adds and that draws the wrong picture passes. What needs a
+   graphics card that the computer lacks is not tried, and `prove` names it. DLSS is never built, because of its
+   SDK. Both programs run when the list or the version of Bevy changes, and not in every pull request.
 8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
    the names it can change safely. The agent can do the rest, and the build and the pictures
    show the result.

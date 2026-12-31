@@ -9,6 +9,7 @@ version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
+default-run = "bevy-values"
 
 [workspace]
 
@@ -19,6 +20,19 @@ quote = "1"
 serde_json = "1"
 syn = { version = "3", features = ["full"] }
 toml = "1"
+
+[build-dependencies]
+toml = "1"
+
+# `check` needs no program that builds each line of code, so it still says what is wrong when one does not build.
+[[bin]]
+name = "bevy-values"
+path = "src/main.rs"
+
+[[bin]]
+name = "prove"
+path = "src/prove.rs"
+test = false
 
 [profile.dev]
 debug = false

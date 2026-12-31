@@ -104,9 +104,9 @@ pub struct Part {
     /// The features of Bevy that a project has to have, beside those that a new project has.
     #[serde(default)]
     pub needs: Vec<String>,
-    /// The lines that a game has to have as well. A person gets them as they stand.
+    /// The lines that a game has to have as well. The program `prove` builds and runs them.
     #[serde(default)]
-    #[expect(dead_code, reason = "the app reads it, and it is no fact of Bevy")]
+    #[expect(dead_code, reason = "`build.rs` reads it for `prove`")]
     pub code: Vec<String>,
     /// A key of `computer`.
     #[serde(default)]
@@ -114,9 +114,33 @@ pub struct Part {
     /// What a person has to do before, and the app cannot.
     #[serde(default)]
     pub before: Option<String>,
+    /// What `before` asks of the camera. `prove` tries the part with and without it.
+    #[serde(default)]
+    pub camera: Vec<Camera>,
+    /// Why nothing in Bevy asks for it before it is there.
+    #[serde(default)]
+    pub alone: Option<String>,
     /// The values that show first: path, our name and the unit.
     #[serde(default)]
     pub first: Vec<Vec<String>>,
+}
+
+/// Is something that the camera needs before a part works.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Camera {
+    NoSmoothEdges,
+    Depth,
+}
+
+impl Camera {
+    /// Returns the words that a person sees for it.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::NoSmoothEdges => "Smooth edges",
+            Self::Depth => "Depth for effects",
+        }
+    }
 }
 
 /// Where a person meets a part.
@@ -214,6 +238,13 @@ impl Parts {
             }
             if part.before.as_deref().is_some_and(|it| !is_text(it)) {
                 out.push(format!("`before` says nothing: {ty}"));
+            }
+            if part.alone.as_deref().is_some_and(|it| !is_text(it)) {
+                out.push(format!("`alone` says nothing: {ty}"));
+            }
+            let told = part.before.as_deref().unwrap_or_default();
+            for need in part.camera.iter().filter(|it| !told.contains(it.name())) {
+                out.push(format!("`before` does not name \"{}\": {ty}", need.name()));
             }
             self.features(ty, part, bevy, &mut out);
             self.runs_on(ty, part, &mut out);
@@ -357,6 +388,21 @@ mod tests {
         let right = "runs_on = \"rays\"\nneeds = [\"rays\"]\n";
         let nothing = wrong(&format!("{right}before = \" \""));
         assert_eq!(nothing, ["`before` says nothing: a::Lamp"]);
+    }
+
+    #[test]
+    fn what_the_camera_needs_is_told_to_the_person() {
+        let right = "runs_on = \"rays\"\nneeds = [\"rays\"]\n";
+        let part = |before: &str| {
+            wrong(&format!(
+                "{right}camera = [\"depth\"]\nbefore = \"{before}\""
+            ))
+        };
+        assert_eq!(
+            part("Do it."),
+            ["`before` does not name \"Depth for effects\": a::Lamp"]
+        );
+        assert!(part("Add Depth for effects.").is_empty());
     }
 
     #[test]

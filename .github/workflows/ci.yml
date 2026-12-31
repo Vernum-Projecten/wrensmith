@@ -165,6 +165,7 @@ jobs:
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
       bevy: ${{ steps.decide.outputs.bevy }}
+      parts: ${{ steps.decide.outputs.parts }}
       engine: ${{ steps.decide.outputs.engine }}
       builds: ${{ steps.decide.outputs.builds }}
     steps:
@@ -182,13 +183,13 @@ jobs:
           set -euo pipefail
           scripts/checks/changed.sh --self-test
           scripts/checks/same.sh --self-test
-          answer="$(printf 'rust=true\nbevy=true\nengine=true\nbuilds=false')"
+          answer="$(printf 'rust=true\nbevy=true\nparts=true\nengine=true\nbuilds=false')"
           if [ "$EVENT" = pull_request ]; then
             answer="$(scripts/checks/changed.sh HEAD^1 HEAD)"
           elif [ "$EVENT" = push ] && run="$(scripts/checks/same.sh "$GITHUB_SHA")"; then
             echo "The same files passed in $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
             builds="$(scripts/checks/changed.sh --builds HEAD^1 HEAD)"
-            answer="$(printf 'rust=false\nengine=false\nbevy=%s\nbuilds=%s' "$builds" "$builds")"
+            answer="$(printf 'rust=false\nparts=false\nengine=false\nbevy=%s\nbuilds=%s' "$builds" "$builds")"
           fi
           echo "$answer" | tee -a "$GITHUB_OUTPUT"
 
@@ -643,6 +644,40 @@ jobs:
           JOB: ${{ matrix.job }}
         run: scripts/checks/keep-used.sh "$JOB"
 
+  # Builds the lines of code that a person gets with a part, and starts a small game with each part (ADR 0036).
+  # A new lock file alone does not start it. `bevy` sees to it that the tool has the Bevy of the app.
+  bevy-parts:
+    name: bevy-parts
+    needs: changes
+    if: needs.changes.outputs.parts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: tools/bevy-values
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy driver parts
+          cache: true
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/bevy-values
+          prefix-key: ${{ env.CACHE }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Every part in a small game
+        run: cargo run --locked --bin prove
+
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
     name: dependencies
@@ -705,6 +740,7 @@ jobs:
       - system
       - disks
       - bevy
+      - bevy-parts
       - engine
       - builds
       - dependencies
