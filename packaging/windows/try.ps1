@@ -12,6 +12,8 @@ $new = '1.1.0'
 $newest = '1.2.0'
 $broken = '1.1.9'
 $hanging = '1.1.8'
+# It has other terms for the parts of Microsoft.
+$asking = '1.3.0'
 $place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
 $app = Join-Path $place 'wrensmith.exe'
 $engine = Join-Path $place 'wrensmith_engine.exe'
@@ -166,6 +168,13 @@ function Invoke-Case {
       Check-Removed (Msi $newest)
       return
     }
+    # Test-Asks presses the keys. The page starts the app, and so does the script of the updater.
+    'asks' {
+      Check 'after an update with other terms' "wrensmith $asking and wrensmith $asking" (Update-Itself (Msi $asking) again $asking)
+      Check-Version 'after it' $asking
+      Check-Removed (Msi $asking)
+      return
+    }
     'busy' {
       $slow = Start-Process msiexec -PassThru -ArgumentList "/i $(Msi $new '-slow') /qn"
       for ($i = 0; $i -lt 30 -and -not (Get-Process ping -ErrorAction Ignore); $i++) { Start-Sleep 1 }
@@ -241,7 +250,7 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
 }
 
 function New-Packages {
-  foreach ($version in $old, $new, $newest, $broken, $hanging) {
+  foreach ($version in $old, $new, $newest, $broken, $hanging, $asking) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
     $env:STAND_IN = $version
@@ -262,6 +271,8 @@ function New-Packages {
       [IO.File]::ReadAllBytes("$env:SystemRoot\System32\$library") + [Text.Encoding]::ASCII.GetBytes($version))
     'one' | Set-Content "$programs\licences\$version.txt"
     'two' | Set-Content "$programs\licences\deep\two.txt"
+    Copy-Item (Join-Path $PSScriptRoot '..\..\site\licences\microsoft-runtime.txt') "$programs\licences"
+    if ($version -eq $asking) { '7. This is new.' | Add-Content "$programs\licences\microsoft-runtime.txt" }
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
   }
   $once = 'cmd.exe /c if not exist "%TEMP%\once" (echo once> "%TEMP%\once" & exit 1)'
@@ -349,17 +360,62 @@ function Save-Screen([string] $Name) {
   $seen.Count
 }
 
+function Wait-Page([int] $Seconds) {
+  for ($i = 0; $i -lt $Seconds; $i++) {
+    if ($keys.AppActivate('Install Wrensmith')) { Start-Sleep 2; return $true }
+    Start-Sleep 1
+  }
+  $false
+}
+# Returns what a screen reader hears of the page: each part with its kind, its name and whether it can be used.
+function Get-Heard {
+  $all = [Windows.Automation.AutomationElement]
+  $named = [Windows.Automation.PropertyCondition]::new($all::NameProperty, 'Install Wrensmith')
+  $page = $all::RootElement.FindFirst('Children', $named)
+  foreach ($part in $page.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) {
+    $now = $part.Current
+    $text = $null
+    $words = if ($part.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref] $text)) { $text.DocumentRange.GetText(-1) }
+    "$($now.ControlType.ProgrammaticName -replace '.*\.') | $($now.Name) | $($now.IsEnabled) | $($now.IsKeyboardFocusable) | $words"
+  }
+}
+# Agrees to the terms with the keyboard alone, and installs. Without the tick the button does nothing.
+function Send-Agreement([string] $Picture) {
+  Check 'the page shows something' True ((Save-Screen $Picture) -gt 100)
+  $heard = @(Get-Heard)
+  $heard | ForEach-Object { Write-Host "   heard: $($_ -replace '\s+', ' ')" }
+  Check 'without the tick, Install' 1 (@($heard | Where-Object { $_ -like 'Button | Install | False*' })).Count
+  Check 'the box has its words' 1 (@($heard | Where-Object { $_ -like 'CheckBox | I agree to these terms | True | True*' })).Count
+  Check 'the terms have a name, and can be read' 1 (@($heard | Where-Object { $_ -like '*Terms for the parts of Microsoft in it*| True | True |*as part of Wrensmith*' })).Count
+  $null = $keys.AppActivate('Install Wrensmith')
+  $keys.SendKeys('{ENTER}')
+  Start-Sleep 3
+  Check 'Enter without the tick installs nothing' True ($keys.AppActivate('Install Wrensmith'))
+  $keys.SendKeys('%a')
+  Start-Sleep 1
+  $null = Save-Screen "$Picture-agreed"
+  $keys.SendKeys('{ENTER}')
+}
+
+# An update installs without a question. Only other terms open the page.
+function Test-Asks {
+  Write-Host '== asks'
+  $case = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$Work\try.ps1`" `"$Tools`" `"$Work`" `"$Work\updater.exe`" -Case asks"
+  $null = $case.Handle
+  $asked = Wait-Page 180
+  Check 'other terms open the page' True $asked
+  if ($asked) { Send-Agreement asks }
+  if (-not $case.WaitForExit(240000)) { Stop-Process -Id $case.Id }
+  Check 'the update with other terms' 0 $case.ExitCode
+}
+
 # Goes through the page with the keyboard. The app starts from it.
 function Test-Page([string] $Package) {
   Write-Host '== page'
   $installer = Start-Process msiexec -PassThru -ArgumentList "/i `"$Package`" /l*v `"$log`""
   $null = $installer.Handle
-  $keys = New-Object -ComObject WScript.Shell
-  for ($i = 0; $i -lt 60 -and -not $keys.AppActivate('Install Wrensmith'); $i++) { Start-Sleep 1 }
-  Start-Sleep 2
-  Check 'the page shows something' True ((Save-Screen page) -gt 100)
-  $null = $keys.AppActivate('Install Wrensmith')
-  $keys.SendKeys('{ENTER}')
+  Check 'the page comes' True (Wait-Page 60)
+  Send-Agreement page
   $null = $installer.WaitForExit(180000)
   Check 'the installer' 0 $installer.ExitCode
   Check 'the program is there' True (Test-Path $app)
@@ -375,7 +431,8 @@ function Test-Page([string] $Package) {
   Check-Removed $Package
 }
 
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+$keys = New-Object -ComObject WScript.Shell
 $Work = (New-Item -ItemType Directory $Work).FullName
 $Tools = (Resolve-Path $Tools).Path
 New-Item -ItemType Directory "$Work\pictures" | Out-Null
@@ -390,5 +447,6 @@ New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
 foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
+Test-Asks
 Test-Page $(if ($Real) { $Compiler = (Resolve-Path $Compiler).Path; (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }

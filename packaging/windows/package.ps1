@@ -37,7 +37,18 @@ function New-Picture([string] $File, [int] $Width, [int] $Height, [int] $Logo, [
   $paint.Dispose(); $picture.Dispose()
 }
 
-foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'dxcompiler.dll', 'licences') {
+# The page of the installer shows the same file that lies beside the programs. Windows shows no other text than RTF there:
+# https://learn.microsoft.com/en-us/windows/win32/msi/scrollabletext-control
+function New-Terms([string] $From, [string] $File) {
+  $lines = @(Get-Content $From -Encoding utf8)
+  if ("$lines" -match '[^\x20-\x7e]') { throw "$From has a letter that is no ASCII, and RTF would need another way to write it" }
+  $lines = $lines -replace '([\\{}])', '\$1'
+  $lines[0] = "{\b $($lines[0])}"
+  # Without a colour it has the one of Windows, also with high contrast.
+  '{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs18 ' + ($lines -join "\par`r`n") + '}' | Set-Content $File -Encoding ascii -NoNewline
+}
+
+foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'dxcompiler.dll', 'licences\microsoft-runtime.txt') {
   if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
 }
 Add-Type -AssemblyName System.Drawing
@@ -47,12 +58,13 @@ $work = Join-Path $Out "work-$Version"
 New-Item -ItemType Directory $work | Out-Null
 New-Picture (Join-Path $work 'side.bmp') 302 634 190 56 '#2a6175' '#0c2832'
 New-Picture (Join-Path $work 'banner.bmp') 986 116 84 880 '#f0f0f0' '#f0f0f0'
+New-Terms (Join-Path $Programs 'licences\microsoft-runtime.txt') (Join-Path $work 'terms.rtf')
 $size = [Math]::Ceiling((Get-ChildItem $Programs -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
 
 $made = Join-Path $Out "Wrensmith-$Version-windows-x86_64.msi"
 Invoke-Wix build @terms -arch x64 -pdbtype none -intermediatefolder $work -out $made `
   -ext (Join-Path $Tools 'ui\wixext7\WixToolset.UI.wixext.dll') `
-  -d "Version=$Version" -d "Programs=$Programs" -d "Icon=$icon" -d "Pictures=$work" -d "Size=$size" `
+  -d "Version=$Version" -d "Programs=$Programs" -d "Icon=$icon" -d "Pictures=$work" -d "Terms=$work\terms.rtf" -d "Size=$size" `
   (Join-Path $here 'wrensmith.wxs') (Join-Path $here 'pages.wxs')
 # These three ask for a value in the registry for each file, for users who take their profile to another
 # computer. This package is for one user, and its files stay in the part that never travels:
