@@ -304,6 +304,7 @@ fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAp
     // GPUI tells about the focus only in the window that a person works in.
     activate(window, cx);
     for scene in ["beach.bsn", "island.bsn", "beach.bsn"] {
+        words(window, cx);
         go_to(scene, window, cx);
         assert_is_drawn(window, cx);
         let label = format!("3D view of {scene}");

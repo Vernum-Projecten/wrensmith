@@ -631,6 +631,7 @@ fn the_first_words_of_cargo_show_at_once(cx: &mut TestAppContext) {
     open_folder(&folder, cx);
     click("trust", cx);
     let window = wait_id("project", cx);
+    words(window, cx);
     wait_so("the words of Cargo", cx, |cx| {
         assert_is_drawn(window, cx);
         drawn_words(window, cx)

@@ -189,11 +189,10 @@ pub(crate) fn drawn_words(window: AnyWindowHandle, cx: &mut TestAppContext) -> V
     texts.flatten().collect()
 }
 
-/// Fails when a window changed and did not draw itself again.
+/// Fails when a window changed and did not draw itself again. Call [`words`] once before the change, because that
+/// turns the tree for a screen reader on.
 pub(crate) fn assert_is_drawn(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    // The first question turns the tree for a screen reader on.
-    words(window, cx);
-    step(cx);
+    cx.run_until_parked();
     let itself = drawn_words(window, cx);
     cx.update_window(window, |_, window, cx| window.render_frame(cx))
         .unwrap();
