@@ -18,6 +18,14 @@ concurrency:
 permissions: {}
 
 jobs:
+  # The jobs of the next day take their packages from this.
+  packages:
+    name: packages
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/ubuntu-packages.yml
+
   release:
     name: release (${{ matrix.os }})
     strategy:
@@ -39,14 +47,10 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev \
-            xvfb libvulkan1 mesa-vulkan-drivers \
-            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app display driver fonts
+          cache: true
       # No saved libraries: the night also shows that a build from nothing works, and the
       # room for them belongs to the pull requests.
       - name: Toolchain
@@ -106,14 +110,10 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev \
-            xvfb libvulkan1 mesa-vulkan-drivers \
-            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app display driver fonts git
+          cache: true
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
@@ -138,7 +138,6 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           set -euo pipefail
-          sudo apt-get install -y --no-install-recommends zlib1g-dev
           sources="$RUNNER_TEMP/git-sources"
           git clone --quiet --depth 1 --branch v2.34.1 https://github.com/git/git "$sources"
           make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
@@ -182,13 +181,10 @@ jobs:
           persist-credentials: false
       - name: Libraries of Bevy on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
-            libx11-6 libxcursor1 libxi6 libxrandr2 libxkbcommon-x11-0 \
-            xvfb libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy display driver game
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
@@ -310,7 +306,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [release, random, templates, disks, versions, told, appimage]
+    needs: [packages, release, random, templates, disks, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

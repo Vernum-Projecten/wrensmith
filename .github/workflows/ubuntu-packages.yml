@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes the mirror with the packages of Ubuntu that our jobs take (ADR 0029): each night, which calls this, and when a list
+# changes on main. It always asks Ubuntu, so that no old package stays. When that fails, the mirror of the day before is still
+# there. This job builds nothing.
+name: Packages of Ubuntu
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/actions/ubuntu-packages/**"
+      - ".github/workflows/ubuntu-packages.yml"
+
+permissions: {}
+
+jobs:
+  mirror:
+    name: mirror
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One after the other. When a third one comes, GitHub drops the one that waits, and the third does the same work.
+    concurrency:
+      group: ubuntu-packages-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      actions: write # Removes the mirror of the day before.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ask Ubuntu
+        id: ask
+        run: |
+          set -euo pipefail
+          packages="$(.github/actions/ubuntu-packages/packages.sh read "app bevy desktop disks display driver fonts game git")"
+          xargs .github/actions/ubuntu-packages/packages.sh mirror /var/tmp/ubuntu-packages <<< "$packages"
+          echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/tmp/ubuntu-packages
+          key: ${{ steps.ask.outputs.key }}${{ github.run_id }}
+      # GitHub gives 10 GB, and those of Rust need them.
+      - name: Remove the older ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: ${{ steps.ask.outputs.key }}
+        run: |
+          set -euo pipefail
+          all="$(gh cache list --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 --json id,key)"
+          jq -e --arg new "$PREFIX$GITHUB_RUN_ID" 'any(.key == $new)' <<< "$all" > /dev/null
+          # A run that began later has a higher number, and its mirror stays.
+          jq -r --arg prefix "$PREFIX" --argjson run "$GITHUB_RUN_ID" \
+            '.[] | select((.key | ltrimstr($prefix) | tonumber) < $run) | .id' <<< "$all" | while read -r id; do
+            gh cache delete "$id"
+          done
