@@ -3,19 +3,20 @@
 
 //! Asks a running Bevy for its types.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
-use std::path::Path;
-use std::process::Command;
 
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
+use bevy::pbr::experimental::meshlet::MeshletPlugin;
 use bevy::prelude::*;
 use bevy::reflect::enums::VariantInfo;
 use bevy::reflect::{ReflectRef, TypeInfo};
+use bevy::render::settings::WgpuFeatures;
+use bevy::solari::SolariPlugins;
 use bevy::winit::WinitPlugin;
-use serde_json::Value;
 
-use crate::snapshot::{Field, Kind, Snapshot, in_crate};
+use crate::features::Cargo;
+use crate::snapshot::{Field, Kind, Snapshot, in_crate, short};
 use crate::source::Crate;
 
 /// Writes a value out. Bevy itself writes only the type for some values, such as a range.
@@ -167,12 +168,16 @@ fn shape(info: &TypeInfo, value: Option<&dyn PartialReflect>) -> Kind {
 /// # Errors
 ///
 /// When Cargo cannot say where the source of Bevy is.
-pub fn ask() -> Result<Snapshot, String> {
+pub fn ask(cargo: &Cargo) -> Result<Snapshot, String> {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.build().disable::<WinitPlugin>());
     let registry = app.world().resource::<AppTypeRegistry>().clone();
     let registry = registry.read();
-    let mut snapshot = Snapshot::default();
+    let mut snapshot = Snapshot {
+        bevy: cargo.version.clone(),
+        features: cargo.turns_on(),
+        ..Snapshot::default()
+    };
     let mut listed = BTreeSet::new();
     for it in registry.iter() {
         let info = it.type_info();
@@ -207,7 +212,7 @@ pub fn ask() -> Result<Snapshot, String> {
         snapshot.types.insert(info.type_path().to_owned(), kind);
     }
     keep_what_is_used(&mut snapshot);
-    read_sources(&mut snapshot, &listed)?;
+    read_sources(&mut snapshot, &listed, cargo)?;
     Ok(snapshot)
 }
 
@@ -237,56 +242,67 @@ fn keep_what_is_used(snapshot: &mut Snapshot) {
     snapshot.types.retain(|name, _| used.contains(name));
 }
 
-/// Finds components and resources in the source of Bevy that the registry does not have.
-fn read_sources(snapshot: &mut Snapshot, listed: &BTreeSet<String>) -> Result<(), String> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let out = Command::new(cargo)
-        .args(["metadata", "--locked", "--format-version", "1"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output()
-        .map_err(|error| format!("cargo metadata: {error}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "cargo metadata: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    let all: Value =
-        serde_json::from_slice(&out.stdout).map_err(|error| format!("cargo metadata: {error}"))?;
-    for package in all["packages"].as_array().into_iter().flatten() {
-        let (Some(name), Some(manifest)) =
-            (package["name"].as_str(), package["manifest_path"].as_str())
-        else {
-            continue;
-        };
-        if name == "bevy" {
-            package["version"]
-                .as_str()
-                .unwrap_or_default()
-                .clone_into(&mut snapshot.bevy);
-        }
-        if name.starts_with("bevy_")
-            && let Some(folder) = Path::new(manifest).parent()
-        {
-            let mut found = Crate::default();
-            found.read_folder(&folder.join("src"))?;
-            found.follow_names();
-            for (part, start) in &found.starts {
-                let part = format!("{name}::{part}");
-                let mut same = snapshot.types.iter_mut();
-                if let Some((_, kind)) = same.find(|(ty, _)| in_crate(ty) == part)
-                    && !kind.role.is_empty()
-                    && !has_start(kind)
-                {
-                    kind.start = Some(start.clone());
-                }
+/// Finds components and resources in the source of Bevy that the registry does not have, and the
+/// features that everything needs.
+fn read_sources(
+    snapshot: &mut Snapshot,
+    listed: &BTreeSet<String>,
+    cargo: &Cargo,
+) -> Result<(), String> {
+    for package in cargo.packages.values() {
+        let name = &package.name;
+        let mut found = Crate::default();
+        found.read_crate(&package.folder.join("src"))?;
+        found.follow_names();
+        for (ty, kind) in &mut snapshot.types {
+            if !ty.starts_with(&format!("{name}::")) {
+                continue;
             }
-            let parts = found
-                .parts()
-                .map(|(part, source)| (format!("{name}::{part}"), source));
-            let missing = parts.filter(|(name, _)| !listed.contains(name));
-            snapshot.unlisted.extend(missing);
+            if let Some(start) = found.starts.get(short(ty))
+                && !kind.role.is_empty()
+                && !has_start(kind)
+            {
+                kind.start = Some(start.clone());
+            }
+            (kind.needs, kind.value_needs) = needs(cargo, &found, name, short(ty))?;
+            let values = kind.fields.keys().chain(&kind.choices);
+            let values: BTreeSet<&String> = values.collect();
+            kind.value_needs.retain(|value, _| values.contains(value));
+        }
+        let gates = found.clone();
+        for (part, mut source) in found.parts() {
+            let full = format!("{name}::{part}");
+            if !listed.contains(&full) {
+                (source.needs, source.value_needs) = needs(cargo, &gates, name, &part)?;
+                snapshot.unlisted.insert(full, source);
+            }
         }
     }
     Ok(())
+}
+
+type Needs = (Vec<String>, BTreeMap<String, Vec<String>>);
+
+fn needs(cargo: &Cargo, found: &Crate, package: &str, ty: &str) -> Result<Needs, String> {
+    let (whole, values) = found.gates(ty);
+    let all = cargo.needs(package, &whole)?;
+    let mut more = BTreeMap::new();
+    for (name, gate) in values {
+        let needs = cargo.needs(package, &whole.clone().and(gate.clone()))?;
+        if needs != all {
+            more.insert(name.clone(), needs);
+        }
+    }
+    Ok((all, more))
+}
+
+/// What the graphics card needs for a part, as Bevy says it.
+#[must_use]
+pub fn abilities() -> BTreeMap<&'static str, BTreeSet<String>> {
+    let names = |it: WgpuFeatures| it.iter_names().map(|(name, _)| name.to_owned()).collect();
+    [
+        ("rays", names(SolariPlugins::required_wgpu_features())),
+        ("meshlets", names(MeshletPlugin::required_wgpu_features())),
+    ]
+    .into()
 }

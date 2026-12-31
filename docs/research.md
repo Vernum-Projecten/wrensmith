@@ -926,6 +926,14 @@ window and prints every registered type.
 - 10 of the 271 cannot be changed in place, such as `ChildOf`. A change replaces them.
 - `Camera3d` brings 20 components along and `Camera2d` 17. Two of the 20 and one of the 17 are not readable.
 - `StandardMaterial` has 41 values and is no component. It is an asset.
+- Asked again on 31 December 2026, with 151 of the 177 features of Bevy in place of 77: 363 readable
+  components and 49 resources. 219 public components and 302 public resources are not in the list of Bevy. The
+  26 features that are left out have a reason in `data/bevy/features.toml`.
+- `bevy_feathers` says about itself that it is for "building editors and inspectors", and that it is
+  "deliberately not intended for" the interface of a game. Its controls are made with `spawn_scene`, and
+  not as components that a person adds. <https://docs.rs/bevy_feathers/0.20.1/bevy_feathers/>
+- `dlss` cannot be built without the SDK of NVIDIA. It works with an RTX card and Vulkan on Windows and Linux,
+  and Bevy stops at the start when no `DlssProjectId` is there. Read in `bevy_anti_alias`, `dlss/mod.rs`.
 - `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
   their parts cannot be read by reflection.
 - A `.bsn` file has no form for a list of values, and 15 of the 271 hold one. On `main` at
@@ -954,7 +962,7 @@ Read on 29 December 2026, for [ADR 0036](adr/0036-follow-bevy.md). The compariso
 - `registry.schema` of the Bevy Remote Protocol lists types and values, without start values and
   texts. The version being made adds start values.
 - `#[reflect(@...)]` can carry a unit or a name. No component of Bevy uses it.
-- 241 public components and 287 public resources are not in the list of Bevy. 31 of them are in
+- Some public components and resources that are not in the list of Bevy are in
   ours, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`. We read some as they
   are and write the fields of the others.
 - From 0.19.1 to 0.20.1: 143 changes that can break a project. 22 types and 13 choices are gone or

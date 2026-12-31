@@ -570,7 +570,7 @@ jobs:
       - name: Libraries of Bevy on Linux
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: bevy driver
+          lists: bevy driver parts
           cache: true
       - uses: ./.github/actions/toolchain
       - id: cache

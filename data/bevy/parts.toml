@@ -11,6 +11,12 @@
 # read: we-list  Bevy can read it, and we add it to the list of types. A part with a type of
 #                the game in it, such as MaterialNode, is added for each of those types
 #       own      Bevy cannot read it, so we write its fields ourselves
+#       not-built  Bevy lists it, with a feature that our tool cannot build
+# needs: the features of Bevy that a project gets with it, beside the usual ones
+# code: the lines that `main` of the game has to have as well, exactly as a person gets them. A plugin of
+#       `DefaultPlugins` is there already
+# runs_on: a key of `computer`, which says what a computer has to have
+# before: what a person has to do first, and the app cannot. Without it, Bevy stops or draws with errors
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy.
 #
@@ -48,8 +54,6 @@ inside_bevy = [
     "bevy_anti_alias::CameraFxaaPipeline",
     "bevy_anti_alias::CasPipeline",
     "bevy_anti_alias::CasUniform",
-    "bevy_anti_alias::Dlss",
-    "bevy_anti_alias::DlssProjectId",
     "bevy_anti_alias::DlssRayReconstructionSupported",
     "bevy_anti_alias::DlssRenderContext",
     "bevy_anti_alias::DlssSuperResolutionSupported",
@@ -100,6 +104,7 @@ inside_bevy = [
     "bevy_camera::visibility::VisibilityClass",
     "bevy_camera::visibility::VisibleEntities",
     "bevy_camera::visibility::VisibleMeshEntities",
+    "bevy_camera_controller::IndependentSkyboxCamera",
     "bevy_clipboard::Clipboard",
     "bevy_core_pipeline::BackgroundMotionVectorsBindGroup",
     "bevy_core_pipeline::BackgroundMotionVectorsPipelineId",
@@ -138,23 +143,13 @@ inside_bevy = [
     "bevy_core_pipeline::prepass::DeferredPrepassDoubleBuffer",
     "bevy_core_pipeline::prepass::DepthPrepassDoubleBuffer",
     "bevy_core_pipeline::schedule::RootNonCameraView",
-    "bevy_dev_tools::CameraMovement",
     "bevy_dev_tools::CiTestingConfig",
-    "bevy_dev_tools::DebugPickingMode",
-    "bevy_dev_tools::DiagnosticsOverlay",
     "bevy_dev_tools::DiagnosticsOverlayPlane",
-    "bevy_dev_tools::DiagnosticsOverlayStyle",
-    "bevy_dev_tools::FpsOverlayConfig",
-    "bevy_dev_tools::GlobalRenderDebugOverlay",
-    "bevy_dev_tools::InfiniteGrid",
-    "bevy_dev_tools::InfiniteGridSettings",
     "bevy_dev_tools::LabelResolutionRegistry",
     "bevy_dev_tools::PointerDebug",
-    "bevy_dev_tools::PointerDebugOverlay",
-    "bevy_dev_tools::PointerDebugOverlayOf",
-    "bevy_dev_tools::RenderDebugOverlay",
-    "bevy_dev_tools::RenderDebugOverlayKeybindings",
     "bevy_dev_tools::SerializeSchedulesFilePath",
+    "bevy_dev_tools::picking_debug::PointerDebugOverlay",
+    "bevy_dev_tools::picking_debug::PointerDebugOverlayOf",
     "bevy_diagnostic::DiagnosticsStore",
     "bevy_diagnostic::FrameCount",
     "bevy_diagnostic::LogDiagnosticsState",
@@ -183,37 +178,6 @@ inside_bevy = [
     "bevy_extract::SyncToSubWorld",
     "bevy_extract::TemporaryEntity",
     "bevy_extract::sync_world::MainEntity",
-    "bevy_feathers::ButtonVariant",
-    "bevy_feathers::ColorChannel",
-    "bevy_feathers::ColorInputSettings",
-    "bevy_feathers::ColorInputValue",
-    "bevy_feathers::ColorPlaneValue",
-    "bevy_feathers::ColorSlider",
-    "bevy_feathers::ColorSwatchFg",
-    "bevy_feathers::ColorSwatchValue",
-    "bevy_feathers::ColorWheelValue",
-    "bevy_feathers::FocusIndicator",
-    "bevy_feathers::FocusWithinIndicator",
-    "bevy_feathers::HardLimit",
-    "bevy_feathers::InheritableFont",
-    "bevy_feathers::InheritableThemeTextColor",
-    "bevy_feathers::NumberInputPrecision",
-    "bevy_feathers::NumberInputStep",
-    "bevy_feathers::NumberInputUnits",
-    "bevy_feathers::NumberInputValue",
-    "bevy_feathers::NumberInputWrap",
-    "bevy_feathers::OptionIndex",
-    "bevy_feathers::ScrollbarGutter",
-    "bevy_feathers::SliderBaseColor",
-    "bevy_feathers::SoftLimit",
-    "bevy_feathers::ThemeBackgroundColor",
-    "bevy_feathers::ThemeBorderColor",
-    "bevy_feathers::ThemeContext",
-    "bevy_feathers::ThemeTextColor",
-    "bevy_feathers::ThemedIcon",
-    "bevy_feathers::ThemedText",
-    "bevy_feathers::UiTheme",
-    "bevy_feathers::UnitsRegistry",
     "bevy_gizmos::GizmoHandles",
     "bevy_gizmos::GizmoMeshConfig",
     "bevy_gizmos::GizmoStorage",
@@ -297,7 +261,6 @@ inside_bevy = [
     "bevy_pbr::MeshTransforms",
     "bevy_pbr::MeshViewBindGroup",
     "bevy_pbr::MeshesToReextractNextFrame",
-    "bevy_pbr::MeshletMesh3d",
     "bevy_pbr::MeshletMeshManager",
     "bevy_pbr::MeshletPipelines",
     "bevy_pbr::MeshletViewBindGroups",
@@ -401,6 +364,15 @@ inside_bevy = [
     "bevy_post_process::UpsamplingPipelineIds",
     "bevy_post_process::ViewAutoExposurePipeline",
     "bevy_post_process::ViewDepthOfFieldBindGroupLayouts",
+    "bevy_remote::BrpEventObservers",
+    "bevy_remote::BrpReceiver",
+    "bevy_remote::BrpSender",
+    "bevy_remote::Headers",
+    "bevy_remote::HostAddress",
+    "bevy_remote::HostPort",
+    "bevy_remote::RemoteMethods",
+    "bevy_remote::RemoteWatchingRequests",
+    "bevy_remote::schemas::SchemaTypesMetadata",
     "bevy_render::AdditionalVulkanFeatures",
     "bevy_render::BatchedInstanceBuffer",
     "bevy_render::BatchedInstanceBuffers",
@@ -500,6 +472,16 @@ inside_bevy = [
     "bevy_scene::ScenePatchInstance",
     "bevy_scene::WaitingScenes",
     "bevy_scene::scene_component::SceneComponentInfo",
+    "bevy_solari::BlasManager",
+    "bevy_solari::ExtractedEnvironmentMapLight",
+    "bevy_solari::PathtracerAccumulationTexture",
+    "bevy_solari::PathtracerPipelines",
+    "bevy_solari::RaytracingSceneBindings",
+    "bevy_solari::RaytracingSceneNeedsPreviousFrameData",
+    "bevy_solari::SolariLightingPipelines",
+    "bevy_solari::SolariLightingResources",
+    "bevy_solari::StandardMaterialAssets",
+    "bevy_solari::TlasInstanceSetupPipeline",
     "bevy_sprite_render::EntitiesNeedingSpecialization",
     "bevy_sprite_render::ExtractedSlices",
     "bevy_sprite_render::ExtractedSprites",
@@ -561,7 +543,6 @@ inside_bevy = [
     "bevy_transform::components::global_transform::GlobalTransform",
     "bevy_transform::components::transform::TransformTreeChanged",
     "bevy_ui::EditableTextContentSizeState",
-    "bevy_ui::GhostNode",
     "bevy_ui::UiSurface",
     "bevy_ui::focus::DeprecatedInteraction",
     "bevy_ui::measurement::ContentSize",
@@ -616,6 +597,163 @@ inside_bevy = [
     "bevy_winit::WinitWindowPressedKeys",
     "bevy_world_serialization::WorldInstance",
     "bevy_world_serialization::WorldInstanceSpawner",
+]
+
+# People could use these, and the app does not offer them.
+[[not_offered]]
+because = "Bevy made these buttons, fields and lists for editors, and says that they are not meant for the menus of a game. For a game, take the parts under \"Buttons and fields\"."
+parts = [
+    "bevy_feathers::ColorInputSettings",
+    "bevy_feathers::HardLimit",
+    "bevy_feathers::NumberInputValue",
+    "bevy_feathers::SoftLimit",
+    "bevy_feathers::ThemeContext",
+    "bevy_feathers::UnitsRegistry",
+    "bevy_feathers::alpha_pattern::AlphaPattern",
+    "bevy_feathers::controls::button::ButtonVariant",
+    "bevy_feathers::controls::button::FeathersButton",
+    "bevy_feathers::controls::button::FeathersToolButton",
+    "bevy_feathers::controls::checkbox::CheckboxFrame",
+    "bevy_feathers::controls::checkbox::CheckboxMark",
+    "bevy_feathers::controls::checkbox::CheckboxOutline",
+    "bevy_feathers::controls::checkbox::FeathersCheckbox",
+    "bevy_feathers::controls::color_input::ColorInputValue",
+    "bevy_feathers::controls::color_input::FeathersColorInput",
+    "bevy_feathers::controls::color_plane::ColorPlaneDragState",
+    "bevy_feathers::controls::color_plane::ColorPlaneInner",
+    "bevy_feathers::controls::color_plane::ColorPlaneThumb",
+    "bevy_feathers::controls::color_plane::ColorPlaneValue",
+    "bevy_feathers::controls::color_plane::FeathersColorPlane",
+    "bevy_feathers::controls::color_slider::ColorChannel",
+    "bevy_feathers::controls::color_slider::ColorSlider",
+    "bevy_feathers::controls::color_slider::ColorSliderThumb",
+    "bevy_feathers::controls::color_slider::ColorSliderTrack",
+    "bevy_feathers::controls::color_slider::FeathersColorSlider",
+    "bevy_feathers::controls::color_slider::SliderBaseColor",
+    "bevy_feathers::controls::color_swatch::ColorSwatchFg",
+    "bevy_feathers::controls::color_swatch::ColorSwatchValue",
+    "bevy_feathers::controls::color_swatch::FeathersColorSwatch",
+    "bevy_feathers::controls::color_swatch_grid::ColorSwatchGridCellRing",
+    "bevy_feathers::controls::color_swatch_grid::FeathersColorSwatchEmptyCell",
+    "bevy_feathers::controls::color_swatch_grid::FeathersColorSwatchGrid",
+    "bevy_feathers::controls::color_swatch_grid::FeathersColorSwatchGridCell",
+    "bevy_feathers::controls::color_wheel::ColorWheelDragState",
+    "bevy_feathers::controls::color_wheel::ColorWheelInner",
+    "bevy_feathers::controls::color_wheel::ColorWheelRingThumb",
+    "bevy_feathers::controls::color_wheel::ColorWheelTriangleThumb",
+    "bevy_feathers::controls::color_wheel::ColorWheelValue",
+    "bevy_feathers::controls::color_wheel::FeathersColorWheel",
+    "bevy_feathers::controls::dialog::FeathersDialog",
+    "bevy_feathers::controls::dialog::FeathersDialogBody",
+    "bevy_feathers::controls::dialog::FeathersDialogClose",
+    "bevy_feathers::controls::dialog::FeathersDialogFooter",
+    "bevy_feathers::controls::dialog::FeathersDialogHeader",
+    "bevy_feathers::controls::dialog::FeathersFloatingDialog",
+    "bevy_feathers::controls::disclosure_toggle::FeathersDisclosureToggle",
+    "bevy_feathers::controls::listview::ActiveRowOutline",
+    "bevy_feathers::controls::listview::FeathersListRow",
+    "bevy_feathers::controls::listview::FeathersListView",
+    "bevy_feathers::controls::menu::FeathersMenu",
+    "bevy_feathers::controls::menu::FeathersMenuButton",
+    "bevy_feathers::controls::menu::FeathersMenuDivider",
+    "bevy_feathers::controls::menu::FeathersMenuItem",
+    "bevy_feathers::controls::menu::FeathersMenuPopup",
+    "bevy_feathers::controls::menu::FeathersMenuToolButton",
+    "bevy_feathers::controls::number_input::DragState",
+    "bevy_feathers::controls::number_input::FeathersNumberInput",
+    "bevy_feathers::controls::number_input::NumberInputDecrement",
+    "bevy_feathers::controls::number_input::NumberInputIncrement",
+    "bevy_feathers::controls::number_input::NumberInputPrecision",
+    "bevy_feathers::controls::number_input::NumberInputStep",
+    "bevy_feathers::controls::number_input::NumberInputUnits",
+    "bevy_feathers::controls::number_input::NumberInputWrap",
+    "bevy_feathers::controls::radio::FeathersRadio",
+    "bevy_feathers::controls::radio::RadioMark",
+    "bevy_feathers::controls::radio::RadioOutline",
+    "bevy_feathers::controls::scrollbar::FeathersScrollbar",
+    "bevy_feathers::controls::scrollbar::FeathersScrollbarThumb",
+    "bevy_feathers::controls::scrollbar::ScrollbarGutter",
+    "bevy_feathers::controls::select::FeathersSelect",
+    "bevy_feathers::controls::select::OptionIndex",
+    "bevy_feathers::controls::select::SelectCaption",
+    "bevy_feathers::controls::slider::FeathersSlider",
+    "bevy_feathers::controls::slider::SliderValueText",
+    "bevy_feathers::controls::text_input::FeathersTextInput",
+    "bevy_feathers::controls::text_input::FeathersTextInputContainer",
+    "bevy_feathers::controls::toggle_switch::FeathersToggleSwitch",
+    "bevy_feathers::controls::toggle_switch::ToggleSwitchSlide",
+    "bevy_feathers::display::icon::ThemedIcon",
+    "bevy_feathers::focus::FocusIndicator",
+    "bevy_feathers::focus::FocusWithinIndicator",
+    "bevy_feathers::font_styles::InheritableFont",
+    "bevy_feathers::theme::InheritableThemeTextColor",
+    "bevy_feathers::theme::ThemeBackgroundColor",
+    "bevy_feathers::theme::ThemeBorderColor",
+    "bevy_feathers::theme::ThemeTextColor",
+    "bevy_feathers::theme::ThemedText",
+    "bevy_feathers::theme::UiTheme",
+]
+
+# What a computer has to have. The abilities have the names of `wgpu`. `names` are words in the name of the card,
+# and `drivers` are names that Vulkan tells. Each part that needs one of `features` runs on it.
+[computer.rays]
+features = ["bevy_solari"]
+say = "It needs a graphics card that can follow rays of light, such as an NVIDIA RTX, an AMD RX 6000 or newer, or an Apple M3 or newer."
+abilities = [
+    "BUFFER_BINDING_ARRAY",
+    "EXPERIMENTAL_RAY_QUERY",
+    "PARTIALLY_BOUND_BINDING_ARRAY",
+    "SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING",
+    "TEXTURE_BINDING_ARRAY",
+]
+
+[computer.meshlets]
+features = ["meshlet"]
+say = "It needs a newer graphics card, and Vulkan or Metal. DirectX does not work. On another computer Bevy ends the whole game."
+abilities = [
+    "DEPTH_CLIP_CONTROL",
+    "IMMEDIATES",
+    "SHADER_INT64",
+    "SUBGROUP",
+    "TEXTURE_ATOMIC",
+    "TEXTURE_INT64_ATOMIC",
+]
+ways = ["metal", "vulkan"]
+
+[computer.dlss]
+features = ["dlss"]
+say = "It needs an NVIDIA RTX graphics card with the driver of NVIDIA and Vulkan, on Windows or Linux."
+ways = ["vulkan"]
+makers = ["nvidia"]
+names = ["RTX"]
+drivers = ["NVIDIA"]
+
+# Bevy has these parts without the feature too, and then they do nothing. Its source does not say so.
+[[does_nothing]]
+without = "area_light_luts"
+parts = [
+    "bevy_light::rect_light::RectLight",
+]
+
+[[does_nothing]]
+without = "bevy_ui_debug"
+parts = [
+    "bevy_ui_render::debug_overlay::UiDebugOptions",
+    "bevy_ui_render::debug_overlay::GlobalUiDebugOptions",
+]
+
+[[does_nothing]]
+without = "pbr_clustered_decals"
+parts = [
+    "bevy_light::cluster::ClusteredDecal",
+]
+
+[[does_nothing]]
+without = "pbr_light_textures"
+parts = [
+    "bevy_light::point_light::PointLightTexture",
+    "bevy_light::spot_light::SpotLightTexture",
+    "bevy_light::directional_light::DirectionalLightTexture",
 ]
 
 [part."bevy_transform::components::transform::Transform"]
@@ -790,6 +928,7 @@ use = "add"
 name = "Baked light"
 group = "look"
 use = "add"
+before = "Have a file with baked light for it, and a second set of places for pictures on the shape. Bevy draws with errors without them."
 first = [
     ["image", "Picture"],
     ["uv_rect", "Part of it"],
@@ -828,6 +967,7 @@ first = [
 name = "Sticker on surfaces"
 group = "look"
 use = "add"
+needs = ["pbr_clustered_decals"]
 first = [
     ["base_color_texture", "Picture"],
     ["normal_map_texture", "Bumps"],
@@ -902,6 +1042,7 @@ first = [
 name = "Surface light"
 group = "light"
 use = "add"
+needs = ["area_light_luts"]
 first = [
     ["color", "Colour"],
     ["intensity", "Strength", "lm"],
@@ -952,6 +1093,7 @@ first = [
 name = "Baked light in an area"
 group = "light"
 use = "add"
+before = "Have a file with baked light for it, such as one from Blender. Bevy draws with errors until it is chosen."
 first = [
     ["voxels", "Light"],
     ["intensity", "Strength", "cd/m2"],
@@ -969,6 +1111,7 @@ first = [
 name = "Picture in the light of a lamp"
 group = "light"
 use = "add"
+needs = ["pbr_light_textures"]
 first = [
     ["image", "Picture"],
 ]
@@ -977,6 +1120,7 @@ first = [
 name = "Picture in the light of a spotlight"
 group = "light"
 use = "add"
+needs = ["pbr_light_textures"]
 first = [
     ["image", "Picture"],
 ]
@@ -985,6 +1129,7 @@ first = [
 name = "Picture in the sunlight"
 group = "light"
 use = "add"
+needs = ["pbr_light_textures"]
 first = [
     ["image", "Picture"],
     ["tiled", "Repeat"],
@@ -1236,6 +1381,7 @@ first = [
 name = "Eyes get used to the light"
 group = "effects"
 use = "add"
+code = ["app.add_plugins(bevy::post_process::auto_exposure::AutoExposurePlugin);"]
 first = [
     ["range", "Between", "EV"],
     ["speed_brighten", "Gets lighter", "EV/s"],
@@ -1275,6 +1421,7 @@ first = [
 name = "Soft shadows in corners"
 group = "effects"
 use = "add"
+before = "Switch off \"Smooth edges\" of the camera first."
 first = [
     ["quality_level", "Quality"],
     ["radius", "Size", "m"],
@@ -1378,6 +1525,7 @@ use = "add"
 name = "Skip what is hidden"
 group = "effects"
 use = "add"
+before = "Give the camera \"Depth for effects\" first."
 
 [part."bevy_core_pipeline::prepass::background_motion_vectors::NoBackgroundMotionVectors"]
 name = "No blur in the background"
@@ -2079,6 +2227,8 @@ use = "add"
 name = "Arrow keys and controller find it"
 group = "controls"
 use = "add"
+code = ["app.add_plugins(bevy::input_focus::directional_navigation::DirectionalNavigationPlugin);"]
+before = "Write a system that moves the focus with `AutoDirectionalNavigator`. Bevy finds the way, and does not go it by itself."
 first = [
     ["respect_tab_order", "In Tab order"],
 ]
@@ -2180,6 +2330,7 @@ first = [
 name = "Shape of the mouse over it"
 group = "input"
 use = "add"
+code = ["app.add_plugins(bevy::picking::cursor::CursorIconPlugin);"]
 first = [
     ["0", "Shape"],
 ]
@@ -2193,6 +2344,7 @@ use = "add"
 name = "Only here clicks find shapes"
 group = "input"
 use = "add"
+code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 
 [part."bevy_sprite::picking_backend::SpritePickingCamera"]
 name = "Only here clicks find pictures"
@@ -2208,11 +2360,13 @@ use = "add"
 name = "Clicks find the back too"
 group = "input"
 use = "add"
+code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 
 [part."bevy_picking::mesh_picking::ray_cast::SimplifiedMesh"]
 name = "Simple shape for clicks"
 group = "input"
 use = "add"
+code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 first = [
     ["0", "Shape"],
 ]
@@ -2235,6 +2389,7 @@ first = [
 name = "Clicks on shapes"
 group = "input"
 use = "scene"
+code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 first = [
     ["require_markers", "Only marked things"],
     ["ray_cast_visibility", "Hits"],
@@ -2492,11 +2647,13 @@ first = [
 name = "Show the triangles"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 
 [part."bevy_pbr::wireframe::WireframeColor"]
 name = "Colour of the triangles"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 first = [
     ["color", "Colour"],
 ]
@@ -2505,6 +2662,7 @@ first = [
 name = "Width of the lines"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 first = [
     ["width", "Width", "px"],
 ]
@@ -2513,6 +2671,7 @@ first = [
 name = "Triangles or squares"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 first = [
     ["0", "Shows"],
 ]
@@ -2521,6 +2680,7 @@ first = [
 name = "Lines through everything"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 first = [
     ["0", "On"],
 ]
@@ -2529,16 +2689,19 @@ first = [
 name = "Never show the triangles"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 
 [part."bevy_sprite_render::mesh2d::wireframe2d::Wireframe2d"]
 name = "Show the triangles in 2D"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::sprite_render::Wireframe2dPlugin::default());"]
 
 [part."bevy_sprite_render::mesh2d::wireframe2d::Wireframe2dColor"]
 name = "Colour of the triangles in 2D"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::sprite_render::Wireframe2dPlugin::default());"]
 first = [
     ["color", "Colour"],
 ]
@@ -2547,11 +2710,13 @@ first = [
 name = "Never show the triangles in 2D"
 group = "tests"
 use = "add"
+code = ["app.add_plugins(bevy::sprite_render::Wireframe2dPlugin::default());"]
 
 [part."bevy_ui_render::debug_overlay::UiDebugOptions"]
 name = "Show the boxes of a menu"
 group = "tests"
 use = "add"
+needs = ["bevy_ui_debug"]
 first = [
     ["enabled", "On"],
     ["line_width", "Width", "px"],
@@ -2561,6 +2726,7 @@ first = [
 name = "Show all triangles"
 group = "tests"
 use = "scene"
+code = ["app.add_plugins(bevy::pbr::wireframe::WireframePlugin::default());"]
 first = [
     ["global", "On"],
     ["default_color", "Colour"],
@@ -2570,6 +2736,7 @@ first = [
 name = "Show all triangles in 2D"
 group = "tests"
 use = "scene"
+code = ["app.add_plugins(bevy::sprite_render::Wireframe2dPlugin::default());"]
 first = [
     ["global", "On"],
     ["default_color", "Colour"],
@@ -2579,6 +2746,7 @@ first = [
 name = "Show the boxes of all menus"
 group = "tests"
 use = "scene"
+needs = ["bevy_ui_debug"]
 first = [
     ["enabled", "On"],
     ["line_width", "Width", "px"],
@@ -2719,3 +2887,289 @@ name = "Sharpness of pictures in models"
 group = "look"
 use = "scene"
 read = "own"
+
+[part."bevy_camera_controller::PanOrbitCamera"]
+name = "Camera that turns around a point"
+group = "camera"
+use = "add"
+read = "we-list"
+needs = ["pan_orbit_camera"]
+code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
+first = [
+    ["sensitivity", "How fast it follows the mouse"],
+    ["zoom_limits", "How near and how far"],
+    ["momentum", "Glides on after you let go"],
+    ["enabled_motion", "What the mouse can do"],
+]
+
+[part."bevy_camera_controller::FreeCamera"]
+name = "Camera that flies"
+group = "camera"
+use = "add"
+read = "own"
+needs = ["free_camera"]
+code = ["app.add_plugins(bevy::camera_controller::free_camera::FreeCameraPlugin);"]
+first = [
+    ["walk_speed", "Speed", "m/s"],
+    ["run_speed", "Speed when you run", "m/s"],
+    ["sensitivity", "How fast it follows the mouse"],
+    ["friction", "How fast it stops"],
+]
+
+[part."bevy_camera_controller::FreeCameraState"]
+name = "Camera that flies now"
+group = "playing"
+use = "play"
+read = "own"
+needs = ["free_camera"]
+code = ["app.add_plugins(bevy::camera_controller::free_camera::FreeCameraPlugin);"]
+
+[part."bevy_camera_controller::PanCamera"]
+name = "Camera that slides over a 2D world"
+group = "camera"
+use = "add"
+read = "own"
+needs = ["pan_camera"]
+code = ["app.add_plugins(bevy::camera_controller::pan_camera::PanCameraPlugin);"]
+first = [
+    ["pan_speed", "Speed"],
+    ["zoom_speed", "How fast it zooms"],
+    ["min_zoom", "Nearest"],
+    ["max_zoom", "Farthest"],
+    ["mouse_pan_settings", "Drag with the mouse"],
+]
+
+[part."bevy_camera_controller::AnchorIndicator"]
+name = "Show the point that the camera turns around"
+group = "camera"
+use = "add"
+read = "we-list"
+needs = ["pan_orbit_gizmo"]
+code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
+first = [
+    ["enabled", "On"],
+]
+
+[part."bevy_camera_controller::LookTo"]
+name = "How the camera turns to a side"
+group = "camera"
+use = "scene"
+read = "we-list"
+needs = ["pan_orbit_camera"]
+code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
+first = [
+    ["animation_duration", "Time", "s"],
+]
+
+[part."bevy_camera_controller::DollyZoom"]
+name = "How the camera changes its lens"
+group = "camera"
+use = "scene"
+read = "we-list"
+needs = ["pan_orbit_camera"]
+code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
+first = [
+    ["animation_duration", "Time", "s"],
+]
+
+[part."bevy_camera_controller::IndependentSkybox"]
+name = "Sky picture with a lens of its own"
+group = "effects"
+use = "add"
+read = "we-list"
+needs = ["pan_orbit_camera"]
+code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
+first = [
+    ["skybox", "Picture"],
+    ["brightness", "Brightness", "cd/m2"],
+    ["fov", "How much of the sky you see"],
+    ["rotation", "Rotation", "deg"],
+]
+
+[part."bevy_solari::realtime::SolariLighting"]
+name = "Light that bounces, with rays"
+group = "light"
+use = "add"
+needs = ["bevy_solari"]
+code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
+runs_on = "rays"
+first = [
+    ["max_bounces", "How often light bounces"],
+    ["restir", "Less noise, more work"],
+    ["world_cache_max_gi_ray_distance", "How far light travels", "m"],
+]
+
+[part."bevy_solari::scene::types::RaytracingMesh3d"]
+name = "Shape for light with rays"
+group = "look"
+use = "add"
+needs = ["bevy_solari"]
+code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
+runs_on = "rays"
+first = [
+    ["0", "Shape"],
+]
+
+[part."bevy_solari::pathtracer::Pathtracer"]
+name = "Perfect light, very slow"
+group = "tests"
+use = "add"
+needs = ["bevy_solari"]
+code = [
+    "app.add_plugins(bevy::solari::SolariPlugins);",
+    "app.add_plugins(bevy::solari::pathtracer::PathtracingPlugin);",
+]
+runs_on = "rays"
+first = [
+    ["reset", "Begin again"],
+]
+
+[part."bevy_pbr::meshlet::MeshletMesh3d"]
+name = "Shape with very many triangles"
+group = "look"
+use = "add"
+needs = ["meshlet"]
+code = ["app.add_plugins(bevy::pbr::experimental::meshlet::MeshletPlugin { cluster_buffer_slots: 8192 });"]
+runs_on = "meshlets"
+before = "Switch off \"Smooth edges\" of the camera, and turn the model into this kind of shape first."
+first = [
+    ["0", "Shape"],
+]
+
+[part."bevy_ui::experimental::ghost_hierarchy::GhostNode"]
+name = "Group without a box"
+group = "menus"
+use = "add"
+needs = ["ghost_nodes"]
+
+[part."bevy_anti_alias::Dlss"]
+name = "Smooth edges with NVIDIA DLSS"
+group = "effects"
+use = "add"
+read = "not-built"
+needs = ["dlss"]
+runs_on = "dlss"
+before = "Get the DLSS SDK of NVIDIA and a project number from them. The number has to be there before Bevy starts."
+first = [
+    ["perf_quality_mode", "Fast or sharp"],
+]
+
+[part."bevy_anti_alias::DlssProjectId"]
+name = "Project number for NVIDIA DLSS"
+group = "effects"
+use = "scene"
+read = "own"
+needs = ["dlss"]
+runs_on = "dlss"
+first = [
+    ["0", "Number"],
+]
+
+[part."bevy_dev_tools::infinite_grid::InfiniteGrid"]
+name = "Endless grid"
+group = "tests"
+use = "add"
+needs = ["render_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::infinite_grid::InfiniteGridPlugin);"]
+
+[part."bevy_dev_tools::infinite_grid::InfiniteGridSettings"]
+name = "Lines of the endless grid"
+group = "tests"
+use = "with"
+needs = ["render_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::infinite_grid::InfiniteGridPlugin);"]
+first = [
+    ["scale", "Lines in a metre"],
+    ["fadeout_distance", "Seen up to", "m"],
+    ["major_line_interval", "Lines between two strong ones"],
+]
+
+[part."bevy_dev_tools::fps_overlay::FpsOverlayConfig"]
+name = "Show how fast the game runs"
+group = "tests"
+use = "scene"
+needs = ["render_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::fps_overlay::FpsOverlayPlugin::default());"]
+first = [
+    ["enabled", "On"],
+    ["text_color", "Colour"],
+    ["refresh_interval", "New number every", "s"],
+]
+
+[part."bevy_dev_tools::render_debug::RenderDebugOverlay"]
+name = "Show how a camera draws"
+group = "tests"
+use = "add"
+needs = ["render_dev_tools"]
+first = [
+    ["enabled", "On"],
+    ["mode", "What it shows"],
+    ["opacity", "Strength"],
+]
+
+[part."bevy_dev_tools::render_debug::GlobalRenderDebugOverlay"]
+name = "Show how all cameras draw"
+group = "tests"
+use = "scene"
+needs = ["render_dev_tools"]
+first = [
+    ["enabled", "On"],
+    ["mode", "What it shows"],
+    ["opacity", "Strength"],
+]
+
+[part."bevy_dev_tools::RenderDebugOverlayKeybindings"]
+name = "Keys to show how cameras draw"
+group = "tests"
+use = "scene"
+read = "own"
+needs = ["render_dev_tools"]
+first = [
+    ["enable_keybindings", "On"],
+    ["cycle_mode", "Next picture"],
+    ["cycle_opacity", "Next strength"],
+]
+
+[part."bevy_dev_tools::DebugPickingMode"]
+name = "Show what the mouse points at"
+group = "tests"
+use = "scene"
+read = "own"
+needs = ["bevy_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::picking_debug::DebugPickingPlugin);"]
+
+[part."bevy_dev_tools::DiagnosticsOverlay"]
+name = "Show measured numbers"
+group = "tests"
+use = "add"
+read = "own"
+needs = ["render_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayPlugin);"]
+first = [
+    ["title", "Title"],
+    ["items", "Numbers"],
+]
+
+[part."bevy_dev_tools::DiagnosticsOverlayStyle"]
+name = "Letters of the measured numbers"
+group = "tests"
+use = "scene"
+read = "own"
+needs = ["render_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayPlugin);"]
+first = [
+    ["title_font_size", "Size of the title", "px"],
+    ["item_font_size", "Size of the numbers", "px"],
+]
+
+[part."bevy_dev_tools::CameraMovement"]
+name = "Moves the camera on its own"
+group = "tests"
+use = "add"
+read = "own"
+needs = ["bevy_dev_tools"]
+code = ["app.add_plugins(bevy::dev_tools::EasyCameraMovementPlugin::default());"]
+first = [
+    ["translation", "Position", "m"],
+    ["rotation", "Rotation", "deg"],
+]

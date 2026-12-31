@@ -36,7 +36,7 @@ jobs:
       - name: Libraries of Bevy on Linux
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: bevy driver
+          lists: bevy driver parts
           cache: true
       # The next Bevy can need a newer Rust than the one that we use.
       - name: Toolchain
@@ -45,8 +45,9 @@ jobs:
         run: |
           set -euo pipefail
           # Only the version changes, so the features stay the ones that the tool needs.
-          sed -i -E 's|^(bevy = [{] )version = "[^"]*"|\1git = "https://github.com/bevyengine/bevy"|' Cargo.toml
-          grep -q '^bevy = .*git = ' Cargo.toml
+          sed -i -E '/^\[dependencies\.bevy\]$/,/^features/ s|^version = .*|git = "https://github.com/bevyengine/bevy"|' \
+            Cargo.toml
+          grep -q '^git = "https://github.com/bevyengine/bevy"$' Cargo.toml
           cargo update
       - name: Write down what it has
         run: |

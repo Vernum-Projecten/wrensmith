@@ -127,9 +127,16 @@ Background, light from everywhere, sound, time and values of the game that belon
 
 ### Add a component
 
-All 174 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
+All 189 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
 
-![Add a component screen: all 174 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+![Add a component screen: all 189 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+
+### A component that needs more
+
+The question before a part that needs a feature of Bevy, a line in the code and another graphics card. It is
+screen 3.15. Requirements: SCN-8, SCN-53.
+
+![A component that needs more screen: the question before a part that needs a feature of Bevy, a line in the code and another graphics card](add-a-component-needs-more.jpg)
 
 ### Find a component
 

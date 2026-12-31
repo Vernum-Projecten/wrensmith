@@ -489,8 +489,8 @@ Text from right to left stands in the order of the cells, and Arabic letters do 
 
 ## Values in the inspector
 
-A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
-found 271 components and 45 resources, with these kinds of values in them. The field follows
+Our tool asked Bevy 0.20.1 on 2026-12-31 which values it offers to other programs. With every feature
+that adds parts for a game, it found 363 components and 49 resources, with these kinds of values in them. The field follows
 from the type, so the components of a game work the same way. The design has
 [every kind of value](design/README.md#every-kind-of-value) on one screen, the
 [rare kinds](design/README.md#rare-kinds-of-value) on another, and
@@ -538,19 +538,30 @@ These rules hold for every component:
 - **Changed values:** a value that differs from its start value has a bold name and a button
   to set it back.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
-  Bevy has its own text for 414 of the 508 fields. Our plain names come first.
+  Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
-- **Not listed by Bevy:** Bevy leaves 241 of its components out of its own list. The useful ones
+- **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
   are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
   name with the line of code that would change that. In Bevy itself this holds for the sky of
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
   readable as a whole, without their parts. We write fields for the ones people need.
+- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with
+  rays (Solari) and the endless grid. The window "Add component" shows them like the others. Adding one shows
+  the line that `Cargo.toml` gets, and adds the part and the line as steps that you can undo. When the game
+  needs lines in its code too, the same question shows them, exactly as they have to stand in `main`.
+  Single values can need more of Bevy as well, such as the soft shadow of a lamp, and ask in the same way.
+- **Needs another computer:** a part such as light with rays says before you add it that this graphics card
+  cannot show it, and what it needs. You can add it all the same, for players with another computer. For some
+  parts Bevy ends the whole game on a computer without it, and the text says so.
+- **Feathers is left out:** Bevy has buttons, colour pickers and lists of its own for editors
+  (`bevy_feathers`), and says that they are not meant for the menus of a game. We offer the parts of
+  `bevy_ui_widgets` for those. A game that uses Feathers all the same shows its parts by their names in Bevy.
 
 ## A task from start to end
 

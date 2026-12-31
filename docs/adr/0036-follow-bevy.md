@@ -15,7 +15,7 @@ found this about Bevy 0.20.1:
 - A saved scene has no version. One type or value with an unknown name makes Bevy refuse the
   whole file. Bevy has no place for old names.
 - Nothing in Bevy says what a value is called for people, or its unit.
-- Bevy does not list 241 of its public components, and a few of those matter to people, such as the one
+- Bevy does not list 219 of its public components, and a few of those matter to people, such as the one
   that plays a sound file.
 - Between Bevy 0.19.1 and 0.20.1 our tool found 143 changes that can break a project.
   Many come from one move, such as a type with a new name.
@@ -29,6 +29,9 @@ found this about Bevy 0.20.1:
 3. **A check holds the three together.** It fails on a part without a place, a name that is gone,
    a value that is not there, and a change between two saved versions without a rule. It runs on
    each pull request that touches Bevy or the list, and it fails when the app has another Bevy.
+   The tool is built with every feature of Bevy that adds parts for a game. A feature that it does not use
+   stands with its reason in `data/bevy/features.toml`, and the check fails on one without. Until 2026-12-30
+   it used 77 of the 177 features, and nobody noticed that the ready cameras and Solari were missing.
 4. **We look ahead every week** at the Bevy that is being made. This blocks nothing. A run
    that cannot build the tool fails, so somebody hears of it.
 5. **Every change that breaks something gets a rule** in `data/bevy/moves/<version>.toml`: a new
@@ -39,6 +42,11 @@ found this about Bevy 0.20.1:
    between the old look and the new one. Values without a successor stay in the scene.
 7. **Parts that Bevy does not list** are added to the list by us when Bevy can read them. For the
    others, such as `Atmosphere`, we write the fields ourselves.
+   A part also says which features and which lines of code a game needs for it, and what a computer has to have.
+   `check` holds that against Bevy. It reads the features from the source of Bevy, and what each of them asks from a
+   graphics card. It fails when a feature or `runs_on` is missing, and when nothing says why a feature is there. For
+   a few parts the source does not show it, because they are there without the feature and then do nothing. They
+   stand in `does_nothing`, with the feature. It does not build the lines of code, so a wrong line passes.
 8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
    the names it can change safely. The agent can do the rest, and the build and the pictures
    show the result.
