@@ -591,8 +591,12 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   moment later, so the first measure of a window is not yet how it was asked for.
 - Ending an app on Windows from outside: GPUI 0.3.0 has a hidden window for its own messages. It
   passes `WM_CLOSE` on to the system, which removes that window (`platform.rs` of
-  `gpui_platform_windows`). `taskkill` without `/F` can send it there, and then the app stays
-  without a window. Read in the source on 2026-12-30, and **not seen on a computer yet**.
+  `gpui_platform_windows`). Tried on 2026-12-31 on `windows-latest` with a development build:
+  `taskkill` without `/F` ended the app 8 of 8 times with code 0, and so did the two messages of a
+  shutdown, 3 of 3 times. `whole_app` tests `taskkill` and the two messages of a log off. `WM_CLOSE`
+  to the hidden window alone left the app running each time, and we know of no program that sends it
+  there alone. **Not tried:** a real log off, and an app that is busy at that moment. There the hidden
+  window can go first.
 - Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
   real scale, and the screens in its list with the next whole number. We always take the screen
   from the list. **No such screen was tried,** a test has the numbers.
