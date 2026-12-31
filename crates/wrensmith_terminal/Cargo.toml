@@ -23,6 +23,7 @@ doc = false
 [dependencies]
 alacritty_terminal.workspace = true
 async-channel.workspace = true
+futures-lite.workspace = true
 gpui-kit.workspace = true
 rust-i18n.workspace = true
 thiserror.workspace = true

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use futures_lite::future::yield_now;
 use gpui_kit::{ClipboardItem, Context, Window};
 use wrensmith_process::{StartError, TerminalSize};
 
@@ -35,6 +36,9 @@ impl TerminalPanel {
                     if this.update(cx, |this, cx| this.show(frame, cx)).is_err() {
                         return;
                     }
+                    // The window of a test draws at once, so the next frame can be there already.
+                    // Keys get their turn before it.
+                    yield_now().await;
                 }
             }),
             cx.spawn_in(window, async move |this, cx| {
