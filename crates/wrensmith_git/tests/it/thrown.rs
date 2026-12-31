@@ -184,10 +184,15 @@ fn a_solved_step_that_was_put_away_for_a_moment_keeps_its_author() -> Answer {
         &[&["reset", "--quiet"], &["add", "--all"]],
     ];
     for way in ways {
-        for rebases in [true, false] {
+        for (rebases, message) in [
+            (true, "Step"),
+            (true, "#12 repair"),
+            (false, "Step"),
+            (false, "#12 repair"),
+        ] {
             let app = App::new()?;
             let game = app.game()?;
-            by_bea(&game, "Step")?;
+            by_bea(&game, message)?;
             if rebases {
                 game.git(&["switch", "--quiet", "other"])?;
                 assert!(game.git(&["rebase", "main"]).is_err());
@@ -205,7 +210,11 @@ fn a_solved_step_that_was_put_away_for_a_moment_keeps_its_author() -> Answer {
             assert_eq!(waiting, ["src/main.rs", "two"], "{way:?} {rebases}");
             let went_on = repository.go_on_after(&step, StepIs::Done, &quiet());
             assert!(matches!(went_on, Ok(WentOn::ToTheEnd(_))), "{went_on:?}");
-            assert_eq!(made_two(&game)?, "Bea: Step", "{way:?} {rebases}");
+            assert_eq!(
+                made_two(&game)?,
+                format!("Bea: {message}"),
+                "{way:?} {rebases}"
+            );
             assert_eq!(game.committed("src/main.rs")?, "both");
         }
     }

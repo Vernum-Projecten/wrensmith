@@ -462,6 +462,10 @@ fn made_in(game: &Game<'_>, name: &str) -> Result<(String, String), Box<dyn Erro
 /// Says when a file of the person went into the commit of a step.
 fn is_of_the_person(game: &Game<'_>, plan: &Plan, name: &str, has_commit: bool) -> Answer {
     let (author, message) = made_in(game, name)?;
+    // The step was over before the app had to do anything, so the file still waits for its commit.
+    if author.is_empty() && !has_commit && game.read(name)? == "mine\n" {
+        return Ok(());
+    }
     // A step that joins commits goes into the one before it, also when that is one of the person.
     let joins = plan.steps.iter().any(Step::joins) && author == "Ann";
     if has_commit && (joins || (author.as_str(), message.as_str()) == ("Ann", "Mine")) {

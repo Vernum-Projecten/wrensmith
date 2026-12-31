@@ -80,7 +80,10 @@ pub enum StepIs {
 #[derive(Debug)]
 enum Goes {
     /// It ends the step with what the index has.
-    On,
+    On {
+        /// Whether the person said so. Git can have lost its message then.
+        is_certain: bool,
+    },
     /// The step is over, and nobody knows a copy of the commit that the person said to be done.
     Past(Option<CommitId>),
     /// It makes the step once more.
@@ -145,7 +148,7 @@ impl Repository {
             self.plain_state(false, watch)?
         };
         let goes = match self.began(&state, watch)? {
-            Began::Done => Goes::On,
+            Began::Done => Goes::On { is_certain: false },
             Began::Past => {
                 self.nothing_waits_for_a_commit(&state, watch)?;
                 Goes::Past(None)
@@ -218,12 +221,12 @@ impl Repository {
                     self.commit_step(commit, line.undoes(), watch)?;
                 }
                 // Otherwise it makes the commit of the step from what waits.
-                Goes::On
+                Goes::On { is_certain: true }
             }
             StepIs::Done => Goes::Past(now.commit),
             StepIs::Missing => Goes::Again(line),
         };
-        if !matches!(goes, Goes::On) {
+        if !matches!(goes, Goes::On { .. }) {
             self.nothing_waits_for_a_commit(&state, watch)?;
         }
         self.go_on_with(&state, what, goes, watch)
@@ -242,7 +245,7 @@ impl Repository {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
         self.put_solved(&state, &[], false, watch)?;
-        self.go_on_with(&state, "rebase", Goes::On, watch)
+        self.go_on_with(&state, "rebase", Goes::On { is_certain: false }, watch)
     }
 
     fn go_on_with(
@@ -255,9 +258,9 @@ impl Repository {
         self.person(watch)?;
         let is_apply = self.inside().join("rebase-apply").exists();
         let (how, done) = match goes {
-            Goes::On => {
+            Goes::On { is_certain } => {
                 if matches!(state.going_on, Some(GoingOn::Rebase { .. }))
-                    && let Some(commit) = keeps_its_message(self, &state.files, watch)?
+                    && let Some(commit) = keeps_its_message(self, &state.files, is_certain, watch)?
                 {
                     self.commit_step(&commit, false, watch)?;
                 }

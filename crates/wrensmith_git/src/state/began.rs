@@ -216,9 +216,12 @@ pub(crate) fn step_waits(
 /// Git takes each line that begins with `#` for a comment then, and stops when nothing else is there. Without a
 /// conflict it keeps both, also a commit that has no message. A step
 /// that joins commits has real comments, so this is for the others only.
+///
+/// `is_certain` means that the person said that the index has the step.
 pub(crate) fn keeps_its_message(
     repository: &Repository,
     files: &[ChangedFile],
+    is_certain: bool,
     watch: &Watch<'_>,
 ) -> Result<Option<CommitId>, GitError> {
     let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
@@ -229,7 +232,7 @@ pub(crate) fn keeps_its_message(
     let has_more = ["gpg_sign_opt", "ignore_date", "cdate_is_adate"]
         .iter()
         .any(|name| text(repository, &format!("rebase-merge/{name}")).is_some());
-    if has_more || !step_waits(repository, files, watch)? {
+    if has_more || !is_certain && !step_waits(repository, files, watch)? {
         return Ok(None);
     }
     let Some(commit) = whole(repository, &step, watch)? else {
