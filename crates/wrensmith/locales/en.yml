@@ -937,6 +937,7 @@ reason:
   more_problems: "The scene has more than %{value} problems. These are the first ones."
   second_window: "The scene has a main window of its own, and the 3D view leaves it out. It stays in the file."
   drawn_by_the_processor: "Wrensmith found no graphics card with a driver, so the processor draws the 3D view. That is slow."
+  wrong_with_directx_12: "This computer draws with DirectX 12, and Bevy 0.20 has a fault there. Sprites and outlines can be missing or in the wrong place, and a model that changes its shape can have the wrong one. Your scene is right, but your game has the same fault on such a computer. A newer driver for the graphics card can bring Vulkan, which draws all of it right."
   engine_broke: "The 3D view stopped because of a mistake in Wrensmith."
   memory_full: "The scene needs more than %{value} MB of memory, so the 3D view stopped. Your files did not change."
   graphics_lost: "The connection to the graphics card was lost."
