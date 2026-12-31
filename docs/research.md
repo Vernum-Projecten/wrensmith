@@ -76,8 +76,10 @@ after the first whole picture of the scene.
 
 On 30 December 2026 on `windows-latest`, which draws with the processor (FXC, a debug build), the first
 handle came after 8.4 s: 1.7 s to make its pipeline and 6.5 s to draw with it for the first time. With our
-small material it comes after 1.2 s, like the change to any other tool. The test waits four times as long
-as the first picture took, so its numbers above 5 s are five times those.
+small material the first runs gave 1.2 s, and two more with the dark edge around the handles 1.4 s. The
+test waits four times as long as the first picture took, so its numbers above 5 s are five times those
+(42, 6.2 and 7.0 s). The computers differ too: the old code opened the same scene in 17.4 and 20.9 s on
+one of them, and the new code in 25.8 s there and in 22.4 and 22.5 s in the last two runs.
 
 The edges of the triangles still make 1 pipeline when they are first asked for. A straight view makes 5
 and comes after 2.2 s there. That is known and Bevy's own: it makes each material anew for a lens without

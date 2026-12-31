@@ -19,8 +19,11 @@ use bevy::ecs::world::World;
 
 use super::files::Files;
 
-/// Bevy wants to know every source before it starts, so they take turns. A path comes back only
-/// when a file is still held after so many other projects were opened.
+/// Bevy wants to know every source before it starts, so they take turns.
+///
+/// When a file is still read or held after so many more projects were opened, a file with the same
+/// name in the last of them shows as the old one. Nothing prevents that, and only an engine that was
+/// never ended in between can meet it.
 pub(super) const SOURCES: usize = 256;
 
 /// How the names of these sources begin.

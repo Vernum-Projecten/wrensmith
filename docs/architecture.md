@@ -93,7 +93,8 @@ shows scenes, and has no screens for edits or the tools of the view yet.
   drawn again.
 - **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
   one writes them, and a third looks whether a file changed outside. The view follows each edit, and
-  makes only what changed again. The app hears of it as `SceneChanged`. The
+  makes only what changed again. The app hears of it as `SceneChanged`. Each project that opens has an
+  asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
 - **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
