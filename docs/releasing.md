@@ -8,7 +8,7 @@ How the keys of a release are renewed, and what to look at when a signed package
 
 ## The keys
 
-One script makes all keys and puts them at GitHub. It says each step, goes on where it stopped, and shows no
+One script puts all keys at GitHub, and makes those of Apple. It says each step, goes on where it stopped, and shows no
 secret. Run it on a Mac, as the Account Holder at Apple:
 
 ```sh
@@ -25,11 +25,52 @@ bash packaging/owner-keys.sh notary       # a new key for the check by Apple
 | `UPDATE_VERSIONS_KEY` | `versions` | Never |
 
 The copies stand in the owner's password manager. The script only puts an update key at GitHub when the app has
-its public part, and stops at any other one.
+its public part. It stops at any other one, and makes no new one.
 
 **`versions` has no approval, and that is on purpose**, because a workflow signs that file every week. Only `main`
 can use it. So everybody who may merge into `main` can reach that key with a new workflow. Look at each change in
 `.github/workflows` with that in mind. Who has the key can only offer versions that the other key signed.
+
+## What a release has to start
+
+The app hears about a release from the website. The workflow [Released](https://github.com/Vernum-Projecten/wrensmith/blob/main/.github/workflows/released.yml) lets the
+website make that file again. It runs by itself when a person publishes, changes or deletes a release.
+
+**A workflow that publishes a release has to call it as its last job**, because
+[GitHub starts nothing](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+for what a workflow does with its own token. Nothing publishes a release yet
+([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). This belongs in that workflow, and
+`packaging/versions.sh --self-test` fails without it:
+
+```yaml
+  website:
+    needs: publish
+    permissions:
+      actions: write
+    uses: ./.github/workflows/released.yml
+```
+
+Then look whether <https://wrensmith.eu/updates/0.x.json> names the new version. A person can still change the
+text of a published release, and the app then shows the new text.
+
+## After 60 days of rest
+
+GitHub [turns every workflow with a schedule off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+in a public repository without activity for 60 days. Then nobody signs the file about versions, and the checks at
+night do not see it either. At most 30 days after the last signing the app accepts the file no more. It works on,
+and says so when a person looks for a new version. GitHub's pages promise no mail before that, and do not say what
+counts as activity.
+
+So when nothing happened in the repository for some weeks, look, and turn both on again:
+
+```sh
+gh workflow list --all                 # disabled_inactivity stands behind what is off
+gh workflow enable night.yml
+gh workflow enable pages.yml
+gh workflow run pages.yml --ref main   # signs the file now
+```
+
+A new release does the last three by itself.
 
 ## The first signed package for macOS
 

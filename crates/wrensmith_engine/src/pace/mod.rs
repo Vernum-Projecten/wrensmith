@@ -29,7 +29,6 @@ use crate::scene::{Files, Problems, Scenes};
 use crate::select::Selected;
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
-use crate::view::View;
 use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
@@ -122,21 +121,14 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             told_late = is_late;
         }
         let busy = moves || app.world().resource::<Questions>().is_busy();
-        if let Some(still) = &mut still {
-            note_still(app, link, still, !busy && !heard, outlook);
+        if let Some(still) = &mut still
+            && still.note(app.world(), busy, heard, outlook)
+        {
+            let last = link.last_picture();
+            let (number, first, shows) = (last.number, last.first, last.input.get());
+            debug!(last = number, first, shows, "the view is still");
         }
         clock.ends(busy, heard);
-    }
-}
-
-/// Says in the log when nothing goes on in the view any more, for whoever has to wait for that.
-fn note_still(app: &App, link: &Link, still: &mut Still, is_quiet: bool, outlook: Outlook) {
-    let world = app.world();
-    let rests = world.resource::<Redraw>().rests();
-    let is_reading = world.resource::<Files>().loading().is_reading();
-    if still.note(is_quiet && rests && !is_reading, outlook.has_all) {
-        let shows = world.resource::<View>().shows().get();
-        debug!(last = link.last_picture(), shows, "the view is still");
     }
 }
 

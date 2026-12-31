@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -83,6 +83,28 @@ impl<T: Serialize + Send> Body for T {
     }
 }
 
+/// What is known of the last picture that was shown. Everything is zero before the first.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct LastPicture {
+    /// Its number. They have no gaps.
+    pub number: u64,
+    /// The last input that it shows.
+    pub input: InputNumber,
+    /// The number of the first picture that showed this input.
+    pub first: u64,
+}
+
+impl LastPicture {
+    /// Notes the next picture.
+    pub(super) fn follow(&mut self, input: InputNumber) {
+        self.number = self.number.wrapping_add(1);
+        if self.first == 0 || self.input != input {
+            (self.input, self.first) = (input, self.number);
+        }
+    }
+}
+
 /// What the threads of the connection and the engine share.
 pub(crate) struct Shared {
     pub(super) connection: Connection,
@@ -91,7 +113,7 @@ pub(crate) struct Shared {
     pub(super) alarm: Alarm,
     pub(super) outbox: Queue<Outgoing>,
     pub(super) pictures: Queue<Numbered>,
-    pub(super) last_picture: AtomicU64,
+    pub(super) last_picture: Mutex<LastPicture>,
     /// Closed when the last message was written.
     pub(super) written: Queue<()>,
     /// Whether [`Incoming::Woken`] is in the inbox.
@@ -127,13 +149,18 @@ impl Shared {
             alarm: Alarm::new(Alarm::NEEDED),
             outbox: Queue::new(MOST_OUTGOING),
             pictures: Queue::new(1),
-            last_picture: AtomicU64::new(0),
+            last_picture: Mutex::default(),
             written: Queue::new(1),
             woken: AtomicBool::new(false),
             over: Over::default(),
             works_until: Mutex::new(None),
             open: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    pub(super) fn last_picture(&self) -> MutexGuard<'_, LastPicture> {
+        let last = self.last_picture.lock();
+        last.unwrap_or_else(PoisonError::into_inner)
     }
 
     fn open(&self) -> MutexGuard<'_, BTreeMap<u64, Arc<AtomicBool>>> {
