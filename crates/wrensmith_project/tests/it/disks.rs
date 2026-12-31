@@ -254,6 +254,27 @@ fn work_in_a_trusted_folder_ends_no_answer_on_any_kind_of_disk() -> Outcome {
     Ok(())
 }
 
+/// The question says that the answer counts until the app ends or the disk goes away.
+#[test]
+#[ignore = "it makes disks"]
+fn an_answer_goes_on_after_the_project_closed_on_any_kind_of_disk() -> Outcome {
+    for (kind, at) in all_places() {
+        let Two {
+            disk,
+            project,
+            file,
+            around: _around,
+            ..
+        } = Two::make(kind, at)?;
+        drop(project);
+        disk.forget()?;
+        disk.forget()?;
+        let answer = file.look_up(&question(&disk.at.join(at))?)?;
+        assert!(matches!(answer, Trust::Trusted(_)), "{kind:?} {at:?}");
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "it makes disks"]
 fn two_folders_that_change_places_stay_two_on_any_kind_of_disk() -> Outcome {
