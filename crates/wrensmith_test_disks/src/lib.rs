@@ -3,10 +3,12 @@
 
 //! Makes a real disk in a file, with the tools of each system. Only tests use this crate.
 //!
-//! Linux and Windows need the rights of an administrator for it, so such a test is `#[ignore]`d and lies in a
-//! module `disks`. The computers of GitHub give that right, and `.config/nextest.toml` runs one at a time.
+//! Linux and Windows need the rights of an administrator for it, so a test for them is `#[ignore]`d. The
+//! computers of GitHub give that right. A test in a module `disks` runs alone, by `.config/nextest.toml`.
 //!
-//! - macOS: `hdiutil`, which needs no rights. macOS 27 asks for `diskutil image`, and the computers of
+//! - macOS: an empty file that `newfs` formats, and `hdiutil` to connect it. Neither needs rights.
+//!   `hdiutil create -fs` fails with "Resource busy" when another program looks at the new disk, and then it
+//!   has to begin again: <https://github.com/actions/runner-images/issues/7522>. macOS 27 asks for `diskutil image`, and the computers of
 //!   GitHub have macOS 26, where `hdiutil` is not deprecated yet
 //! - Linux: `mkfs`, and `mount` through `sudo`, because only the administrator connects a disk
 //! - Windows: `diskpart`, which only an administrator may start
@@ -48,10 +50,10 @@ impl Kind {
     #[cfg(target_os = "macos")]
     const fn name(self) -> &'static str {
         match self {
-            Self::Fat => "MS-DOS",
-            Self::ExFat => "ExFAT",
-            Self::Hfs => "HFS+",
-            Self::Usual => "APFS",
+            Self::Fat => "msdos",
+            Self::ExFat => "exfat",
+            Self::Hfs => "hfs",
+            Self::Usual => "apfs",
         }
     }
 
@@ -82,19 +84,21 @@ pub struct Disk {
     /// The folder where it is connected.
     pub at: PathBuf,
     is_connected: AtomicBool,
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     guard: Guard,
+    #[cfg(target_os = "macos")]
+    holder: std::sync::Mutex<Option<Holder>>,
 }
 
 /// Takes a disk away when this program ends in any way, also when its limit stops it.
 ///
 /// It is a program of its own that waits for the end of its input. The limit of nextest ends the whole
 /// group of a test, so it has another group.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[derive(Debug)]
 struct Guard(std::process::Child);
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[expect(clippy::disallowed_types, reason = "it has to outlive the test")]
 impl Guard {
     fn begin(at: &Path) -> std::io::Result<Self> {
@@ -117,51 +121,134 @@ impl Guard {
 }
 
 /// The program that takes a disk away, although another one still has a file open.
-#[cfg(target_os = "macos")]
-const TAKE_AWAY: [&str; 3] = ["/usr/bin/hdiutil", "detach", "-force"];
-
 #[cfg(target_os = "linux")]
 const TAKE_AWAY: [&str; 4] = ["sudo", "-n", "umount", "--lazy"];
 
+/// Connects a disk, and takes it away when this program lets go or ends in any way.
+///
+/// It is a program of its own that waits for the end of its input. The limit of nextest ends the whole
+/// group of a test, so it has another group.
+#[cfg(target_os = "macos")]
+#[derive(Debug)]
+struct Holder {
+    process: std::process::Child,
+    device: String,
+}
+
+#[cfg(target_os = "macos")]
+#[expect(clippy::disallowed_types, reason = "it has to outlive the test")]
+impl Holder {
+    /// Gives these words to `hdiutil attach`.
+    fn attach(words: &[&OsStr]) -> Result<Self, Box<dyn Error>> {
+        use std::io::{BufRead as _, BufReader};
+        use std::os::unix::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+        // Without the trap a line that nobody reads any more would end it. APFS has more devices, and those
+        // have a type. The one without stays until the disk is gone, and the folder goes away before that.
+        // While another program reads the disk, `detach` can say that it is busy.
+        const HOLDS: &str = r#"trap '' PIPE
+            said=$(/usr/bin/hdiutil attach "$@") || exit
+            device=$(printf '%s\n' "$said" | awk '$2 == "" || $2 ~ /^\// { print $1; exit }')
+            echo "$device"
+            read -r _
+            for _ in $(seq 30); do
+              /usr/bin/hdiutil detach -force "$device" > /dev/null && exit
+              sleep 1
+            done
+            exit 1"#;
+        let mut process = Command::new("/bin/sh")
+            .args(["-c", HOLDS, "holder"])
+            .args(words)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()?;
+        let mut device = String::new();
+        let output = process.stdout.take().ok_or("no output")?;
+        BufReader::new(output).read_line(&mut device)?;
+        let device = device.trim().to_owned();
+        if !device.starts_with("/dev/disk") {
+            drop(process.stdin.take());
+            process.wait()?;
+            return Err(format!("{words:?} does not connect").into());
+        }
+        Ok(Self { process, device })
+    }
+
+    /// Takes the disk away, and waits until it is gone.
+    fn let_go(mut self) -> Answer {
+        drop(self.process.stdin.take());
+        if self.process.wait()?.success() {
+            Ok(())
+        } else {
+            Err(format!("{} stays connected", self.device).into())
+        }
+    }
+}
+
 #[expect(clippy::disallowed_types, reason = "only the system makes disks")]
-fn run(program: &str, arguments: &[&OsStr]) -> Answer {
+fn run(program: &str, arguments: &[&OsStr]) -> Result<String, Box<dyn Error>> {
     let done = std::process::Command::new(program)
         .args(arguments)
         .output()?;
     if done.status.success() {
-        Ok(())
+        Ok(String::from_utf8_lossy(&done.stdout).into_owned())
     } else {
         Err(format!("{program} {arguments:?}: {done:?}").into())
     }
 }
 
+/// Formats a disk that is an empty file.
+#[cfg(target_os = "macos")]
+fn format(kind: Kind, image: &Path) -> Answer {
+    let holder = Holder::attach(&["-nomount".as_ref(), image.as_os_str()])?;
+    let made = newfs(kind, &holder.device);
+    let gone = holder.let_go();
+    made.and(gone)
+}
+
+/// Formats a disk that is connected. `newfs_exfat` says that it is busy while another program reads it, such
+/// as one that looks for viruses, so it gets some seconds.
+#[cfg(target_os = "macos")]
+fn newfs(kind: Kind, device: &str) -> Answer {
+    const TRIES: u32 = 20;
+    let program = format!("/sbin/newfs_{}", kind.name());
+    let words = ["-v", "small", device].map(OsStr::new);
+    for _ in 1..TRIES {
+        match run(&program, &words) {
+            Err(error) if error.to_string().contains("Resource busy") => {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            other => return other.map(drop),
+        }
+    }
+    run(&program, &words).map(drop)
+}
+
 impl Disk {
-    /// Makes a disk of 40 MB in the file `image`, and connects it at `at`.
+    /// Makes a disk of so many megabytes in the file `image`, and connects it at `at`.
     ///
     /// The end of the name tells macOS and Windows what is in the file, so it gets the one that they know.
     ///
     /// # Errors
     ///
     /// Returns what the tool of the system said.
-    pub fn make(kind: Kind, image: &Path, at: &Path) -> Result<Self, Box<dyn Error>> {
+    pub fn make(
+        kind: Kind,
+        megabytes: u64,
+        image: &Path,
+        at: &Path,
+    ) -> Result<Self, Box<dyn Error>> {
         let image = whole(&image.with_extension(if cfg!(windows) { "vhd" } else { "dmg" }))?;
         #[cfg(target_os = "macos")]
-        run(
-            "/usr/bin/hdiutil",
-            &[
-                "create".as_ref(),
-                "-size".as_ref(),
-                "40m".as_ref(),
-                "-fs".as_ref(),
-                kind.name().as_ref(),
-                "-layout".as_ref(),
-                "NONE".as_ref(),
-                image.as_os_str(),
-            ],
-        )?;
+        {
+            fs::File::create_new(&image)?.set_len(megabytes << 20)?;
+            format(kind, &image)?;
+        }
         #[cfg(target_os = "linux")]
         {
-            fs::File::create_new(&image)?.set_len(40 << 20)?;
+            fs::File::create_new(&image)?.set_len(megabytes << 20)?;
             // Two disks that were made in the same second are the hard case, so ext4 gets it each time.
             let time = "E2FSPROGS_FAKE_TIME=1700000000".as_ref();
             let newer = "SOURCE_DATE_EPOCH=1700000000".as_ref();
@@ -170,7 +257,10 @@ impl Disk {
         }
         #[cfg(windows)]
         diskpart(&[
-            &format!("create vdisk file=\"{}\" maximum=40", image.display()),
+            &format!(
+                "create vdisk file=\"{}\" maximum={megabytes}",
+                image.display()
+            ),
             "attach vdisk",
             "create partition primary",
             &format!("format fs={} quick", kind.name()),
@@ -191,8 +281,10 @@ impl Disk {
             kind,
             image,
             is_connected: AtomicBool::new(false),
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             guard: Guard::begin(&at)?,
+            #[cfg(target_os = "macos")]
+            holder: std::sync::Mutex::default(),
             at,
         };
         disk.connect()?;
@@ -223,16 +315,31 @@ impl Disk {
 
     #[cfg(target_os = "macos")]
     fn connect_now(&self) -> Answer {
-        let start = ["attach", "-nobrowse", "-mountpoint"].map(OsStr::new);
+        let start = ["-nobrowse", "-mountpoint"].map(OsStr::new);
         let places = [self.at.as_os_str(), self.image.as_os_str()];
-        run("/usr/bin/hdiutil", &[&start[..], &places].concat())
+        let holder = Holder::attach(&[&start[..], &places].concat())?;
+        *self.holder() = Some(holder);
+        Ok(())
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    fn holder(&self) -> std::sync::MutexGuard<'_, Option<Holder>> {
+        self.holder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn take_away_now(&self) -> Answer {
+        let holder = self.holder().take().ok_or("the disk is away already")?;
+        holder.let_go()
+    }
+
+    #[cfg(target_os = "linux")]
     fn take_away_now(&self) -> Answer {
         let [program, words @ ..] = TAKE_AWAY;
         let words = words.map(OsStr::new);
-        run(program, &[&words[..], &[self.at.as_os_str()]].concat())
+        run(program, &[&words[..], &[self.at.as_os_str()]].concat()).map(drop)
     }
 
     #[cfg(target_os = "linux")]
@@ -367,7 +474,7 @@ fn diskpart(steps: &[&str]) -> Answer {
     let folder = tempfile::tempdir()?;
     let script = folder.path().join("steps.txt");
     fs::write(&script, steps.join("\r\n"))?;
-    run("diskpart", &["/s".as_ref(), script.as_os_str()])
+    run("diskpart", &["/s".as_ref(), script.as_os_str()]).map(drop)
 }
 
 impl Drop for Disk {
@@ -383,12 +490,59 @@ impl Drop for Disk {
             Ok(())
         };
         match gone {
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             Ok(()) => self.guard.dismiss(),
-            #[cfg(windows)]
+            #[cfg(not(target_os = "linux"))]
             Ok(()) => {}
-            // On macOS and Linux the guard now tries some more times.
+            // On Linux the guard now tries some more times.
             Err(error) => eprintln!("The disk at {} stays connected: {error}", self.at.display()),
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use std::thread;
+    use std::time::Duration;
+
+    use super::*;
+
+    /// Another program reads this disk for a second. A disk in use only opens by its raw device.
+    fn read(device: &str) -> std::io::Result<thread::JoinHandle<()>> {
+        let reader = fs::File::open(device.replace("disk", "rdisk"))?;
+        Ok(thread::spawn(move || {
+            thread::sleep(Duration::from_secs(1));
+            drop(reader);
+        }))
+    }
+
+    fn is_connected(image: &Path) -> Result<bool, Box<dyn Error>> {
+        let all = run("/usr/bin/hdiutil", &["info".as_ref()])?;
+        Ok(all.contains(&*image.to_string_lossy()))
+    }
+
+    #[test]
+    fn a_disk_that_somebody_reads_is_made_and_goes_away() -> Answer {
+        let folder = tempfile::tempdir()?;
+        // `newfs` minds a reader with the first, and the second has more devices.
+        for &kind in &[Kind::ExFat, Kind::Usual] {
+            let image = folder.path().join(format!("{kind:?}.dmg"));
+            fs::File::create_new(&image)?.set_len(40 << 20)?;
+            let holder = Holder::attach(&["-nomount".as_ref(), image.as_os_str()])?;
+            let reader = read(&holder.device)?;
+            newfs(kind, &holder.device)?;
+            holder.let_go()?;
+            reader.join().map_err(|error| format!("{error:?}"))?;
+
+            let disk = Disk::connected(kind, &image, &folder.path().join("disk"))?;
+            let device = disk.holder().as_ref().ok_or("no device")?.device.clone();
+            let reader = read(&device)?;
+            disk.take_away()?;
+            if is_connected(&image)? {
+                return Err(format!("{kind:?} stays connected").into());
+            }
+            reader.join().map_err(|error| format!("{error:?}"))?;
+        }
+        Ok(())
     }
 }

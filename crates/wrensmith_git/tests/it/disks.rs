@@ -7,60 +7,25 @@
 use std::error::Error;
 use std::fs;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use wrensmith_git::{ChosenLines, NextStep, Problem};
+use wrensmith_test_disks::{Disk, Kind};
 
 use crate::support::{Answer, App, Game, problem, quiet, throw, whole};
 use crate::throwing::Everything;
 
-/// A small disk of its own. It goes away with this value.
-struct Disk(PathBuf);
-
-impl Disk {
-    fn at(app: &App, place: &Path, kind: &str) -> Result<Self, Box<dyn Error>> {
-        let image = app.path("disk.dmg");
-        fs::create_dir_all(place)?;
-        let image = image.display().to_string();
-        let words = [
-            "create", "-quiet", "-size", "8m", "-fs", kind, "-volname", "small",
-        ];
-        hdiutil(&[&words[..], &[&image]].concat())?;
-        let place = place.canonicalize()?;
-        let mount = ["attach", "-quiet", "-nobrowse", "-mountpoint"];
-        hdiutil(&[&mount[..], &[&place.display().to_string(), &image]].concat())?;
-        Ok(Self(place))
-    }
-}
-
-impl Drop for Disk {
-    fn drop(&mut self) {
-        drop(hdiutil(&[
-            "detach",
-            "-quiet",
-            "-force",
-            &self.0.display().to_string(),
-        ]));
-    }
-}
-
-#[expect(
-    clippy::disallowed_types,
-    reason = "the test itself makes a disk, and is not the app"
-)]
-fn hdiutil(words: &[&str]) -> Answer {
-    let status = std::process::Command::new("hdiutil").args(words).status()?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("hdiutil {words:?}: {status}").into())
+/// Connects a small disk at a folder of the test, until the value goes away.
+fn disk_at(app: &App, place: &Path, kind: Kind) -> Result<Disk, Box<dyn Error>> {
+    fs::create_dir_all(place)?;
+    Disk::make(kind, 8, &app.path("disk"), &place.canonicalize()?)
 }
 
 #[test]
 fn a_folder_on_another_disk_says_so() -> Answer {
     let app = App::new()?;
     let game = app.game()?;
-    let _disk = Disk::at(&app, &game.folder.join("levels"), "HFS+")?;
+    let _disk = disk_at(&app, &game.folder.join("levels"), Kind::Hfs)?;
     game.write(".gitignore", ".*\n")?;
     game.write("levels/one", "one\n")?;
     game.save("A level")?;
@@ -87,7 +52,7 @@ fn a_folder_on_another_disk_says_so() -> Answer {
 fn a_full_disk_says_so_and_changes_nothing() -> Answer {
     let app = App::new()?;
     let place = app.path("game");
-    let _disk = Disk::at(&app, &place, "HFS+")?;
+    let _disk = disk_at(&app, &place, Kind::Hfs)?;
     app.git(&place, &["init", "--quiet"])?;
     let game = Game {
         app: &app,
@@ -142,7 +107,7 @@ fn fill(filler: &Path, room: u64) -> std::io::Result<()> {
 fn files_come_back_on_a_disk_with_few_abilities() -> Answer {
     let app = App::new()?;
     let place = app.path("game");
-    let _disk = Disk::at(&app, &place, "ExFAT")?;
+    let _disk = disk_at(&app, &place, Kind::ExFat)?;
     app.git(&place, &["init", "--quiet"])?;
     let game = Game {
         app: &app,
