@@ -216,8 +216,8 @@ impl Values {
             (Name::Cargo, settings.level(&CARGO)),
         ];
         let chosen = levels.into_iter().filter(|(_, at)| *at != Level::Default);
-        let shortcuts: BTreeMap<_, _> = settings
-            .shortcuts()
+        let in_the_file = settings.shortcuts();
+        let shortcuts: BTreeMap<_, _> = in_the_file
             .iter()
             .map(|(command, keys)| (command.to_owned(), keys.clone()))
             .collect();

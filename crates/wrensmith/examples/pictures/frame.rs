@@ -367,7 +367,7 @@ fn carry(
     Ok(())
 }
 
-fn type_keys(cx: &mut HeadlessAppContext, window: AnyWindowHandle, keys: &str) {
+pub(crate) fn type_keys(cx: &mut HeadlessAppContext, window: AnyWindowHandle, keys: &str) {
     use gpui_kit::test::TestWindowExt;
     for key in keys.split(' ') {
         // Fails when the window is gone, and then the next picture says so.

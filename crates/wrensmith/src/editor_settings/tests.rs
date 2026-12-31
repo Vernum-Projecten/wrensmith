@@ -3,6 +3,11 @@
 
 //! A person opens the settings, finds one, changes it, and puts it back.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+
 use std::fs;
 use std::path::Path;
 
@@ -10,7 +15,7 @@ use gpui_kit::component::{ActiveTheme, Theme};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext,
-    VisualTestContext, Window,
+    VisualTestContext, Window, px,
 };
 
 use super::EditorSettings;
@@ -280,6 +285,55 @@ fn a_problem_that_stands_at_its_setting_needs_no_message(cx: &mut TestAppContext
         });
         assert_eq!(open_topics(cx), topics, "{text}");
     }
+}
+
+#[gpui_kit::test]
+fn a_language_without_texts_shows_its_line_too(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "interface.language = \"xx\"\n");
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    assert!(says("There are no texts in the language xx", settings, cx));
+    assert!(says("language = \\\"xx\\\"", settings, cx));
+}
+
+/// It is about another page, and stands below this one.
+#[gpui_kit::test]
+fn a_message_covers_no_button_that_repairs_something(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(
+        around.path(),
+        "programs.git = \"git\"\ninterface.text_size = 900\ninterface.language = \"xx\"\n",
+    );
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    assert_eq!(open_topics(cx), [Topic::Settings]);
+    for (width, height, text) in [(960., 680., 100), (640., 440., 100), (640., 440., 200)] {
+        let look = Look {
+            size: crate::theme::InterfaceSize::new(text),
+            ..Look::default()
+        };
+        cx.update(|cx| crate::theme::set_look(look, cx));
+        cx.simulate_window_resize(settings, gpui_kit::size(px(width), px(height)));
+        cx.run_until_parked();
+        see(settings, cx, |window, _| {
+            let [message] = window.find_all("message").try_into().ok().unwrap();
+            let pages = window.find("settings").bounds();
+            let message = message.bounds();
+            let at = format!("{width} by {height}, text at {text}%");
+            assert!(
+                pages.bottom() <= message.top(),
+                "{at}: {pages:?} {message:?}"
+            );
+            assert!(message.bottom() <= px(height), "{at}: {message:?}");
+            assert!(pages.size.height > px(height * 0.3), "{at}: {pages:?}");
+        });
+    }
+    // With the focus in it, Escape closes the message and not the window.
+    click("close-message", settings, cx);
+    assert_eq!(open_topics(cx), []);
+    assert!(!has("message", settings, cx));
+    assert_eq!(cx.windows().len(), 2);
 }
 
 #[gpui_kit::test]

@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use toml_edit::Item;
+use toml_edit::{Item, Key};
 
 use crate::Foreign;
 
@@ -18,9 +18,18 @@ const MOST: usize = 80;
 pub struct ValueText(String);
 
 impl ValueText {
+    /// Returns the line that the app writes for a text, for a value that was read well and still
+    /// does not count.
+    #[must_use]
+    pub fn of_a_text(name: &str, text: &str) -> Self {
+        Self::of(name, &toml_edit::value(text))
+    }
+
     pub(super) fn of(name: &str, item: &Item) -> Self {
+        // With quotes when TOML needs them, so that a copy of the line works.
+        let name = Key::new(name);
         let text = match item {
-            Item::None => name.to_owned(),
+            Item::None => name.to_string(),
             Item::Value(value) => {
                 let mut value = value.clone();
                 value.decor_mut().clear();
