@@ -84,8 +84,13 @@ $null = $game.CloseMainWindow()
 Start-Sleep 5
 if ($running.HasExited) { Stop-Here 'the app ended with the game' }
 Save-Screen after
-$null = $running.CloseMainWindow()
-if (-not $running.WaitForExit(30000)) { Stop-Here 'the app does not end' }
+# The first one closes the project, and the app shows all projects then.
+for ($i = 0; $i -lt 2 -and -not $running.HasExited; $i++) {
+  $running.Refresh()
+  $null = $running.CloseMainWindow()
+  $null = $running.WaitForExit(15000)
+}
+if (-not $running.HasExited) { Stop-Here 'the app does not end' }
 $after = @(Get-Files)
 Write-Host "new files in the project: $($after | Where-Object { $_ -notin $before })"
 $gone = @($before | Where-Object { $_ -notin $after })
