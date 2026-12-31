@@ -170,6 +170,7 @@ sequenceDiagram
   others open. An engine that ended before its project was open had none. When a second scene meets
   the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
   A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
+  An engine that ran for less than an hour and reached no scene uses up one of its five starts.
   `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
   it when the engine named a lost graphics card, a driver that built no shader, the system or its own
@@ -354,7 +355,9 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   starts. So no program runs that nobody knows. The order holds the arguments and variables, because
   macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
   the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
-  on macOS. `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
+  on macOS. On Ubuntu 24.04 the release build loads in 3 ms, also from an AppImage. A start takes 6 ms there, and
+  the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
+  programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
   an app that forgot it. The app never copies itself with `fork`. macOS runs code of its own in such a
   copy, and ends it when another thread was just setting up a part of the system, such as a watch on
   files.

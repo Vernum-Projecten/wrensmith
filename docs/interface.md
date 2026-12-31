@@ -140,6 +140,7 @@ While there is no picture, a card in the tab says why:
 | State | What the card offers |
 | --- | --- |
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
+| The picture lacks something for longer than 2 seconds, because the graphics card gets ready. On Windows that can happen at each start | That it does, and how long it can take. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
 | It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
 | The graphics card did not open five times in a row, or its driver refused a shader and no scene was open | That reason, and "Start it again". No scene is closed or counted for it |
@@ -162,7 +163,7 @@ that a key, a menu or an agent can do the same.
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
-| Middle button | Slides the camera. In a flat scene the right button does too |
+| Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
 | Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
 | `Escape` | Takes a box or the drag of a handle back |
