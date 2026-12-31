@@ -239,7 +239,7 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.load("assets/small.bsn")?;
     let about_the_computer = [
         ReasonCode::DrawnByTheProcessor,
-        ReasonCode::SpritesMisplaced,
+        ReasonCode::WrongWithDirectX12,
     ]
     .map(|code| Some(Reason::new(code)));
     let until = Instant::now() + Slow::TIME;

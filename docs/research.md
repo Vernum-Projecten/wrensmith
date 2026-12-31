@@ -410,7 +410,7 @@ Nothing but the game itself is built twice. The view stood on the lean connectio
   ([ADR 0040](adr/0040-directx-compiler.md)), and a graphics card does not make that part faster.
 - **The outline is missing on Windows, for the whole time.** 0 blue points in both Windows jobs up to 33 s, and 2,145 in all four others. Our test for a whole picture counted only the
   crate and the ring, so it did not see this. `outline.wesl` of `bevy_mod_outline` 0.14.0 has `let iid = vertex_no_morph.instance_index;`, the form with which naga 30.0.2 goes
-  wrong for DirectX 12 (see "Sprites with DirectX 12"). That this is the cause is not proven.
+  wrong for DirectX 12 (see "What Bevy draws wrong with DirectX 12"). Proven on 31 December 2026.
 - **The view draws all the time, though nothing in the scene changes.** 739 and 765 pictures in about 30 s on macOS, and the last one less than 0.1 s before the end. The lines of the physics
   ask for them: with `PhysicsDebugPlugin` there were 176 pictures in 3 s before, and 5 without it. Without it the view rests.
 - **A build beside such a view takes longer:** about 2.2 times on macOS, and 1.3 to 1.5 times on Linux and Windows. On Linux and Windows the engine said that the processor
@@ -2054,7 +2054,7 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
-## Sprites with DirectX 12
+## What Bevy draws wrong with DirectX 12
 
 Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
 Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
@@ -2073,8 +2073,24 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
 - **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
   0.20.1 uses 30.0.2.
-- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
-  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+- **What else it hits,** drawn on 31 December 2026 on `windows-latest` with only Bevy and two add-ons, 13
+  pictures there and 13 on Linux:
+  - Of eight sprites four were missing.
+  - Of eight models with morph targets one kept its old shape. `decompress_vertex` of Bevy reads the number
+    of a point outside the entry of the shader, and there naga never adds the first one
+    ([Bevy 26798](https://github.com/bevyengine/bevy/issues/26798), open). The repair for sprites does not
+    change that.
+  - Every outline of `bevy_mod_outline` 0.14.0 was missing. `outline.wesl` keeps `instance_index` in a
+    `let`. With only that `let` taken out, all of them were there.
+  - Models, shadows, shapes, letters, the interface, the lines of gizmos and the particles of
+    `bevy_hanabi` were right.
+  - With the repair of naga 31 put into 30.0.2, models with their shadows and all eight morph targets were
+    right too.
+- **Who sees it:** wgpu sorts by the kind of card first, and takes Vulkan before DirectX 12 for the same kind
+  (`request_adapter` in `wgpu-core/src/instance.rs`). So it is a computer whose best card has no Vulkan
+  driver. `WGPU_BACKEND=vulkan` brings no driver. It helps only when another card there has one.
+- **What we do:** the engine tells the user (`scene/directx.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 
 ## Checkpoints

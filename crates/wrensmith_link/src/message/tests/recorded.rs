@@ -300,7 +300,7 @@ const REASONS: [ReasonCode; 70] = [
     ReasonCode::WorkFromNewer,
     ReasonCode::WorkNotKept,
     ReasonCode::TextNotReadable,
-    ReasonCode::SpritesMisplaced,
+    ReasonCode::WrongWithDirectX12,
     ReasonCode::ShaderRefused,
     ReasonCode::GraphicsNotOpened,
     ReasonCode::OwnRelationships,
