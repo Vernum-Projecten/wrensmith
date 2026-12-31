@@ -5,9 +5,9 @@
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    Button, ChangeView, CompleteValues, Dragged, EndDrag, FindPlaces, FollowDrag, ForgetScene,
-    HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position, Refusal, Select, SelectHow,
-    SelectWhat, ThingMove, ThingNumber, ViewChange, ViewSize,
+    Button, ChangeShown, ChangeView, CompleteValues, Dragged, EndDrag, FindPlaces, FollowDrag,
+    ForgetScene, HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position, Refusal, Select,
+    SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange, ViewSize,
 };
 use wrensmith_scene::{Author, Command, Edit, ThingId};
 
@@ -15,7 +15,7 @@ use super::Asker;
 use super::copy::Held;
 use crate::desk::{Outcome, scene};
 use crate::input;
-use crate::pace::tests::{hear, round};
+use crate::pace::tests::{hear, round, settle};
 use crate::tools::table::{button, camera, thing, to};
 
 /// The number of the only press.
@@ -43,6 +43,18 @@ fn number(thing: ThingId) -> ThingNumber {
     ThingNumber(thing.number())
 }
 
+fn duplicate_one(held: &mut Held) -> Outcome<(Vec<ThingNumber>, ChangeShown)> {
+    let things = vec![one(held)?];
+    let command = Command::new(Author::Person, vec![Edit::Duplicate { things }]);
+    let mut copies = Vec::new();
+    let change = held.change(|scene| {
+        let done = scene.run(&command).expect("an edit");
+        copies = done.changes.added.iter().copied().map(number).collect();
+        done
+    });
+    Ok((copies, change))
+}
+
 #[test]
 fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome {
     let around = tempfile::tempdir()?;
@@ -57,6 +69,7 @@ fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome
         shown += asker.pictures(piece)?;
     }
     assert!(shown > 0, "ShowScene");
+    settle(&mut asker.app);
     let complete = CompleteValues { values: Vec::new() };
     let find = FindPlaces {
         scene: scene(),
@@ -72,7 +85,7 @@ fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome
         asker.pictures(EndDrag { press })?,
     ];
     assert_eq!(quiet, [0; 3], "nothing changed");
-    let change = held.duplicate_first();
+    let (_, change) = duplicate_one(&mut held)?;
     assert!(asker.pictures(change.clone())? > 0, "ChangeShown");
     let (pictures, answer) = asker.asks(change)?;
     assert_eq!(answer, Err(AskError::Refused(Refusal::OtherVersion)));
@@ -104,6 +117,7 @@ impl Hand {
             what: SelectWhat::Things(vec![number(one(&held)?)]),
             how: SelectHow::Only,
         })?;
+        settle(&mut asker.app);
         let last = 0;
         let mut hand = Self { asker, held, last };
         hand.does(to((450.0, 300.0).into()));
@@ -179,14 +193,7 @@ fn copies_that_come_into_a_drag_are_drawn_once_they_are_there() -> Outcome {
     let (pictures, wish) = hand.follows(None, true)?;
     assert!(matches!(wish, Dragged::Copy { .. }), "{wish:?}");
     assert_eq!(pictures, 0, "nothing moved yet");
-    let things = vec![one(&hand.held)?];
-    let command = Command::new(Author::Person, vec![Edit::Duplicate { things }]);
-    let mut copies = Vec::new();
-    let change = hand.held.change(|scene| {
-        let done = scene.run(&command).expect("an edit");
-        copies = done.changes.added.iter().copied().map(number).collect();
-        done
-    });
+    let (copies, change) = duplicate_one(&mut hand.held)?;
     hand.asker.pictures(change)?;
     let (pictures, news) = hand.follows(Some(&copies), true)?;
     assert!(matches!(news, Dragged::To { .. }), "{news:?}");

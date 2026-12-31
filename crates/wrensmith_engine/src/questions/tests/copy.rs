@@ -69,7 +69,7 @@ impl Held {
         }
     }
 
-    pub(super) fn duplicate_first(&mut self) -> ChangeShown {
+    fn duplicate_first(&mut self) -> ChangeShown {
         let first = self.scene.document().all_things()[0];
         let edit = Edit::Duplicate {
             things: vec![first],
