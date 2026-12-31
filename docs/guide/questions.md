@@ -34,6 +34,18 @@ are too old, and the download says so there. Each package is tried on Ubuntu 24.
 It runs on Macs with Apple Silicon, and on Windows and Linux with an Intel or AMD processor (x86-64). Versions for
 Windows and Linux on ARM are planned for 0.17.0. Macs with Intel and a Raspberry Pi are not supported.
 
+## Can I use the terminal with a screen reader?
+
+Yes, as soon as the app has the terminal, which is planned for 0.5.0. It says what a program answers. We
+tried it with NVDA on Windows and with Orca on Linux. Nobody has tried VoiceOver or Narrator yet.
+
+NVDA does not say the keys that you type in the terminal. To hear them, choose "Always" for "Speak typed
+characters" in the keyboard settings of NVDA. NVDA then also says a password letter by letter while you
+type it, so use headphones or switch it off before.
+
+A password that the program hides is never said. When a program shows it in its answer, such as
+"Password: hunter2", the screen reader says that line.
+
 ## Can I make games for phones or consoles?
 
 Phones are planned. After games for Windows, macOS and Linux come the browser, then Android, then iPhone and
