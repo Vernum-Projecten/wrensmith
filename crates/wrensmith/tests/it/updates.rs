@@ -775,9 +775,7 @@ fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContex
     cx.executor().advance_clock(Duration::from_hours(2));
     cx.run_until_parked();
     assert_eq!(updater.wanted(), NOTHING, "it asks no more");
-    // It counts at once, and asks at once when it is time. A person works in this window.
-    cx.update_window(window, |_, window, _| window.activate_window())
-        .unwrap();
+    // It counts at once, and asks at once when it is time.
     click("updates-check", cx);
     wait_wanted(&updater, &["check by the app"], cx);
     click("check-now", cx);

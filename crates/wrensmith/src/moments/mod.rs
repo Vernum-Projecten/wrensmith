@@ -81,12 +81,11 @@ pub(crate) fn connect(cx: &mut App) {
 /// Begins to follow the time, and the system unless this says how to write.
 pub(crate) fn open(writing: Option<Writing>, cx: &mut App) {
     let clock = the(cx).update(cx, |this, cx| {
-        match writing {
-            Some(writing) => this.write_as(writing, cx),
-            None => {
-                this.asks_the_system = true;
-                this.ask(cx);
-            }
+        if let Some(writing) = writing {
+            this.write_as(writing, cx);
+        } else {
+            this.asks_the_system = true;
+            this.ask(cx);
         }
         cx.spawn(async |this, cx| {
             loop {
@@ -161,5 +160,43 @@ impl Moments {
                 }
             }));
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui_kit::TestAppContext;
+    use jiff::tz::{TimeZone, offset};
+    use wrensmith_moment::Wishes;
+
+    use super::{MINUTE, Writing, day, open, the};
+
+    #[gpui_kit::test]
+    fn everything_with_a_moment_is_told_each_minute(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let then = "2027-01-30T23:30:00Z".parse().unwrap();
+        cx.update(|cx| {
+            let writing = Writing {
+                wishes: Wishes::like("en-NL").unwrap(),
+                zone: TimeZone::fixed(offset(1)),
+            };
+            open(Some(writing), cx);
+            assert_eq!(day(then, cx), "31 January 2027");
+        });
+        cx.run_until_parked();
+        let told = Rc::new(Cell::new(0));
+        let count = Rc::clone(&told);
+        let _hears = cx.update(|cx| {
+            let moments = the(cx);
+            cx.observe(&moments, move |_, _| count.set(count.get() + 1))
+        });
+        for minutes in 1..=3 {
+            cx.executor().advance_clock(MINUTE);
+            cx.run_until_parked();
+            assert_eq!(told.get(), minutes);
+        }
     }
 }

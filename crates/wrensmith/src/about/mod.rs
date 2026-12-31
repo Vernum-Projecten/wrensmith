@@ -226,7 +226,7 @@ impl AboutWindow {
                 Button::new("check-for-updates")
                     .label(Text::new("about.check_for_updates"))
                     .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(CheckForUpdates), cx)
+                        window.dispatch_action(Box::new(CheckForUpdates), cx);
                     }),
             )
             .child(

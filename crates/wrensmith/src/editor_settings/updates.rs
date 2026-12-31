@@ -42,30 +42,29 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
         |_| concat!("Wrensmith ", env!("CARGO_PKG_VERSION")).into(),
         |cx| updates::update_button("update", updates::the(cx).read(cx)),
     );
-    let checked =
-        line(
-            "last-checked",
-            Text::new("editor_settings.last_checked"),
-            !is_searching,
-            |cx| match last_checked(cx) {
-                Some(when) => updates::checked(when.words),
-                None => Text::new("updates.checked.never").into(),
-            },
-            |cx| {
-                let check = button("check-now", Text::new("editor_settings.check_now"));
-                let check = match last_checked(cx) {
-                    Some(when) => {
-                        let whole = Text::new("editor_settings.last_checked_at");
-                        let whole = whole.with(&[("when", &when.full)]);
-                        check.described(whole.clone()).with_tip(whole)
-                    }
-                    None => check,
-                };
-                Some(check.on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(CheckForUpdates), cx)
-                }))
-            },
-        );
+    let checked = line(
+        "last-checked",
+        Text::new("editor_settings.last_checked"),
+        !is_searching,
+        |cx| match last_checked(cx) {
+            Some(when) => updates::checked(when.words),
+            None => Text::new("updates.checked.never").into(),
+        },
+        |cx| {
+            let check = button("check-now", Text::new("editor_settings.check_now"));
+            let check = match last_checked(cx) {
+                Some(when) => {
+                    let whole = Text::new("editor_settings.last_checked_at");
+                    let whole = whole.with(&[("when", &when.full)]);
+                    check.described(whole.clone()).with_tip(whole)
+                }
+                None => check,
+            };
+            Some(check.on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(CheckForUpdates), cx);
+            }))
+        },
+    );
     let group = SettingGroup::new().variant(card);
     SettingPage::new(Text::new("editor_settings.updates"))
         .icon(IconName::ArrowDownToLine)

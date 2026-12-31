@@ -12535,6 +12535,7 @@ dependencies = [
  "wrensmith_build",
  "wrensmith_desktop",
  "wrensmith_link",
+ "wrensmith_moment",
  "wrensmith_process",
  "wrensmith_project",
  "wrensmith_test_disks",

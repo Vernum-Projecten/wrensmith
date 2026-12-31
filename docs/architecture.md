@@ -437,6 +437,13 @@ settings.
 - **No window at all.** The app counts starts that showed no window. A start while another one is still
   opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
 
+### Days and times
+
+`moments` in the app writes every day and time, with `wrensmith_moment` ([ADR 0051](adr/0051-days-and-times.md)).
+Until the system answered, a day has the form of no region. The app asks for the region, the clock, the
+calendar and the time zone on a thread of its own: at the start, each minute, and when a window comes to the
+front. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
+
 ### Opening, making and building a project
 
 The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)

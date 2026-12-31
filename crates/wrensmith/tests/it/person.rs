@@ -200,6 +200,18 @@ pub(crate) fn assert_is_drawn(window: AnyWindowHandle, cx: &mut TestAppContext) 
     assert_eq!(itself, drawn_words(window, cx));
 }
 
+/// Brings a window to the front, as a click does. A command can go to the window in front, and that one is busy
+/// with the click.
+fn work_in(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, _| {
+        if !window.is_window_active() {
+            window.activate_window();
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
 /// Clicks the first thing with this id in the window that has it.
 pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let window = wait_id(id, cx);
@@ -207,6 +219,7 @@ pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandl
         // A person reads first.
         read(cx);
     }
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let place = window.find_all(id)[0].bounds().center();
@@ -219,6 +232,7 @@ pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandl
 }
 
 pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press(key, cx);
@@ -283,6 +297,7 @@ pub(crate) fn read(cx: &mut TestAppContext) {
 
 /// Clicks at a place, whatever is there now.
 pub(crate) fn click_at(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut TestAppContext) {
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.pointer_down(at, MouseButton::Left, cx);
