@@ -426,7 +426,13 @@ has the reasons.
   `TrustedGit`, and `TrustQuestion::git_refuses` says whose it is and which command allows it. Before the
   first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. When
   that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
-  proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
+  proofs hold for the last ten answers about the folder. `TrustedProject::is_the_folder` is a quick look
+  whether the folder is still the trusted one, is away, or is another one. A `FolderMark` lets another
+  process compare an open folder in the same way. The engine gets one with `OpenProject`, and `ProjectPath`
+  then opens, lists and saves each file from the compared folder. With another folder it answers
+  `Refusal::NotTheTrustedFolder`, and `FolderAway` when nothing is there. It tells `Event::FolderMissing`
+  as soon as one of its threads sees that. The scenes stay open with their edits. The app does not ask again yet.
+  `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by
@@ -587,8 +593,10 @@ sequenceDiagram
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
+| `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |
+| `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |

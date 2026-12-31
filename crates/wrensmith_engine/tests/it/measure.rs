@@ -27,6 +27,7 @@ use wrensmith_link::message::{
     UnsavedEdits, ViewChange,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Running, is_red, middle, pointer, press, start, view};
@@ -177,7 +178,8 @@ fn a_picture_of_each_scene() -> Outcome {
     }
     scenes.sort();
     let running = start(ENGINE)?;
-    let project_folder = ProjectFolder::from(&project);
+    let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+    let project_folder = ProjectFolder::new(project.folder(), mark)?;
     let question = OpenProject {
         unsaved: UnsavedEdits::Keep,
         folder: project_folder,

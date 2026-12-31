@@ -24,6 +24,7 @@ use crate::pieces::{button, muted, text};
 use crate::theme::{TextSizes, scaled};
 use crate::window::reading;
 use crate::{home, projects};
+use wrensmith_project::trust::AnswerLasts;
 
 /// The guide of Bevy for a game that goes to a newer version.
 const MIGRATION: &str = "https://bevy.org/learn/migration-guides/introduction/";
@@ -292,7 +293,8 @@ impl Buttons {
                 Opening::choose,
             )),
             Stage::Ask(asked) => {
-                let cannot = !asked.question.unreadable.is_empty();
+                let cannot = !asked.question.unreadable.is_empty()
+                    || asked.question.answer_lasts() == AnswerLasts::Never;
                 if cannot {
                     buttons.push(self.act(
                         button("look-again", Text::new("opening.look_again")),

@@ -13,8 +13,8 @@ use super::{
 };
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
-use crate::path::{PathError, ProjectRoot};
 use crate::save::{Access, ChangeLock, StillHeld};
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The shared settings of a project stand in this file, which holds more than settings.
 const SHARED: &str = "wrensmith.toml";

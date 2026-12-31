@@ -13,7 +13,7 @@ use std::string::FromUtf8Error;
 
 use sha2::{Digest as _, Sha256};
 use wrensmith_bsn::{Limits, Mistake};
-use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_if};
+use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_in_project};
 
 use crate::document::Document;
 use crate::history::{OpenScene, StepId};
@@ -78,8 +78,9 @@ impl ReadError {
 /// # Errors
 ///
 /// Returns an error when the file cannot be read, is too large or is no text.
-pub fn read(path: &Path) -> Result<String, ReadError> {
-    let bytes = read_bytes(path)?;
+pub fn read(place: &ProjectPath) -> Result<String, ReadError> {
+    let bytes = read_bytes(place)?;
+    let path = place.absolute();
     String::from_utf8(bytes).map_err(|error| ReadError::NotText {
         path: path.to_owned(),
         line: wrong_line(&error),
@@ -96,17 +97,19 @@ fn wrong_line(error: &FromUtf8Error) -> usize {
         .saturating_add(1)
 }
 
-fn open(path: &Path) -> Result<File, ReadError> {
-    let system = |source| ReadError::system(path, source);
-    // Opening a pipe would wait for ever.
-    if !path.metadata().map_err(system)?.is_file() {
-        return Err(ReadError::NotAFile(path.to_owned()));
-    }
-    File::open(path).map_err(system)
+fn open(place: &ProjectPath) -> Result<File, ReadError> {
+    let path = place.absolute();
+    place.open().map_err(|source| match source.kind() {
+        io::ErrorKind::IsADirectory | io::ErrorKind::InvalidInput => {
+            ReadError::NotAFile(path.to_owned())
+        }
+        _ => ReadError::system(path, source),
+    })
 }
 
-fn read_bytes(path: &Path) -> Result<Vec<u8>, ReadError> {
-    let file = open(path)?;
+fn read_bytes(place: &ProjectPath) -> Result<Vec<u8>, ReadError> {
+    let file = open(place)?;
+    let path = place.absolute();
     let most = Limits::default().bytes;
     let mut bytes = Vec::new();
     let one_more = u64::try_from(most).unwrap_or(u64::MAX).saturating_add(1);
@@ -157,11 +160,11 @@ pub enum Look {
 /// # Errors
 ///
 /// Returns an error when the file is there and cannot be read.
-pub fn look(path: &Path, known: &Known) -> Result<Look, ReadError> {
-    let bytes = match read_bytes(path) {
+pub fn look(place: &ProjectPath, known: &Known) -> Result<Look, ReadError> {
+    let bytes = match read_bytes(place) {
         Ok(bytes) => bytes,
         Err(ReadError::TooLarge(_)) => {
-            return Ok(match fingerprint(path)? {
+            return Ok(match fingerprint(place)? {
                 Some(fingerprint) => Look::TooLarge(fingerprint),
                 None => Look::Gone,
             });
@@ -185,16 +188,16 @@ pub fn look(path: &Path, known: &Known) -> Result<Look, ReadError> {
 /// Returns the fingerprint of a file, or nothing when it is not there.
 ///
 /// It takes a file of any size, because a save can replace one that is no scene.
-fn fingerprint(path: &Path) -> Result<Option<Fingerprint>, ReadError> {
+fn fingerprint(place: &ProjectPath) -> Result<Option<Fingerprint>, ReadError> {
     let compute = || {
-        let mut file = open(path)?;
+        let mut file = open(place)?;
         let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
         loop {
             match file.read(&mut piece) {
                 Ok(0) => return Ok(Fingerprint(hash.finalize().into())),
                 Ok(length) => hash.update(piece.get(..length).unwrap_or_default()),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(source) => return Err(ReadError::system(path, source)),
+                Err(source) => return Err(ReadError::system(place.absolute(), source)),
             }
         }
     };
@@ -260,15 +263,15 @@ impl ToSave {
     ///
     /// Returns an error when the file changed, cannot be read or cannot be written, and when the new
     /// text is no scene. The old file stays then.
-    pub fn save(&self, path: &ProjectPath) -> Result<Saved, SaveSceneError> {
-        let is_known = || Ok::<_, SaveSceneError>(self.replaces.has(fingerprint(path.absolute())?));
+    pub fn save(&self, place: &ProjectPath) -> Result<Saved, SaveSceneError> {
+        let is_known = || Ok::<_, SaveSceneError>(self.replaces.has(fingerprint(place)?));
         // The first look spares the work, and the last one is just before the file goes.
         if !is_known()? {
             return Err(SaveSceneError::ChangedOutside);
         }
         Document::read(&self.text)?;
-        let (path, text) = (path.absolute(), self.text.as_bytes());
-        match save_if(path, text, Access::LikeOtherFiles, is_known)? {
+        let text = self.text.as_bytes();
+        match save_in_project(place, text, Access::LikeOtherFiles, is_known)? {
             Saving::Saved => Ok(self.saved()),
             Saving::Stopped => Err(SaveSceneError::ChangedOutside),
         }

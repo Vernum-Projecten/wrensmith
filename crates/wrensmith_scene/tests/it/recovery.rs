@@ -7,7 +7,7 @@ use std::fs;
 
 use proptest::prelude::*;
 use tempfile::tempdir;
-use wrensmith_project::{Build, Folders};
+use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::{Look, RecoverError, Recovery, look};
 use wrensmith_scene::{Edit, OpenScene, Place};
 
@@ -57,8 +57,8 @@ fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     assert_eq!(back.scene.document().write(), "#A Size(1) // one\n--\n#B\n");
     assert!(!back.scene.has_unsaved_edits());
     // It still knows what the file had, so a change outside is noticed.
-    let path = folder.path().join("a.bsn");
-    fs::write(&path, "#A Size(1) // one\n--\n#B\n")?;
+    let path = ProjectRoot::open(folder.path())?.resolve("a.bsn")?;
+    fs::write(path.absolute(), "#A Size(1) // one\n--\n#B\n")?;
     assert_eq!(look(&path, &back.scene.known())?, Look::Same);
     // The data of one scene does not come back as another.
     let other = Recovery::of(&scene, "/games/other.bsn");

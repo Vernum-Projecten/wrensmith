@@ -38,6 +38,16 @@ pub enum Refusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<Reason>,
     },
+    /// Another folder is in the place of the one that the person trusted, or the system cannot tell. The
+    /// engine reads and writes nothing in it. The scenes stay open with their edits.
+    ///
+    /// The app knows more about the folder and says which of the two it is.
+    #[error("this is not the folder that was trusted")]
+    NotTheTrustedFolder,
+    /// The folder of the project is away, possibly with its disk. The scenes stay open with their edits, and
+    /// everything goes on when it is back.
+    #[error("the folder of the project is away")]
+    FolderAway,
     /// The scene is not there.
     #[error("the scene does not exist")]
     SceneNotFound,

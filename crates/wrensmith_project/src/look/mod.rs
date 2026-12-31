@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use budget::{Budget, TIME};
 
-use crate::path::{PathError, ProjectRoot};
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// Looks at a folder. Nothing of it runs, and nothing in it changes.
 ///

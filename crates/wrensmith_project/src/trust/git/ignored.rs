@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use super::look;
 use super::owner::{expanded, values};
 use crate::look::budget::{Budget, TIME};
-use crate::path::ProjectRoot;
 use crate::trust::question::OwnFolders;
+use wrensmith_place::ProjectRoot;
 
 /// Where the rules stand that say which files of a project Git ignores.
 ///
