@@ -26,6 +26,7 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
@@ -34,16 +35,17 @@ wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
-tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 flate2.workspace = true
 tar.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+winsafe = { workspace = true, features = ["shell"] }
+
 [dev-dependencies]
 minisign.workspace = true
 sha2.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

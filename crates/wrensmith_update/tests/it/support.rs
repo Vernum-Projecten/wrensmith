@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use wrensmith_process::{Environment, Programs};
 use wrensmith_project::{Build, Folders};
-use wrensmith_update::{Asked, Keys, Offer, Problem, Setup, Source, State, Step, Updates, Version};
+use wrensmith_update::{
+    Asked, Keys, Offer, Problem, Setup, Source, State, Step, TRIAL, Trial, Updates, Version,
+};
 
 use crate::package::{self, FORMAT};
 use crate::server::{File, Server};
@@ -102,9 +104,14 @@ impl World {
 
     /// Serves this package as version 0.2.0, with these changes in the file about versions.
     pub(crate) fn offer(&self, package: Vec<u8>, change: &Value) -> Answer {
-        let signature = self.packages.sign(&package, "version:0.2.0 file:package")?;
+        self.offer_as("0.2.0", package, change)
+    }
+
+    pub(crate) fn offer_as(&self, version: &str, package: Vec<u8>, change: &Value) -> Answer {
+        let comment = format!("version:{version} file:package");
+        let signature = self.packages.sign(&package, &comment)?;
         let asset = json!({
-            "name": format!("Wrensmith-0.2.0.{FORMAT}"),
+            "name": format!("Wrensmith-{version}.{FORMAT}"),
             "url": format!("{}/{PACKAGE}", self.server.address),
             "os": OS, "arch": ARCH, "format": FORMAT, "size": package.len(),
             "sha256": hex(&package), "signature": signature,
@@ -199,7 +206,17 @@ pub(crate) fn setup(
     folders: Folders,
     installed: PathBuf,
 ) -> Result<Setup, Box<dyn Error>> {
-    let environment: Environment = std::env::vars_os().collect();
+    let environment = std::env::vars_os().collect();
+    setup_with(environment, version, source, folders, installed)
+}
+
+pub(crate) fn setup_with(
+    environment: Environment,
+    version: Version,
+    source: Source,
+    folders: Folders,
+    installed: PathBuf,
+) -> Result<Setup, Box<dyn Error>> {
     let helper = PathBuf::from(env!("CARGO_BIN_EXE_wrensmith_update_helper"));
     let records = folders.data().join("records");
     let mut programs = wrensmith_process::Setup::new(environment, helper, records);
@@ -210,6 +227,7 @@ pub(crate) fn setup(
         folders,
         installed: Some(installed),
         team: None,
+        trial: Trial::Skipped,
         programs: Arc::new(Programs::open(programs)?),
     })
 }
@@ -245,7 +263,15 @@ impl App {
             line: "0.x".into(),
         };
         let folders = Folders::inside(Path::new(folder), Build::Release);
-        Ok(Self::open(setup(OLD, source, folders, installed.into())?))
+        let mut setup = setup(OLD, source, folders, installed.into())?;
+        // Only the real packages of Windows have a program in them.
+        if std::env::var_os("WRENSMITH_PACKAGE").is_some() {
+            setup.trial = TRIAL;
+        }
+        if let Ok(seconds) = std::env::var("WRENSMITH_TRIAL") {
+            setup.trial = Trial::Within(Duration::from_secs(seconds.parse()?));
+        }
+        Ok(Self::open(setup))
     }
 
     /// Waits for a state, and returns it with all that came before.

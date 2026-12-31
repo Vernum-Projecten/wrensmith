@@ -11,6 +11,8 @@
 //! - [`State`] says what to show, and [`Problem`] what went wrong
 //! - [`Offer`] is a new version, with what changed since the one that runs
 //! - [`Keeper`] says whether the app or a package manager looks after this installation
+//! - [`answer_when_asked`] and [`Starts`] stand in the first lines of `main`. The first lets an older version
+//!   try this one, and the second helps when no window came
 
 mod keeper;
 mod memory;
@@ -18,8 +20,10 @@ mod offer;
 mod place;
 mod problem;
 mod setup;
+mod starts;
 mod state;
 mod system;
+mod trial;
 mod updates;
 mod versions;
 
@@ -27,7 +31,9 @@ pub use keeper::Keeper;
 pub use offer::{Change, Fits, Offer};
 pub use problem::{Cause, Problem};
 pub use semver::Version;
-pub use setup::{Keys, Setup, Source, TEAM};
+pub use setup::{Keys, Setup, Source, TEAM, TRIAL, Trial};
+pub use starts::{Help, Starts};
 pub use state::{Amount, State, Step};
+pub use trial::answer_when_asked;
 pub use updates::{Asked, Next, Updates};
 pub use versions::VALID_DAYS;

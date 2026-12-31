@@ -148,14 +148,14 @@ jobs:
           export MINISIGN
           packaging/versions.sh earlier updates earlier
           code=0
-          packaging/versions.sh gather dist versions earlier || code=$?
+          packaging/versions.sh gather dist versions earlier kept || code=$?
           case "$code" in 0) ;; 3) echo lost=true >> "$GITHUB_OUTPUT" ;; *) exit "$code" ;; esac
       # The next run looks here for a file that the website lost.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: updates
-          path: dist/updates
-          if-no-files-found: ignore
+          path: kept
+          if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -203,6 +203,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      NEEDS: ${{ toJSON(needs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

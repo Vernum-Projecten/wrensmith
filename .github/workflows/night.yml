@@ -66,6 +66,11 @@ jobs:
           if [ -z "$tag" ]; then echo "there is no release yet"; exit; fi
           WRENSMITH_NEWEST="${tag#v}" cargo test --release --locked -p wrensmith_update --test it -- \
             --ignored --exact answers::the_website_tells_the_newest_version
+      - name: Show the message after two starts without a window
+        if: runner.os != 'Linux'
+        run: >-
+          cargo test --release --locked -p wrensmith_update --test it --
+          --ignored --exact trying::the_message_shows_and_hears_both_answers
       - name: Start, end and crash the real app
         run: |
           set -euo pipefail
@@ -115,6 +120,7 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      - uses: ./.github/actions/small-disk
       - name: Tests in a release build, with much random input
         run: cargo nextest run --release --locked --workspace --no-fail-fast
       # A pull request tries some of these moments. On Windows a hook cannot end the Git around it.
@@ -202,6 +208,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      why: ${{ steps.check.outputs.why }}
+      wrong: ${{ steps.check.outputs.wrong }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -209,16 +218,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The website has the newest version, signed not long ago
+      - id: check
+        name: The website has the newest version, signed not long ago
         run: |
           set -euo pipefail
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
           export MINISIGN
-          packaging/versions.sh check 14
+          if packaging/versions.sh check 14 2> wrong.txt; then exit; fi
+          cat wrong.txt >&2
+          {
+            echo "wrong=true"
+            echo "why<<END-OF-WHY"
+            sed -n 's/^::error:://p; s/^error: //p' wrong.txt
+            echo "END-OF-WHY"
+          } >> "$GITHUB_OUTPUT"
+
+  # A job of its own, because the one above hands on what is wrong.
+  told:
+    name: told
+    needs: versions
+    if: ${{ !cancelled() && needs.versions.outputs.wrong == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Installed apps do not hear of new versions as they should. The job versions says why"
+          exit 1
 
   tell:
     name: tell
-    needs: [release, random, templates, versions]
+    needs: [release, random, templates, versions, told]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -228,6 +258,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      NEEDS: ${{ toJSON(needs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

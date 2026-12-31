@@ -24,14 +24,12 @@ fn an_app_that_installs() -> Answer {
     let (Some(next), Ok(world)) = (env::var_os(NEXT), env::var(WORLD)) else {
         return Ok(());
     };
-    let again = next == "again";
-    let next = if again { Next::StartAgain } else { Next::End };
-    let start = App::described(&world)?.update(next)?;
-    assert_eq!(start.is_some(), again);
-    fs::write(
-        "start.txt",
-        start.unwrap_or_default().to_str().ok_or("no text")?,
-    )?;
+    let next = if next == "again" {
+        Next::StartAgain
+    } else {
+        Next::End
+    };
+    assert_eq!(App::described(&world)?.update(next)?, None);
     Ok(())
 }
 
@@ -47,7 +45,9 @@ fn the_app_installs_a_real_package() -> Answer {
     let next: OsString = given("WRENSMITH_NEXT")?;
     let mut world = World::empty()?;
     world.app = PathBuf::from(given("LOCALAPPDATA")?).join(r"Programs\Wrensmith\wrensmith.exe");
-    world.offer(fs::read(given("WRENSMITH_PACKAGE")?)?, &json!({}))?;
+    let version = env::var("WRENSMITH_OFFERS")?;
+    let package = fs::read(given("WRENSMITH_PACKAGE")?)?;
+    world.offer_as(&version, package, &json!({ "version": version }))?;
     let project = world.path().join("project");
     fs::create_dir_all(&project)?;
     fs::copy(&world.app, project.join("msiexec.exe"))?;
@@ -59,20 +59,6 @@ fn the_app_installs_a_real_package() -> Answer {
         .current_dir(&project)
         .output()?;
     assert!(output.status.success(), "{output:?}");
-    let start = fs::read_to_string(project.join("start.txt"))?;
-    if !start.is_empty() {
-        // GPUI starts it in this way.
-        let done = std::process::Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "Start-Process -FilePath $env:START",
-            ])
-            .env("START", &start)
-            .current_dir(&project)
-            .status()?;
-        assert!(done.success());
-    }
     let ended = wait_for_the_installer(world.folders().cache())?;
     println!("msiexec ended with {ended}");
     // The script starts the app after that.
