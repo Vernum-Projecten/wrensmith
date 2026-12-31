@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Installs the app, opens a new project in it, trusts it, plays it and opens its scene, all as a person can. The engine has
-# to draw that scene with our compiler for DirectX 12 (ADR 0040).
+# to take our compiler for DirectX 12 for that (ADR 0040). Whether the scene is right, a person sees in the picture.
 #   play.ps1 <the .msi> <folder with the project "played"> <new folder for the pictures>
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
 # It needs what a game of Bevy needs to build, and a computer that is thrown away.
@@ -139,4 +139,4 @@ $after = @(Get-Files)
 Write-Host "new files in the project: $($after | Where-Object { $_ -notin $before })"
 $gone = @($before | Where-Object { $_ -notin $after })
 if ($gone) { throw "a file of the project is gone: $gone" }
-Write-Host 'the installed app opened, trusted and played a project, and its engine drew the scene'
+Write-Host 'the installed app opened, trusted and played a project, and its engine uses our compiler'
