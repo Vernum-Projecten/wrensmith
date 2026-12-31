@@ -27,4 +27,5 @@ cp "$root/LICENSE-MIT" "$folder/LICENSE-MIT.txt"
 cp "$root/LICENSE-APACHE" "$folder/LICENSE-APACHE.txt"
 # Rust makes this page itself, for its own library that is in every program.
 cp "$(cd "$root" && rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$folder/rust-library.html"
+"$root/scripts/checks/notices.py" --write "$folder/notices.txt"
 chmod 644 "$folder"/*
