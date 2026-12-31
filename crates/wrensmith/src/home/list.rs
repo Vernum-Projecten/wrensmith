@@ -14,13 +14,14 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::menu::DropdownMenu;
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, rems,
+    Action, AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
 };
 use jiff::Timestamp;
 use wrensmith_project::recent::ProjectPlace;
@@ -460,7 +461,10 @@ impl ListDelegate for Rows {
             cx.theme().muted_foreground
         };
         let folder = row.folder.to_str();
-        let menu = folder.map(|folder| more(folder.to_owned().into(), &row.name, is_selected));
+        let folder = folder.map(|folder| SharedString::from(folder.to_owned()));
+        let menu = folder
+            .clone()
+            .map(|folder| more(folder, &row.name, is_selected));
         let state = (!row.state.is_empty()).then(|| {
             text("state", row.state)
                 .text_small()
@@ -472,6 +476,11 @@ impl ListDelegate for Rows {
             ))
             .px_4()
             .py_3()
+            .when_some(folder, |this, folder| {
+                this.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    open_menu(&folder, event.position, window, cx);
+                })
+            })
             .child(
                 h_flex()
                     .flex_row_dir(cx)
@@ -517,6 +526,36 @@ impl ListDelegate for Rows {
     }
 }
 
+/// Returns what can be done with a project, for its button and for a right click.
+fn choices(folder: &SharedString) -> [(Text, Box<dyn Action>); 3] {
+    let folder = || folder.clone();
+    [
+        (
+            Text::new("opening.open"),
+            Box::new(OpenRecent { folder: folder() }),
+        ),
+        (
+            Text::new("project.show_folder"),
+            Box::new(ShowRecentFolder { folder: folder() }),
+        ),
+        (
+            Text::new("projects.remove"),
+            Box::new(ForgetRecent { folder: folder() }),
+        ),
+    ]
+}
+
+/// Opens the menu of a project at the pointer: that of the system on macOS and Windows.
+fn open_menu(folder: &SharedString, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    let [open, show, forget] = choices(folder);
+    NativeMenu::new()
+        .menu(open.0, open.1)
+        .menu(show.0, show.1)
+        .separator()
+        .menu(forget.0, forget.1)
+        .show(at, window, cx);
+}
+
 /// Makes the button with what else can be done with a project. The Tab key goes from the list
 /// to the one of the chosen row.
 fn more(folder: SharedString, name: &str, is_selected: bool) -> impl IntoElement + use<> {
@@ -529,19 +568,11 @@ fn more(folder: SharedString, name: &str, is_selected: bool) -> impl IntoElement
         .tooltip(label)
         .tab_stop(is_selected)
         .dropdown_menu(move |menu, _, _| {
-            let open = OpenRecent {
-                folder: folder.clone(),
-            };
-            let show = ShowRecentFolder {
-                folder: folder.clone(),
-            };
-            let forget = ForgetRecent {
-                folder: folder.clone(),
-            };
-            menu.menu(Text::new("opening.open"), Box::new(open))
-                .menu(Text::new("project.show_folder"), Box::new(show))
+            let [open, show, forget] = choices(&folder);
+            menu.menu(open.0, open.1)
+                .menu(show.0, show.1)
                 .separator()
-                .menu(Text::new("projects.remove"), Box::new(forget))
+                .menu(forget.0, forget.1)
         });
     div()
         // A click here is no click on the row, which would open the project.
