@@ -154,21 +154,248 @@ before can be read now: a value twice, `#Door` as a value, a range and a templat
   and a release build 3:50. After a change in our own code that is 7 seconds and 1:53.
 - To measure again, run the test `measure::` of `wrensmith_engine`. Its file says how.
 
-### The code of a game in the engine
+### A game inside the engine, measured
 
-Learned while building the engine, for the issues that decide it. The first was tried, and the second
-with systems of a test, without a real game.
+Read and run on 30 December 2026 for [#215](https://github.com/Vernum-Projecten/wrensmith/issues/215), with
+Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. The code stands at the tag `spike/game-code`. Decided in
+[ADR 0046](adr/0046-engine-with-the-game.md).
 
-- **Without the code.** Unknown components stay in the document and are named to the user. The
-  view lacks what they would draw.
-- **An engine built with the game.** `wrensmith_engine::run` takes a function that adds to the
-  Bevy app. A small program of the project could call it with the plugins of the game. It needs the same Bevy, and a build of Bevy for
-  each project.
-- **A library loaded while the engine runs** needs the same compiler, the same Bevy and
-  `unsafe` code. Bevy has a feature for linking itself that way, only for development.
-- **Descriptions of the types** from the running game would let the inspector show values, and draw
-  nothing.
-- The second and third way run code of the project in the engine, so they need a trusted project.
+**What was measured.** A small game with parts of its own (a choice, one that draws, one that a system
+changes), `avian3d` 0.8.0, `bevy_mod_outline` 0.14.0 and `bevy_hanabi` 0.20.0, with the profile of our
+template. The Mac was an M5 Pro with 48 GB and 18 cores. Other agents built on it all the time: the load was 19 to 58 and
+35 GB of memory were moved to the disk. Cargo had 4 jobs and no `sccache`. So the waiting times are too long, and the
+time of the processor tells more.
+
+| | Waited | Processor |
+| --- | --- | --- |
+| First build of the game alone | 979 s | 2,860 s |
+| The engine with the game after that, in the same build folder | 132 s | 148 s |
+| The same with our engine as it is, which builds 109 crates twice | 1,016 s | 2,527 s |
+| `--features dev` for the first time after that: 38 crates again | 600 s | 1,715 s |
+| The engine with the game after that, with `dev` | 86 s | 113 s |
+| One changed line, engine with the game, 8 times | 19 to 155 s, 39 s in the middle | 8 s |
+| The same, compiling and linking only, 3 times | 13 s, 13 s, 124 s | |
+| One changed line, `cargo build` of the game, 8 times | 25 to 164 s | 8 s |
+| One changed line with `dev`, engine with the game, 5 times | 52 to 228 s | 5 to 6 s |
+| The same, compiling and linking only, 4 times | 15 to 54 s | |
+| Start to the first picture with the scene, first start after a build, static, 5 times | 3.1 to 9.2 s | |
+| The same with `dev`, 5 times | 3.2 to 17.5 s | |
+| The same, second start, 10 times | 0.5 to 0.8 s, once 6.6 s and once 7.5 s | |
+
+| Room and memory | |
+| --- | --- |
+| Build folder of the game | 8.3 GB |
+| More for the engine with the game, added up by part | about 1.2 GB, of which 250 MB is the program |
+| The same with our engine as it is | 7.6 GB |
+| Engine with the game, nothing drawn by it | 223 MB |
+| With the physics, outlines or particles, each alone | 225 to 243 MB |
+| With all three and the lines of the physics | 490 to 530 MB |
+| Our own engine, release build, same scene | 215 MB |
+
+**On three systems,** measured on 30 December 2026 on the computers of GitHub, which did nothing else
+(run 52806889862, commit `332d8aa`). These are small computers, and on Linux and Windows
+the processor draws. How long a person waits at home is not known.
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| First build of the game alone | 1,736 s | 1,304 s | 2,402 s |
+| The engine with the game after that | 83 s | 62 s | 1,566 s, see below |
+| One changed line, engine with the game, 5 times | 11 to 15 s | 12 to 13 s, once 27 s | 35 to 45 s |
+| One changed line, the game | 11 to 13 s | 11 to 16 s | 41 to 44 s |
+| Then to the first whole picture | 2.1 to 2.7 s | none, see below | not known, see below |
+| Build folder of the game, and more for the view | 8.6 GB, 0.6 GB | 9.3 GB, 2.6 GB | 7.8 GB, 5.5 GB |
+| Folder of the finished program | 0.2 GB | 2.3 GB | 1.7 GB |
+
+- **Windows built 51 crates twice.** The unit graph names one cause: `interprocess` turns on six more features of
+  `windows-sys` 0.61.2, among them `Win32_System_Pipes`. `windows-sys` lies below most of Bevy. Cargo builds
+  a crate once with [all features that anybody asks for](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification),
+  and there is no switch to part them. The same graph comes out on a Mac with `--target x86_64-pc-windows-msvc`,
+  so one computer can check all three systems.
+- **The engine does not need `interprocess`.** [Microsoft](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-client)
+  lets a program open a pipe like a file, so `File` of the standard library is enough for the side that comes in. A call on
+  such a handle [holds its thread](https://learn.microsoft.com/en-us/windows/win32/fileio/synchronous-and-asynchronous-i-o)
+  until it is done. We take it that calls of two threads on one handle also wait for each other, which that page does not
+  say, so each direction gets a pipe of its own. The app still makes the pipes with `interprocess`. With this no crate is built twice
+  on Windows, says the graph. The code passes the type check for Windows, and has not run there yet.
+- **A named pipe needs one more flag.** Without `security_qos_flags`, says the
+  [standard library](https://doc.rust-lang.org/std/os/windows/fs/trait.OpenOptionsExt.html#tymethod.security_qos_flags), the
+  program on the other side can act with the rights of the one that opens. `interprocess` 2.4.11 does not set it either, by a search in its source.
+- **Linux had no picture because the engine crashed.** It is a mistake of our way and not of the workflow. The game turns on
+  `bevy_winit`, and then `DefaultPlugins` holds `WinitPlugin`. It opens a loop for windows, and panics without a
+  screen: "neither WAYLAND_DISPLAY nor WAYLAND_SOCKET nor DISPLAY is set". Our own engine has no
+  `bevy_winit`, so its tests draw on the same computers. On a computer with a screen it would not have shown. The engine now turns off the plugins
+  that reach out of it: `WinitPlugin`, `AudioPlugin`, `GilrsPlugin` and `ClipboardPlugin`. This has not run yet.
+- **Windows showed no whole picture in the 9 seconds that we looked.** The first one came after 5.1 to 5.4 s, and lacked the crate and
+  the ring. The processor draws there, and the engine wrote that "the graphics card is slow". The next run looks for 30 seconds.
+- **The debug information is large.** The program lies in 2.3 GB on Linux and 1.7 GB on Windows, because our template
+  keeps everything for a debugger, also for Bevy. Every link goes through it.
+
+**After the repairs,** run 52824996827 of 30 December 2026, commit `f6f1441`, with the settings of Cargo's guide and nothing built twice:
+
+| | macOS, dynamic | macOS, static | Linux, dynamic | Linux, static |
+| --- | --- | --- | --- | --- |
+| First build of the game alone | 1,055 s | 1,093 s | 584 s | 1,006 s |
+| The engine with the game after that | 44 s | 49 s | 24 s | 43 s |
+| One changed line, 4 times | 5.9 to 7.8 s | 7.7 to 11.3 s | 3.3 s | 6.5 to 6.7 s |
+| Of which the crate of the game | 3.7 to 4.8 s | 3.8 to 4.9 s | 2.3 s | 4.0 to 4.2 s |
+| Then to a whole picture | 1.8 to 2.1 s | 1.8 to 2.2 s | 1.0 to 1.2 s | 2.8 to 3.1 s |
+| The same line, the game | 6.0 s | 8.1 s | 3.2 s | 6.3 s |
+| Build folder, and the program | 2.4 GB, 0.2 GB | 2.6 GB, 0.2 GB | 2.6 GB, 0.3 GB | 2.7 GB, 0.3 GB |
+
+- **The first look takes longer on macOS,** 11 to 12 s, once after a build.
+- **The crate of the game is compiled for each program,** though `units.py` calls the two the same. So the view and the game each cost a full build.
+- **`mold` is not faster than LLD on Linux:** 3.2 s against 3.3 s, and 6.2 s against 6.6 s.
+- **Windows did not compile.** The graph says that nothing is built twice. In `wrensmith_link` the engine side used
+  `MOST_QUESTIONS` out of the app side, which is left out there. The limit belongs to the messages. With that, `cargo check` for
+  `x86_64-pc-windows-msvc` passes on a Mac for `wrensmith_link` with the features of the job.
+- **`bevy_remote` builds 56 crates again,** by the unit graph on a Mac: it turns on `bevy_utils/debug` and the default features of `bevy_state`.
+
+**Our engine behind a feature of the game,** run 52836175256 of 30 December 2026, commit `a75e876`. The game has only a `main.rs`. The view and
+playing are the same program:
+
+| One changed line | Linux, static | Linux, dynamic | macOS, static | macOS, dynamic |
+| --- | --- | --- | --- | --- |
+| With the feature, for both | 5.0 s | 5.1 to 5.2 s | 10.3 to 11.0 s | 6.9 to 11.6 s |
+| The small program, for the view | 5.1 to 5.2 s | 5.1 to 5.2 s | 9.8 to 15.2 s | 6.9 to 9.1 s |
+| And the game, to play | 4.9 s | 4.9 s | 9.9 s | 6.7 s |
+| With the feature, to a whole picture | 1.2 to 1.3 s | Did not start | 2.0 to 2.8 s, first 12.0 s | Did not start |
+
+- **It did not start with shared libraries because of a mistake in our script.** The copy of the game lay outside of our repository, without
+  `rust-toolchain.toml`. So Cargo took the Rust of the computer and built all 492 crates again, which took 13 to 23 minutes, and the program then missed the
+  library of that Rust. A copy with two tiny crates shows the same on a Mac: "Library not loaded: libstd", and with the file
+  the shared library is `Fresh` and the program runs. So the app has to start Cargo in the folder of the project.
+- **Windows built and did not start.** One line took 6.9 to 7.4 s with shared libraries, and 16.5 to 16.8 s without them for the small program (13.4 to 13.7 s
+  with `rust-lld`). Every start failed: the lean app side made the pipe for greetings only for reading, and reads from it with a time
+  limit. `interprocess` changes the state of the pipe for that, and Microsoft asks for
+  [`GENERIC_READ` and `FILE_WRITE_ATTRIBUTES`](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-setnamedpipehandlestate) there.
+  The end that makes such a pipe has only [`GENERIC_READ`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createnamedpipea). So the app closed each
+  connection at once. The app side now makes that pipe for both ways and only reads from it.
+- **The connection alone works on Windows,** measured in job 163604367141 of commit `3d435c6`, without Bevy:
+
+  | What | Answer of Windows |
+  | --- | --- |
+  | A time limit for reads on an end that only reads | Error 5, "Access is denied." |
+  | One `File`: a write while another thread waits to read | The write waits. It went through after 2.0 s, when the read got something |
+  | The same through `try_clone` | The same |
+  | A greeting and a welcome on one connection in turn, then 64 MB one way | Works, 43 ms |
+  | Questions and answers while pictures of 2.3 MB come | 23,509 answers and 298 pictures in 3 s, the slowest answer after 2.6 ms |
+  | Asked to end, the app leaves, the engine is killed | Each side knows within 2 ms |
+
+  So the standard library needs a connection for each direction. That Windows makes calls on one such handle wait for each other was our guess before, and is
+  measured now.
+- **The numbers with the feature come from another Rust** than the others in the table, for the same reason. The next run repairs that.
+
+**The last run, on all three systems,** 52849823084 of 30 December 2026, commit `3d435c6`. The game has one `main.rs`, one dependency, one feature and one call.
+Nothing but the game itself is built twice. The view stood on the lean connection without `interprocess`:
+
+| | Linux, dynamic | Linux, static | macOS, dynamic | macOS, static | Windows, dynamic | Windows, static |
+| --- | --- | --- | --- | --- | --- | --- |
+| First build of the game | 730 s | 960 s | 1,227 s | 1,186 s | 1,705 s | 1,880 s |
+| With the feature after that | 32 s | 41 s | 63 s | 58 s | 68 s | 80 s |
+| One changed line, 4 times | 3.9 to 4.0 s | 5.9 to 6.0 s | 8.8 to 10.1 s | 8.9 to 10.5 s | 10.9 to 11.0 s | 16.4 to 17.3 s |
+| Then to the crate and the ring | 1.2 to 1.3 s | 2.5 to 3.0 s | 2.1 to 2.7 s | 2.0 to 2.5 s | 13.2 to 13.6 s | Over 14.5 s, once 20 s |
+| The same line without the feature | 3.5 s | 5.3 s | 7.4 s | 9.1 s | 9.5 s | 15.5 s |
+| One line while a view runs | 5.2 s | 8.4 s | 19.7 s | 19.7 s | Refused | Refused |
+| The same, the view being a copy | 5.4 s | 9.1 s | 22.0 s | 22.3 s | 14.3 s | 23.2 s |
+| With `rust-lld` | | | | | 10.3 to 10.4 s | 13.5 to 13.9 s |
+| Build folder | 2.6 GB | 2.7 GB | 2.2 GB | 2.4 GB | 2.9 GB | 3.0 GB |
+
+- **Nothing of the editor is in the game without the feature:** no crate in `cargo tree` and no name in the program. With the feature the same search found both.
+- **Windows does not replace a program that runs.** Cargo ends with "failed to remove file `yard.exe`" and "Access is denied. (os error 5)".
+- **"Never whole" on Windows without shared libraries was our limit of 12 seconds.** In the same job a view that got 30 seconds showed the crate and the ring after
+  20.1 s, with the same colours as the other Windows job. Two views that got 40 seconds showed them too. With shared libraries they came after 13 to 14 s.
+- **Where that time goes on Windows is only half known.** The engine said after 5.6 and 6.1 s that no pipeline was late any more. Then its thread waited more than 5 s,
+  and in the other job more than 10 s, for the driver to finish a picture ("the graphics card is slow"). The processor draws there. Our script left out the lines that name the
+  driver and the pipelines, so how much is the compiler of shaders and how much is drawing is not known. FXC took 42 s for the 32 programs of Bevy's start on such a computer
+  ([ADR 0040](adr/0040-directx-compiler.md)), and a graphics card does not make that part faster.
+- **The outline is missing on Windows, for the whole time.** 0 blue points in both Windows jobs up to 33 s, and 2,145 in all four others. Our test for a whole picture counted only the
+  crate and the ring, so it did not see this. `outline.wesl` of `bevy_mod_outline` 0.14.0 has `let iid = vertex_no_morph.instance_index;`, the form with which naga 30.0.2 goes
+  wrong for DirectX 12 (see "Sprites with DirectX 12"). That this is the cause is not proven.
+- **The view draws all the time, though nothing in the scene changes.** 739 and 765 pictures in about 30 s on macOS, and the last one less than 0.1 s before the end. The lines of the physics
+  ask for them: with `PhysicsDebugPlugin` there were 176 pictures in 3 s before, and 5 without it. Without it the view rests.
+- **A build beside such a view takes longer:** about 2.2 times on macOS, and 1.3 to 1.5 times on Linux and Windows. On Linux and Windows the engine said that the processor
+  draws. On macOS it did not say so. We did not measure a build beside a view that rests.
+
+**What is official for faster builds,** read on 30 December 2026:
+
+| What | Source | For us |
+| --- | --- | --- |
+| `debug = "line-tables-only"` for the own crates and `debug = false` for the others | [Cargo](https://doc.rust-lang.org/cargo/guide/build-performance.html): faster code, links and less room. A panic keeps its file and line | Into the template. Who wants a debugger builds everything once more |
+| `bevy/dynamic_linking` | [Bevy](https://bevy.org/learn/quick-start/getting-started/setup/): "the most impactful compilation time decrease" | The feature `dev` of our template has it. The app has to use it for building |
+| The linker on Linux | [Rust](https://blog.rust-lang.org/2025/09/01/rust-lld-on-1.90.0-stable/) uses LLD by itself since 1.90 | Nothing to do. `mold` is measured beside it |
+| The linker on Windows | [Bevy 0.20.1](https://github.com/bevyengine/bevy/blob/v0.20.1/.cargo/config_fast_builds.toml) names `rust-lld.exe` | Measured |
+| The linker on macOS | The same file: "The default ld64 linker is faster" | Nothing to do |
+| `split-debuginfo` | [Cargo](https://doc.rust-lang.org/cargo/reference/profiles.html#split-debuginfo) uses `unpacked` on macOS by itself, and MSVC only knows `packed` | Nothing to do |
+| Cranelift, shared generics, more threads in the compiler | The guides of both | No. They need a nightly Rust |
+
+**What came out:**
+
+- **Descriptions need the same build.** A program has to be built with the game to say what its types are. Writing
+  all 1,464 types with their defaults took 7 to 9 ms and 284 KB.
+- **Linking the game is enough for its values.** With only `use yard as _;` the engine knew all parts of the game
+  and of the three add-ons, through `reflect_auto_register`. An add-on that the code never names is left out by
+  the compiler, also when it stands in `Cargo.toml`.
+- **The feature sets decide whether Bevy is built twice.** `cargo build --unit-graph` lists what is shared. With the
+  engine as it is, 409 of 525 parts of the build are. After the changes in ADR 0046 it is 524, all but the
+  program of the game itself. The feature `debug`, which `bevy_remote` turns on in `bevy_utils`, builds 56 crates again.
+- **The folder counts.** Started outside the project, Cargo took another Rust, and all of Bevy was built again.
+- **A game with `bevy/dynamic_linking`** needs the folder of `rustc --print target-libdir` in the search path
+  for libraries when we start the program ourselves. Without it the engine ends before it joins, and our test waited
+  its whole three minutes.
+- **Loading a library again is not safe.** With a field of another size, Rust gave the type a new number, so
+  Bevy saw a new part. With `u32` in place of `f32` the number stayed the same, and the library read
+  1.0 as 1065353216. No `unsafe` was in the code of the game.
+- **A mistake of the game** ends as our engine plans it. A panic told the file and the line, and the engine was gone
+  0.3 s after the scene was loaded. A loop without end brought `Silent` 5.9 s after the scene was loaded.
+- **The shapes of `avian3d`** (`PhysicsDebugPlugin`) ask for a new picture all the time: 176 in 3 seconds, and 5
+  without them. The physics alone, the outlines and the particles let the view rest.
+- **`Collider` of `avian3d` cannot be read by Bevy's reflection.** `ColliderConstructor` can, and makes one.
+- With `Time<Virtual>` paused the crate stayed in the air. A system without time, which moved a thing in
+  each round, was found by the change ticks of Bevy.
+- A game with only `main.rs` can be built as a library by a package of ours that points at the file. Private
+  parts are then known, and its plugins cannot be reached.
+
+**What Bevy has and plans,** read in the source of 0.20.1 and on `main` at `dcba42879`, 30 December 2026:
+
+| What | Used | Why |
+| --- | --- | --- |
+| [`reflect_auto_register`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/lib.rs) | Yes | It finds the parts on all three systems with `inventory`. Types with open parameters are left out |
+| `Time<Virtual>` | Yes | Bevy's own switch for standing still |
+| [`registry.schema`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_remote/src/builtin_methods.rs) of `bevy_remote` | Not in this engine | The crate changes the features of Bevy, and in 0.20.1 it gives no defaults and no notes such as a range. On `main` it gives both ([notes](https://github.com/bevyengine/bevy/blob/main/_release-content/release-notes/inspection.md)) |
+| [`dynamic_linking`](https://bevy.org/learn/quick-start/getting-started/setup/) | When the game has it | On Windows it needs optimised crates, or there are "too many exported symbols". Our template has that |
+| `hotpatching` with [Subsecond](https://docs.rs/subsecond/0.8.0-alpha.4/subsecond/) | No, S6 decides | Only the crate with `main.rs` is replaced, and "a `main.rs` importing a `lib.rs` won't patch sensibly" |
+| `bevy_scene` | Not for this | It has no reader for files yet, also not on `main`. `bevy_bsn` there is the parser only |
+| `bevy_inspector`, `bevy_annotations`, on `main` | Later | An inspector inside the game or over the Remote Protocol ([#26783](https://github.com/bevyengine/bevy/issues/26783)). The notes for range, step, unit and name fit point 2 of ADR 0023 |
+| The official editor | Nothing to use | The old trial [`bevy_editor_prototypes`](https://github.com/bevyengine/bevy_editor_prototypes) is closed. We found no text that says how it will get the parts of a game |
+| Bevy ready built, [#24967](https://github.com/bevyengine/bevy/issues/24967) | Nothing yet | An open wish. It would shorten the first wait |
+| Plugins as data, [#24920](https://github.com/bevyengine/bevy/pull/24920) | Nothing yet | A draft. It wants to tell an editor about an app without running it |
+
+Pages of Cargo and Rust that were read: [the build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html),
+[profiles](https://doc.rust-lang.org/cargo/reference/profiles.html),
+[settings](https://doc.rust-lang.org/cargo/reference/config.html) and
+[linkage](https://doc.rust-lang.org/reference/linkage.html).
+
+**Not known:** what the repairs for Windows and Linux bring, what happens when the game and the view are built at the same
+moment, the waiting times on a calm computer, and so whether Q-5
+(5 seconds) holds. The first start after a build is slow. macOS checks new programs
+([nextest](https://nexte.st/docs/installation/macos/) describes it), and we did not prove that this is the reason.
+
+### A game built against finished parts
+
+Read on 30 December 2026 in the issues of [Jackdaw](https://github.com/jbuehler23/jackdaw), another editor for Bevy.
+It ships finished parts of Bevy, and a wrapper around `rustc` puts them into the build of each game. The issues
+are what its users wrote, and we did not repeat them there.
+
+| Issue | What happened | For us |
+| --- | --- | --- |
+| [376](https://github.com/jbuehler23/jackdaw/issues/376), open | A game with `lightyear` does not build. The finished `rand` lacks `std_rng` | Our own engine lacks it too, so finished parts would fail in the same way. With the way of ADR 0046 our game with `lightyear` 0.31.0 built, 0 crates twice, and showed its scene |
+| [381](https://github.com/jbuehler23/jackdaw/issues/381), closed | The command for `rustc` got longer than 32,767 characters on Windows | We have no wrapper. Cargo 1.101 itself tries again with a file when a command is too long ([source](https://github.com/rust-lang/cargo/blob/rust-1.101.0/crates/cargo-util/src/process_builder.rs)). Not tried on Windows |
+| [589](https://github.com/jbuehler23/jackdaw/issues/589) and [349](https://github.com/jbuehler23/jackdaw/issues/349), open | Only the toolchain of the editor works, a nightly | The toolchain of the project builds ours too. It has to be 1.100 or newer |
+| [339](https://github.com/jbuehler23/jackdaw/issues/339), closed | On Windows the folders of libraries had to be in `PATH`. The reporter later wrote that it already worked | We met the same on macOS with `dev`, and set the folder |
+| [371](https://github.com/jbuehler23/jackdaw/issues/371) and [364](https://github.com/jbuehler23/jackdaw/issues/364), closed | Extensions were gone after a restart, and the setup ran again | The finished program stays in the cache. Test a second start of the app without a build |
+| [327](https://github.com/jbuehler23/jackdaw/issues/327), open | 3 min 40 s to build the editor on a fast Windows computer | Our library is small, and the interface is not in it |
+| [779](https://github.com/jbuehler23/jackdaw/issues/779), closed | Every value of 1,600 things went out in each picture, at 9 to 13 pictures a second. Only changes gave 35 to 46 | Point 13 of ADR 0046 |
+| [851](https://github.com/jbuehler23/jackdaw/issues/851), closed, and [850](https://github.com/jbuehler23/jackdaw/issues/850), open | Reading the types needed a graphics card. On NixOS the build lost `LD_LIBRARY_PATH` | Point 12. A failed description is never called a success |
 
 ### Add-ons for Bevy
 

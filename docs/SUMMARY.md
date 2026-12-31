@@ -74,4 +74,5 @@
   - [0043: What the terminal lets a program do](adr/0043-terminal.md)
   - [0044: One small crate calls Windows for Ctrl+C](adr/0044-one-crate-with-unsafe.md)
   - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)
+  - [0046: A game shows itself, with our engine behind a feature](adr/0046-engine-with-the-game.md)
   - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)
