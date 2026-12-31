@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_channel::Receiver;
@@ -31,6 +32,7 @@ pub(crate) struct Opened {
     pub(crate) number: ProjectNumber,
     pub(crate) news: Receiver<News>,
     pub(crate) dragged: DragSlot,
+    pub(crate) asks: Arc<AtomicUsize>,
 }
 
 /// The newest places of a drag. Older ones are of no use, so they do not wait in a row.
@@ -45,6 +47,8 @@ pub struct Project {
     desk: Arc<Inner>,
     number: ProjectNumber,
     asker: Asker,
+    /// How many windows ask the person about unsaved edits.
+    asks: Arc<AtomicUsize>,
 }
 
 impl Project {
@@ -59,6 +63,16 @@ impl Project {
             asker: self.desk.next_agent(),
             ..self.clone()
         }
+    }
+
+    /// Says that the person decides about unsaved edits, until the answer is dropped.
+    ///
+    /// Take it before the first question to close with [`Unsaved::Keep`], and keep it until the last one is answered
+    /// or the person goes on with the work. Meanwhile no agent changes a scene or writes a file, so a person who throws
+    /// edits away does not find them saved. An agent waits two seconds, and then gets [`DeskError::PersonIsAsked`].
+    pub fn person_decides(&self) -> PersonDecides {
+        self.asks.fetch_add(1, Ordering::SeqCst);
+        PersonDecides(self.clone())
     }
 
     /// Asks something. The questions are answered in their order.
@@ -79,7 +93,8 @@ impl Project {
         pending
     }
 
-    /// Closes the project with its scenes. Saves on their way end first.
+    /// Closes the project with its scenes. Saves on their way end first. Before the person is asked about unsaved edits,
+    /// take [`Project::person_decides`].
     pub fn close(&self, unsaved: Unsaved) -> Pending<()> {
         let (reply, pending) = Reply::new();
         self.send(Wish::CloseProject { unsaved, reply });
@@ -114,6 +129,19 @@ impl Project {
 
     fn send(&self, wish: Wish) {
         self.desk.order(Some(self.number), self.asker, wish);
+    }
+}
+
+/// The person decides about unsaved edits as long as this is there.
+#[must_use = "agents go on as soon as it is dropped"]
+#[derive(Debug)]
+pub struct PersonDecides(Project);
+
+impl Drop for PersonDecides {
+    fn drop(&mut self) {
+        self.0.asks.fetch_sub(1, Ordering::SeqCst);
+        // Agents may wait for this.
+        self.0.desk.send(Message::LookRound);
     }
 }
 
@@ -187,6 +215,7 @@ fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
         desk,
         number: opened.number,
         asker: Asker::Person,
+        asks: opened.asks,
     };
     let news = ProjectNews {
         news: opened.news,

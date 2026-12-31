@@ -19,7 +19,7 @@ const FEW: usize = 16;
 /// Puts things where they stand in the document.
 pub(super) fn place(
     world: &mut World,
-    shown: &ShownScene,
+    shown: &mut ShownScene,
     document: &Document,
     things: &[ThingId],
 ) {
@@ -33,6 +33,9 @@ pub(super) fn place(
         let owner = owner.map(|(owner, _)| owner);
         if let Some(owner) = owner {
             by_owner.entry(owner).or_default().push(*thing);
+            shown.parents.insert(*thing, owner);
+        } else {
+            shown.parents.remove(thing);
         }
         let parent = owner.and_then(|owner| shown.things.get(&owner)).copied();
         if let Some(entity) = shown.things.get(thing)
@@ -47,6 +50,10 @@ pub(super) fn place(
         let (Some(parent), Some(owner)) = (shown.things.get(&owner), document.thing(owner)) else {
             continue;
         };
+        // A system of a game can have removed it.
+        if world.get_entity(*parent).is_err() {
+            continue;
+        }
         let has_children = world.get::<Children>(*parent).is_some();
         if has_children && things.len() <= FEW {
             place_few(world, shown, *parent, &owner, &things);
@@ -58,6 +65,7 @@ pub(super) fn place(
 
 fn place_all(world: &mut World, shown: &ShownScene, parent: Entity, owner: &ThingView<'_>) {
     let things = children_in(owner).filter_map(|thing| shown.things.get(&thing.id()).copied());
+    let things = things.filter(|thing| world.get_entity(*thing).is_ok());
     let mut all: Vec<Entity> = shown.children_of_base(world, owner.id()).collect();
     all.extend(things);
     if let Some(children) = world.get::<Children>(parent) {
@@ -157,6 +165,8 @@ pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingI
         shown.entities.remove(thing);
     }
     for thing in things {
+        shown.places.remove(thing);
+        shown.parents.remove(thing);
         shown.remove_base(world, *thing);
     }
     let is_outer = |thing: &Entity| {

@@ -27,8 +27,9 @@ use crate::scene;
 use crate::select::{self, Selected, Twin};
 use crate::tools::handles::Pivot;
 use crate::tools::preview::goes_on;
+use crate::tools::shift::TRANSFORM;
 use crate::tools::table::{Table, button, camera, key, thing, to};
-use crate::tools::{TRANSFORM, end_drag, news};
+use crate::tools::{end_drag, news};
 use crate::{gaze, input};
 
 /// The scene as the app holds it, and an engine that draws it.
@@ -96,7 +97,7 @@ impl Both {
         done
     }
 
-    fn inputs(&mut self, inputs: &[Input]) {
+    pub(super) fn inputs(&mut self, inputs: &[Input]) {
         for given in inputs {
             self.last += 1;
             let world = self.table.app.world_mut();
@@ -147,7 +148,7 @@ impl Both {
         news
     }
 
-    fn end(&mut self, press: InputNumber) {
+    pub(super) fn end(&mut self, press: InputNumber) {
         end_drag(self.table.app.world_mut(), press);
         round(&mut self.table.app);
     }

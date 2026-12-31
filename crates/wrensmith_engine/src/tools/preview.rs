@@ -17,7 +17,7 @@ use wrensmith_scene::ThingId;
 
 use super::hand::{self, Hand};
 use super::handles;
-use super::shift::{Group, Shift};
+use super::shift::{Aside, Group, Shift};
 use crate::pace::Redraw;
 use crate::scene;
 use crate::select::{self, Selected};
@@ -91,7 +91,7 @@ impl Previews {
     }
 
     /// Returns what the drags move in the picture.
-    pub(super) fn moved(&self) -> impl Iterator<Item = (&Group, Shift)> {
+    fn moved(&self) -> impl Iterator<Item = (&Group, Shift)> {
         let all = self.over.iter().chain(&self.now);
         all.filter_map(Preview::moved)
     }
@@ -146,13 +146,20 @@ fn begin(world: &mut World) -> Option<Preview> {
     })
 }
 
-/// Gathers things from where the app has them. What a system of a game did to them is only in the picture, and must
-/// not reach the file with a drag.
+/// Gathers things for a drag, and shows them where it begins.
 fn start_of(world: &mut World, scene: &PathInProject, things: &[ThingId]) -> Option<Group> {
     scene::put_back(world, scene, things);
-    // The edits of the drags before are on their way.
     show_again(world);
-    Group::of(world, things)
+    Group::of(world, things, &aside(world))
+}
+
+/// Returns where the drags have things whose edits are on their way.
+pub(super) fn aside(world: &World) -> Aside {
+    let mut aside = Aside::new();
+    for (group, by) in world.resource::<Previews>().moved() {
+        group.note(world, by, &mut aside);
+    }
+    aside
 }
 
 /// Shows once more what the drags move in the picture.

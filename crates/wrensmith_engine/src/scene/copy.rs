@@ -3,8 +3,6 @@
 
 //! The copy of the scene that the app holds. It has no list of undo, and only follows.
 
-use std::collections::HashSet;
-
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -13,14 +11,14 @@ use wrensmith_link::message::{
     ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, Refusal, SceneText,
     ShowScene, ValueInside,
 };
-use wrensmith_scene::{Changes, Document, FieldPath, Handover, PartsChanged, ThingId, Types as _};
+use wrensmith_scene::{Document, FieldPath, Handover, ThingId, Types as _};
 
 use super::types::KnownTypes;
 use super::{Files, Scenes, ShownScene, shown};
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
-use crate::tools::{self, TRANSFORM};
+use crate::tools;
 
 /// The most values that one question may have.
 const MOST_VALUES: usize = 10_000;
@@ -102,28 +100,8 @@ pub(crate) fn has_version(world: &World, scene: &PathInProject, version: u64) ->
 pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[ThingId]) {
     world.resource_scope(|world, copy: Mut<SceneCopy>| {
         let now = copy.now.as_ref().filter(|now| now.path == *scene);
-        let Some(now) = now else { return };
-        let mut parts = Vec::with_capacity(things.len());
-        let mut seen = HashSet::with_capacity(things.len());
-        for thing in things {
-            let mut next = Some(*thing);
-            while let Some(id) = next.filter(|id| seen.insert(*id)) {
-                let Some(thing) = now.document.thing(id) else {
-                    break;
-                };
-                parts.push(PartsChanged {
-                    thing: id,
-                    keys: vec![TRANSFORM.to_owned()],
-                });
-                next = thing.owner().map(|(owner, _)| owner);
-            }
-        }
-        if !parts.is_empty() {
-            let changes = Changes {
-                parts,
-                ..Changes::default()
-            };
-            shown::follow(world, &now.path, &now.document, &changes);
+        if let Some(now) = now {
+            shown::stand_again(world, &now.document, things);
             world.resource_mut::<Redraw>().ask();
         }
     });

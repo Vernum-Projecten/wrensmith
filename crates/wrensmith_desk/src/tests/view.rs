@@ -173,7 +173,10 @@ fn things_do_not_move_to_places_of_an_older_scene() -> Outcome {
     let mut moved = None;
     while_it_is_busy(&engine, &app, || {
         moved = Some(app.begin(move_door()));
-        app.look(|_| ());
+        // The engine has the question about the places, and it is about the scene of now.
+        wait("the question", || {
+            Ok(app.look(|room| room.questions.is_open()))
+        })?;
         // As when the file changes, or a drag ends.
         app.look(|room| {
             let edit = Edit::Rename {

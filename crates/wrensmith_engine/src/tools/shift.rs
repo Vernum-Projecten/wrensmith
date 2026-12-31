@@ -3,16 +3,12 @@
 
 //! Moving, turning and scaling things together, as an edit of the scene.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::ecs::change_detection::DetectChangesMut as _;
-use bevy::ecs::entity::Entity;
-use bevy::ecs::hierarchy::ChildOf;
-use bevy::ecs::system::{Query, RunSystemOnce as _};
 use bevy::ecs::world::World;
 use bevy::math::{Affine3A, Quat, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
-use bevy::transform::helper::TransformHelper;
 use wrensmith_link::message::{PathInProject, ThingAt, ThingNumber};
 use wrensmith_scene::{
     Author, Command, CommandError, CommandName, Done, Edit, FieldPath, Gesture, ThingId,
@@ -44,6 +40,18 @@ impl Shift {
         }
     }
 
+    /// Writes what this changes of a place.
+    const fn write(self, place: &mut Transform, new: &Transform, moves: bool) {
+        if moves {
+            place.translation = new.translation;
+        }
+        match self {
+            Self::Move(_) => {}
+            Self::Turn(_) => place.rotation = new.rotation,
+            Self::Scale(..) => place.scale = new.scale,
+        }
+    }
+
     pub(super) fn is_nothing(self) -> bool {
         match self {
             Self::Move(by) => by == Vec3::ZERO,
@@ -65,24 +73,50 @@ struct Start {
     around: Quat,
 }
 
-type Parents<'w, 's> = Query<'w, 's, &'static ChildOf>;
-type Places<'w, 's> = Query<'w, 's, &'static Transform>;
+/// Where things stand by the scene, apart from some that a drag has elsewhere.
+struct Standing<'a> {
+    shown: &'a ShownScene,
+    aside: &'a Aside,
+}
 
-/// Returns the turn of something in the world. Its matrix has none when something is as flat as
-/// paper, and then only the places on the way there know it.
-fn turn_of(entity: Entity, global: &GlobalTransform, parents: &Parents, places: &Places) -> Quat {
-    let turn = global.rotation();
-    if turn.is_finite() && turn.is_normalized() {
-        return turn;
+/// The places of things whose edits are on their way.
+pub(crate) type Aside = HashMap<ThingId, Transform>;
+
+impl Standing<'_> {
+    fn place(&self, thing: ThingId) -> Option<Transform> {
+        let aside = self.aside.get(&thing).copied();
+        aside.or_else(|| self.shown.place_of(thing))
     }
-    let all = std::iter::once(entity).chain(parents.iter_ancestors(entity));
-    let turns = all.filter_map(|entity| places.get(entity).ok());
-    let turn = turns.fold(Quat::IDENTITY, |inner, place| place.rotation * inner);
-    let turn = turn.normalize();
-    if turn.is_finite() {
-        turn
-    } else {
-        Quat::IDENTITY
+
+    /// Returns a thing and everything that it is in, from the inside to the outside.
+    fn around(&self, thing: ThingId) -> impl Iterator<Item = ThingId> {
+        std::iter::successors(Some(thing), |thing| self.shown.parent_of(*thing))
+    }
+
+    /// Returns the way from a thing to the world. There is none when something on it has no place.
+    fn global(&self, thing: ThingId) -> Option<GlobalTransform> {
+        let mut global = GlobalTransform::IDENTITY;
+        for thing in self.around(thing) {
+            global = self.place(thing)? * global;
+        }
+        Some(global)
+    }
+
+    /// Returns the turn of something in the world. Its matrix has none when something is as flat as paper, and then
+    /// only the places on the way there know it.
+    fn turn(&self, thing: ThingId, global: &GlobalTransform) -> Quat {
+        let turn = global.rotation();
+        if turn.is_finite() && turn.is_normalized() {
+            return turn;
+        }
+        let turns = self.around(thing).filter_map(|thing| self.place(thing));
+        let turn = turns.fold(Quat::IDENTITY, |inner, place| place.rotation * inner);
+        let turn = turn.normalize();
+        if turn.is_finite() {
+            turn
+        } else {
+            Quat::IDENTITY
+        }
     }
 }
 
@@ -97,45 +131,40 @@ pub(crate) struct Group {
 }
 
 impl Group {
-    /// Gathers things of the scene in the view. One that is inside another one of them moves with
-    /// that one, so it is left out. Returns nothing when none of them has a place.
-    pub(crate) fn of(world: &mut World, things: &[ThingId]) -> Option<Self> {
+    /// Gathers things from where the scene in the view has them. What a system of a game did to them is only in the
+    /// world, and must not reach the file.
+    ///
+    /// One that is inside another one of them moves with that one, so it is left out. Returns nothing when none of
+    /// them has a place.
+    pub(crate) fn of(world: &World, things: &[ThingId], aside: &Aside) -> Option<Self> {
         let shown = world.resource::<ShownScene>();
-        let found = things.iter().filter_map(|thing| {
-            let entity = shown.entity_of(*thing)?;
-            Some((*thing, entity))
+        let standing = Standing { shown, aside };
+        let all: HashSet<ThingId> = things.iter().copied().collect();
+        let outer = things.iter().copied().filter(|thing| {
+            // What has no place of its own, such as the list of a whole scene, moves nothing.
+            let around = standing.around(*thing).skip(1);
+            let mut around = around.take_while(|parent| standing.place(*parent).is_some());
+            shown.entity_of(*thing).is_some() && !around.any(|parent| all.contains(&parent))
         });
-        let found: Vec<_> = found.collect();
-        let entities: HashSet<_> = found.iter().map(|(_, entity)| *entity).collect();
-        let gather = move |parents: Parents, places: Places, helper: TransformHelper| {
-            let outer = found.iter().filter(|(_, entity)| {
-                // What has no place of its own, such as the list of a whole scene, moves nothing.
-                let around = parents.iter_ancestors(*entity);
-                let mut around = around.take_while(|parent| places.contains(*parent));
-                !around.any(|parent| entities.contains(&parent))
+        let starts = outer.filter_map(|thing| {
+            let global = standing.global(thing)?;
+            let parent = shown.parent_of(thing).and_then(|parent| {
+                let global = standing.global(parent)?;
+                Some((global, standing.turn(parent, &global)))
             });
-            let starts = outer.filter_map(|(thing, entity)| {
-                let global = helper.compute_global_transform(*entity).ok()?;
-                let parent = parents.get(*entity).ok().map(ChildOf::parent);
-                let parent = parent.and_then(|parent| {
-                    let global = helper.compute_global_transform(parent).ok()?;
-                    Some((global, turn_of(parent, &global, &parents, &places)))
-                });
-                let (parent, around) = parent.unwrap_or_default();
-                let start = Start {
-                    thing: *thing,
-                    place: *places.get(*entity).ok()?,
-                    world: global.translation(),
-                    parent: parent.affine(),
-                    around,
-                };
-                let turn = turn_of(*entity, &global, &parents, &places);
-                // Another program can have written a place that no number holds in the world.
-                start.world.is_finite().then_some((start, turn))
-            });
-            starts.collect::<Vec<_>>()
-        };
-        let starts = world.run_system_once(gather).ok()?;
+            let (parent, around) = parent.unwrap_or_default();
+            let start = Start {
+                thing,
+                place: standing.place(thing)?,
+                world: global.translation(),
+                parent: parent.affine(),
+                around,
+            };
+            // Another program can have written a place that no number holds in the world.
+            let is_somewhere = start.world.is_finite();
+            is_somewhere.then(|| (start, standing.turn(thing, &global)))
+        });
+        let starts: Vec<_> = starts.collect();
         let turn = starts.last()?.1;
         let all: Vec<Start> = starts.into_iter().map(|(start, _)| start).collect();
         let (least, most) = all.iter().fold(
@@ -208,17 +237,26 @@ impl Group {
                 continue;
             };
             let mut wanted = *place;
-            if moves {
-                wanted.translation = new.translation;
-            }
-            match shift {
-                Shift::Move(_) => {}
-                Shift::Turn(_) => wanted.rotation = new.rotation,
-                Shift::Scale(..) => wanted.scale = new.scale,
-            }
+            shift.write(&mut wanted, &new, moves);
             is_new |= place.set_if_neq(wanted);
         }
         is_new
+    }
+
+    /// Notes where a shift brings the things.
+    pub(super) fn note(&self, world: &World, shift: Shift, aside: &mut Aside) {
+        let shown = world.resource::<ShownScene>();
+        let moves = self.moves(shift);
+        for start in &self.all {
+            let now = aside.get(&start.thing).copied();
+            let new = start.after(shift, self.middle);
+            if let Some(mut now) = now.or_else(|| shown.place_of(start.thing))
+                && new.is_finite()
+            {
+                shift.write(&mut now, &new, moves);
+                aside.insert(start.thing, now);
+            }
+        }
     }
 
     /// Returns where a shift brings the things, for the app.

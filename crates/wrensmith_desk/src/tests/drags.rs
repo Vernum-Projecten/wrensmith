@@ -35,24 +35,29 @@ pub(super) fn at(things: &[ThingNumber], x: f32) -> Vec<ThingAt> {
 }
 
 pub(super) struct Table {
-    pub(super) place: Place,
     pub(super) app: App,
     pub(super) engine: FakeEngine,
+    /// The last one to go, because the desk writes until its end.
+    pub(super) place: Place,
     press: Cell<InputNumber>,
 }
 
 impl Table {
     pub(super) fn new() -> Outcome<Self> {
+        Self::with(Manner::Good)
+    }
+
+    pub(super) fn with(manner: Manner) -> Outcome<Self> {
         let place = Place::with(TEXT)?;
         let app = place.start()?;
-        let engine = FakeEngine::start(Manner::Good)?;
+        let engine = FakeEngine::start(manner)?;
         app.project.draw_with(Some(Arc::clone(&engine.app)));
         engine.wait_for(Some(TEXT))?;
         let press = Cell::default();
         Ok(Self {
-            place,
             app,
             engine,
+            place,
             press,
         })
     }

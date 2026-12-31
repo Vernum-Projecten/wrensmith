@@ -35,6 +35,9 @@ pub enum DeskError {
     TooMany,
     /// The person drags something in this scene, and an agent would end that. Ask again when it is done.
     PersonIsMoving,
+    /// The person is asked what happens to unsaved edits, and an agent would change them or the file. Ask again when
+    /// that is decided.
+    PersonIsAsked,
     /// The desk is closed.
     Closed,
 }
@@ -55,6 +58,9 @@ impl fmt::Display for DeskError {
             Self::PersonIsMoving => f.write_str(
                 "the person is moving something in this scene, so ask again in a moment",
             ),
+            Self::PersonIsAsked => {
+                f.write_str("the person is asked about unsaved edits, so ask again in a moment")
+            }
             Self::Closed => f.write_str("the scenes are closed"),
         }
     }
@@ -148,6 +154,12 @@ macro_rules! questions {
         }
 
         impl Asked {
+            pub(crate) fn is_cancelled(&self) -> bool {
+                match self {
+                    $(Self::$question(_, reply) => reply.is_cancelled(),)*
+                }
+            }
+
             pub(crate) fn refuse(self, error: DeskError) {
                 match self {
                     $(Self::$question(_, reply) => reply.refuse(error),)*

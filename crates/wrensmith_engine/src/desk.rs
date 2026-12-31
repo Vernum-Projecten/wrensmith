@@ -28,7 +28,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use crate::disk::{self, DiskPlugin};
+use crate::disk::{self, Disk, DiskPlugin};
 use crate::pace::Redraw;
 use crate::questions::{self, QuestionPlugin, Questions};
 use crate::scene::{Files, Problems, ScenePlugin, Scenes};
@@ -159,6 +159,16 @@ pub(crate) struct Desk {
     editor: Engine,
     link: Link,
     heard: Vec<Event>,
+}
+
+impl Drop for Desk {
+    /// Otherwise a last write makes the folder again that the test removes.
+    fn drop(&mut self) {
+        let world = self.app.world_mut();
+        let files = world.resource::<Files>().clone();
+        let mut disk = world.resource_mut::<Disk>();
+        disk.wait_for_writes(&files).until_done();
+    }
 }
 
 impl Desk {

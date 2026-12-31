@@ -181,6 +181,18 @@ fn check(app: &App, anew: &mut App) {
     let expected = look(anew.world());
     take(anew.world_mut());
     let text = scene(app).document().write();
+    // Nothing moved here, so the world has each thing where the scene has it.
+    let shown = app.world().resource::<ShownScene>();
+    for thing in &scene(app).document().all_things() {
+        let entity = &shown.things[thing];
+        let place = app.world().get::<Transform>(*entity).copied();
+        assert_eq!(shown.place_of(*thing), place, "{thing:?} in {text}");
+        let parent = app.world().get::<ChildOf>(*entity).map(ChildOf::parent);
+        let known = shown.parent_of(*thing);
+        let known = known.and_then(|parent| shown.entity_of(parent));
+        assert_eq!(known, parent, "{thing:?} in {text}");
+    }
+    assert!(shown.places.len() <= shown.things.len() && shown.parents.len() <= shown.things.len());
     let mut found = look(app.world());
     for (thing, expected) in expected {
         assert_eq!(found.remove(&thing), Some(expected), "{thing:?} in {text}");
@@ -267,6 +279,25 @@ fn a_value_that_changes_leaves_everything_else_as_it_is() {
     );
     let mut anew = self::app();
     check(&app, &mut anew);
+}
+
+/// The scene gives it none, so a drag has nothing to begin with.
+#[test]
+fn a_place_from_a_game_is_no_place_of_the_scene() {
+    let mut app = app();
+    add(
+        app.world_mut(),
+        opened(&path(), &format!("#Door {LINK}(#Door)")),
+    );
+    let door = named(&app, "Door");
+    let place = Transform::from_xyz(0.0, 3.0, 0.0);
+    let entity = entity(&app, door);
+    app.world_mut().entity_mut(entity).insert(place);
+    let part = format!("{VISIBILITY}::Hidden");
+    let things = vec![door];
+    assert!(run(&mut app, Edit::AddPart { things, part }));
+    assert_eq!(app.world().get::<Transform>(entity), Some(&place));
+    assert_eq!(app.world().resource::<ShownScene>().place_of(door), None);
 }
 
 #[test]

@@ -25,6 +25,9 @@ const STACK: usize = 16 * 1024 * 1024;
 /// The most questions that wait. After that the answer is [`DeskError::TooMany`].
 const MOST_QUESTIONS: usize = 256;
 
+/// The most questions that wait when an agent asks one more. The rest of the row is for the person.
+const MOST_WITH_AGENTS: usize = 192;
+
 /// The most that waits for the thread. Beside the questions there is room for the mouse and for bells.
 const MOST_WAITING: usize = 4 * MOST_QUESTIONS;
 
@@ -183,7 +186,11 @@ impl Inner {
     }
 
     pub(crate) fn order(&self, project: Option<ProjectNumber>, asker: Asker, wish: Wish) {
-        let seat = Seat::take(&self.questions);
+        let most = match asker {
+            Asker::Person => MOST_QUESTIONS,
+            Asker::Agent(_) => MOST_WITH_AGENTS,
+        };
+        let seat = Seat::take(&self.questions, most);
         let Some(seat) = seat else {
             return wish.refuse(DeskError::TooMany);
         };
@@ -208,9 +215,9 @@ impl Inner {
 pub(crate) struct Seat(Arc<AtomicUsize>);
 
 impl Seat {
-    fn take(taken: &Arc<AtomicUsize>) -> Option<Self> {
+    fn take(taken: &Arc<AtomicUsize>, most: usize) -> Option<Self> {
         let seat = Self(Arc::clone(taken));
-        (taken.fetch_add(1, Ordering::Relaxed) < MOST_QUESTIONS).then_some(seat)
+        (taken.fetch_add(1, Ordering::Relaxed) < most).then_some(seat)
     }
 }
 
@@ -269,6 +276,7 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
 
 /// Does the last things before the thread ends.
 fn finish(mut room: Room, inbox: &mpsc::Receiver<Message>, writes: Writes) {
+    room.questions.is_the_end = true;
     room.work();
     // Somebody asked before this, for example for a save.
     while room.waits_for_a_drag() || room.questions.are_left() {

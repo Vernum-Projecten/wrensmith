@@ -27,7 +27,10 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    - Closing the desk itself has no time limit, because that would decide about work of a person. The desk says which
      scenes are still to be written, and which edits could not be. The app goes on waiting or asks.
    - Closing throws away only the edits that the person was asked about. The desk names the scenes with their version,
-     and asks again about anything newer, such as an edit of an agent in the meantime.
+     and asks again about anything newer, such as an edit that came just before.
+   - While the person is asked about unsaved edits, agents wait with everything that changes a scene or a file. After
+     two seconds they get the answer that the person is asked, and that they can ask again. So "do not save" keeps its
+     meaning. The app says when it asks, from before the question until its answer is carried out.
 2. **The engine holds a copy without a list of undo.** Its view goes on reading a `Document`, as now.
 
    | From the app | What is in it |
@@ -47,9 +50,10 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    with one question for each press in the view, and asks again when it has the answer, so nothing piles up. For 5,000
    things one answer has about 190 kB when they move and 340 kB when they turn, by calculation. The app only keeps
    the newest one, and the inspector shows its values.
-   The state holds what the tool worked out, and never what the world holds. A press first puts the things and what they
-   are in back on the places of the scene, and the tool starts from there. The places for a move that an agent asks for
-   are found in the same way. So what a system of a game moved, before a drag or during it, never reaches the file. After
+   The state holds what the tool worked out, and never what the world holds. The view remembers the
+   place and the parent that the scene gives each thing. The handles stand there, a drag starts there, and the places
+   for a move that an agent asks for start there too. A press first puts the things and what they are in back there,
+   and makes nothing again. So what a system of a game moved, before a drag or during it, never reaches the file. After
    a drag the things that it moved stand again where the scene has them. Time stands still in
    the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
    them anyway changes only the picture.
@@ -124,6 +128,8 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 - Q-6 asks for 60 pictures a second on an M1. Nobody measured one, so that is open.
 - Somebody starts the measurement by hand (`drag_speed` in the tests of the engine). It judges nothing, because the numbers
   belong to the computer and to what else runs on it.
+- Putting the things back happens once at the press and once at the end. In a release build at a load of 33 to 38, an
+  earlier and slower way of it took 14 to 21 ms at the press and 15 ms at the end with 5,000 things.
 - A drag no longer runs a command for each picture. The command runs once, at the end.
 - The scene is in memory twice.
 - A single edit gets one way over the socket more, for an agent and for the inspector alike.

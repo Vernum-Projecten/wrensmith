@@ -4,7 +4,7 @@
 //! An engine without Bevy, over a real connection. It follows a copy as the real one does.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -52,7 +52,7 @@ pub(super) enum Manner {
     Good,
     /// It knows no type.
     KnowsNothing,
-    /// It takes questions for whole values and never answers.
+    /// It takes questions for whole values and the ends of drags, and never answers.
     Hangs,
     /// It takes no scene.
     Refuses,
@@ -120,8 +120,9 @@ impl FakeEngine {
 
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
     let (mut kept, mut held) = (Vec::new(), Vec::new());
-    let mut follows = None;
-    while ends.try_recv().is_err() {
+    let (mut ends_held, mut follows) = (Vec::new(), None);
+    // Its test can also be over without a word.
+    while matches!(ends.try_recv(), Err(TryRecvError::Empty)) {
         if let Some((press, reply)) = follows.take() {
             let mut copy = copy.lock().expect("no panic");
             match copy.says.pop_front_if(|(of, _)| *of == press) {
@@ -154,6 +155,7 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 follows = Some((question.press, reply));
                 copy.follows.push(question);
             }
+            Asked::EndDrag(_, reply) if manner == Manner::Hangs => ends_held.push(reply),
             Asked::EndDrag(question, reply) => {
                 let text = copy.shown.as_ref().map(|(_, _, document)| document.write());
                 copy.ended.push((question.press, text.unwrap_or_default()));

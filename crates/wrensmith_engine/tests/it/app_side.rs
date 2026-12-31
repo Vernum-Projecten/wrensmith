@@ -249,7 +249,10 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
     let around = tempfile::tempdir()?;
     let door = Door::open(&Folders::inside(around.path(), Build::Release))?;
     process.invite(&door)?;
-    let engine = door.wait(&expected(), LONG)?;
+    let engine = door.wait(&expected(), LONG).map_err(|error| {
+        let (log, ended) = process.last_words();
+        format!("{error}. The process ended: {ended:?}, with {log:#?}")
+    })?;
     Ok(Running {
         engine,
         process,

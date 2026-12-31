@@ -13,7 +13,7 @@
 //!
 //! 1. A window opens one [`Desk`], with the folder for unsaved edits.
 //! 2. [`Desk::open_project`] gives a [`Project`] and its [`ProjectNews`]. Every question goes through the project, and
-//!    an agent gets a clone of it. The window has the news alone. After another project opened, the old one answers
+//!    each agent gets its own one from [`Project::for_agent`]. A clone is the same person. The window has the news alone. After another project opened, the old one answers
 //!    [`DeskError::OtherProject`].
 //! 3. The app asks the engine to open the same project, waits for the answer, and gives it to
 //!    [`Project::draw_with`]. When the engine is gone, the app gives `None`, and later the next engine. The scenes
@@ -21,7 +21,8 @@
 //! 4. [`LoadScene`](wrensmith_link::message::LoadScene) opens a scene and puts it in front. Its answer comes from the
 //!    file, also without an engine. [`News::InView`] says that the picture shows it, and [`News::NotInView`] that the
 //!    engine does not take it.
-//! 5. Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
+//! 5. Before the app closes something, it takes [`Project::person_decides`], and keeps that until the person decided.
+//!    Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
 //!    same ones back with [`Unsaved::ThrowAway`].
 //! 6. The app passes a press in the view on to the engine, and tells the desk with [`Project::drag_begins`], and
 //!    after the release with [`Project::let_go`]. The desk makes the edit. [`News::Dragged`] says that the inspector can
@@ -76,4 +77,4 @@ pub use ask::{Ask, DeskError, Pending};
 pub use closing::{Closing, NotWritten};
 pub use desk::{Desk, News};
 pub use drag::DragView;
-pub use project::{Opening, Project, ProjectNews, Unsaved, UnsavedScene};
+pub use project::{Opening, PersonDecides, Project, ProjectNews, Unsaved, UnsavedScene};

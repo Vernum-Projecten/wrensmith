@@ -26,9 +26,9 @@ use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 pub(crate) use colours::{darker, lighter};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
-pub(crate) use handles::without_drags;
+pub(crate) use handles::before_drag;
 pub(crate) use preview::{end_drag, news, note_press};
-pub(crate) use shift::{Group, Shift, TRANSFORM, shift};
+pub(crate) use shift::{Group, Shift, shift};
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ToolsPlugin;

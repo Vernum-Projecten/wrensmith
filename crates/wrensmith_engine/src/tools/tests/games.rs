@@ -4,9 +4,12 @@
 //! What a system of a game moves is only in the picture, and never in the places that the app writes down.
 
 use bevy::app::Update;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
 use bevy::ecs::system::Query;
+use bevy::gizmos::transform_gizmo::TransformGizmoMode;
 use bevy::math::{Quat, Vec2, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
@@ -14,10 +17,11 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::Edit;
 
-use super::change;
 use super::preview::{Both, both, find, into_one, places};
+use super::{VIEW_RING_MAJOR, change, grey_ring};
 use crate::pace::tests::round;
 use crate::questions::find_places;
+use crate::tools::table::to;
 
 fn world_place(both: &mut Both, name: &str) -> Vec3 {
     let world = both.table.app.world_mut();
@@ -27,15 +31,22 @@ fn world_place(both: &mut Both, name: &str) -> Vec3 {
     found.expect("a thing").1.translation()
 }
 
-/// Moves things once, as a system of a game.
+/// Moves things once, as a system of a game, and puts them into something of its own.
 fn moved_by_a_game(both: &mut Both, names: &[&str]) {
     let world = both.table.app.world_mut();
-    let mut things = world.query::<(&Name, &mut Transform)>();
-    for (name, mut place) in things.iter_mut(world) {
+    let mut things = world.query::<(Entity, &Name, &mut Transform)>();
+    let mut moved = Vec::new();
+    for (thing, name, mut place) in things.iter_mut(world) {
         if names.contains(&name.as_str()) {
             place.translation += Vec3::new(0.0, 0.3, 0.125);
+            place.rotation = Quat::from_rotation_z(0.3);
             place.scale = Vec3::splat(1.5);
+            moved.push(thing);
         }
+    }
+    for thing in moved {
+        let own = world.spawn(Transform::from_scale(Vec3::splat(2.0))).id();
+        world.entity_mut(thing).insert(ChildOf(own));
     }
     round(&mut both.table.app);
 }
@@ -43,7 +54,7 @@ fn moved_by_a_game(both: &mut Both, names: &[&str]) {
 /// The world is not where a drag begins. Otherwise the file would get what a game did before the press.
 #[test]
 fn what_a_game_moved_before_a_press_is_in_no_drag() {
-    for tool in [HandleTool::Move, HandleTool::Scale] {
+    for tool in [HandleTool::Move, HandleTool::Turn, HandleTool::Scale] {
         for inside in [false, true] {
             let mut ends = Vec::new();
             for moved in [&[][..], &["One"], &["Two", "One"]] {
@@ -51,35 +62,77 @@ fn what_a_game_moved_before_a_press_is_in_no_drag() {
                 if inside {
                     into_one(&mut both);
                 }
-                change(&mut both.table, &[ViewChange::Tool(tool)]);
+                let tools = [
+                    ViewChange::Tool(tool),
+                    ViewChange::Space(HandleSpace::Local),
+                ];
+                change(&mut both.table, &tools);
                 both.select(&["Two"]);
                 moved_by_a_game(&mut both, moved);
-                // The handles stand where the picture has the thing.
-                let there = world_place(&mut both, "Two");
-                let middle = both.table.in_view(there);
-                let start = middle + Vec2::new(50.0, 0.0);
+                // The handles stand where the scene has the thing.
+                let start = if tool == HandleTool::Turn {
+                    let ring = grey_ring(&mut both.table.app, TransformGizmoMode::Rotate);
+                    both.table
+                        .in_view(ring.transform_point(Vec3::X * VIEW_RING_MAJOR))
+                } else {
+                    let middle = both.table.in_view(Vec3::new(2.0, 0.0, 0.0));
+                    middle + Vec2::new(50.0, 0.0)
+                };
                 let press = both.grab_at(start);
-                both.drag_on(start, 40.0);
+                both.inputs(&[to(start + Vec2::new(40.0, 40.0))]);
                 both.ask(press, false, None);
+                let two = both.table.inner_place("Two");
+                // What does not move with it is not looked at.
+                let shown = (two, inside.then(|| both.table.inner_place("One")));
                 both.let_go();
                 let (last, _) = places(both.ask(press, false, None));
-                ends.push(last);
+                ends.push((last, shown));
             }
-            let [without, rest @ ..] = &ends[..] else {
-                panic!("three ends");
-            };
-            for (at, end) in rest.iter().enumerate() {
-                let (translation, wanted) = (end[0].translation, without[0].translation);
-                let still = translation.map(|[_, y, z]| [y, z]);
-                assert_eq!(still, wanted.map(|[_, y, z]| [y, z]), "{at} {inside}");
-                assert_eq!(end[0].rotation, None);
-                if let (Some([_, y, z]), Some([_, own_y, own_z])) = (end[0].scale, without[0].scale)
-                {
-                    assert_eq!([y, z], [own_y, own_z], "{at} {inside}");
-                }
-            }
+            assert_eq!(ends[0], ends[1], "{tool:?} {inside}");
+            assert_eq!(ends[0], ends[2], "{tool:?} {inside}");
         }
     }
+}
+
+/// The scene still has it, and the engine must not end over it.
+#[test]
+fn a_press_on_a_thing_whose_parent_a_game_removed_works() {
+    let mut both = both();
+    into_one(&mut both);
+    both.select(&["Two"]);
+    let [one, two] = ["One", "Two"].map(|name| both.table.entity(both.table.thing(name)));
+    let world = both.table.app.world_mut();
+    let own = world.spawn(Transform::from_xyz(0.0, 2.0, 0.0)).id();
+    world.entity_mut(two).insert(ChildOf(own));
+    world.despawn(one);
+    round(&mut both.table.app);
+    let (start, press) = both.grab(Vec3::new(2.0, 0.0, 0.0));
+    both.drag_on(start, 40.0);
+    let (moved, _) = places(both.ask(press, false, None));
+    let [_, y, z] = moved[0].translation.expect("a place");
+    assert_eq!([y, z], [0.0, 0.0]);
+}
+
+/// A model takes a while to come, and it would be away for that time.
+#[test]
+fn a_press_makes_nothing_again() {
+    let mut both = both();
+    both.select(&["One"]);
+    let one = both.table.entity(both.table.thing("One"));
+    let part = both.table.app.world_mut().spawn(ChildOf(one)).id();
+    moved_by_a_game(&mut both, &["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    both.ask(press, false, None);
+    both.let_go();
+    both.end(press);
+    let world = both.table.app.world();
+    assert_eq!(world.get::<ChildOf>(part).map(ChildOf::parent), Some(one));
+    assert_eq!(
+        world.get::<ChildOf>(one),
+        None,
+        "it is out of the game again"
+    );
 }
 
 #[test]

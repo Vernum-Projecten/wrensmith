@@ -76,6 +76,17 @@ pub(crate) enum Wish {
 }
 
 impl Wish {
+    /// Whether nobody waits for the answer any more.
+    fn is_cancelled(&self) -> bool {
+        match self {
+            Self::OpenProject { reply, .. } => reply.is_cancelled(),
+            Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
+                reply.is_cancelled()
+            }
+            Self::Ask(asked) => asked.is_cancelled(),
+        }
+    }
+
     pub(crate) fn refuse(self, error: DeskError) {
         match self {
             Self::OpenProject { reply, .. } => reply.refuse(error),
@@ -95,9 +106,17 @@ pub(crate) struct Questions {
     closing: Option<Waiting>,
     /// The one that waits for the disk or for the engine.
     open: Option<Answering>,
+    /// Whether the desk closes, and nobody waits for the person any more.
+    pub(crate) is_the_end: bool,
 }
 
 impl Questions {
+    /// Whether one waits for the disk or for the engine.
+    #[cfg(test)]
+    pub(crate) const fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     pub(crate) fn are_left(&self) -> bool {
         self.open.is_some() || self.closing.is_some() || !self.waiting.is_empty()
     }
@@ -186,25 +205,24 @@ impl Room {
             }
             let asker = next.order.asker;
             let is_behind = held.contains(&asker);
-            if !is_behind && !self.is_drag_of_somebody_else(&next.order) {
+            let reason = self.reason_to_wait(&next.order);
+            if reason.is_none() && !is_behind {
                 break self.questions.waiting.remove(at)?;
             }
-            let is_let_go = self.waits_for_a_drag();
+            let is_the_end = self.questions.is_the_end;
             let next = self.questions.waiting.get_mut(at)?;
-            if is_behind || is_let_go {
-                // The end of the drag comes by itself then.
-                next.until = None;
-            } else {
-                let now = Instant::now();
-                if *next
-                    .until
-                    .get_or_insert_with(|| now.checked_add(END).unwrap_or(now))
-                    <= now
-                {
-                    let late = self.questions.waiting.remove(at)?;
-                    late.order.wish.refuse(DeskError::PersonIsMoving);
-                    continue;
-                }
+            let now = Instant::now();
+            // Those behind it wait at the same time, so a long row takes no longer than one.
+            let until = *next
+                .until
+                .get_or_insert_with(|| now.checked_add(END).unwrap_or(now));
+            if let Some(reason) = reason
+                && !is_behind
+                && (is_the_end || until <= now || next.order.wish.is_cancelled())
+            {
+                let late = self.questions.waiting.remove(at)?;
+                late.order.wish.refuse(reason);
+                continue;
             }
             held.push(asker);
             at = at.saturating_add(1);
@@ -221,18 +239,23 @@ impl Room {
         Some(next)
     }
 
-    /// Whether the person drags something that an agent would end with this.
-    fn is_drag_of_somebody_else(&self, order: &Order) -> bool {
-        let mut drags = self.drag.iter().chain(&self.next_drags);
-        order.asker != Asker::Person
-            && order.project == self.project_number()
-            && drags.any(|drag| ends_a_drag(&order.wish, drag.scene()))
+    /// Returns why an agent has to wait with this, if it has to.
+    fn reason_to_wait(&self, order: &Order) -> Option<DeskError> {
+        if order.asker == Asker::Person || order.project != self.project_number() {
+            return None;
+        }
+        if self.person_is_asked() && !only_looks(&order.wish) {
+            return Some(DeskError::PersonIsAsked);
+        }
+        // Those that wait behind it are in the same scene.
+        let drag = self.drag.as_ref()?;
+        ends_a_drag(&order.wish, drag.scene()).then_some(DeskError::PersonIsMoving)
     }
 
     fn begin(&mut self, wish: Wish, number: u64) {
         let mut drags = self.drag.iter().chain(&self.next_drags);
         // An agent waited until there is none.
-        if drags.any(|drag| drag.number() < number && ends_a_drag(&wish, drag.scene())) {
+        if drags.any(|drag| ends_a_drag(&wish, drag.scene())) {
             self.end_drag_before(number);
         }
         match wish {
@@ -482,6 +505,20 @@ impl Room {
         let reading = Reading::start(question, reply, &self.bell, read);
         self.questions.open = reading.map(Answering::AnswerFileChange);
     }
+}
+
+/// Whether this changes no scene and no file.
+const fn only_looks(wish: &Wish) -> bool {
+    matches!(
+        wish,
+        Wish::Ask(
+            Asked::LookAtScene(..)
+                | Asked::ListThings(..)
+                | Asked::ReadThing(..)
+                | Asked::CopyThings(..)
+                | Asked::ListSteps(..)
+        )
+    )
 }
 
 /// Whether a drag in this scene ends before this.

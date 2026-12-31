@@ -45,7 +45,7 @@ use super::Tools;
 use super::hand::Hand;
 use super::outside::go_on_outside;
 use super::preview;
-use super::shift::{Group, Shift, duplicate, remove, shift};
+use super::shift::{Aside, Group, Shift, duplicate, remove, shift};
 use crate::pace::Redraw;
 use crate::scene::{self, SceneCopy, Scenes, split_done};
 use crate::select::{self, DeepOutline, Selected};
@@ -203,7 +203,7 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
         let scene = scene::in_view(world);
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
         (!things.is_empty())
-            .then(|| Group::of(world, &things))
+            .then(|| Group::of(world, &things, &preview::aside(world)))
             .flatten()
     } else {
         None
@@ -320,7 +320,7 @@ fn begin(world: &mut World) -> Option<Drag> {
     let mut dragging = world.resource_mut::<Dragging>();
     dragging.count = dragging.count.saturating_add(1);
     let gesture = Gesture(OURS | dragging.count);
-    let group = Group::of(world, &things)?;
+    let group = Group::of(world, &things, &Aside::new())?;
     Some(Drag {
         scene,
         group,
@@ -335,7 +335,7 @@ fn begin(world: &mut World) -> Option<Drag> {
 fn move_copies(world: &mut World, drag: &mut Drag) {
     let things = world.resource::<Selected>().of(&drag.scene).to_vec();
     let copies = duplicate(world, &drag.scene, &things, drag.gesture);
-    if let Some(group) = Group::of(world, &copies) {
+    if let Some(group) = Group::of(world, &copies, &Aside::new()) {
         select::select(world, &drag.scene, copies.clone(), SelectHow::Only);
         drag.group = group;
         drag.copied = Some((things, copies));
@@ -448,29 +448,19 @@ pub(super) fn end(world: &mut World) {
     state.entity = None;
 }
 
-/// Works something out from the places that the things had before the drags of now.
+/// Returns the places that things had before the drag of now, where the scene has the drag already.
 ///
 /// What an agent does during a drag of the person stays when that drag is taken back, and the drag may not
 /// be in it.
-pub(crate) fn without_drags<T>(world: &mut World, work: impl FnOnce(&mut World) -> T) -> T {
-    let mut moved: Vec<(Group, Shift)> = Vec::new();
-    if let Some(drag) = world
-        .get_resource::<Dragging>()
-        .and_then(|all| all.now.as_ref())
+pub(crate) fn before_drag(world: &World) -> Aside {
+    let mut aside = Aside::new();
+    let drag = world.resource::<Dragging>().now.as_ref();
+    if let Some(drag) = drag
+        && let Some(by) = drag.done
     {
-        moved.extend(drag.done.map(|by| (drag.group.clone(), by)));
+        drag.group.note(world, by.none(), &mut aside);
     }
-    if let Some(previews) = world.get_resource::<preview::Previews>() {
-        moved.extend(previews.moved().map(|(group, by)| (group.clone(), by)));
-    }
-    for (group, by) in moved.iter().rev() {
-        group.show(world, by.none());
-    }
-    let answer = work(world);
-    for (group, by) in &moved {
-        group.show(world, *by);
-    }
-    answer
+    aside
 }
 
 /// Takes a drag back that goes on.

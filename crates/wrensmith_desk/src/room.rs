@@ -4,6 +4,7 @@
 //! Everything that the thread of the desk has.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::task::Waker;
 use std::time::{Duration, Instant};
@@ -43,6 +44,8 @@ struct Current {
     root: ProjectRoot,
     app: Sender<News>,
     dragged: DragSlot,
+    /// How many windows ask the person about unsaved edits.
+    asks: Arc<AtomicUsize>,
 }
 
 #[derive(Debug)]
@@ -96,17 +99,25 @@ impl Room {
         let number = ProjectNumber(self.count());
         let (app, news) = bounded(MOST_NEWS);
         let dragged = DragSlot::default();
+        let asks = Arc::default();
         self.project = Some(Current {
             number,
             root,
             app,
             dragged: Arc::clone(&dragged),
+            asks: Arc::clone(&asks),
         });
         project::Opened {
             number,
             news,
             dragged,
+            asks,
         }
+    }
+
+    pub(crate) fn person_is_asked(&self) -> bool {
+        let project = self.project.as_ref();
+        project.is_some_and(|project| project.asks.load(Ordering::SeqCst) > 0)
     }
 
     /// Its news ends with it.
