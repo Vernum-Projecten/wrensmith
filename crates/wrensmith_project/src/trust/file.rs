@@ -8,7 +8,7 @@ use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 use super::book::Book;
 use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
-use super::mark::FolderMark;
+use super::mark::{FolderMark, FolderNow};
 use super::proof::{Answers, TrustedGit, TrustedProject};
 use super::question::{OwnFolders, TrustQuestion};
 use crate::Foreign;
@@ -88,6 +88,7 @@ pub enum AskBecause {
     /// The project names other programs than at each earlier answer.
     ProgramsChanged,
     /// The disk was away since the answer, or it is another one, and it says too little about itself to know.
+    /// Right after it was connected that can be so for a moment only, and then the next look is right.
     /// [`TrustQuestion::answer_lasts`] says so before each answer.
     DiskWasAway,
 }
@@ -210,7 +211,7 @@ impl TrustFile {
         let document = book.read()?;
         let name = book.name(&question.root);
         let Some(entry) = document.zip(name).and_then(|(all, name)| find(&all, &name)) else {
-            return Ok(Trust::Ask(AskBecause::NeverAsked));
+            return Ok(Trust::Ask(self.when_nothing_is_known(question)));
         };
         if !entry.is_about(question) {
             let is_here = |then: &FolderMark| {
@@ -222,8 +223,14 @@ impl TrustFile {
             if is_here || !entry.is_the_project(question) {
                 return Ok(Trust::Ask(AskBecause::AnotherProject));
             }
-            // This disk is another one, or it was away. So an answer in another window ends too.
-            book.note_that_it_was_away(&question.root);
+            // This disk is another one, or it was away. So an answer in another window ends too. A question
+            // from before the last answer says nothing about that one.
+            let is_now = |now: &FolderMark| now.now(question.root.folder()) == FolderNow::Same;
+            if let Some(then) = entry.folder.as_ref()
+                && question.folder.as_ref().is_some_and(is_now)
+            {
+                book.note_that_it_was_away(&question.root, then);
+            }
             return Ok(Trust::Ask(AskBecause::DiskWasAway));
         }
         let kept = || Answers::In(book.clone());
@@ -240,6 +247,26 @@ impl TrustFile {
                 .filter(|path| !entry.ai_files.contains(&text(path.raw())))
                 .collect(),
         })))
+    }
+
+    /// Says why to ask when no answer in the memory of the app is about this folder.
+    ///
+    /// Right after a disk is connected, Linux can need a moment until it knows the UUID. So the file can have
+    /// an answer for a disk that says nothing yet.
+    fn when_nothing_is_known(&self, question: &TrustQuestion) -> AskBecause {
+        let mark = question.folder.as_ref().filter(|mark| !mark.lasts());
+        let entry = mark.and_then(|mark| {
+            // NOTE: our own design; without the file nothing says more than that nobody was asked.
+            let document = self.file.read().ok().flatten()?;
+            let entry = find(&document, &self.file.name(&question.root)?)?;
+            let is_number = entry.folder.as_ref()?.has_the_number_of(mark);
+            Some(is_number && entry.is_the_project(question))
+        });
+        match entry {
+            Some(true) => AskBecause::DiskWasAway,
+            Some(false) => AskBecause::AnotherProject,
+            None => AskBecause::NeverAsked,
+        }
     }
 
     /// Keeps the answer of the user and returns the proofs, for the project and for Git.

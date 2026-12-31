@@ -1652,7 +1652,15 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
 - Linux makes up the number of a folder on
   [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
   [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
-  can happen while the disk stays connected. It tells the moment on FAT, and not on exFAT.
+  can happen while the disk stays connected. It tells the moment on both. On
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
+  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
+  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+- [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
+  `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
+  [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
+  system of a pool. When two have the same one at the same time, the second gets another random number. So
+  a project there is known again, and at worst the app asks once more. We did not try it on a real pool.
 - Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
   twice while the computer runs. An older one gives the number of `STATX_MNT_ID` to the next disk.
   <https://man7.org/linux/man-pages/man2/statx.2.html>
