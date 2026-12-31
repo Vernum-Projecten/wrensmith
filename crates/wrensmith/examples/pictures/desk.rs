@@ -18,6 +18,9 @@ use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 /// Longer than the shell of this computer needs. It only runs out when something is wrong.
 pub(crate) const LONG: Duration = Duration::from_secs(180);
 
+/// The time between two looks.
+const PAUSE: Duration = Duration::from_millis(5);
+
 pub(crate) struct Desk {
     real: PathBuf,
     _folder: tempfile::TempDir,
@@ -230,6 +233,8 @@ pub(crate) fn wait_until(
         if std::time::Instant::now() > end {
             return false;
         }
-        std::thread::yield_now();
+        // NOTE: `TestScheduler` of gpui_scheduler 0.3.0 counts each `VisualTestContext` in a `u16`, so a loop
+        // without a pause uses them all up within seconds.
+        std::thread::sleep(PAUSE);
     }
 }
