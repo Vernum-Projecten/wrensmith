@@ -3,8 +3,7 @@
 
 # 0044: One small crate calls Windows
 
-Status: accepted, 2026-12-30. The calls for the start of a program are from 2026-12-31, and nobody has seen
-them run on Windows yet. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
+Status: accepted, 2026-12-30. The calls for the start of a program are from 2026-12-31. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
 the system without a safe library.
 
 ## Context
@@ -23,8 +22,9 @@ In Rust that call is `unsafe`, and we found no library on crates.io with a safe 
 ### A program that is in its job from the start
 
 A job object ends every program with the app. The usual way is to start a program stopped, put it into the job and
-let it go. By the code, an app that ends in between leaves the program stopped for good. We have not seen that
-happen. Windows can put a program into a job
+let it go. An app that ends in between leaves the program stopped for good. We killed a small app that started
+programs all the time: 46 of 81 times one stayed, and with the call below it was none of 2,537. The
+[research](../research.md#starting-other-programs) has the details. Windows can put a program into a job
 [while it makes it](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute),
 with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10.
 

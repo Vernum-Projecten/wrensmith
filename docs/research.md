@@ -1171,6 +1171,11 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0) puts a program into a job object on Windows after it started
   it stopped, as its source shows. We used it until we named the job for the start itself.
   <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- **A program that stays when the app ends,** tried on 31 December 2026 on Windows Server 2025 at GitHub with `ping.exe`. A small app
+  started four programs at a time without a pause and was killed after 60 to 100 ms, for 4 minutes in each way. With `process-wrap`,
+  as our app used it, 46 of 81 apps left a program for more than 5 seconds. With `PROC_THREAD_ATTRIBUTE_JOB_LIST` in our own call it
+  was none of 2,537. An app that ended itself right after the start left one 5 of 5 times, and with our call never. It says that the
+  gap is real, and not how often a person meets it.
 - Windows takes a list of jobs for a new program with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10 and Windows
   Server 2016, and a list of the files that it inherits with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. A batch file needs
   `cmd.exe` and `/c`, and the variables stand in the order of their names. Read on 2026-12-31.
