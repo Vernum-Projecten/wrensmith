@@ -85,6 +85,17 @@ impl Problems {
         }
     }
 
+    /// Takes back a problem of the scene in front, because its cause is gone. It is told anew when that
+    /// comes back.
+    pub(super) fn take_back(&mut self, trouble: &Trouble) {
+        if !self.known.remove(&(None, trouble.text.clone())) {
+            return;
+        }
+        let problem = trouble.clone().into_event(None, self.scene.clone());
+        self.waiting.retain(|event| *event != problem);
+        self.push(trouble.is_gone(self.scene.clone()));
+    }
+
     /// Tells the app something that belongs to no scene, or that was looked at already.
     pub(crate) fn push(&mut self, event: Event) {
         // The app did not take the same one yet, from before the scene was opened again.

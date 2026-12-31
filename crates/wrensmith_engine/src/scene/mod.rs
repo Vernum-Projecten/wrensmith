@@ -8,6 +8,7 @@
 //! [`value`] turns the values into those of Bevy. The things in the world follow the document, and
 //! only for the scene that is in the view.
 
+mod directx;
 mod files;
 mod letters;
 mod limits;
@@ -23,7 +24,6 @@ mod refused;
 mod shapes;
 mod shown;
 mod source;
-mod sprites;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -80,7 +80,7 @@ impl Plugin for ScenePlugin {
         refused::add_to(app);
         shapes::add_to(app);
         shown::add_to(app);
-        sprites::add_to(app);
+        directx::add_to(app);
         letters::add_to(app);
     }
 }

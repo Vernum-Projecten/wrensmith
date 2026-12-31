@@ -123,13 +123,33 @@ fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) 
     assert_eq!(starts(&desk).len(), 3);
 }
 
-/// Lets the engine work for a while, and then its driver refuses something.
-fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
-    cx.executor().advance_clock(Duration::from_secs(90));
+/// A line in Problems is true as long as it stands there.
+#[gpui_kit::test]
+fn a_problem_that_is_over_goes_and_can_come_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["fading.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("fading.bsn", window, cx);
+    wait_words("Bevy 0.20 has a fault there", cx);
+    wait_for("the picture", cx, draws("fading.bsn"));
+    click_the_view(window, cx);
+    key_down("g", window, cx);
+    wait_words("There are no problems.", cx);
+    key_down("c", window, cx);
+    wait_words("Bevy 0.20 has a fault there", cx);
+}
+
+fn click_the_view(window: AnyWindowHandle, cx: &mut TestAppContext) {
     activate(window, cx);
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
     let inside = view.origin + point(px(10.), px(20.));
     VisualTestContext::from_window(window, cx).simulate_click(inside, Modifiers::default());
+}
+
+/// Lets the engine work for a while, and then its driver refuses something.
+fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(90));
+    click_the_view(window, cx);
     key_down("x", window, cx);
     let last = starts(desk).pop().unwrap();
     wait_so("the end of the engine", cx, |_| !is_running(last));

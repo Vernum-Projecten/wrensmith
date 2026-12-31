@@ -51,6 +51,12 @@ impl Trouble {
         }
     }
 
+    /// Says that this scene does not have it any more.
+    pub(crate) fn is_gone(&self, scene: Option<PathInProject>) -> Event {
+        let reason = self.reason.code;
+        Event::ProblemGone { scene, reason }
+    }
+
     /// Says that a scene cannot be read.
     pub(crate) fn in_scene(self, line: Option<u32>) -> Refusal {
         Refusal::SceneNotReadable {
