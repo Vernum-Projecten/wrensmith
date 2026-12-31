@@ -14,6 +14,7 @@ mod tests;
 mod tests_of_keys;
 #[cfg(test)]
 mod tests_of_programs;
+mod updates;
 
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::group_box::GroupBoxVariant;
@@ -96,7 +97,7 @@ struct SettingsWindow {
     programs: Entity<Programs>,
     focus: FocusHandle,
     _place: Option<Entity<Remembered>>,
-    _subscriptions: [Subscription; 10],
+    _subscriptions: [Subscription; 11],
 }
 
 impl SettingsWindow {
@@ -108,6 +109,7 @@ impl SettingsWindow {
         let names = Text::new("editor_settings.find_by_name");
         let names = cx.new(|cx| InputState::new(window, cx).placeholder(names));
         let programs = cx.new(Programs::new);
+        let updating = crate::updates::the(cx);
         let seen = cx.weak_entity();
         // The window is still being made.
         cx.defer(move |cx| drop(seen.update(cx, |this, cx| this.are_seen(cx))));
@@ -130,6 +132,7 @@ impl SettingsWindow {
                 cx.observe(&find, |_, _, cx| cx.notify()),
                 cx.observe(&names, |_, _, cx| cx.notify()),
                 cx.observe(&programs, |_, _, cx| cx.notify()),
+                cx.observe(&updating, |_, _, cx| cx.notify()),
             ],
             _place: Remembered::new(Which::Settings, window, cx),
             state,
@@ -150,10 +153,11 @@ impl SettingsWindow {
 }
 
 /// The settings of each page, in the order of the pages.
-const PAGES: [&[Name]; 3] = [
+const PAGES: [&[Name]; 4] = [
     &[Name::Theme, Name::Contrast, Name::Size, Name::Language],
     &[Name::Shortcuts],
     &[Name::Git, Name::Cargo],
+    &[Name::Updates],
 ];
 
 impl Render for SettingsWindow {
@@ -178,13 +182,15 @@ impl Render for SettingsWindow {
         let general = general::page(card, is_searching);
         let shortcuts = shortcuts::page(&self.names, &self.find, &search, cx);
         let programs = programs::page(card, &self.programs);
+        let updates = updates::page(card, is_searching);
         let settings = Settings::new("editor-settings")
             .state(&self.state)
             .sidebar_width(list)
             .sidebar_size_range(scaled(120., cx).min(list)..most.max(list))
             .page(general.header_style(&heading))
             .page(shortcuts.header_style(&heading))
-            .page(programs.header_style(&heading));
+            .page(programs.header_style(&heading))
+            .page(updates.header_style(&heading));
         closes_window(v_flex())
             .key_context(CONTEXTS)
             .track_focus(&self.focus)
