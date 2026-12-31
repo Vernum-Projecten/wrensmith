@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
@@ -184,6 +185,63 @@ fn an_engine_that_never_comes_is_given_up_and_told(cx: &mut TestAppContext) {
     fs::remove_file(desk.path("programs/dies")).unwrap();
     click("start-again", cx);
     wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// The fault of no scene, so none is closed or counted.
+fn is_tried_often_and_then_told(fault: &str, words: &str, cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &format!("{fault} ").repeat(5)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    let clock = cx.executor().now();
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    wait_words(words, cx);
+    assert_eq!(starts(&desk).len(), 5, "the first start and four more");
+    let took = cx.executor().now().duration_since(clock);
+    assert!(took >= Duration::from_secs(20), "only {took:?} of pauses");
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 6);
+}
+
+#[gpui_kit::test]
+fn a_graphics_card_that_does_not_open_is_tried_often_and_then_told(cx: &mut TestAppContext) {
+    is_tried_often_and_then_told("card", "The graphics card did not open", cx);
+}
+
+#[gpui_kit::test]
+fn a_shader_that_the_driver_refuses_is_tried_often_and_then_told(cx: &mut TestAppContext) {
+    is_tried_often_and_then_told("shader", "could not prepare a part of the 3D view", cx);
+}
+
+/// The scene ends the engine twice, and in between it was the graphics card.
+fn stays_closed_after_the_second_time(fault: &str, cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &format!("crash {fault} crash")).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert!(closed_scenes(&desk).contains("island.bsn"));
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_is_known_although_the_card_did_not_open_once(
+    cx: &mut TestAppContext,
+) {
+    stays_closed_after_the_second_time("card", cx);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_is_known_although_a_shader_was_refused_once(
+    cx: &mut TestAppContext,
+) {
+    stays_closed_after_the_second_time("shader", cx);
 }
 
 #[gpui_kit::test]

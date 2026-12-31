@@ -86,6 +86,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     drop(scene);
     waits(to)?;
     right_to_left(to)?;
+    faults_of_the_card(to)?;
     troubles(to)
 }
 
@@ -126,6 +127,24 @@ fn right_to_left(to: &Path) -> Made {
     show(&mut scene, "empty.bsn")?;
     scene.wait_for("open-again")?;
     scene.draw("scene-rtl-empty", to)
+}
+
+/// A fault of the graphics card, while the app tries again and after it gave up.
+fn faults_of_the_card(to: &Path) -> Made {
+    for fault in ["card", "shader"] {
+        let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+        desk::write(&desk.path("programs/ends"), &format!("{fault} ").repeat(5))?;
+        let starts = desk.path("programs/starts");
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, "island.bsn")?;
+        scene.wait("the fourth engine", &|_| {
+            fs::read_to_string(&starts).is_ok_and(|all| all.lines().count() >= 4)
+        })?;
+        scene.draw(&format!("scene-{fault}-again"), to)?;
+        scene.wait_for("start-again")?;
+        scene.draw(&format!("scene-{fault}-gave-up"), to)?;
+    }
+    Ok(())
 }
 
 fn troubles(to: &Path) -> Made {

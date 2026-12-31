@@ -156,7 +156,9 @@ sequenceDiagram
   while it opens. Any picture shows that the engine works, and then the counting begins anew, also
   after the tab closed or the person started the 3D view again. A scene that ends the engine after
   its first picture stays closed after the third time. An hour of work in between begins that
-  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  counting anew. When the engine says that the graphics card did not open, or that its driver refused
+  a shader, no scene is counted or closed. The app starts the engine again after each pause, and at the
+  end it says that reason. `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
   it when the engine named a lost graphics card, a driver that built no shader, the system or its own
   mistake as the reason. Then the

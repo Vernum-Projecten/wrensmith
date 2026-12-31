@@ -48,6 +48,16 @@ impl Problem {
         )
     }
 
+    /// Whether the graphics card or its driver failed by itself. That can go away, and another scene
+    /// would have ended the engine too.
+    fn is_of_the_card(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        matches!(
+            code,
+            Some(ReasonCode::GraphicsNotOpened | ReasonCode::ShaderRefused)
+        )
+    }
+
     /// Whether something is missing in the picture or in the scene, or the engine ended. The
     /// others only say how the engine shows it.
     pub(crate) fn is_error(&self) -> bool {
@@ -106,6 +116,11 @@ impl Problems {
         let of_scene = self.scenes.get(scene).into_iter().flatten();
         let mut all = of_scene.chain(&self.engine);
         all.rfind(|problem| problem.is_fatal())
+    }
+
+    /// Returns the fault of the graphics card that ended the engine, which names no scene.
+    pub(super) fn of_the_card(&self) -> Option<&Problem> {
+        self.engine.iter().find(|problem| problem.is_of_the_card())
     }
 
     /// Returns what belongs to the engine and to these scenes.

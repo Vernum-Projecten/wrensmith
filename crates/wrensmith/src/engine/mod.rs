@@ -703,10 +703,13 @@ impl Engine {
             self.gave_up(Some(Why::NoGraphics), cx);
             return;
         }
-        self.find_the_guilty(state, worked, cx);
+        let fault = self.problems.of_the_card().cloned();
+        if fault.is_none() {
+            self.find_the_guilty(state, worked, cx);
+        }
         self.stop(cx);
         if self.is_wanted() {
-            self.begin_after_a_pause(None, cx);
+            self.begin_after_a_pause(fault.map(Why::Card), cx);
         }
         cx.notify();
     }
