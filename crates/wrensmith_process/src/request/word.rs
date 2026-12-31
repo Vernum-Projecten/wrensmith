@@ -31,7 +31,7 @@ impl<T> UserChoice<T> {
         Self(value)
     }
 
-    pub(super) fn into_value(self) -> T {
+    pub(crate) fn into_value(self) -> T {
         self.0
     }
 }

@@ -37,17 +37,22 @@ use bevy::transform::components::Transform;
 use bevy::utils::default;
 use bevy::window::{PrimaryWindow, Window};
 use bevy::world_serialization::DynamicWorldRoot;
+use wrensmith_link::message::{Input, InputNumber};
 
 use super::Redraw;
 use super::redraw::is_worked_out;
+use crate::input;
 use crate::picture::Outlook;
 use crate::scene::Files;
+use crate::show::{GridLook, Plain};
 use crate::start::plugins;
 
 pub(super) const READY: Outlook = Outlook {
     owes: false,
     can_send: true,
+    is_whole: true,
     is_late: false,
+    has_all: true,
 };
 
 pub(crate) fn engine() -> App {
@@ -83,8 +88,21 @@ pub(crate) fn round(app: &mut App) -> bool {
     draws
 }
 
+/// Lets the engine hear inputs that came together, and works as many rounds as they need.
+pub(crate) fn hear(app: &mut App, inputs: &[Input]) {
+    for input in inputs {
+        input::add(app.world_mut(), InputNumber::default(), Some(input.clone()));
+    }
+    let mut more = input::give_round(app.world_mut());
+    round(app);
+    while more {
+        more = input::give_round(app.world_mut());
+        round(app);
+    }
+}
+
 /// Works until nothing asks for a picture, and says whether that happens.
-fn rests(app: &mut App) -> bool {
+pub(crate) fn rests(app: &mut App) -> bool {
     (0..30).any(|_| !round(app))
 }
 
@@ -333,7 +351,9 @@ fn every_kind_of_asset_has_its_place() {
     draws::<ColorMaterial>(&mut app, left);
     draws::<SpriteMeshMaterial>(&mut app, left);
     draws::<TilemapChunkMaterial>(&mut app, left);
-    assert_eq!(all - kinds.len(), 14, "one of these has another name");
+    draws::<GridLook>(&mut app, left);
+    draws::<Plain>(&mut app, left);
+    assert_eq!(all - kinds.len(), 16, "one of these has another name");
     kinds.sort_unstable();
     // Things are made from these, or they move things, and that is seen on the things.
     let not_drawn = [
@@ -348,6 +368,8 @@ fn every_kind_of_asset_has_its_place() {
         "bevy_gltf::assets::GltfPrimitive",
         "bevy_gltf::assets::GltfSkin",
         "bevy_gltf::material::GltfMaterial",
+        // Whoever changes the edges of the triangles asks, see `show/shading.rs`.
+        "bevy_pbr::wireframe::WireframeMaterial",
         "bevy_scene::scene_patch::SceneListPatch",
         "bevy_scene::scene_patch::ScenePatch",
         "bevy_world_serialization::dynamic_world::DynamicWorld",

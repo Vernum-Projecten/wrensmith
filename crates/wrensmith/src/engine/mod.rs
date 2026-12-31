@@ -36,7 +36,7 @@ use wrensmith_project::bevy::SUPPORTED;
 use wrensmith_project::look::{BevyVersion, Game};
 use wrensmith_project::trust::TrustedProject;
 
-use crate::tools;
+use crate::{tasks, tools};
 use blame::{Ends, With};
 use closed::Closed;
 use problems::Problems;
@@ -83,10 +83,19 @@ pub(crate) struct Engine {
 
 #[derive(Clone, Eq, PartialEq)]
 struct Trusted {
-    folder: ProjectFolder,
-    /// The same folder, for the files of the app.
+    project: TrustedProject,
+    /// The folder of the game, as `cargo run` has it.
     place: PathBuf,
     bevy: Version,
+}
+
+impl Trusted {
+    /// Marks the folder for the engine. Returns nothing when it is not the one that the person trusts.
+    fn folder(&self) -> Option<ProjectFolder> {
+        let place = self.project.root().resolve(&self.place).ok()?;
+        let mark = self.project.mark_of(&place).ok()?;
+        ProjectFolder::new(&self.place, mark).ok()
+    }
 }
 
 /// How far the engine is.
@@ -193,16 +202,12 @@ impl Engine {
     }
 
     /// Lets the engine run for a game that the person trusts.
-    pub(crate) fn allow(&mut self, _: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
+    pub(crate) fn allow(&mut self, project: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
         // As `cargo run` does it, the files of a game are beside its `Cargo.toml`.
-        let folder = game.manifest.absolute().parent();
-        let folder = folder.and_then(|it| {
-            let folder = ProjectFolder::try_from(it.as_os_str().to_owned()).ok()?;
-            Some((folder, it.to_owned()))
-        });
-        let game = folder.map(|(folder, place)| Trusted {
-            folder,
-            place,
+        let place = game.manifest.absolute().parent();
+        let game = place.map(|place| Trusted {
+            project: project.clone(),
+            place: place.to_owned(),
             bevy: match &game.bevy.version {
                 BevyVersion::Exact(version) => version.clone(),
                 // Without a lock file Cargo takes the newest one that fits, and the engine too.
@@ -409,9 +414,12 @@ impl Engine {
     }
 
     fn begin(&mut self, pause: Duration, is_again: bool, cx: &mut Context<Self>) {
-        let Some(Trusted { bevy, .. }) = self.game.clone() else {
+        let Some(game) = self.game.clone() else {
             return;
         };
+        let bevy = game.bevy.clone();
+        // It asks the disk, and one of a network can take long.
+        let folder = tasks::on_own_thread("folder", move || game.folder(), cx);
         self.stage = Stage::Starts {
             process: None,
             is_again,
@@ -434,6 +442,10 @@ impl Engine {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
                 return;
             };
+            let Some(folder) = folder.await else {
+                drop(this.update(cx, |this, cx| this.gave_up(Some(Why::Project), cx)));
+                return;
+            };
             let begun = this.update(cx, |this, _| {
                 let own = Process::start(programs, folders, bevy);
                 let joined = own.joined();
@@ -453,7 +465,10 @@ impl Engine {
                 }
             };
             let own = Arc::clone(&link);
-            if this.update(cx, |this, cx| this.joined(own, cx)).is_err() {
+            if this
+                .update(cx, |this, cx| this.joined(own, folder, cx))
+                .is_err()
+            {
                 return;
             }
             while let Some(news) = link.next_news().await {
@@ -508,14 +523,13 @@ impl Engine {
         }
     }
 
-    fn joined(&mut self, link: Arc<Link>, cx: &mut Context<Self>) {
+    fn joined(&mut self, link: Arc<Link>, folder: ProjectFolder, cx: &mut Context<Self>) {
         let Stage::Starts { process, .. } = &mut self.stage else {
             return;
         };
-        let (Some(process), Some(game)) = (process.take(), &self.game) else {
+        let Some(process) = process.take() else {
             return;
         };
-        let folder = game.folder.clone();
         let opened = link.ask(
             OpenProject {
                 folder,

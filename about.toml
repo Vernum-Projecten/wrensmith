@@ -38,6 +38,9 @@ accepted = ["MPL-2.0"]
 [bevy_text]
 accepted = ["OFL-1.1"]
 
+[winx]
+accepted = ["Apache-2.0 WITH LLVM-exception"]
+
 # What stands inside a library, and has a licence of its own. scripts/licences.sh fails when a new version
 # has another text, and then somebody has to read it. What comes from elsewhere is in site/licences.hbs.
 

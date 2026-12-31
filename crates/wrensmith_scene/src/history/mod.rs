@@ -7,12 +7,12 @@ mod step;
 #[cfg(test)]
 mod tests;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use wrensmith_bsn::Mistake;
 
-use crate::command::Command;
-use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId};
+use crate::command::{Command, Gesture};
+use crate::document::{Broken, Change, Changes, Document, Held, ListId, Part, Seen, ThingId};
 use crate::edit::{EditError, Types, Work};
 use crate::file::Fingerprint;
 use crate::reload;
@@ -38,6 +38,16 @@ pub(crate) struct Steps {
     pub(crate) done: Vec<Step>,
     /// The step that is done again next is the last.
     pub(crate) undone: Vec<Step>,
+}
+
+/// What the first edit of a gesture pushed out of the list of undo, while that gesture goes on. It
+/// comes back when the gesture is cancelled.
+#[derive(Debug)]
+struct Aside {
+    /// The step of the gesture.
+    step: StepId,
+    undone: Vec<Step>,
+    saved: Option<usize>,
 }
 
 /// What a command, undo or a new look at the file did.
@@ -114,6 +124,7 @@ pub struct OpenScene {
     pub(crate) done: VecDeque<Step>,
     /// The step that is done again next is the last.
     pub(crate) undone: Vec<Step>,
+    aside: Option<Aside>,
     pub(crate) next_step: u64,
     /// How many steps were done when the scene was last the same as its file. Nothing when no
     /// step leads there any more.
@@ -158,6 +169,7 @@ impl OpenScene {
             document: Document::read(text)?,
             done: VecDeque::new(),
             undone: Vec::new(),
+            aside: None,
             next_step: 1,
             saved: None,
             disk: None,
@@ -257,12 +269,13 @@ impl OpenScene {
 
     /// Puts a step into the list, or adds it to the gesture that goes on.
     fn remember(&mut self, command: &Command, things: Vec<ThingId>, back: Vec<Change>) -> StepId {
-        self.forget_undone();
         self.count_revision();
         let is_saved = self.saved == Some(self.done.len());
         let tree = &self.document.tree;
         if let Some(last) = self.done.back_mut()
             && !is_saved
+            // Undo ends a gesture too.
+            && self.undone.is_empty()
             && last.goes_on(command)
         {
             last.add(tree, things, back);
@@ -272,6 +285,8 @@ impl OpenScene {
         }
         let id = StepId(self.next_step);
         self.next_step = self.next_step.saturating_add(1);
+        self.forget_undone(command.gesture.map(|_| id));
+        let tree = &self.document.tree;
         let step = Step::new(tree, id, command, things, back);
         self.done.push_back(step);
         self.forget_oldest();
@@ -285,6 +300,7 @@ impl OpenScene {
     /// Returns an error when the list does not fit the scene, which is a mistake in Wrensmith.
     /// The scene stays as it was, and the list is emptied.
     pub fn undo(&mut self) -> Result<Option<Done>, Broken> {
+        self.forget_aside();
         let mut seen = Seen::default();
         let step = self.step_back(&mut seen)?;
         Ok(self.sum_up(step, seen))
@@ -296,8 +312,39 @@ impl OpenScene {
     ///
     /// The same as for [`OpenScene::undo`].
     pub fn redo(&mut self) -> Result<Option<Done>, Broken> {
+        self.forget_aside();
         let mut seen = Seen::default();
         let step = self.step_on(&mut seen)?;
+        Ok(self.sum_up(step, seen))
+    }
+
+    /// Takes a gesture back as if it had never begun. Nobody can do it again, and what could be done
+    /// again before it can be so now.
+    ///
+    /// Nothing happens when the gesture is over, for example because somebody else edited since, or
+    /// because the scene was saved.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`OpenScene::undo`].
+    pub fn cancel(&mut self, gesture: Gesture) -> Result<Option<Done>, Broken> {
+        let last = self.done.back();
+        let last = last.filter(|step| step.gesture == Some(gesture));
+        let last = last.map(|step| step.id);
+        if self.aside.as_ref().map(|aside| aside.step) != last || last.is_none() {
+            return Ok(None);
+        }
+        let mut seen = Seen::default();
+        let step = self.step_back(&mut seen)?;
+        if let Some(gone) = self.undone.pop() {
+            self.forget_step(&gone);
+        }
+        let now = self.done.len();
+        self.saved = self.saved.filter(|saved| *saved <= now);
+        if let Some(aside) = self.aside.take() {
+            self.undone = aside.undone;
+            self.saved = self.saved.or(aside.saved);
+        }
         Ok(self.sum_up(step, seen))
     }
 
@@ -309,6 +356,7 @@ impl OpenScene {
     ///
     /// The same as for [`OpenScene::undo`].
     pub fn go_to(&mut self, step: Option<StepId>) -> Result<Option<Done>, Broken> {
+        self.forget_aside();
         let mut seen = Seen::default();
         let is_it = |found: &Step| Some(found.id) == step;
         let back = match step {
@@ -481,6 +529,7 @@ impl OpenScene {
     pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
         self.saved = Some(self.done.len());
         self.disk = Some(disk);
+        self.forget_where_saved();
         self.forget_saves();
         (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
@@ -500,6 +549,7 @@ impl OpenScene {
             None => (moment == self.forgotten).then_some(0),
         };
         self.disk = Some(disk);
+        self.forget_where_saved();
         (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
     }
@@ -517,6 +567,7 @@ impl OpenScene {
     pub(crate) fn is_nowhere(&mut self) {
         self.went_at = self.saved_moment().or(self.went_at);
         (self.saved, self.disk) = (None, None);
+        self.forget_where_saved();
         self.forget_saves();
         self.count_revision();
     }
@@ -527,8 +578,16 @@ impl OpenScene {
         self.first_save = self.next_save;
     }
 
+    /// The file has something else now than before the gesture.
+    const fn forget_where_saved(&mut self) {
+        if let Some(aside) = &mut self.aside {
+            aside.saved = None;
+        }
+    }
+
     /// Makes the next command a step of its own.
     pub(crate) fn end_gesture(&mut self) {
+        self.forget_aside();
         if let Some(step) = self.done.back_mut() {
             step.gesture = None;
         }
@@ -540,13 +599,50 @@ impl OpenScene {
         }
     }
 
-    /// Forgets the steps that could be done again. A new edit goes another way.
-    fn forget_undone(&mut self) {
-        for step in std::mem::take(&mut self.undone) {
-            self.forget_step(&step);
+    /// Forgets the steps that could be done again. A new edit goes another way. When it begins a
+    /// gesture, they are put aside.
+    fn forget_undone(&mut self, gesture: Option<StepId>) {
+        self.forget_aside();
+        let undone = std::mem::take(&mut self.undone);
+        let saved = self.saved;
+        let now = self.done.len();
+        self.saved = saved.filter(|saved| *saved <= now);
+        if let Some(step) = gesture {
+            self.aside = Some(Aside {
+                step,
+                undone,
+                saved,
+            });
+        } else {
+            for step in undone {
+                self.forget_step(&step);
+            }
         }
-        if self.saved.is_some_and(|saved| saved > self.done.len()) {
-            self.saved = None;
+    }
+
+    /// Returns the things and lists that only a cancelled gesture can bring back.
+    pub(crate) fn put_aside(&self) -> (BTreeSet<ThingId>, BTreeSet<ListId>) {
+        let tree = &self.document.tree;
+        let (mut things, mut lists) = (BTreeSet::new(), BTreeSet::new());
+        let steps = self.aside.iter().flat_map(|aside| &aside.undone);
+        for held in steps.flat_map(Step::held) {
+            match held {
+                Held::Thing(thing) => things.extend(tree.with_all_in_it(thing)),
+                Held::List(list) => {
+                    lists.insert(list);
+                    things.extend(tree.all_of(list));
+                }
+            }
+        }
+        let found = things.iter().filter_map(|thing| tree.things.get(thing));
+        lists.extend(found.flat_map(|thing| thing.parts.iter().filter_map(Part::list)));
+        (things, lists)
+    }
+
+    /// Forgets what a gesture put aside, because it is over.
+    fn forget_aside(&mut self) {
+        for step in self.aside.take().into_iter().flat_map(|aside| aside.undone) {
+            self.forget_step(&step);
         }
     }
 
@@ -562,6 +658,9 @@ impl OpenScene {
             self.forget_step(&step);
             self.forgotten = step.id;
             self.saved = self.saved.and_then(|saved| saved.checked_sub(1));
+            if let Some(aside) = &mut self.aside {
+                aside.saved = aside.saved.and_then(|saved| saved.checked_sub(1));
+            }
             if self.saved.is_none() {
                 self.forgot_unsaved = true;
             }
@@ -604,12 +703,15 @@ impl OpenScene {
             self.document = document;
         }
         (self.done, self.undone, self.saved) = (VecDeque::new(), Vec::new(), None);
+        self.aside = None;
         (self.forgot_unsaved, self.went_at) = (true, None);
     }
 
     /// Empties the list when it cannot be trusted.
     fn forget_all(&mut self) {
-        let steps: Vec<Step> = self.done.drain(..).chain(self.undone.drain(..)).collect();
+        let aside = self.aside.take().into_iter().flat_map(|aside| aside.undone);
+        let steps = self.done.drain(..).chain(self.undone.drain(..));
+        let steps: Vec<Step> = steps.chain(aside).collect();
         for held in steps.iter().flat_map(Step::held) {
             if let Held::Thing(thing) = held
                 && self.document.tree.is_here(thing)

@@ -7,13 +7,13 @@ use std::fs;
 
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
-    CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
-    UnsavedEdits,
+    CloseProject, CloseScene, Event, HelperKind, LoadScene, LookAtScene, OpenProject, Reason,
+    ReasonCode, Refusal, SceneFile, UnsavedEdits, ViewChange,
 };
 
 use crate::ENGINE;
 use crate::app_side::{
-    LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view,
+    LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view, wait_until,
 };
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
 
@@ -28,9 +28,13 @@ fn refusal<T: std::fmt::Debug>(answer: Result<T, AskError>) -> Refusal {
 }
 
 fn close(running: &Running, path: &str) -> Result<(), AskError> {
+    close_with(running, path, UnsavedEdits::Keep)
+}
+
+fn close_with(running: &Running, path: &str, unsaved: UnsavedEdits) -> Result<(), AskError> {
     let question = CloseScene {
         scene: scene(path),
-        unsaved: UnsavedEdits::Keep,
+        unsaved,
     };
     running.engine.ask(question, LONG).wait().map(|_| ())
 }
@@ -49,7 +53,7 @@ fn a_scene_needs_a_project() -> Outcome {
     let closed = running.engine.ask(CloseProject::default(), LONG).wait();
     running.explain("close the project", closed)?;
     let gone = Project::new()?;
-    let folder = (&gone.root()?).into();
+    let folder = gone.trusted()?;
     drop(gone);
     let opened = running
         .engine
@@ -116,9 +120,21 @@ fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
     );
     // It is open, so its file is not needed any more.
     fs::remove_file(project.path("assets/red.bsn"))?;
+    wait_until("the news that it is gone", || {
+        let scene = scene("assets/red.bsn");
+        let state = running.engine.ask(LookAtScene { scene }, LONG).wait()?;
+        Ok(state.file == SceneFile::Gone)
+    })?;
     running.load("assets/red.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    close(&running, "assets/red.bsn")?;
+    // The view has the only copy now.
+    assert_eq!(
+        refusal(close(&running, "assets/red.bsn")),
+        Refusal::HasUnsavedEdits {
+            scenes: vec![scene("assets/red.bsn")]
+        }
+    );
+    close_with(&running, "assets/red.bsn", UnsavedEdits::ThrowAway)?;
     running.wait_for_picture(size, |picture| !is_red(middle(picture)))?;
     close(&running, "assets/green.bsn")?;
     assert_eq!(
@@ -137,6 +153,11 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
         write_cube(&project.path("assets"), colour)?;
         project.write("assets/deep.bsn", deep_scene(1)?)?;
     }
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     running.open(&first)?;
     running.load("assets/deep.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
@@ -144,7 +165,7 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
     for _ in 0..3 {
         for (project, fits) in turns {
             // Nobody waits between these two.
-            let folder = (&project.root()?).into();
+            let folder = project.trusted()?;
             let opened = running.engine.ask(
                 OpenProject {
                     folder,
@@ -160,6 +181,40 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
             loaded.wait()?;
             running.wait_for_picture(size, |picture| fits(middle(picture)))?;
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_model_that_is_still_read_stays_out_of_the_next_project() -> Outcome {
+    /// Reading this takes longer than closing a project.
+    const LARGE: u64 = 64 << 20;
+    let (first, second) = (Project::new()?, Project::new()?);
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
+    for (project, colour) in [(&first, [0.8, 0.05, 0.05]), (&second, [0.05, 0.6, 0.05])] {
+        write_cube(&project.path("assets"), colour)?;
+        project.write("assets/deep.bsn", deep_scene(1)?)?;
+    }
+    // The model of the first one names a large file too, which is all zeros.
+    fs::File::create(first.path("assets/models/large.bin"))?.set_len(LARGE)?;
+    let model = first.path("assets/models/cube.gltf");
+    let text = fs::read_to_string(&model)?;
+    let (before, _) = text.rsplit_once(']').ok_or("a list of files")?;
+    let text = format!("{before}, {{ \"uri\": \"large.bin\", \"byteLength\": {LARGE} }}] }}");
+    fs::write(&model, text)?;
+    for _ in 0..3 {
+        running.open(&first)?;
+        running.load("assets/deep.bsn")?;
+        // Nobody waits for its model.
+        running.open(&second)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     }
     Ok(())
 }
@@ -311,6 +366,11 @@ fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
         .with("bevy_camera::clear_color::ClearColor")
         .with("glam::Vec3");
     assert_eq!(reason, Some(expected));
+    // The axes of the grid cross in the middle of the view, and one of them is red.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     let input = running.engine.input(view(64, 64, 1.0));
     let picture = running.wait_for_picture(input, |_| true)?;
     assert!(!is_red(middle(&picture)), "it changed the background");

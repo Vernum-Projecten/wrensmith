@@ -24,6 +24,7 @@ use crate::pieces::{button, muted, text};
 use crate::theme::{TextSizes, scaled};
 use crate::window::reading;
 use crate::{home, projects};
+use wrensmith_project::trust::AnswerLasts;
 
 /// The guide of Bevy for a game that goes to a newer version.
 const MIGRATION: &str = "https://bevy.org/learn/migration-guides/introduction/";
@@ -170,15 +171,26 @@ impl Render for Body {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let opening = self.opening.read(cx);
         let scroll = opening.scroll.clone();
-        let parts = opening
+        let mut parts = opening
             .asks(self.number)
             .map_or_else(Vec::new, |now| parts(now, &self.opening, cx));
+        parts.extend(waiting(opening, cx));
         reading::scrolls_with_keys(v_flex(), &scroll)
             .min_h_0()
             .w_full()
             .text_normal()
             .child(reading::text("opening", &scroll, parts))
     }
+}
+
+/// Says that other folders wait for this one, so that nobody thinks that they are lost.
+fn waiting(opening: &Opening, cx: &App) -> Option<AnyElement> {
+    let first = opening.waiting.front()?;
+    let count = u64::try_from(opening.waiting.len()).unwrap_or(u64::MAX);
+    let name = first.folder.file_name().unwrap_or(first.folder.as_os_str());
+    let name = Foreign::<String>::from(&*name.to_string_lossy()).to_string();
+    let words = Text::new("opening.waiting").count(count, &[("name", &name)]);
+    Some(muted("waiting", words, cx).into_any_element())
 }
 
 fn parts(now: &Now, opening: &Entity<Opening>, cx: &App) -> Vec<AnyElement> {
@@ -281,7 +293,8 @@ impl Buttons {
                 Opening::choose,
             )),
             Stage::Ask(asked) => {
-                let cannot = !asked.question.unreadable.is_empty();
+                let cannot = !asked.question.unreadable.is_empty()
+                    || asked.question.answer_lasts() == AnswerLasts::Never;
                 if cannot {
                     buttons.push(self.act(
                         button("look-again", Text::new("opening.look_again")),

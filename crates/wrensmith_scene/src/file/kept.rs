@@ -356,12 +356,18 @@ impl<'a> KeptStep<'a> {
 impl<'a> KeptScene<'a> {
     pub(super) fn of(scene: &'a OpenScene, file: &'a str) -> Self {
         let tree = &scene.document.tree;
-        let things = tree.things.iter().map(|(id, thing)| KeptThing {
+        // A gesture that goes on is over after a crash.
+        let (things_aside, lists_aside) = scene.put_aside();
+        let things = tree.things.iter();
+        let things = things.filter(|(id, _)| !things_aside.contains(*id));
+        let things = things.map(|(id, thing)| KeptThing {
             id: id.0,
             frame: KeptFrame::of(&thing.frame),
             parts: thing.parts.iter().map(KeptPart::of).collect(),
         });
-        let lists = tree.lists.iter().map(|(id, list)| KeptList {
+        let lists = tree.lists.iter();
+        let lists = lists.filter(|(id, _)| !lists_aside.contains(*id));
+        let lists = lists.map(|(id, list)| KeptList {
             id: id.0,
             things: tree.children(*id).map(|thing| thing.0).collect(),
             tail: text(&list.tail),

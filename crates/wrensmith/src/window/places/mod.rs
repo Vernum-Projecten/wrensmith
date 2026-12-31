@@ -34,6 +34,7 @@ pub(crate) enum Which {
     /// The start screen.
     Main,
     About,
+    Settings,
     Project(ProjectRoot),
 }
 
@@ -42,6 +43,7 @@ impl Which {
         match self {
             Self::Main => WindowOwner::App,
             Self::About => WindowOwner::About,
+            Self::Settings => WindowOwner::Settings,
             Self::Project(root) => WindowOwner::Project(root),
         }
     }
@@ -51,6 +53,7 @@ impl Which {
         match self {
             Self::Main => "start screen",
             Self::About => "about",
+            Self::Settings => "settings",
             Self::Project(_) => "project",
         }
     }
@@ -145,7 +148,7 @@ fn known(which: &Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace>
     };
     let place = match which {
         Which::Project(_) => of(which).or_else(|| of(&Which::Main)),
-        Which::Main | Which::About => of(which),
+        Which::Main | Which::About | Which::Settings => of(which),
     }?;
     let limits = WindowLimits {
         title_bar_height: title_bar_height(cx).into(),

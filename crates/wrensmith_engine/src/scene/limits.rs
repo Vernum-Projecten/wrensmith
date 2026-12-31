@@ -5,8 +5,8 @@
 
 use std::error::Error;
 use std::fmt;
+use std::fs::File;
 use std::io::{self, Read};
-use std::path::Path;
 
 use wrensmith_link::message::ReasonCode;
 
@@ -124,8 +124,11 @@ impl From<Beyond> for io::Error {
 
 /// Reads a file, and stops when it is larger than the limit, also when it grows meanwhile. Calls
 /// `moves` after each part of a mebibyte.
-pub(super) fn read_at_most(file: &Path, most: u64, mut moves: impl FnMut()) -> io::Result<Vec<u8>> {
-    let mut file = std::fs::File::open(file)?;
+pub(super) fn read_at_most(
+    mut file: File,
+    most: u64,
+    mut moves: impl FnMut(),
+) -> io::Result<Vec<u8>> {
     let length = file.metadata()?.len();
     if length > most {
         return Err(Beyond::Size { most }.into());
@@ -157,13 +160,13 @@ mod tests {
         let folder = tempfile::tempdir()?;
         let file = folder.path().join("a");
         fs::write(&file, [7; 100])?;
-        assert_eq!(read_at_most(&file, 100, || {})?.len(), 100);
-        let refused = read_at_most(&file, 99, || {}).expect_err("it is too large");
+        assert_eq!(read_at_most(fs::File::open(&file)?, 100, || {})?.len(), 100);
+        let refused = read_at_most(fs::File::open(&file)?, 99, || {}).expect_err("it is too large");
         assert_eq!(Beyond::find(&refused), Some(Beyond::Size { most: 99 }));
         fs::write(&file, vec![7; 2_500_000])?;
         let mut parts = 0;
         assert_eq!(
-            read_at_most(&file, 3_000_000, || parts += 1)?.len(),
+            read_at_most(fs::File::open(&file)?, 3_000_000, || parts += 1)?.len(),
             2_500_000
         );
         assert_eq!(

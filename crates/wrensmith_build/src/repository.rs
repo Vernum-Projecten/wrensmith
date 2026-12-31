@@ -66,7 +66,9 @@ pub fn start_repository(
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
         Answer::NotFound => Err(RepositoryError::NoGit),
-        Answer::NotStarted | Answer::TookTooLong => Err(RepositoryError::NoAnswer),
+        Answer::NotStarted | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
+            Err(RepositoryError::NoAnswer)
+        }
     }
 }
 
@@ -112,7 +114,9 @@ pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>
             _ => Err(FilesUnknown::NoAnswer),
         },
         Answer::NotFound => Err(FilesUnknown::NoGit),
-        Answer::NotStarted | Answer::TookTooLong => Err(FilesUnknown::NoAnswer),
+        Answer::NotStarted | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
+            Err(FilesUnknown::NoAnswer)
+        }
     };
     let of_the_computer = ask("GIT_CONFIG_SYSTEM")?;
     let of_the_user = ask("GIT_CONFIG_GLOBAL")?;

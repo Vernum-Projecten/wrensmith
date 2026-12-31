@@ -9,6 +9,25 @@ pub(super) fn flush(file: &File) -> io::Result<()> {
     flush_with(|| file.sync_all(), || plain(file))
 }
 
+/// Brings the names in a folder to the disk, where the file system can do that.
+#[cfg(unix)]
+pub(super) fn folder(folder: &File) -> io::Result<()> {
+    match flush(folder) {
+        // NOTE: Linux, fsync(2) and Apple, fsync(2); this is the answer of one that cannot.
+        Err(error) if is_unknown_here(&error) => Ok(()),
+        finished => finished,
+    }
+}
+
+/// Writes into the log that a folder was not flushed. Its files are saved, and only a power cut can bring
+/// the old ones back, so this is no failed save.
+#[cfg(unix)]
+pub(super) fn told(flushed: io::Result<()>) {
+    if let Err(error) = flushed {
+        tracing::warn!(%error, "a folder is not flushed after a save");
+    }
+}
+
 /// Flushes with `full`, and with `plain` when the place of the file does not know `full`.
 ///
 /// On macOS the standard library asks the disk itself to empty its memory. Apple documents
@@ -35,11 +54,11 @@ pub(super) fn plain(file: &File) -> io::Result<()> {
 }
 
 /// Whether the file system does not know the request. A full or broken disk is something else.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn is_unknown_here(error: &io::Error) -> bool {
     use rustix::io::Errno;
     // NOTE: Apple, fcntl(2) and intro(2); a file system answers in any of these ways when it
-    // has no `F_FULLFSYNC`.
+    // has no `F_FULLFSYNC`. Linux has the same names.
     [
         Errno::NOTSUP,
         Errno::OPNOTSUPP,
@@ -51,7 +70,7 @@ fn is_unknown_here(error: &io::Error) -> bool {
     .any(|errno| error.raw_os_error() == Some(errno.raw_os_error()))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(unix))]
 fn is_unknown_here(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Unsupported
 }

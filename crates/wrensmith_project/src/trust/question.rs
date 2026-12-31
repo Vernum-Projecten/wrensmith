@@ -12,13 +12,13 @@ use super::id::{self, FoundId, hex};
 use super::origin::Origin;
 use super::programs::{self, ProgramSetting};
 use super::proof::TrustEnded;
-use super::{ADAPTERS, git, identity};
+use super::{ADAPTERS, FolderMark, git};
 use crate::Foreign;
 use crate::folders::Folders;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
 use crate::look::{FileProblem, FileProblemKind, LocalCode, Look};
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// The folders of the user whose settings do not belong to a project.
 ///
@@ -31,6 +31,8 @@ pub struct OwnFolders {
     /// one is no problem.
     pub(super) git: Vec<PathBuf>,
     pub(super) owner: User,
+    /// Whether every disk counts as one whose marks say little.
+    doubts_disks: bool,
 }
 
 impl OwnFolders {
@@ -56,6 +58,7 @@ impl OwnFolders {
             cargo,
             git,
             owner: User::default(),
+            doubts_disks: false,
         }
     }
 
@@ -95,6 +98,15 @@ impl OwnFolders {
         if !matches!(self.owner, User::Nobody) {
             self.owner = User::AllBut(others);
         }
+        self
+    }
+
+    /// Takes every disk for one whose marks say little, as those with FAT are.
+    ///
+    /// It is for tests, and can only make the app stricter.
+    #[must_use]
+    pub const fn doubting_disks(mut self) -> Self {
+        self.doubts_disks = true;
         self
     }
 
@@ -143,10 +155,33 @@ pub struct TrustQuestion {
     pub(super) fingerprint: String,
     /// The same for the settings of Git, or nothing when one of them cannot be read.
     pub(super) git: Option<String>,
-    pub(super) folder: Option<String>,
+    pub(super) folder: Option<FolderMark>,
+}
+
+/// How long the app can keep an answer about a project. Say so when it is not [`AnswerLasts::Always`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AnswerLasts {
+    /// Until the user takes it back, or something changes.
+    Always,
+    /// Until the app ends or the disk goes away. The disk says too little about itself to be known again, as
+    /// most with FAT and exFAT, or those of a network.
+    UntilTheDiskGoes,
+    /// Not at all, because nothing tells the folder apart from another one. The project cannot be trusted
+    /// on this disk. It can on another one.
+    Never,
 }
 
 impl TrustQuestion {
+    /// Says how long an answer would count.
+    #[must_use]
+    pub fn answer_lasts(&self) -> AnswerLasts {
+        match &self.folder {
+            Some(mark) if mark.lasts() => AnswerLasts::Always,
+            Some(_) => AnswerLasts::UntilTheDiskGoes,
+            None => AnswerLasts::Never,
+        }
+    }
+
     /// Gathers everything that the user has to know. It reads files and runs nothing.
     ///
     /// After ten seconds it stops. What it did not reach counts as a file that cannot be read.
@@ -179,7 +214,7 @@ impl TrustQuestion {
         let repository = git::look(&root, root.folder(), own, budget);
         let (ai_files, all_of_them) = ai_files::find(look, budget);
         Self {
-            folder: identity::of(root.folder()),
+            folder: FolderMark::of(root.folder(), own.doubts_disks),
             git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),

@@ -30,6 +30,9 @@ pub enum FindError {
     /// This file does not exist or cannot be started.
     #[error("{} is not a program", .0.display())]
     NotAProgram(PathBuf),
+    /// The user chose this file for the program, and it does not exist or cannot be started.
+    #[error("{} is not a program, and the user chose it", .0.display())]
+    ChosenIsNoProgram(PathBuf),
     /// A name to look for has no folder in it.
     #[error("{0:?} is not a name of a program")]
     NotAName(String),
@@ -74,6 +77,12 @@ pub(crate) fn find(
         }
         Which::Shell => shell(environment, &endings, project),
     }
+}
+
+/// Takes the file that the user chose, and never another one in its place.
+pub(crate) fn chosen(path: &Path, environment: &Environment) -> Result<FoundProgram, FindError> {
+    let endings = names::endings(environment.get("PATHEXT"));
+    at(path, &endings).map_err(|_missing| FindError::ChosenIsNoProgram(path.into()))
 }
 
 #[cfg(unix)]

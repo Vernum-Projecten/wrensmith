@@ -4,7 +4,7 @@
 use std::any::TypeId;
 
 use bevy::app::{App, First, Last};
-use bevy::asset::{Asset, AssetEvent};
+use bevy::asset::{Asset, AssetEvent, Handle};
 use bevy::camera::ClearColor;
 use bevy::camera::primitives::{Aabb, CascadesFrusta};
 use bevy::camera::visibility::{
@@ -22,7 +22,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{In, IntoSystem as _, Local, SystemChangeTick};
 use bevy::ecs::world::World;
-use bevy::gizmos::GizmoAsset;
+use bevy::gizmos::{GizmoAsset, GizmoHandles};
 use bevy::image::{Image, TextureAtlasLayout};
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::cluster::Clusters;
@@ -30,6 +30,7 @@ use bevy::light::{Cascades, GlobalAmbientLight};
 use bevy::mesh::Mesh;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::pbr::decal::ForwardDecalMaterial;
+use bevy::pbr::wireframe::WireframeEntitiesNeedingSpecialization;
 use bevy::pbr::{EntitiesNeedingSpecialization as Entities3d, Material, StandardMaterial};
 use bevy::picking::pointer::PointerInteraction;
 use bevy::render::storage::ShaderBuffer;
@@ -43,6 +44,7 @@ use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
 use crate::picture::Outlook;
+use crate::show::{GridLook, Helper, Plain};
 
 /// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
 /// material whose parts came later.
@@ -58,6 +60,7 @@ pub(crate) struct Redraw {
     asked: bool,
     left: u8,
     drew: bool,
+    rests: bool,
     /// The rounds without drawing in which the pointer moved.
     kept: u16,
 }
@@ -78,6 +81,7 @@ impl Redraw {
         let wants = self.asked || outlook.owes || self.kept > LONGEST;
         self.drew = outlook.can_send && (wants || self.left > 0);
         self.asked = wants && !self.drew;
+        self.rests = outlook.can_send && outlook.is_whole && !self.drew;
         if self.drew {
             self.left = if wants {
                 AFTERWARDS
@@ -87,6 +91,16 @@ impl Redraw {
             self.kept = 0;
         }
         self.drew
+    }
+
+    /// Whether the app has a picture of everything as it is, with nothing missing.
+    pub(crate) const fn rests(&self) -> bool {
+        self.rests
+    }
+
+    /// Notes that the last round did not draw, because another one follows right away.
+    pub(super) const fn draws_later(&mut self) {
+        self.drew = false;
     }
 
     /// Notes that a message came that asks for no picture by itself.
@@ -106,6 +120,9 @@ pub(super) fn add_to(app: &mut App) {
             (
                 keep_lists::<Entities3d<StandardMaterial>>,
                 keep_lists::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>,
+                keep_lists::<Entities3d<GridLook>>,
+                keep_lists::<Entities3d<Plain>>,
+                keep_lists::<WireframeEntitiesNeedingSpecialization>,
                 keep_lists::<Entities2d<ColorMaterial>>,
                 keep_lists::<Entities2d<SpriteMeshMaterial>>,
                 keep_lists::<Entities2d<TilemapChunkMaterial>>,
@@ -116,7 +133,7 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<Mesh>,
                 notice_asset::<SkinnedMeshInverseBindposes>,
                 notice_asset::<Font>,
-                notice_asset::<GizmoAsset>,
+                notice_lines,
                 notice_asset::<ScatteringMedium>,
                 notice_asset::<Shader>,
                 notice_asset::<ShaderBuffer>,
@@ -127,6 +144,8 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<ColorMaterial>,
                 notice_asset::<SpriteMeshMaterial>,
                 notice_asset::<TilemapChunkMaterial>,
+                notice_asset::<GridLook>,
+                notice_asset::<Plain>,
             ),
         ),
     );
@@ -153,6 +172,12 @@ trait ChangedThings: Resource<Mutability = Mutable> {
 }
 
 impl<M: Material> ChangedThings for Entities3d<M> {
+    fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
+        (&mut self.changed, &mut self.removed)
+    }
+}
+
+impl ChangedThings for WireframeEntitiesNeedingSpecialization {
     fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
         (&mut self.changed, &mut self.removed)
     }
@@ -207,10 +232,15 @@ fn notice_requests(mut requests: MessageReader<RequestRedraw>, mut redraw: ResMu
 fn notice_things(world: &World, ticks: SystemChangeTick, mut seen: Local<Seen>) -> bool {
     let place = world.component_id::<GlobalTransform>();
     let archetypes = world.archetypes();
+    let helper = world.component_id::<Helper>();
     let mut changed = false;
     seen.0.resize_with(archetypes.len(), Default::default);
     for (archetype, seen) in archetypes.iter().zip(&mut seen.0) {
         if !place.is_some_and(|place| archetype.contains(place)) {
+            continue;
+        }
+        // Whoever changes what they follow asks for a picture.
+        if helper.is_some_and(|helper| archetype.contains(helper)) {
             continue;
         }
         // What loses a component or goes away leaves its archetype. What comes in its place in
@@ -294,19 +324,40 @@ fn notice_asset<A: Asset>(mut events: MessageReader<AssetEvent<A>>, mut redraw: 
     }
 }
 
+/// Notices lines that something in the scene keeps. The ones that a system draws anew in each round
+/// are always new for Bevy, and that system asks when they really are.
+fn notice_lines(
+    mut events: MessageReader<AssetEvent<GizmoAsset>>,
+    drawn: Option<Res<GizmoHandles>>,
+    mut redraw: ResMut<Redraw>,
+) {
+    let mut drawn = drawn.iter().flat_map(|drawn| drawn.handles().values());
+    let drawn: Vec<_> = drawn.by_ref().flatten().map(Handle::id).collect();
+    let is_kept = |event: &AssetEvent<GizmoAsset>| match event {
+        AssetEvent::Added { id } | AssetEvent::Modified { id } => !drawn.contains(id),
+        _ => true,
+    };
+    if events.read().filter(|event| is_kept(event)).count() > 0 {
+        redraw.ask();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::any::type_name;
 
-    use bevy::app::App;
+    use bevy::app::{App, Last};
     use bevy::camera::ClearColor;
     use bevy::color::Color;
+    use bevy::ecs::change_detection::ResMut;
     use bevy::ecs::entity::Entity;
     use bevy::ecs::message::Messages;
+    use bevy::ecs::schedule::IntoScheduleConfigs as _;
     use bevy::math::Vec2;
     use bevy::mesh::Mesh2d;
     use bevy::pbr::StandardMaterial;
     use bevy::pbr::decal::ForwardDecalMaterial;
+    use bevy::pbr::wireframe::WireframeEntitiesNeedingSpecialization;
     use bevy::sprite::Sprite;
     use bevy::sprite_render::{
         ColorMaterial, MeshMaterial2d, SpriteMeshMaterial, TilemapChunkMaterial,
@@ -315,7 +366,10 @@ mod tests {
     use bevy::window::{CursorLeft, RequestRedraw};
 
     use super::super::tests::{READY, engine, round};
-    use super::{AFTERWARDS, Entities2d, Entities3d, LONGEST, Outlook, Redraw};
+    use super::{
+        AFTERWARDS, ChangedThings, Entities2d, Entities3d, GridLook, LONGEST, Outlook, Plain,
+        Redraw, keep_lists,
+    };
 
     fn app() -> App {
         let mut app = engine();
@@ -437,22 +491,53 @@ mod tests {
         );
     }
 
+    /// Puts something into a list for one round, and looks whether it is there in the next ones, until
+    /// a picture is drawn.
+    fn is_kept<L: ChangedThings>(app: &mut App) -> &'static str {
+        const LATER: Entity = Entity::PLACEHOLDER;
+        let is_listed = |app: &mut App| {
+            let mut lists = app.world_mut().resource_mut::<L>();
+            lists.lists().0.contains(&LATER)
+        };
+        let name = type_name::<L>();
+        let mut has_run = false;
+        let add_once = move |mut lists: ResMut<L>| {
+            if !std::mem::replace(&mut has_run, true) {
+                lists.lists().0.push(LATER);
+            }
+        };
+        app.add_systems(Last, add_once.before(keep_lists::<L>));
+        for _ in 0..3 {
+            app.main_mut().run_default_schedule();
+            assert!(is_listed(app), "{name}");
+        }
+        app.world_mut().resource_mut::<Redraw>().drew = true;
+        app.main_mut().run_default_schedule();
+        assert!(!is_listed(app), "{name}: it was handed on");
+        app.world_mut().resource_mut::<Redraw>().drew = false;
+        name
+    }
+
     /// A new kind of material in a later Bevy fails here, and gets its place in `add_to`.
     #[test]
     fn every_list_of_changed_things_is_kept() {
-        let app = engine();
+        let mut app = app();
+        app.world_mut().resource_mut::<Redraw>().drew = false;
+        let mut kept = [
+            is_kept::<Entities3d<StandardMaterial>>(&mut app),
+            is_kept::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(&mut app),
+            is_kept::<Entities3d<GridLook>>(&mut app),
+            is_kept::<Entities3d<Plain>>(&mut app),
+            is_kept::<WireframeEntitiesNeedingSpecialization>(&mut app),
+            is_kept::<Entities2d<ColorMaterial>>(&mut app),
+            is_kept::<Entities2d<SpriteMeshMaterial>>(&mut app),
+            is_kept::<Entities2d<TilemapChunkMaterial>>(&mut app),
+        ];
         let components = app.world().components().iter_registered();
         let mut names: Vec<String> = components
             .map(|(_, about)| about.name().to_string())
             .filter(|name| name.contains("NeedingSpecialization"))
             .collect();
-        let mut kept = [
-            type_name::<Entities3d<StandardMaterial>>(),
-            type_name::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(),
-            type_name::<Entities2d<ColorMaterial>>(),
-            type_name::<Entities2d<SpriteMeshMaterial>>(),
-            type_name::<Entities2d<TilemapChunkMaterial>>(),
-        ];
         names.sort_unstable();
         kept.sort_unstable();
         assert_eq!(names, kept);

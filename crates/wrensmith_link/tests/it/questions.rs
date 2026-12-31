@@ -11,9 +11,10 @@ use wrensmith_link::app::{
 };
 use wrensmith_link::message::{
     CloseScene, Done, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    Refusal, Text, UnsavedEdits,
+    ProjectFolder, Refusal, Text, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 use crate::stand_in::{hear, meet, within};
 use crate::{LONG, Outcome};
@@ -51,7 +52,7 @@ impl Game {
     }
 
     pub(crate) fn open(&self, engine: &Engine) -> Pending<Done> {
-        let folder = (&self.root).into();
+        let folder = trusted(&self.root);
         engine.ask(
             OpenProject {
                 folder,
@@ -223,4 +224,9 @@ fn an_app_that_lets_go_ends_the_engine() -> Outcome {
     assert_eq!(process.hear()?, "Left");
     assert!(process.finish()?.success());
     Ok(())
+}
+
+fn trusted(root: &ProjectRoot) -> ProjectFolder {
+    let mark = FolderMark::of(root.folder(), false).expect("a folder with a mark");
+    ProjectFolder::new(root.folder(), mark).expect("a complete path")
 }

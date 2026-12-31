@@ -11,9 +11,9 @@ use super::question::OwnFolders;
 use crate::Foreign;
 use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblem, FileProblemKind, WRITTEN};
-use crate::nearby::leads_to_another_computer;
-use crate::path::ProjectRoot;
-use crate::readable::{is_clear, readable};
+use wrensmith_place::ProjectRoot;
+use wrensmith_place::leads_to_another_computer;
+use wrensmith_place::{is_clear, readable};
 
 /// More files that settings name than this do not belong to one project.
 const MOST: usize = 200;

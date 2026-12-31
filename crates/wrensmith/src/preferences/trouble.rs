@@ -7,23 +7,40 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_project::settings::{
-    Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
+    Problem, ProblemKind, SetError, Settings, Shortcut, ValueMark, ValueProblem, ValueText,
 };
 use wrensmith_project::{BrokenReason, ChangeError, SaveError};
 
-use super::values::Values;
+use super::values::{Name, Values};
+use crate::menus;
 
 /// Something in a file that does not count.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Found {
     pub(super) file: PathBuf,
     pub(super) trouble: Trouble,
+    /// What stands there, for the screen and never for a log.
+    pub(super) text: Option<ValueText>,
+}
+
+impl Found {
+    /// Whether it is the value of this setting, and not the whole file.
+    pub(super) fn is_about(&self, setting: Name) -> bool {
+        match &self.trouble {
+            Trouble::Value(name, ..) => *name == setting.in_file(),
+            Trouble::NoTexts(_) => setting == Name::Language,
+            Trouble::Keys(_) => setting == Name::Shortcuts,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Trouble {
     /// One value is wrong. The mark makes another wrong value another trouble.
     Value(&'static str, ValueProblem, ValueMark),
+    /// The command with this permanent name has keys that do not count.
+    Keys(String),
     /// The setting is right, and we have no texts in that language.
     NoTexts(String),
     /// Nothing in the file counts because of a mistake in this line.
@@ -39,7 +56,7 @@ impl Trouble {
     /// Whether nothing in the file counts.
     pub(super) fn is_whole_file(&self) -> bool {
         match self {
-            Self::Value(..) | Self::NoTexts(_) => false,
+            Self::Value(..) | Self::Keys(_) | Self::NoTexts(_) => false,
             Self::Line(_) | Self::Broken | Self::Newer | Self::Unreadable(_) => true,
         }
     }
@@ -48,6 +65,7 @@ impl Trouble {
     pub(super) fn name(&self) -> &'static str {
         match self {
             Self::Value(..) => "value",
+            Self::Keys(_) => "keys",
             Self::NoTexts(_) => "no texts",
             Self::Line(_) | Self::Broken => "broken",
             Self::Newer => "newer",
@@ -80,12 +98,41 @@ impl Reading {
 }
 
 /// Separates what counts from what does not.
-pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
-    let found = settings.problems().iter().map(|problem| Found {
-        file: problem.file.clone(),
-        trouble: trouble(problem),
+pub(super) fn sort(settings: &Settings, file: &Path) -> (Values, Vec<Found>) {
+    let values = Values::of(settings);
+    let all = settings.problems().iter();
+    // Those of the shortcuts come below, each with its command.
+    let others = all.filter(|problem| !is_about_keys(&problem.kind));
+    let mut found: Vec<_> = others
+        .map(|problem| Found {
+            file: problem.file.clone(),
+            trouble: trouble(problem),
+            text: settings.text(problem),
+        })
+        .collect();
+    let keys = |command: &str, text| Found {
+        file: file.to_owned(),
+        trouble: Trouble::Keys(command.to_owned()),
+        text,
+    };
+    let shortcuts = settings.shortcuts();
+    let wrong = shortcuts.wrong().iter();
+    found.extend(wrong.map(|wrong| keys(wrong.command.raw(), Some(wrong.text.clone()))));
+    let do_not_exist = values.shortcuts.iter().filter(|(_, chosen)| {
+        matches!(chosen, Shortcut::Keys(all) if all.iter().any(|one| menus::keys::read(one).is_none()))
     });
-    (Values::of(settings), found.collect())
+    found.extend(do_not_exist.map(|(command, _)| keys(command, None)));
+    (values, found)
+}
+
+fn is_about_keys(kind: &ProblemKind) -> bool {
+    matches!(
+        kind,
+        ProblemKind::Value {
+            reason: ValueProblem::NotKeys,
+            ..
+        }
+    )
 }
 
 fn trouble(problem: &Problem) -> Trouble {

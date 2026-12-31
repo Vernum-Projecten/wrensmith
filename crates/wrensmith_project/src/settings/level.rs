@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// Where a value comes from. A later one wins over an earlier one.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

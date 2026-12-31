@@ -85,7 +85,8 @@ impl Problems {
         }
     }
 
-    fn push(&mut self, event: Event) {
+    /// Tells the app something that belongs to no scene, or that was looked at already.
+    pub(crate) fn push(&mut self, event: Event) {
         // The app did not take the same one yet, from before the scene was opened again.
         if !self.waiting.contains(&event) {
             self.waiting.push_back(event);

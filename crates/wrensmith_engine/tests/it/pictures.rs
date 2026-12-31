@@ -176,7 +176,7 @@ fn a_still_view_sends_nothing() -> Outcome {
 
 /// The engine draws nothing while nothing happens, and only what belongs to one input after that.
 ///
-/// The picture for the input comes after all that were drawn before it, however slow they are.
+/// The numbers of the pictures tell how many were drawn, however slow they are.
 fn stays_still(running: &Running) -> Outcome {
     thread::sleep(QUIET);
     let touch = running.touch()?;

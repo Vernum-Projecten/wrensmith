@@ -79,7 +79,7 @@ pub struct SceneCommand {
     /// The edits, in order.
     pub edits: Vec<SceneEdit>,
     /// Commands with the same number are one step, as while something is dragged. The app counts
-    /// them.
+    /// them from 1. The upper half of the numbers is for what the mouse drags in the view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesture: Option<u64>,
 }

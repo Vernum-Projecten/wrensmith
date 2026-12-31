@@ -53,6 +53,10 @@ pub(super) enum Said {
         /// The name of a program with its file, when the part is one.
         program: Option<Program>,
     },
+    /// Cargo is done with everything. It says this once, at the end.
+    Finished {
+        went_well: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +85,9 @@ pub(super) fn read(line: &str) -> Option<Said> {
                 }),
             })
         }
+        Message::BuildFinished(end) => Some(Said::Finished {
+            went_well: end.success,
+        }),
         _ => None,
     }
 }

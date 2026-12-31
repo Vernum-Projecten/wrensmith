@@ -45,6 +45,7 @@ flowchart TB
   DESK["wrensmith_desktop"]
   UPD["wrensmith_update"]
   PRJ["wrensmith_project"]
+  PLA["wrensmith_place"]
   PROC["wrensmith_process"]
   CON["wrensmith_console"]
   BUILD["wrensmith_build"]
@@ -64,6 +65,7 @@ flowchart TB
   APP --> UPD
   UPD --> PROC
   UPD --> PRJ
+  PRJ --> PLA
   DESK --> LINK
   LINK --> PRJ
   LSP --> PRJ
@@ -97,7 +99,10 @@ flowchart TB
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
-- `wrensmith_project` holds the shared types: project paths, settings, the supported
+- `wrensmith_place` holds the paths of a project and the mark of the folder that the person trusted. It
+  uses none of our crates and stays small, because the engine becomes a part of a game. The other crates
+  take it from `wrensmith_project`.
+- `wrensmith_project` holds the shared types: settings, the supported
   version of Bevy, trust and templates. Every file of the user is saved through its one safe
   function. It starts no program.
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
@@ -123,6 +128,7 @@ flowchart TB
   the app.
 - `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
   `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+- `wrensmith_test_disks` makes real disks with FAT and other kinds. Only tests use it, and it is in no app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
   which `wrensmith_desktop` uses too.

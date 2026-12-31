@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::is_folder;
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 pub use file::SceneFile;
 
@@ -99,7 +99,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{Found, find};
-    use crate::path::ProjectRoot;
+    use wrensmith_place::ProjectRoot;
 
     fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
         let around = tempfile::tempdir().unwrap();
