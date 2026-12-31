@@ -77,8 +77,8 @@ impl Files {
     /// Says what tells a change of the file. Nothing stands for one that is not there or cannot
     /// be asked for.
     pub(super) fn stamp(&self) -> Option<Stamp> {
-        // This is about the file behind a link.
-        let found = self.file().metadata().ok()?;
-        Some(Stamp::of(&found))
+        // This is about the file behind a link, and the number of a link says nothing about it.
+        let file = self.file().canonicalize().ok()?;
+        Some(Stamp::at(&file, &file.symlink_metadata().ok()?))
     }
 }
