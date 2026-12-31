@@ -39,12 +39,21 @@ impl OwnFolder {
         builder.prefix(begin).rand_bytes(LETTERS);
         #[cfg(unix)]
         builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-        let path = builder.tempdir_in(around)?.keep();
+        Self::take(builder.tempdir_in(around)?.keep())
+    }
+
+    /// Takes a folder that was made a moment ago. Whoever can change the folder around it can put another one there
+    /// before it is open, and nothing may go into that or away from it.
+    fn take(path: PathBuf) -> io::Result<Self> {
         let open = AppFolder::open(&path)?;
-        Ok(Self {
-            path,
-            open: Some(open),
-        })
+        if open.is_mine()? && open.names()?.is_empty() {
+            Ok(Self {
+                path,
+                open: Some(open),
+            })
+        } else {
+            Err(io::Error::other("another folder took the place of ours"))
+        }
     }
 
     pub(crate) fn path(&self) -> &Path {

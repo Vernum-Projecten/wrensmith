@@ -14,7 +14,7 @@ use std::{fs, io};
 
 use rustix::fs::{Access, access};
 use semver::Version;
-use wrensmith_place::app::AppFolder;
+use wrensmith_place::app::{AppFolder, OWNER};
 #[cfg(not(target_os = "macos"))]
 use wrensmith_project::flush_file;
 use wrensmith_project::{flush_folder, move_to_free_place, swap};
@@ -185,7 +185,12 @@ fn is_of_an_update(name: &OsStr) -> bool {
     // With `._` macOS keeps attributes on a disk that has no place for them.
     let bytes = name.as_bytes();
     let name = OsStr::from_bytes(bytes.strip_prefix(b"._").unwrap_or(bytes));
-    name == NEW || name == ASIDE || own::is_name(name, OsStr::new(TRIAL))
+    name == NEW
+        || name == ASIDE
+        || own::is_name(name, OsStr::new(TRIAL))
+        || name == OWNER
+        // Finder makes it in each folder that a person looks at.
+        || name == ".DS_Store"
 }
 
 /// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.

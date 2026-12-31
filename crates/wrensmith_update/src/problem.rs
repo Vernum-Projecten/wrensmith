@@ -48,6 +48,10 @@ pub enum Problem {
     /// than its own, because it removes old files there.
     #[error("a link, a file or another disk stands in the place of the folder for downloads, {}", .0.display())]
     NotAFolder(PathBuf),
+    /// The folder for downloads lies outside of the profile of this user, because a link leads there. Windows does not
+    /// protect it from other users there, so one of them could change what is installed.
+    #[error("the folder for downloads, {}, leads out of the profile of the user", .0.display())]
+    OutsideOfTheProfile(PathBuf),
     /// Nobody can write in the place of the app any more, although that worked when it started.
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),

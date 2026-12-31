@@ -60,14 +60,59 @@ fn a_disk_below_a_folder_of_ours_stays_as_it_is() -> Answer {
 #[test]
 #[cfg_attr(not(target_os = "macos"), ignore = "it makes a disk")]
 fn an_app_and_its_downloads_on_a_disk_without_rights_are_updated() -> Answer {
+    let mut world = World::new()?;
+    let place = world.path().join("disk");
+    let disk = Disk::make(Kind::Fat, 80, &world.path().join("one.dmg"), &place)?;
+    updates_on(&mut world, &place)?;
+    drop(disk);
+    Ok(())
+}
+
+/// A shared disk can be connected for the administrator, and open to everybody.
+#[cfg(target_os = "linux")]
+#[expect(
+    clippy::disallowed_types,
+    reason = "only the administrator connects a disk"
+)]
+#[test]
+#[ignore = "it makes a disk"]
+fn a_disk_that_gives_everything_to_the_administrator_is_updated_too() -> Answer {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut world = World::new()?;
+    let place = world.path().join("disk");
+    let image = world.path().join("one.dmg");
+    let disk = Disk::make(Kind::Fat, 80, &image, &place)?;
+    let sudo = |words: &[&std::ffi::OsStr]| -> Answer {
+        let done = std::process::Command::new("sudo")
+            .arg("-n")
+            .args(words)
+            .status()?;
+        assert!(done.success(), "{words:?}: {done:?}");
+        Ok(())
+    };
+    sudo(&["umount".as_ref(), place.as_ref()])?;
+    let options = "loop,uid=0,gid=0,umask=000";
+    sudo(&[
+        "mount".as_ref(),
+        "-o".as_ref(),
+        options.as_ref(),
+        image.as_ref(),
+        place.as_ref(),
+    ])?;
+    assert_eq!(fs::metadata(&place)?.uid(), 0);
+    updates_on(&mut world, &place)?;
+    drop(disk);
+    Ok(())
+}
+
+/// Updates an app on this disk, after an update there that ended in the middle.
+#[cfg(unix)]
+fn updates_on(world: &mut World, place: &std::path::Path) -> Answer {
     use wrensmith_project::{Build, Folders};
     use wrensmith_update::Next;
 
     use crate::support::{App, setup};
 
-    let mut world = World::new()?;
-    let place = world.path().join("disk");
-    let _disk = Disk::make(Kind::Fat, 80, &world.path().join("one.dmg"), &place)?;
     let around = place.join("Applications");
     fs::create_dir_all(&around)?;
     world.app = crate::package::app(&around, "0.1.0")?;

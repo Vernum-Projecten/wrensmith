@@ -55,8 +55,10 @@ impl AppFolder {
         Ok(is_private_to(me, found.uid(), found.mode()))
     }
 
-    /// Says whether this user owns the folder. A disk that keeps no rights, such as one with FAT, says yes for the
-    /// user who connected it.
+    /// Says whether this user owns the folder.
+    ///
+    /// Some disks keep no owner, such as one with FAT, and give everything to the user for whom somebody connected
+    /// them. There a new file of this user belongs to that one too, so the folder counts as ours.
     ///
     /// # Errors
     ///
@@ -64,8 +66,18 @@ impl AppFolder {
     #[cfg(unix)]
     pub fn is_mine(&self) -> io::Result<bool> {
         use cap_std::fs::MetadataExt as _;
-        let found = self.0.folder.dir_metadata()?;
-        Ok(found.uid() == rustix::process::getuid().as_raw())
+        use std::os::unix::fs::MetadataExt as _;
+        let me = rustix::process::getuid().as_raw();
+        if self.0.folder.dir_metadata()?.uid() == me {
+            return Ok(true);
+        }
+        // In a folder of somebody else that is closed to us, nothing is ours.
+        let Ok(tried) = self.new_file(OWNER) else {
+            return Ok(false);
+        };
+        let owner = tried.metadata().map(|found| found.uid());
+        self.remove(OsStr::new(OWNER))?;
+        Ok(owner? != me)
     }
 
     /// Says whether this user owns the folder. On Windows it lies in the profile of the user.
@@ -293,6 +305,9 @@ fn names_in(folder: &std::os::fd::OwnedFd) -> io::Result<Vec<std::ffi::CString>>
     }
     Ok(names)
 }
+
+/// The name of a file with which [`AppFolder::is_mine`] asks the disk who owns what this user makes.
+pub const OWNER: &str = "eu-wrensmith-update-owner";
 
 /// Is what stands at a name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

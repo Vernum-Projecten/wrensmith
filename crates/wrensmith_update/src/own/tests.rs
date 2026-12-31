@@ -58,29 +58,44 @@ fn a_folder_goes_away_with_its_value_unless_it_stays() -> Tried {
 }
 
 /// Another user who can change the folder around it moves a folder of the person to its place, or puts a link there.
+/// That can happen before the app has it open, and after.
 #[cfg(unix)]
 #[test]
 fn what_took_its_place_stays() -> Tried {
     let around = tempfile::tempdir()?;
     let holiday = around.path().join("holiday");
+    let swap = |path: &Path, is_link: bool| -> io::Result<()> {
+        fs::create_dir_all(&holiday)?;
+        fs::write(holiday.join("beach"), "sand")?;
+        fs::rename(path, around.path().join("moved"))?;
+        if is_link {
+            std::os::unix::fs::symlink(&holiday, path)
+        } else {
+            fs::rename(&holiday, path)
+        }
+    };
+    let stays = |path: &Path| -> Tried {
+        if fs::read(path.join("beach"))? == b"sand" && fs::read_dir(path)?.count() == 1 {
+            // It is empty, because ours is gone or never had anything.
+            Ok(fs::remove_dir(around.path().join("moved"))?)
+        } else {
+            Err("another folder went away".into())
+        }
+    };
     for is_link in [false, true] {
         let folder = OwnFolder::new(around.path(), OsStr::new(BEGIN))?;
         let path = folder.path().to_owned();
         fs::write(path.join("one"), "ours")?;
-        let moved = around.path().join("moved");
-        fs::rename(&path, &moved)?;
-        fs::create_dir_all(&holiday)?;
-        fs::write(holiday.join("beach"), "sand")?;
-        if is_link {
-            std::os::unix::fs::symlink(&holiday, &path)?;
-        } else {
-            fs::rename(&holiday, &path)?;
-        }
+        swap(&path, is_link)?;
         drop(folder);
-        if fs::read(path.join("beach"))? != b"sand" || fs::read_dir(&moved)?.count() != 0 {
-            return Err("another folder went away".into());
+        stays(&path)?;
+
+        let made = tempfile::Builder::new().tempdir_in(around.path())?.keep();
+        swap(&made, is_link)?;
+        if OwnFolder::take(made.clone()).is_ok() {
+            return Err("it takes a folder of the person".into());
         }
-        fs::remove_dir(&moved)?;
+        stays(&made)?;
     }
     Ok(())
 }
