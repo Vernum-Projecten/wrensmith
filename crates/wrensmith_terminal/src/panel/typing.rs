@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::ops::Range;
-use std::time::Instant;
 
 use gpui_kit::{
     App, Bounds, Context, InputHandler, InputPreference, KeyDownEvent, Keystroke, Pixels, Point,
@@ -21,8 +20,6 @@ use crate::screen::Motion;
 pub(super) struct Typing {
     /// What an input method shows, and has not written yet.
     pub(super) composing: Option<SharedString>,
-    /// When the person last pressed a key.
-    pub(super) last: Option<Instant>,
     /// The program does not read, and typed text is lost.
     pub(super) is_deaf: bool,
 }
@@ -47,7 +44,12 @@ impl TerminalPanel {
     }
 
     /// Takes a key when it is not for the app, and says whether it did.
-    fn take_key(&mut self, key: &Keystroke, writes: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn take_key(
+        &mut self,
+        key: &Keystroke,
+        writes: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.frame.as_ref().is_some_and(|frame| frame.is_marking) {
             return self.mark_with(key);
         }
@@ -65,7 +67,7 @@ impl TerminalPanel {
     }
 
     fn press(&mut self, key: &Keystroke, cx: &mut Context<Self>) {
-        self.typing.last = Some(Instant::now());
+        self.reader.pressed(key);
         self.send(Command::Key(key.clone()));
         self.blink_again(cx);
     }
@@ -130,7 +132,7 @@ impl TerminalPanel {
         let text: String = text.chars().filter(|sign| !sign.is_control()).collect();
         let is_marking = self.frame.as_ref().is_some_and(|frame| frame.is_marking);
         if !text.is_empty() && !is_marking {
-            self.typing.last = Some(Instant::now());
+            self.reader.wrote(&text, cx);
             self.send(Command::Text(text));
             self.blink_again(cx);
         }
