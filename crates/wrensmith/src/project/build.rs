@@ -34,8 +34,8 @@ const MOST_MESSAGES: usize = 500;
 /// How far the project is.
 #[derive(Debug)]
 pub(crate) enum Stage {
-    /// Nobody trusts it, so nothing of it runs.
-    NotTrusted,
+    /// Nobody trusts it, so nothing of it runs. With the reason when somebody did before.
+    NotTrusted(Option<TrustEnded>),
     /// The app looks whether the computer has what a build needs.
     Checking,
     /// Something is missing. The build begins by itself when it is there.
@@ -53,6 +53,8 @@ pub(crate) enum Stage {
     Failed(Failure),
     /// It ended, and nobody said whether the game is built.
     Unheard,
+    /// It was at work, and ended because nobody can look into the folder of the project now.
+    CutOff(AtWork, TrustEnded),
     NotStarted(Why),
 }
 
@@ -68,11 +70,18 @@ pub(crate) struct Running {
     pub(crate) is_stopping: bool,
 }
 
+/// What worked in the folder of the project.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AtWork {
+    Build,
+    Game,
+}
+
 /// Why Cargo did not start.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Why {
-    /// The answer of the person does not hold any more.
-    Trust(TrustEnded),
+    /// Nobody can look into the folder of the project now, and it can come back.
+    Gone(TrustEnded),
     /// The folder of the project was moved, renamed or deleted.
     FolderGone,
     NoCargo,
@@ -163,7 +172,11 @@ impl Project {
                     }),
                 };
                 cx.notify();
-                matches!(this.stage, Stage::Building(_))
+                let runs = matches!(this.stage, Stage::Building(_));
+                if runs {
+                    this.runs_in_the_folder();
+                }
+                runs
             });
             // The window can close at any moment, and the build ends with it.
             let mut goes_on = begun.unwrap_or(false);
@@ -218,6 +231,7 @@ impl Project {
             self.play(cx);
         } else {
             self.tell_outside(cx);
+            self.follow_the_folder(cx);
         }
         false
     }
@@ -327,7 +341,8 @@ fn end(outcome: Outcome, cx: &mut App) -> Stage {
 /// Says why Cargo did not start, as far as a person can do something about it.
 pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
     match why {
-        NotStarted::TrustEnded(why) => Why::Trust(why),
+        // The look that follows asks in the window when the answer does not hold any more, see `folder`.
+        NotStarted::TrustEnded(why) => Why::Gone(why),
         NotStarted::FolderGone => Why::FolderGone,
         NotStarted::Cargo(StartError::Find(FindError::ChosenIsNoProgram(file))) => {
             Why::Other(computer::chosen_does_not_start(&file))

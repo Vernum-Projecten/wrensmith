@@ -61,7 +61,7 @@ enum Body {
 struct Shown {
     project: Entity<Project>,
     title: SharedString,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Shown {
@@ -82,6 +82,7 @@ impl Shown {
                     projects::the(cx).update(cx, |projects, cx| projects.closed(&root, cx));
                 }),
                 computer::look_again_with(window, cx),
+                project::look_again_with(&project, window, cx),
             ],
             project,
             title: SharedString::default(),

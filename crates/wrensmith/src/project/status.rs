@@ -10,6 +10,7 @@ use gpui_kit::{
     Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
     div,
 };
+use wrensmith_project::trust::TrustEnded;
 
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
@@ -121,6 +122,11 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
 }
 
 fn build(project: &Project) -> Option<SharedString> {
+    match project.gone() {
+        Some(TrustEnded::Closed) => return Some(Text::new("project.closed").into()),
+        Some(_) => return Some(Text::new("project.away").into()),
+        None => {}
+    }
     Some(match project.stage() {
         Stage::Checking => Text::new("build.title.checking").into(),
         Stage::Building(running) => words::progress(&running.progress),
@@ -130,7 +136,8 @@ fn build(project: &Project) -> Option<SharedString> {
         Stage::Unheard => Text::new("build.title.unheard").into(),
         Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
         Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
-        Stage::NotTrusted => Text::new("build.title.not_trusted").into(),
+        Stage::CutOff(at_work, _) => words::cut_off(*at_work).into(),
+        Stage::NotTrusted(_) => Text::new("build.title.not_trusted").into(),
         Stage::Stopped => Text::new("build.title.stopped").into(),
         Stage::Built | Stage::GameNotStarted(_) => return None,
     })

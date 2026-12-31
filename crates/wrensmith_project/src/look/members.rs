@@ -9,7 +9,7 @@ use glob::{MatchOptions, Pattern};
 use super::budget::Budget;
 use super::manifest::{Manifest, Source};
 use super::read::{self, FileProblem, FileProblemKind, WRITTEN};
-use wrensmith_place::ProjectRoot;
+use wrensmith_place::{ProjectRoot, leads_to_another_computer};
 
 pub(super) const MANIFEST: &str = "Cargo.toml";
 
@@ -193,7 +193,8 @@ fn folders_in(root: &ProjectRoot, folder: &Path, budget: &Budget<'_>) -> Vec<Str
         .take_while(|_| budget.step())
         .flatten()
         .filter(|entry| {
-            read::is_folder(root, entry) && !is_link_in_a_circle(&entry.path(), path.absolute())
+            read::is_folder(root, entry)
+                && !is_link_in_a_circle(root, &entry.path(), path.absolute())
         })
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
@@ -202,8 +203,9 @@ fn folders_in(root: &ProjectRoot, folder: &Path, budget: &Budget<'_>) -> Vec<Str
 }
 
 /// Says whether a link leads to a folder that it stands in.
-fn is_link_in_a_circle(entry: &Path, folder: &Path) -> bool {
+fn is_link_in_a_circle(root: &ProjectRoot, entry: &Path, folder: &Path) -> bool {
     entry.is_symlink()
+        && !leads_to_another_computer(root.folder(), entry)
         && entry
             .canonicalize()
             .is_ok_and(|target| folder.starts_with(target))
