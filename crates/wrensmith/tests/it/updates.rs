@@ -329,16 +329,6 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
     wait_wanted(&updater, &["later"], cx);
     click("update", cx);
     wait_words("The build of herd goes on.", cx);
-    // It can also be in the window of all projects, which hears nothing of one project.
-    click("leave", cx);
-    wait_wanted(&updater, &["later"], cx);
-    act(window, "wrensmith::ShowProjects", cx);
-    let home = wait_id("home", cx);
-    cx.update_window(home, |_, window, _| window.activate_window())
-        .unwrap();
-    check(cx);
-    wait_wanted(&updater, &["check"], cx);
-    assert_eq!(wait_id(WINDOW, cx), home);
     wait_words(
         "Without a restart, the update is installed when you quit",
         cx,
@@ -346,6 +336,42 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
     write(&folder.join("go"), "").unwrap();
     wait_work("It is installed when you quit Wrensmith.", cx);
     assert!(cx.windows().contains(&window));
+}
+
+/// The window of one project hears nothing of another one by itself.
+#[gpui_kit::test]
+fn the_window_follows_a_build_of_another_project(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    let builds = desk.game("herd", MAIN).unwrap();
+    write(&builds.join("build.rs"), TRAP).unwrap();
+    let other = desk.game("farm", MAIN).unwrap();
+    let updater = Arc::new(StandIn::new(ready()));
+    desk.updater = Some(updater.updater());
+    start(&desk, cx);
+    open_folder(&builds, cx);
+    click("trust", cx);
+    wait_so("the build", cx, |_| builds.join("ran").exists());
+    wait_so("one window", cx, |cx| cx.windows().len() == 1);
+    let first = cx.windows()[0];
+    act(first, "wrensmith::ShowProjects", cx);
+    open_folder(&other, cx);
+    click("open-without-trust", cx);
+    wait_so("two projects", cx, |cx| {
+        !cx.windows()
+            .into_iter()
+            .any(|window| has("home", window, cx))
+            && cx.windows().len() == 2
+    });
+    let windows = cx.windows();
+    let second = windows.into_iter().find(|window| *window != first);
+    let second = second.unwrap();
+    cx.update_window(second, |_, window, _| window.activate_window())
+        .unwrap();
+    check(cx);
+    assert_eq!(wait_id(WINDOW, cx), second);
+    wait_words("The build of herd goes on.", cx);
+    write(&builds.join("go"), "").unwrap();
+    wait_work("It is installed when you quit Wrensmith.", cx);
 }
 
 /// The look of each day would take the changes and the buttons away for a moment, and the focus for good.
