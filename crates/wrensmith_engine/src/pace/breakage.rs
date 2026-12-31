@@ -5,7 +5,7 @@ use bevy::ecs::resource::Resource;
 use bevy::render::error_handler::{ErrorType, RenderError};
 use wrensmith_link::message::ReasonCode;
 
-use crate::start::explain_refusal;
+use crate::start::explain;
 use crate::trouble::Trouble;
 
 /// Why the engine cannot draw any more, for the user.
@@ -14,8 +14,9 @@ pub(crate) struct Breakage(pub(super) Trouble);
 
 impl Breakage {
     pub(crate) fn of(error: &RenderError) -> Self {
-        Self(explain_refusal(match error.ty {
+        Self(explain(match error.ty {
             ErrorType::OutOfMemory => ReasonCode::GraphicsMemoryFull,
+            ErrorType::Internal => ReasonCode::ShaderRefused,
             _ => ReasonCode::GraphicsFailed,
         }))
     }
