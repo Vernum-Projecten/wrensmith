@@ -145,7 +145,7 @@ fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
     let folder = project.root().resolve("")?;
     let mark = String::from(project.mark_of(&folder)?);
     // It has the connection of the disk, because the answer has it.
-    assert!(mark.contains('@'), "{mark}");
+    assert!(mark.contains('@'));
     fs::rename(place.game(), &away)?;
     // Asking for a mark is enough to see that the disk was away.
     assert_eq!(project.mark_of(&folder), Err(TrustEnded::Away));
@@ -155,7 +155,7 @@ fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
 
     let project = place.file.user_trusts(&place.question()?)?.project;
     let mark = String::from(project.mark_of(&folder)?);
-    assert!(!mark.contains('@'), "{mark}");
+    assert!(!mark.contains('@'));
     fs::rename(place.game(), &away)?;
     place.write("Cargo.toml", GAME)?;
     assert_eq!(project.mark_of(&folder), Err(TrustEnded::AnotherFolder));

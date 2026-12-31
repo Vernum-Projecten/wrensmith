@@ -283,8 +283,8 @@ mod tests {
         let name = lasting_disk(&folder, &number).unwrap();
         let connection = connection(&folder).unwrap();
         if cfg!(target_os = "macos") {
-            assert_eq!(name.split('-').count(), 5, "{name}");
-            assert_eq!(connection.split('-').count(), 2, "{connection}");
+            assert_eq!(name.split('-').count(), 5);
+            assert_eq!(connection.split('-').count(), 2);
         }
     }
 
