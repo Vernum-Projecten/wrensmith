@@ -4,8 +4,6 @@
 //! Edits, saves and a crash, with the picture that a person sees.
 
 use std::fs;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
@@ -15,7 +13,7 @@ use wrensmith_link::message::{
 use wrensmith_scene::file::Recovery;
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_green, is_red, middle, start, view};
+use crate::app_side::{LONG, Outcome, Running, is_green, is_red, middle, start, view, wait_until};
 use crate::project::{Project, TRANSFORM, flat_scene, place, scene, sprite, write_cube};
 
 const RED: [f32; 3] = [0.9, 0.0, 0.0];
@@ -80,17 +78,6 @@ fn paint(thing: ThingNumber, colour: [f32; 3]) -> SceneEdit {
         part: SPRITE.into(),
         new: sprite(colour, 100.0, 100.0).into(),
     }
-}
-
-fn wait_until(what: &str, is_so: impl Fn() -> Outcome<bool>) -> Outcome {
-    let start = Instant::now();
-    while !is_so()? {
-        if start.elapsed() > LONG {
-            return Err(format!("{what} never comes").into());
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    Ok(())
 }
 
 #[test]

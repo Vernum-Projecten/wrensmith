@@ -10,8 +10,9 @@ use tracing_subscriber::filter::FilterFn;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::{SubscriberInitExt as _, TryInitError};
 
-/// Set to `all`, it adds the warnings of Bevy and the libraries under it. Only a development build
-/// looks at it, because they hold content of the project.
+/// Set to anything, it adds what only helps to look for a mistake, which a development build always
+/// writes. Set to `all`, it adds the warnings of Bevy and the libraries under it too. Only a development
+/// build does that, because they hold content of the project.
 const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
 
 /// Writes our own events to the standard error, where the app reads them.
@@ -24,12 +25,13 @@ const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
 ///
 /// Returns an error when another log is there already. Ours would then never reach the app.
 pub(super) fn start() -> Result<(), TryInitError> {
-    let level = if cfg!(debug_assertions) {
+    let switch = std::env::var_os(SWITCH);
+    let level = if cfg!(debug_assertions) || switch.is_some() {
         LevelFilter::DEBUG
     } else {
         LevelFilter::INFO
     };
-    let all = cfg!(debug_assertions) && std::env::var_os(SWITCH).is_some_and(|it| it == "all");
+    let all = cfg!(debug_assertions) && switch.is_some_and(|it| it == "all");
     let ours = FilterFn::new(move |event: &Metadata<'_>| {
         let is_ours = event
             .module_path()
