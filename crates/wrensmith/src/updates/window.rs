@@ -387,6 +387,10 @@ impl UpdateWindow {
                     Some(Problem::DoesNotStart(_)) => {
                         vec![self.closes(close), again, self.skip().primary()]
                     }
+                    // The app does not install from there, and a person can.
+                    Some(Problem::OutsideOfTheProfile(_)) => {
+                        vec![self.closes(close), again, download(RELEASES.to_owned())]
+                    }
                     Some(_) => vec![self.closes(close), again.primary()],
                 };
                 row(log, buttons, cx)
@@ -401,10 +405,7 @@ impl UpdateWindow {
                 }
                 Foot::Download(address) => {
                     let words = v_flex().child(text("how", Text::new("updates.deb")));
-                    let address = (*address).to_owned();
-                    let download = button("download", Text::new("updates.download"))
-                        .primary()
-                        .on_click(move |_, _, cx| cx.open_url(&address));
+                    let download = download((*address).to_owned());
                     row(Some(words), vec![self.skip(), self.later(), download], cx)
                 }
                 Foot::Elsewhere => {
@@ -466,6 +467,10 @@ impl UpdateWindow {
                 let system = &self.updating.read(cx).system;
                 Some(system.too_old(&newer.version.to_string(), oldest, present))
             }
+            Fits::NoDownload => {
+                let version = newer.version.to_string();
+                Some(Text::new("updates.no_download").with(&[("version", &version)]))
+            }
             _ => None,
         });
         let mark = (count > 0).then(|| {
@@ -524,6 +529,13 @@ fn row(words: Option<Div>, buttons: Vec<Button>, cx: &App) -> Div {
                     .children(buttons),
             )
         })
+}
+
+/// Makes the button for a person who installs the new version by hand.
+fn download(address: String) -> Button {
+    button("download", Text::new("updates.download"))
+        .primary()
+        .on_click(move |_, _, cx| cx.open_url(&address))
 }
 
 /// Makes the button for the folder with the log.

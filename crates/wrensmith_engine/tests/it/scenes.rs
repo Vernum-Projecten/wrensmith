@@ -232,10 +232,7 @@ fn what_is_wrong_with_the_files_of_a_scene_is_told() -> Outcome {
         "village::Goblin { hunger: 3 }".to_owned(),
     ];
     let text = things.join("\n--\n");
-    project.write(
-        "assets/a.bsn",
-        format!("bevy_ecs::hierarchy::Children [ {text} ]"),
-    )?;
+    project.write("assets/a.bsn", text)?;
     project.write("assets/models/bad.gltf", "no model")?;
     write_cube(&project.path("assets"), [1.0, 0.0, 0.0])?;
     // Whoever looks for a fault may have turned on the lines of Bevy, which hold such content.

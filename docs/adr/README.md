@@ -50,7 +50,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0037](0037-pictures-without-shared-memory.md) | Pictures go over a socket of their own, and messages are MessagePack | Accepted |
 | [0038](0038-open-trust-and-create.md) | How a project is looked at, trusted, made and built | Accepted |
 | [0039](0039-scene-files.md) | Scenes are `.bsn` files | Accepted |
-| [0040](0040-directx-compiler.md) | The compiler for DirectX 12 lies beside the engine | Proposed, licence |
+| [0040](0040-directx-compiler.md) | We build the compiler for DirectX 12 ourselves, and it lies beside the engine | Accepted, one open question |
 | [0041](0041-no-jackdaw.md) | No parts of another editor in our engine | Accepted |
 | [0042](0042-scene-document.md) | A scene is a document that keeps every byte, and a thing has a number in memory | Accepted |
 | [0043](0043-terminal.md) | What the terminal lets a program do | Accepted |
@@ -58,6 +58,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0045](0045-many-small-releases.md) | Many small releases up to a stable 1.0.0 | Accepted |
 | [0046](0046-engine-with-the-game.md) | A game shows itself in the editor, with our engine behind a feature | Accepted |
 | [0047](0047-downloads-and-updates.md) | How downloads are made, and how an update takes their place | Accepted |
+| [0049](0049-scenes-in-games.md) | A game reads its scenes with a small library of ours, until Bevy can | Accepted |
 | [0050](0050-parts-without-a-clear-licence.md) | Parts without a clear licence stay, and the page with the licences names them | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

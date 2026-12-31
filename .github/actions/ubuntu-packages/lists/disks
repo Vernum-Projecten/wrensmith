@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Make the disks for the tests of wrensmith_project.
+dosfstools
+e2fsprogs
+exfatprogs

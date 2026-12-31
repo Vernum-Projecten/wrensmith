@@ -276,9 +276,9 @@ fn code(code: &LocalCode) -> Told {
         Detail::name(words::folder(path.raw(), None))
     };
     let running = code.build_scripts.iter().chain(&code.macros).map(folder);
-    let outside = code.outside.iter().map(|path| Detail {
-        name: words::folder(path.raw(), None),
-        text: Some(Text::new("trust.code.outside").into()),
+    let outside = code.outside.iter().map(|path| {
+        let text = Text::new("trust.code.outside");
+        Detail::with(words::folder(path.raw(), None), text)
     });
     let unread = code.unread.iter().map(file_with_problem).map(Detail::name);
     let details = running.chain(outside).chain(unread).collect();
@@ -342,11 +342,12 @@ fn programs(question: &TrustQuestion) -> Option<Told> {
 pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting> {
     settings.sort_by_key(|setting| match setting.kind {
         SettingKind::Program => 0,
-        SettingKind::Arguments => 1,
-        SettingKind::Downloads => 2,
-        SettingKind::Environment => 3,
-        SettingKind::Other => 4,
-        SettingKind::Unreadable => 5,
+        SettingKind::Outside => 1,
+        SettingKind::Arguments => 2,
+        SettingKind::Downloads => 3,
+        SettingKind::Environment => 4,
+        SettingKind::Other => 5,
+        SettingKind::Unreadable | SettingKind::TooMany => 6,
     });
     settings
 }
@@ -354,9 +355,15 @@ pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting>
 /// Writes one setting: what it does, its name and value, and the file that has it.
 pub(super) fn setting(setting: &ProgramSetting) -> Detail {
     let (name, text) = setting_words(setting);
+    let sign = match setting.kind {
+        SettingKind::Outside | SettingKind::Unreadable | SettingKind::TooMany => {
+            IconName::TriangleAlert
+        }
+        _ => IconName::Terminal,
+    };
     Detail {
-        name,
-        text: Some(text),
+        sign: Some(sign),
+        ..Detail::with(name, text)
     }
 }
 
@@ -364,11 +371,13 @@ pub(super) fn setting(setting: &ProgramSetting) -> Detail {
 fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
     let kind = match setting.kind {
         SettingKind::Program => Text::new("trust.setting.program"),
+        SettingKind::Outside => Text::new("trust.setting.outside"),
         SettingKind::Arguments => Text::new("trust.setting.arguments"),
         SettingKind::Environment => Text::new("trust.setting.environment"),
         SettingKind::Downloads => Text::new("trust.setting.downloads"),
         SettingKind::Other => Text::new("trust.setting.build"),
         SettingKind::Unreadable => Text::new("trust.setting.unreadable"),
+        SettingKind::TooMany => Text::new("trust.setting.too_many"),
     };
     let file = words::folder(setting.file.raw(), None);
     let (key, value) = (setting.key.to_string(), setting.value.with_its_lines());
@@ -391,12 +400,12 @@ fn adapters(asked: &Asked) -> Option<Told> {
         text: Text::new("trust.adapters.text").into(),
         details: adapters
             .iter()
-            .map(|adapter| Detail {
-                name: words::folder(adapter.file.raw(), None),
-                text: Some(match &adapter.text {
+            .map(|adapter| {
+                let text = match &adapter.text {
                     Some(text) => text.clone(),
                     None => Text::new("trust.adapters.unreadable").into(),
-                }),
+                };
+                Detail::with(words::folder(adapter.file.raw(), None), text)
             })
             .collect(),
     })
@@ -417,9 +426,15 @@ fn git_row(asked: &Asked) -> Option<Told> {
     } else if settings.is_empty() {
         return None;
     } else {
+        let leads_out = |setting: &ProgramSetting| setting.kind == SettingKind::Outside;
+        let text = if settings.iter().any(leads_out) {
+            Text::new("trust.git.starts_and_leads_out")
+        } else {
+            Text::new("trust.git.starts_text")
+        };
         (
             Text::new("trust.git.starts").count(count(settings.len()), &[]),
-            Text::new("trust.git.starts_text").into(),
+            text.into(),
         )
     };
     Some(Told {
@@ -455,16 +470,13 @@ fn ai_files(question: &TrustQuestion) -> Option<Told> {
         )
     };
     let (start, read): (Vec<_>, Vec<_>) = files.iter().partition(|file| file.can_start_programs);
-    let details = start.into_iter().chain(read).map(|file| Detail {
-        name: words::folder(file.path.raw(), None),
-        text: Some(
-            if file.can_start_programs {
-                Text::new("trust.ai_files.can_start")
-            } else {
-                Text::new("trust.ai_files.only_texts")
-            }
-            .into(),
-        ),
+    let details = start.into_iter().chain(read).map(|file| {
+        let text = if file.can_start_programs {
+            Text::new("trust.ai_files.can_start")
+        } else {
+            Text::new("trust.ai_files.only_texts")
+        };
+        Detail::with(words::folder(file.path.raw(), None), text)
     });
     Some(Told {
         row: Row::AiFiles,

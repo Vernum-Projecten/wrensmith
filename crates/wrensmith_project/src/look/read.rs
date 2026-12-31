@@ -144,6 +144,24 @@ fn text_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
 }
 
 fn exact_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
+    let bytes = bytes_at(path, limit)?;
+    let text = bytes.map(String::from_utf8).transpose();
+    text.map_err(|_not_text| FileProblemKind::NotText)
+}
+
+/// Reads any file outside the project as [`text_above`] would, such as a program.
+pub(crate) fn bytes_above(
+    above: &Path,
+    file: &Path,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, FileProblemKind> {
+    if leads_to_another_computer(above, file) {
+        return Err(FileProblemKind::Outside);
+    }
+    bytes_at(file, limit)
+}
+
+fn bytes_at(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, FileProblemKind> {
     let unreadable = |error: io::Error| FileProblemKind::Unreadable(error.kind());
     match path.metadata() {
         Err(error)
@@ -166,8 +184,7 @@ fn exact_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> 
     if u64::try_from(bytes.len()).map_or(true, |length| length > limit) {
         return Err(FileProblemKind::TooLarge);
     }
-    let text = String::from_utf8(bytes).map_err(|_not_text| FileProblemKind::NotText)?;
-    Ok(Some(text))
+    Ok(Some(bytes))
 }
 
 /// Reads a TOML file of a project, or finds none.

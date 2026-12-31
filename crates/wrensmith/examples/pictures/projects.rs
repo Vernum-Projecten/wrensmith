@@ -606,7 +606,9 @@ fn git(to: &Path) -> Made {
     scene.wait("the end of the build", &|window| has_run(window))?;
     scene.run("wrensmith::CloseProject", None)?;
     scene.wait_for("projects")?;
-    fs::write(&config, format!("{text}\tfsmonitor = ./tools/watch\n"))?;
+    let more =
+        "[filter \"lfs\"]\n\tprocess = git-lfs filter-process\n[include]\n\tpath = ../../more\n";
+    fs::write(&config, format!("{text}{more}"))?;
     scene.open_folder(&folder)?;
     scene.wait_for("note-git")?;
     scene.wait("the end of the build", &|window| has_run(window))?;

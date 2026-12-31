@@ -6,9 +6,8 @@
 //! A file only gets its real name when every byte of it is right. When the connection breaks, the download goes
 //! on if the server names the same file by its `ETag`, and otherwise it begins again.
 
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Read as _, Write as _};
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -18,7 +17,7 @@ use std::time::{Duration, Instant};
 use ureq::http::{HeaderMap, StatusCode, header};
 use ureq::{Agent, Error};
 
-use crate::downloads::new_file;
+use crate::downloads::{OpenDownloads, Ours, PACKAGE, PART};
 use crate::seal::Seal;
 use crate::versions::Package;
 use crate::{Problem, web};
@@ -120,46 +119,47 @@ impl Trouble {
     }
 }
 
-/// Fetches a package to this file, unless the right one is there already. It says how many bytes are there.
+/// Fetches a package to its place in the folder, unless the right one is there already. It says how many bytes are there.
 pub(crate) fn fetch(
     package: &Package,
     seal: &Seal,
-    file: &Path,
+    folder: &OpenDownloads,
     agent: &Agent,
     patience: Patience,
     stop: &Stop,
     mut report: impl FnMut(u64),
 ) -> Result<End, Problem> {
-    if file.is_file() && seal.check(file).is_ok() {
+    if folder
+        .read(PACKAGE)
+        .is_ok_and(|file| seal.check(file).is_ok())
+    {
         report(package.size);
         return Ok(End::Whole);
     }
-    let refused = Problem::of_downloads(file.parent().unwrap_or(file));
-    let part = file.with_extension("part");
-    let end = fetch_part(package, &part, agent, patience, stop, &mut report).and_then(|end| {
+    let end = fetch_part(package, folder, agent, patience, stop, &mut report).and_then(|end| {
         if end == End::Whole {
-            seal.check(&part)?;
-            fs::rename(&part, file).map_err(refused)?;
+            seal.check(folder.read(PART)?)?;
+            folder.part_is_whole()?;
         }
         Ok(end)
     });
     if !matches!(end, Ok(End::Whole)) {
         // The next download would write over it too.
-        let _gone = fs::remove_file(&part);
+        folder.remove(|ours| ours == Ours::OfOneTry);
     }
     end
 }
 
 fn fetch_part(
     package: &Package,
-    part: &Path,
+    folder: &OpenDownloads,
     agent: &Agent,
     patience: Patience,
     stop: &Stop,
     report: &mut impl FnMut(u64),
 ) -> Result<End, Problem> {
     let mut one = Part {
-        file: new_file(part).map_err(Problem::of_downloads(part.parent().unwrap_or(part)))?,
+        file: folder.new_file(PART)?,
         done: 0,
         tag: None,
     };

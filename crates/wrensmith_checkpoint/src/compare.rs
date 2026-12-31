@@ -92,6 +92,10 @@ impl Checkpoints {
             let open = self.hold(work)?;
             self.state(&open, &Kept::open(self.folder(), id)?)?
         };
+        // Everything in such a folder would look new.
+        if !then.damaged.is_empty() {
+            return Err(StoreError::Damaged(self.folder().to_owned()));
+        }
         let now = self.present(work)?;
         Ok(Changes::between(&then.entries, &now.entries))
     }

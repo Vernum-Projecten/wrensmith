@@ -359,6 +359,28 @@ mod tests {
         assert_eq!(trusted.take_seen(), []);
     }
 
+    /// The folder is the right one, and the system does not let us in for a moment.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_closed_for_a_moment_is_opened() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let around = tempfile::tempdir().unwrap();
+        let place = around.path().canonicalize().unwrap().join("game");
+        fs::create_dir_all(&place).unwrap();
+        fs::write(place.join("a"), "").unwrap();
+        let trusted = Trusted::new(place.clone(), FolderMark::of(&place, false).unwrap());
+        let allow = |mode| fs::set_permissions(&place, fs::Permissions::from_mode(mode)).unwrap();
+        allow(0o000);
+        assert!(matches!(trusted.compare_once(), Err(Refused::ForNow(_))));
+        thread::scope(|scope| {
+            let enters = scope.spawn(|| trusted.enter().map(drop));
+            thread::sleep(Duration::from_millis(100));
+            allow(0o755);
+            assert!(enters.join().unwrap().is_ok());
+        });
+        assert_eq!(trusted.take_seen(), []);
+    }
+
     /// The mark of another process holds nothing here, so this one notices itself that the folder went.
     #[cfg(target_os = "linux")]
     #[test]

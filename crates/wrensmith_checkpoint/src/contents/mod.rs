@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) use adding::{Adding, clear_unfinished, copied};
 pub(crate) use hash::Hash;
 
+use crate::store::{read_json, write_json};
 use crate::{StoreError, Work};
 
 /// A content of this size or more is a file of its own.
@@ -55,21 +56,31 @@ pub(crate) struct Contents {
     next_pack: u64,
     /// Packs whose list cannot be read. They stay, because somebody can still repair them.
     without_list: BTreeSet<u64>,
-    /// Large contents that turned out to be wrong, until they are written again.
+    /// Contents that turned out to be wrong, until they are written again.
     broken: BTreeSet<Hash>,
+    /// Those of them that the store knows already.
+    noted: BTreeSet<Hash>,
 }
+
+/// The file with the contents that turned out to be wrong. It only saves reading them again.
+const DAMAGED: &str = "damaged.json";
 
 impl Contents {
     /// Reads the lists. A pack without a list is from a checkpoint that was never finished.
     ///
     /// What a damaged pack or list had counts as missing, so the next checkpoint writes it again.
     pub(crate) fn open(store: &Path) -> Result<Self, StoreError> {
+        // NOTE: our own design; without this list the next look through the store finds them again.
+        let noted: BTreeSet<Hash> = read_json(&store.join(DAMAGED))
+            .unwrap_or_default()
+            .unwrap_or_default();
         let mut contents = Self {
             folder: store.to_owned(),
             small: BTreeMap::new(),
             next_pack: 1,
             without_list: BTreeSet::new(),
-            broken: BTreeSet::new(),
+            broken: noted.clone(),
+            noted,
         };
         for (path, number) in contents.numbered("packs")? {
             contents.next_pack = contents.next_pack.max(number.saturating_add(1));
@@ -123,12 +134,14 @@ impl Contents {
     }
 
     /// Returns the size of a content, or nothing when the store does not have it.
-    fn size(&self, hash: Hash) -> Option<u64> {
+    pub(crate) fn size(&self, hash: Hash) -> Option<u64> {
+        if self.broken.contains(&hash) {
+            return None;
+        }
         if let Some(spot) = self.small.get(&hash) {
             return Some(spot.size);
         }
-        let found = self.large(hash).metadata().ok()?;
-        (!self.broken.contains(&hash)).then_some(found.len())
+        Some(self.large(hash).metadata().ok()?.len())
     }
 
     /// Reads a content to the end, and says whether it is still what its name says.
@@ -145,8 +158,29 @@ impl Contents {
 
     /// Says that a content is wrong, so the next checkpoint writes it again.
     pub(crate) fn distrust(&mut self, hash: Hash) {
-        self.small.remove(&hash);
         self.broken.insert(hash);
+    }
+
+    /// Looks again at the contents that were wrong once, and forgets the ones that are right or gone.
+    ///
+    /// Nobody can say that a checkpoint does not need one, because the list that names it can be damaged.
+    pub(crate) fn look_again(&mut self, work: &Work<'_>) -> Result<(), StoreError> {
+        for hash in self.broken.clone() {
+            let is_there = self.small.contains_key(&hash) || self.large(hash).exists();
+            if !is_there || self.is_whole(hash, work)? {
+                self.broken.remove(&hash);
+            }
+        }
+        self.note()
+    }
+
+    /// Writes down which contents are wrong, when that is news.
+    pub(crate) fn note(&mut self) -> Result<(), StoreError> {
+        if self.broken != self.noted {
+            write_json(&self.folder.join(DAMAGED), &self.broken)?;
+            self.noted.clone_from(&self.broken);
+        }
+        Ok(())
     }
 
     /// Returns the file of a large content, which can be copied as a whole.

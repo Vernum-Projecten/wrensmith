@@ -15,7 +15,7 @@ use wrensmith_link::message::PathInProject;
 const MOST_ENDS: u32 = 3;
 
 /// An engine that worked for so long had no trouble with its scene, so the counting begins anew.
-const LONG_WORK: Duration = Duration::from_hours(1);
+pub(super) const LONG_WORK: Duration = Duration::from_hours(1);
 
 /// What was open when the engine ended.
 #[derive(Clone, Copy, Debug)]

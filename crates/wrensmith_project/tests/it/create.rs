@@ -14,7 +14,9 @@ use wrensmith_project::bevy;
 use wrensmith_project::create::{
     CreateError, Kind, NameError, NewProject, PlaceProblem, ProjectName, Template, templates,
 };
+use wrensmith_project::loader::{LoaderSource, Proposal, Wish, propose};
 use wrensmith_project::look::{Found, Support, look_at};
+use wrensmith_project::scenes::find;
 
 use crate::{Outcome, link, write};
 
@@ -60,11 +62,18 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
                 ".gitignore",
                 "AGENTS.md",
                 "Cargo.toml",
+                "assets",
                 "src",
                 "wrensmith.toml"
             ]
         );
-        for file in ["Cargo.toml", "AGENTS.md", "src/main.rs", "wrensmith.toml"] {
+        for file in [
+            "Cargo.toml",
+            "AGENTS.md",
+            "src/main.rs",
+            "wrensmith.toml",
+            "assets/scenes/first.bsn",
+        ] {
             let text = fs::read_to_string(created.root().folder().join(file))?;
             assert!(
                 !text.contains("{{") && !text.contains("SPDX"),
@@ -79,6 +88,13 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         };
         assert_eq!(game.name, "my-island");
         assert_eq!(game.bevy.support, Support::Supported);
+        // The app has nothing to add to its own templates.
+        assert_eq!(Wish::of(&game), Some(Wish::Add));
+        let source = LoaderSource::of_this_version();
+        let proposal = propose(created.root(), &game, Wish::Add, &source)?;
+        assert_eq!(proposal, Proposal::default());
+        let scenes = find(created.root());
+        assert_eq!(scenes.scenes, [PathBuf::from("assets/scenes/first.bsn")]);
     }
     Ok(())
 }

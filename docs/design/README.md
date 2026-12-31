@@ -181,6 +181,12 @@ The system does not let the app look into the folder. When it stays so, you look
 
 ![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
 
+### 3D view gets ready
+
+A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
+
+![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
 ## Make things for the game
 
 ### Material
@@ -511,6 +517,12 @@ The trust can end for other reasons, for example because the project starts othe
 
 ![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
 
+### What Git starts in this project changed
+
+You trusted the project before, and since then the settings of its repository name other programs. The app uses no Git there until you agree, and everything else works. A setting that leads out of the repository says that the app does not show what can start from there. Requirements: PRJ-4.
+
+![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
+
 ### Lines that the app adds to a project
 
 A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.
@@ -563,7 +575,7 @@ A game or a build that a restart ends has its name there.
 
 "Later" is quiet for a day. A version that is ready still goes in when you quit. "Skip this version" removes it, and nothing goes in.
 
-When a version is ready and a newer one needs a newer system, the ready one stays, and the window says both.
+When a version is ready and a newer one needs a newer system, the ready one stays, and the window says both. When there is no download of the newer one for this computer, the sentence is "Wrensmith 0.4.0 is out too, but there is no download of it for this computer yet."
 
 ![Update screen with a version that is ready and a sentence about a newer one that needs a newer macOS, with buttons to skip this version, to close or to restart now](update-ready-newer.jpg)
 
@@ -584,7 +596,8 @@ Every other problem looks the same, with these words:
 | The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
 | No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
 | No right to write in the folder for downloads | Wrensmith may not write in ~/Library/Caches/eu.wrensmith.Wrensmith, where it keeps the download. Make sure that this folder is yours, and try again. |
-| A link or a file in the place of that folder | A link or a file stands in the place of ~/Library/Caches/eu.wrensmith.Wrensmith, where Wrensmith keeps the download. Move it away, and try again. |
+| A link, a file or another disk in the place of that folder | A link, a file or another disk stands in the place of ~/Library/Caches/eu.wrensmith.Wrensmith, where Wrensmith keeps the download. Move it away, and try again. |
+| On Windows a link leads that folder out of the profile | The folder for downloads, (its path), leads to a place where other users of this computer can change files. Put it back, or download the new version from the website. The button Download opens the page with the versions. |
 | Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
 | A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
 | Not all of it arrived | The new version did not arrive whole. Try again. |
@@ -611,6 +624,15 @@ Which version you have, whether the app looks for a new one by itself, and when 
 The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.
 
 ![Unfinished restore screen: 14 of 20 files are done, with buttons to finish it or to go back](unfinished-restore.jpg)
+
+When the restore began in another folder, the screen names it, and no answer is the main button.
+
+![Unfinished restore screen for a restore that began in another folder: a warning that both answers replace files in this project](unfinished-restore-elsewhere.jpg)
+
+When the note about a restore is damaged, nobody can finish it, and the app goes on without it. What can belong
+to another project or to you stays where it is, and the app says where.
+
+![Screen after a restore that nobody can finish: something is still in a folder, with buttons to show the folder, to close and to show the checkpoints](restore-left.jpg)
 
 ## Go deeper
 

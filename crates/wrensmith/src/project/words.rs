@@ -7,7 +7,7 @@ use gpui_kit::SharedString;
 use wrensmith_build::{Failure, Phase, Progress};
 use wrensmith_project::trust::TrustEnded;
 
-use super::build::Why;
+use super::build::{AtWork, Why};
 use crate::language::Text;
 
 /// What the person can do from the card.
@@ -67,6 +67,14 @@ pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
             Text::new("build.not_started.system").with(&[("reason", words)]),
             Way::BuildAgain,
         ),
+    }
+}
+
+/// Says what ended because nobody can look into the folder of the project.
+pub(super) fn cut_off(at_work: AtWork) -> Text {
+    match at_work {
+        AtWork::Build => Text::new("build.title.cut_off"),
+        AtWork::Game => Text::new("game.title.cut_off"),
     }
 }
 

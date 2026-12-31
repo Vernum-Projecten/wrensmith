@@ -42,8 +42,17 @@ pub enum Fits {
         /// What this computer has.
         present: String,
     },
+    /// There is no download of it for this computer.
+    NoDownload,
     /// The file or the computer does not say so. A person can still download it.
     Unknown,
+}
+
+impl Fits {
+    /// Says whether it is of no use to download the version.
+    pub(crate) const fn is_no(&self) -> bool {
+        matches!(self, Self::Needs { .. } | Self::NoDownload)
+    }
 }
 
 /// Is what one version changed.

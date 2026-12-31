@@ -5,10 +5,12 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NewCheckpoint, Opened, Restored,
+    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, NewCheckpoint, Opened, Restored,
     StoreError, Stores, Work,
 };
 use wrensmith_project::trust::OwnFolders;
@@ -35,12 +37,23 @@ pub(crate) fn quiet() -> Work<'static> {
     Work::new(&|_| {}, &|| true)
 }
 
+/// Whether a test works on a disk that keeps the time in steps of seconds.
+static ARE_TIMES_COARSE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn times_are_coarse() {
+    ARE_TIMES_COARSE.store(true, Ordering::Relaxed);
+}
+
+/// `WRENSMITH_TEST_DISKS` says so when somebody runs the random tests with `TMPDIR` on such a disk.
+pub(crate) fn are_times_coarse() -> bool {
+    ARE_TIMES_COARSE.load(Ordering::Relaxed) || std::env::var_os("WRENSMITH_TEST_DISKS").is_some()
+}
+
 /// Far enough from the files that a test has just written, so the next look believes their stamps.
 ///
 /// On a disk that keeps the time in steps of seconds that would be a lie.
 pub(crate) fn later() -> SystemTime {
-    let is_coarse = std::env::var_os("WRENSMITH_TEST_DISKS").is_some();
-    SystemTime::now() + Duration::from_secs(if is_coarse { 0 } else { 10 })
+    SystemTime::now() + Duration::from_secs(if are_times_coarse() { 0 } else { 10 })
 }
 
 pub(crate) fn asked(label: &str) -> NewCheckpoint {
@@ -57,12 +70,27 @@ pub(crate) fn asked(label: &str) -> NewCheckpoint {
 /// The run at night asks for thousands, and a case that restores several times takes about a second. A
 /// test may take five minutes, so two leave room for the last case and for making one that found
 /// something smaller. `WRENSMITH_TEST_MINUTES` gives a search by hand more time.
+///
+/// When the time is over, the test says how many cases it did.
+#[expect(clippy::print_stdout, reason = "somebody looks at it after a night")]
 pub(crate) fn has_time(start: Instant) -> bool {
+    /// How many cases began. `cargo nextest` gives each test its own process.
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    static IS_TOLD: Once = Once::new();
     let minutes = std::env::var("WRENSMITH_TEST_MINUTES").ok();
     let minutes = minutes
         .and_then(|minutes| minutes.parse().ok())
         .unwrap_or(2);
-    start.elapsed() < Duration::from_mins(minutes)
+    let has_time = start.elapsed() < Duration::from_mins(minutes);
+    if has_time {
+        CASES.fetch_add(1, Ordering::Relaxed);
+    } else {
+        IS_TOLD.call_once(|| {
+            let cases = CASES.load(Ordering::Relaxed);
+            println!("the time was over after {cases} random cases");
+        });
+    }
+    has_time
 }
 
 impl World {
@@ -120,9 +148,9 @@ impl World {
     }
 
     pub(crate) fn open_at(&self, game: &Path) -> Result<Checkpoints, Box<dyn Error>> {
-        match self.look_for(game)? {
-            Opened::Ready(checkpoints) => Ok(*checkpoints),
-            Opened::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
+        match self.look_for(game)?.found {
+            Found::Ready(checkpoints) => Ok(*checkpoints),
+            Found::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
         }
     }
 
@@ -140,7 +168,7 @@ impl World {
         self.stores().choose(&root, &self.own(), choice, &quiet())
     }
 
-    fn own(&self) -> OwnFolders {
+    pub(crate) fn own(&self) -> OwnFolders {
         OwnFolders::default().with_settings_of_git(vec![self.path("git settings")])
     }
 
@@ -152,7 +180,7 @@ impl World {
     }
 
     pub(crate) fn record(&self) -> Result<Checkpoint, Box<dyn Error>> {
-        Ok(self.open()?.record(asked("a test"), &quiet())?)
+        Ok(self.open()?.record(asked("a test"), &quiet())?.checkpoint)
     }
 
     pub(crate) fn restore(&self, id: CheckpointId) -> Result<Restored, Box<dyn Error>> {
@@ -162,6 +190,14 @@ impl World {
     pub(crate) fn there(&self) -> Result<BTreeMap<String, There>, Box<dyn Error>> {
         there(&self.game())
     }
+}
+
+/// Reads a small file of a store without its hash, as the first versions of the app wrote it. A test can
+/// change that and write it back.
+pub(crate) fn without_hash(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut text: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
+    let content = text.get_mut("content").map(serde_json::Value::take);
+    Ok(content.unwrap_or(text))
 }
 
 /// Reads everything in a folder. The names have `/` on every system.

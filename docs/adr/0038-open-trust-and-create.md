@@ -27,7 +27,8 @@ folder. It left open what happens when the files change afterwards.
    - the settings files that Cargo, `rustup` and `rust-analyzer` find in the folders above
    - a repository of Git in a folder above, or one elsewhere that names the project back
    - a file that the settings of Git include with `include.path`, also before you trust the project.
-     The app compares its text and does not show it.
+     The app compares its text and does not show it. The same goes for a folder that `core.hooksPath` names. The question says at the setting that it leads out of the
+     repository, and that the app does not show which programs can start from there.
 
    On Windows no link is followed to another computer.
 
@@ -68,7 +69,9 @@ folder. It left open what happens when the files change afterwards.
    watches it from before the look that the question shows, until the answer ends. That is one watch for each
    answer. The engine watches the folder that it got too. An open folder would do the same, and then nobody
    could take the stick out. The app opens the folder only when the system gives it no watch, and then the
-   question says that the disk has to stay until the app ends. When the folder
+   question says that the disk has to stay until the app ends. The engine can meet that limit when the app did
+   not, because other programs use watches too. Then it keeps the folder open while the 3D view runs, and
+   nobody says so. Closing the project lets the disk go. When the folder
    is deleted or its disk goes, the watch ends and the answer with it, because another folder can get the
    number then. The app does this for every disk whose answer stays in its memory, also for kinds that we did not
    try. A disk with something else that moves asks once more, and never trusts another folder.
@@ -133,6 +136,23 @@ folder. It left open what happens when the files change afterwards.
 
     **What is compared:** the settings that start programs, the names of the hooks, and the whole text of
     a file outside the project that the settings include. Of a file inside, only such settings count.
+    A folder for hooks outside the repository is compared too, with its names and what is in the files, because
+    another project can fill it. With more than 100 files, or one that cannot be read, nobody knows what Git runs,
+    and the app uses no Git. A folder that your own settings of Git name outside the project is not read.
+    One in the folder where Git is installed is not read either. The question says the same sentence at
+    `core.hooksPath` then.
+
+    **What can change without a question.** A script in a folder below the hooks, which a hook can start. And a
+    file outside the repository that a hook in it leads to with a link: the app shows the name of the hook, as
+    it does for every hook in the repository, and does not compare what is in it.
+
+    **The look can go to places that the repository names.** On Windows it follows no link to another computer.
+    On macOS and Linux a disk of a network has a folder like any other. When its server does not answer, a
+    call of the system can wait for a long time, and the ten seconds of the look cannot stop it. On macOS a
+    setting such as `include.path = ~/Documents/more` can make the system ask whether Wrensmith may open that
+    folder, before the person trusts the project. The app looks there all the same: without a look it would not
+    notice a change, and then a program could start that nobody agreed to.
+
     The app does not compare whole files here, because Git writes into its settings with each new
     branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
     repository names the worktree back. Your own settings of Git count where they name a folder for
@@ -206,8 +226,8 @@ folder. It left open what happens when the files change afterwards.
 ### New projects
 
 15. A template is a folder with a description and files. A new folder is a new template, without a
-    change in the code. The first two are an empty 3D game and an empty 2D game, as ordinary Bevy
-    code. Templates with scenes follow when the scene format is chosen.
+    change in the code. The first two are an empty 3D game and an empty 2D game. Each starts with the scene
+    `assets/scenes/first.bsn`, and reads it with our library ([ADR 0049](0049-scenes-in-games.md)).
 16. A project is written into a hidden folder beside its place and then gets its name. So there is
     a whole project or none. The mark that lets the app remove such a folder after a crash goes last,
     after the new name. A crash in that last moment leaves one small file in a whole project, and its

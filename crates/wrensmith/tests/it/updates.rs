@@ -207,6 +207,47 @@ fn a_ready_version_stands_beside_a_newer_one_that_does_not_fit(cx: &mut TestAppC
     wait_id("restart", cx);
 }
 
+#[gpui_kit::test]
+fn a_newer_version_without_a_download_is_named(cx: &mut TestAppContext) {
+    let newer = Offer {
+        version: "0.4.0".parse().unwrap(),
+        fits: Fits::NoDownload,
+        ..offer()
+    };
+    let ready = Offer {
+        newer: Some(Arc::new(newer)),
+        ..offer()
+    };
+    let (_desk, _updater) = begin(StandIn::new(State::Ready(Arc::new(ready))), cx);
+    click("update", cx);
+    wait_words("Wrensmith 0.4.0 is out too, but there is no download", cx);
+    wait_id("restart", cx);
+}
+
+/// The app looks by itself and finds that the version was taken back. Nobody waits before the window then.
+#[gpui_kit::test]
+fn a_ready_version_that_was_taken_back_goes_out(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(ready()), cx);
+    click("update", cx);
+    wait_id("restart", cx);
+    updater.becomes(&State::Unknown);
+    wait_wanted(&updater, &["check"], cx);
+    updater.becomes(&State::Failed {
+        step: Step::Check,
+        problem: Arc::new(Problem::NothingFits("no".into())),
+        offer: None,
+    });
+    wait_words("There is no download for this computer.", cx);
+    let window = click("leave", cx);
+    wait_so("no button", cx, |cx| !has("update", window, cx));
+    // Without the window nobody has to know.
+    updater.becomes(&ready());
+    wait_id("update", cx);
+    updater.becomes(&State::Unknown);
+    wait_so("no button", cx, |cx| !has("update", window, cx));
+    assert_eq!(updater.wanted(), NOTHING);
+}
+
 /// Who changes their mind after the download gets rid of it.
 #[gpui_kit::test]
 fn a_ready_version_can_be_skipped(cx: &mut TestAppContext) {
@@ -309,10 +350,16 @@ fn a_problem_says_what_helps(cx: &mut TestAppContext) {
     wait_words("downloads, where it keeps the download.", cx);
     let link = Problem::NotAFolder(desk.home().join("downloads"));
     updater.becomes(&failed(Step::Download, link));
-    wait_words("A link or a file stands in the place of", cx);
+    wait_words("A link, a file or another disk stands in the place of", cx);
     wait_words("Move it away, and try again.", cx);
     click("try-again", cx);
     wait_wanted(&updater, &["download"], cx);
+    let outside = Problem::OutsideOfTheProfile(desk.home().join("downloads"));
+    updater.becomes(&failed(Step::Download, outside));
+    wait_words("leads to a place where other users of this computer", cx);
+    click("download", cx);
+    let opened = cx.opened_url();
+    assert!(opened.is_some_and(|page| page.ends_with("/releases")));
     updater.becomes(&failed(Step::Prepare, Problem::DoesNotStart("no".into())));
     wait_words("Wrensmith 0.3.0 does not start on this computer", cx);
     click("skip", cx);

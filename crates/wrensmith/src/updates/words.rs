@@ -98,6 +98,11 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>, cx: &App) -> Sha
             let folder = projects::folder_words(folder, cx);
             return Text::new("updates.problem.not_a_folder").with(&[("folder", &folder)]);
         }
+        Problem::OutsideOfTheProfile(folder) => {
+            let folder = projects::folder_words(folder, cx);
+            let text = Text::new("updates.problem.outside_of_the_profile");
+            return text.with(&[("folder", &folder)]);
+        }
         Problem::WrongPlace(_) if cfg!(target_os = "macos") => {
             Text::new("updates.problem.not_in_applications")
         }

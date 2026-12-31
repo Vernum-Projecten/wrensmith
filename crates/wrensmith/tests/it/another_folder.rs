@@ -9,6 +9,8 @@ use std::{fs, thread, time};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 
+#[cfg(unix)]
+use crate::desk::wait_until;
 use crate::desk::{Desk, write};
 use crate::person::*;
 use crate::scenes::{
@@ -403,6 +405,132 @@ fn a_build_goes_on_when_its_folder_is_closed_for_a_moment(cx: &mut TestAppContex
     allow(&folder, 0o755);
     let before = count();
     wait_so("the build again", cx, |_| count() > before);
+}
+
+/// Goes on without letting time pass for the app, so that nothing looks at the folder because of the time.
+#[cfg(unix)]
+fn wait_in_no_time(what: &str, cx: &mut TestAppContext, is_so: impl Fn() -> bool) {
+    let came = wait_until(
+        SOON,
+        || {
+            cx.run_until_parked();
+            std::thread::sleep(time::Duration::from_millis(10));
+        },
+        is_so,
+    );
+    assert!(came, "{what} never came");
+}
+
+/// The next look comes only because the build ended, and it still knows that it ran.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_build_that_ended_just_before_can_have_used_the_folder(cx: &mut TestAppContext) {
+    const ENDS: &str = "#!/bin/sh
+case \"$*\" in
+  *build*) echo x >> \"$HERE/begins\"; while [ ! -e \"$HERE/go\" ]; do /bin/sleep 0.05; done; echo x >> \"$HERE/ends\" ;;
+  *) echo 'cargo 1.101.0' ;;
+esac
+";
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let here = desk.home().join("here");
+    let count =
+        |name: &str| fs::read_to_string(here.join(name)).map_or(0, |text| text.lines().count());
+    write(&here.join("go"), "").unwrap();
+    let cargo = desk.home().join("cargo");
+    write(&cargo, &ENDS.replace("$HERE", &here.display().to_string())).unwrap();
+    allow(&cargo, 0o755);
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", cargo.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    // Nothing runs after the first one, so the look after it forgets that one.
+    let window = wait_words("It is not clear whether the game is built", cx);
+    for _ in 0..30 {
+        step(cx);
+    }
+    fs::remove_file(here.join("go")).unwrap();
+    act(window, "wrensmith::BuildGame", cx);
+    wait_in_no_time("the second build", cx, || count("begins") == 2);
+    rename(&folder, &folder.with_file_name("moved"));
+    write(&folder.join("README.md"), "").unwrap();
+    write(&here.join("go"), "").unwrap();
+    wait_in_no_time("its end", cx, || count("ends") == 2);
+    wait_words(TITLE, cx);
+    wait_words(
+        "A build or a game that ran can have used the new folder",
+        cx,
+    );
+}
+
+/// The same for the game, which nobody looks after once it ended.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_game_that_ended_just_before_can_have_used_the_folder(cx: &mut TestAppContext) {
+    const WAITS: &str = "fn main() {
+    let here = std::path::Path::new(\"$HERE\");
+    std::fs::write(here.join(\"begins\"), \"\").unwrap();
+    while !here.join(\"go\").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::fs::write(here.join(\"ends\"), \"\").unwrap();
+}
+";
+    let desk = new_desk();
+    let here = desk.home().join("here");
+    fs::create_dir_all(&here).unwrap();
+    let text = WAITS.replace("$HERE", &here.display().to_string());
+    let folder = desk.game("herd", &text).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("run-game", cx);
+    wait_so("the game", cx, |_| here.join("begins").exists());
+    // A look can be on its way, and it has to find the right folder.
+    let begun = time::Instant::now();
+    wait_in_no_time("half a second", cx, || {
+        begun.elapsed() > time::Duration::from_millis(500)
+    });
+    rename(&folder, &folder.with_file_name("moved"));
+    write(&folder.join("README.md"), "").unwrap();
+    write(&here.join("go"), "").unwrap();
+    wait_in_no_time("its end", cx, || here.join("ends").exists());
+    wait_words(TITLE, cx);
+    wait_words(
+        "A build or a game that ran can have used the new folder",
+        cx,
+    );
+}
+
+/// A game is no build, and it does not start again by itself.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_game_whose_folder_goes_away_has_stopped(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let begins = desk.home().join("begins");
+    let sleeps = format!(
+        "fn main() {{ std::fs::write(\"{}\", \"\").unwrap(); \
+         std::thread::sleep(std::time::Duration::from_secs(600)) }}\n",
+        begins.display()
+    );
+    let folder = desk.game("herd", &sleeps).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("run-game", cx);
+    wait_so("the game", cx, |_| begins.exists());
+    let away = folder.with_file_name("away");
+    rename(&folder, &away);
+    wait_words("The game has stopped", cx);
+    rename(&away, &folder);
+    wait_work("The game is built", cx);
 }
 
 /// Windows moves no folder in which a program works.

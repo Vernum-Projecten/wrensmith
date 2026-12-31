@@ -1,0 +1,12 @@
+#Camera
+bevy_camera::components::Camera2d
+bevy_transform::components::transform::Transform
+--
+#Square
+bevy_sprite::sprite::Sprite {
+    color: bevy_color::color::Color::Srgba(bevy_color::srgba::Srgba {
+        red: 0.784, green: 0.737, blue: 0.643, alpha: 1.0,
+    }),
+    custom_size: Some(glam::Vec2 { x: 100.0, y: 100.0 }),
+}
+bevy_transform::components::transform::Transform

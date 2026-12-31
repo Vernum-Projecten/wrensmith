@@ -41,7 +41,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 
 | Part of Bevy | Used | Why |
 | --- | --- | --- |
-| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours. Its `momentum` and `smoothing` are off, see below the table |
 | `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
 | `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
@@ -55,6 +55,17 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 | `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 | `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+**Why the camera does not go on after the hand,** measured on 31 December 2026 on an Apple M5 Pro. The hand
+went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
+settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
+`controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
+farther. `controller/smoothing.rs` spreads a turn over 30 ms of the system's clock and a slide over 10, and what is
+left when the button goes up is lost. With both at zero the camera goes the way of the hand at each of these
+speeds: a turn to 0.001 and a slide to half a point. The wheel and the trackpad do not use this controller. After a flick on some
+trackpads macOS sends scroll events that get weaker over time
+([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
+each one as it comes.
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -162,6 +173,29 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- **macOS can ignore work, and wgpu says nothing.** wgpu 30.0.2 takes a command buffer that ended with an
+  error for one that is done (`Fence::get_latest` in `wgpu-hal/src/metal/mod.rs`). Its issue
+  [9545](https://github.com/gfx-rs/wgpu/issues/9545) is open, and pull request
+  [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
+  on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
+  one of them macOS then ignored all other work, 1184 command buffers, and the app got old
+  memory for each new picture. So each drawing writes a number of its own, all numbers travel with the picture, and a wrong one ends the engine with
+  `GraphicsLost`.
+  - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
+    the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
+    (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
+    buffer of Bevy has to grow, or an image or storage buffer gets another size, Bevy sends what was written
+    until then by itself (`slab_allocator.rs`, `storage.rs` and `texture/gpu_image.rs` of `bevy_render`
+    0.20.1), and that part is not covered. A loss more than 1023 drawings back stays unseen too.
+  - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
+    pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
+    always in another one, so it cannot prove that the pass was done. The next picture is right again.
+  - It goes when wgpu tells such a fault.
+- On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
+  compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
+  from a file that was not open. Programs without a bundle share one such cache, the folder
+  `com.apple.metal` in the cache folder of the user, and many engines of our tests ran at that time.
+  **It is not proven that this is the reason.** For the app it is an end without a word, like any other.
 - Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
   When no try of the app helps, it closes that scene until the person opens it again, and the others
   open. A second scene with the same fault in between means that it belongs to none of them.
@@ -1860,6 +1894,18 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- Since Git 2.52.0 a setting with a path, such as `core.hooksPath`, can begin with `:(optional)`. Git takes the
+  word off, and passes over the setting when nothing stands there. Git 2.51.0 reads the whole value as a name.
+  `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
+  (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
+  tried with Git 2.54 on macOS.
+- Git sees a relative `core.hooksPath` from the working folder. When `core.worktree` names one, it is that folder while
+  Git runs inside it. Without a working folder Git stays where it runs, and does not go into the repository
+  (`setup.c` of 2.56.1.windows.2). Held on 2026-12-31 against Git 2.56.1 on Ubuntu 24.04 and 26.04 with 198,693 random
+  layouts.
+- Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
+  follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
+  `includeIf "worktree:..."`. We read an included file whatever its condition says.
 - `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
   `dirfd`, so we use `cap-std` until it is stable.
   <https://doc.rust-lang.org/std/fs/struct.Dir.html>
@@ -1987,11 +2033,73 @@ documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/e
 
 The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
 covers the finished files, allows bringing them along in an app for Windows, and lists duties for
-that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+that. So we build it from the source ([ADR 0040](adr/0040-directx-compiler.md)).
 
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
+### Our own build of it
+
+Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
+`b6a4228f970e6900a4caaf54e8ba95bf0d22f939`.
+
+- **The hash that Windows checks.** Microsoft [announced its open source code](https://devblogs.microsoft.com/directx/open-sourcing-dxil-validator-hash/)
+  in July 2024. Since 1.8.2505 the compiler "will now always use the internal validator instead of searching for
+  an external DXIL.dll" ([release notes](https://github.com/microsoft/DirectXShaderCompiler/blob/v1.10.2611/docs/ReleaseNotes.md)).
+  A real hash needs no Agility SDK. Version 1.615 only adds a way to go without one
+  ([INF-0004](https://github.com/microsoft/hlsl-specs/blob/main/proposals/infra/INF-0004-validator-hashing.md)).
+- **Tried on Windows Server 2025 (build 26100) and 2022 (20348)**, without developer mode. The engine draws, and loads our file and
+  no `dxil.dll`. Windows takes our hash, and answers `E_INVALIDARG` when one bit of it changes. Nine small shaders
+  came out the same from our file and from that of Microsoft, but for the name of the compiler and the hash
+  that follows from it. Server 2022 offers shader model 6.2, and refuses 6.4 to 6.6 from both files.
+- **From which Windows on.** wgpu says Windows 10 1607 (`Dx12Compiler`), and the README of the compiler the
+  Creators Update. Nobody tried Windows 10 or 11 here.
+- **The time to the whole first picture**, in a release build, first start, four rounds on each computer:
+
+  | Computer of GitHub | FXC | Microsoft | Ours, 17.7 MB | Ours, 14.5 MB |
+  | --- | --- | --- | --- | --- |
+  | Server 2025, EPYC 9V74, two of them | 8.8 to 9.1 s | 2.3 to 3.4 s | 2.2 to 2.5 s | 2.3 to 3.7 s |
+  | Server 2025, EPYC 7763 | 11.2 to 11.6 s | 3.9 to 4.0 s | 3.9 s | 4.0 to 4.1 s |
+  | Server 2022, EPYC 7763 | 12.0 to 12.7 s | 2.1 s | 2.0 to 3.7 s | 2.2 to 3.9 s |
+
+- **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
+- **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
+  DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
+  Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
+  licences names RSA.
+- **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
+  (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
+  <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may make a tag.** With "Restrict creations", "only users with bypass permissions can create branches or tags whose name matches the
+  pattern". A bypass counts for "the rules in the ruleset", and the rules of several rulesets are aggregated. So making a tag and moving
+  it stand in two rulesets. Read on 31 December 2026.
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>
+- **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
+  An environment that a job names and that is missing gets made, and "will not have any protection rules".
+  <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>
+  A job can ask before that with its own token: both questions want "Actions" (read), and none for public resources.
+  <https://docs.github.com/en/rest/deployments/environments>, <https://docs.github.com/en/rest/deployments/branch-policies>.
+  Read on 31 December 2026.
+
+### The C++ libraries of Microsoft in our programs
+
+Read on 31 December 2026. An AI read it, and is no lawyer.
+
+- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
+  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
+  in our two programs. We did not make a map of those.
+- The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
+  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+- The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
+  packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
+  counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
+  `.lib` files in the folder `ucrt`, "when built as part of your program". The
+  [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
 ## Sprites with DirectX 12
 
@@ -2110,6 +2218,21 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### A second name for a file
+
+Read on 2026-12-31, for the copy of a store of checkpoints.
+
+- **Rust 1.101:** `std::fs::hard_link` calls `CreateHardLink` on Windows and `linkat` on macOS and Linux. Both
+  names have to be on one disk. <https://doc.rust-lang.org/std/fs/fn.hard_link.html>
+- **Windows:** NTFS has hard links, at most 1,023 for a file. FAT32, exFAT and ReFS have none. Deleting one name
+  leaves the others.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison>
+- **Linux:** a disk without them answers `EPERM`, and one with the most of them `EMLINK`.
+  <https://man7.org/linux/man-pages/man2/link.2.html>
+- **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
+  second.
+
 ### The number of a file on Windows
 
 Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
@@ -2170,6 +2293,24 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+## Scenes in a game
+
+Read on 30 December 2026 in the source of Bevy 0.20.1, and tried with it. [ADR 0049](adr/0049-scenes-in-games.md)
+has the decision.
+
+- `bevy_scene` spawns a file that `bsn!` names, or a `ScenePatchInstance`, when its `ScenePatch` is loaded. It has no
+  loader that makes one from a file. <https://docs.rs/bevy_scene/0.20.1/bevy_scene/>
+- After a file changed, Bevy loads it again and leaves the things that were spawned as they are.
+- `AssetServer` panics when it is asked for a file of a type whose plugin is missing, and has no question for it.
+  With `reflect_auto_register` the components of that plugin are known all the same.
+  `get_asset_loader_with_extension` says whether a kind of file has a loader.
+- A child gets its place on the screen only when everything around it has a `Transform`.
+  <https://bevy.org/learn/errors/b0004/>
+- The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
+  not show within 4 seconds. So only one of our tests uses the real watcher.
+- Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
+  <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
+
 ## The server of SonarQube Cloud for AI tools
 
 Checked on 30 December 2026. `.mcp.json` holds the address of Sonar's own server and no key. Each person
@@ -2193,6 +2334,33 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Numbers of folders on FAT and exFAT
+
+Read on 2026-12-30.
+
+- The source of Linux 6.12 for [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) and
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c): the first folder always has the
+  number 1, and the others get one with `iunique` when they are read. On exFAT the first folder is born
+  when the disk is connected. FAT gives it no moment.
+- On macOS the first folder of each such disk has the same number, and no moment that means anything.
+  Seen on real disks.
+
+## Disks for the tests
+
+Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
+
+- macOS: `hdiutil`. macOS 27 says that `diskutil image` takes its place. The computers of GitHub have
+  [macOS 26](https://github.com/actions/runner-images/blob/main/README.md), so the tests stay with it.
+- Linux: [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) with a file, which needs the
+  administrator.
+- Windows: [`diskpart`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart)
+  with `create vdisk` and
+  [`assign mount`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
+- GitHub gives `sudo` without a password on Linux and macOS, and the rights of an administrator on
+  [Windows](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- [nextest](https://nexte.st/docs/configuration/test-groups/) has test groups, and one of them lets one
+  disk test run at a time.
+
 ## Exchanging two files on macOS
 
 Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
@@ -2203,7 +2371,9 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 | 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
 | 27.2 | Refused | Refused | Refused | Done |
 
-- `RENAME_EXCL` never replaced a file, on all of them.
+- `RENAME_EXCL` refused a place where a file was already, on all of them. A file that comes in the same
+  moment was not tried this way. FAT before 27.2 does not promise the flag and still says that it moved the
+  file, so it possibly only looks first.
 - What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
   [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
@@ -2284,6 +2454,53 @@ change places.
   new number.
 - A person has at most
   [`max_user_instances`](https://man7.org/linux/man-pages/man7/inotify.7.html) of inotify, often 128.
+
+## Packages of Ubuntu in the checks
+
+Read and tried on 31 December 2026, on `ubuntu-24.04` and `ubuntu-26.04` of GitHub (apt 2.8 and 3), after a job got 102 MB at 89 kB a second and was
+stopped after 20 minutes.
+
+- **What GitHub does.** Its computers have a [list of servers](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt-sources.sh)
+  with the one of Azure first, and [15 seconds of silence and one new try](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt.sh).
+  So apt leaves a server that is silent. We found no setting for the least speed, and a slow server keeps the job. `timeout` ends it.
+- **What is large.** Of the 102 MB, Noto CJK is 61, Mesa 23 and Noto Core 13. `open_window` needs the letters and the driver. No crate
+  of the app links OpenSSL, zstd, ALSA, Wayland or `libX11-xcb`, so their five packages went from its list. The app builds, passes its
+  tests and opens without them.
+- **What apt checks.** For a package that lies in its own folder already, it compares only the size (`pkgAcqArchive` in
+  [`acquire-item.cc`](https://github.com/Debian/apt/blob/3.1.0/apt-pkg/acquire-item.cc)). From a source `file:` it checks the hash. We changed
+  one byte of a package, of a list and of `InRelease`, without a network: "Hash Sum mismatch" twice, and "BADSIG".
+- **The lists have to stay as they came.** apt unpacks them, and 24.04 packs them again as lz4, and the signature covers neither there.
+  [`KeepCompressedAs` and `CompressionTypes`](https://github.com/Debian/apt/blob/main/doc/acquire-additional-files.md) keep them as `xz`.
+- **Who can change the cache.** One that a pull request makes "can only be restored by re-runs of the pull request", and not by the
+  base branch. Any job on `main` can write there, and unpacking a cache can write any file of a job, so apt's check does not help against
+  somebody who has that. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+- **The lists never end by themselves.** `InRelease` of Ubuntu has a `Date` and no `Valid-Until`, so apt takes an old mirror without a word. We
+  make it new each night, and a job warns when it is older than 14 days.
+- **What a folder can do.** [sources.list(5)](https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html) knows `Trusted: yes`, which turns the check of the
+  signature off. So no name from the cache goes into that file, only `main` and `universe`.
+- **A download of the cache that hangs** ends after ten minutes, or after `SEGMENT_DOWNLOAD_TIMEOUT_MINS`.
+  <https://github.com/actions/cache/blob/main/tips-and-workarounds.md>
+- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, and 12 to 35 from the mirror without a network. So a good day
+  gets no faster. With 400 kB a second from the first server it took 151 seconds, and with 90 kB from each it stopped after 360 with its message.
+- **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
+  [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
+
+## What the caches of the checks hold
+
+Read and measured on 31 December 2026, with Cargo 1.101 and `rust-cache` 2.9.3.
+
+- **Where the room went.** The caches had 10.51 of the 10 GB that GitHub gives. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB with each library once.
+  876 of its 1182 libraries were from the day before.
+- **Why.** Since Cargo 1.100 each build stands in `build/<library>/<hash>`, and the [layout is internal to Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html).
+  [`cleanup.ts`](https://github.com/Swatinem/rust-cache/blob/d1527c8f67ef9af357290475d4af4b0fab8f12e0/src/cleanup.ts) keeps a folder with the name of a library that is in use, with
+  every hash in it, and looks at the age of the outer folder only. 2.9.3 is the newest release.
+- **What tells the old ones.** [`--message-format=json`](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages) names every file of a build, also those that
+  Cargo did not build again. We moved the others away and built again: no library was compiled. The builds of `test` on Linux went from 1.95 to 0.87 GB, packed and with our own
+  crates, which `rust-cache` leaves out.
+- **Each set also has the crates that Cargo downloaded**, 240 MB packed. We found no setting that shares them between jobs.
+- **Not used:** [`cargo clean gc --max-build-age`](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#gc) deletes builds that were not used for some time. It needs `-Zgc`, which
+  only the nightly Cargo has. When it is stable, it can take the place of our script. A key with the hash of `Cargo.lock` in front keeps the sets small as well, but then a pull
+  request that changes one library builds all of them.
 
 ## Pictures and reports with a pull request
 

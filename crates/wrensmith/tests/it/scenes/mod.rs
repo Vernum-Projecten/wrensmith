@@ -9,6 +9,8 @@
     reason = "a pointer has its place in pixels"
 )]
 
+mod refused;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -449,6 +451,16 @@ fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAp
         }
         assert_eq!(sizes(&desk).1, before, "nothing changes at rest");
     }
+}
+
+#[gpui_kit::test]
+fn a_view_that_waits_for_the_graphics_card_says_so(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["prepares.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("prepares.bsn", window, cx);
+    wait_words("The graphics card gets ready", cx);
+    wait_words("This can happen each time the 3D view starts", cx);
 }
 
 #[gpui_kit::test]

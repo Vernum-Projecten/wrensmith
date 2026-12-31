@@ -103,7 +103,7 @@ const COMMON: [&str; 13] = [
 
 const ENDS: [&str; 6] = ["\n", "\n", "", "\r\n", " \n", "\nmore\n"];
 
-const CONFIGS: [&str; 21] = [
+const CONFIGS: [&str; 28] = [
     "",
     "",
     "[core]\nbare = true\n",
@@ -125,6 +125,14 @@ const CONFIGS: [&str; 21] = [
     "[core]\nbare = 1k\n",
     "[extensions]\nworktreeConfig\n",
     "[extensions]\nworktreeConfig = 0x0\n",
+    // Git 2.52 and later read what stands behind the first word, and older ones all of it.
+    "[core]\nhooksPath = :(optional)hooks\n",
+    "[core]\nhooksPath = :(optional)nothing\n",
+    "[core]\nhooksPath = ../hooks\n",
+    "[core]\nhooksPath = way/../hooks\n",
+    "[core]\nhooksPath = {around}/game/hooks\n",
+    "[core]\nworktree = {around}/game\nhooksPath = hooks\n",
+    "[include]\npath = :(optional)more\n",
 ];
 
 #[derive(Clone, Debug)]
@@ -209,6 +217,12 @@ impl Layout {
             &game.join("deep/more"),
             "[alias]\nmoredeep = \"!more game/deep\"\n",
         )?;
+        for folder in ["hooks", "game/hooks", "game/deep/hooks"] {
+            write(
+                &around.join(folder).join(folder.replace('/', "-")),
+                "#!/bin/sh\n",
+            )?;
+        }
         let around_as_text = around.display().to_string();
         let full = |text: &str| {
             // Only a path in the long form of Windows needs `\\`.
@@ -246,6 +260,10 @@ impl Layout {
                 &(marked("own") + &full(one.own)),
             )?;
             write(&place.join("more"), &marked("more"))?;
+            write(
+                &place.join("hooks").join(format!("hook{name}")),
+                "#!/bin/sh\n",
+            )?;
             if let Some((common, end)) = one.common {
                 write(&place.join("commondir"), &(full(common) + end))?;
             }
@@ -328,26 +346,45 @@ fn compare(layout: &Layout) -> Result<bool, Box<dyn std::error::Error>> {
     {
         return Ok(false);
     }
-    let names = git(
-        &game,
-        None,
-        &["config", "--includes", "--get-regexp", "^alias"],
-    )?;
-    for line in names.unwrap_or_default().lines() {
-        let (_, value) = line.split_once(' ').ok_or("no value")?;
-        // A file outside the project is compared and not shown, and the setting that names it is.
-        let is_included = value.starts_with("!more ") && !value.starts_with("!more game");
-        if is_included && real(&found)?.starts_with(game.canonicalize()?) {
+    let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let common = git(&game, None, &common)?.ok_or("no common folder")?;
+    let places = Ours::new(&game, &real(&found)?, &real(&common)?)?;
+    // Those are invented names, so the values may be shown here.
+    let shown: Vec<_> = settings
+        .iter()
+        .map(|one| (one.file.raw(), one.key.raw(), one.value.raw()))
+        .collect();
+    let mut unnamed = Vec::new();
+    for (file, value) in aliases(&game, &real(&found)?)? {
+        if settings.iter().any(|one| *one.value.raw() == value) {
             continue;
         }
-        if !settings.iter().any(|one| one.value == value) {
-            // Those are invented names, so the values may be shown here.
-            let shown: Vec<_> = settings
-                .iter()
-                .map(|one| (one.file.raw(), one.key.raw(), one.value.raw()))
-                .collect();
-            return Err(format!("Git runs {value:?} in {found:?}, and we show {shown:?}").into());
+        if places.has(&file) {
+            return Err(format!(
+                "Git runs {value:?} of {}, and we show {shown:?}",
+                file.display()
+            )
+            .into());
         }
+        // The app says that a setting leads out, and asks again when the file changes.
+        if !settings.iter().any(|one| one.kind == SettingKind::Outside) {
+            return Err(format!("nothing leads to {} in {shown:?}", file.display()).into());
+        }
+        unnamed.push(file);
+    }
+    for hook in hooks(&game)? {
+        let name = hook.file_name().ok_or("no name")?;
+        let is_shown = |file: &Path| file.file_name() == Some(name);
+        if shown.iter().any(|(file, ..)| is_shown(file)) {
+            continue;
+        }
+        if places.has(&hook) {
+            return Err(format!("Git runs {}, and we show {shown:?}", hook.display()).into());
+        }
+        if !settings.iter().any(|one| one.kind == SettingKind::Outside) {
+            return Err(format!("nothing leads to {} in {shown:?}", hook.display()).into());
+        }
+        unnamed.push(hook);
     }
     let folders = Folders::inside(&around.join("app"), Build::Release);
     let granted = TrustFile::new(&folders).user_trusts(&question)?;
@@ -357,8 +394,6 @@ fn compare(layout: &Layout) -> Result<bool, Box<dyn std::error::Error>> {
     let place = proof
         .place()?
         .ok_or(format!("nothing, and Git {found:?}"))?;
-    let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-    let common = git(&game, None, &common)?.ok_or("no common folder")?;
     if place.folder().canonicalize()? != real(&found)?
         || place.common().canonicalize()? != real(&common)?
     {
@@ -381,7 +416,79 @@ fn compare(layout: &Layout) -> Result<bool, Box<dyn std::error::Error>> {
             return Err(format!("{question:?}: {alone:?}, and with {place:?} {told:?}").into());
         }
     }
+    for file in unnamed {
+        let before = fs::read_to_string(&file)?;
+        write(&file, &format!("{before}[alias]\nlater = \"!later\"\n"))?;
+        if proof.still_holds().is_ok() {
+            return Err(format!("nobody notices {}", file.display()).into());
+        }
+        write(&file, &before)?;
+        proof.still_holds()?;
+    }
     Ok(true)
+}
+
+/// The folders of which the app names every program: the one where Git found something, and the
+/// repository itself.
+struct Ours(Vec<PathBuf>);
+
+impl Ours {
+    fn new(game: &Path, found: &Path, common: &Path) -> std::io::Result<Self> {
+        let mut folders = vec![game.canonicalize()?, found.to_owned(), common.to_owned()];
+        // Git found it higher up. A repository without a working folder ends at itself.
+        if game.join(".git").symlink_metadata().is_err() && found.ends_with(".git") {
+            folders.extend(found.parent().map(Path::to_owned));
+        }
+        Ok(Self(folders))
+    }
+
+    fn has(&self, file: &Path) -> bool {
+        self.0.iter().any(|folder| file.starts_with(folder))
+    }
+}
+
+/// Asks Git for every alias and the real path of the file in which it stands.
+fn aliases(
+    game: &Path,
+    found: &Path,
+) -> Result<Vec<(PathBuf, String)>, Box<dyn std::error::Error>> {
+    let question = [
+        "config",
+        "--includes",
+        "--show-origin",
+        "-z",
+        "--get-regexp",
+        "^alias",
+    ];
+    let top = git(game, None, &["rev-parse", "--show-toplevel"])?;
+    let top = top.map(|top| PathBuf::from(top.trim_end_matches(['\r', '\n'])));
+    let answer = git(game, None, &question)?.unwrap_or_default();
+    let mut parts = answer.split_terminator('\0');
+    let mut all = Vec::new();
+    while let (Some(origin), Some(setting)) = (parts.next(), parts.next()) {
+        let file = origin.strip_prefix("file:").ok_or("no file")?;
+        let (_, value) = setting.split_once('\n').ok_or("no value")?;
+        // Git names it from the folder where it works.
+        let from = [top.as_deref(), Some(found), Some(game)];
+        let mut files = from.into_iter().flatten().map(|from| from.join(file));
+        let has = |file: &PathBuf| fs::read_to_string(file).is_ok_and(|text| text.contains(value));
+        let file = files
+            .find(has)
+            .ok_or_else(|| format!("{file} is nowhere"))?;
+        all.push((file.canonicalize()?, value.to_owned()));
+    }
+    Ok(all)
+}
+
+/// Asks Git for its folder for hooks, and lists the real path of each one.
+fn hooks(game: &Path) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let question = ["rev-parse", "--path-format=absolute", "--git-path", "hooks"];
+    let folder = git(game, None, &question)?.ok_or("no folder for hooks")?;
+    let Ok(entries) = fs::read_dir(folder.trim_end_matches(['\r', '\n'])) else {
+        return Ok(Vec::new());
+    };
+    let hooks = entries.map(|entry| entry?.path().canonicalize());
+    Ok(hooks.collect::<Result<_, _>>()?)
 }
 
 /// Returns a repository that Git takes.
@@ -490,6 +597,63 @@ fn we_find_the_repository_that_git_finds_in_known_layouts() {
                 "[include]\npath = objects/../more\n",
             )],
         ),
+        // The settings are a link, and name a file beside the repository of a worktree.
+        (
+            Some(named("../.git")),
+            vec![
+                Repository {
+                    names_back: true,
+                    through_a_link: true,
+                    has_version: false,
+                    ..config(whole(".git"), "[include]\npath = ../more\n")
+                },
+                Repository {
+                    has_version: false,
+                    through_a_link: true,
+                    ..whole(".")
+                },
+            ],
+        ),
+        // The same without a link.
+        (
+            Some(named("../.git")),
+            vec![
+                Repository {
+                    names_back: true,
+                    ..config(whole(".git"), "[include]\npath = ../more\n")
+                },
+                whole("."),
+            ],
+        ),
+        // Hooks in the project, behind a word that Git takes off.
+        (
+            None,
+            vec![config(
+                whole(".git"),
+                "[core]\nhooksPath = ../hooks\n[core]\nhooksPath = hooks\n",
+            )],
+        ),
+        // Without a working folder Git sees them from the repository.
+        (
+            None,
+            vec![config(
+                whole("game"),
+                "[core]\nbare = true\nhooksPath = deep/hooks\n",
+            )],
+        ),
+        // It stands higher up, and Git sees them from the folder where it runs.
+        (
+            None,
+            vec![config(whole("."), "[core]\nhooksPath = hooks\n")],
+        ),
+        // The settings name another working folder.
+        (
+            None,
+            vec![config(
+                whole(".git"),
+                "[core]\nworktree = ../game\nhooksPath = hooks\n",
+            )],
+        ),
     ];
     let known = layouts.len();
     all_agree(layouts, known);
@@ -575,6 +739,8 @@ fn a_name_with_more_than_one_meaning_never_leads_elsewhere() {
                 [vec![with(whole("game"), "way/../repo")], both()].concat(),
             ),
             (None, [vec![with(whole("game"), "repo.")], both()].concat()),
+            // Git 2.52 and later take the word off, and Windows allows no folder with a `:`.
+            (None, more("[core]\nhooksPath = :(optional)hooks\n")),
         ],
         0,
     );

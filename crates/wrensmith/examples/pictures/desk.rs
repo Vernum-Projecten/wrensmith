@@ -18,9 +18,6 @@ use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 /// Longer than the shell of this computer needs. It only runs out when something is wrong.
 pub(crate) const LONG: Duration = Duration::from_secs(180);
 
-/// The time between two looks.
-const PAUSE: Duration = Duration::from_millis(5);
-
 pub(crate) struct Desk {
     real: PathBuf,
     _folder: tempfile::TempDir,
@@ -216,6 +213,10 @@ pub(crate) fn write(file: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(file.parent().unwrap_or(file))?;
     fs::write(file, text)
 }
+
+/// The time between two questions. In a test each `step` moves the clock of the app by 100 ms, and without
+/// this pause the minute that a disk gets for its answer is over before a busy computer asks it.
+const PAUSE: Duration = Duration::from_millis(5);
 
 /// Asks `is_there` until it is so, while threads and programs of the computer do their work.
 /// `step` lets the app go on, and `limit` is for when something is wrong.

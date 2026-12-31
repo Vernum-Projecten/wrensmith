@@ -10,7 +10,7 @@ use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
 use wrensmith_scene::{Step, Types};
 
 use super::source::Loader;
-use super::value::{Maker, find_type, write};
+use wrensmith_loader::values::{Maker, find_type, write};
 
 /// The types that Bevy has registered, and the ones of the game.
 pub(crate) struct KnownTypes {
@@ -48,8 +48,9 @@ impl Types for KnownTypes {
         let (kind, _) = find_type(&registry, &name)?;
         // A value that points to a thing cannot be written whole, so nobody has to be found.
         let nobody = |_: &str| None;
-        let mut maker = Maker::new(&registry, &self.loader, &nobody);
-        let mut component = maker.component(kind, &found)?;
+        let files = self.loader.now();
+        let mut maker = Maker::new(&registry, &files, &nobody);
+        let mut component = maker.component(kind, &found, None)?;
         let outer = follow(&mut *component, way)?;
         maker.misfits.clear();
         let value = read_value(value, Limits::default()).ok()?;
@@ -57,7 +58,7 @@ impl Types for KnownTypes {
         if !maker.misfits.is_empty() {
             return None;
         }
-        write(&registry, outer)
+        write(&registry, &files, outer)
     }
 }
 

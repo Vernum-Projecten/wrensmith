@@ -469,4 +469,46 @@ mod tests {
             allow(usual).unwrap();
         }
     }
+
+    /// Git and the engine wait as long as a build does.
+    #[cfg(unix)]
+    #[test]
+    fn a_moment_ends_no_git_and_no_mark() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::{cell, fs, thread, time};
+
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        for part in ["objects", "refs"] {
+            fs::create_dir_all(game.join(".git").join(part)).unwrap();
+        }
+        let config = game.join(".git/config");
+        fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        fs::write(game.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(&config, "").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let granted = file.user_trusts(&question).unwrap();
+        let crate::trust::GitTrust::Trusted(git) = granted.git else {
+            panic!("Git is not trusted");
+        };
+        let allow = |mode| fs::set_permissions(&config, fs::Permissions::from_mode(mode));
+        allow(0o000).unwrap();
+        assert!(git.place_now(&game).is_err());
+        thread::scope(|scope| {
+            let looks = scope.spawn(|| git.still_holds());
+            thread::sleep(time::Duration::from_millis(100));
+            allow(0o644).unwrap();
+            assert_eq!(looks.join().unwrap(), Ok(()));
+        });
+
+        let looks = cell::Cell::new(0);
+        let make = |folder: &Path, is_doubted| {
+            looks.set(looks.get() + 1);
+            (looks.get() > 2).then(|| FolderMark::of(folder, is_doubted))?
+        };
+        let folder = granted.project.root.resolve("").unwrap();
+        assert!(granted.project.mark_with(&folder, make).is_ok());
+        assert_eq!(looks.get(), 3);
+    }
 }

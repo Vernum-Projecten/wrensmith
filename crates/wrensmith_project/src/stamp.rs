@@ -10,6 +10,12 @@ use serde::{Deserialize, Serialize};
 /// FAT keeps the moment of a change in steps of two seconds.
 const COARSEST: Duration = Duration::from_secs(2);
 
+/// In so many nanoseconds a program empties a small file and fills it again.
+const SAVES: i128 = 20_000_000;
+
+/// An empty file is most likely in the middle of that, so it has longer on a busy computer.
+const FILLS: i128 = 500_000_000;
+
 /// What the system says about a file without reading it, to notice a change.
 ///
 /// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
@@ -90,6 +96,18 @@ impl Stamp {
         let last = nanoseconds(now.checked_sub(COARSEST).unwrap_or(UNIX_EPOCH));
         self.modified < last && self.changed < last
     }
+
+    /// Says whether the file changed so short ago that a program can still be in the middle of a save.
+    ///
+    /// Many empty the file first and write then. A moment that is still to come says nothing, because the
+    /// clock of a disk on the network can be another one.
+    #[must_use]
+    pub fn is_just_written(&self, now: SystemTime) -> bool {
+        let now = nanoseconds(now);
+        let ages = [self.modified, self.changed].map(|moment| now.saturating_sub(moment));
+        let takes = if self.size == 0 { FILLS } else { SAVES };
+        ages.iter().any(|age| (0..takes).contains(age))
+    }
 }
 
 /// Says whether the disk of a folder gives each file a number that no other one gets.
@@ -113,7 +131,9 @@ pub fn has_numbers_of_files(folder: &Path) -> bool {
 
 /// Says whether the disk of a folder gives each file a number that no other one gets.
 ///
-/// Every disk has numbers on macOS and Linux.
+/// macOS and Linux tell a number for every disk. FAT and exFAT keep none, so another file can get one that was
+/// free, and it can change when the disk is connected again. Whoever trusts the number there first asks
+/// whether the marks of the disk are sure.
 #[cfg(unix)]
 #[must_use]
 pub const fn has_numbers_of_files(_folder: &Path) -> bool {

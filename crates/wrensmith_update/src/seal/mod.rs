@@ -7,10 +7,7 @@
 //! itself in place of its hash, does not count.
 
 use std::fs::File;
-use std::io::{self, Read as _};
-#[cfg(windows)]
-use std::os::windows::fs::OpenOptionsExt as _;
-use std::path::Path;
+use std::io::{self, Read as _, Seek as _};
 
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
@@ -21,11 +18,6 @@ use crate::{Keys, Problem};
 
 /// The words before the version in the signature of a package.
 const VERSION: &str = "version:";
-
-/// Lets others read a file, and neither write to it nor remove it:
-/// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>
-#[cfg(windows)]
-const FILE_SHARE_READ: u32 = 1;
 
 /// Says what a package has to be, before anybody downloads it.
 #[derive(Clone)]
@@ -85,15 +77,11 @@ impl Seal {
         })
     }
 
-    /// Checks each byte of a file, and the words in the signature. It returns the open file.
+    /// Checks each byte of a file, and the words in the signature. It returns the same file at its begin.
     ///
-    /// On Windows nobody can write to the file or remove it until that one is closed.
-    pub(crate) fn check(&self, file: &Path) -> Result<File, Problem> {
-        let mut options = File::options();
-        options.read(true);
-        #[cfg(windows)]
-        options.share_mode(FILE_SHARE_READ);
-        let mut file = options.open(file).map_err(Problem::of_the_system)?;
+    /// On Windows nobody can write to one of [`read`](crate::downloads::OpenDownloads::read) or remove it until it is
+    /// closed.
+    pub(crate) fn check(&self, mut file: File) -> Result<File, Problem> {
         let size = file.metadata().map_err(Problem::of_the_system)?.len();
         if size != self.size {
             return Err(not_ours(format!(
@@ -119,6 +107,7 @@ impl Seal {
             return Err(not_ours("the package has another hash"));
         }
         signed.finalize().map_err(not_ours)?;
+        file.rewind().map_err(Problem::of_the_system)?;
         Ok(file)
     }
 }

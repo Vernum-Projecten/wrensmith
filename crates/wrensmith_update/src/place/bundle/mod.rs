@@ -34,9 +34,8 @@ const CODESIGN: &str = "/usr/bin/codesign";
 const PLUTIL: &str = "/usr/bin/plutil";
 
 /// Unpacks the one app of a package into a new folder, and brings it to the disk.
-pub(super) fn unpack(package: &Path, folder: &Path) -> Result<PathBuf, Problem> {
-    let file = File::open(package).map_err(Problem::of_the_system)?;
-    let mut archive = Archive::new(GzDecoder::new(BufReader::new(file)));
+pub(super) fn unpack(package: File, folder: &Path) -> Result<PathBuf, Problem> {
+    let mut archive = Archive::new(GzDecoder::new(BufReader::new(package)));
     archive.set_preserve_permissions(true);
     archive.set_overwrite(false);
     fs::create_dir_all(folder).map_err(Problem::of_the_system)?;

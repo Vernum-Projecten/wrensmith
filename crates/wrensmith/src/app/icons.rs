@@ -23,6 +23,7 @@ icon_assets!(
         RefreshCw,
         SlidersHorizontal,
         SquareTerminal,
+        Terminal,
         Wrench,
     ]
 );

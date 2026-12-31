@@ -15,7 +15,7 @@ use wrensmith_link::message::{
 use super::{Eye, now};
 use crate::questions::{change_view, move_camera};
 use crate::scene::{self, opened};
-use crate::tools::table::{SIZE, Table, alt, button, camera, key, thing, to};
+use crate::tools::table::{SIZE, Table, alt, button, camera, key, shift, thing, to};
 use crate::view::ViewCamera;
 
 fn table() -> Table {
@@ -141,10 +141,9 @@ fn a_drag_turns_around_what_is_under_the_pointer() {
     table.hear(&[alt(false)]);
     table.rest();
     let after = table.eye();
-    assert!(
-        before.rotation.angle_between(after.rotation) > 0.2,
-        "{after:?}"
-    );
+    // Bevy turns it by 0.005 for each point of the way.
+    let turned = before.rotation.angle_between(after.rotation);
+    assert!((turned - 0.6).abs() < 1e-3, "{turned}: {after:?}");
     let distance = |eye: Vec3| eye.distance(corner);
     let (before, after) = (distance(before.translation), distance(after.translation));
     assert!((before - after).abs() < 1e-2, "{before} {after}");
@@ -175,12 +174,86 @@ fn the_middle_button_holds_the_scene_under_the_pointer() {
     let end = start + Vec2::new(150.0, -70.0);
     table.hear(&[to(start), button(Button::Middle, true)]);
     table.hear(&[to(end)]);
-    // Bevy smooths the way over some rounds.
-    table.rounds(20);
+    table.rounds(1);
     let there = table.in_view(corner);
-    assert!(there.distance(end) < 2.0, "{there} is not at {end}");
+    assert!(there.distance(end) < 0.5, "{there} is not at {end}");
     table.hear(&[button(Button::Middle, false)]);
     table.rest();
+}
+
+/// The hand goes 200 points in 200 ms and lets go while it moves. The engine sees it in so many rounds.
+fn drag_and_let_go(table: &mut Table, with: Button, rounds: u16) {
+    let start = SIZE / 2.0 - Vec2::new(100.0, 0.0);
+    table.hear(&[to(start), button(with, true)]);
+    for round in 1..=rounds {
+        thread::sleep(Duration::from_millis(200) / u32::from(rounds));
+        let way = 200.0 * f32::from(round) / f32::from(rounds);
+        table.hear(&[to(start + Vec2::new(way, 0.0))]);
+    }
+    table.hear(&[button(with, false)]);
+}
+
+#[test]
+fn the_camera_stops_with_the_hand_at_every_speed_of_the_computer() {
+    // That is 10, 30, 60, 120 and 240 in a second.
+    for rounds in [2, 6, 12, 24, 48] {
+        let mut table = table();
+        table.hear(&[alt(true)]);
+        let before = table.eye();
+        drag_and_let_go(&mut table, Button::Left, rounds);
+        let after = table.eye();
+        let turned = before.rotation.angle_between(after.rotation);
+        assert!((turned - 1.0).abs() < 1e-3, "{turned} with {rounds} rounds");
+        table.rest();
+        assert_eq!(table.eye(), after, "it went on with {rounds} rounds");
+
+        table.hear(&[alt(false)]);
+        let middle = table.look().target;
+        let start = table.in_view(middle);
+        drag_and_let_go(&mut table, Button::Middle, rounds);
+        let after = table.eye();
+        let slid = table.in_view(middle) - start;
+        assert!(
+            slid.distance(Vec2::new(200.0, 0.0)) < 0.5,
+            "{slid} with {rounds} rounds"
+        );
+        table.rest();
+        assert_eq!(table.eye(), after, "it slid on with {rounds} rounds");
+    }
+}
+
+/// The wheel and the trackpad move the camera themselves, without the controller of Bevy.
+#[test]
+fn the_wheel_goes_as_far_in_one_round_as_in_many() {
+    let lines = |y| Scroll::Lines {
+        by: Point::new(0.0, y).expect("a way"),
+    };
+    let pixels = |y| Scroll::Pixels {
+        by: Point::new(0.0, y).expect("a way"),
+    };
+    for by in [lines(-1.0), pixels(-13.0)] {
+        for is_slide in [false, true] {
+            let looks = [(1, 6), (6, 1)].map(|(rounds, together)| {
+                let mut table = table();
+                table.hear(&[to(SIZE / 2.0), shift(is_slide)]);
+                let before = table.look();
+                for _ in 0..rounds {
+                    table.hear(&vec![Input::Wheel { by }; together]);
+                }
+                let after = table.look();
+                table.rest();
+                assert_eq!(table.look(), after, "it went on");
+                assert_ne!(before, after, "it did not move");
+                after
+            });
+            let [once, often] = looks;
+            assert!(
+                once.target.abs_diff_eq(often.target, 1e-3)
+                    && (once.height - often.height).abs() < 1e-3,
+                "{once:?} {often:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -401,13 +474,7 @@ fn each_open_scene_keeps_its_camera() {
     assert_eq!(flat.iter(world).count(), 1);
     // A scene that closes forgets it.
     scene::close(world, &first);
-    scene::add(
-        world,
-        opened(
-            &first,
-            &format!("bevy_ecs::hierarchy::Children [ {} ]", camera()),
-        ),
-    );
+    scene::add(world, opened(&first, &camera()));
     table.rest();
     assert!(has_depth(&mut table));
 }

@@ -177,7 +177,12 @@ impl Updating {
     }
 
     fn hears(&mut self, state: State, cx: &mut Context<Self>) {
+        // Somebody looks at a version that was taken back since then, so they hear why.
+        let is_gone = matches!(state, State::Unknown) && self.state.offer().is_some();
         self.state = state;
+        if is_gone && self.shown.is_some() {
+            self.check(cx);
+        }
         cx.notify();
     }
 
