@@ -124,8 +124,7 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
 }
 
 /// Returns what a step does with a tool. Nothing for one that changes nothing.
-fn by(tool: HandleTool, way: Way) -> Option<ThingMove> {
-    let steps = SnapSteps::default();
+fn by(tool: HandleTool, way: Way, steps: SnapSteps) -> Option<ThingMove> {
     let (tool, way) = match way {
         Way::Axis(way) => (tool, way),
         Way::AllSides(way) => (HandleTool::Scale, [way; 3]),
@@ -162,7 +161,7 @@ pub(super) fn handle<E: InteractiveElement>(
         return element;
     }
     all().into_iter().fold(element, |element, step| {
-        let Some(by) = by(tool, step.way) else {
+        let Some(by) = by(tool, step.way, now.tools().steps) else {
             return element;
         };
         super::on(element, step.action.as_ref(), engine, move |engine, cx| {
@@ -174,7 +173,7 @@ pub(super) fn handle<E: InteractiveElement>(
                 things: engine.selected(&scene).to_vec(),
                 scene,
                 by,
-                space: engine.space(),
+                space: engine.tools().space,
                 author: SceneAuthor::Person,
                 gesture: Some(gesture),
             };
@@ -186,7 +185,7 @@ pub(super) fn handle<E: InteractiveElement>(
 
 #[cfg(test)]
 mod tests {
-    use wrensmith_link::message::{HandleTool, ThingMove};
+    use wrensmith_link::message::{HandleTool, SnapSteps, ThingMove};
 
     use super::{Way, all, by};
 
@@ -199,11 +198,12 @@ mod tests {
 
     #[test]
     fn a_step_and_a_step_back_leave_everything_as_it_was() {
-        for steps in all().chunks(2) {
-            let [there, back] = steps else { continue };
+        let steps = SnapSteps::default();
+        for pair in all().chunks(2) {
+            let [there, back] = pair else { continue };
             let both = |tool| {
-                let there = numbers(by(tool, there.way)).into_iter();
-                there.zip(numbers(by(tool, back.way)))
+                let there = numbers(by(tool, there.way, steps)).into_iter();
+                there.zip(numbers(by(tool, back.way, steps)))
             };
             if matches!(there.way, Way::Axis(_)) {
                 assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));
@@ -212,7 +212,7 @@ mod tests {
         }
         let with_select = all()
             .into_iter()
-            .filter(|step| by(HandleTool::Select, step.way).is_some());
+            .filter(|step| by(HandleTool::Select, step.way, steps).is_some());
         assert_eq!(
             with_select.count(),
             2,

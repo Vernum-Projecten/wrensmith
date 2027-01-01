@@ -58,6 +58,7 @@ pub(crate) use folder::LacksTheFolder;
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
+pub(crate) use viewing::Tools;
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {

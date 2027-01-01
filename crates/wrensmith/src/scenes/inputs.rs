@@ -90,10 +90,11 @@ impl SceneView {
         self.engine.update(cx, |engine, _| engine.set_busy(is_busy));
     }
 
-    /// Lets the handles move in steps while Control is down, or Command on a Mac.
+    /// Turns the steps of the handles around while Control is down, or Command on a Mac.
     fn snap(&self, modifiers: gpui_kit::Modifiers, cx: &mut Context<Self>) {
-        let snaps = modifiers.secondary(cx);
-        self.engine.update(cx, |engine, cx| engine.set_snaps(snaps, cx));
+        let is_down = modifiers.secondary(cx);
+        self.engine
+            .update(cx, |engine, cx| engine.snap_the_other_way(is_down, cx));
     }
 
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {

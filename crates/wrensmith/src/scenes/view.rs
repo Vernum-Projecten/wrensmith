@@ -54,6 +54,7 @@ impl SceneView {
         let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
+        let keys = (engine.clone(), focus.clone());
         Self {
             _changes: vec![
                 cx.observe_in(&engine, window, |this, engine, window, cx| {
@@ -81,6 +82,13 @@ impl SceneView {
                     cx.defer_in(window, Self::tell_focus);
                 }),
                 cx.on_blur(&focus, window, Self::tell_focus),
+                // A key that is for a command comes to no other listener.
+                cx.intercept_keystrokes(move |_, window, cx| {
+                    let (engine, focus) = &keys;
+                    if focus.is_focused(window) {
+                        engine.update(cx, Engine::begin_gesture);
+                    }
+                }),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
@@ -183,8 +191,9 @@ impl Render for SceneView {
                 }
             },
         );
-        let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
-        let space = self.engine.read(cx).space();
+        let engine = self.engine.read(cx);
+        let has_handles = is_live && engine.tool(&self.scene).is_some();
+        let tools = has_handles.then(|| engine.tools());
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
         let view = div()
@@ -216,7 +225,7 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(tool.map(|tool| tools::bar(tool, space, &self.focus, cx)));
+            .children(tools.map(|now| tools::bar(now, &self.focus, cx)));
         v_flex()
             .relative()
             .size_full()

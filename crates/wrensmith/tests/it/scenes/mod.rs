@@ -14,7 +14,7 @@ mod held;
 mod kept;
 mod refused;
 mod saving;
-mod tools;
+pub(crate) mod tools;
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};

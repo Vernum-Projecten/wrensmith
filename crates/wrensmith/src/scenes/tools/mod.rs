@@ -5,10 +5,12 @@
 //!
 //! - `axes`: whose axes the handles follow
 //! - `camera`: its way to what is selected
+//! - `snapping`: whether they go in steps, and how large
 //! - `steps`: the same with the keys, one step at a time
 
 mod axes;
 mod camera;
+mod snapping;
 mod steps;
 
 use gpui_kit::assets::IconName;
@@ -20,10 +22,10 @@ use gpui_kit::{
     Action, App, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Styled, Subscription, Window, actions, div,
 };
-use wrensmith_link::message::{HandleSpace, HandleTool, ViewChange};
+use wrensmith_link::message::{HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
-use crate::engine::Engine;
+use crate::engine::{Engine, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{WithTip, at_start};
@@ -96,6 +98,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.boxed_item(Place(MenuName::Edit, 40, order), tool.name, tool.action);
     }
     axes::add_items(menus);
+    snapping::add_items(menus);
     camera::add_items(menus);
     steps::add_items(menus);
 }
@@ -103,7 +106,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     let is_tool = all().iter().any(|tool| tool.action.partial_eq(action));
-    let why = (is_tool || axes::is_one(action)).then(|| Text::new("tools.why_no_tool"));
+    let why = (is_tool || axes::is_one(action) || snapping::is_one(action))
+        .then(|| Text::new("tools.why_no_tool"));
     why.or_else(|| steps::why_not(action))
         .or_else(|| camera::why_not(action))
 }
@@ -115,7 +119,7 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         return element;
     }
     let element = camera::handle(element, engine);
-    let Some(now) = tool_now(engine.read(cx)) else {
+    let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
     let element = all().into_iter().fold(element, |element, tool| {
@@ -125,11 +129,8 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         })
     });
     let element = axes::handle(element, engine);
+    let element = snapping::handle(element, engine);
     steps::handle(element, now, engine, cx)
-}
-
-fn tool_now(engine: &Engine) -> Option<HandleTool> {
-    engine.tool(engine.scene_in_view()?)
 }
 
 /// Does something for a command, or hands the key on while the camera flies with it.
@@ -163,49 +164,38 @@ pub(crate) fn follow<V: 'static>(
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
-            let now = (
-                tool_now(engine),
-                engine.space(),
-                engine.is_in_view(),
-                has_selection,
-            );
+            let now = (engine.tools(), engine.is_in_view(), has_selection);
             if last.replace(now) != Some(now) {
-                mark(now.0, now.1, window, cx);
+                mark(now.0, window, cx);
                 cx.notify();
             }
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
-            let engine = of_window.read(cx);
-            mark(tool_now(engine), engine.space(), window, cx);
+            mark(of_window.read(cx).tools(), window, cx);
         }),
     ]
 }
 
-fn mark(now: Option<HandleTool>, space: HandleSpace, window: &Window, cx: &mut App) {
+fn mark(now: Tools, window: &Window, cx: &mut App) {
     if window.is_window_active() {
         let marks = all().into_iter().map(|tool| {
-            let checked = now == Some(tool.does);
+            let checked = now.tool == Some(tool.does);
             (tool.action, State { checked, off: None })
         });
-        let axes = axes::marks(now.map(|_| space));
-        menus::mark(marks.chain(axes).collect(), cx);
+        let axes = axes::marks(now.tool.map(|_| now.space));
+        menus::mark(marks.chain(axes).chain(snapping::marks(&now)).collect(), cx);
     }
 }
 
 /// Makes the bar that lies over the picture.
-pub(super) fn bar(
-    now: HandleTool,
-    space: HandleSpace,
-    focus: &FocusHandle,
-    cx: &Context<SceneView>,
-) -> impl IntoElement {
+pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> impl IntoElement {
     let group = ToolbarGroup::new("tool")
         .label(Text::new("tools.tools"))
         .flex()
         .flex_row_dir(cx)
         .gap_1();
     let group = all().into_iter().fold(group, |group, tool| {
-        let is_chosen = tool.does == now;
+        let is_chosen = now.tool == Some(tool.does);
         let button = Button::new(tool.id)
             .small()
             .icon(tool.icon)
@@ -237,9 +227,14 @@ pub(super) fn bar(
         .rounded(cx.theme().radius_lg)
         .shadow_md()
         .child(
-            Toolbar::new("tools")
-                .content(group)
-                .content(axes::button(space, focus)),
+            // In a narrow view the rest goes on in the next line.
+            snapping::buttons(now, focus).into_iter().fold(
+                Toolbar::new("tools")
+                    .flex_wrap()
+                    .content(group)
+                    .content(axes::button(now.space, focus)),
+                Toolbar::content,
+            ),
         );
-    at_start(bar, cx).absolute().top_0().p_2()
+    at_start(bar, cx).absolute().top_0().max_w_full().p_2()
 }

@@ -67,7 +67,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
-| Snap, and its steps. `Mod` during a drag snaps already | | SCN-7 | 1 |
+| Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 

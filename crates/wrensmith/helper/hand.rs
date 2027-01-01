@@ -16,6 +16,8 @@ const FIRST: ThingNumber = ThingNumber(1);
 #[derive(Default)]
 pub(crate) struct Hand {
     scene: Option<PathInProject>,
+    /// How many things are selected.
+    selected: usize,
     state: ViewState,
     press: InputNumber,
     is_held: bool,
@@ -54,6 +56,7 @@ impl Hand {
                         ViewChange::Tool(tool) => self.state.tool = *tool,
                         ViewChange::Space(space) => self.state.space = *space,
                         ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
+                        ViewChange::Steps(steps) => self.state.steps = *steps,
                         _ => {}
                     }
                 }
@@ -61,9 +64,9 @@ impl Hand {
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
-                // A test reads where the camera went.
+                // A test reads where the camera went, and with how many things selected.
                 if let Ok(program) = std::env::current_exe() {
-                    let to = format!("{:?}", question.to);
+                    let to = format!("{:?} {}", question.to, self.selected);
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
                 reply.give(self.state);
@@ -88,6 +91,7 @@ impl Hand {
                     }
                 ) && let Some(scene) = self.scene.clone()
                 {
+                    self.selected = 1;
                     let selection = Selection::new(vec![FIRST]);
                     link.tell(Event::SelectionChanged { scene, selection })?;
                 }

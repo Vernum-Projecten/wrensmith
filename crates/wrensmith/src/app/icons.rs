@@ -27,6 +27,7 @@ icon_assets!(
         Keyboard,
         Lightbulb,
         Loader,
+        Magnet,
         MousePointer2,
         Move,
         MoveDiagonal,

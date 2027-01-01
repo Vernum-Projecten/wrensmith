@@ -30,6 +30,7 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
 use super::reasons;
+use crate::messages::{self, Topic};
 use crate::{tasks, tools};
 
 /// How long the disk may take for a scene.
@@ -386,6 +387,8 @@ impl OpenScenes {
                         // Every click is a drag for the desk, and mostly one that moved nothing.
                         if this.dragged != now {
                             this.dragged = now;
+                            // The next try goes on, and it says again what does not work.
+                            messages::withdraw(Topic::NotChanged, cx);
                             cx.notify();
                         }
                     } else {
@@ -626,9 +629,11 @@ impl OpenScenes {
             return;
         };
         cx.spawn(async move |_, cx| {
-            if let Err(error) = changed.answer().await {
-                cx.update(|cx| reasons::tell_not_changed(&error, cx));
-            }
+            let changed = changed.answer().await;
+            cx.update(|cx| match changed {
+                Ok(_) => messages::withdraw(Topic::NotChanged, cx),
+                Err(error) => reasons::tell_not_changed(&error, cx),
+            });
         })
         .detach();
     }

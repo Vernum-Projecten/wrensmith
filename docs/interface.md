@@ -201,6 +201,10 @@ axis, up and down the Z axis, and the page keys the Y axis. Scaling always follo
 `F` brings the camera to the selection. Without one it shows the whole scene, so nobody gets lost. The View menu has it
 too.
 
+Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
+lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
+take the same steps. In a narrow view the bar goes on in a second line.
+
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
 
@@ -219,7 +223,7 @@ same.
 | `Shift` and click | Adds a thing to the selection, or takes it out |
 | Drag | Draws a box. Everything with its middle in the box is selected, also what stands behind something |
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
-| `Control` while you drag a handle, `Command` on a Mac | Goes in steps, as large as those of the keys |
+| `Control` while you drag a handle, `Command` on a Mac | Goes in steps, or freely while Snap is on |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
 | Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |

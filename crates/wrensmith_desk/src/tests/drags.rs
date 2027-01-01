@@ -92,6 +92,16 @@ impl Table {
         })
     }
 
+    /// Waits until the engine knows the copies.
+    fn copies(&self) -> Outcome<Vec<ThingNumber>> {
+        let copies = || {
+            self.engine
+                .look(|copy| copy.follows.last().and_then(|asked| asked.copies.clone()))
+        };
+        wait("the copies", || Ok(copies().is_some()))?;
+        Ok(copies().ok_or("copies")?)
+    }
+
     /// Waits until this drag is over for the engine. Returns the text that the view had then.
     pub(super) fn wait_for_end(&self, press: InputNumber) -> Outcome<String> {
         let ended = || {
@@ -176,15 +186,7 @@ fn a_drag_with_shift_moves_copies_in_the_same_step() -> Outcome {
     let table = Table::new()?;
     let press = table.press(true);
     table.says(Dragged::Copy { things: vec![DOOR] });
-    wait("the copies", || {
-        Ok(table
-            .engine
-            .look(|copy| copy.follows.iter().any(|asked| asked.copies.is_some())))
-    })?;
-    let copies = table
-        .engine
-        .look(|copy| copy.follows.last().and_then(|asked| asked.copies.clone()));
-    let copies = copies.ok_or("copies")?;
+    let copies = table.copies()?;
     assert_eq!(copies.len(), 1);
     // The engine has them already, or it could not move them.
     assert_eq!(table.engine.text(), Some(table.app.text()));
@@ -466,20 +468,27 @@ fn what_comes_after_the_release_comes_after_the_step_of_the_drag() -> Outcome {
 fn a_drag_that_the_scene_does_not_take_says_so() -> Outcome {
     let text = "#Door bevy_transform::components::transform::Transform(1)\n";
     let table = Table::of(text, Manner::Good)?;
-    let press = table.press(false);
-    table.says(Dragged::LetGo {
-        places: at(&[DOOR], 2.0),
-    });
-    assert_eq!(table.wait_for_end(press)?, text);
-    let news: Vec<News> = std::iter::from_fn(|| table.app.news.now()).collect();
-    let told = news.iter().position(|news| {
-        let refusal =
-            |why: &DeskError| matches!(why, DeskError::Refused(Refusal::EditRefused { .. }));
-        matches!(news, News::DragRefused(why) if refusal(why))
-    });
-    let over = news.iter().position(|news| *news == News::DragOver);
-    assert!(told.is_some() && told < over, "{news:?}");
-    assert_eq!(table.steps()?, 0);
+    for with_copies in [false, true] {
+        let press = table.press(with_copies);
+        let mut things = vec![DOOR];
+        if with_copies {
+            table.says(Dragged::Copy { things });
+            things = table.copies()?;
+        }
+        table.says(Dragged::LetGo {
+            places: at(&things, 2.0),
+        });
+        assert_eq!(table.wait_for_end(press)?, text, "{with_copies}");
+        let news: Vec<News> = std::iter::from_fn(|| table.app.news.now()).collect();
+        let told = news.iter().position(|news| {
+            let refusal =
+                |why: &DeskError| matches!(why, DeskError::Refused(Refusal::EditRefused { .. }));
+            matches!(news, News::DragRefused(why) if refusal(why))
+        });
+        let over = news.iter().position(|news| *news == News::DragOver);
+        assert!(told.is_some() && told < over, "{news:?}");
+        assert_eq!(table.steps()?, 0);
+    }
     Ok(())
 }
 

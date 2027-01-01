@@ -330,7 +330,7 @@ fn every_command_is_in_it_once_with_its_place_and_keys(cx: &mut TestAppContext) 
                 .filter_map(|item| {
                     let action = item.action()?;
                     let is_itself = action.partial_eq(&OpenPalette);
-                    let place = item.place().0.text();
+                    let place = item.menu();
                     (!is_itself).then(|| (item.name(), place, has_keys(action)))
                 })
                 .collect();

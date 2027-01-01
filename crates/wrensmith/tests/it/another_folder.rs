@@ -14,6 +14,7 @@ use crate::desk::wait_until;
 use crate::desk::{Desk, write};
 use crate::focus::lost;
 use crate::person::*;
+use crate::scenes::tools::{begin_a_drag, can_undo, is_chosen};
 use crate::scenes::{HUT, act_with, activate, choose, draws, open_and_trust, prepare, starts};
 
 const AWAY: &str = "The folder of this project is not there now";
@@ -75,6 +76,10 @@ fn asks(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
 fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext) {
     let (desk, folder, window) = open(cx);
     let first = starts(&desk).remove(0);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    begin_a_drag(window, cx);
+    wait_for("the drag", cx, can_undo);
     replace(&desk, &folder);
     activate(window, cx);
     wait_question(cx);
@@ -104,6 +109,8 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     assert_eq!(starts(&desk).len(), 2);
+    // The drag of before belongs to no scene of this one.
+    wait_for("no step", cx, |window| !can_undo(window));
 }
 
 /// The question comes by itself, and the hand of the person is already on its way to something else.
