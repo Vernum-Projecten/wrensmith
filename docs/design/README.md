@@ -163,6 +163,12 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ![Search in the tree screen: three letters leave Kestrel 41 inside Creatures, and Forest sounds](tree-search.jpg)
 
+### Groups, the eye and the lock in the tree
+
+Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. Requirements: SCN-12, SCN-43.
+
+![The tree in the dark and the light: three things before and after Group, a closed group with a name, and rows with the eye and the lock off and on](group-states.jpg)
+
 ### The inspector, every state
 
 A changed value has a name in the normal colour, and a button beside it that brings the start back. The room for that button is always there, so nothing moves or changes its size when a value changes, also while you type. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
@@ -234,7 +240,11 @@ A simple shape has its own colour, right below "Mesh". A click opens the colour 
 
 When a chosen thing cannot be seen and the app knows why, one line at the bottom of the inspector says it, with a button that repairs it. No value moves for it. Without a reason there is no line. The crossed eye in the tree says "Hidden here. Players still see it". Requirements: SCN-12, SCN-37.
 
-![Why you cannot see something screen: the group Creatures is hidden, and the last line of the inspector says so, with the button Show it](why-unseen.jpg)
+![Why you cannot see something screen: the eye in the tree hides the group Creatures, and the last line of the inspector says so, with the button Show it](why-unseen.jpg)
+
+Each reason has its own button. When Move, Turn or Scale is chosen, the line also says why a thing cannot be moved.
+
+![Every line in the dark and the light, such as for a hidden group, a size of zero, a missing model, and a thing outside of the view, each with its button](unseen-states.jpg)
 
 ### Rare kinds of value
 
