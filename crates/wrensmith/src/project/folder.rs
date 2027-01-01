@@ -178,11 +178,16 @@ impl Project {
         let project = cx.entity();
         cx.defer(move |cx| {
             let window = projects::the(cx).read(cx).window_of(&project);
-            if let Some(window) = window {
-                // Fails when the window closes at this moment.
-                drop(window.update(cx, |_, window, cx| {
+            let asked = window.is_some_and(|window| {
+                let asked = window.update(cx, |_, window, cx| {
                     ended::ask(&project, why, ran, window, cx);
-                }));
+                });
+                asked.is_ok()
+            });
+            if !asked {
+                tracing::warn!(
+                    "no window was there for the question, so only the page of the game has it"
+                );
             }
         });
     }
