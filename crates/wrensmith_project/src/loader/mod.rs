@@ -5,11 +5,16 @@
 //!
 //! A game gets one line in its `Cargo.toml`, and one that adds the plugin. [`propose`] finds where both
 //! go and changes nothing. Show the person the [`Proposal`], and call [`Proposal::write`] after a yes.
+//!
+//! [`library`] says whether the line of a game fits this Wrensmith, and what a newer one would change.
 
+mod change;
 mod code;
-mod dependency;
+pub(crate) mod dependency;
+mod lines;
 #[cfg(test)]
 mod tests;
+mod version;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,6 +26,9 @@ use crate::look::read::{self, FileProblemKind};
 use crate::look::{Game, Support};
 use crate::save::{Access, SaveError, Saving, save_if};
 use wrensmith_place::ProjectRoot;
+
+pub use lines::{ChangedLine, LineKind};
+pub use version::{Library, library};
 
 /// The name of the crate.
 pub const CRATE: &str = "wrensmith_loader";
@@ -265,7 +273,7 @@ pub(super) struct Code {
     is_the_game: bool,
 }
 
-fn read_text(root: &ProjectRoot, file: &Path) -> Result<Option<String>, ProposeError> {
+pub(crate) fn read_text(root: &ProjectRoot, file: &Path) -> Result<Option<String>, ProposeError> {
     let absolute = root.folder().join(file);
     read::exact(root, root.folder(), &absolute, LARGEST).map_err(|problem| ProposeError::File {
         file: file.to_owned(),

@@ -23,6 +23,7 @@ mod pieces;
 mod preferences;
 mod process;
 mod project;
+mod project_menu;
 mod projects;
 mod recovery;
 mod saving;

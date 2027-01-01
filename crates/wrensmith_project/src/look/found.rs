@@ -26,6 +26,8 @@ pub struct Look {
     pub problems: Vec<FileProblem>,
     /// Whether there was too much to look at, so that something is missing from the rest.
     pub incomplete: bool,
+    /// Whether it is incomplete because the time was over. Another look with more time can say something else.
+    pub late: bool,
     /// The folders of its packages, from the folder of the project.
     pub(crate) packages: Vec<PathBuf>,
     /// The folder that was there before the look. It holds the folder, so that no other one is taken for it.
@@ -134,6 +136,7 @@ pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
         code: LocalCode::default(),
         problems: Vec::new(),
         incomplete: false,
+        late: false,
         packages: Vec::new(),
     };
     let workspace = match read::toml(&look.root, Path::new(MANIFEST), WRITTEN) {
@@ -160,6 +163,7 @@ pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
     look.problems.extend(members.problems);
     look.incomplete = budget.is_spent();
     look.code.incomplete = look.incomplete;
+    look.late = budget.is_late();
     look
 }
 

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use async_channel::Sender;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use tempfile::TempDir;
 use wrensmith_desk::kept_scenes;
@@ -16,7 +17,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use super::{Desks, OpenScenes, Opened};
+use super::{Desks, NotSaved, OpenScenes, Opened};
 use crate::tools::{self, Outside};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -85,6 +86,24 @@ pub(crate) fn lose(
         assert!(start.elapsed() < LONG, "nobody notices it");
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Begins a save whose answer the test gives.
+pub(crate) fn save(
+    scenes: &Entity<OpenScenes>,
+    name: &str,
+    cx: &mut TestAppContext,
+) -> Sender<Result<(), NotSaved>> {
+    let (answer, comes) = async_channel::bounded::<Result<(), NotSaved>>(1);
+    let state = SceneState::new(0);
+    scenes.update(cx, |scenes, cx| {
+        let saved = cx.spawn(async move |_, _| {
+            let saved = comes.recv().await.unwrap_or(Err(NotSaved::TookTooLong));
+            saved.map(|()| state)
+        });
+        scenes.follow_the_save(&path(name), saved, cx);
+    });
+    answer
 }
 
 #[gpui_kit::test]

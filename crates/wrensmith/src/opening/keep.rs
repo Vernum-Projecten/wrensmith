@@ -135,7 +135,9 @@ impl Opening {
     /// Looks at the same folder once more, for example after the person repaired a file.
     pub(super) fn look_again(&mut self, cx: &mut Context<Self>) {
         if let Some(now) = &self.now {
-            self.waiting.push_front(now.request.clone());
+            let mut request = now.request.clone();
+            request.looks_again = request.looks_again.saturating_add(1);
+            self.waiting.push_front(request);
             self.finish(cx);
         }
     }

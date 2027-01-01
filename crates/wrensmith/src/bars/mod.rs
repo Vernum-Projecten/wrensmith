@@ -27,6 +27,7 @@ use gpui_kit::{
 };
 
 use crate::pieces::tip;
+use crate::project_menu::ProjectMenu;
 use crate::theme::{TextSizes, bottom_bar_height, title_bar_height, top_bar_height};
 use crate::workspace::Workspace;
 
@@ -35,6 +36,8 @@ use crate::workspace::Workspace;
 pub enum Spot {
     /// At the top, at the start of the window of a project: the way back to all projects.
     Home,
+    /// Behind it: the project of the window, with the menu of all projects.
+    Projects,
     /// Behind it: saving, undo and redo.
     Edit,
     /// Behind these: the switch between Scene and Code.
@@ -192,6 +195,8 @@ impl Bars {
             .collect();
         if has_project {
             items.insert(Spot::Home, cx.new(|_| all_projects::AllProjects).into());
+            let projects = cx.new(|cx| ProjectMenu::new(window, cx));
+            items.insert(Spot::Projects, projects.into());
         }
         items.insert(Spot::Find, cx.new(|_| search::Search).into());
         if let Some(workspace) = workspace {
@@ -222,7 +227,7 @@ impl Bars {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(self.row(&[Spot::Home, Spot::Edit, Spot::Places], cx)),
+                    .child(self.row(&[Spot::Home, Spot::Projects, Spot::Edit, Spot::Places], cx)),
             )
             .child(self.row(&[Spot::Game], cx))
             .child(

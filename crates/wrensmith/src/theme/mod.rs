@@ -20,6 +20,7 @@ mod palette;
 mod system;
 #[cfg(test)]
 pub(crate) mod tests;
+mod tints;
 
 use gpui_kit::component::tab::TabVariant;
 use gpui_kit::component::{ActiveTheme, Edges, TITLE_BAR_HEIGHT, Theme, ThemeMode};
@@ -39,6 +40,7 @@ pub(crate) use commands::{Dark, Larger, Light, NormalSize, Smaller, StrongContra
 pub(crate) use commands::{add_items, why_not};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 pub(crate) use system::follow;
+pub(crate) use tints::{TINTS, tint};
 
 /// The normal text of the designs, in pixels at 100 percent.
 const NORMAL_TEXT: f32 = 13.;

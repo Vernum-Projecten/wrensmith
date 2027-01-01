@@ -5,6 +5,8 @@
 //!
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
+mod change;
+
 use gpui_kit::assets::IconName;
 use std::rc::Rc;
 
@@ -17,12 +19,15 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::{
-    Action, AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, rems,
+    Action, AnyElement, App, Context, Div, ElementId, FocusHandle, InteractiveElement,
+    Interactivity, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, rems,
 };
 
 use crate::language::Text;
 use crate::theme::TextSizes;
+
+pub(crate) use change::change;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;
@@ -42,6 +47,24 @@ pub(crate) fn bar_button(id: &'static str, cx: &App) -> Button {
         .border_1()
         .border_color(cx.theme().transparent)
         .focus_visible(|style| style.border_color(cx.theme().ring))
+}
+
+/// Runs this when the focus goes from a part to another one of the same window.
+///
+/// The `Popover` of GPUI Kit 1.2.0 stays open when Tab leaves it, and then Escape does not reach it any more.
+pub(crate) fn when_focus_goes<V: 'static>(
+    part: &FocusHandle,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Subscription {
+    let inside = part.clone();
+    cx.on_focus_out(part, window, move |this, _, window, cx| {
+        // It also runs when the whole window loses the focus, and when the focused thing goes away.
+        if window.focused(cx).is_some() && !inside.contains_focused(window, cx) {
+            then(this, cx);
+        }
+    })
 }
 
 /// What a button says while the pointer rests on it.
@@ -165,6 +188,46 @@ pub(crate) fn button(id: impl Into<ElementId>, name: impl Into<SharedString>) ->
                 .text_normal()
                 .child(name),
         )
+}
+
+/// Makes a button that copies something and then says so. It is as large as the longer of its two names, so that
+/// nothing beside it moves.
+pub(crate) fn copy_button(
+    id: &'static str,
+    (name, copied): (Text, Text),
+    is_copied: bool,
+    cx: &App,
+) -> Button {
+    let names = [(name, false), (copied, true)];
+    let names = names.map(|(name, is_done)| {
+        let words = div()
+            .min_w_0()
+            .whitespace_normal()
+            .text_normal()
+            .child(SharedString::from(name));
+        let row = h_flex()
+            .flex_row_dir(cx)
+            .col_start(1)
+            .row_start(1)
+            .min_w_0()
+            .justify_center()
+            .gap_2()
+            .children(is_done.then(|| Icon::new(IconName::Check).small().flex_shrink_0()))
+            .child(words);
+        // It keeps its room.
+        if is_done == is_copied {
+            row
+        } else {
+            row.invisible()
+        }
+    });
+    Button::new(id)
+        .accessibility_label(if is_copied { copied } else { name })
+        .h_auto()
+        .min_h(rems(2.))
+        .max_w_full()
+        .py_1()
+        .child(div().grid().grid_cols(1).min_w_0().children(names))
 }
 
 /// Puts a part at the side where a line begins, which is the right one from right to left.

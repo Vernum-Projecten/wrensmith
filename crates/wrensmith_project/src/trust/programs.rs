@@ -66,6 +66,15 @@ pub enum SettingKind {
     TooMany,
 }
 
+/// Whether nothing was wrong, and only the time for the look was over.
+///
+/// From then on nothing is read, so a file that is broken was seen before that.
+pub(super) fn is_only_late(mut kinds: impl Iterator<Item = SettingKind>) -> bool {
+    let is_late = |kind| kind == SettingKind::NotReached;
+    let mut unknown = kinds.by_ref().filter(|kind| kind.is_unknown());
+    unknown.next().is_some_and(is_late) && unknown.all(is_late)
+}
+
 impl SettingKind {
     /// Whether nobody knows what starts because of it, so nothing can be agreed to.
     #[must_use]

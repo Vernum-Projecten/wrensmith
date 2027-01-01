@@ -14,7 +14,8 @@ use wrensmith_build::{Build, GameEnd, Outcome, RunningGame};
 use wrensmith_process::{Folder, Output, Program, Programs, Start, Word};
 use wrensmith_project::create::{NewProject, ProjectName, Template, templates};
 use wrensmith_project::loader::LoaderSource;
-use wrensmith_project::trust::{NewTrust, OwnFolders, TrustFile, TrustedProject};
+use wrensmith_project::look::look_at;
+use wrensmith_project::trust::{OwnFolders, TrustFile, TrustQuestion, TrustedProject};
 use wrensmith_project::{Build as AppBuild, Folders};
 
 use crate::support::{Answer, App, listen, the_game};
@@ -59,9 +60,11 @@ fn create(app: &App, template: &Template) -> Result<TrustedProject, Box<dyn std:
     }
     .create_with(&LoaderSource::Folder(loader))?;
     let file = TrustFile::new(&Folders::inside(&app.path("app"), AppBuild::Release));
-    match file.trust_new(&created, &OwnFolders::default())? {
-        NewTrust::Trusted(granted) => Ok(granted.project),
-        NewTrust::Ask(question) => Err(format!("{question:?}").into()),
+    let look = look_at(created.root().folder())?;
+    let question = TrustQuestion::about(&look, &OwnFolders::default());
+    match file.trust_new(&created, &question) {
+        Some(granted) => Ok(granted.project),
+        None => Err(format!("{question:?}").into()),
     }
 }
 

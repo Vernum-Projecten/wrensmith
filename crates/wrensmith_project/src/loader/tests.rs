@@ -13,7 +13,10 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 use tempfile::TempDir;
 
-use super::{ByHand, LoaderSource, PLUGIN, Proposal, REPOSITORY, Wish, WriteProblem, propose};
+use super::{
+    ByHand, CRATE, Library, LineKind, LoaderSource, PLUGIN, Proposal, REPOSITORY, TextChange, Wish,
+    WriteProblem, library, propose,
+};
 use crate::look::{Found, Game, look_at};
 use wrensmith_place::ProjectRoot;
 
@@ -387,6 +390,152 @@ fn a_library_with_another_name_is_found() -> Outcome {
         room.propose(Wish::Remove)?.write(&room.root)?;
         assert_eq!(room.read("src/main.rs")?, MAIN);
         assert!(!room.read("Cargo.toml")?.contains("wrensmith_loader"));
+    }
+    Ok(())
+}
+
+fn with_library(line: &str) -> String {
+    MANIFEST.replace("\n[profile", &format!("{line}\n\n[profile"))
+}
+
+#[test]
+fn only_the_version_changes_and_the_rest_of_the_line_stays() -> Outcome {
+    for line in [
+        format!(
+            "wrensmith_loader = {{ git = \"{REPOSITORY}\", tag = \"v0.1.0\", features = [\"models\"] }} # ours"
+        ),
+        format!("wrensmith_loader = {{ tag = 'v0.1.0' , git = \"{REPOSITORY}\" }}"),
+        format!(
+            "\n[dependencies.wrensmith_loader]\ngit = \"{REPOSITORY}\"\ntag = \"v0.1.0\" # since May\ndefault-features = false"
+        ),
+    ] {
+        for ending in ["\n", "\r\n"] {
+            let manifest = with_library(&line).replace('\n', ending);
+            let room = Room::with(&manifest, &[("main.rs", MAIN)])?;
+            let found = library(&room.root, &room.game()?, &release())?;
+            let Library::Older { from, to, change } = found else {
+                return Err(format!("{found:?}").into());
+            };
+            assert_eq!((from, to), (Version::new(0, 1, 0), Version::new(0, 3, 0)));
+            assert_eq!(room.read("Cargo.toml")?, manifest, "nothing is written yet");
+            let expected = manifest
+                .replace("\"v0.1.0\"", "\"v0.3.0\"")
+                .replace("'v0.1.0'", "\"v0.3.0\"");
+            assert_eq!(change.after, expected);
+            change.write(&room.root)?;
+            let fits = library(&room.root, &room.game()?, &release())?;
+            assert_eq!(fits, Library::Fits);
+            change.back().write(&room.root)?;
+            assert_eq!(room.read("Cargo.toml")?, manifest);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_line_that_the_person_wrote_in_another_way_stays() -> Outcome {
+    let ours = format!("git = \"{REPOSITORY}\"");
+    for line in [
+        "rand = \"0.9\"".to_owned(),
+        "wrensmith_loader = \"0.1\"".to_owned(),
+        "wrensmith_loader.workspace = true".to_owned(),
+        "wrensmith_loader = { path = \"../loader\" }".to_owned(),
+        "wrensmith_loader = { git = \"https://example.com/fork\", tag = \"v0.1.0\" }".to_owned(),
+        format!("wrensmith_loader = {{ {ours} }}"),
+        format!("wrensmith_loader = {{ {ours}, branch = \"main\" }}"),
+        format!("wrensmith_loader = {{ {ours}, rev = \"6eaf41d\" }}"),
+        format!("wrensmith_loader = {{ {ours}, tag = \"nightly\" }}"),
+        format!("wrensmith_loader = {{ {ours}, tag = \"v0.3.0\" }}"),
+        format!("scenes = {{ package = \"wrensmith_loader\", {ours}, tag = \"v0.1.0\" }}"),
+    ] {
+        let room = Room::with(&with_library(&line), &[("main.rs", MAIN)])?;
+        let found = library(&room.root, &room.game()?, &release())?;
+        let fits = line.contains("v0.3.0");
+        let expected = if fits {
+            Library::Fits
+        } else {
+            Library::Unknown
+        };
+        assert_eq!(found, expected, "{line}");
+        if line.contains(CRATE) {
+            let changes = room.propose(Wish::Add)?.changes;
+            let mut files = changes.iter().map(|change| &*change.file);
+            assert!(files.all(|file| file != Path::new("Cargo.toml")), "{line}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_library_from_a_newer_wrensmith_is_named_and_stays() -> Outcome {
+    let line = format!("wrensmith_loader = {{ git = \"{REPOSITORY}\", tag = \"v0.4.0\" }}");
+    let room = Room::with(&with_library(&line), &[("main.rs", MAIN)])?;
+    let newer = Library::Newer {
+        from: Version::new(0, 4, 0),
+    };
+    assert_eq!(library(&room.root, &room.game()?, &release())?, newer);
+    // A Wrensmith that is no release has no version to compare.
+    let found = library(&room.root, &room.game()?, &LoaderSource::Newest)?;
+    assert_eq!(found, Library::Unknown);
+    Ok(())
+}
+
+#[test]
+fn a_change_is_shown_with_the_lines_around_it() {
+    for (before, after, shown) in [
+        (
+            "a\nb\nc\nd\ne\nf\n",
+            "a\nb\nc\nD\ne\nf\n",
+            &[" 2 b", " 3 c", "-4 d", "+4 D", " 5 e", " 6 f"][..],
+        ),
+        ("a", "a\nb\n", &[" 1 a", "+2 b"]),
+        ("a\na\n", "a\na\na\n", &[" 1 a", " 2 a", "+3 a"]),
+        ("a\r\nb\r\n", "b\r\n", &["-1 a", " 1 b"]),
+    ] {
+        let change = TextChange {
+            file: PathBuf::from("Cargo.toml"),
+            before: before.to_owned(),
+            after: after.to_owned(),
+        };
+        let lines = change.lines().into_iter().map(|line| {
+            let sign = match line.kind {
+                LineKind::Stays => ' ',
+                LineKind::Goes => '-',
+                LineKind::New => '+',
+            };
+            format!("{sign}{} {}", line.number, line.text)
+        });
+        assert_eq!(lines.collect::<Vec<_>>(), shown);
+    }
+}
+
+/// Cargo takes only a version that the line asks for, also from a tag.
+#[test]
+fn a_version_beside_the_tag_changes_with_it() -> Outcome {
+    let with = |tag: &str, version: &str| {
+        let git = format!("git = \"{REPOSITORY}\"");
+        with_library(&format!(
+            "wrensmith_loader = {{ {git}, tag = \"{tag}\", version = \"{version}\" }}"
+        ))
+    };
+    for (old, new) in [
+        ("0.1.0", "0.3.0"),
+        ("=0.1.0", "0.3.0"),
+        ("0.1", "0.3.0"),
+        // These take the new one too.
+        ("*", "*"),
+        (">=0.1", ">=0.1"),
+    ] {
+        let manifest = with("v0.1.0", old);
+        let room = Room::with(&manifest, &[("main.rs", MAIN)])?;
+        let found = library(&room.root, &room.game()?, &release())?;
+        let Library::Older { change, .. } = found else {
+            return Err(format!("{found:?}").into());
+        };
+        assert_eq!(change.after, with("v0.3.0", new));
+        change.write(&room.root)?;
+        change.back().write(&room.root)?;
+        assert_eq!(room.read("Cargo.toml")?, manifest);
     }
     Ok(())
 }

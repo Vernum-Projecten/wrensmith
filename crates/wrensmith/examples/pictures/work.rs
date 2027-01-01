@@ -62,7 +62,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.settle()?;
     scene.click("work")?;
     scene.draw("work-states", to)?;
-    scene.draw_strong("work-states", to)
+    scene.draw_strong("work-states", to)?;
+    drop(scene);
+    crate::scenes::slow(to)
 }
 
 /// A build script that keeps every part of the processor busy for a while.

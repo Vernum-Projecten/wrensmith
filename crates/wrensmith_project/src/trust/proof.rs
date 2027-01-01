@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::Path;
+use std::time::Duration;
 
 use super::book::Book;
 use super::file::Entry;
 use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
 use super::{FolderMark, FolderNow};
+use crate::look::budget::TIME;
 use wrensmith_place::{ProjectPath, ProjectRoot, look_again};
 
 /// The proof that the user trusts a project.
@@ -21,13 +23,35 @@ use wrensmith_place::{ProjectPath, ProjectRoot, look_again};
 ///     TrustedProject { root }
 /// }
 /// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct TrustedProject {
     root: ProjectRoot,
     own: OwnFolders,
     answers: Answers,
     folder: Option<FolderMark>,
+    /// How long each new look may take.
+    time: Duration,
 }
+
+/// The time for a look is no part of what the user agreed to. So a slower look later is no other project, and
+/// ends nothing that runs.
+impl PartialEq for TrustedProject {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            root,
+            own,
+            answers,
+            folder,
+            time: _,
+        } = self;
+        *root == other.root
+            && *own == other.own
+            && *answers == other.answers
+            && *folder == other.folder
+    }
+}
+
+impl Eq for TrustedProject {}
 
 /// Where the answers are that a proof rests on.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -105,6 +129,10 @@ pub enum TrustEnded {
     /// One of these settings cannot be read, so nobody knows what it starts.
     #[error("a file that names programs cannot be read")]
     Unreadable,
+    /// The time for the look was over, on a busy computer or a slow disk. Nothing starts now, and the answer holds
+    /// when a whole look agrees.
+    #[error("the look at what the project starts took too long")]
+    TookTooLong,
     /// Another folder stands in the place of the one that the user trusted.
     #[error("another folder stands in this place now")]
     AnotherFolder,
@@ -137,6 +165,7 @@ impl TrustedProject {
             own: question.own.clone(),
             answers,
             folder: question.folder.clone(),
+            time: question.time.max(TIME),
         })
     }
 
@@ -144,6 +173,18 @@ impl TrustedProject {
     #[must_use]
     pub const fn root(&self) -> &ProjectRoot {
         &self.root
+    }
+
+    /// Returns how long each new look may take. A project that needed more time to open gets more.
+    #[must_use]
+    pub const fn time_to_look(&self) -> Duration {
+        self.time
+    }
+
+    /// Whether another proof is about the same folder, also when one of them knows more settings of the user.
+    #[must_use]
+    pub fn has_the_folder_of(&self, other: &Self) -> bool {
+        self.root == other.root && self.folder == other.folder
     }
 
     /// Looks again whether the project names only programs that the user saw.
@@ -161,10 +202,11 @@ impl TrustedProject {
     fn holds_now(&self) -> Result<(), TrustEnded> {
         self.is_the_folder_now()?;
         let agreed = self.answers.agreed(self, |entry| entry.programs)?;
-        match current_fingerprint(&self.root, &self.own) {
-            Some(now) if agreed.contains(&now) => Ok(()),
-            Some(_) => Err(TrustEnded::ProgramsChanged),
-            None => Err(TrustEnded::Unreadable),
+        let now = current_fingerprint(&self.root, &self.own, self.time)?;
+        if agreed.contains(&now) {
+            Ok(())
+        } else {
+            Err(TrustEnded::ProgramsChanged)
         }
     }
 
@@ -320,8 +362,10 @@ impl TrustedGit {
     fn place_now(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder_now()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
-        let (now, place) =
-            current_fingerprint_of_git(&self.project.root, asked, &self.project.own)?;
+        let TrustedProject {
+            root, own, time, ..
+        } = &self.project;
+        let (now, place) = current_fingerprint_of_git(root, asked, own, *time)?;
         if agreed.contains(&now) {
             Ok(place)
         } else {
@@ -468,6 +512,51 @@ mod tests {
             assert_eq!(project.still_holds(), Err(ended), "it has an end");
             allow(usual).unwrap();
         }
+    }
+
+    /// A computer that was only busy ends no answer, and nothing starts before a whole look agrees.
+    #[test]
+    fn a_look_without_time_is_no_broken_file() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        let settings = game.join(".cargo/config.toml");
+        for folder in [".cargo", ".git/objects", ".git/refs"] {
+            std::fs::create_dir_all(game.join(folder)).unwrap();
+        }
+        for (file, text) in [
+            ("Cargo.toml", "[package]\nname = \"game\"\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            (".git/config", ""),
+        ] {
+            std::fs::write(game.join(file), text).unwrap();
+        }
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let look = look_at(&game).unwrap();
+        // What was enough to open the project on a slow disk is there for each look after it.
+        let own = OwnFolders::default();
+        let question = TrustQuestion::about_while(&look, &own, Duration::MAX, &|| true);
+        let granted = file.user_trusts(&question.unwrap()).unwrap();
+        let crate::trust::GitTrust::Trusted(mut git) = granted.git else {
+            panic!("Git is not trusted");
+        };
+        let mut project = granted.project;
+        assert_eq!([project.time, git.project.time], [Duration::MAX; 2]);
+        assert_eq!(project.still_holds(), Ok(()));
+        assert_eq!(git.still_holds(), Ok(()));
+        // What is broken keeps its own name.
+        std::fs::write(&settings, "[build").unwrap();
+        assert_eq!(project.still_holds(), Err(TrustEnded::Unreadable));
+        std::fs::remove_file(&settings).unwrap();
+        let usual = TrustedProject {
+            time: TIME,
+            ..project.clone()
+        };
+        assert_eq!(usual, project, "the engine and the scenes stay");
+        project.time = Duration::ZERO;
+        git.project.time = Duration::ZERO;
+        let late = Err(TrustEnded::TookTooLong);
+        assert_eq!(project.still_holds(), late);
+        assert_eq!(git.still_holds(), late);
     }
 
     /// Git and the engine wait as long as a build does.

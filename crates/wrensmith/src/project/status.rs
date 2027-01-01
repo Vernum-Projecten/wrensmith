@@ -124,9 +124,10 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
 }
 
 /// Says what the list of background work does not say.
-fn state(project: &Project) -> Option<SharedString> {
+pub(super) fn state(project: &Project) -> Option<SharedString> {
     match project.gone() {
         Some(TrustEnded::Closed) => return Some(Text::new("project.closed").into()),
+        Some(TrustEnded::TookTooLong) => return Some(Text::new("project.too_long").into()),
         Some(_) => return Some(Text::new("project.away").into()),
         None => {}
     }

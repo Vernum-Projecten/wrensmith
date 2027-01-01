@@ -396,6 +396,49 @@ fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made 
     Ok(())
 }
 
+/// The disk takes long for each scene, and the list of background work says how each one went.
+pub(crate) fn slow(to: &Path) -> Made {
+    let scenes = [
+        ("herd.bsn", HUT),
+        ("fence.bsn", HUT),
+        ("barn.bsn", "#Hut ("),
+    ];
+    let (desk, folder) = game("wrensmith_stand_in", &scenes)?;
+    let silent = desk.path("silent");
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    let wait_long = |scene: &mut Scene, name: &str| -> Made {
+        fs::write(&silent, "")?;
+        show(scene, name)?;
+        scene.wait("the scene in the list", &|window| stop_of(window).is_some())
+    };
+    scene.click("work")?;
+    for name in ["herd.bsn", "barn.bsn"] {
+        wait_long(&mut scene, name)?;
+        fs::remove_file(&silent)?;
+        scene.wait("the end", &|window| stop_of(window).is_none())?;
+    }
+    wait_long(&mut scene, "fence.bsn")?;
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        if let Some(place) = stop_of(window) {
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        }
+    })?;
+    scene.wait("the end", &|window| stop_of(window).is_none())?;
+    fs::remove_file(&silent)?;
+    wait_long(&mut scene, "fence.bsn")?;
+    scene.draw("work-scenes", to)?;
+    Ok(fs::remove_file(&silent)?)
+}
+
+/// Returns the place of the button that stops something.
+fn stop_of(window: &Window) -> Option<Point<Pixels>> {
+    let mut all = (1..20_u64).flat_map(|number| window.find_all(("stop-work", number)));
+    all.next().map(|button| button.bounds().center())
+}
+
 /// The file of an open scene goes, and the save of it fails at first.
 fn gone(to: &Path) -> Made {
     let cubes = sample::deep_scene(49)?;

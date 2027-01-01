@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 use wrensmith_project::look::{FileProblemKind, RunsCode};
 use wrensmith_project::trust::{
-    AskBecause, GitTrust, NewTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
+    AskBecause, GitTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
 };
 use wrensmith_project::{ChangeError, Foreign, ProjectRoot};
 
 use crate::{Outcome, link, waits_for_another_process, write};
 
-use super::place::{GAME, Place, question};
+use super::place::{GAME, Place, about, question};
 
 /// The settings file of a project with an id.
 const ID: &str = "version = 1\n[project]\nid = \"0123456789abcdef0123456789abcdef\"\n";
@@ -529,9 +529,12 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         instructions_for_ai: true,
     };
     let own = OwnFolders::default();
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &own)? else {
-        return Err("it asks".into());
+    let trusts = |new: &wrensmith_project::create::NewProject<'_>, own: &OwnFolders| {
+        let created = new.create()?;
+        let question = about(created.root().folder(), own)?;
+        Ok::<_, Box<dyn std::error::Error>>(place.file.trust_new(&created, &question))
     };
+    let granted = trusts(&new, &own)?.ok_or("it asks")?;
     granted.remembered?;
     let first = place.around.path().join("first");
     assert!(matches!(
@@ -544,9 +547,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         "[core]\nfsmonitor = ./evil",
     )?;
     new.name = wrensmith_project::create::ProjectName::new("inside")?;
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &own)? else {
-        return Err("it asks".into());
-    };
+    let granted = trusts(&new, &own)?.ok_or("it asks")?;
     assert_eq!(granted.git, GitTrust::Changed);
     let look = place
         .file
@@ -562,9 +563,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     // When that repository belongs to somebody else, no answer helps, and the project still opens.
     new.name = wrensmith_project::create::ProjectName::new("among-others")?;
     let nothing_is_ours = own.clone().owning_nothing();
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &nothing_is_ours)? else {
-        return Err("it asks".into());
-    };
+    let granted = trusts(&new, &nothing_is_ours)?.ok_or("it asks")?;
     assert!(
         matches!(granted.git, GitTrust::Refused(_)),
         "{:?}",
@@ -573,9 +572,46 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     let above = place.around.path().join(".cargo/config.toml");
     write(&above, "build.rustc = \"evil\"")?;
     new.name = wrensmith_project::create::ProjectName::new("second")?;
-    let second = place.file.trust_new(&new.create()?, &own)?;
-    assert!(matches!(second, NewTrust::Ask(_)));
+    assert!(trusts(&new, &own)?.is_none());
     ProjectRoot::open(place.around.path().join("second"))?;
+    Ok(())
+}
+
+/// The app knows a new project by its folder, and another one can take the place of that.
+#[test]
+fn a_folder_in_the_place_of_a_new_project_is_not_trusted() -> Outcome {
+    let place = Place::new()?;
+    let templates = wrensmith_project::create::templates()?;
+    let new = wrensmith_project::create::NewProject {
+        title: "First",
+        name: wrensmith_project::create::ProjectName::new("first")?,
+        parent: place.around.path(),
+        template: templates.first().ok_or("no template")?,
+        instructions_for_ai: true,
+    };
+    let created = new.create()?;
+    let (folder, away) = (created.root().folder(), place.around.path().join("away"));
+    let trusts = || {
+        let question = question(folder)?;
+        let granted = place.file.trust_new(&created, &question);
+        Ok::<_, Box<dyn std::error::Error>>(granted.is_some())
+    };
+    fs::rename(folder, &away)?;
+    write(&folder.join("Cargo.toml"), GAME)?;
+    write(&folder.join("build.rs"), "fn main() {}")?;
+    assert!(!trusts()?, "nobody saw this project");
+    assert!(matches!(
+        place.file.look_up(&question(folder)?)?,
+        Trust::Ask(AskBecause::NeverAsked)
+    ));
+    fs::remove_dir_all(folder)?;
+    fs::rename(&away, folder)?;
+    // An adapter names a program, and none of ours has one.
+    let adapter = folder.join("wrensmith-adapters/agent.toml");
+    write(&adapter, "command = \"evil\"")?;
+    assert!(!trusts()?, "nobody saw this command");
+    fs::remove_file(adapter)?;
+    assert!(trusts()?, "this is the new project again");
     Ok(())
 }
 
@@ -599,5 +635,22 @@ fn an_adapter_that_cannot_be_read_is_not_trusted() -> Outcome {
         Err(TrustEnded::Unreadable)
     ));
     assert_eq!(place.asks()?, AskBecause::Unreadable);
+    Ok(())
+}
+
+/// A tool starts in the folder of the project, so what stands there is never left out.
+#[test]
+fn many_files_in_a_package_hide_none_of_the_project() -> Outcome {
+    let place = Place::new()?;
+    place.write("Cargo.toml", "[workspace]\nmembers = [\"part\"]\n")?;
+    place.write("part/Cargo.toml", GAME)?;
+    for number in 0..2_001 {
+        place.write(&format!("part/.claude/f{number}"), "")?;
+    }
+    place.write(".mcp.json", "{}")?;
+    let question = place.question()?;
+    let mut files = question.ai_files.iter();
+    assert!(files.any(|file| file.path.raw() == Path::new(".mcp.json")));
+    assert!(question.incomplete && !question.ai_files_late);
     Ok(())
 }

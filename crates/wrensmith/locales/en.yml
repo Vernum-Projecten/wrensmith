@@ -164,6 +164,17 @@ bar:
   panels: "Panels"
   sides: "Sides"
 
+# The button with the name of the project at the top left, and its menu.
+project_menu:
+  # A screen reader says it. %{name} is the project of this window.
+  button: "%{name}, go to another project"
+  tip: "Go to another project"
+  open_now: "Open now"
+  opened_before: "Opened before"
+  # Behind the project that this window shows, for a screen reader.
+  here: "in this window"
+  all: "All projects"
+
 palette:
   placeholder: "Find a command"
   nothing: "No command has these words"
@@ -575,6 +586,15 @@ work:
     done: "%{name} is made"
     failed: "%{name} was not made"
     again: "New project"
+  # A scene that takes long to open or to save. %{name} is its file, such as "herd.bsn".
+  scene:
+    opening: "Opening %{name}"
+    opened: "%{name} is open"
+    not_opened: "%{name} was not opened"
+    stopped_by_person: "You stopped opening %{name}"
+    saving: "Saving %{name}"
+    saved: "%{name} is saved"
+    not_saved: "%{name} was not saved"
   update:
     title: "Getting Wrensmith %{version} ready"
     preparing: "Checking the download"
@@ -769,6 +789,8 @@ opening:
     no_game: "There is no Bevy game in “%{name}”"
     broken: "The Cargo.toml of “%{name}” cannot be used"
     part_of: "“%{name}” belongs to a workspace"
+    too_long: "Wrensmith could not look at all of “%{name}” yet"
+    too_much: "There is too much in “%{name}” to look at all of it"
     other_bevy: "“%{name}” uses another version of Bevy"
     several: "Which game of “%{name}”?"
     cannot: "The project cannot be opened"
@@ -780,6 +802,9 @@ opening:
   broken: "Repair this file, and look again: %{reason}."
   part_of: "Cargo builds it together with the workspace in %{folder}. Open that folder to work on it."
   without_bevy: "It is a Rust project, and it does not use Bevy."
+  # Nothing is broken. The next look gets twice the time.
+  too_long: "The look took too long, because this computer was busy or its disk is slow. Nothing has to be wrong with the project, and what you said about it before still counts. Nothing of it runs until Wrensmith knows which programs it starts. The next look gets more time."
+  too_much: "Wrensmith found no Bevy game in the part that it looked at. Choose the folder of the game itself."
   without_program: "It uses Bevy, and it is a library without a program that can be started."
   bevy_too_old: "The game uses Bevy %{theirs}. This version of Wrensmith works with Bevy %{ours}. The guide of Bevy shows how to move a game to a newer version. Nothing was changed."
   bevy_too_new: "The game uses Bevy %{theirs}. This version of Wrensmith works with Bevy %{ours}. Look for an update of Wrensmith. Nothing was changed."
@@ -927,6 +952,7 @@ trust:
     another_repository: "Another Git repository belongs to this folder now. Look at it, and decide again."
     git_refuses: "Git does not work in this repository any more. Look again to see why."
     unreadable: "A file that says which programs start cannot be read any more. Repair it, and look again."
+    too_long: "This computer was too busy, or its disk too slow, so Wrensmith did not finish its look at what this project starts. Your answer still counts. Nothing starts until the look is done. Try again in a moment."
     another_folder: "Another folder is in the place of this project now. Look at the project, and decide again."
     away: "The folder of this project is not in its place now. Bring it back, or connect its disk again. Nothing starts until then."
     closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
@@ -945,12 +971,14 @@ trust:
 project:
   away: "The folder of this project is not there now"
   closed: "Wrensmith cannot look into the folder of this project"
+  too_long: "Wrensmith could not look at all of this project yet"
   show_folder: "Show the folder"
   stop_trusting: "Stop trusting this project"
   not_trusted_now: "You do not trust this project now."
   new_ai_files:
     one: "There is %{count} new file for AI tools that can start programs: %{names}. Look at it before you use an AI tool here."
     other: "There are %{count} new files for AI tools that can start programs: %{names}. Look at them before you use an AI tool here."
+  ai_files_late: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at the files for AI tools. Look at them yourself before you use an AI tool here, or open the project again later."
   bevy:
     test_version: "This game uses a test version of Bevy. Wrensmith works with the released version, so some things can fail."
     not_published: "This game uses its own copy of Bevy. Wrensmith works with the released version, so some things can fail."
@@ -960,12 +988,56 @@ project:
     look: "Look at Git"
     changed: "Git would start programs here that you did not agree to. Wrensmith uses no Git in this project until you do."
     unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git in this project."
+    too_long: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at what Git would start here. It uses no Git in this project until it has."
     refused: "Git does not work in this repository, because it belongs to someone else or is not allowed. The build works without it."
     no_answer: "Git did not say where your own settings are. Wrensmith uses no Git in this project, and asks again when you look."
   no_repository:
     no_git: "The project has no Git repository, because Git was not found on this computer. Everything else works. See Setup in the start screen."
     another_owner: "The project has no Git repository, because the folder belongs to another user. Everything else works."
     no_answer: "The project has no Git repository, because Git did not do it. Everything else works."
+
+# A change of a file, line by line, for a screen reader.
+change:
+  stays: "Line %{number}: %{line}"
+  goes: "Old line %{number}: %{line}"
+  new: "New line %{number}: %{line}"
+
+# Our library in a game, which reads its scenes. It has the version of the Wrensmith that made the game.
+library:
+  # In the menu Game.
+  update: "Use the newer library…"
+  # The button, and the command while there is something to go back to.
+  back_to: "Go back to version %{name} of the library"
+  back: "Go back to the older library"
+  older: "This game has version %{from} of the Wrensmith library, and things that you add now can need version %{to}."
+  newer: "This game has version %{from} of the Wrensmith library, so a newer Wrensmith fits it."
+  given: "This game has version %{to} of the Wrensmith library now."
+  see: "See the change…"
+  # The app does not ask again for this version.
+  not_now: "Not now"
+  question:
+    title: "Use the newer Wrensmith library in this game?"
+    what: "This game has version %{from}, and things that you add now can need version %{to}. Only this line changes, and you can go back later."
+    build: "The next build takes longer, because Cargo gets the newer library first."
+    copy: "Copy the line"
+    copied: "Copied"
+    change: "Change the line"
+    writing: "Wrensmith writes the line now."
+    nothing: "There is nothing to change any more. Cargo.toml has another line now."
+    close: "Close"
+  trouble:
+    changed: "Cargo.toml has changed since you saw it, so nothing was written. Look at the line again."
+    changed_since: "Cargo.toml has changed since then, so nothing was written. You can write the old version in the line of wrensmith_loader yourself."
+    not_saved: "Wrensmith could not write Cargo.toml, so nothing has changed. Check that you may change the file and that the disk has room."
+    folder: "Wrensmith could not use the folder of this project, so nothing has changed."
+  # Why the commands can do nothing now.
+  why:
+    fits: "This game has the library of this Wrensmith."
+    # The line names a folder, a branch or a workspace, or there is none.
+    unknown: "Cargo.toml names no version of the Wrensmith library that the app can change."
+    not_read: "Wrensmith has not read the library of this game."
+    is_newer: "This game has a library from a newer Wrensmith."
+    nothing_to_go_back_to: "No newer library came into this game since you opened it."
 
 # The game while it runs in its own window.
 game:
@@ -1317,6 +1389,7 @@ scene:
   no_redo: "There is nothing to redo."
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
   away: "Is its disk connected? The scene opens when the folder is back."
+  waits_for_the_look: "This computer is busy, or its disk is slow. Wrensmith looks again, and then the scene opens."
   # Below the words that Wrensmith cannot look into the folder of the project.
   closed: "Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
   # The file of the scene went away, and the app has the last copy.

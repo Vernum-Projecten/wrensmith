@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::Foreign;
@@ -88,9 +89,12 @@ const MOST: usize = 2_000;
 pub(super) fn find(look: &Look, budget: &Budget<'_>) -> (Vec<AiFile>, bool) {
     let root = &look.root;
     let mut found = Vec::new();
-    let mut folders = look.packages.clone();
-    folders.push(PathBuf::new());
-    for folder in folders {
+    // The tools start in the folder of the project, so no package takes the room of the files there.
+    let packages = look
+        .packages
+        .iter()
+        .filter(|folder| !folder.as_os_str().is_empty());
+    for folder in iter::once(&PathBuf::new()).chain(packages) {
         if !budget.step() {
             return (found, false);
         }

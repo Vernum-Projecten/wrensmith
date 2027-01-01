@@ -181,7 +181,9 @@ fn closing_asks_about_what_a_person_still_drags(cx: &mut TestAppContext) {
     let (_desk, window) = open(TEXT, cx);
     click("view", cx);
     press(window, "w", cx);
+    wait_for("move", cx, super::tools::is_chosen("move"));
     super::tools::begin_a_drag(window, cx);
+    wait_for("the drag", cx, super::tools::can_undo);
     act(window, "panel::CloseTab", cx);
     wait_id("unsaved-question", cx);
 }

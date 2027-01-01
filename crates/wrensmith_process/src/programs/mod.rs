@@ -520,3 +520,65 @@ impl Inner {
         crate::environment::ask(&self.setup.environment)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+    use std::path::PathBuf;
+
+    use super::{did_not_start, error::StartError};
+    use crate::environment::Environment;
+    use crate::launch::{Blueprint, Refused};
+    use crate::{Input, Output};
+
+    /// Each of these says that the computer is full for a moment, or that somebody holds the file.
+    #[test]
+    fn a_computer_that_is_full_for_a_moment_is_no_broken_tool() {
+        #[cfg(windows)]
+        let (passes, stays) = ([4, 8, 32, 1450, 1455], [2, 5, 193, 740]);
+        #[cfg(unix)]
+        let (passes, stays) = {
+            use rustix::io::Errno;
+            let number = Errno::raw_os_error;
+            (
+                [
+                    Errno::AGAIN,
+                    Errno::NOMEM,
+                    Errno::NFILE,
+                    Errno::MFILE,
+                    Errno::TXTBSY,
+                ]
+                .map(number),
+                [Errno::NOENT, Errno::ACCESS, Errno::NOEXEC, Errno::PERM].map(number),
+            )
+        };
+        let blueprint = Blueprint {
+            program: PathBuf::from("tool"),
+            arguments: Vec::new(),
+            environment: Environment::default(),
+            folder: PathBuf::new(),
+            input: Input::Nothing,
+            output: Output::Ignore,
+            errors: Output::Ignore,
+        };
+        // The system refuses the program itself, or something around it.
+        let both = |number| {
+            let refused = Refused(io::Error::from_raw_os_error(number));
+            [
+                io::Error::other(refused),
+                io::Error::from_raw_os_error(number),
+            ]
+            .map(|error| did_not_start(&blueprint, error))
+        };
+        for number in passes {
+            for told in both(number) {
+                assert!(matches!(told, StartError::NoAnswer(_)), "{number}: {told}");
+            }
+        }
+        for number in stays {
+            for told in both(number) {
+                assert!(!matches!(told, StartError::NoAnswer(_)), "{number}: {told}");
+            }
+        }
+    }
+}

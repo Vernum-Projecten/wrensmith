@@ -41,6 +41,7 @@ impl Engine {
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
                 this.looking = None;
+                cx.notify();
                 match (found, &this.stage) {
                     (Ok(folder), _) => this.hand_over(folder, &scene, cx),
                     (Err(why), Stage::Runs(_)) => this.has_no_folder(why, cx),

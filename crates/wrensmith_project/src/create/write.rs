@@ -12,7 +12,7 @@ use super::template::{INSTRUCTIONS, Template};
 use crate::loader::LoaderSource;
 use crate::save::{Access, SaveError, move_folder, save};
 use crate::trust::id::{self, ProjectId};
-use wrensmith_place::{PathError, ProjectRoot};
+use wrensmith_place::{FolderMark, PathError, ProjectRoot};
 
 /// The start of the name of a folder in which a project is being made.
 const UNFINISHED: &str = ".wrensmith-new-";
@@ -50,6 +50,8 @@ pub struct NewProject<'a> {
 #[derive(Clone, Debug)]
 pub struct Created {
     root: ProjectRoot,
+    /// Nothing when nothing tells the folder apart from another one.
+    folder: Option<FolderMark>,
 }
 
 impl Created {
@@ -57,6 +59,12 @@ impl Created {
     #[must_use]
     pub const fn root(&self) -> &ProjectRoot {
         &self.root
+    }
+
+    /// Whether this is the mark of the folder that the app made. Another one can take its place at any moment.
+    pub(crate) fn is_marked(&self, now: Option<&FolderMark>) -> bool {
+        let made = self.folder.as_ref().filter(|mark| !mark.is_over());
+        made.is_some() && made == now
     }
 }
 
@@ -108,7 +116,7 @@ impl NewProject<'_> {
     pub fn create_with(&self, loader: &LoaderSource) -> Result<Created, CreateError> {
         let folder = self.check()?;
         let made = Above::make(self.parent)?;
-        let unfinished = self.prepare(loader)?;
+        let (unfinished, mark) = self.prepare(loader)?;
         move_folder(unfinished.path(), &folder).map_err(|error| {
             // Someone else can have made the folder in the meantime.
             match place::check(self.parent, &self.name) {
@@ -124,11 +132,15 @@ impl NewProject<'_> {
         drop(fs::remove_file(folder.join(MARK)));
         Ok(Created {
             root: ProjectRoot::open(&folder)?,
+            folder: mark,
         })
     }
 
-    /// Writes the whole project into a hidden folder. Dropping that removes it.
-    fn prepare(&self, loader: &LoaderSource) -> Result<tempfile::TempDir, CreateError> {
+    /// Writes the whole project into a hidden folder, and marks that. Dropping the folder removes it.
+    fn prepare(
+        &self,
+        loader: &LoaderSource,
+    ) -> Result<(tempfile::TempDir, Option<FolderMark>), CreateError> {
         let id = ProjectId::new().map_err(CreateError::Random)?;
         remove_left_behind(self.parent);
         let mut unfinished = tempfile::Builder::new();
@@ -140,10 +152,12 @@ impl NewProject<'_> {
         let unfinished = unfinished
             .tempdir_in(self.parent)
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
+        // The folder keeps its mark when it gets its name. Under that name it can be another one already.
+        let mark = FolderMark::of(unfinished.path(), false);
         fs::write(unfinished.path().join(MARK), MARK_TEXT)
             .and_then(|()| self.write(unfinished.path(), &id, loader))
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
-        Ok(unfinished)
+        Ok((unfinished, mark))
     }
 
     fn write(&self, folder: &Path, id: &ProjectId, loader: &LoaderSource) -> io::Result<()> {
@@ -255,12 +269,31 @@ mod tests {
             template: templates.first().ok_or("no template")?,
             instructions_for_ai: true,
         };
-        let left = new.prepare(&LoaderSource::Newest)?.keep();
+        let left = new.prepare(&LoaderSource::Newest)?.0.keep();
         assert!(left.join("Cargo.toml").is_file());
         assert!(has_the_mark(&left));
         let created = new.create()?;
         let mark = created.root().folder().join(MARK);
         assert!(!mark.exists());
+        Ok(())
+    }
+
+    /// On FAT and exFAT the system can give the number of a deleted folder to the next one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_project_that_was_deleted_is_no_other_one() -> Result<(), Box<dyn std::error::Error>> {
+        let around = tempfile::tempdir()?;
+        let game = around.path().join("game");
+        fs::create_dir_all(&game)?;
+        let mark = FolderMark::of(&game, true).ok_or("no mark")?;
+        let created = Created {
+            root: ProjectRoot::open(&game)?,
+            folder: Some(mark.clone()),
+        };
+        assert!(created.is_marked(Some(&mark)) && !created.is_marked(None));
+        fs::remove_dir(&game)?;
+        let same_text = FolderMark::try_from(String::from(mark))?;
+        assert!(!created.is_marked(Some(&same_text)));
         Ok(())
     }
 }

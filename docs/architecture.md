@@ -506,7 +506,10 @@ has the reasons.
   is, which Bevy it uses and whether that fits. It runs nothing, and says why something does not
   fit. A game with only some crates of Bevy, a copy of Bevy from Git and a version that the files
   do not tell are answers of their own. A look ends after ten seconds, and `look_while` lets the
-  app stop it.
+  app stop it. `Look::late`, `TrustQuestion::late` and `TrustEnded::TookTooLong` say that only the time was over. Then
+  the app calls nothing missing or broken and keeps an earlier answer. Nothing new starts before a look got to all files
+  that name programs. The next look gets twice the time, and the proof keeps the time that was enough. When only the
+  look at the files for AI tools was late, the project opens and a note says so (`TrustQuestion::ai_files_late`).
 - **Trust.** `TrustQuestion` gathers what the prompt shows: where the project came from, build
   scripts and macros, settings that name programs, files for AI tools and adapters. `LocalCode::runs`
   says yes, no or unknown, so no screen has to guess. `TrustFile`

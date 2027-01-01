@@ -3,12 +3,14 @@
 
 //! The projects of the person: those that were opened before, and those that are open now.
 //!
+//! - `badge`: the letters and the colour of a project
 //! - `recent`: the list from the file, and whether each project is still there
 //! - `places`: whether the projects of the list are still there
 //! - `open`: the projects that have a window
 //! - `lists`: the same projects in the File menu, the Dock menu and the jump list
 //! - `words`: how the app writes a folder and a moment
 
+mod badge;
 mod lists;
 mod open;
 mod places;
@@ -27,10 +29,11 @@ use crate::menus::Menus;
 use crate::project::Project;
 use open::Opened;
 
+pub(crate) use badge::Badge;
 pub(crate) use lists::{
     ForgetRecent, OpenRecent, ShowRecentFolder, WISHES, is_missing, last_place,
 };
-pub(crate) use recent::{Entry, Recent, Unread};
+pub(crate) use recent::{Entry, Recent, Unread, state_of};
 
 /// Everything the app knows about projects as a whole.
 pub(crate) struct Projects {
@@ -137,6 +140,11 @@ impl Projects {
     /// Returns the file with the answers about trust, or nothing when the app keeps no files.
     pub(crate) fn trust_file(&self) -> Option<Arc<TrustFile>> {
         self.files.as_ref().map(|files| Arc::clone(&files.trust))
+    }
+
+    /// Returns the file with the list of projects, or nothing when the app keeps no files.
+    pub(crate) fn recent_file(&self) -> Option<Arc<RecentFile>> {
+        self.files.as_ref().map(|files| Arc::clone(&files.recent))
     }
 
     pub(crate) fn recent(&self) -> &Recent {

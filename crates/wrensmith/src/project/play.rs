@@ -14,7 +14,9 @@ use wrensmith_build::{Failure, GameEnd, RunningGame};
 use wrensmith_project::Foreign;
 
 use super::build::{LOOK, Stage, Why, why_not};
-use super::{BuildGame, Project, RunGame, StopBuild, StopGame, StopTrusting};
+use super::{
+    BuildGame, Project, RunGame, StopBuild, StopGame, StopTrusting, TakeLibraryBack, UpdateLibrary,
+};
 use crate::language::Text;
 use crate::tools;
 
@@ -164,6 +166,14 @@ impl Project {
             }
         } else if is(&StopTrusting) {
             (!is_trusted).then(|| Text::new("project.not_trusted_now"))
+        } else if is(&UpdateLibrary) {
+            if is_trusted {
+                self.library.why_none()
+            } else {
+                Some(Text::new("project.not_trusted_now"))
+            }
+        } else if is(&TakeLibraryBack) {
+            (!self.library.can_go_back()).then(|| Text::new("library.why.nothing_to_go_back_to"))
         } else {
             None
         }

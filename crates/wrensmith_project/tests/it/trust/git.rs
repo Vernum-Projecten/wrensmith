@@ -6,17 +6,16 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
-    CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, Trust, TrustEnded,
-    TrustQuestion,
+    AskBecause, CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, Trust,
+    TrustEnded, TrustQuestion,
 };
 
 use wrensmith_project::{Build, Folders, ProjectRoot, Surroundings, System};
 
 use crate::{Outcome, link, write};
 
-use super::place::{Place, asks_for_git, keys};
+use super::place::{Place, about, asks_for_git, keys, look};
 
 #[test]
 fn where_a_project_came_from_is_read_without_its_secrets() -> Outcome {
@@ -280,7 +279,7 @@ fn a_long_file_with_settings_holds_nothing_up() -> Outcome {
 fn a_question_ends_when_nobody_waits_for_it() -> Outcome {
     let place = Place::new()?;
     place.write(".git/config", GOOD)?;
-    let look = look_at(&place.game())?;
+    let look = look(&place.game())?;
     let own = OwnFolders::default();
     let long = Duration::from_mins(1);
     let steps = std::cell::Cell::new(0);
@@ -580,7 +579,7 @@ fn a_new_hook_is_noticed_when_another_file_names_the_folder() -> Outcome {
         place.write(".husky/pre-commit", "")?;
         let own = OwnFolders::of(&folders, None);
         let question = || -> Result<TrustQuestion, Box<dyn std::error::Error>> {
-            Ok(TrustQuestion::about(&look_at(&place.game())?, &own))
+            Ok(about(&place.game(), &own)?)
         };
         place.file.user_trusts(&question()?)?.remembered?;
         let ask = || -> Result<bool, Box<dyn std::error::Error>> {
@@ -666,6 +665,62 @@ fn a_change_in_a_folder_for_hooks_outside_is_noticed() -> Outcome {
     assert!(kinds.any(|kind| kind == SettingKind::TooMany));
     place.file.user_trusts(&question)?.remembered?;
     assert!(asks_for_git(&place.trusted()?), "that is too much to read");
+    Ok(())
+}
+
+/// A busy computer can end the look at any file. The person changed nothing then, and nothing is broken.
+#[test]
+fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
+    const TIME: Duration = Duration::from_millis(50);
+    let place = Place::new()?;
+    place.write(".git/config", "[core]\nhooksPath = ../hooks\n")?;
+    let hooks = place.around.path().join("hooks");
+    fs::create_dir_all(&hooks)?;
+    fs::write(hooks.join("pre-commit"), "one")?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    let (look, own) = (look(&place.game())?, OwnFolders::default());
+    // Returns what comes of a look whose time is over at this step, and how many steps there were.
+    let cut_off_at = |step: usize| {
+        let steps = std::cell::Cell::new(0);
+        let goes_on = || {
+            steps.set(steps.get() + 1);
+            if steps.get() == step {
+                std::thread::sleep(TIME * 2);
+            }
+            true
+        };
+        let question = TrustQuestion::about_while(&look, &own, TIME, &goes_on).ok_or("stopped")?;
+        let answer = place.file.look_up(&question)?;
+        Ok::<_, Box<dyn std::error::Error>>((answer, question))
+    };
+    let steps = std::cell::Cell::new(0);
+    let count = || {
+        steps.set(steps.get() + 1);
+        true
+    };
+    let whole = TrustQuestion::about_while(&look, &own, Duration::MAX, &count);
+    assert!(whole.is_some_and(|question| !question.late && !question.ai_files_late));
+    let (mut late_for_git, mut late_for_ai) = (0, 0);
+    for step in 1..=steps.get() {
+        let (answer, question) = cut_off_at(step)?;
+        assert!(question.late, "{step}");
+        match answer {
+            Trust::Trusted(trusted) => match trusted.git {
+                GitTrust::TookTooLong => late_for_git += 1,
+                // Git was seen, so only these files are left.
+                GitTrust::Trusted(_) => {
+                    assert!(question.ai_files_late, "{step}");
+                    late_for_ai += 1;
+                }
+                other => return Err(format!("{step}: {other:?}").into()),
+            },
+            Trust::Ask(AskBecause::Unreadable) => {}
+            Trust::Ask(because) => return Err(format!("{step}: {because:?}").into()),
+        }
+    }
+    assert!(late_for_git > 0, "no look ended at a file of Git");
+    assert!(late_for_ai > 0, "no look ended at the files for AI tools");
+    assert!(!asks_for_git(&place.trusted()?));
     Ok(())
 }
 

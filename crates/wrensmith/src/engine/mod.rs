@@ -192,13 +192,31 @@ impl Engine {
     /// Lets the engine run for a game that the person trusts.
     pub(crate) fn allow(&mut self, project: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
         let game = Trusted::new(project, game);
-        if self.game != game {
+        let is_another = self.game != game;
+        if is_another {
             self.forbid(cx);
-            self.game = game;
+        }
+        // The same one can have more time for its looks now.
+        self.game = game;
+        if is_another {
             self.load(cx);
         }
         self.go_on(cx);
         cx.notify();
+    }
+
+    /// Takes a later proof for the game that it has. The scenes stay open, unless it is about another folder.
+    pub(crate) fn follow(&mut self, project: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
+        match &mut self.game {
+            Some(own) if own.project.has_the_folder_of(project) => own.project = project.clone(),
+            _ => self.allow(project, game, cx),
+        }
+    }
+
+    /// Returns how long it may look at the folder.
+    #[cfg(test)]
+    pub(crate) fn time_to_look(&self) -> Option<Duration> {
+        Some(self.game.as_ref()?.project.time_to_look())
     }
 
     /// Ends the engine, because the person does not trust the project any more.
@@ -248,6 +266,15 @@ impl Engine {
             Stage::Runs(running) => Some(Arc::clone(&running.link)),
             _ => None,
         }
+    }
+
+    /// Returns the scene that a person waits for, from the look at the folder until the app has it.
+    pub(crate) fn opening<'a>(&'a self, cx: &'a App) -> Option<&'a PathInProject> {
+        let scenes = self.scenes.read(cx);
+        let front = self.front.as_ref().filter(|_| self.looking.is_some());
+        let scene = front.or_else(|| scenes.asked_for())?;
+        // One that is open is only shown again.
+        (!matches!(scenes.get(scene), Some(Opened::IsOpen(_)))).then_some(scene)
     }
 
     /// Whether a view can have the engine without taking it from another one that is seen.

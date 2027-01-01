@@ -15,7 +15,7 @@ use wrensmith_project::create::Created;
 use wrensmith_project::look::{FileProblemKind, Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 use wrensmith_project::trust::{
-    AskBecause, GitTrust, NewTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
+    AskBecause, GitTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
 };
 use wrensmith_project::{Foreign, PathError, ProjectRoot, look};
 
@@ -23,8 +23,8 @@ use super::refusal::Refusal;
 use crate::project::{Agreed, Found, Git};
 use crate::tools::Own;
 
-/// How long each of the two looks may take. What they did not reach then counts as unknown.
-const LIMIT: Duration = Duration::from_secs(10);
+/// How long each of the two looks may take at first.
+pub(super) const LIMIT: Duration = Duration::from_secs(10);
 
 /// An adapter that is longer counts as one that cannot be read, so the project is not trusted.
 const ADAPTER: u64 = 1024 * 1024;
@@ -113,6 +113,7 @@ pub(super) fn about_git(found: Found) -> Option<Asked> {
 pub(super) fn look(
     folder: &Path,
     game: Option<&str>,
+    limit: Duration,
     stop: &AtomicBool,
 ) -> Option<Result<Looked, Refusal>> {
     // Somebody can drop the file on the app, or choose it in a file manager.
@@ -122,11 +123,16 @@ pub(super) fn look(
         _ => folder,
     };
     let goes_on = || !stop.load(Ordering::Relaxed);
-    let look = match look_while(folder, LIMIT, &goes_on) {
+    let look = match look_while(folder, limit, &goes_on) {
         Ok(look) => look?,
         Err(error) => return Some(Err(missing(folder, &error))),
     };
     let games = match &look.found {
+        // The game can be in what nobody saw, and so can another one.
+        look::Found::NoGame(_) | look::Found::Game(_) | look::Found::Several(_) if look.late => {
+            return Some(Err(Refusal::TookTooLong));
+        }
+        look::Found::NoGame(_) if look.incomplete => return Some(Err(Refusal::TooMuch)),
         look::Found::Game(game) => vec![Game::clone(game)],
         look::Found::Several(games) => {
             let known = |one: &&Game| Some(one.name.raw().as_str()) == game;
@@ -183,6 +189,7 @@ pub(super) fn ask(
     own: &Own,
     file: &TrustFile,
     created: Option<&Created>,
+    limit: Duration,
     stop: &AtomicBool,
 ) -> Option<Result<Answer, Refusal>> {
     let Looked { look, mut games } = looked;
@@ -194,7 +201,7 @@ pub(super) fn ask(
         return Some(Err(Refusal::OtherBevy(Box::new(game.bevy))));
     }
     let goes_on = || !stop.load(Ordering::Relaxed);
-    let question = TrustQuestion::about_while(&look, &own.folders, LIMIT, &goes_on)?;
+    let question = TrustQuestion::about_while(&look, &own.folders, limit, &goes_on)?;
     let question = Arc::new(question);
     let root = look.root;
     let git = |git| {
@@ -214,23 +221,18 @@ pub(super) fn ask(
             new_ai_files,
         }),
     };
-    if let Some(created) = created {
-        match file.trust_new(created, &own.folders) {
-            Ok(NewTrust::Trusted(granted)) => {
-                let not_kept = granted.remembered.err();
-                let found = found(granted.project, granted.git, Vec::new());
-                return Some(Ok(Answer::Trusted(Box::new(found), not_kept)));
-            }
-            Ok(NewTrust::Ask(_)) => {}
-            // Somebody took the folder away in this moment.
-            Err(_) => return Some(Err(Refusal::Gone)),
-        }
+    if let Some(granted) = created.and_then(|created| file.trust_new(created, &question)) {
+        let not_kept = granted.remembered.err();
+        let found = found(granted.project, granted.git, Vec::new());
+        return Some(Ok(Answer::Trusted(Box::new(found), not_kept)));
     }
     let because = match file.look_up(&question) {
         Ok(Trust::Trusted(trusted)) => {
             let found = found(trusted.project, trusted.git, trusted.new_ai_files);
             return Some(Ok(Answer::Trusted(Box::new(found), None)));
         }
+        // What it did not see is no reason to ask, and nobody can judge the rest.
+        _ if question.late => return Some(Err(Refusal::TookTooLong)),
         Ok(Trust::Ask(because)) => Because::Asked(because),
         Err(error) => {
             // The path in it says who the person is, so only the kind of error is told.

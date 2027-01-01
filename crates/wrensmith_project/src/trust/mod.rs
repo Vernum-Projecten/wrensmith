@@ -76,8 +76,8 @@ use std::path::Path;
 
 pub use ai_files::AiFile;
 pub use file::{
-    AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
-    TrustFile, Trusted,
+    AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NoId, NotRemembered, Trust, TrustFile,
+    Trusted,
 };
 pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger, both_sides};
 pub use origin::{Origin, Remote};

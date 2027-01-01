@@ -59,6 +59,7 @@ fn took(time: Duration) -> SharedString {
 
 fn with_name(name: Option<&SharedString>, what: &SharedString) -> SharedString {
     match name {
+        Some(name) if what.is_empty() => name.clone(),
         Some(name) => Text::new("work.of").with(&[("name", name), ("what", what)]),
         None => what.clone(),
     }

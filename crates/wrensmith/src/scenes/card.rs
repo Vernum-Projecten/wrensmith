@@ -74,6 +74,10 @@ impl Says {
                     Text::new("scene.closed"),
                     Way::Decide,
                 ),
+                TrustEnded::TookTooLong => Self {
+                    more: Some(Text::new("scene.waits_for_the_look").into()),
+                    ..Self::busy(Text::new("project.too_long"))
+                },
                 _ => Self {
                     more: Some(Text::new("scene.away").into()),
                     ..Self::busy(Text::new("project.away"))
@@ -230,5 +234,32 @@ impl SceneView {
                 }
                 this.tell_focus(window, cx);
             }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::SharedString;
+    use wrensmith_project::trust::TrustEnded;
+
+    use super::Says;
+    use crate::engine::Status;
+
+    /// It goes on by itself, so there is no button and no word about something broken.
+    #[test]
+    fn a_scene_waits_for_a_look_that_took_too_long() {
+        for status in [Status::Opens, Status::Starts { is_again: false }] {
+            let says = Says::of(status, Some(TrustEnded::TookTooLong), false).unwrap();
+            assert!(says.is_busy && says.way.is_none());
+            assert_eq!(
+                SharedString::from(says.title),
+                "Wrensmith could not look at all of this project yet"
+            );
+            assert!(
+                says.more
+                    .unwrap()
+                    .ends_with("looks again, and then the scene opens.")
+            );
+        }
     }
 }

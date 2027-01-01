@@ -26,13 +26,14 @@ mod list;
 mod look;
 pub(crate) mod open;
 pub(crate) mod reasons;
+pub(crate) mod report;
 pub(crate) mod things;
 pub(crate) mod tools;
 pub(crate) mod unsaved;
 mod view;
 mod words;
 
-use gpui_kit::{App, AppContext};
+use gpui_kit::{App, AppContext, SharedString};
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
@@ -61,6 +62,11 @@ pub(crate) fn add_panels(cx: &mut App) {
         },
         cx,
     );
+}
+
+/// Returns the name of the tab of a scene.
+fn tab(scene: &PathInProject) -> SharedString {
+    documents::name(SCENE, scene.as_str())
 }
 
 /// Returns the name of a scene for the screen, without its folders.

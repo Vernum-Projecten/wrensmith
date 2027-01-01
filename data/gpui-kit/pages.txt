@@ -16,7 +16,7 @@
 /base/primitives               use   The list of all parts of Base
 /base/primitives/accordion     use   Under the finished part, or for a part of our own
 /base/primitives/alert-dialog  use   Under the finished part, or for a part of our own
-/base/primitives/avatar        look  The finished part is /component/avatar
+/base/primitives/avatar        use   The badge of a project
 /base/primitives/button        use   Under the finished part, or for a part of our own
 /base/primitives/calendar      no    The finished part is /component/calendar
 /base/primitives/checkbox      use   The finished part is /component/checkbox

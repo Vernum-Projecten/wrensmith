@@ -151,7 +151,14 @@ bars at the sides, and the project and the branch at the top left, are planned.
   while it has the focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
-- **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
+  A game from an older Wrensmith has an older version of our library. Then a note says so in one sentence, with "See
+  the change…" and "Not now". The question shows the line of `Cargo.toml` before and after, says that the next build
+  takes longer, and writes only after a yes. Only the version in the line changes. The note then offers to go
+  back to the old version by its number, which works while the file stays as the app left it. After "Not now" the app does not ask again for that
+  version. The problems still name it, and "Use the newer library…" in the menu Game opens the question again. A build
+  that runs begins again with the new line, and a game that runs goes on. A newer library than that of this Wrensmith
+  stays, and so does a line with a folder, a branch or a commit.
+- **Problems**, at the bottom, has what the compiler says, the older library of the game, and what the 3D view says about the open
   scenes: the parts that it leaves out, and the files that are missing, too large or slow. Each one
   has its file, and the errors stand first. The numbers in the bar at the bottom count both and go
   there. What belongs to a scene goes when its tab closes.
@@ -548,8 +555,9 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   the list of work and messages. Beside it stands if your work is saved. The list is the same in
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
-  and the list says so. A check of this computer and a new project only come into the list after
-  3 seconds, because they are often done at once. The game that plays has its buttons at the top,
+  and the list says so. A check of this computer, a new project and a scene that opens or is saved
+  only come into the list after 3 seconds, because they are often done at once. "Stop" closes the
+  tab of a scene that opens. A save has no "Stop", because a file is saved whole or not at all. The game that plays has its buttons at the top,
   and does not stand in the list.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
@@ -584,6 +592,13 @@ stand there, with a tooltip.
 - When a window closed during a build, the start screen says that the build stopped and that its
   finished parts are kept.
 - The house at the start of the top bar of a project shows all projects. The project stays open.
+- Beside it stands the project of the window, with its badge and its name. It opens a menu with a search field, "New
+  project…", "Open project…", the projects that are open now and those that were opened before, and "All projects". An
+  open project comes to the front with its own window. Enter leads to another project than the one of this window, and
+  the menu keeps its size while you type. A folder that is gone says so in the place of its path, so no row grows. The
+  menu closes when the focus leaves it, and so does the list of background work.
+- The badge of a project has the first letters of its name on a colour. The colour comes from the name of the package,
+  so it stays when you give the game another name.
 - A question about a project stands in its own window or in the start screen, and never in the window
   of another project.
 

@@ -9,6 +9,7 @@
 //! - `build`: the build from the first check to its end
 //! - `folder`: whether its folder is still the one that the person trusted
 //! - `ended`: the question when it is not
+//! - `library`: whether the library of the game fits this Wrensmith
 //! - `play`: the game in its own window
 //! - `page`: the panel about the game
 //! - `card`: the build itself on that page
@@ -22,6 +23,7 @@ mod build;
 mod card;
 mod ended;
 mod folder;
+mod library;
 mod notes;
 mod page;
 mod play;
@@ -44,12 +46,15 @@ use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
+use crate::scenes::open::Saves;
+use crate::scenes::report::{Report, follow_a_save};
 use crate::scenes::unsaved::{self, Closes};
 use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
 pub(crate) use folder::look_again_with;
+pub(crate) use library::renew_menus;
 pub(crate) use notes::support as about_bevy;
 pub(crate) use page::handle;
 
@@ -64,6 +69,10 @@ actions!(
         BuildGame,
         /// Stops the build of this window.
         StopBuild,
+        /// Shows the line that gives the game the newer library, and changes it after a yes.
+        UpdateLibrary,
+        /// Puts the line of the library back as it was.
+        TakeLibraryBack,
         /// Shows the folder of the project in the file manager.
         ShowProjectFolder,
         /// Takes back that the project is trusted.
@@ -94,6 +103,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Text::new("menu.game.stop_build"),
         StopBuild,
     );
+    library::add_items(None, menus);
     let place = |order| Place(MenuName::File, 70, order);
     menus.item(
         place(10),
@@ -163,11 +173,14 @@ pub(crate) struct Project {
     work: Option<Task<()>>,
     /// Stands in the list of background work while the build runs.
     report: Option<Running>,
+    /// Stands in the same list while a scene takes long to open.
+    scenes: Report,
     /// Keeps the look at the tools out of that list while the build waits for it.
     covers_the_check: Option<Entity<Cover>>,
     computer: Entity<Computer>,
     follows: folder::Follows,
-    _changes: [Subscription; 3],
+    library: library::Known,
+    _changes: [Subscription; 5],
 }
 
 impl Project {
@@ -175,6 +188,7 @@ impl Project {
     pub(crate) fn new(root: ProjectRoot, cx: &mut Context<Self>) -> Self {
         let computer = computer::the(cx);
         let engine = cx.new(Engine::new);
+        let scenes = engine.read(cx).scenes().clone();
         Self {
             root,
             game: None,
@@ -184,11 +198,17 @@ impl Project {
             no_repository: None,
             work: None,
             report: None,
+            scenes: Report::default(),
             covers_the_check: None,
             follows: folder::Follows::default(),
+            library: library::Known::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
                 cx.observe_self(Self::report),
+                cx.observe(&engine, |this, _, cx| this.report_the_scenes(cx)),
+                cx.subscribe(&scenes, |this, _, save: &Saves, cx| {
+                    follow_a_save(this, save, cx);
+                }),
                 cx.subscribe(&engine, |this, _, _: &LacksTheFolder, cx| {
                     this.engine_lacks_the_folder(cx);
                 }),
@@ -209,6 +229,7 @@ impl Project {
                 .update(cx, |engine, cx| engine.allow(project, game, cx));
             self.start_build(cx);
             self.follow_the_folder(cx);
+            self.look_at_the_library(cx);
             cx.notify();
         } else {
             self.forbid(None, cx);
@@ -219,6 +240,10 @@ impl Project {
     pub(crate) fn take_answer_about_git(&mut self, found: Found, cx: &mut Context<Self>) {
         if self.agreed.is_some() && found.agreed.is_some() {
             self.agreed = found.agreed;
+            if let (Some(agreed), Some(game)) = (&self.agreed, &self.game) {
+                self.engine
+                    .update(cx, |engine, cx| engine.follow(&agreed.project, game, cx));
+            }
             self.follow_the_folder(cx);
             cx.notify();
         } else {
