@@ -1899,6 +1899,20 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
+**The start of a game for a phone,** read on 2026-12-31 in Bevy 0.20.1:
+
+- [`#[bevy_main]`](https://docs.rs/bevy/0.20.1/bevy/prelude/attr.bevy_main.html) adds the function that Android calls,
+  and changes nothing on other systems. The function has to be called `main`.
+- Bevy's [example for phones](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) has it in `src/lib.rs`, and a
+  `src/main.rs` that uses it, which is the start on iOS.
+- The example also has `crate-type = ["lib", "cdylib"]`. Our templates leave it out, because each build on a computer would then
+  link the game twice. [`cargo rustc --crate-type`](https://doc.rust-lang.org/cargo/commands/cargo-rustc.html) can ask for it in a
+  build for Android. We have not tried that.
+- [Subsecond](https://docs.rs/subsecond/0.7.10/subsecond/) 0.7.10 cannot replace the code of such a game while it runs: "Crate setups that
+  have a `main.rs` importing a `lib.rs` won't patch sensibly".
+- Cargo 1.100.1 builds a library for `cargo run` and `cargo check` of the program beside it, also when its only type is `cdylib`. Tried on
+  macOS with `-v`.
+
 Who owns a repository, read on 2026-12-30 in the source of
 [Git 2.98.0](https://github.com/git/git/tree/v2.98.0) and in the documentation of
 [`safe`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory), and tried with

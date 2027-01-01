@@ -70,6 +70,7 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         for file in [
             "Cargo.toml",
             "AGENTS.md",
+            "src/lib.rs",
             "src/main.rs",
             "wrensmith.toml",
             "assets/scenes/first.bsn",
@@ -80,6 +81,9 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
                 "{file}: {text}"
             );
         }
+        let code = |file| fs::read_to_string(created.root().folder().join("src").join(file));
+        assert_eq!(code("main.rs")?, "fn main() {\n    my_island::main();\n}\n");
+        assert!(code("lib.rs")?.contains("#[bevy_main]\npub fn main() {"));
         let look = look_at(created.root().folder())?;
         assert_eq!(look.problems, []);
         assert_eq!(look.code.build_scripts, Vec::<PathBuf>::new());
@@ -93,6 +97,11 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         let source = LoaderSource::of_this_version();
         let proposal = propose(created.root(), &game, Wish::Add, &source)?;
         assert_eq!(proposal, Proposal::default());
+        // It can take its two lines away again, and `main.rs` has none of them.
+        let proposal = propose(created.root(), &game, Wish::Remove, &source)?;
+        let files: Vec<_> = proposal.changes.iter().map(|change| &change.file).collect();
+        assert_eq!(files, [Path::new("src/lib.rs"), Path::new("Cargo.toml")]);
+        assert_eq!(proposal.by_hand, []);
         let scenes = find(created.root());
         assert_eq!(scenes.scenes, [PathBuf::from("assets/scenes/first.bsn")]);
     }
@@ -288,6 +297,11 @@ fn names_follow_the_rules_of_cargo_and_windows() {
         ("deps", NameError::Taken),
         ("bevy", NameError::Taken),
         ("Std", NameError::Taken),
+        ("wrensmith-loader", NameError::Taken),
+        ("Wrensmith_Loader", NameError::Taken),
+        // The code writes these without the sign at the end.
+        ("match-", NameError::WordOfRust),
+        ("core_", NameError::Taken),
         ("con", NameError::KeptByWindows),
         ("COM1", NameError::KeptByWindows),
     ] {
@@ -312,6 +326,23 @@ fn what_somebody_types_becomes_a_name() {
     ] {
         assert_eq!(ProjectName::suggested(text).as_deref(), name, "{text}");
     }
+}
+
+/// Rust warns about a library with a capital letter or two `_` in a row, at every build.
+#[test]
+fn the_code_writes_the_name_as_rust_wants_it() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    for (name, in_code) in [("MyIsland", "myisland"), ("My--Island_2_", "my_island_2")] {
+        let created = new(name, around.path(), template)?.create()?;
+        let read = |file| fs::read_to_string(created.root().folder().join(file));
+        let manifest = read("Cargo.toml")?;
+        assert!(manifest.contains(&format!("name = \"{name}\"\n")));
+        assert!(manifest.contains(&format!("[lib]\nname = \"{in_code}\"\n")));
+        assert!(read("src/main.rs")?.contains(&format!("    {in_code}::main();\n")));
+    }
+    Ok(())
 }
 
 /// Cargo itself accepts every name that we accept.
