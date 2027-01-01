@@ -23,7 +23,7 @@ use.
   `deny(warnings)` in the code, because a new compiler can then break the build.
 - `unsafe` code is denied. An operating system call with no safe crate goes into
   its own small crate, with a decision record and a safety comment per block.
-  `wrensmith_console` is the only one ([ADR 0044](0044-one-crate-with-unsafe.md)).
+  `wrensmith_windows` is the only one ([ADR 0044](0044-one-crate-with-unsafe.md)).
 - Release builds check integer overflow.
 - A suppression is `#[expect]` with a reason, on the smallest item.
 - The shell and the engine may relax lints that fight GPUI or Bevy. Likely cases

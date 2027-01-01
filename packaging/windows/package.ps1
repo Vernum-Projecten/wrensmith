@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes the .msi from the two programs and the folder with licences (ADR 0047), and prints its path.
+# Makes the .msi from the two programs, dxcompiler.dll and the folder with licences (ADR 0047), and prints its path.
 #   package.ps1 <folder with the programs> <folder for the result> <folder of tools.ps1> <version>
 param(
   [Parameter(Mandatory)] [string] $Programs,
@@ -37,7 +37,7 @@ function New-Picture([string] $File, [int] $Width, [int] $Height, [int] $Logo, [
   $paint.Dispose(); $picture.Dispose()
 }
 
-foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'licences') {
+foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'dxcompiler.dll', 'licences') {
   if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
 }
 Add-Type -AssemblyName System.Drawing

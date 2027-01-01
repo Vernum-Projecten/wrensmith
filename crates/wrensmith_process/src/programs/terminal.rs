@@ -123,7 +123,7 @@ impl Programs {
 
     #[cfg(unix)]
     fn open_terminal(&self, start: Start, size: TerminalSize) -> Result<InTerminal, StartError> {
-        let (name, _, blueprint) = self.prepare(start)?;
+        let (name, _, blueprint) = self.inner.prepare(start)?;
         terminal::open(size, StartError::NoTerminal, |theirs| {
             self.inner
                 .list
@@ -135,7 +135,7 @@ impl Programs {
 
     #[cfg(windows)]
     fn open_terminal(&self, start: Start, size: TerminalSize) -> Result<InTerminal, StartError> {
-        let (_, is_batch, blueprint) = self.prepare(start)?;
+        let (_, is_batch, blueprint) = self.inner.prepare(start)?;
         let list = std::sync::Arc::clone(&self.inner.list);
         terminal::open(
             size,

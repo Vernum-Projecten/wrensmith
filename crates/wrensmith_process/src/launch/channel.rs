@@ -91,7 +91,7 @@ impl fmt::Debug for Pipe {
 
 /// Writes to the input of a program. Dropping it ends that input.
 #[derive(Debug)]
-pub struct PipeWriter(pub(super) std::process::ChildStdin);
+pub struct PipeWriter(pub(super) io::PipeWriter);
 
 impl Write for PipeWriter {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {

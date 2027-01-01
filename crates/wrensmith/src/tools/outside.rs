@@ -10,6 +10,7 @@ use wrensmith_process::{Environment, Setup};
 use wrensmith_project::Folders;
 use wrensmith_project::trust::OwnFolders;
 
+use crate::moments::Writing;
 use crate::updates::NewUpdater;
 
 /// What the app finds outside itself: how it starts programs, and where it looks for tools.
@@ -27,6 +28,8 @@ pub struct Outside {
     pub user_behind_sudo: Option<u32>,
     /// What looks for new versions of the app. Nothing means that nobody does.
     pub updater: Option<NewUpdater>,
+    /// How the person writes a day. Nothing means that the app asks the system.
+    pub writing: Option<Writing>,
     /// The disk with the projects.
     pub disk: Disk,
 }
@@ -76,6 +79,7 @@ impl Outside {
             cargo_home: env::var_os("CARGO_HOME").map(PathBuf::from),
             user_behind_sudo: user(env::var("SUDO_UID").ok()),
             updater: NewUpdater::of_wrensmith(folders),
+            writing: None,
             disk: Disk::default(),
         })
     }
@@ -122,6 +126,7 @@ mod tests {
                 cargo_home: None,
                 user_behind_sudo,
                 updater: None,
+                writing: None,
                 disk: Disk::default(),
             };
             format!("{:?}", outside.own_folders(&folders))

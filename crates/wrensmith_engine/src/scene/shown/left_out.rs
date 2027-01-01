@@ -6,12 +6,11 @@
 use std::collections::BTreeSet;
 
 use wrensmith_bsn::PartKind;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{Reason, ReasonCode};
 use wrensmith_loader::TooLarge;
 use wrensmith_loader::host::{LoadedScene, Why};
 use wrensmith_scene::ThingView;
-
-use crate::trouble::Trouble;
 
 /// The most names in one message to the user.
 const MOST_NAMES: usize = 10;

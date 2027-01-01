@@ -69,14 +69,13 @@ completion and errors ([ADR 0018](adr/0018-code-editor.md)). It starts
 
 The shell talks to it through a versioned protocol
 ([ADR 0012](adr/0012-process-protocol.md)). It is our own Bevy
-process without a window ([ADR 0013](adr/0013-own-engine.md)). It owns the open
-scene, draws the 3D view, and handles selection, editing and undo. The shell sends
-it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
-has one place to land.
+process without a window ([ADR 0013](adr/0013-own-engine.md)). It draws the 3D view and handles
+selection and the tools in the view. Today it also holds the open scenes with their lists of undo, and saves them. That
+moves into the app ([ADR 0048](adr/0048-scenes-in-the-app.md)). The shell sends it input and shows its frames. Only this crate
+uses Bevy, so a new Bevy version has one place to land.
 
-This is what is built. It opens scenes, draws them, changes them with undo, saves them, and keeps
-unsaved edits for a crash. The mouse moves the camera, selects, and moves things with handles. The app
-shows scenes, and has no screens for edits or the tools of the view yet.
+This is what is built. It draws scenes and follows their edits. The mouse moves the camera, selects, and moves
+things with handles. The app shows scenes, and has no screens for edits or the tools of the view yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -91,17 +90,20 @@ shows scenes, and has no screens for edits or the tools of the view yet.
   gets it, and hears `Preparing` until the view is complete. On Windows the compiler for DirectX 12
   makes the difference ([ADR 0040](adr/0040-directx-compiler.md)). A picture that cannot be read is
   drawn again.
-- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
-  one writes them, and a third looks whether a file changed outside. The view follows each edit, and
-  makes only what changed again. The app hears of it as `SceneChanged`. Each project that opens has an
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). The engine writes none of them. Today it
+  reads the scene that the app opens, and reads it again when another program changes the file. The other way is built
+  and the app does not use it yet ([issue 347](https://github.com/Vernum-Projecten/wrensmith/issues/347)):
+  the app gives the engine the scene in front in pieces, and then each change with the version it is made for. An
+  engine that misses a piece or has another version says so, and gets the whole scene again. In both ways the view
+  makes only what is different again. Each project that opens has an
   asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
 - **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
-  ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
-  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  ([ADR 0024](adr/0024-bevy-first.md)). A handle moves things in the picture only, and the app
+  makes one step of undo of the whole drag. The selection and the camera belong to an open scene and are not saved. After a crash the app
   sends the camera back with `CameraMove::Return`. Everything that the mouse does
-  is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
+  is a message too: `MoveCamera`, `ChangeView` and `Select`. The app hears
   `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
@@ -150,13 +152,14 @@ sequenceDiagram
   engine is far behind, it hears that no key and no button is down any more, so none stays down for
   ever. The newest size, focus, modifiers and place of the pointer still arrive.
 - **Problems** come by themselves and name the scene that has them, also when the file is a model.
-  The app forgets them when it asks for the scene again, and the engine then tells them all anew.
+  The app forgets them when the scene comes into the view again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
 - **When the engine dies,** every open question ends at once. The app knows which project and
   scenes were open. The next engine opens the scenes again one after the other, each after a
-  picture of the one before. So a scene that crashes it again is known, and the user can leave it
-  closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
+  picture of the one before, with the edits that were kept for a crash. When the app uses `wrensmith_desk`, no edit and
+  no step of undo goes with an engine, and it draws only the scene in front. So a scene that crashes it again is known,
+  and the user can leave it closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
   app opens the scene once more, and leaves it closed when the engine ends a second time in a row
@@ -272,24 +275,30 @@ what they may do. The app starts it with the project.
 ### Commands and undo
 
 Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
-The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
+The app runs them and keeps the lists for undo. Menus, shortcuts, the command
 palette and the MCP tools come from the same register.
 
 The crate `wrensmith_scene` does this for scenes, without Bevy
-([ADR 0042](adr/0042-scene-document.md)). The engine uses it, and the app and an agent send their commands
-over `wrensmith_link`: `EditScene`, `Undo`, `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a
-scene with `ListThings`, `ReadThing` and `ListSteps`.
+([ADR 0042](adr/0042-scene-document.md)). `wrensmith_desk` is built, and holds the open scenes in the app with it, on a
+thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). No screen uses that crate yet, so nobody can edit a
+scene in the app today. The engine refuses these questions with `NotUnderstood`. Two parts are in both until the screens
+use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
+(`disk/watch.rs`). A repair in one of the two belongs in the other as well. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
+`Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
+`ListSteps`.
 
 - **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
   the text in one place.
 - **A thing** has a number that stays the same through edits, undo, a crash and a file that is read
   again. It never stands in the file.
-- **After each command** the engine hears which things came, moved, changed and went, and brings the
-  world of Bevy along.
+- **After each command** the screens hear which things came, moved, changed and went, and the world of Bevy comes
+  along. What a system of the game does to that world never reaches the
+  scene.
+- **A drag in the view** moves the things in the picture only. The desk makes one command of the last state when you let go, and also when the engine ends in the middle.
 - **Each open scene** has its list of steps, with names and authors. A drag is one step. The list has a limit
   for memory.
-- **A crash** loses at most the edits of the last five seconds. The others are written as recovery data, in the
-  data folder of the user, as soon as the app names that folder with `KeepWork`.
+- **A crash** loses at most the edits of the last five seconds. The desk writes the others as recovery data, in the
+  data folder of the user. A crash of the engine loses none.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
@@ -345,21 +354,27 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   that `cmd.exe` does not look there either.
 - **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
   stands.
-- **Ending.** On Windows a job object holds each program, and the system ends the job with
-  the app. On macOS and Linux each program leads its own session. The app collects a program
+- **Ending.** On Windows a job object holds each program from its first moment, and the system ends
+  the job with the app. On macOS and Linux each program leads its own session. The app collects a program
   only after everything in its session is gone, so the number of the session cannot go to
   another program. `ps` shows such a program as ended until then.
-- **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
-  own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
-  order from a pipe and becomes the program. The order holds the arguments and variables,
-  because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
-  the same, and the app hears why it failed when it did. When the app is gone by then, nothing
-  starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
-  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it.
-- **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
-  When its file was deleted, or a version stands there that does not know the form of the order,
-  `StartError::AppMoved` says that the app has to be started again.
+- **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
+  order from a pipe and becomes the program. The app first tells the guard and the file about the
+  process, and gives the order after that. When the app is gone by then, the pipe closes and nothing
+  starts. So no program runs that nobody knows. The order holds the arguments and variables, because
+  macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
+  the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
+  on macOS. On Ubuntu 24.04 the release build loads in 3 ms, also from an AppImage. A start takes 6 ms there, and
+  the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
+  programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
+  an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
+  that it is `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before. The app never copies itself with `fork`. macOS runs code of its own in such a
+  copy, and ends it when another thread was just setting up a part of the system, such as a watch on
+  files.
+- **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.
+  Linux can also start that file after it was deleted. When it was deleted on macOS, or a version stands
+  there that does not know the form of the order, `StartError::AppMoved` says that the app has to be
+  started again.
 - **When the app is killed.** On macOS and Linux the app starts itself a second time as a
   guard, which ends the programs when the app is gone. A list on disk lets the next start find
   what was left when the guard was gone too. It shows them and ends nothing by itself. A
@@ -411,12 +426,15 @@ What it does not do:
   decision.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
-- An app that is killed in the moment between a start and writing it down leaves that program
-  running.
+- A guard or a disk that does not answer holds up a start for a second at most. The program starts
+  then all the same, and `Programs::protection` says so.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
   the terminal joins its job just after its start there. The app then looks for what it already
   started and puts that into the job too. Only something whose parent is gone by then stays outside. A
   variable cannot be left out there, so it is empty.
+- On Windows, an app that is killed between the start of a program in the terminal and that moment can leave
+  the program running, when it does not end by itself without its terminal. `alacritty_terminal` starts it, and has no way to name a job for that:
+  not in 0.26.0, and not in its source on 2026-12-31. When it gets one, the app uses it.
 
 ### A new version of the app
 
@@ -436,6 +454,13 @@ settings.
   take its place, the old one starts again and says so.
 - **No window at all.** The app counts starts that showed no window. A start while another one is still
   opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
+
+### Days and times
+
+`moments` in the app writes every day and time, with `wrensmith_moment` ([ADR 0051](adr/0051-days-and-times.md)).
+Until the system answered, a day has the form of no region. The app asks for the region, the clock, the
+calendar and the time zone on a thread of its own: at the start, each minute, and when a window comes to the
+front. At the start it first takes what needs no desktop. On GNOME only the clock can change after that. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
 
 ### Opening, making and building a project
 
@@ -473,7 +498,8 @@ has the reasons.
   itself whether it is there, gone, or on a disk that is not connected.
 - **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
   `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
-  `{{name}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. Each starts with the scene
+  `{{name}}`, `{{crate}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. The game starts in
+  `src/lib.rs`, which a phone can start too, and `src/main.rs` only calls it. Each starts with the scene
   `assets/scenes/first.bsn`. The title and picture of a template are texts
   and pictures of the app, found by the name of its folder.
 - **The check of the computer** looks for Rust, the linker and libraries of the system, and Git. It
@@ -504,8 +530,10 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   the app asks for trust as for any other one.
 - **`GitProgram::repository`** takes a `TrustedGit` and gives a `Repository`, which does everything else:
   `state`, `changes`, `commit`, `branches`, `switch`, `fetch`, `pull`, `push`, `throw_away`.
-- **`Watch`** hears the progress and the questions of a command, and stops it. A step that writes files goes
-  to its end, because stopping it would leave half of each side.
+- **`Watch`** hears the progress and the questions of a command, and stops it. After two seconds without a
+  start it hears `News::StartsSlowly`. Show that the app waits, with a way to stop. When Git is there and
+  gives no answer, `GitProgram::open` returns `NoGit::NoAnswer`. Offer to try it again, never to install Git.
+  `NoGit::NotStarted` has the reason why the system did not start it. A step that writes files goes to its end, because stopping it would leave half of each side.
 - **Questions.** Git and SSH start the app again to ask for a password, a passphrase or a new server
   (`GIT_ASKPASS`, `SSH_ASKPASS`). The second program sends the question through a private channel and
   prints the answer. So `main` calls `ask::answer_for_git` right after `guard::stand_when_asked`, before
@@ -523,14 +551,37 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   commits that another program made in the last moment. Show them, and offer a branch for them.
 - **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
   commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
-  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
-  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
-  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
+  commit. Ask before with `to_skip`, which names that commit and the files. When Git was ended in the middle of
+  a step that its list names, and nothing came since, `go_on` makes that one first.
+  - With `Problem::IsItDone` nobody knows whether the step is done. The state has that question too, as
+    `unsure`. Show what the step does, its files and the commits `since` then, and give the answer of the
+    person to `go_on_after`.
+  - `OpenStep::waiting` has files when these changes can be the step. Show them. With the answer `StepIs::Done`
+    they become its commit, with its author and message. With `StepIs::Missing` the person first makes a commit of
+    them or throws them away.
+  - With `Problem::HasChanges`, changes are there that belong to no step. The person makes a commit of them with
+    `commit`, or throws them away. After that `go_on` asks about the step. While a step of a rebase waits for its
+    commit, `commit` answers with `Problem::GoingOn`, and `go_on` makes it.
+  - With `Problem::StepsAreLost` no list has a step any more. The state has it as `lost`. Show both lists, and
+    `stood_there` as what the list had when the rebase began. Offer `leave` first, and `go_on_without`.
+  - `WentOn::ToTheEnd` names the commits that have no copy, with the reason when a list says it. Show them,
+    and offer a branch for them. Before Git ends a solved step of a rebase, the app writes the files of its commit
+    into the folder of the rebase. So the end also names a step that a terminal took away in that moment. With
+    `WentOn::Waits` the rebase stopped at `break` or `edit`, as the list says.
+  - Only a bisect goes on in a terminal.
+- **A commit beside a copied one.** Git would take it for the end of that one. So the app lets Git forget the copied
+  commit for that moment, with its number and message in `wrensmith-picked` in the folder of Git. When the app is
+  ended there, the next look at the state brings it back. While another Git runs, that takes up to a minute.
+- **A program that commits all the time** can always come first. After three tries in a row `commit` answers with
+  `Problem::OthersKeepCommitting`. Say that something commits there and has to stop first.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
   `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
   `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+  With `HeldBy::Git` the app only knows that a Git with that number runs, and not that it is the same one. So it
+  says that the lock may still be in use.
+  With `Problem::KeptElsewhere` a lock that has to stay could not go back. Show the folder that has it.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
   reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way
@@ -654,7 +705,8 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
+| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, a program is in its job from the start, and the regional format of the person. Our only `unsafe` code | No |
+| `wrensmith_moment` | Days and times in the language of the app, with the region, clock and calendar of the person | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted, and folders that the app makes for itself. The engine needs it in a game too | No |
@@ -663,10 +715,12 @@ sequenceDiagram
 | `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
+| `wrensmith_desk` | The open scenes in the app: commands, undo, saving, recovery, and the copy in the engine | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_update` | A new version of the app: the signed file about it, the download, one start to try it, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
+| `wrensmith_ui_open` | Opening a web page or a folder outside of the app | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |

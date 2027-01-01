@@ -11,7 +11,8 @@ A game in Rust, made with [Bevy](https://bevy.org) {{bevy}}.
 
 ## Where things are
 
-- `src/main.rs` starts the game.
+- `src/lib.rs` starts the game, and the code of the game goes there or in a module of it.
+- `src/main.rs` only calls that. A phone starts the library and has no `main.rs`, so nothing else belongs in it.
 - `assets/` holds scenes, models, pictures and sounds. Bevy looks there.
 - `assets/scenes/first.bsn` is the scene that the game opens with. The Wrensmith editor changes these
   files, and `wrensmith_loader` reads them in the game. Components of the game need

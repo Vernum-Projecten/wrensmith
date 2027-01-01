@@ -23,6 +23,8 @@ Projects, what waits for you, and first steps. When this computer misses somethi
 
 ![Home screen: projects, what waits for you, and first steps](home.jpg)
 
+A project says when you opened it: "Opened 10 minutes ago", "Opened today at 14:05", "Opened yesterday" or "Opened 12 December". Its tip and a screen reader say the whole day and time.
+
 ### New project
 
 A 3D or 2D template, a name and a folder. Requirements: PRJ-1, FST-2.
@@ -327,7 +329,7 @@ About stands first and alone, with "Check for updates…" below it. Requirements
 
 ### About Wrensmith
 
-One window of our own on every system, with the title bar of that system. "Copy" takes the text without names or folders.
+One window of our own on every system, with the title bar of that system. "Copy" takes the text without names or folders, and with the day as 2027-01-12 in every language. "Check for updates" opens the answer in the window that you work in.
 
 ![About screen on macOS: the logo, the versions, the system, the graphics card and links](about.jpg)
 
@@ -563,7 +565,7 @@ Every other copy is updated where it came from, such as in a package manager. Th
 
 ![Update screen without a new version: you have the newest version, checked just now, with a link to all releases](update-newest.jpg)
 
-While the window stays open, it says how old the answer is: "Wrensmith 0.2.0. Checked 5 minutes ago." The look of each day waits until the window is closed.
+While the window stays open, it says how old the answer is: "Wrensmith 0.2.0. Checked 5 minutes ago.", and after an hour "Checked today at 14:05." The look of each day waits until the window is closed.
 
 When there is a new version and no download of it for this system, nothing is wrong. The screen looks the same then, with "No new version for this computer" and below it "You have 0.2.0. Wrensmith tells you when there is a new one." The second sentence is there only while the app looks by itself.
 
@@ -625,7 +627,7 @@ A file that is not from us can mean that somebody attacks you, so the words lead
 
 ### Updates in the settings
 
-Which version you have, whether the app looks for a new one by itself, and when it last did. Requirements: Q-7.
+Which version you have, whether the app looks for a new one by itself, and when it last did. The tip of "Check now" says the whole day and time. Requirements: Q-7.
 
 ![Updates page of the settings: the version with a button to update, a switch, and the last check with a button to check now](settings-updates.jpg)
 

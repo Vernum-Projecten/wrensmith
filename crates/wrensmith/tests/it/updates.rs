@@ -763,6 +763,11 @@ fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContex
     ] {
         assert!(said.contains(text), "{text} is missing: {said}");
     }
+    let whole = look(window, cx, |window| {
+        let check = window.find("check-now");
+        check.description().map(ToOwned::to_owned)
+    });
+    assert!(whole.flatten().unwrap().starts_with("Last checked: "));
     let file = desk.folders().unwrap().settings().join("settings.toml");
     let has = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
     click("updates-check", cx);
@@ -788,7 +793,7 @@ fn the_window_opens_beside_about(cx: &mut TestAppContext) {
     let about = cx.windows().into_iter().find(|window| *window != main);
     cx.update_window(about.unwrap(), |_, window, _| window.activate_window())
         .unwrap();
-    check(cx);
+    click("check-for-updates", cx);
     assert_eq!(wait_id(WINDOW, cx), main);
 }
 

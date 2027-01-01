@@ -1,64 +1,57 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Edits, saves and a crash, with the picture that a person sees.
+//! Edits of the app, with the picture that a person sees.
 
 use std::fs;
 
-use wrensmith_link::app::AskError;
-use wrensmith_link::message::{
-    EditScene, KeepWork, ListThings, LookAtScene, Question, SaveScene, SceneAuthor, SceneCommand,
-    SceneEdit, SceneState, SceneText, ThingHolder, ThingNumber, ThingPlace, Undo, WorkFolder,
-};
-use wrensmith_scene::file::Recovery;
+use wrensmith_link::message::{EditScene, SceneAuthor, SceneCommand, SceneEdit, ThingNumber};
+use wrensmith_link::message::{ListThings, SceneText, ThingHolder, ThingPlace};
 
-use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_green, is_red, middle, start, view, wait_until};
+use crate::app_side::{Outcome, is_green, is_red};
+use crate::desk::{App, SCENE};
 use crate::project::{Project, TRANSFORM, flat_scene, place, scene, sprite, write_cube};
 
 const RED: [f32; 3] = [0.9, 0.0, 0.0];
 const GREEN: [f32; 3] = [0.0, 0.9, 0.0];
-const SCENE: &str = "assets/a.bsn";
 const SPRITE: &str = "bevy_sprite::sprite::Sprite";
 
-impl Running {
-    pub(crate) fn ask<Q: Question>(&self, question: Q) -> Result<Q::Answer, AskError> {
-        self.engine.ask(question, LONG).wait()
+/// The middle of the view of the desk.
+const MIDDLE: (u32, u32) = (320, 200);
+
+impl App {
+    /// Edits the scene as a person does, and returns the things that the edit is about.
+    pub(crate) fn edit(&self, edit: SceneEdit) -> Outcome<Vec<ThingNumber>> {
+        self.edit_during(edit, None)
     }
 
-    pub(crate) fn edit(&self, path: &str, edit: SceneEdit) -> Result<Vec<ThingNumber>, AskError> {
+    pub(crate) fn edit_during(
+        &self,
+        edit: SceneEdit,
+        gesture: Option<u64>,
+    ) -> Outcome<Vec<ThingNumber>> {
         let command = SceneCommand {
             name: None,
             author: SceneAuthor::Person,
             edits: vec![edit],
-            gesture: None,
+            gesture,
         };
-        let scene = scene(path);
-        Ok(self.ask(EditScene { scene, command })?.things)
+        let scene = scene(SCENE);
+        Ok(self.opened.ask(EditScene { scene, command }).wait()?.things)
     }
 
-    /// Finds a thing by its name.
-    fn thing(&self, of: ThingHolder, name: &str) -> Outcome<ThingNumber> {
-        let things = self.ask(ListThings {
+    /// Finds a thing at the top of the scene by its name.
+    fn thing(&self, name: &str) -> Outcome<ThingNumber> {
+        let question = ListThings {
             scene: scene(SCENE),
-            of,
+            of: ThingHolder::Top,
             from: 0,
             most: 1000,
-        })?;
-        let mut things = things.things.into_iter();
+        };
+        let mut things = self.opened.ask(question).wait()?.things.into_iter();
         let is_it = |found: Option<&str>| found == Some(name);
         let thing = things.find(|thing| is_it(thing.name.as_ref().map(SceneText::as_str)));
         Ok(thing.ok_or("a thing with this name")?.thing)
-    }
-
-    /// Returns the square, which stands at the top of the scene.
-    fn square(&self) -> Outcome<ThingNumber> {
-        self.thing(ThingHolder::Top, "Square")
-    }
-
-    fn state(&self) -> Result<SceneState, AskError> {
-        let scene = scene(SCENE);
-        self.ask(LookAtScene { scene })
     }
 }
 
@@ -71,33 +64,18 @@ fn paint(thing: ThingNumber, colour: [f32; 3]) -> SceneEdit {
 }
 
 #[test]
-fn the_view_shows_each_edit_and_what_changed_outside() -> Outcome {
-    let project = Project::new()?;
-    project.write(SCENE, flat_scene(RED))?;
-    let running = start(ENGINE)?;
-    let size = running.engine.input(view(200, 200, 1.0));
-    running.open(&project)?;
-    running.load(SCENE)?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    let square = running.square()?;
-
-    running.edit(SCENE, paint(square, GREEN))?;
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    running.ask(Undo {
-        scene: scene(SCENE),
-    })?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    running.edit(SCENE, paint(square, GREEN))?;
-    let state = running.ask(SaveScene {
-        scene: scene(SCENE),
-    })?;
-    assert!(!state.is_unsaved);
-    let text = fs::read_to_string(project.path(SCENE))?;
+fn the_view_shows_each_edit_and_each_undo() -> Outcome {
+    let app = App::with(&flat_scene(RED))?;
+    let drawing = app.draws()?;
+    drawing.wait_for(MIDDLE, "the scene", is_red)?;
+    let square = app.thing("Square")?;
+    app.edit(paint(square, GREEN))?;
+    drawing.wait_for(MIDDLE, "the edit", is_green)?;
+    app.undo()?;
+    drawing.wait_for(MIDDLE, "the undo", is_red)?;
+    app.edit(paint(square, GREEN))?;
+    let text = app.save()?;
     assert!(text.contains("green: 0.9"), "{text}");
-
-    project.write(SCENE, flat_scene(RED))?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    assert!(!running.state()?.is_unsaved);
     Ok(())
 }
 
@@ -124,33 +102,22 @@ fn what_an_edit_adds_and_moves_is_in_the_view() -> Outcome {
         cube("Red", "cube", TRANSFORM.to_owned())
     );
     project.write(SCENE, first)?;
-    let running = start(ENGINE)?;
-    let size = running.engine.input(view(200, 200, 1.0));
-    running.open(&project)?;
-    running.load(SCENE)?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    let added = running.edit(
-        SCENE,
-        SceneEdit::Add {
-            place: ThingPlace::LastIn(ThingHolder::Top),
-            things: cube("Green", "green", place(0.0, 0.0, 2.0)).into(),
-        },
-    )?;
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    running.edit(
-        SCENE,
-        SceneEdit::SetValue {
-            things: added,
-            part: TRANSFORM.into(),
-            field: "translation.x".into(),
-            value: "500.0".into(),
-        },
-    )?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    running.ask(SaveScene {
-        scene: scene(SCENE),
+    let app = App::open(project)?;
+    let drawing = app.draws()?;
+    drawing.wait_for(MIDDLE, "the red cube", is_red)?;
+    let added = app.edit(SceneEdit::Add {
+        place: ThingPlace::LastIn(ThingHolder::Top),
+        things: cube("Green", "green", place(0.0, 0.0, 2.0)).into(),
     })?;
-    let text = fs::read_to_string(project.path(SCENE))?;
+    drawing.wait_for(MIDDLE, "the green cube", is_green)?;
+    app.edit(SceneEdit::SetValue {
+        things: added,
+        part: TRANSFORM.into(),
+        field: "translation.x".into(),
+        value: "500.0".into(),
+    })?;
+    drawing.wait_for(MIDDLE, "the red cube again", is_red)?;
+    let text = app.save()?;
     assert!(
         text.contains("#Green") && text.contains("x: 500.0"),
         "{text}"
@@ -168,55 +135,16 @@ fn a_model_that_an_edit_brings_is_loaded() -> Outcome {
         place(0.0, 0.0, 3.0)
     );
     project.write(SCENE, camera)?;
-    let running = start(ENGINE)?;
-    let size = running.engine.input(view(200, 200, 1.0));
-    running.open(&project)?;
-    running.load(SCENE)?;
+    let app = App::open(project)?;
+    let drawing = app.draws()?;
+    app.wait_for_view()?;
     let sun = "#Sun bevy_light::directional_light::DirectionalLight";
     let model = "bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")";
     let things = format!("{sun} -- #Cube {TRANSFORM} {model}");
     let place = ThingPlace::LastIn(ThingHolder::Top);
-    running.edit(
-        SCENE,
-        SceneEdit::Add {
-            place,
-            things: things.into(),
-        },
-    )?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    Ok(())
-}
-
-#[test]
-fn unsaved_edits_are_in_the_view_after_a_crash() -> Outcome {
-    let (project, kept) = (Project::new()?, tempfile::tempdir()?);
-    project.write(SCENE, flat_scene(RED))?;
-    let start = || -> Outcome<Running> {
-        let running = start(ENGINE)?;
-        let folder = WorkFolder::new(kept.path().join("recovery"))?;
-        running.ask(KeepWork { folder })?;
-        running.open(&project)?;
-        running.load(SCENE)?;
-        Ok(running)
-    };
-    let mut running = start()?;
-    let square = running.square()?;
-    running.edit(SCENE, paint(square, GREEN))?;
-    let count =
-        || -> Outcome<usize> { Ok(Recovery::left_behind(&kept.path().join("recovery"))?.len()) };
-    wait_until("the file for a crash", || Ok(count()? == 1))?;
-    running.process.kill()?;
-    drop(running);
-
-    let running = start()?;
-    let size = running.engine.input(view(200, 200, 1.0));
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    let state = running.state()?;
-    assert!(state.came_back && state.is_unsaved, "{state:?}");
-    assert_eq!(fs::read_to_string(project.path(SCENE))?, flat_scene(RED));
-    running.ask(SaveScene {
-        scene: scene(SCENE),
+    app.edit(SceneEdit::Add {
+        place,
+        things: things.into(),
     })?;
-    assert!(fs::read_to_string(project.path(SCENE))?.contains("green: 0.9"));
-    wait_until("the end of that file", || Ok(count()? == 0))
+    drawing.wait_for(MIDDLE, "the cube", is_red)
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use wrensmith_build::computer::{Checked, Help, Part, Places, State, check};
+use wrensmith_build::computer::{Checked, Help, Part, Places, State, WhyUnknown, check};
 use wrensmith_process::Programs;
 use wrensmith_project::trust::TrustedGit;
 use wrensmith_project::{Folders, create_private_folder};
@@ -48,9 +48,16 @@ pub struct Setup {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum NoGit {
-    /// Git is missing, too old, or gives no answer. This says which, and how to get it on this system.
+    /// Git is missing or too old, or does not work. This says which, and how to get it on this system.
     #[error("Git cannot be used on this computer")]
     Computer(Box<Checked>),
+    /// Git is there and gave no answer, for example while the computer stands still. Offer to try it again,
+    /// and never to install it.
+    #[error("Git is there and gave no answer")]
+    NoAnswer,
+    /// Git is there and could not be started, for this reason. An example is a file without the right to run.
+    #[error("Git could not be started: {0}")]
+    NotStarted(String),
     /// The app could not make a folder for itself.
     #[error("the app has no folder for its work with Git")]
     Files(#[from] io::Error),
@@ -62,7 +69,7 @@ impl NoGit {
     pub fn help(&self) -> &[Help] {
         match self {
             Self::Computer(checked) => &checked.help,
-            Self::Files(_) => &[],
+            Self::NoAnswer | Self::NotStarted(_) | Self::Files(_) => &[],
         }
     }
 }
@@ -81,6 +88,9 @@ pub enum Lfs {
 impl GitProgram {
     /// Looks for Git and gets ready to use it. It starts Git once.
     ///
+    /// This can wait for the environment of the person and for a slow start. So call it in the background,
+    /// and show that the app waits. It changes nothing, so whoever does not want to wait can leave it.
+    ///
     /// # Errors
     ///
     /// Returns [`NoGit`] with what helps on this system.
@@ -93,14 +103,19 @@ impl GitProgram {
             ready: _,
         } = setup;
         let checked = check(&programs, &places, Part::Git);
-        if !matches!(checked.state, State::Found(_)) {
-            return Err(NoGit::Computer(Box::new(checked)));
-        }
+        let version = match checked.state {
+            State::Found(version) => version.as_deref().and_then(first_two),
+            State::Unknown(WhyUnknown::TookTooLong) => return Err(NoGit::NoAnswer),
+            State::Unknown(WhyUnknown::DidNotStart(Some(why))) => {
+                return Err(NoGit::NotStarted(why));
+            }
+            _ => return Err(NoGit::Computer(Box::new(checked))),
+        };
         let private = folders.cache().join("git");
         create_private_folder(&private)?;
         remove_left_behind(&private);
         Ok(Self {
-            runner: Arc::new(Runner::new(programs, folders, app, private)),
+            runner: Arc::new(Runner::new(programs, folders, app, private, version)),
         })
     }
 
@@ -145,6 +160,12 @@ impl GitProgram {
     pub(crate) fn runner(&self) -> &Runner {
         &self.runner
     }
+}
+
+/// Reads the first two numbers of a version, such as 2 and 54.
+fn first_two(version: &str) -> Option<(u32, u32)> {
+    let mut numbers = version.split('.').map(str::parse);
+    Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
 }
 
 /// Removes the folders of commands during which the app was killed.

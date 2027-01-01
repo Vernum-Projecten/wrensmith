@@ -18,7 +18,7 @@ const WORDS: [&str; 52] = [
     "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
 ];
 
-/// Names that belong to Rust, to folders that Cargo makes, or to Bevy itself.
+/// Names that belong to Rust, to folders that Cargo makes, to Bevy, or to our library in the game.
 const TAKEN: [&str; 11] = [
     "alloc",
     "bevy",
@@ -27,10 +27,10 @@ const TAKEN: [&str; 11] = [
     "deps",
     "examples",
     "incremental",
-    "proc-macro",
     "proc_macro",
     "std",
     "test",
+    "wrensmith_loader",
 ];
 
 /// The name of a new project, which is also the name of its folder, its package and its program.
@@ -65,12 +65,22 @@ pub enum NameError {
     /// It is a word of the Rust language.
     #[error("the name is a word of Rust")]
     WordOfRust,
-    /// Rust, Cargo or Bevy uses it.
-    #[error("the name is taken by Rust, Cargo or Bevy")]
+    /// Rust, Cargo, Bevy or Wrensmith uses it.
+    #[error("the name is taken by Rust, Cargo, Bevy or Wrensmith")]
     Taken,
     /// Windows keeps it for a device, such as `con`.
     #[error("Windows does not allow the name")]
     KeptByWindows,
+}
+
+/// Writes a name as Rust wants it for a library, or each build would have a warning: small letters, and one `_`
+/// between two words.
+fn in_code(name: &str) -> String {
+    let words: Vec<_> = name
+        .split(['-', '_'])
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.join("_").to_ascii_lowercase()
 }
 
 impl ProjectName {
@@ -94,17 +104,22 @@ impl ProjectName {
         if name.len() > LONGEST {
             return Err(NameError::TooLong);
         }
-        let lower = name.to_ascii_lowercase();
-        if WORDS.contains(&name) || WORDS.contains(&lower.as_str()) {
+        let in_code = in_code(name);
+        if WORDS.contains(&name) || WORDS.contains(&in_code.as_str()) {
             return Err(NameError::WordOfRust);
         }
-        if TAKEN.contains(&lower.as_str()) {
+        if TAKEN.contains(&in_code.as_str()) {
             return Err(NameError::Taken);
         }
-        if is_a_device(&lower) {
+        if is_a_device(&name.to_ascii_lowercase()) {
             return Err(NameError::KeptByWindows);
         }
         Ok(Self(name.to_owned()))
+    }
+
+    /// Returns the name of its library, as the code writes it.
+    pub(super) fn in_code(&self) -> String {
+        in_code(&self.0)
     }
 
     /// Turns what somebody typed into a name that can be used, or nothing when no part of it can.

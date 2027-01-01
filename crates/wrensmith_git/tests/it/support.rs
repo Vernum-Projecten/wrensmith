@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_build::computer::Places;
 use wrensmith_git::ask::{Begin, Question, Ready, answer_for_git};
 use wrensmith_git::{
-    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, Leaving, LostCommit,
+    Change, ChangedFile, Choice, GitError, GitProgram, HeldBy, InCheckpoint, Leaving, NamedCommit,
     NewCommit, News, Problem, Progress, Repository, Setup, State, Watch,
 };
 use wrensmith_process::{Environment, Programs};
@@ -37,6 +37,58 @@ pub(crate) fn time_is_over() -> bool {
 }
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
+
+/// Waits until the Git that holds a lock is gone, after the app was killed.
+///
+/// Its number can go to a Git of another test in the meantime, and then this waits for that one too.
+pub(crate) fn until_git_is_gone(repository: &Repository) -> Answer {
+    let begun = Instant::now();
+    loop {
+        let locks = repository.locks()?;
+        if !locks
+            .iter()
+            .any(|lock| matches!(lock.held_by, HeldBy::Git { .. }))
+        {
+            return Ok(());
+        }
+        if begun.elapsed() > Duration::from_secs(30) {
+            return Err(format!("a Git went on after the app: {locks:?}").into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Removes what a Git left behind that was ended hard, as a person does who agrees.
+///
+/// A Git of another test can get the number of the one that is gone between two looks. Then the app keeps the lock,
+/// as it has to, and the person looks again.
+pub(crate) fn remove_locks(repository: &Repository) -> Answer {
+    let begun = Instant::now();
+    loop {
+        let locks = repository.locks()?;
+        if locks.is_empty() {
+            return Ok(());
+        }
+        for lock in locks {
+            // A Git that was ended before it wrote its number leaves a lock of nobody known, and then a minute has
+            // to go by.
+            let file = fs::File::options().write(true).open(&lock.file)?;
+            file.set_modified(lock.since - Duration::from_mins(2))?;
+        }
+        for lock in repository.locks()? {
+            match repository.remove_lock(&lock) {
+                Err(error) if matches!(error.problem(), Problem::Locked) => {
+                    if begun.elapsed() > Duration::from_secs(30) {
+                        let now = repository.locks()?;
+                        return Err(format!("{lock:?} stays: {}, now {now:?}", told(&error)).into());
+                    }
+                }
+                removed => removed.map_err(|error| format!("{lock:?}: {}", told(&error)))?,
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
 
 /// Hears nothing, says no to each question, and never stops.
 pub(crate) fn quiet() -> Watch<'static> {
@@ -186,12 +238,14 @@ impl App {
         Ok(GitProgram::open(self.setup()?)?)
     }
 
+    pub(crate) fn variables(&self) -> Environment {
+        let variables = self.variables.iter();
+        let variables = variables.map(|(name, value)| (name.clone(), value.clone()));
+        variables.collect()
+    }
+
     pub(crate) fn setup(&self) -> Result<Setup, Box<dyn Error>> {
-        let environment: Environment = self
-            .variables
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
+        let environment = self.variables();
         let helper = PathBuf::from(env!("CARGO_BIN_EXE_wrensmith_git_helper"));
         let mut setup =
             wrensmith_process::Setup::new(environment, helper.clone(), self.path("app/records"));
@@ -423,7 +477,7 @@ pub(crate) fn leave(
     repository: &Repository,
     index_can_go: bool,
     checkpoint: &impl InCheckpoint,
-) -> Result<Vec<LostCommit>, GitError> {
+) -> Result<Vec<NamedCommit>, GitError> {
     let what = repository.to_leave(Leaving::GoBack, index_can_go, &quiet())?;
     repository.leave(&what, checkpoint, &quiet())
 }
