@@ -7,14 +7,15 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::scene::{
-    AnswerFileChange, CopiedThings, CopyThings, EditScene, ForgetWork, GoToStep, KeepWork,
-    ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, Steps,
-    ThingContent, Things, Undo,
+    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
+    Dragged, EditScene, EndDrag, FindPlaces, FollowDrag, ForgetScene, ForgetWork, FoundPlaces,
+    GoToStep, KeepWork, ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene,
+    SceneEdited, SceneState, ShowScene, Steps, ThingContent, Things, Undo,
 };
 use super::viewing::{
     ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
 };
-use super::{PathInProject, ProjectFolder};
+use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
 
 mod sealed {
@@ -55,6 +56,15 @@ macro_rules! questions {
                 #[doc = concat!("The app asks for [`", stringify!($question), "`].")]
                 $question($question, Reply<$question>),
             )*
+        }
+
+        impl Asked {
+            /// Says why there is no answer, whatever the question is.
+            pub fn refuse(self, refusal: Refusal) {
+                match self {
+                    $(Self::$question(_, reply) => reply.refuse(refusal),)*
+                }
+            }
         }
 
         pub(crate) fn reply_to(question: AnyQuestion, slip: ReplySlip) -> Asked {
@@ -99,6 +109,13 @@ questions! {
     ListSteps => Steps, "list_steps";
     KeepWork => Done, "keep_work";
     ForgetWork => Done, "forget_work";
+    ShowScene => Loaded, "show_scene";
+    ChangeShown => Done, "change_shown";
+    ForgetScene => Done, "forget_scene";
+    CompleteValues => CompletedValues, "complete_values";
+    FollowDrag => Dragged, "follow_drag";
+    EndDrag => Done, "end_drag";
+    FindPlaces => FoundPlaces, "find_places";
     MoveCamera => ViewState, "move_camera";
     ReadView => ViewState, "read_view";
     ChangeView => ViewState, "change_view";

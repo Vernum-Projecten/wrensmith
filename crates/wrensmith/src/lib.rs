@@ -15,6 +15,7 @@ mod language;
 mod layouts;
 pub mod menus;
 mod messages;
+mod moments;
 mod opening;
 mod palette;
 pub mod panels;
@@ -37,7 +38,8 @@ pub use about::About;
 pub use app::{Icons, StartError, add_items, open_in, open_with, run, start};
 pub use editor_settings::EditorSettings;
 pub use language::{Text, UnknownLanguage, set_language};
-pub use tools::Outside;
+pub use moments::Writing;
+pub use tools::{Disk, Outside};
 pub use updates::{CheckForUpdates, NewUpdater, Tell, Updater};
 pub use window::{CloseWindow, MainWindow};
 

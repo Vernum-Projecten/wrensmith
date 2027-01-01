@@ -12,8 +12,8 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::point_to_viewport;
 use alacritty_terminal::term::search::Match;
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Rgb};
+use wrensmith_ui_open::Address;
 
-use super::address::Address;
 use super::frame::{Cursor, Frame, Place, Row, Shown};
 use super::{COUNT_AGAIN, Screen, mend};
 use crate::look::{Palette, contrast};
@@ -72,11 +72,14 @@ impl Screen {
         Frame {
             rows,
             cursor,
+            is_line_full: grid.cursor.input_needs_wrap,
             links: painter.links.addresses,
             ground,
             modes: self.modes(),
             above: grid.history_size().saturating_sub(offset),
             below: offset,
+            passed: self.passed.count(&self.term),
+            cleared: self.passed.cleared,
             has_selection: content.selection.is_some(),
             is_marking: self.is_marking(),
             found: self.search.as_ref().map(super::Search::found),

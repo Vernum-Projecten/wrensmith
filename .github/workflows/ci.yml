@@ -170,7 +170,7 @@ jobs:
           packaging/version.sh --self-test
           packaging/linux/start.sh
           packaging/versions.sh --self-test
-          packaging/windows/compiler/tag.sh --self-test
+          packaging/release-test.sh
           scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
       - name: Tools of a Linux desktop
@@ -521,8 +521,9 @@ jobs:
             awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
               END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
                 if (!NR) print "none" }'
-      # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which check what
-      # users get. The library stays in this job, and without the download only this number lacks.
+      # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which use the one of Windows. People get our
+      # own build of the same version. It takes long to make, so windows-download.yml tests with it. The library stays in
+      # this job, and without the download only this number lacks.
       - name: The compiler of Microsoft for DirectX 12
         id: compiler
         if: runner.os == 'Windows'

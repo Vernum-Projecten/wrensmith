@@ -7,10 +7,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     App, ClipboardItem, Context, FocusHandle, Role, SharedString, TestSupportExt as _, Window, div,
 };
+use wrensmith_ui_open::{Address, open_address};
 
 use super::{TerminalPanel, scaled};
 use crate::running::Command;
-use crate::screen::Address;
 use crate::words::{Words, shown};
 
 /// How many addresses are offered at once: the ones that are nearest to the cursor.
@@ -50,7 +50,10 @@ impl TerminalPanel {
                         agreed: true,
                     };
                     // NOTE: a terminal that was closed gets no text.
-                    drop(this.update(cx, |this, _| this.send(command)));
+                    drop(this.update(cx, |this, cx| {
+                        this.reader.wrote(&whole, cx);
+                        this.send(command);
+                    }));
                     true
                 })
         });
@@ -151,7 +154,7 @@ impl TerminalPanel {
                 .ok_text(Words::new("terminal.link.open"))
                 .cancel_text(Words::new("terminal.link.cancel"))
                 .on_ok(move |_, _, cx| {
-                    cx.open_url(open.as_str());
+                    open_address(&open, cx);
                     true
                 })
         });

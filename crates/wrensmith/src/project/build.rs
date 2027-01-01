@@ -101,7 +101,7 @@ pub(super) struct Told {
     pub(super) messages: Vec<BuildMessage>,
     pub(super) errors: u64,
     pub(super) warnings: u64,
-    /// The words of Cargo at the end.
+    /// The last words of Cargo.
     pub(super) details: Foreign<String>,
     pub(super) shows_details: bool,
     /// Whether the game starts when it is built.
@@ -208,6 +208,11 @@ impl Project {
             }
             has_news = true;
         }
+        let details = running.build.details();
+        if details != self.build.details {
+            self.build.details = details;
+            has_news = true;
+        }
         let now = cx.background_executor().now();
         let minutes = running.minutes(now);
         if has_news || minutes != self.build.minutes {
@@ -219,7 +224,6 @@ impl Project {
         };
         self.build.errors = running.progress.errors;
         self.build.warnings = running.progress.warnings;
-        self.build.details = running.build.details();
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
@@ -274,14 +278,6 @@ impl Project {
             Stage::Building(_) => self.stage = Stage::Stopped,
             Stage::Playing(_) => self.stage = Stage::Built,
             _ => {}
-        }
-    }
-
-    /// Returns the last words of Cargo.
-    pub(super) fn details(&self) -> Foreign<String> {
-        match &self.stage {
-            Stage::Building(running) => running.build.details(),
-            _ => self.build.details.clone(),
         }
     }
 

@@ -144,18 +144,21 @@ jobs:
           cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
             -E 'test(every_kill_point)'
       # The oldest Git that the app takes does other things after a kill.
-      - name: The same with the oldest Git
+      - name: The same with the oldest Git, and random steps
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           set -euo pipefail
           sources="$RUNNER_TEMP/git-sources"
           git clone --quiet --depth 1 --branch v2.34.1 https://github.com/git/git "$sources"
-          make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
+          # A compiler of today takes the source for C23, where one of its names is a keyword. Git repaired that
+          # in 2.48 (https://github.com/git/git/commit/e8b3bcf491), and wrote this version for C99.
+          make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" CFLAGS="-O2 -std=gnu99" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
             NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 NO_TCLTK=1 install
           PATH="$RUNNER_TEMP/git/bin:$PATH"
           git --version | grep -F 2.34.1
           cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
             -E 'test(every_kill_point)'
+          cargo nextest run --release --locked -p wrensmith_git -E 'test(mixed::)'
       # No limit of the engine may refuse a model that Bevy shows, and the view rests (ADR 0039).
       - name: Show every model of the examples of Bevy
         if: ${{ !cancelled() }}

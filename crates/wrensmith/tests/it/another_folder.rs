@@ -13,9 +13,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use crate::desk::wait_until;
 use crate::desk::{Desk, write};
 use crate::person::*;
-use crate::scenes::{
-    act_with, activate, choose, draws, is_running, open_and_trust, prepare, starts,
-};
+use crate::scenes::{act_with, activate, choose, draws, open_and_trust, prepare, starts};
 
 const TITLE: &str = "Another folder is in the place of this project";
 const AWAY: &str = "The folder of this project is not there now";
@@ -71,14 +69,14 @@ fn asks(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
 #[gpui_kit::test]
 fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext) {
     let (desk, folder, window) = open(cx);
-    let first = starts(&desk)[0];
+    let first = starts(&desk).remove(0);
     replace(&desk, &folder);
     activate(window, cx);
     wait_words(TITLE, cx);
     assert!(words(window, cx).contains(&shown(&desk, &folder)));
     // The build was over, and a look came after it.
     wait_words("nothing in the new folder was started", cx);
-    wait_so("the end of the engine", cx, |_| !is_running(first));
+    wait_so("the end of the engine", cx, |_| !first.is_running());
     // Whoever closes the question keeps a window in which nothing runs, and it says why.
     press(window, "escape", cx);
     wait_so("the window", cx, |cx| !asks(window, cx));
@@ -129,7 +127,7 @@ fn a_folder_that_is_away_asks_nothing_and_goes_on_when_it_is_back(cx: &mut TestA
     show("scene:assets/second.bsn", window, cx);
     wait_words("Is its disk connected? The scene opens", cx);
     assert!(!asks(window, cx));
-    assert!(is_running(starts(&desk)[0]));
+    assert!(starts(&desk)[0].is_running());
     assert_eq!(asked(&desk), ["assets/island.bsn"]);
     rename(&away, &folder);
     wait_for("the picture", cx, draws("second.bsn"));
@@ -159,11 +157,11 @@ fn a_build_that_finds_no_folder_goes_on_when_it_is_back(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn an_answer_that_was_taken_back_stops_everything_and_asks(cx: &mut TestAppContext) {
     let (desk, _, window) = open(cx);
-    let first = starts(&desk)[0];
+    let first = starts(&desk).remove(0);
     fs::remove_file(desk.folders().unwrap().data().join("trust.toml")).unwrap();
     activate(window, cx);
     wait_words("Wrensmith has to ask about this project again", cx);
-    wait_so("the end of the engine", cx, |_| !is_running(first));
+    wait_so("the end of the engine", cx, |_| !first.is_running());
     click("close-project", cx);
     wait_id("projects", cx);
 }
@@ -171,11 +169,11 @@ fn an_answer_that_was_taken_back_stops_everything_and_asks(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_program_that_changed_stops_everything_and_asks(cx: &mut TestAppContext) {
     let (desk, folder, window) = open(cx);
-    let first = starts(&desk)[0];
+    let first = starts(&desk).remove(0);
     write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
     activate(window, cx);
     wait_words("have changed since you trusted it. Look at them", cx);
-    wait_so("the end of the engine", cx, |_| !is_running(first));
+    wait_so("the end of the engine", cx, |_| !first.is_running());
     click("look-at-folder", cx);
     wait_words("The programs that this project can start have changed", cx);
     click("trust", cx);
@@ -209,6 +207,76 @@ fn nothing_starts_when_the_programs_changed(cx: &mut TestAppContext) {
         wait_words("have changed since you trusted it. Look at them", cx);
         cx.quit();
     }
+}
+
+/// A person comes back from another program with a click on a button, and the disk takes long to answer.
+#[gpui_kit::test]
+fn a_look_at_the_folder_changes_nothing_before_its_answer(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("island.bsn", cx);
+    wait_work("The game is built", cx);
+    let before = words(window, cx);
+    write(&desk.path("silent"), "").unwrap();
+    activate(window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    assert_eq!(drawn_words(window, cx), before, "while the disk is silent");
+    let builds = |cx: &mut TestAppContext| has("stop", window, cx);
+    assert!(!builds(cx));
+    click("build-again", cx);
+    assert!(builds(cx), "the click counts");
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_work("The game is built", cx);
+    assert!(!asks(window, cx));
+    // The same answer again, with nothing else going on.
+    let before = words(window, cx);
+    fs::remove_file(desk.path("held")).unwrap();
+    write(&desk.path("silent"), "").unwrap();
+    activate(window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    fs::remove_file(desk.path("silent")).unwrap();
+    for _ in 0..20 {
+        assert_eq!(words(window, cx), before, "while the answer comes");
+        thread::sleep(time::Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+}
+
+/// Ends the engine while a look at the folder waits for the disk, and returns when the app knows it.
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn end_during_a_look(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    write(&desk.path("silent"), "").unwrap();
+    choose("second.bsn", window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    let clock = cx.executor().now();
+    starts(desk).pop().unwrap().end();
+    wait_words("The 3D view starts again", cx);
+    let took = cx.executor().now().duration_since(clock);
+    // A look has a minute.
+    assert!(took < time::Duration::from_secs(30), "{took:?}");
+    assert_eq!(starts(desk).len(), 1, "nobody looked at the folder yet");
+}
+
+#[gpui_kit::test]
+fn the_end_of_an_engine_is_heard_while_a_disk_says_nothing(cx: &mut TestAppContext) {
+    let (desk, _, window) = open(cx);
+    end_during_a_look(&desk, window, cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_for("the picture", cx, draws("second.bsn"));
+    assert_eq!(asked(&desk), ["assets/island.bsn", "assets/second.bsn"]);
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[gpui_kit::test]
+fn no_engine_starts_for_another_folder_that_came_during_a_look(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    end_during_a_look(&desk, window, cx);
+    replace(&desk, &folder);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words(TITLE, cx);
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+    assert_eq!(starts(&desk).len(), 1);
 }
 
 /// An engine that never finds the folder, although the app does, gets a few chances.
@@ -261,7 +329,7 @@ fn an_engine_that_misses_the_folder_brings_the_question(cx: &mut TestAppContext)
     write(&desk.path("programs/goes-on"), "").unwrap();
     wait_words(TITLE, cx);
     wait_so("the end of the engine", cx, |_| {
-        !is_running(starts(&desk)[0])
+        !starts(&desk)[0].is_running()
     });
 }
 

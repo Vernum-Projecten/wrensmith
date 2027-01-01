@@ -5,6 +5,10 @@
 # https://wrensmith.eu/updates/0.x.json is one (ADR 0047).
 #   versions.sh make <new folder>            from the published releases, after a look at every package
 #   versions.sh sign <folder>                with the key in UPDATE_VERSIONS_KEY
+#   versions.sh sign-packages <folder> <version>   the packages of a release, with the key in UPDATE_PACKAGES_KEY
+#   versions.sh packages <version>           print the names of all packages of a release
+#   versions.sh from <release> <folder> <new file>   the file for a release that nobody else sees, from its
+#                                            packages in a folder
 #   versions.sh gather <site> <new> <old> <keep>   put them in the site. The website, or else what an earlier
 #                                            run kept, gives what is not new. Ends with 3 when the website lost one
 #   versions.sh earlier <artifact> <folder>  fetch what an earlier run on this branch kept
@@ -40,10 +44,28 @@ days() {
 
 # made <releases> <line> <seconds since 1970> <oldest systems> <signatures>   prints the file
 made() {
-  local expires
+  local expires file told wanted
   expires="$(jq -nr --argjson end "$(($3 + $(days) * 86400))" '$end | todate')"
-  jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
-    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1"
+  file="$(jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
+    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1")" || return 1
+  # The app takes a version for withdrawn when its heading is missing, and removes it although it is ready.
+  told="$(jq -r .notes <<< "$file" | headings | sort -V)"
+  wanted="$(jq -r --arg line "$2" '.[] | select((.draft or .prerelease) | not) | .tag_name
+    | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") | select(split(".")[0] + ".x" == $line)' "$1" | sort -V)"
+  if [[ "$told" != "$wanted" ]]; then
+    echo "error: the app would read other versions in the text than there are. Look for a code block without an end" >&2
+    diff <(echo "$wanted") <(echo "$told") >&2 || true
+    return 1
+  fi
+  printf '%s\n' "$file"
+}
+
+# headings   reads a text, and prints each version that the app finds in it, by the rule of offer.rs
+headings() {
+  awk '
+    { line = $0; sub(/^[ \t]+/, "", line); mark = substr(line, 1, 3) }
+    mark == "```" || mark == "~~~" { if (!open) open = mark; else if (open == mark) open = ""; next }
+    !open && /^# v?[0-9]/ { version = $2; sub(/,.*/, "", version); sub(/^v/, "", version); print version }'
 }
 
 # lines <releases>   prints each line that has a release
@@ -61,32 +83,59 @@ verified() {
   [[ "$said" = "$3" ]] || fail "the signature of $(basename "$1") is for '$said'"
 }
 
+# packages <version>
+packages() {
+  printf '%s\n' "Wrensmith-$1-macos-arm64.dmg" "Wrensmith-$1-macos-arm64.tar.gz" "Wrensmith-$1-windows-x86_64.msi" \
+    "Wrensmith-$1-linux-x86_64.AppImage" "wrensmith_$1_amd64.deb"
+}
+
+# signed_packages <releases> <tag> <folder>   checks every package in a folder, and prints their signatures as JSON
+signed_packages() {
+  local version="${2#v}" public name names
+  public="$(key packages)"
+  names="$(packages "$version")"
+  while IFS= read -r name; do
+    # GitHub counted this hash, and the app compares it with its download.
+    [[ "sha256:$(shasum -a 256 "$3/$name" | cut -d' ' -f1)" \
+      = "$(jq -r --arg tag "$2" --arg name "$name" '.[] | select(.tag_name == $tag) | .assets[]
+        | select(.name == $name) | .digest' "$1")" ]] || fail "$name has another hash than GitHub says"
+    verified "$3/$name" "$public" "version:$version file:$name"
+    jq -Rs --arg name "$name" '{($name): .}' "$3/$name.minisig"
+  done <<< "$names" | jq -s add
+}
+
 # make_line <releases> <line> <new file>
 make_line() {
-  local all="$1" line="$2" work tag version name packages
-  packages="$(key packages)"
+  local all="$1" line="$2" work tag version name names
   work="$(mktemp -d)"
   tag="$(jq -r --arg line "$line" '[.[] | select((.draft or .prerelease) | not) | .tag_name
     | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | select(ltrimstr("v") | split(".")[0] + ".x" == $line)]
     | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last' "$all")"
   version="${tag#v}"
   mkdir "$work/$tag"
-  for name in "Wrensmith-$version-"{macos-arm64.tar.gz,windows-x86_64.msi,linux-x86_64.AppImage} "wrensmith_${version}_amd64.deb"; do
-    gh release download "$tag" --dir "$work/$tag" --pattern "$name" --pattern "$name.minisig"
-    # GitHub counted this hash, and the app compares it with its download.
-    [[ "sha256:$(shasum -a 256 "$work/$tag/$name" | cut -d' ' -f1)" \
-      = "$(jq -r --arg tag "$tag" --arg name "$name" '.[] | select(.tag_name == $tag) | .assets[]
-        | select(.name == $name) | .digest' "$all")" ]] || fail "$name has another hash than GitHub says"
-    verified "$work/$tag/$name" "$packages" "version:$version file:$name"
-  done
-  (cd "$work/$tag" && for name in *.minisig; do jq -Rs --arg name "${name%.minisig}" '{($name): .}' "$name"; done) \
-    | jq -s add > "$work/signatures.json"
+  names="$(packages "$version")"
+  while IFS= read -r name; do
+    gh release download "$tag" --dir "$work/$tag" --pattern "$name" --pattern "$name.minisig" < /dev/null
+  done <<< "$names"
+  signed_packages "$all" "$tag" "$work/$tag" > "$work/signatures.json"
   # What this version needs stands in its own source.
   gh api -H "Accept: application/vnd.github.raw" "repos/{owner}/{repo}/contents/packaging/oldest.json?ref=$tag" \
     > "$work/oldest.json"
   made "$all" "$line" "$(date +%s)" "$work/oldest.json" "$work/signatures.json" > "$work/made.json"
   mv "$work/made.json" "$3"
   echo "$line.json names $version" >&2
+}
+
+# from_release <release as JSON> <folder> <new file>   a test looks at a draft with it, so its tag counts for nothing
+from_release() {
+  local work version
+  version="$(jq -r '.tag_name | sub("^[a-z-]*"; "")' "$1")"
+  work="$(mktemp -d)"
+  jq --arg tag "v$version" '[. + {tag_name: $tag, draft: false, prerelease: false,
+    published_at: (.published_at // .created_at)}]' "$1" > "$work/all.json"
+  signed_packages "$work/all.json" "v$version" "$2" > "$work/signatures.json"
+  made "$work/all.json" "${version%%.*}.x" "$(date +%s)" "$here/oldest.json" "$work/signatures.json" > "$work/made.json"
+  mv "$work/made.json" "$3"
 }
 
 make_files() {
@@ -105,21 +154,36 @@ make_files() {
   return "$bad"
 }
 
-sign_files() {
-  local file secret
-  : "${UPDATE_VERSIONS_KEY:?the key is not here}"
+# secret_file <key>   writes it where only this user can read it, until the script ends. The path is in $secret
+secret_file() {
   umask 077
   secret="$(mktemp)"
   # shellcheck disable=SC2064 # The name has to be the one of now.
   trap "rm -f '$secret'" EXIT
-  printf '%s\n' "$UPDATE_VERSIONS_KEY" > "$secret"
-  for file in "$1"/*.json; do
-    "$minisign" -S -W -s "$secret" -t "file:$(basename "$file")" -x "$file.minisig" -m "$file" > /dev/null
-    # With the key that the app has. Another one would stop every app from hearing anything.
-    verified "$file" "$(key versions)" "file:$(basename "$file")"
-    # Everybody may read it, whatever the umask is.
-    chmod 644 "$file" "$file.minisig"
-  done
+  printf '%s\n' "$1" > "$secret"
+}
+
+# sign_one <file> <comment> <versions|packages>
+sign_one() {
+  "$minisign" -S -W -s "$secret" -t "$2" -x "$1.minisig" -m "$1" > /dev/null
+  # With the key that the app has. Another one would stop every app from hearing anything.
+  verified "$1" "$(key "$3")" "$2"
+  # Everybody may read it, whatever the umask is.
+  chmod 644 "$1" "$1.minisig"
+}
+
+sign_files() {
+  local file secret
+  secret_file "${UPDATE_VERSIONS_KEY:?the key is not here}"
+  for file in "$1"/*.json; do sign_one "$file" "file:$(basename "$file")" versions; done
+}
+
+# sign_packages <folder> <version>
+sign_packages() {
+  local name names secret
+  secret_file "${UPDATE_PACKAGES_KEY:?the key is not here}"
+  names="$(packages "$2")"
+  while IFS= read -r name; do sign_one "$1/$name" "version:$2 file:$name" packages; done <<< "$names"
 }
 
 # days_left <file>   prints for how many whole days it counts
@@ -196,24 +260,6 @@ earlier() {
   fi
 }
 
-# compiler_only <workflow> <words that publish>   whether it is the one of the compiler for DirectX (ADR 0040), which starts only for its
-# own tags and publishes nothing but the tag that started it. No app looks for those.
-compiler_only() {
-  local starts
-  [[ "$(basename "$1")" = directx-compiler.yml ]] || return 1
-  starts="$(sed -n '/^on:/,/^$/p' "$1")"
-  [[ "$starts" = "$(printf 'on:\n  push:\n    tags: ["dxc-*"]\n  workflow_dispatch:')" ]] || return 1
-  [[ "$(grep -c '^on:' "$1")" = 1 ]] || return 1
-  # It only reads the name of the tag, and nothing gives it another one.
-  ! sed 's/[$]{*GITHUB_REF_NAME//g' "$1" | grep -q GITHUB_REF_NAME || return 1
-  # Word for word, with the line after each, because an option such as --tag or --latest changes what it does.
-  # shellcheck disable=SC2016 # These are the words of the workflow.
-  [[ "$(grep -E -A1 "$2" "$1")" = '          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
-            --title "DirectX compiler ${GITHUB_REF_NAME#dxc-}" --notes-file notes.md made/dxcompiler.dll made/licences.txt
-          gh release edit "$GITHUB_REF_NAME" --draft=false
-          sha256sum made/dxcompiler.dll' ]]
-}
-
 # publishing <root>   prints each workflow that publishes a release, or starts a script that does, and does not
 # call released.yml. GitHub starts no workflow for what a workflow publishes.
 publishing() {
@@ -224,7 +270,6 @@ publishing() {
     case "$script" in */versions.sh | */versions-test.sh) ;; *) words="$words|$(basename "$script")" ;; esac
   done < <(grep -rlE "$changes" "$1/packaging" "$1/scripts" || true)
   while IFS= read -r file; do
-    if compiler_only "$file" "$words"; then continue; fi
     grep -q 'uses: ./.github/workflows/released.yml' "$file" || echo "$file"
   done < <(grep -lE "$words" "$1"/.github/workflows/*.yml || true)
 }
@@ -281,6 +326,17 @@ self_test() {
       fail "it takes a release after $change"
     fi
   done
+  # A text that hides the heading of another version would let the app take that one for withdrawn.
+  # shellcheck disable=SC2016 # These are signs of Markdown.
+  for change in '```\ncode' '~~~\n```\ncode\n```' '  ```\ncode' '# 0.9.7\nNew'; do
+    jq --arg text "$(printf '%b' "$change")" 'map(.body = $text)' "$given" > "$work/hides.json"
+    if made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then
+      fail "it takes the text: $change"
+    fi
+  done
+  jq '.[1].body = "~~~\n# code\n~~~\n```\n# 1.0.0\n```"' "$given" > "$work/hides.json"
+  made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null \
+    || fail "it refuses a whole code block"
   # The packages say the same about the oldest systems.
   grep -A1 LSMinimumSystemVersion "$here/macos/Info.plist" | grep -qF "<string>$(jq -r .macos "$here/oldest.json")</string>" \
     || fail "Info.plist has another oldest macOS"
@@ -298,28 +354,6 @@ self_test() {
     echo 'uses: ./.github/workflows/released.yml' >> "$work/.github/workflows/one.yml"
     [[ -z "$(publishing "$work")" ]] || fail "it refuses a good workflow with: $change"
   done
-  # The compiler for DirectX is no version of the app. Nothing else gets away with its name or its tag.
-  local compiler="$work/.github/workflows/directx-compiler.yml" good="$here/../.github/workflows/directx-compiler.yml"
-  rm "$work/.github/workflows/one.yml"
-  cp "$good" "$compiler"
-  [[ -z "$(publishing "$work")" ]] || fail "it refuses the release of the compiler"
-  cp "$good" "$work/.github/workflows/one.yml"
-  [[ "$(publishing "$work")" = */one.yml ]] || fail "another workflow gets away with a tag of the compiler"
-  rm "$work/.github/workflows/one.yml"
-  for change in 's/"\x24GITHUB_REF_NAME" --draft/"v9.9.9" --draft/' 's/^  workflow_dispatch:/$&\n  release:/' \
-    's/dxc-\*/v*/' 's/^          set -euo pipefail/$&\n          GITHUB_REF_NAME=v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          gh api -X POST repos\/a\/b\/releases -f tag_name=v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          scripts\/let-go.sh/' \
-    's/made\/licences.txt$/$& && gh release create v9.9.9/' 's/--draft=false/$& --tag v9.9.9/' \
-    's/--draft=false/$& --prerelease=false --latest/' \
-    's/^          set -euo pipefail/$&\n          gh -R a\/b release create v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          read -r GITHUB_REF_NAME <<< v9.9.9/'; do
-    # Perl, because the sed of macOS knows no \n.
-    perl -pe "$change" "$good" > "$compiler"
-    if cmp -s "$good" "$compiler"; then fail "this changes nothing: $change"; fi
-    [[ -n "$(publishing "$work")" ]] || fail "the workflow of the compiler can publish a version with: $change"
-  done
-  rm "$compiler"
   echo 'gh release list' > "$work/.github/workflows/one.yml"
   [[ -z "$(publishing "$work")" ]] || fail "reading is no publishing"
   rm -r "$work"
@@ -330,10 +364,13 @@ case "${1:-}" in
   make) make_files "${2:?which folder}" ;;
   make-line) make_line "$2" "$3" "$4" ;;
   sign) sign_files "${2:?which folder}" ;;
+  sign-packages) sign_packages "${2:?which folder}" "${3:?which version}" ;;
+  packages) packages "${2:?which version}" ;;
+  from) from_release "${2:?which release}" "${3:?which folder}" "${4:?which new file}" ;;
   gather) gather_files "${2:?which site}" "${3:?which folder}" "${4:?what an earlier run kept}" "${5:?where to keep}" ;;
   earlier) earlier "${2:?which artifact}" "${3:?which folder}" ;;
   check) check_site "${2:?how many days}" ;;
   tool) tool "${2:?which folder}" ;;
   --self-test) self_test ;;
-  *) echo "usage: versions.sh make | sign | gather | check | tool | --self-test" >&2; exit 2 ;;
+  *) echo "usage: versions.sh make | sign | sign-packages | packages | from | gather | check | tool | --self-test" >&2; exit 2 ;;
 esac

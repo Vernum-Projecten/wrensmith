@@ -334,6 +334,7 @@ fn nothing_that_opens_covers_the_title_bar(cx: &mut TestAppContext) {
     }
 }
 
+/// It needs the language from right to left, which a release does not have yet.
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
 fn the_components_read_in_the_direction_of_the_language(cx: &mut TestAppContext) {

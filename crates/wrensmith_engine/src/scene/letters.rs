@@ -13,11 +13,11 @@ use bevy::ecs::system::{Query, Single};
 use bevy::sprite::update_text2d_layout;
 use bevy::text::{FontSize, RemSize, TextFont};
 use bevy::window::{PrimaryWindow, Window};
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use super::Files;
 use super::problems::Problems;
-use crate::trouble::Trouble;
 
 /// The largest letters. A screen shows one of them.
 const LARGEST: f32 = 1024.0;

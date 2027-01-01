@@ -22,9 +22,8 @@ use bevy::image::Image;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, End, Event, HandleTool, Input, Key, Modifiers, NamedKey,
-    OpenProject, PathInProject, Position, ProjectFolder, SelectHow, SelectWhat, ThingNumber, Undo,
-    UnsavedEdits, ViewChange,
+    Button, End, Event, Input, Key, Modifiers, NamedKey, OpenProject, PathInProject, ProjectFolder,
+    SelectHow, SelectWhat, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
@@ -33,7 +32,7 @@ use crate::ENGINE;
 use crate::app_side::{
     LONG, Outcome, Process, Running, is_red, let_in, middle, pointer, press, start, view,
 };
-use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
+use crate::project::{Project, deep_scene, flat_scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
 
@@ -77,7 +76,8 @@ fn the_engine_on_this_computer() -> Outcome {
 
 /// The tools of the view with 5,000 things (Q-6).
 ///
-/// It prints how many pictures came each second while the pointer moved 120 times a second.
+/// It prints how many pictures came each second while the pointer moved 120 times a second. What a drag of the
+/// things costs is in `drag_speed`.
 #[test]
 #[ignore = "it has nothing to fail for"]
 fn the_tools_with_5000_things() -> Outcome {
@@ -137,30 +137,6 @@ fn the_tools_with_5000_things() -> Outcome {
     running.engine.input(alt(false));
     let still = processor(&running, Duration::from_secs(5), |_| {});
     println!("  still, all selected: {still}");
-    running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
-    // The camera turned, and the arrow of X has to go to the right.
-    let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
-    running.look(CameraMove::Stand(CameraStand {
-        at: place(0.0, 90.0, 90.0)?,
-        target: place(0.0, 0.0, 0.0)?,
-    }))?;
-    // The list, the camera and the sun of the scene come first. The camera stands far from the
-    // cubes, and then the handles are not in the middle of the view.
-    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 4).collect();
-    // Rows from the middle, so that their own middle is in the view.
-    let some = |count: usize| cubes[(5000 - count).div_euclid(2)..][..count].to_vec();
-    for (what, things) in [("one", some(1)), ("1000", some(1000)), ("5000", some(5000))] {
-        running.select(SelectWhat::Things(things), SelectHow::Only)?;
-        running.look(CameraMove::Selection)?;
-        running.settle()?;
-        // The arrow of X goes to the right from the middle, where the selection is.
-        drag(&format!("moving {what}"), Button::Left, (1390.0, 800.0))?;
-        let scene = scene("assets/a.bsn");
-        let began = Instant::now();
-        let undone = running.ask(Undo { scene })?;
-        assert!(undone.step.is_some(), "the drag missed the handle");
-        println!("  taking it back: {:.1?}", began.elapsed());
-    }
     Ok(())
 }
 
@@ -327,13 +303,13 @@ fn measure(running: &Running) -> Outcome {
         "  processor, moving      {moving}, {:.0} pictures a second",
         pictures / 5.0
     );
-    println!("  memory                 {}", ps(running, "rss=")?);
+    println!("  memory                 {}", ps(&running.process, "rss=")?);
     Ok(())
 }
 
 /// Returns how much of one core the engine uses during this time.
 fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)) -> String {
-    let used = || ps(running, "time=").map_or(f64::NAN, |time| seconds(&time));
+    let used = || ps(&running.process, "time=").map_or(f64::NAN, |time| seconds(&time));
     let (before, start) = (used(), Instant::now());
     while start.elapsed() < during {
         each(running);
@@ -345,8 +321,8 @@ fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)
 
 /// Asks the system about the process of the engine. Windows has no `ps`.
 #[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
-pub(crate) fn ps(running: &Running, what: &str) -> Outcome<String> {
-    let id = running.process.child.borrow().id().to_string();
+pub(crate) fn ps(engine: &Process, what: &str) -> Outcome<String> {
+    let id = engine.child.borrow().id().to_string();
     let answer = std::process::Command::new("ps")
         .args(["-o", what, "-p", &id])
         .output()?;

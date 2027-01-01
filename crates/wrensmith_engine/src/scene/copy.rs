@@ -1,0 +1,227 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The copy of the scene that the app holds. It has no list of undo, and only follows.
+
+use bevy::ecs::change_detection::Mut;
+use bevy::ecs::resource::Resource;
+use bevy::ecs::world::World;
+use tracing::warn;
+use wrensmith_link::message::{
+    ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, Refusal, SceneText,
+    ShowScene, ValueInside,
+};
+use wrensmith_scene::{Document, FieldPath, Handover, ThingId, Types as _};
+
+use super::types::KnownTypes;
+use super::{Files, Scenes, ShownScene, shown};
+use crate::gaze::{self, Kept};
+use crate::pace::Redraw;
+use crate::select::Selected;
+use crate::tools;
+
+/// The most values that one question may have.
+const MOST_VALUES: usize = 10_000;
+
+/// The scene in the view, when the app holds it.
+#[derive(Debug, Default, Resource)]
+pub(crate) struct SceneCopy {
+    now: Option<Following>,
+    /// The next one, until its last piece is here.
+    coming: Option<Coming>,
+}
+
+/// A scene of which some pieces are here.
+#[derive(Debug)]
+struct Coming {
+    path: PathInProject,
+    version: u64,
+    more: u32,
+    pieces: Vec<Handover>,
+}
+
+impl Coming {
+    /// Whether a piece is the next one of this scene. The app can fail to send one.
+    fn goes_on_with(&self, piece: &ShowScene) -> bool {
+        self.path == piece.scene
+            && self.version == piece.version
+            && u32::try_from(self.pieces.len()) == Ok(piece.at)
+            && self.more.checked_sub(1) == Some(piece.more)
+    }
+}
+
+#[derive(Debug)]
+struct Following {
+    path: PathInProject,
+    /// Nothing after a change that did not fit. Then only a whole scene helps.
+    version: Option<u64>,
+    document: Document,
+}
+
+impl SceneCopy {
+    /// Returns the scene in the view.
+    pub(crate) fn shown(&self) -> Option<&PathInProject> {
+        self.now.as_ref().map(|now| &now.path)
+    }
+}
+
+/// Returns the scene in the view, whoever holds it.
+pub(crate) fn in_view(world: &World) -> Option<&PathInProject> {
+    let copy = world.resource::<SceneCopy>().shown();
+    copy.or_else(|| world.resource::<Scenes>().shown())
+}
+
+/// Finds a scene for a question about it.
+pub(crate) fn document_of<'w>(
+    world: &'w World,
+    scene: &PathInProject,
+) -> Result<&'w Document, Refusal> {
+    match &world.resource::<SceneCopy>().now {
+        Some(now) if now.path == *scene => Ok(&now.document),
+        // The app has it, and only the one in front is here.
+        Some(_) => Err(Refusal::NotInView),
+        None => {
+            let opened = world.resource::<Scenes>().get(scene);
+            opened
+                .map(|opened| opened.scene.document())
+                .ok_or(Refusal::SceneNotOpen)
+        }
+    }
+}
+
+/// Whether the scene in the view is a copy of the one in the app, in this version.
+pub(crate) fn has_version(world: &World, scene: &PathInProject, version: u64) -> bool {
+    let now = world.resource::<SceneCopy>().now.as_ref();
+    now.is_some_and(|now| now.path == *scene && now.version == Some(version))
+}
+
+/// Puts things and what they are in on the places that the scene has. A drag or a system of a game can have moved
+/// them in the picture.
+pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[ThingId]) {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        let now = copy.now.as_ref().filter(|now| now.path == *scene);
+        if let Some(now) = now {
+            shown::stand_again(world, &now.path, &now.document, things);
+            world.resource_mut::<Redraw>().ask();
+        }
+    });
+}
+
+/// Takes a piece of a scene, and shows it when it is the last one. After a piece that is missing, the app has to
+/// begin anew.
+pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Refusal> {
+    let mut copy = world.resource_mut::<SceneCopy>();
+    let mut coming = if question.at == 0 {
+        Coming {
+            path: question.scene.clone(),
+            version: question.version,
+            more: question.more,
+            pieces: Vec::new(),
+        }
+    } else {
+        let coming = copy.coming.take();
+        let coming = coming.filter(|coming| coming.goes_on_with(&question));
+        coming.ok_or(Refusal::OtherVersion)?
+    };
+    let piece = Handover::from_bytes(question.piece.into_bytes());
+    coming.pieces.push(piece);
+    coming.more = question.more;
+    if question.more > 0 {
+        copy.coming = Some(coming);
+        return Ok(Loaded::default());
+    }
+    copy.coming = None;
+    let pieces = coming.pieces;
+    let path = question.scene;
+    let loading = world.resource::<Files>().loading().clone();
+    let document = loading.read_scene(&path, || Document::copy_of(&pieces));
+    let document = document.map_err(|_broken| {
+        warn!("a scene from the app does not fit together");
+        Refusal::NotUnderstood
+    })?;
+    tools::let_go(world);
+    gaze::keep(world);
+    hide(world);
+    // Things can have gone while another scene was in front.
+    let mut selected = world.resource_mut::<Selected>();
+    selected.keep_those_in(&path, &document);
+    shown::show(world, &path, &document);
+    gaze::bring_back(world, &path);
+    world.resource_mut::<SceneCopy>().now = Some(Following {
+        path,
+        version: Some(question.version),
+        document,
+    });
+    world.resource_mut::<Redraw>().ask();
+    Ok(Loaded::new(world.resource::<ShownScene>().is_empty()))
+}
+
+/// Brings the copy and the view to the next version.
+pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, Refusal> {
+    if !has_version(world, &question.scene, question.from) {
+        return Err(Refusal::OtherVersion);
+    }
+    world.resource_scope(|world, mut copy: Mut<SceneCopy>| {
+        let now = copy.now.as_mut().ok_or(Refusal::OtherVersion)?;
+        let change = Handover::from_bytes(question.change.into_bytes());
+        let changes = now.document.follow(&change).map_err(|_broken| {
+            // The picture stays until the whole scene is here again.
+            now.version = None;
+            warn!("a change from the app does not fit the scene in the view");
+            Refusal::OtherVersion
+        })?;
+        now.version = Some(question.to);
+        if !changes.removed.is_empty() {
+            let mut selected = world.resource_mut::<Selected>();
+            selected.forget(&now.path, &changes.removed);
+        }
+        if !changes.is_empty() {
+            shown::follow(world, &now.path, &now.document, &changes);
+            world.resource_mut::<Redraw>().ask();
+        }
+        Ok(Done::new())
+    })
+}
+
+/// Forgets a scene that closed.
+pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
+    if world.resource::<SceneCopy>().shown() == Some(scene) {
+        tools::let_go(world);
+        hide(world);
+    }
+    let mut selected = world.resource_mut::<Selected>();
+    // Who draws what is selected looks at every change of it.
+    if selected.knows(scene) {
+        selected.close(scene);
+    }
+    world.resource_mut::<Kept>().close(scene);
+}
+
+/// Empties the view when a copy is in it.
+pub(crate) fn hide(world: &mut World) {
+    let mut copy = world.resource_mut::<SceneCopy>();
+    copy.coming = None;
+    let was_shown = copy.now.take().is_some();
+    if was_shown {
+        shown::take(world);
+        world.resource_mut::<Redraw>().ask();
+    }
+}
+
+/// Writes values whole, with what the types of Bevy and of the game know.
+pub(crate) fn complete(world: &World, question: &CompleteValues) -> CompletedValues {
+    let types = KnownTypes::of(world);
+    let values = question.values.iter().take(MOST_VALUES);
+    let mut completed = CompletedValues::default();
+    completed.values = values.map(|value| complete_one(&types, value)).collect();
+    completed
+}
+
+fn complete_one(types: &KnownTypes, value: &ValueInside) -> Option<SceneText> {
+    let field: FieldPath = value.field.as_str().parse().ok()?;
+    let outer = usize::try_from(value.outer).ok()?;
+    let (way, inside) = field.steps().split_at_checked(outer)?;
+    let parts: Vec<&str> = value.parts.iter().map(SceneText::as_str).collect();
+    let whole = types.whole_value(&parts, way, inside, value.value.as_str())?;
+    Some(whole.into())
+}

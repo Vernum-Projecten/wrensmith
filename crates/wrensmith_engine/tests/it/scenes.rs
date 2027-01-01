@@ -4,11 +4,13 @@
 //! Projects and scenes over the real connection.
 
 use std::fs;
+use std::thread;
+use std::time::Duration;
 
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
-    CloseProject, CloseScene, Event, HelperKind, LoadScene, LookAtScene, OpenProject, Reason,
-    ReasonCode, Refusal, SceneFile, UnsavedEdits, ViewChange,
+    CloseProject, CloseScene, Event, HelperKind, LoadScene, OpenProject, Reason, ReasonCode,
+    Refusal, UnsavedEdits, ViewChange,
 };
 
 use crate::ENGINE;
@@ -118,22 +120,29 @@ fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
         is_green(middle(&picture)),
         "the good scene stays after a bad one"
     );
-    // It is open, so its file is not needed any more.
-    fs::remove_file(project.path("assets/red.bsn"))?;
-    wait_until("the news that it is gone", || {
-        let scene = scene("assets/red.bsn");
-        let state = running.engine.ask(LookAtScene { scene }, LONG).wait()?;
-        Ok(state.file == SceneFile::Gone)
-    })?;
-    running.load("assets/red.bsn")?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    // The view has the only copy now.
-    assert_eq!(
-        refusal(close(&running, "assets/red.bsn")),
-        Refusal::HasUnsavedEdits {
-            scenes: vec![scene("assets/red.bsn")]
+    // It is open, so its file is not needed any more. Then the view has the only copy.
+    let red = project.path("assets/red.bsn");
+    let only = Refusal::HasUnsavedEdits {
+        scenes: vec![scene("assets/red.bsn")],
+    };
+    wait_until("the engine to see that the file is gone", || {
+        fs::remove_file(&red)?;
+        running.load("assets/red.bsn")?;
+        running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+        // It looks at the files twice a second.
+        thread::sleep(Duration::from_secs(1));
+        match close(&running, "assets/red.bsn") {
+            Ok(()) => {
+                project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;
+                running.load("assets/red.bsn")?;
+                Ok(false)
+            }
+            refused => {
+                assert_eq!(refusal(refused), only);
+                Ok(true)
+            }
         }
-    );
+    })?;
     close_with(&running, "assets/red.bsn", UnsavedEdits::ThrowAway)?;
     running.wait_for_picture(size, |picture| !is_red(middle(picture)))?;
     close(&running, "assets/green.bsn")?;
@@ -141,6 +150,30 @@ fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
         refusal(close(&running, "assets/green.bsn")),
         Refusal::SceneNotOpen
     );
+    Ok(())
+}
+
+#[test]
+fn the_view_shows_what_another_program_did_to_the_file() -> Outcome {
+    const SCENE: &str = "assets/a.bsn";
+    let project = Project::new()?;
+    project.write(SCENE, flat_scene([0.9, 0.0, 0.0]))?;
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(200, 200, 1.0));
+    running.open(&project)?;
+    running.load(SCENE)?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    project.write(SCENE, flat_scene([0.0, 0.9, 0.0]))?;
+    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
+    // A program can also stop in the middle of its work, and go on later.
+    project.write(SCENE, "#A\nbevy::Thing {")?;
+    thread::sleep(Duration::from_millis(1500));
+    let same = running.engine.input(view(201, 201, 1.0));
+    running.wait_for_picture(same, |picture| is_green(middle(picture)))?;
+    fs::remove_file(project.path(SCENE))?;
+    project.write(SCENE, flat_scene([0.9, 0.0, 0.0]))?;
+    running.wait_for_picture(same, |picture| is_red(middle(picture)))?;
+    close(&running, SCENE)?;
     Ok(())
 }
 

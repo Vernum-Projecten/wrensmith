@@ -11,11 +11,12 @@ use alacritty_terminal::vte::ansi::{
     Rgb, StandardCharset, TabulationClearMode,
 };
 use unicode_width::UnicodeWidthChar as _;
+use wrensmith_ui_open::Address;
 
-use super::address::Address;
 use super::budget::Budget;
 use super::keyboard::Keyboards;
 use super::mend;
+use super::passed::Passed;
 use super::replies::{Listener, Replies};
 use crate::look::Palette;
 
@@ -41,8 +42,7 @@ pub(super) struct Guard<'a> {
     pub(super) signs: usize,
     /// The program said that it can tell pasted text from typed text.
     pub(super) asked_for_pasting: &'a mut bool,
-    /// The part of the screen that scrolls begins below the first line.
-    pub(super) scrolls_below: &'a mut bool,
+    pub(super) passed: &'a mut Passed,
 }
 
 impl Guard<'_> {
@@ -59,8 +59,16 @@ impl Guard<'_> {
     /// Another width makes the whole screen scroll again.
     fn forget_the_part(&mut self, mode: PrivateMode) {
         if mode == PrivateMode::Named(NamedPrivateMode::ColumnMode) {
-            *self.scrolls_below = false;
+            self.passed.scrolls_whole();
         }
+    }
+
+    /// Writes one sign, which can begin a new line.
+    #[inline]
+    fn write(&mut self, sign: char) {
+        let before = Passed::stand(self.term);
+        self.moves_up(self.passed.is_below, |term| term.input(sign));
+        self.passed.wrote(self.term, before);
     }
 
     /// Does what can move lines up, and keeps in place what a person reads above the screen.
@@ -94,13 +102,15 @@ macro_rules! pass_on {
     };
 }
 
-/// Hands a method on that can move up the lines of the part that scrolls.
+/// Hands a method on that can begin a new line, and tells what counts the lines.
 macro_rules! move_up {
-    ($($name:ident($($value:ident: $kind:ty),*);)*) => {
+    ($($name:ident($($value:ident: $kind:ty),*) $hears:ident;)*) => {
         $(
             #[inline]
             fn $name(&mut self, $($value: $kind),*) {
-                self.moves_up(*self.scrolls_below, |term| term.$name($($value),*));
+                let before = Passed::stand(self.term);
+                self.moves_up(self.passed.is_below, |term| term.$name($($value),*));
+                self.passed.$hears(self.term, before);
             }
         )*
     };
@@ -127,10 +137,9 @@ impl Handler for Guard<'_> {
     }
 
     move_up! {
-        put_tab(count: u16);
-        linefeed();
-        newline();
-        scroll_up(lines: usize);
+        put_tab(count: u16) wrote;
+        linefeed() goes_on;
+        newline() goes_on;
     }
 
     pass_on! {
@@ -190,12 +199,12 @@ impl Handler for Guard<'_> {
         {
             // Nobody can copy, find or hear what nobody can see.
             for _ in 0..sign.width().unwrap_or_default() {
-                self.moves_up(*self.scrolls_below, |term| term.input(' '));
+                self.write(' ');
             }
             return;
         }
         if self.budget.takes(self.term, sign) {
-            self.moves_up(*self.scrolls_below, |term| term.input(sign));
+            self.write(sign);
             if self.term.mode().contains(TermMode::INSERT) {
                 self.mend_the_line();
             }
@@ -206,12 +215,20 @@ impl Handler for Guard<'_> {
         // The lines below the cursor are the part that scrolls here.
         let is_below = self.term.grid().cursor.point.line > Line(0);
         self.moves_up(is_below, |term| term.delete_lines(lines));
+        if !is_below {
+            self.passed.moves(self.term, lines);
+        }
+    }
+
+    fn scroll_up(&mut self, lines: usize) {
+        self.moves_up(self.passed.is_below, |term| term.scroll_up(lines));
+        self.passed.moves(self.term, lines);
     }
 
     fn set_scrolling_region(&mut self, top: usize, bottom: Option<usize>) {
         // `alacritty_terminal` skips a part without lines in the same way.
         if top < bottom.unwrap_or_else(|| self.term.screen_lines()) {
-            *self.scrolls_below = top > 1;
+            self.passed.scrolls(top, bottom);
         }
         self.term.set_scrolling_region(top, bottom);
     }
@@ -229,6 +246,9 @@ impl Handler for Guard<'_> {
         {
             return;
         }
+        if matches!(mode, ClearMode::All) {
+            self.passed.cleared = self.passed.cleared.saturating_add(1);
+        }
         self.term.clear_screen(mode);
         self.mend_the_line();
     }
@@ -238,12 +258,14 @@ impl Handler for Guard<'_> {
             *self.asked_for_pasting = true;
         }
         self.forget_the_part(mode);
-        self.term.set_private_mode(mode);
+        self.passed
+            .changes(self.term, |term| term.set_private_mode(mode));
     }
 
     fn unset_private_mode(&mut self, mode: PrivateMode) {
         self.forget_the_part(mode);
-        self.term.unset_private_mode(mode);
+        self.passed
+            .changes(self.term, |term| term.unset_private_mode(mode));
     }
 
     fn bell(&mut self) {
@@ -252,7 +274,7 @@ impl Handler for Guard<'_> {
 
     fn reset_state(&mut self) {
         self.keyboards.reset();
-        *self.scrolls_below = false;
+        self.passed.scrolls_whole();
         self.term.reset_state();
     }
 

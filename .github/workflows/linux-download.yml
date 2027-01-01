@@ -7,6 +7,25 @@ name: Linux download
 
 on:
   workflow_dispatch:
+  # release.yml calls it. The build and the proof of it stand in one workflow that others only call:
+  # https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
+  workflow_call:
+    inputs:
+      commit:
+        description: The app comes from this commit.
+        type: string
+        required: true
+      version:
+        description: The version of the release, or 0.0.N for a test.
+        type: string
+        required: true
+    # Any job of a run can put another artifact in the place of one with a name. Its number then changes too, so each
+    # job here takes the number from the job that made it:
+    # https://github.com/actions/upload-artifact/blob/v7.0.2/README.md#overwriting-an-artifact
+    outputs:
+      artifact:
+        description: The number of the artifact with the packages.
+        value: ${{ jobs.package.outputs.artifact }}
 
 permissions: {}
 
@@ -18,10 +37,19 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The source of the release
+        if: inputs.version
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: packaging/source.sh "$COMMIT" "$VERSION"
       - name: Libraries
         uses: ./.github/actions/ubuntu-packages
         with:
@@ -43,11 +71,13 @@ jobs:
           packaging/version.sh --check programs
           scripts/licences.sh programs/licences
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: linux-programs
           path: programs
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   package:
     name: package
@@ -56,13 +86,22 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The source of the release
+        if: inputs.version
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: packaging/source.sh "$COMMIT" "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-programs
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: programs
       - name: Packages for the tools
         uses: ./.github/actions/ubuntu-packages
@@ -77,6 +116,7 @@ jobs:
           while read -r one; do export "${one?}"; done <<< "$tools"
           packaging/linux/package.sh programs made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: linux-download
           path: |
@@ -84,6 +124,7 @@ jobs:
             made/*.deb
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
 
   try:
     name: try (${{ matrix.os }})
@@ -103,12 +144,23 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-download
+          artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
       - name: Tools that look at a window
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: display driver window
+          lists: display window driverless
+      # The computers of GitHub have no graphics card, and no driver either before the next step.
+      - name: What the app says without a driver
+        run: |
+          set -euo pipefail
+          chmod +x made/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          packaging/linux/others.sh words made/*.AppImage
+      - name: A driver
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: driver
       - name: Install, start and remove
         timeout-minutes: 8 # apt installs the .deb as a person does, and it has no limit of its own.
         run: |
@@ -119,6 +171,7 @@ jobs:
           chmod +x made/*.AppImage
           export APPIMAGE_EXTRACT_AND_RUN=1
           packaging/linux/try.sh pictures/appimage.png made/*.AppImage
+          packaging/linux/others.sh paths made/*.AppImage
           sudo apt-get install -y --no-install-recommends ./made/*.deb
           # The app asks the same to know that it came as our .deb.
           dpkg-query --search /usr/lib/wrensmith/deb-package
@@ -130,6 +183,49 @@ jobs:
         if: always()
         with:
           name: pictures-${{ matrix.os }}
+          path: pictures
+          retention-days: 3
+
+  play:
+    name: play (${{ matrix.os }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          path: made
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Tools that look at a window, and a driver
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: display driver window manager
+      - name: Install, open a new project and play it
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # The app asks a person to install these before the first game.
+          sudo apt-get install -y --no-install-recommends \
+            g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends ./made/*.deb
+          mkdir pictures "$RUNNER_TEMP/projects"
+          cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
+          packaging/linux/play.sh pictures "$RUNNER_TEMP/projects" wrensmith
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-play-${{ matrix.os }}
           path: pictures
           retention-days: 3
 
@@ -146,10 +242,39 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-download
+          artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
       # Debian 12 has glibc 2.36.
       - name: Both packages say why
         run: |
           chmod +x made/*.AppImage
           docker run --rm --volume "$PWD:/work:ro" --workdir /work debian:12 packaging/linux/refuse.sh made
+
+  # Says who built the files, from which commit and with which workflow. It runs nothing that was built.
+  prove:
+    name: prove
+    if: inputs.version
+    needs: [package, try, play, refuse]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # GitHub vouches for this workflow with it.
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          path: made
+      # Everybody can read the proof for good, so a file of a test has a name that says so.
+      - name: Hashes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          (cd made && sha256sum -- *) > hashes.txt
+          if [[ "$VERSION" = 0.0.* ]]; then sed -i 's/  /  test-/' hashes.txt; fi
+          cat hashes.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: hashes.txt

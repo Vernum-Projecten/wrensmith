@@ -24,10 +24,11 @@ use wrensmith_project::Folders;
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::trust::OwnFolders;
 
+use crate::tasks::LastWork;
 use crate::updates::NewUpdater;
 use crate::{computer, tasks};
 
-pub use outside::Outside;
+pub use outside::{Disk, Outside};
 
 /// How long programs get to end by themselves at the end of the app. Windows gives an app five
 /// seconds at shutdown, and the last saves need a part of them.
@@ -199,6 +200,12 @@ pub(crate) fn new_updater(cx: &App) -> Option<NewUpdater> {
     cx.try_global::<Tools>()?.outside.updater.clone()
 }
 
+/// Returns the disk with the projects, which every look at one of their folders goes to.
+pub(crate) fn disk(cx: &App) -> Disk {
+    let tools = cx.try_global::<Tools>();
+    tools.map_or_else(Disk::default, |tools| tools.outside.disk.clone())
+}
+
 /// Returns the folders of the app itself.
 pub(crate) fn folders(cx: &App) -> Option<Folders> {
     Some(cx.try_global::<Tools>()?.folders.clone())
@@ -252,10 +259,10 @@ pub(crate) fn own(cx: &App) -> Task<Option<Own>> {
     })
 }
 
-/// Ends every program that the app started. The end of the app waits for the task.
-pub(crate) fn end_all(cx: &App) -> Option<Task<()>> {
+/// Returns what ends every program that the app started, for the end of the app.
+pub(crate) fn end_all(cx: &App) -> Option<LastWork> {
     let programs = cx.try_global::<Tools>()?.opened.get()?.clone()?;
-    Some(cx.background_spawn(async move {
+    Some(Box::new(move || {
         if let Err(error) = programs.end_all(ENDING) {
             tracing::warn!(%error, "a program is still running while the app ends");
         }

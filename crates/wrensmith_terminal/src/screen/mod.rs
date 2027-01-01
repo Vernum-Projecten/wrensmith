@@ -3,7 +3,7 @@
 
 //! What a program wrote, as signs on a screen. Nothing here knows the interface or a process.
 //!
-//! - `address`: which links may be offered, and where one really goes
+//! - `address`: finds the links in a line of text
 //! - `budget`: how much a program can make the app keep
 //! - `draw`: makes a picture of the screen for the interface
 //! - `frame`: that picture
@@ -11,6 +11,7 @@
 //! - `keyboard`: how the program wants to hear about keys
 //! - `limit`: cuts a sequence that has no end
 //! - `modes`: what the program asked of the terminal
+//! - `passed`: how many lines left the screen at its top
 //! - `replies`: what the terminal answers
 //! - `search`: finds a text in all lines
 //! - `selecting`: what the person selects, with the mouse or the keyboard
@@ -24,6 +25,7 @@ mod keyboard;
 mod limit;
 mod mend;
 mod modes;
+mod passed;
 mod replies;
 mod search;
 mod selecting;
@@ -43,10 +45,10 @@ use budget::Budget;
 use guard::Guard;
 use keyboard::Keyboards;
 use limit::Limiter;
+use passed::Passed;
 use replies::{Listener, Replies};
 use search::Search;
 
-pub(crate) use address::Address;
 #[cfg(test)]
 pub(crate) use frame::Found;
 pub(crate) use frame::{Cursor, Frame, Place, Row, Shown, is_rest};
@@ -80,7 +82,7 @@ pub(crate) struct Screen {
     /// not done.
     waiting: usize,
     asked_for_pasting: bool,
-    scrolls_below: bool,
+    passed: Passed,
 }
 
 impl Screen {
@@ -104,7 +106,7 @@ impl Screen {
             counted: None,
             waiting: 0,
             asked_for_pasting: false,
-            scrolls_below: false,
+            passed: Passed::default(),
         }
     }
 
@@ -121,7 +123,7 @@ impl Screen {
             pixels: self.pixels,
             signs,
             asked_for_pasting: &mut self.asked_for_pasting,
-            scrolls_below: &mut self.scrolls_below,
+            passed: &mut self.passed,
         };
         self.limiter
             .feed(bytes, |part| self.parser.advance(&mut guard, part));
@@ -162,7 +164,7 @@ impl Screen {
             pixels: self.pixels,
             signs,
             asked_for_pasting: &mut self.asked_for_pasting,
-            scrolls_below: &mut self.scrolls_below,
+            passed: &mut self.passed,
         };
         self.parser.stop_sync(&mut guard);
         mend::the_keyboard(&mut self.term);
@@ -194,10 +196,15 @@ impl Screen {
             != (self.term.columns(), self.term.screen_lines())
         {
             // The whole screen scrolls again in another size.
-            self.scrolls_below = false;
+            self.passed.scrolls_whole();
         }
+        let is_first = !self.term.mode().contains(TermMode::ALT_SCREEN);
+        let above = self.term.grid().history_size();
         self.term.set_options(config(dimensions));
         self.term.resize(dimensions);
+        if is_first {
+            self.passed.resized(above, self.term.grid().history_size());
+        }
         if self.term.mode().contains(TermMode::ALT_SCREEN) {
             // These lines are cut at the new width. The others go on in the next line.
             for line in 0..dimensions.screen_lines() {

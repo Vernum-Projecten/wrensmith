@@ -16,7 +16,9 @@ publish = false
 
 [workspace.dependencies]
 alacritty_terminal = "0.26"
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "settings"] }
 async-channel = "2.5"
+async-io = "2.7"
 base64 = "0.23.1"
 bevy = { version = "=0.20.1", default-features = false }
 cap-std = "4.0.3"
@@ -31,6 +33,8 @@ gix-sec = "0.17"
 glob = "0.3.4"
 gpui-kit = "=1.2.0"
 ignore = "0.4.35"
+icu_calendar = { version = "2.4", default-features = false }
+icu_datetime = { version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_locale_core = "2.4"
 icu_plurals = "2.4"
 icu_properties = "2.4"
@@ -54,7 +58,6 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 percent-encoding = "2.3.2"
 polling = "3.12"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
-process-wrap = { version = "11.1", default-features = false, features = ["std"] }
 proptest = "1.12"
 rmp-serde = "1.3.1"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.
@@ -84,21 +87,26 @@ widestring = "1.2"
 win32job = "2.1"
 winapi-util = "0.1.11"
 url = "2.5.9"
+# It wipes what a person typed, which can be a password.
+zeroize = "1.9.2"
 windows-registry = "0.101"
 windows-sys = "0.101.0"
 winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_bsn = { path = "crates/wrensmith_bsn" }
 wrensmith_build = { path = "crates/wrensmith_build" }
-wrensmith_console = { path = "crates/wrensmith_console" }
+wrensmith_windows = { path = "crates/wrensmith_windows" }
+wrensmith_desk = { path = "crates/wrensmith_desk" }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_link = { path = "crates/wrensmith_link" }
 wrensmith_loader = { path = "crates/wrensmith_loader" }
 wrensmith_place = { path = "crates/wrensmith_place" }
 wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
+wrensmith_moment = { path = "crates/wrensmith_moment" }
 wrensmith_update = { path = "crates/wrensmith_update" }
 wrensmith_scene = { path = "crates/wrensmith_scene" }
 wrensmith_test_disks = { path = "crates/wrensmith_test_disks" }
+wrensmith_ui_open = { path = "crates/wrensmith_ui_open" }
 
 # ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every
 # warning into a failure.

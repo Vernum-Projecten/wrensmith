@@ -7,7 +7,6 @@ use std::os::windows::io::RawHandle;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use process_wrap::std::JobObjectHandle;
 use win32job::{ExtendedLimitInfo, Job};
 use winsafe::guard::CloseHandleGuard;
 use winsafe::{HPROCESS, HPROCESSLIST, SysResult, co};
@@ -19,7 +18,9 @@ use winsafe::{HPROCESS, HPROCESSLIST, SysResult, co};
 /// <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
 #[derive(Debug)]
 pub(crate) struct Group {
-    pub(crate) job: JobObjectHandle,
+    pub(crate) job: wrensmith_windows::Job,
+    /// The first program in the job.
+    pub(crate) program: wrensmith_windows::Started,
     /// The program of Windows that asks another one to close its windows.
     pub(crate) taskkill: PathBuf,
 }

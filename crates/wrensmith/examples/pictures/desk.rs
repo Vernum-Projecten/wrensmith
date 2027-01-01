@@ -10,8 +10,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use wrensmith::{NewUpdater, Outside};
+use jiff::tz::TimeZone;
+use wrensmith::{Disk, NewUpdater, Outside, Writing};
 use wrensmith_build::computer::Places;
+use wrensmith_moment::Wishes;
 use wrensmith_process::{Environment, Setup};
 use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 
@@ -29,6 +31,8 @@ pub(crate) struct Desk {
     pub(crate) asks_the_system: bool,
     /// What looks for new versions of the app.
     pub(crate) updater: Option<NewUpdater>,
+    /// How days are written, which is the same on every computer.
+    pub(crate) writing: Writing,
 }
 
 impl Desk {
@@ -46,6 +50,10 @@ impl Desk {
             // On Windows the tools of the real computer are only in the registry.
             asks_the_system: cfg!(windows),
             updater: None,
+            writing: Writing {
+                wishes: Wishes::like("en-NL").unwrap_or_default(),
+                zone: TimeZone::UTC,
+            },
         };
         // The folder of this Cargo also has its compiler, so no other one is used.
         let cargo = std::env::var_os("CARGO").map(PathBuf::from);
@@ -153,12 +161,22 @@ impl Desk {
             places.os_release = vec![self.path("os-release")];
             places.apple = self.path("apple");
         }
+        let (silent, held) = (self.path("silent"), self.path("held"));
+        // It says nothing while the file `silent` is there, and `held` tells that a look waits.
+        let disk = Disk::that_first(move || {
+            while silent.exists() {
+                drop(fs::write(&held, ""));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
         Outside {
             setup,
             places,
             cargo_home: Some(self.home().join(".cargo")),
             user_behind_sudo: None,
             updater: self.updater.clone(),
+            writing: Some(self.writing.clone()),
+            disk,
         }
     }
 

@@ -580,6 +580,8 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+| [`icu_datetime`](https://docs.rs/icu_datetime/2.4.0/icu_datetime/), [`icu_calendar`](https://docs.rs/icu_calendar/2.4.0/icu_calendar/) | 2.4.0 | Unicode-3.0 | Writes a day and a time in the language and calendar of the person. The Unicode project | One file in `wrensmith_moment` |
+| [`ashpd`](https://docs.rs/ashpd/0.14.3/ashpd/), [`async-io`](https://docs.rs/async-io/2.7.0/async_io/) | 0.14.3, 2.7.0 | MIT; MIT or Apache-2.0 | Asks GNOME for the clock of 12 or 24 hours, with a limit of time. GPUI brings both along | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
@@ -679,8 +681,15 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
-  start cannot pass its token on, and the system may only mark the window.
+  start cannot pass its token on, and the system may only mark the window. `org.freedesktop.Application`
+  over D-Bus gives the app the same token, so it changes nothing. Read again on 2026-12-31.
   <https://wayland.app/protocols/xdg-activation-v1>
+- On Linux `open_url` of GPUI 0.3.0 starts `xdg-open` or the next program of the crate `open` 5.4.5, with the token of
+  the last click, and asks the desktop over D-Bus only when none works. `reveal_path` asks over D-Bus first. The
+  program gets the environment of the app. Our AppImage finds its libraries with `rpath` and sets no
+  `LD_LIBRARY_PATH`, so a browser gets only variables such as `APPIMAGE` and `APPDIR` from it. GPUI Kit 1.2.0 also
+  opens addresses by itself: `Link::href`, `link` of a menu, a link in a `TextView` without `on_link_click`, and the
+  pop-ups of its editor. Read in the sources on 2026-12-31, not tried in an AppImage.
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -1168,11 +1177,25 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
-- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in its own session on Linux and in a job object on Windows. Without it we
-  would need `unsafe` code for both. Its source shows that the job gets
-  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
-  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0) puts a program into a job object on Windows after it started
+  it stopped, as its source shows. We used it until we named the job for the start itself.
+  <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- **A program that stays when the app ends,** tried on 31 December 2026 on Windows Server 2025 at GitHub with `ping.exe`. A small app
+  started four programs at a time without a pause and was killed after 60 to 100 ms, for 4 minutes in each way. With `process-wrap`,
+  as our app used it, 46 of 81 apps left a program for more than 5 seconds. With `PROC_THREAD_ATTRIBUTE_JOB_LIST` in our own call it
+  was none of 2,537. An app that ended itself right after the start left one 5 of 5 times, and with our call never. It says that the
+  gap is real, and not how often a person meets it.
+- Windows takes a list of jobs for a new program with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10 and Windows
+  Server 2016, and a list of the files that it inherits with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. A batch file needs
+  `cmd.exe` and `/c`, and the variables stand in the order of their names. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute>,
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw>
+- `windows-spawn` 0.1.0 (2026-08-03) and `win-custody` 0.1.7 (2026-12-20), both MIT or Apache-2.0, can start a program in
+  a job. `process-wrap`, `win32job` 2.1.0 and `winsafe` 0.0.29 cannot. The standard library of Rust 1.101.0 can on nightly
+  only. Read on 2026-12-31. <https://github.com/rust-lang/rust/issues/114854>
+- `alacritty_terminal` 0.26.0 is the newest version, from 2026-04-06. Its start on Windows makes room for one attribute,
+  the pseudo-console, and its options name no other one. Its source on GitHub is the same on 2026-12-31.
+  <https://github.com/alacritty/alacritty/blob/master/alacritty_terminal/src/tty/windows/conpty.rs>
 - `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
   Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
   no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
@@ -1190,7 +1213,7 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   a form of our own would need its own rules for quoting. Replacing them is one file.
 - `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
   the other crates. No event holds an argument, a variable or output of a program.
-- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+- `nix` 0.32.0 (MIT, by the `nix` project) starts programs on macOS and Linux. Its
   `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
   such as those of a company network. It can wait for a server there, so our time limit covers
   it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
@@ -1232,6 +1255,11 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
   has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
   as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- Linux has `POSIX_SPAWN_SETSID` since glibc 2.26, and `libc` 0.2.192 names it with the value 128. Read
+  on 2026-12-31. <https://man7.org/linux/man-pages/man3/posix_spawn.3.html>
+- Linux can end a child when its parent dies (`PR_SET_PDEATHSIG`). It means the thread that started the
+  child, and the setting has to be made in the child, which needs `unsafe` code. So we do not use it.
+  Read on 2026-12-31. <https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html>
 - macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
   We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
   not be read without a browser, so its text is not checked here.
@@ -1381,7 +1409,7 @@ What other terminals let a program do, by their own documentation:
   test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
 - We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
   only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
-  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  `wrensmith_windows` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
   or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
@@ -1513,15 +1541,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
   - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
-- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30.
+  Mesa of Fedora, of openSUSE and of the first Ubuntu 24.04 was read on 2026-12-31:
 
   | System | glibc | Mesa | |
   | --- | --- | --- | --- |
   | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
-  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 24.0.5 at first, now 25.2.8 | Runs, tried on Ubuntu |
   | Debian 13 | 2.41 | 25.0.7 | New enough |
-  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
-  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | 25.2.4 and 26.0.3 at first, now 25.3.6 and 26.3.3 | New enough |
+  | openSUSE Leap 16.0 | 2.40 | 24.3.3 | New enough |
   | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
   | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
   | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
@@ -1607,6 +1636,39 @@ Read on 30 December 2026.
   maximize dimmed.
   <https://developer.apple.com/design/human-interface-guidelines/settings>
 
+### What a screen reader says in a terminal
+
+Read on 2026-12-31. The source of each program is that of its main branch on that day.
+
+| Terminal | How it finds what is new | Typed text | Pasted text |
+| --- | --- | --- | --- |
+| [xterm.js](https://github.com/xtermjs/xterm.js/blob/master/src/browser/AccessibilityManager.ts), in VS Code | Each sign that the program writes, up to 20 lines | Left out while the output equals the keys | Said |
+| [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/TerminalControl/TermControlAutomationPeer.cpp) | Each text that the program writes | Left out while the output equals the keys | Said |
+| [Alacritty](https://github.com/alacritty/alacritty/issues/5933) | Has no support for screen readers | | |
+
+- We compare the screen with the one before, as NVDA does for a terminal that it knows. A tool that draws
+  its screen again and again would otherwise be read out each time.
+  <https://github.com/nvaccess/nvda/blob/master/source/NVDAObjects/behaviors.py>
+- GPUI has no live region of its own. `LiveRegion` of GPUI Kit has one. The same text again is silent there, and a
+  new ID is said again. <https://gpui-kit.com/docs/accessibility/>
+- AccessKit makes an announcement of it on macOS and Linux, and the event `LiveRegionChanged` on Windows. Read in
+  the source of `accesskit_macos` 0.27.3, `accesskit_atspi_common` 0.21.2 and `accesskit_windows` 0.35.3.
+- `zeroize` 1.9.2 wipes memory. A text that grows leaves its old bytes behind, so we move it ourselves.
+  <https://docs.rs/zeroize/1.9.2/zeroize/>
+
+Heard at GitHub, from the logs of the real programs. Nobody listened to VoiceOver or Narrator yet.
+
+- **Orca** 46.1 on Ubuntu 24.04 and the one of Ubuntu 26.04 say what is new in a focused terminal by themselves.
+  With an announcement they say it twice.
+  <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
+- AccessKit compares the whole text from both ends. So a screen that scrolls is new from its first line, and Orca
+  reads all of it.
+- **NVDA** 2026.3.3 says our announcements. It does not say typed keys with its default setting "Only in edit
+  controls", because AccessKit reports the role `Terminal` as read-only. With the role of a text field it said
+  a hidden word letter by letter. So we keep the role of a terminal. With its setting "Always" it says typed
+  keys in our terminal too, and a hidden word with them.
+  <https://github.com/nvaccess/nvda/blob/release-2026.3.3/source/speech/speech.py>
+
 ## Languages
 
 Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
@@ -1625,6 +1687,29 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
   <https://github.com/longbridge/rust-i18n>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
+
+### Days and times
+
+Read on 2026-12-31, and tried on macOS 27.2. [ADR 0051](adr/0051-days-and-times.md) has the decision.
+
+- `icu_datetime` 2.4.0 writes a day, a time, or both, in each language and in 13 calendars. It takes the region, the
+  clock and the calendar from a language tag (`en-NL-u-ca-buddhist-hc-h23`). It does not follow `rg`, the
+  region that macOS puts beside another language (`en-US-u-rg-nlzzzz`), so we put the region in the tag.
+  <https://docs.rs/icu_datetime/2.4.0/icu_datetime/>
+- Plain `en`, and English in a region without an English of its own (Brazil, Mexico), is "January 30, 2027" and
+  2:05 PM. The formatter of macOS writes 31 December 2026 and 19:37 for English in Brazil. English in the
+  Netherlands is the same in both.
+- It puts a narrow space (U+202F) before PM. Inter, the font of the app, has that sign.
+- Its data is not `Send`, so the interface thread keeps the writer.
+- `icu_host_info` in the repository of ICU4X reads the wishes of the person on each system. Its `Cargo.toml` says
+  `publish = false`. <https://github.com/unicode-org/icu4x/tree/main/utils/host_info>
+- `GetLocaleInfoEx` with the locale of the user gives what the person changed, and Microsoft advises against
+  the flag that leaves that out.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex>
+- The portal for settings does not describe `org.gnome.desktop.interface`. Its page says that a desktop can have
+  other keys, which are not documented. GPUI 0.3.0 reads the size of the text and of the pointer there.
+  <https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html>
+- `jiff` 1.1.1 keeps the zone of the system for five minutes (`tz/system/mod.rs`).
 
 ## Places of windows
 
@@ -1895,6 +1980,13 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `save_todo` in the same file writes `git-rebase-todo` without the present step first, and adds it to `done`
+  after that. A kill that was aimed at that moment left the step in neither list in 138 of 408 tries.
+  `rebase-merge/end` counts the steps of both lists, with `exec`, `label` and `update-ref` and without
+  comments. Git writes it at the begin and with each `--continue`. `--edit-todo` does not write it, and keeps
+  the list from before as `git-rebase-todo.backup`. Read and tried on 2026-12-30.
+- `git revert` stops without `REVERT_HEAD` at a commit that is undone already, and `git revert --skip` goes on
+  from there. Tried with Git 2.54.0 on 2026-12-30.
 - `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
   2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
@@ -2101,13 +2193,17 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
 
 Read on 31 December 2026. An AI read it, and is no lawyer.
 
-- The linker takes parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp` into our `dxcompiler.dll`,
-  as its map shows. `crt-static` does it with the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes)
-  in our two programs. We did not make a map of those.
+- **In our `dxcompiler.dll`:** parts of `libucrt`, `libvcruntime`, `libcmt`, `libcpmt`, `atls` and `comsupp`, as its map shows.
+- **In our two programs:** `crt-static` links the [C runtime](https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes) into them.
+  The library of Rust 1.101.0 has `libc` 0.2.191, which names `libcmt` for that ([source](https://docs.rs/crate/libc/0.2.191/source/src/windows/mod.rs)), and Microsoft
+  says that the linker then uses "`libcmt.lib`, `libvcruntime.lib`, and `libucrt.lib`"
+  ([CRT library features](https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features)). The C++ library `libcpmt` comes "if you include one of the C++ standard library header
+  files". Of all our libraries for Windows only `blake3` builds C or assembly, and none builds C++. We did not make a map of the two programs.
 - The [terms of Visual Studio Enterprise 2026](https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/), which
-  the computers of GitHub have, say for each part of the "Distributable Code" that you distribute: "add significant primary functionality to it in your applications",
+  the computers of GitHub have, are a Word file, last updated on 1 October 2025. For each part of the "Distributable Code" that you distribute you must "add significant primary functionality to it in your applications",
   "require distributors and external end users to agree to terms that protect the Distributable Code at least as much as
-  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims".
+  these license terms", and "indemnify, defend, and hold harmless Microsoft from any claims, including attorneys’ fees, related to the distribution or use of your
+  applications, except to the extent that any claim is based solely on the Distributable Code".
 - The [list of that code](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) names DLLs and
   packages. We did not find `libcmt`, `libvcruntime`, `libcpmt`, `atls` or `comsupp` on it, so it is unclear what
   counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
@@ -2660,6 +2756,11 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
   a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
   `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
+  `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
+  what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
+  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.
 - **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public
