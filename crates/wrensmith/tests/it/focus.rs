@@ -22,7 +22,7 @@ use crate::person::*;
 use crate::stand_in::{StandIn, offered};
 
 /// Returns the name and the role of what has the focus.
-fn focused(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+pub(crate) fn focused(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
     let tree = cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
