@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Every package for Windows needs this file (ADR 0040). It comes from the source of its makers, new each time, so nothing
+# has to be kept or fetched. That takes about a quarter of an hour.
+name: Compiler for DirectX 12
+description: Builds made/dxcompiler.dll, on Windows, in a job that checked out this repository.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        repository: microsoft/DirectXShaderCompiler
+        ref: b6a4228f970e6900a4caaf54e8ba95bf0d22f939 # v1.10.2611
+        path: compiler/source
+    - name: Build
+      shell: pwsh
+      run: packaging\windows\compiler\build.ps1 "$PWD\compiler\source" "$PWD\made"
+    - name: It needs only Windows
+      shell: pwsh
+      run: packaging\windows\check-dlls.ps1 made\dxcompiler.dll

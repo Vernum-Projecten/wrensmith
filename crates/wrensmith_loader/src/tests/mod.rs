@@ -29,7 +29,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
 use bevy::ecs::observer::On;
-use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::ResMut;
 use bevy::ecs::world::World;
@@ -341,6 +341,24 @@ fn a_file_that_is_missing_or_wrong_does_not_stop_the_game() -> Answer {
             matches!(server.load_state(&scene), LoadState::Failed(_))
         })?;
         assert_eq!(game.children(entity), []);
+    }
+    Ok(())
+}
+
+/// The server holds the loader, so a loader that held the server would keep both, with every type of the game.
+#[test]
+fn nothing_is_left_when_a_game_goes() -> Answer {
+    let scene = scene("#Top HOUSE");
+    let mut game = Game::new(&[("top.bsn", &scene)])?;
+    game.spawn("top.bsn")?;
+    let registry = game.app.world().resource::<AppTypeRegistry>();
+    let registry = Arc::downgrade(&registry.internal);
+    drop(game);
+    let begun = Instant::now();
+    // A thread can still be at the end of its work.
+    while registry.strong_count() > 0 {
+        assert!(begun.elapsed() < LONG, "something keeps the game");
+        std::thread::sleep(Duration::from_millis(1));
     }
     Ok(())
 }

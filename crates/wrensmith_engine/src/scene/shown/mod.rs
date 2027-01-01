@@ -20,7 +20,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::app::App;
-use bevy::asset::{AssetServer, UntypedAssetId};
+use bevy::asset::UntypedAssetId;
 use bevy::ecs::entity::{Entity, EntityHashMap};
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::reflect::AppTypeRegistry;
@@ -43,7 +43,7 @@ use build::Builder;
 use left_out::LeftOut;
 use names::Names;
 pub(super) use stand::stand_again;
-use wrensmith_loader::host::{Size, forget_old_places, know_relationships};
+use wrensmith_loader::host::{Size, forget_old_places, know_relationships, server_of};
 use wrensmith_loader::values::{file_path, texts_in};
 
 /// Lets go of models that come too late.
@@ -120,11 +120,11 @@ pub(super) fn show(world: &mut World, path: &PathInProject, document: &Document)
     let loading = world.resource::<Files>().loading().clone();
     loading.show(Some(path.clone()), &files_of(document, &things, &[]));
     let shown = ShownScene::default();
-    let (files, server) = (
-        Arc::clone(&shown.files),
-        world.resource::<AssetServer>().clone(),
-    );
+    let (files, server) = (Arc::clone(&shown.files), server_of(world));
     loading.ask_whether_it_waits(Arc::new(move || {
+        let Some(server) = server.upgrade() else {
+            return false;
+        };
         let files = files.lock().unwrap_or_else(PoisonError::into_inner);
         files.iter().any(|file| {
             server.load_state(*file).is_loading()
