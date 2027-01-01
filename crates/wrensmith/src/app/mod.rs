@@ -234,6 +234,7 @@ fn add_panels(cx: &mut App) {
 pub fn add_items(menus: &mut Menus) {
     commands::add_items(menus);
     edit::add_items(menus);
+    scenes::tools::add_items(menus);
     theme::add_items(menus);
     window::add_items(menus);
     help::add_items(menus);

@@ -153,6 +153,7 @@ impl Engine {
         }
         let has = self.has_focus;
         link.input(Input::Focus { has });
+        self.give_tool(&link);
         self.stage = Stage::Runs(Running {
             link,
             since: cx.background_executor().now(),
@@ -222,6 +223,9 @@ impl Engine {
             News::Event(Event::Preparing { goes_on }) => running.is_preparing = goes_on,
             // One can come late, and the folder is back since then. So it is not said here which it is.
             News::Event(Event::FolderMissing { .. }) => return self.lack_the_folder(cx),
+            News::Event(Event::ViewChanged { state, .. }) => {
+                return self.hear_of_the_view(&state, cx);
+            }
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,
             News::Event(Event::Problem {

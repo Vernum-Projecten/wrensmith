@@ -17,11 +17,14 @@ use gpui_kit::{
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
 use super::inputs::{self, Held};
-use super::name;
+use super::{name, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::Document;
 use crate::project::Project;
+
+/// Where the keys of the view count. A text field over it keeps its own.
+pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
 
 /// The tab of one scene.
 pub(super) struct SceneView {
@@ -178,16 +181,16 @@ impl Render for SceneView {
                 }
             },
         );
+        let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
         let view = div()
+            .key_context("SceneView")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
-            .flex_1()
-            .w_full()
-            .min_h_0()
+            .size_full()
             .relative()
             .bg(cx.theme().tab_bar)
             .child(
@@ -203,6 +206,15 @@ impl Render for SceneView {
                     .when(!is_live, |view| view.opacity(0.35)),
             )
             .children(card);
+        // The bar is beside the view for the keyboard, so the engine hears no key that is for a button.
+        let view = div()
+            .flex_1()
+            .w_full()
+            .min_h_0()
+            .relative()
+            .when(tool.is_some(), |view| tools::handle(view, cx))
+            .child(view)
+            .children(tool.map(|tool| tools::bar(tool, cx)));
         v_flex()
             .relative()
             .size_full()

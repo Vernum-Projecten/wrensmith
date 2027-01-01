@@ -7,6 +7,7 @@
 //! - `look`: finds the scenes on the disk
 //! - `open`: the scenes that are open, with the desk that holds them
 //! - `view`: the tab of one scene
+//! - `tools`: the handles that move, turn and scale
 //! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
 //! - `add`: the window with what a person can put into a scene
@@ -24,6 +25,7 @@ mod list;
 mod look;
 pub(crate) mod open;
 pub(crate) mod reasons;
+pub(crate) mod tools;
 mod view;
 mod words;
 

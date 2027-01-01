@@ -139,6 +139,7 @@ shows them with their keys. They come with the first panel.
 | Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
+| Select, Move, Turn or Scale in the 3D view | `Q`, `W`, `E`, `R` | SCN-7 |
 
 ### In the terminal
 
@@ -252,6 +253,10 @@ same. The name is that of the key context in the code.
 | `AboutWindow` | `Escape` | Closes the About window |
 | `SettingsWindow` | `Escape` | Empties the search, or closes the editor settings |
 | `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
+| `SceneView && !Input` | `q` | Lets a click only select |
+| `SceneView && !Input` | `w` | Shows the handles that move |
+| `SceneView && !Input` | `e` | Shows the handles that turn |
+| `SceneView && !Input` | `r` | Shows the handles that scale |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 

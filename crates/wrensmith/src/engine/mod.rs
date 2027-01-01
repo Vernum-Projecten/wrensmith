@@ -18,6 +18,7 @@
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
 //! - `trusted`: the folder that it may open
+//! - `viewing`: the tool in its view
 
 mod blame;
 mod closed;
@@ -30,6 +31,7 @@ mod screen;
 mod showing;
 mod tries;
 mod trusted;
+mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -37,7 +39,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
-use wrensmith_link::message::{Input, PathInProject, Refusal, ViewSize};
+use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ViewSize};
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
@@ -50,6 +52,7 @@ use running::Stage;
 use showing::NotTaken;
 use tries::Tries;
 use trusted::Trusted;
+use viewing::Viewing;
 
 pub(crate) use folder::LacksTheFolder;
 pub(crate) use problems::Problem;
@@ -72,6 +75,7 @@ pub(crate) struct Engine {
     scenes: Entity<OpenScenes>,
     /// The scene that the engine has in its view.
     in_view: Option<PathInProject>,
+    viewing: Viewing,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -139,6 +143,7 @@ impl Engine {
             has_focus: false,
             view: None,
             in_view: None,
+            viewing: Viewing::default(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),
@@ -289,14 +294,16 @@ impl Engine {
         }
     }
 
-    /// Hands over what a person does in the view of a scene, when it is the one in use.
-    pub(crate) fn input(&self, scene: &PathInProject, input: Input) {
+    /// Hands over what a person does in the view of a scene, when it is the one in use. Returns its number then.
+    pub(crate) fn input(&self, scene: &PathInProject, input: Input) -> Option<InputNumber> {
         if let Stage::Runs(running) = &self.stage
             && self.front.as_ref() == Some(scene)
         {
             let number = running.link.input(input);
             tracing::trace!(number = number.get(), "an input goes to the engine");
+            return Some(number);
         }
+        None
     }
 
     /// Notes whether the keyboard belongs to the view of a scene.

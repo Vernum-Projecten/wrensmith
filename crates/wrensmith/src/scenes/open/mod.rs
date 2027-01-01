@@ -17,12 +17,13 @@ use std::time::Duration;
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{
-    Ask, Closing, Desk, DeskError, Kept, News, Pending, Project, ProjectNews, Unsaved, kept_scenes,
+    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, Project, ProjectNews, Unsaved,
+    kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
-    AnswerFileChange, Event, FileAnswer, LoadScene, LookAtScene, PathInProject, ProjectFolder,
+    AnswerFileChange, Event, FileAnswer, InputNumber, LoadScene, LookAtScene, PathInProject, ProjectFolder,
     Redo, Refusal, SaveScene, SceneFile, SceneState, Undo,
 };
 use wrensmith_project::ProjectRoot;
@@ -89,6 +90,8 @@ pub(crate) struct OpenScenes {
     scenes: BTreeMap<PathInProject, Opened>,
     /// How the last save of each scene goes, for its tab.
     saving: BTreeMap<PathInProject, Saving>,
+    /// Where things are while a person drags them. No scene has that yet.
+    dragged: Option<DragView>,
     /// The scenes whose tab is gone. Such a one closes as soon as the disk has it.
     left: BTreeSet<PathInProject>,
     /// The scenes with unsaved edits that an earlier desk left.
@@ -372,8 +375,17 @@ impl OpenScenes {
         };
         held.project = Some(project);
         self.hears = Some(cx.spawn(async move |this, cx| {
-            while let Some(news) = news.next().await {
-                if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
+            while let Some(new) = news.next().await {
+                let goes_on = this.update(cx, |this, cx| {
+                    if matches!(new, News::Dragged | News::DragOver) {
+                        // Only after a look the desk says that there is more.
+                        this.dragged = news.dragged();
+                        cx.notify();
+                    } else {
+                        this.hear(new, cx);
+                    }
+                });
+                if goes_on.is_err() {
                     return;
                 }
             }
@@ -465,7 +477,6 @@ impl OpenScenes {
             // Whether something stands in it is in how it stands.
             News::InView { scene, .. } => cx.emit(Heard::InView(scene)),
             News::NotInView { scene, error } => cx.emit(Heard::NotInView { scene, error }),
-            // No part of the app shows a drag yet.
             _ => {}
         }
     }
@@ -515,6 +526,25 @@ impl OpenScenes {
             }));
             Ok(state)
         })
+    }
+
+    /// Returns where things are while a person drags them in this scene.
+    pub(crate) fn dragged(&self, scene: &PathInProject) -> Option<&DragView> {
+        self.dragged.as_ref().filter(|drag| drag.scene == *scene)
+    }
+
+    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already.
+    pub(crate) fn drag_begins(&self, press: InputNumber) {
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.drag_begins(press, false);
+        }
+    }
+
+    /// Says that the person let go, after the engine heard it.
+    pub(crate) fn drag_ends(&self, press: InputNumber) {
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.let_go(press);
+        }
     }
 
     /// Saves a scene as [`Self::save`] does, and keeps how that goes for its tab.

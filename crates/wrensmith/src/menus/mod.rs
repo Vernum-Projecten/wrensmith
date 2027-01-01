@@ -95,6 +95,11 @@ impl Menus {
         self.push(place, name.into(), Does::Action(Box::new(action)), false);
     }
 
+    /// Adds such a command for an action that is in a list with others.
+    pub(crate) fn boxed_command(&mut self, place: Place, name: Text, action: Box<dyn Action>) {
+        self.push(place, name.into(), Does::Action(action), false);
+    }
+
     /// Adds such a command with a shortcut that works in every window.
     pub fn command_with_keys(
         &mut self,

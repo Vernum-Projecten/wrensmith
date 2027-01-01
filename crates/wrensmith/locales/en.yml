@@ -1124,6 +1124,14 @@ add:
     scene: "The scene did not take it. Try again."
 
 # The tab of one scene, with its 3D view.
+# The tools for the handles in the 3D view.
+tools:
+  tools: "Tools"
+  select: "Select"
+  move: "Move"
+  turn: "Turn"
+  scale: "Scale"
+
 scene:
   view: "3D view of %{name}"
   save: "Save"

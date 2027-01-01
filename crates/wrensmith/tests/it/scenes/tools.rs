@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The tools for the handles in the view (SCN-7).
+
+use super::kept::wait_without;
+use super::*;
+
+const NOT_SAVED: &str = "island.bsn, Not saved yet";
+
+/// Opens a scene and waits for its picture. The view has the keyboard then.
+fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, folder) = prepare(&[scene]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose(scene, window, cx);
+    wait_for("the picture", cx, draws(scene));
+    (desk, window)
+}
+
+fn is_chosen(tool: &'static str) -> impl Fn(&Window) -> bool {
+    move |window| {
+        let tools = window.find_all(tool);
+        tools.iter().any(|tool| tool.selected() == Some(true))
+    }
+}
+
+fn inputs(desk: &Desk) -> String {
+    fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_tool_comes_with_its_key_its_button_and_its_command(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_for("the first tool", cx, is_chosen("select"));
+    for (key, tool) in [
+        ("w", "move"),
+        ("e", "turn"),
+        ("r", "scale"),
+        ("q", "select"),
+    ] {
+        press(window, key, cx);
+        wait_for(tool, cx, is_chosen(tool));
+    }
+    click("turn", cx);
+    wait_for("turn", cx, is_chosen("turn"));
+    // After a click the keys belong to the view again.
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    act(window, "scene::ScaleTool", cx);
+    wait_for("scale", cx, is_chosen("scale"));
+    // The engine hears nothing of these keys.
+    assert!(!inputs(&desk).contains("Sign('w')"));
+}
+
+#[gpui_kit::test]
+fn the_camera_flies_with_the_keys_while_a_button_is_down(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_for("the first tool", cx, is_chosen("select"));
+    let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, Modifiers::default());
+    person.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    press(window, "w", cx);
+    wait_so("the flight", cx, |_| inputs(&desk).contains("Sign('w')"));
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    press(window, "e", cx);
+    wait_for("turn", cx, is_chosen("turn"));
+}
+
+#[gpui_kit::test]
+fn a_new_engine_gets_the_same_tool(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, |window| {
+        draws("island.bsn")(window) && is_chosen("move")(window)
+    });
+}
+
+#[gpui_kit::test]
+fn a_flat_scene_has_no_tools(cx: &mut TestAppContext) {
+    let (desk, window) = open("flat.bsn", cx);
+    press(window, "w", cx);
+    wait_so("the key", cx, |_| inputs(&desk).contains("Sign('w')"));
+    assert!(look(window, cx, |window| window.find_all("move").is_empty()).unwrap());
+}
+
+/// Takes the thing in the middle of the view and moves it, and does not let go.
+fn begin_a_drag(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Point<gpui_kit::Pixels> {
+    let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let to = middle + point(px(30.), px(0.));
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, Modifiers::default());
+    person.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    person.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    to
+}
+
+fn let_go(at: gpui_kit::Point<gpui_kit::Pixels>, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(
+        at,
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+}
+
+fn can_undo(window: &Window) -> bool {
+    window.find_all("bar-undo").iter().any(|it| it.enabled())
+}
+
+fn save(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without(NOT_SAVED, cx);
+    fs::read_to_string(desk.path("herd/assets/island.bsn")).unwrap()
+}
+
+#[gpui_kit::test]
+fn a_drag_with_each_tool_is_one_step_of_undo(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    let before = save(&desk, window, cx);
+    for (key, tool, part) in [
+        ("w", "move", "translation"),
+        ("e", "turn", "rotation"),
+        ("r", "scale", "scale"),
+    ] {
+        press(window, key, cx);
+        wait_for(tool, cx, is_chosen(tool));
+        let at = begin_a_drag(window, cx);
+        // Outside the window it goes on.
+        let outside = at - point(px(5_000.), px(0.));
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
+        let_go(outside, window, cx);
+        wait_words(NOT_SAVED, cx);
+        let text = save(&desk, window, cx);
+        assert!(text.contains(part), "{text}");
+        press(window, keys("cmd-z", "ctrl-z"), cx);
+        wait_words(NOT_SAVED, cx);
+        assert_eq!(save(&desk, window, cx), before);
+        wait_for("no more steps", cx, |window| !can_undo(window));
+    }
+}
+
+#[gpui_kit::test]
+fn escape_takes_a_drag_back(cx: &mut TestAppContext) {
+    let (_desk, window) = open("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = begin_a_drag(window, cx);
+    wait_for("the drag", cx, can_undo);
+    press(window, "escape", cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+    let_go(at, window, cx);
+    cx.run_until_parked();
+    assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
+}
+
+/// The scene has no step before the first drag ends.
+#[gpui_kit::test]
+fn undo_takes_the_very_first_drag_back(cx: &mut TestAppContext) {
+    let (_desk, window) = open("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = begin_a_drag(window, cx);
+    wait_for("the drag", cx, can_undo);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_for("a step to do again", cx, |window| {
+        !can_undo(window) && window.find_all("bar-redo").iter().any(|it| it.enabled())
+    });
+    let_go(at, window, cx);
+    cx.run_until_parked();
+    assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
+}

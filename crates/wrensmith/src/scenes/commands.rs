@@ -59,10 +59,12 @@ impl Can {
     /// Returns nothing while no open scene is in the view.
     fn of(project: &Entity<Project>, cx: &App) -> Option<Self> {
         let engine = project.read(cx).engine().read(cx);
-        match engine.scenes().read(cx).get(engine.scene_in_view()?)? {
+        let (scenes, scene) = (engine.scenes().read(cx), engine.scene_in_view()?);
+        match scenes.get(scene)? {
             Opened::IsOpen(state) => Some(Self {
                 save: state.is_unsaved || state.file == SceneFile::Gone,
-                undo: state.undo.is_some(),
+                // Undo takes a drag back too, and the first one of a scene is no step yet.
+                undo: state.undo.is_some() || scenes.dragged(scene).is_some(),
                 redo: state.redo.is_some(),
             }),
             _ => None,

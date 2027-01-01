@@ -8,7 +8,9 @@
 //! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
-//! `end_as_wanted`.
+//! `end_as_wanted`. A scene with `flat` in its name has no handles.
+
+mod hand;
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -23,6 +25,8 @@ use wrensmith_link::message::{
     Asked, CameraStand, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject,
     PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, Text, ViewState,
 };
+
+use hand::Hand;
 
 /// Longer than any test. It ends a process that a test forgot.
 const LONG: Duration = Duration::from_secs(180);
@@ -48,7 +52,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     // The first input over each scene is that everything went up.
     let (mut without, mut shown) = (0, None);
     let mut fading = None;
+    let mut hand = Hand::default();
     while let Some(message) = link.next_within(LONG) {
+        let Some(message) = hand.hear(message, &link)? else {
+            continue;
+        };
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
                 let Some(reply) = may_open(&link, reply, &program)? else {
@@ -66,17 +74,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let scene = question.scene.as_str();
                 writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, Moment::Scene)?;
-                if scene.contains("slow") {
-                    File::create(program.with_file_name("asked"))?;
-                    wait(&program.with_file_name("goes-on"));
-                }
                 crash_because_of(scene, &program)?;
                 if scene.contains("waits") {
                     open.push(reply);
                     continue;
-                }
-                if scene.contains("prepares") {
-                    link.tell(Event::Preparing { goes_on: true })?;
                 }
                 if scene.contains("lacks") && lacks {
                     File::create(program.with_file_name("lacked"))?;
@@ -93,6 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 for problem in problems(&question.scene) {
                     link.tell(problem)?;
                 }
+                hand.show(&question.scene, &link)?;
                 if scene.contains("fading") {
                     fading = Some(question.scene.clone());
                 }
@@ -276,8 +278,13 @@ fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
     crash()
 }
 
-/// Crashes with some scenes: until a test repairs it, or the first time only.
+/// Waits with a slow scene until the test lets it go on. Crashes with some others: until a test repairs it, or the
+/// first time only.
 fn crash_because_of(scene: &str, program: &Path) -> io::Result<()> {
+    if scene.contains("slow") {
+        File::create(program.with_file_name("asked"))?;
+        wait(&program.with_file_name("goes-on"));
+    }
     if scene.contains("crash") && !program.with_file_name("repaired").exists() {
         crash();
     }
@@ -411,13 +418,15 @@ fn odd(scene: &PathInProject) -> Vec<Event> {
     ]
 }
 
-/// Returns what is wrong with a scene, by its name.
+/// Returns what the engine says about a scene, by its name.
 fn problems(scene: &PathInProject) -> Vec<Event> {
     let name = scene.as_str();
     if name.contains("odd") {
         odd(scene)
     } else if name.contains("fading") {
         vec![wrong(scene)]
+    } else if name.contains("prepares") {
+        vec![Event::Preparing { goes_on: true }]
     } else {
         Vec::new()
     }

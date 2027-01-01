@@ -12,7 +12,7 @@ use gpui_kit::{
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels,
     ScrollDelta, ScrollEvent, Window,
 };
-use wrensmith_link::message::{Button, Input, Key, Modifiers, Point, Scroll};
+use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
 use super::view::SceneView;
 
@@ -22,6 +22,8 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
+    /// The press of the left button that is down.
+    drag: Option<InputNumber>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
@@ -29,9 +31,15 @@ pub(super) struct Held {
     has_platform: bool,
 }
 
+impl Held {
+    pub(super) const fn has_buttons(&self) -> bool {
+        !self.buttons.is_empty()
+    }
+}
+
 impl SceneView {
-    fn give(&self, input: Input, cx: &Context<Self>) {
-        self.engine.read(cx).input(&self.scene, input);
+    fn give(&self, input: Input, cx: &Context<Self>) -> Option<InputNumber> {
+        self.engine.read(cx).input(&self.scene, input)
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
@@ -64,7 +72,20 @@ impl SceneView {
             MouseButton::Navigate(NavigationDirection::Back) => Button::Back,
             MouseButton::Navigate(NavigationDirection::Forward) => Button::Forward,
         };
-        self.give(Input::Button { button, down }, cx);
+        let number = self.give(Input::Button { button, down }, cx);
+        if button != Button::Left {
+            return;
+        }
+        // The desk makes one edit of a whole drag.
+        let scenes = self.engine.read(cx).scenes().read(cx);
+        if down {
+            self.held.drag = number;
+            if let Some(press) = number {
+                scenes.drag_begins(press);
+            }
+        } else if let Some(press) = self.held.drag.take() {
+            scenes.drag_ends(press);
+        }
     }
 
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {

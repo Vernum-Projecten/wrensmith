@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
+    Keystroke, Menu, MenuItem, Modifiers, OperatingSystem, ParentElement, Render, TestAppContext,
     VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
@@ -74,6 +74,10 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Cut",
         "Paste",
         "Select all",
+        "Select",
+        "Move",
+        "Turn",
+        "Scale",
         "Add something…",
         "Run the game",
         "Stop the game",
@@ -112,6 +116,10 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "Stop trusting this project",
             "Close window",
             "Close project",
+            "Select",
+            "Move",
+            "Turn",
+            "Scale",
             "Add something…",
             "Find a command…",
             "Run the game",
@@ -248,6 +256,10 @@ fn shortcuts_use_the_modifier_of_the_system() {
             let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
             // Escape and the function keys need no modifier.
             let plain = stroke.key == "escape" || stroke.key == "f11";
+            // In a part, a key can stand for itself.
+            if shortcut.context() != WINDOW_CONTEXT && stroke.modifiers == Modifiers::default() {
+                continue;
+            }
             assert_eq!(stroke.modifiers.platform, mac && !plain, "{stroke:?}");
             if !mac {
                 assert_eq!(stroke.modifiers.control, !plain, "{stroke:?}");

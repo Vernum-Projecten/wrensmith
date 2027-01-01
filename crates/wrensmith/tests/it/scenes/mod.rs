@@ -14,6 +14,7 @@ mod held;
 mod kept;
 mod refused;
 mod saving;
+mod tools;
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -553,7 +554,7 @@ fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) 
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let outside = view.origin - point(px(5.), px(5.));
     let none = Modifiers::default();
     let mut person = VisualTestContext::from_window(window, cx);
@@ -569,26 +570,26 @@ fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) 
         ..Default::default()
     });
     let pointer = [
-        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "PointerMoved { to: Point { x: 20.0, y: 400.0 } }",
         "Button { button: Right, down: true }",
         "PointerMoved { to: Point { x: -10.0, y: -10.0 } }",
         "Button { button: Right, down: false }",
         "PointerLeft",
-        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "PointerMoved { to: Point { x: 20.0, y: 400.0 } }",
         "Wheel { by: Lines { by: Point { x: -1.0, y: -2.0 } } }",
     ];
     wait_so("the pointer", cx, |_| came(&desk, &pointer));
-    press(window, "w", cx);
+    press(window, "a", cx);
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_event(KeyUpEvent {
-        keystroke: Keystroke::parse("w").unwrap(),
+        keystroke: Keystroke::parse("a").unwrap(),
     });
     // The key of the app goes to the next part, and the engine does not hear it.
     press(window, "tab", cx);
     let keys = [
         "Focus { has: true }",
-        "Key { key: Sign('w'), down: true, again: false }",
-        "Key { key: Sign('w'), down: false, again: false }",
+        "Key { key: Sign('a'), down: true, again: false }",
+        "Key { key: Sign('a'), down: false, again: false }",
         "Focus { has: false }",
     ];
     wait_so("the keys", cx, |_| came(&desk, &keys));
@@ -647,23 +648,23 @@ fn what_goes_up_while_the_engine_is_busy_is_not_lost(cx: &mut TestAppContext) {
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let none = Modifiers::default();
     VisualTestContext::from_window(window, cx).simulate_mouse_down(
         inside,
         MouseButton::Right,
         none,
     );
-    key_down("w", window, cx);
+    key_down("a", window, cx);
     // The engine hangs with this one.
     key_down("z", window, cx);
     wait_words("The 3D view is busy", cx);
     VisualTestContext::from_window(window, cx).simulate_mouse_up(inside, MouseButton::Right, none);
-    key_up("w", window, cx);
+    key_up("a", window, cx);
     fs::write(desk.path("programs/goes-on"), "").unwrap();
     let up = [
         "Button { button: Right, down: false }",
-        "Key { key: Sign('w'), down: false, again: false }",
+        "Key { key: Sign('a'), down: false, again: false }",
     ];
     wait_so("what went up", cx, |_| came(&desk, &up));
 }
@@ -677,7 +678,7 @@ fn a_key_goes_up_also_when_shift_changed_its_name(cx: &mut TestAppContext) {
     activate(window, cx);
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    key_down("w", window, cx);
+    key_down("a", window, cx);
     for (down, up) in [("!", "1"), ("2", "@"), ("\u{df}", "?"), ("\u{e9}", "2")] {
         key_down(down, window, cx);
         key_up(up, window, cx);
@@ -685,8 +686,8 @@ fn a_key_goes_up_also_when_shift_changed_its_name(cx: &mut TestAppContext) {
         let up = format!("Key {{ key: Sign({sign:?}), down: false, again: false }}");
         wait_so("the key", cx, |_| came(&desk, &[&up]));
     }
-    let w = "Key { key: Sign('w'), down: false";
-    assert!(!came(&desk, &[w]), "this one is still down");
+    let a = "Key { key: Sign('a'), down: false";
+    assert!(!came(&desk, &[a]), "this one is still down");
 }
 
 #[gpui_kit::test]
@@ -804,7 +805,7 @@ fn a_button_stays_down_while_another_one_clicks(cx: &mut TestAppContext) {
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let (left, right, none) = (MouseButton::Left, MouseButton::Right, Modifiers::default());
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_mouse_down(inside, right, none);
@@ -830,7 +831,7 @@ fn a_key_goes_up_also_when_alt_gr_changed_its_name(cx: &mut TestAppContext) {
     activate(window, cx);
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    for (down, up) in [("@", "q"), ("q", "@")] {
+    for (down, up) in [("@", "l"), ("l", "@")] {
         key_down(down, window, cx);
         // The app took this one when it went down.
         key_up("enter", window, cx);
