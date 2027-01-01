@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -518,6 +519,8 @@ fn draw(
         button("look-inside", name)
             // Every row has such a button, so a screen reader says which one this is.
             .accessibility_label(format!("{}: {title}", SharedString::from(name)))
+            // So its text has the colour that belongs to its background, also in a contrast theme of Windows.
+            .secondary()
             .outline()
             .flex_shrink_0()
             .on_click(move |_, _, cx| {

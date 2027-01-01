@@ -8,6 +8,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -140,6 +141,8 @@ pub(super) fn draw(
             )
             .child(at_start(
                 button("show-more", Text::new("trust.show_more"))
+                    // So its text has the colour that belongs to its background, also in a contrast theme of Windows.
+                    .secondary()
                     .outline()
                     .on_click(move |_, window, cx| {
                         opening.update(cx, |opening, cx| opening.next_page(row, is_last, cx));
