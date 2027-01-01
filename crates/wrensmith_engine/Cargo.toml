@@ -18,8 +18,6 @@ base64.workspace = true
 image = { workspace = true, features = ["hdr", "jpeg", "png"] }
 ktx2.workspace = true
 percent-encoding.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 sysinfo.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -63,9 +61,15 @@ features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc.workspace = true
 
+# Puts the version in the .exe.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
+wrensmith_desk.workspace = true
 
 [lints]
 workspace = true

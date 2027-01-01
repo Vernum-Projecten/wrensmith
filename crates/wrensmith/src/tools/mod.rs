@@ -24,6 +24,7 @@ use wrensmith_project::Folders;
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::trust::OwnFolders;
 
+use crate::tasks::LastWork;
 use crate::updates::NewUpdater;
 use crate::{computer, tasks};
 
@@ -258,10 +259,10 @@ pub(crate) fn own(cx: &App) -> Task<Option<Own>> {
     })
 }
 
-/// Ends every program that the app started. The end of the app waits for the task.
-pub(crate) fn end_all(cx: &App) -> Option<Task<()>> {
+/// Returns what ends every program that the app started, for the end of the app.
+pub(crate) fn end_all(cx: &App) -> Option<LastWork> {
     let programs = cx.try_global::<Tools>()?.opened.get()?.clone()?;
-    Some(cx.background_spawn(async move {
+    Some(Box::new(move || {
         if let Err(error) = programs.end_all(ENDING) {
             tracing::warn!(%error, "a program is still running while the app ends");
         }

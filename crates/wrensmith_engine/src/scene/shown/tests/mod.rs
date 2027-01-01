@@ -4,6 +4,7 @@
 //! The view follows each edit, and then has the same as a view that was made anew.
 
 mod bases;
+mod games;
 
 use std::any::TypeId;
 use std::collections::BTreeMap;
@@ -33,7 +34,8 @@ use super::{ShownScene, show, take};
 use crate::desk;
 use crate::scene::problems::Problems;
 use crate::scene::source::Loader;
-use crate::scene::{KnownTypes, Scenes, add, edit, opened, split_done};
+use crate::scene::types::KnownTypes;
+use crate::scene::{Scenes, add, edit, opened};
 
 /// Points to another thing, as a component of a game does.
 #[derive(Clone, Component, Copy, Debug, PartialEq, Reflect)]
@@ -137,11 +139,13 @@ fn scene(app: &App) -> &OpenScene {
 
 /// Changes the scene as the app does.
 fn change(app: &mut App, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> bool {
-    let changed: Option<Result<(), ()>> = edit(app.world_mut(), &path(), |opened| {
-        let done = go(&mut opened.scene).ok_or(())?;
-        Ok(((), split_done(done).1))
+    let mut changed = false;
+    edit(app.world_mut(), &path(), |scene| {
+        let done = go(scene);
+        changed = done.is_some();
+        done.unwrap_or_default().changes
     });
-    changed == Some(Ok(()))
+    changed
 }
 
 fn run(app: &mut App, wanted: Edit) -> bool {
@@ -181,6 +185,18 @@ fn check(app: &App, anew: &mut App) {
     let expected = look(anew.world());
     take(anew.world_mut());
     let text = scene(app).document().write();
+    // Nothing moved here, so the world has each thing where the scene has it.
+    let shown = app.world().resource::<ShownScene>();
+    for thing in &scene(app).document().all_things() {
+        let entity = &shown.things[thing];
+        let place = app.world().get::<Transform>(*entity).copied();
+        assert_eq!(shown.place_of(*thing), place, "{thing:?} in {text}");
+        let parent = app.world().get::<ChildOf>(*entity).map(ChildOf::parent);
+        let known = shown.parent_of(*thing);
+        let known = known.and_then(|parent| shown.entity_of(parent));
+        assert_eq!(known, parent, "{thing:?} in {text}");
+    }
+    assert!(shown.places.len() <= shown.things.len() && shown.parents.len() <= shown.things.len());
     let mut found = look(app.world());
     for (thing, expected) in expected {
         assert_eq!(found.remove(&thing), Some(expected), "{thing:?} in {text}");

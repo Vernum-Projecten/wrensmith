@@ -20,7 +20,7 @@ permissions: {}
 jobs:
   website:
     name: website
-    # The compiler for DirectX has releases too (ADR 0040), and these are no version of the app.
+    # Only a tag such as v1.2.3 is a version of the app, and a trial of the release has another one.
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 5

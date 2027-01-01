@@ -24,6 +24,7 @@ use wrensmith_project::window_place::{
 use wrensmith_project::{Folders, ProjectRoot};
 
 use crate::saving::Inbox;
+use crate::tasks::LastWork;
 use crate::theme::title_bar_height;
 
 pub(crate) use remembered::Remembered;
@@ -188,13 +189,13 @@ fn save(which: Which, place: WindowPlace, cx: &mut App) -> Option<Task<()>> {
     Some(cx.background_spawn(async move { file.work() }))
 }
 
-/// Saves every place that did not settle yet. The end of the app waits for the task.
-pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
+/// Returns what saves every place that did not settle yet, for the end of the app.
+pub(crate) fn save_the_rest(cx: &mut App) -> Option<LastWork> {
     let open = cx.try_global::<Places>()?.open.clone();
     for window in open.iter().filter_map(WeakEntity::upgrade) {
         window.update(cx, |window, cx| window.save_now(cx));
     }
     let file = Arc::clone(&cx.global::<Places>().file);
     // It also waits for a job that is busy.
-    Some(cx.background_spawn(async move { file.work() }))
+    Some(Box::new(move || file.work()))
 }

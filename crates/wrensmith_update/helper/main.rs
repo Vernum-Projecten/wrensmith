@@ -56,6 +56,10 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
             // It is stopped, and then this file has to go away too.
             let folder = env::args_os().nth(2).ok_or("no folder")?;
             std::fs::write(std::path::Path::new(&folder).join("left"), "")?;
+            // A lock goes when the program is gone, in whatever way.
+            let held = env::var_os("WRENSMITH_TEST_HELD").map(std::fs::File::create);
+            let held = held.transpose()?;
+            held.as_ref().map(std::fs::File::lock).transpose()?;
             std::thread::sleep(Duration::from_mins(5));
         }
         ("ready", version) => writeln!(

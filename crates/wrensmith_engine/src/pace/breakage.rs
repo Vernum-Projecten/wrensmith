@@ -3,10 +3,10 @@
 
 use bevy::ecs::resource::Resource;
 use bevy::render::error_handler::{ErrorType, RenderError};
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use crate::start::explain;
-use crate::trouble::Trouble;
 
 /// Why the engine cannot draw any more, for the user.
 #[derive(Debug, Resource)]

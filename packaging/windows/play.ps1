@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Installs the app, opens a new project in it, trusts it and plays it, all with the keys as a person can.
+# Installs the app, opens a new project in it, trusts it, plays it, opens its scene and removes the app, all as a person
+# can. The engine has to take our compiler for DirectX 12 for that (ADR 0040). Whether the scene is right, a person sees in the picture.
 #   play.ps1 <the .msi> <folder with the project "played"> <new folder for the pictures>
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
 # It needs what a game of Bevy needs to build, and a computer that is thrown away.
@@ -9,10 +10,12 @@ param([Parameter(Mandatory)] [string] $Package, [Parameter(Mandatory)] [string] 
 $ErrorActionPreference = 'Stop'
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith\wrensmith.exe'
 $project = Join-Path (Resolve-Path $Projects).Path 'played'
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type -Name Window -Namespace Play -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);
 '@
 $Pictures = (New-Item -ItemType Directory $Pictures).FullName
 $keys = New-Object -ComObject WScript.Shell
@@ -40,6 +43,32 @@ function Send-Keys([string[]] $Each) {
   if (-not $keys.AppActivate($running.Id)) { Write-Host 'the app did not come to the front' }
   foreach ($key in $Each) { Start-Sleep 1; $keys.SendKeys($key) }
 }
+# Clicks on what a screen reader calls by this name. An app tells the names only after the first question.
+# https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.findfirst
+function Open-Named([string] $Name) {
+  $called = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
+  for ($i = 0; $i -lt 30; $i++) {
+    $running.Refresh()
+    $window = [Windows.Automation.AutomationElement]::FromHandle($running.MainWindowHandle)
+    $found = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $called)
+    if ($found) {
+      $null = $keys.AppActivate($running.Id)
+      Start-Sleep 1
+      $place = $found.Current.BoundingRectangle
+      $null = [Play.Window]::SetCursorPos($place.X + $place.Width / 2, $place.Y + $place.Height / 2)
+      # The left button goes down and up.
+      foreach ($what in 2, 4) { [Play.Window]::mouse_event($what, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }
+      return
+    }
+    Start-Sleep 1
+  }
+  Stop-Here "nothing in the window is called `"$Name`""
+}
+# Returns the last line in which the engine says what it draws with.
+function Get-Drawing {
+  Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Wrensmith\logs\*.log') | Get-Content |
+    Where-Object { $_ -like '*engine: *the engine draws with this*' } | Select-Object -Last 1
+}
 function Get-Files {
   Get-ChildItem $project -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($project.Length + 1) } |
     Where-Object { $_ -notlike 'target\*' } | Sort-Object
@@ -59,7 +88,7 @@ Send-Keys '{TAB}', '{TAB}', '{ENTER}'
 Start-Sleep 15
 Save-Screen trusted
 $game = $null
-for ($minute = 1; $minute -le 40 -and -not $game; $minute++) {
+for ($minute = 1; $minute -le 55 -and -not $game; $minute++) {
   # The key does nothing until the first build is done.
   Send-Keys '{F5}'
   for ($i = 0; $i -lt 30 -and -not $game; $i++) {
@@ -69,7 +98,9 @@ for ($minute = 1; $minute -le 40 -and -not $game; $minute++) {
   }
   if (-not $game) { Write-Host "no game yet, minute $minute"; Save-Screen building }
 }
-if (-not $game) { Stop-Here 'the game has no window after 40 minutes' }
+if (-not $game) { Stop-Here 'the game has no window after 55 minutes' }
+# Without this, .NET does not know the exit code later.
+$null = $game.Handle
 Start-Sleep 20
 Save-Screen game
 $game.Refresh()
@@ -87,9 +118,20 @@ if ($colours -lt 100) { Stop-Here "the game shows nothing, only $colours colours
 Write-Host "the game was asked to close: $($game.CloseMainWindow())"
 if (-not $game.WaitForExit(60000)) { Stop-Here 'the game does not end' }
 Write-Host "the game ended with $($game.ExitCode)"
+# A game that Bevy closes gives 0. A panic and a crash give another number.
+if ($game.ExitCode -ne 0) { Stop-Here "the game went wrong when it was closed: $($game.ExitCode)" }
 Start-Sleep 5
 if ($running.HasExited) { Stop-Here 'the app ended with the game' }
 Save-Screen after
+Open-Named 'first.bsn, scenes'
+$drawing = $null
+for ($i = 0; $i -lt 60 -and -not $drawing; $i++) { Start-Sleep 2; $drawing = Get-Drawing }
+if (-not $drawing) { Stop-Here 'the engine does not say what it draws with' }
+Write-Host $drawing
+Start-Sleep 20
+Save-Screen scene
+# Without our file, or when it cannot be loaded, the engine takes the slow one of Windows and says so.
+if ((Get-Drawing) -notlike '*compiler="dxcompiler.dll"*') { throw 'the installed engine does not use our compiler' }
 # The first one closes the project, and the app shows all projects then.
 for ($i = 0; $i -lt 2 -and -not $running.HasExited; $i++) {
   $running.Refresh()
@@ -101,4 +143,12 @@ $after = @(Get-Files)
 Write-Host "new files in the project: $($after | Where-Object { $_ -notin $before })"
 $gone = @($before | Where-Object { $_ -notin $after })
 if ($gone) { throw "a file of the project is gone: $gone" }
-Write-Host 'the installed app opened, trusted and played a project'
+# The app goes, and the project stays as it is.
+function Get-Hashes { foreach ($file in Get-Files) { "$file $((Get-FileHash -LiteralPath (Join-Path $project $file)).Hash)" } }
+$whole = (Get-Hashes) -join "`n"
+$installer = Start-Process msiexec -Wait -PassThru -ArgumentList "/x `"$((Resolve-Path $Package).Path)`" /qn /norestart"
+if ($installer.ExitCode -ne 0) { throw "removing the app ended with $($installer.ExitCode)" }
+if (Test-Path $app) { throw 'the app is still there' }
+if (((Get-Hashes) -join "`n") -ne $whole) { throw 'removing the app changed the project' }
+Write-Host "the app is gone, and all $($after.Count) files of the project are as they were"
+Write-Host 'the installed app opened, trusted and played a project, and its engine uses our compiler'

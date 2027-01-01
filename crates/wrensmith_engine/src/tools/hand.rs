@@ -148,10 +148,6 @@ fn has_key(world: &World, keys: [KeyCode; 2]) -> bool {
 const ALT: [KeyCode; 2] = [KeyCode::AltLeft, KeyCode::AltRight];
 const SHIFT: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
 
-pub(super) fn has_shift(world: &World) -> bool {
-    has_key(world, SHIFT)
-}
-
 /// How a click selects: with Shift or the key for shortcuts, one thing after the other.
 fn how(world: &World) -> SelectHow {
     let shortcut = if cfg!(target_os = "macos") {

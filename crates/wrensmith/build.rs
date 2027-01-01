@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Tells the app which commit it is made from, when, and with which Bevy and GPUI Kit. It also gives
-//! our fonts their own name.
+//! our fonts their own name, and on Windows the program its icon and version.
 //!
 //! What cannot be found is left out, and the app shows it as not known. The script runs
 //! again after a commit and after a change of the source.
@@ -11,6 +11,8 @@
 mod commit;
 #[path = "build/fonts.rs"]
 mod fonts;
+#[path = "build/resource.rs"]
+mod resource;
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,7 +36,7 @@ fn main() {
     if let Err(error) = fonts::write() {
         println!("cargo::error=the fonts could not be made: {error}");
     }
-    windows_icon();
+    resource::put_in();
 }
 
 fn tell(name: &str, value: Option<String>) {
@@ -73,14 +75,3 @@ fn locked_version(name: &str) -> Option<String> {
     let version = lines.next()?.strip_prefix("version = \"")?;
     Some(version.strip_suffix('"')?.to_owned())
 }
-
-#[cfg(windows)]
-fn windows_icon() {
-    let result = embed_resource::compile("windows.rc", embed_resource::NONE).manifest_required();
-    if let Err(error) = result {
-        println!("cargo::error=the icon could not be put in the program: {error}");
-    }
-}
-
-#[cfg(not(windows))]
-fn windows_icon() {}

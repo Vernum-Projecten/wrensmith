@@ -7,19 +7,32 @@ use std::path::{Path, PathBuf};
 use super::{Found, bundle};
 use crate::{Problem, Setup, TEAM};
 
-/// Our app has the signature of our team. One that somebody built has none, or another one.
 pub(super) fn find(setup: &Setup) -> Result<Found, Problem> {
     let program = env::current_exe().map_err(Problem::of_the_system)?;
     let Some(app) = around(&program) else {
         return Ok(Found::Other);
     };
-    let team = bundle::team(&setup.programs, app)?;
-    let ours = setup.wanted_team().unwrap_or(TEAM);
-    Ok(if is_ours(team.as_deref(), ours) {
+    Ok(if setup.is_of_our_team(app)? {
         Found::Ours(PathBuf::from(app))
     } else {
         Found::Other
     })
+}
+
+impl Setup {
+    /// Says whether our team signed an app. Only such an app replaces itself. One that somebody built has no team, or
+    /// another one.
+    ///
+    /// It is public so that a test release asks the same about its own signed app.
+    ///
+    /// # Errors
+    ///
+    /// When nobody knows who signed it, as for an app without any signature.
+    pub fn is_of_our_team(&self, app: &Path) -> Result<bool, Problem> {
+        let team = bundle::team(&self.programs, app)?;
+        let ours = self.wanted_team().unwrap_or(TEAM);
+        Ok(is_ours(team.as_deref(), ours))
+    }
 }
 
 fn is_ours(team: Option<&str>, ours: &str) -> bool {

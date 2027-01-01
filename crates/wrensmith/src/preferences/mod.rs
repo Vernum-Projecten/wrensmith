@@ -34,7 +34,7 @@ use wrensmith_project::Folders;
 use wrensmith_project::settings::{Setting, Settings, SettingsFiles, ValueText};
 
 use crate::language::Text;
-use crate::tasks::EVERY;
+use crate::tasks::{EVERY, LastWork};
 use crate::theme::{self, Look};
 use crate::{menus, tools};
 use job::{Files, Round};
@@ -521,8 +521,8 @@ fn look_for_changes(cx: &mut App) -> bool {
     true
 }
 
-/// Saves what is not in the file yet. The end of the app waits for the task.
-pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
+/// Returns what saves the choices that are not in the file yet, for the end of the app.
+pub(crate) fn save_the_rest(cx: &App) -> Option<LastWork> {
     let this = cx.try_global::<Preferences>()?;
     if this.choices.is_empty() {
         return None;
@@ -531,8 +531,8 @@ pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
         this.files.wanted.add(edit.clone());
     }
     let files = Arc::clone(&this.files);
-    Some(cx.background_spawn(async move {
-        // It also waits for a job that is busy, and then writes the newest choices.
+    // It also waits for a job that is busy, and then writes the newest choices.
+    Some(Box::new(move || {
         files.work();
     }))
 }

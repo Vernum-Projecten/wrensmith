@@ -3,9 +3,9 @@
 
 //! Questions over a real connection, with both sides in this process and no graphics card.
 
-mod edits;
+mod copy;
+mod drawing;
 
-use std::fmt::Debug;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
@@ -14,13 +14,10 @@ use bevy::app::App;
 use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{
-    AnswerFileChange, CameraMove, ChangeView, CloseProject, CloseScene, CopyThings, EditScene,
-    FileAnswer, ForgetWork, GoToStep, HandleSpace, HelperKind, KeepWork, ListSteps, ListThings,
-    LoadScene, LookAtScene, MoveCamera, MoveThings, OpenProject, PathInProject, Position,
-    ProjectFolder, Question, ReadSelection, ReadThing, ReadView, Redo, Refusal, SaveScene,
-    SceneAuthor, SceneCommand, SceneEdit, SceneFile, SceneText, Select, SelectHow, SelectWhat,
-    Shading, ThingHolder, ThingMove, ThingNumber, Undo, UnsavedEdits, ViewChange, ViewSide,
-    WorkFolder,
+    CameraMove, ChangeView, CloseProject, CloseScene, EditScene, HelperKind, LoadScene, MoveCamera,
+    OpenProject, PathInProject, ProjectFolder, Question, ReadSelection, ReadView, Refusal,
+    SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, Shading,
+    ThingNumber, Undo, UnsavedEdits, ViewChange, ViewSide,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
@@ -81,27 +78,34 @@ impl Asker {
         Ok(Self { app, editor, link })
     }
 
-    /// Works until the engine saw that another program changed the file.
-    fn wait_for_the_change(&mut self) {
-        let start = Instant::now();
-        let is_seen = |app: &App| {
+    /// Works until the view shows what another program wrote. Returns how many pictures that costs.
+    fn wait_for_the_file(&mut self, text: &str) -> usize {
+        let (start, mut pictures) = (Instant::now(), 0);
+        let is_there = |app: &App| {
             let scenes = app.world().resource::<Scenes>();
-            scenes
-                .get(&scene())
-                .is_some_and(|it| it.state().file == SceneFile::Changed)
+            let opened = scenes.get(&scene());
+            opened.is_some_and(|opened| opened.scene.document().write() == text)
         };
-        while !is_seen(&self.app) {
-            assert!(start.elapsed() < LONG, "the change is never seen");
+        loop {
             disk::work(self.app.world_mut());
-            round(&mut self.app);
+            let is_there = is_there(&self.app);
+            pictures += usize::from(round(&mut self.app));
+            if is_there {
+                return pictures;
+            }
+            assert!(start.elapsed() < LONG, "the change is never seen");
         }
     }
 
     /// Asks something, and returns how many pictures the view draws until it rests again.
-    fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize>
-    where
-        Q::Answer: Debug,
-    {
+    fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize> {
+        let (pictures, answer) = self.asks(question)?;
+        answer.map_err(|why| format!("{}: {why:?}", Q::NAME))?;
+        Ok(pictures)
+    }
+
+    /// Asks something, and returns the answer too.
+    fn asks<Q: Question>(&mut self, question: Q) -> Outcome<(usize, Result<Q::Answer, AskError>)> {
         let answer = self.editor.ask(question, LONG);
         hear(&self.link, &mut self.app)?;
         let (start, mut pictures, mut still) = (Instant::now(), 0, 0);
@@ -111,26 +115,10 @@ impl Asker {
             work(self.app.world_mut());
             let draws = round(&mut self.app);
             pictures += usize::from(draws);
-            let is_busy = self.app.world().resource::<Questions>().is_busy()
-                || !self.app.world().resource::<disk::Disk>().is_idle();
+            let is_busy = self.app.world().resource::<Questions>().is_busy();
             still = if draws || is_busy { 0 } else { still + 1 };
         }
-        answer
-            .wait()
-            .map_err(|why| format!("{}: {why:?}", Q::NAME))?;
-        Ok(pictures)
-    }
-}
-
-fn edit(edit: SceneEdit) -> EditScene {
-    EditScene {
-        scene: scene(),
-        command: SceneCommand {
-            name: None,
-            author: SceneAuthor::Person,
-            edits: vec![edit],
-            gesture: None,
-        },
+        Ok((pictures, answer.wait()))
     }
 }
 
@@ -156,43 +144,45 @@ fn open_project(around: &Path) -> Outcome<OpenProject> {
 const DOOR: ThingNumber = ThingNumber(1);
 
 #[test]
-fn a_question_that_only_reads_or_saves_draws_nothing() -> Outcome {
+fn a_question_that_only_reads_draws_nothing() -> Outcome {
     let around = tempfile::tempdir()?;
     let mut asker = asks_about(around.path())?;
-    let folder = WorkFolder::new(around.path().canonicalize()?.join("work"))?;
-    let name = Some(SceneText::from("Gate"));
-    asker.pictures(edit(SceneEdit::Rename { thing: DOOR, name }))?;
     let draws = [
         asker.pictures(ReadView {})?,
         asker.pictures(ReadSelection { scene: scene() })?,
-        asker.pictures(LookAtScene { scene: scene() })?,
-        asker.pictures(ListThings {
-            scene: scene(),
-            of: ThingHolder::Top,
-            from: 0,
-            most: 9,
-        })?,
-        asker.pictures(ReadThing {
-            scene: scene(),
-            thing: DOOR,
-        })?,
-        asker.pictures(CopyThings {
-            scene: scene(),
-            things: vec![DOOR],
-        })?,
-        asker.pictures(ListSteps {
-            scene: scene(),
-            from: 0,
-            most: 9,
-        })?,
-        asker.pictures(KeepWork { folder })?,
-        asker.pictures(ForgetWork { scene: scene() })?,
-        // The first one writes the file.
-        asker.pictures(SaveScene { scene: scene() })?,
-        asker.pictures(SaveScene { scene: scene() })?,
     ];
-    assert_eq!(draws, [0; 11]);
-    assert!(fs::read_to_string(around.path().join(desk::SCENE))?.contains("Gate"));
+    assert_eq!(draws, [0; 2]);
+    Ok(())
+}
+
+/// The app has the scenes, their lists of undo and their files. Its own questions about them never come here.
+#[test]
+fn the_engine_edits_and_saves_nothing() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut asker = asks_about(around.path())?;
+    let file = around.path().join(desk::SCENE);
+    let before = fs::read_to_string(&file)?;
+    let scene = scene();
+    let command = SceneCommand {
+        name: None,
+        author: SceneAuthor::Person,
+        edits: vec![SceneEdit::Remove { things: vec![DOOR] }],
+        gesture: None,
+    };
+    let edit = EditScene {
+        scene: scene.clone(),
+        command,
+    };
+    let refused = AskError::Refused(Refusal::NotUnderstood);
+    let (pictures, edited) = asker.asks(edit)?;
+    assert_eq!((pictures, edited.err()), (0, Some(refused.clone())));
+    let (pictures, undone) = asker.asks(Undo {
+        scene: scene.clone(),
+    })?;
+    assert_eq!((pictures, undone.err()), (0, Some(refused.clone())));
+    let (pictures, saved) = asker.asks(SaveScene { scene })?;
+    assert_eq!((pictures, saved.err()), (0, Some(refused)));
+    assert_eq!(fs::read_to_string(&file)?, before);
     Ok(())
 }
 
@@ -228,38 +218,9 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
     )?;
     let to = CameraMove::Side(ViewSide::Top);
     note("MoveCamera", asker.pictures(MoveCamera { to }))?;
-    let by = ThingMove::Move(Position::new(1.0, 0.0, 0.0).ok_or("a place")?);
-    note(
-        "MoveThings",
-        asker.pictures(MoveThings {
-            scene: scene(),
-            things: vec![DOOR],
-            by,
-            space: HandleSpace::World,
-            author: SceneAuthor::Person,
-        }),
-    )?;
-    let gone = SceneEdit::Remove { things: vec![DOOR] };
-    note("EditScene", asker.pictures(edit(gone)))?;
-    note("Undo", asker.pictures(Undo { scene: scene() }))?;
-    note("Redo", asker.pictures(Redo { scene: scene() }))?;
-    let first = GoToStep {
-        scene: scene(),
-        step: None,
-    };
-    note("GoToStep", asker.pictures(first))?;
-    asker.pictures(Redo { scene: scene() })?;
-    // The person has unsaved edits, so the engine asks which of the two counts.
-    fs::write(around.path().join(desk::SCENE), "#Gate\n")?;
-    asker.wait_for_the_change();
-    let answer = FileAnswer::TakeFile;
-    note(
-        "AnswerFileChange",
-        asker.pictures(AnswerFileChange {
-            scene: scene(),
-            answer,
-        }),
-    )?;
+    let text = "#Gate\n";
+    fs::write(around.path().join(desk::SCENE), text)?;
+    note("a changed file", Ok(asker.wait_for_the_file(text)))?;
     let unsaved = UnsavedEdits::ThrowAway;
     note(
         "CloseScene",

@@ -17,7 +17,7 @@ pub use change::{Broken, Changes, PartsChanged};
 pub use tree::ThingId;
 pub use view::{ListView, PartView, ThingView};
 
-pub(crate) use change::{Change, Held, Seen};
+pub(crate) use change::{Change, Held, Seen, Touched};
 pub(crate) use tree::{Frame, Kind, List, ListId, Listed, Part, Thing, Tree, key_of};
 pub(crate) use view::{is_name_part, name_in};
 pub(crate) use weight::Weight;
@@ -68,6 +68,12 @@ impl Document {
     #[must_use]
     pub fn all_things(&self) -> Vec<ThingId> {
         self.tree.all_of(self.tree.top)
+    }
+
+    /// Returns how many things there are, without looking at each one.
+    #[must_use]
+    pub const fn count(&self) -> usize {
+        self.tree.weight.things
     }
 
     /// Finds a thing, unless it is gone or was never there.

@@ -679,8 +679,15 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
-  start cannot pass its token on, and the system may only mark the window.
+  start cannot pass its token on, and the system may only mark the window. `org.freedesktop.Application`
+  over D-Bus gives the app the same token, so it changes nothing. Read again on 2026-12-31.
   <https://wayland.app/protocols/xdg-activation-v1>
+- On Linux `open_url` of GPUI 0.3.0 starts `xdg-open` or the next program of the crate `open` 5.4.5, with the token of
+  the last click, and asks the desktop over D-Bus only when none works. `reveal_path` asks over D-Bus first. The
+  program gets the environment of the app. Our AppImage finds its libraries with `rpath` and sets no
+  `LD_LIBRARY_PATH`, so a browser gets only variables such as `APPIMAGE` and `APPDIR` from it. GPUI Kit 1.2.0 also
+  opens addresses by itself: `Link::href`, `link` of a menu, a link in a `TextView` without `on_link_click`, and the
+  pop-ups of its editor. Read in the sources on 2026-12-31, not tried in an AppImage.
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -1564,6 +1571,9 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://github.com/dmgbuild/dmgbuild>
 - Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
   then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- Finder on macOS 26.7.3 refuses the script `duplicate item "X.app" of disk "X"` with -8058, for our app and for
+  another one that Apple looked at. With a path (`POSIX file`), and with a drag of the mouse, it copies both. The
+  headers of the SDK do not name the number. Tried on 2027-01-01.
 - GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
@@ -1588,6 +1598,13 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   the signature of the whole package has to do it (issue 31).
   <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
   <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- During an update, Windows Installer keeps an installed file without a version when it was modified after it was
+  made. A file with a version replaces one without, and a higher version a lower one. A companion file is left out
+  only when the installed parent has a higher version. The version of a file is four numbers up to 65,535, and the one
+  of a package has three that count, up to 255, 255 and 65,535.
+  <https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/productversion>
+  <https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource> (2027-01-01)
 - An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
   deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
 - GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
@@ -1921,6 +1938,13 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `save_todo` in the same file writes `git-rebase-todo` without the present step first, and adds it to `done`
+  after that. A kill that was aimed at that moment left the step in neither list in 138 of 408 tries.
+  `rebase-merge/end` counts the steps of both lists, with `exec`, `label` and `update-ref` and without
+  comments. Git writes it at the begin and with each `--continue`. `--edit-todo` does not write it, and keeps
+  the list from before as `git-rebase-todo.backup`. Read and tried on 2026-12-30.
+- `git revert` stops without `REVERT_HEAD` at a commit that is undone already, and `git revert --skip` goes on
+  from there. Tried with Git 2.54.0 on 2026-12-30.
 - `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
   2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
@@ -2143,6 +2167,21 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
+
+Read again on 1 January 2027, for the text that our users agree to (ADR 0040):
+
+- **Which terms:** our installer was built on the image `windows-2025-vs2026`, version 20261213.340, with Visual Studio Enterprise 2026. Its terms are the
+  [Word file](https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual_Studio_2026-License-Enterprise_Professional_ENU-2-1.docx)
+  "Last Updated: October 1, 2025", with the SHA-256 `dd2ab92a7c2bb90dd509e16572707a34b13bc0bc09b9199d115f25594ac39053`. They can change at any time, so
+  somebody has to look at them again with a new Visual Studio.
+- **What protects the code there** ("Scope of license"): use "only as expressly permitted", and no way to "work around any technical limitations", "reverse engineer, decompile, or
+  disassemble the software, or otherwise attempt to derive the source code", "remove, minimize, block, or modify any notices", use it "in any way that is against the law", or "share, publish, rent, or
+  lease" it. "Applicable law" can give more rights.
+- **What we may pass on:** "You may permit distributors of your applications to copy and distribute the Distributable Code as part of those applications."
+- **How a person agrees** is not in the terms. They say "require distributors and external end users to agree", and nothing of a box, a window or an update.
+- **The page of the installer:** WiX 7.0.1 has the text, a box and a button that is off until then on one page,
+  [AdvancedWelcomeEulaDlg](https://github.com/wixtoolset/wix/blob/v7.0.1/src/ext/UI/wixlib/AdvancedWelcomeEulaDlg.wxs). We use its conditions, and not the page, because ours has another
+  design. The field for a long text shows [RTF](https://learn.microsoft.com/en-us/windows/win32/msi/scrollabletext-control).
 
 ## What Bevy draws wrong with DirectX 12
 

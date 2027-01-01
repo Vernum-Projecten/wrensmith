@@ -8,9 +8,8 @@ use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
-
-use crate::trouble::Trouble;
 
 /// The largest scene, 16 MiB. That is more than fifty thousand things, and the reader needs many
 /// times the memory of the file.

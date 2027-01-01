@@ -256,6 +256,20 @@ jobs:
           set -euo pipefail
           WRENSMITH_RELEASE="$PWD/draft" cargo test --locked -p wrensmith_update --test it -- \
             --ignored --exact release::an_older_app_updates_itself_from_a_release --nocapture
+      # The app asks this about itself and about each new version, and no trial without the certificate can show it.
+      - name: Is the app of our team?
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          image="$(mktemp -d)"
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$image" draft/*.dmg
+          ditto "$image/Wrensmith.app" /Applications/Wrensmith.app
+          hdiutil detach -quiet "$image"
+          mkdir unpacked
+          tar -xzf draft/*.tar.gz -C unpacked
+          WRENSMITH_INSTALLED=/Applications/Wrensmith.app WRENSMITH_UNPACKED="$PWD/unpacked/Wrensmith.app" \
+            cargo test --locked -p wrensmith_update --test it -- \
+            --ignored --exact release::only_our_app_is_of_our_team --nocapture
 
   publish:
     name: publish

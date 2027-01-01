@@ -31,8 +31,9 @@ pub(crate) enum Answer {
     NotFound,
     /// The user chose this file, and it does not start.
     ChosenDoesNotStart(PathBuf),
-    /// It did not start, and the system said why.
-    NotStarted,
+    /// It did not start, for this reason.
+    NotStarted(String),
+    /// It did not start or did not end in time.
     TookTooLong,
 }
 
@@ -54,7 +55,9 @@ pub(crate) fn ask(
         .output(Output::Keep { bytes: MOST })
         .errors(Output::Keep { bytes: MOST });
     match (answer(programs.start(start)), chosen) {
-        (Answer::NotFound | Answer::NotStarted, Some(place)) => Answer::ChosenDoesNotStart(place),
+        (Answer::NotFound | Answer::NotStarted(_), Some(place)) => {
+            Answer::ChosenDoesNotStart(place)
+        }
         (answer, _) => answer,
     }
 }
@@ -64,9 +67,15 @@ pub(crate) fn answer(started: Result<Running, StartError>) -> Answer {
     let mut running = match started {
         Ok(running) => running,
         Err(StartError::Find(_)) => return Answer::NotFound,
+        Err(error @ StartError::NoAnswer(_)) => {
+            tracing::warn!(%error, "a tool of the computer did not start in time");
+            return Answer::TookTooLong;
+        }
         Err(error) => {
             tracing::warn!(%error, "a tool of the computer did not start");
-            return Answer::NotStarted;
+            let why = std::error::Error::source(&error).map(ToString::to_string);
+            let why = why.map_or_else(|| error.to_string(), |why| format!("{error}: {why}"));
+            return Answer::NotStarted(why);
         }
     };
     let Some(ended) = running.wait(LIMIT) else {

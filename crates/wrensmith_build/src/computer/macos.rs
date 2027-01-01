@@ -16,7 +16,7 @@ const LICENCE: wrensmith_process::Ended = wrensmith_process::Ended::Code(69);
 pub(super) fn tools(programs: &Programs, places: &Places) -> State {
     let name = "xcode-select";
     let Some(select) = of_the_system(&places.apple.join(name)) else {
-        return State::Unknown(WhyUnknown::DidNotStart);
+        return State::Unknown(WhyUnknown::DidNotStart(None));
     };
     let answer = ask_there(programs, places, select, &["-p"]);
     let folder = match &answer {
@@ -29,7 +29,7 @@ pub(super) fn tools(programs: &Programs, places: &Places) -> State {
         return State::Missing(vec!["clang".to_owned()]);
     }
     let Some(run) = of_the_system(&places.apple.join("xcrun")) else {
-        return State::Unknown(WhyUnknown::DidNotStart);
+        return State::Unknown(WhyUnknown::DidNotStart(None));
     };
     match ask_there(programs, places, run, &["clang", "--version"]) {
         Answer::Said { ended: LICENCE, .. } => State::Unknown(WhyUnknown::LicenceOfXcode),
