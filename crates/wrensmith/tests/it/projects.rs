@@ -379,7 +379,15 @@ fn a_check_that_hangs_says_what_it_waits_for_and_can_be_stopped(cx: &mut TestApp
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);
     act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
-    wait_words(WAITS, cx);
+    let setup = wait_words(WAITS, cx);
+    // The sign that turns is smaller than the others, and the words stand in one line all the same.
+    let starts = look(setup, cx, |window| {
+        let names = window.find_all("name").into_iter();
+        names.map(|it| it.bounds().left()).collect::<Vec<_>>()
+    })
+    .unwrap();
+    assert_eq!(starts.len(), 4);
+    assert!(starts.iter().all(|it| *it == starts[0]), "{starts:?}");
     click("stop-checking", cx);
     let setup = wait_words("Wrensmith stopped looking", cx);
     assert!(words(setup, cx).join(" ").contains("Not checked"));

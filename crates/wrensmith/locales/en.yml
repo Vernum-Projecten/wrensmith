@@ -1266,6 +1266,8 @@ computer:
   purpose:
     rust: "The language and its tools. They turn the code into a game."
     linker: "They put the parts of a game together."
+    # The same for one tool, which has this name on Linux.
+    c_compiler: "It puts the parts of a game together."
     linux_libraries: "Bevy uses them to play sound and to find game controllers."
     git: "Keeps the versions of your game. You can do without."
     unnamed: "This version of Wrensmith has no words for it."

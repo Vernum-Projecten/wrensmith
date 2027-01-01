@@ -26,9 +26,8 @@ pub(super) fn name(part: Part) -> Text {
 pub(super) fn purpose(part: Part) -> Text {
     match part {
         Part::Rust => Text::new("computer.purpose.rust"),
-        Part::AppleTools | Part::VisualStudio | Part::CCompiler => {
-            Text::new("computer.purpose.linker")
-        }
+        Part::AppleTools | Part::VisualStudio => Text::new("computer.purpose.linker"),
+        Part::CCompiler => Text::new("computer.purpose.c_compiler"),
         Part::LinuxLibraries => Text::new("computer.purpose.linux_libraries"),
         Part::Git => Text::new("computer.purpose.git"),
         _ => Text::new("computer.purpose.unnamed"),

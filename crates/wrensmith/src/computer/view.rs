@@ -220,7 +220,13 @@ fn draw(row: &Row, has_line: bool, cx: &App) -> AnyElement {
         .when(has_line, |this| {
             this.border_t_1().border_color(cx.theme().border)
         })
-        .child(div().flex_shrink_0().pt_1().child(sign))
+        // Each sign gets the same room, so the words do not jump when an answer comes.
+        .child(
+            div()
+                .flex_shrink_0()
+                .pt_1()
+                .child(h_flex().size(rems(1.25)).justify_center().child(sign)),
+        )
         .child(
             v_flex()
                 .flex_1()
