@@ -21,7 +21,7 @@ bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 
 ";
 
 /// Opens a scene with the thing, and clicks in the view.
-fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+pub(super) fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     let file = folder.join("assets").join(scene);
     write(&file, INN).unwrap();
@@ -643,7 +643,10 @@ fn an_edit_on_its_way_is_not_lost_by_closing(cx: &mut TestAppContext) {
 }
 
 /// Where each part of the inspector with a name stands, apart from the buttons that bring a value back.
-fn places(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, Bounds<Pixels>)> {
+pub(super) fn places(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> Vec<(String, Bounds<Pixels>)> {
     let places = look(window, cx, |window| {
         let panel = window.find("parts").bounds();
         let all = window.elements();

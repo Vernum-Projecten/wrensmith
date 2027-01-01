@@ -21,6 +21,9 @@ pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Opti
     if is(&Redo) {
         return Some(Text::new("scene.no_redo"));
     }
+    if is(&tools::Wireframe) && item.state().off.is_some() {
+        return Some(Text::new("tools.why_no_wireframe"));
+    }
     if let Some(why) = item.action().and_then(tools::why_not) {
         return Some(why);
     }

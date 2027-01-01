@@ -124,7 +124,15 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Move out of the thing around it",
         "Hide or show",
         "Lock or unlock",
+        "Put on the ground",
         "Add something…",
+        "Lit",
+        "Unlit",
+        "Wireframe",
+        "Grid",
+        "Lights",
+        "Cameras",
+        "Empty things",
         "Focus on the selection",
         "Run the game",
         "Stop the game",
@@ -208,8 +216,16 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "Move out of the thing around it",
             "Hide or show",
             "Lock or unlock",
+            "Put on the ground",
             "Add something…",
             "Find a command…",
+            "Lit",
+            "Unlit",
+            "Wireframe",
+            "Grid",
+            "Lights",
+            "Cameras",
+            "Empty things",
             "Focus on the selection",
             "Run the game",
             "Stop the game",
@@ -230,9 +246,9 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps";
-    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Settings…";
-    let view = "Find a command…|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground";
+    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|-|Settings…";
+    let view = "Find a command…|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.

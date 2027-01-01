@@ -6,10 +6,11 @@
 use gpui_kit::Context;
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select,
-    SelectHow, SelectWhat, SnapSteps, ThingNumber, ViewChange, ViewState,
+    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, HelperKind, MoveCamera, PathInProject,
+    Point, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingNumber, ViewChange,
+    ViewState, WhyUnseen,
 };
-use wrensmith_project::settings::Snap;
+use wrensmith_project::settings::{Show, Snap};
 
 use super::Engine;
 use super::running::{ANSWERS, Stage};
@@ -23,6 +24,7 @@ pub(super) struct Viewing {
     snap: Snap,
     /// The key is down that does the opposite of the switch.
     is_other_way: bool,
+    looks: Looks,
     /// A flat scene has no handles.
     is_flat: bool,
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
@@ -39,10 +41,33 @@ pub(crate) struct Tools {
     pub(crate) snap: Snap,
 }
 
+/// How the view shows a scene.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Looks {
+    pub(crate) shading: Shading,
+    /// Whether this graphics card can draw the edges of triangles.
+    pub(crate) has_wireframe: bool,
+    pub(crate) show: Show,
+}
+
+/// Returns what the view shows beside a scene, each with whether it does.
+const fn shown(show: Show) -> [(HelperKind, bool); 4] {
+    [
+        (HelperKind::Grid, show.grid),
+        (HelperKind::Lights, show.lights),
+        (HelperKind::Cameras, show.cameras),
+        (HelperKind::Empty, show.empty),
+    ]
+}
+
 impl Viewing {
-    pub(super) fn new(snap: Snap) -> Self {
+    pub(super) fn new(snap: Snap, show: Show) -> Self {
         Self {
             snap,
+            looks: Looks {
+                show,
+                ..Looks::default()
+            },
             ..Self::default()
         }
     }
@@ -120,6 +145,7 @@ impl Engine {
         match &change {
             ViewChange::Tool(tool) => self.viewing.tool = *tool,
             ViewChange::Space(space) => self.viewing.space = *space,
+            ViewChange::Shading(shading) => self.viewing.looks.shading = *shading,
             _ => {}
         }
         let answer = ask_for(vec![change], &running.link);
@@ -147,8 +173,27 @@ impl Engine {
         }
     }
 
-    /// Takes the steps that the person chose, in this window or in another one.
-    pub(super) fn use_snap(&mut self, cx: &mut Context<Self>) {
+    /// Returns how the view shows the scene in it.
+    pub(crate) fn looks(&self) -> Option<Looks> {
+        self.is_in_view().then_some(self.viewing.looks)
+    }
+
+    /// Takes what the person chose for the view, in this window or in another one.
+    pub(super) fn use_preferences(&mut self, cx: &mut Context<Self>) {
+        let show = preferences::current(cx).show;
+        let old = std::mem::replace(&mut self.viewing.looks.show, show);
+        for ((kind, shown), (_, before)) in shown(show).into_iter().zip(shown(old)) {
+            if shown != before {
+                self.change_view(ViewChange::Helper { kind, shown }, cx);
+            }
+        }
+        if show != old {
+            cx.notify();
+        }
+        self.use_snap(cx);
+    }
+
+    fn use_snap(&mut self, cx: &mut Context<Self>) {
         let snap = preferences::current(cx).snap;
         let old = self.viewing.snap;
         if old == snap {
@@ -175,17 +220,27 @@ impl Engine {
         }
     }
 
-    /// Gives a new engine the tool of the one before, with its axes and steps.
+    /// Gives a new engine the tool and the look of the one before.
     pub(super) fn give_tool(&self, link: &Link) {
         let Viewing {
-            tool, space, snap, ..
+            tool,
+            space,
+            snap,
+            looks,
+            ..
         } = self.viewing;
-        let changes = vec![
+        let mut changes = vec![
             ViewChange::Tool(tool),
             ViewChange::Space(space),
             ViewChange::Steps(steps_of(snap)),
             ViewChange::Snaps(self.viewing.goes_in_steps()),
         ];
+        // The engine refuses all of them when its card cannot draw the edges.
+        if looks.shading != Shading::Wireframe || looks.has_wireframe {
+            changes.push(ViewChange::Shading(looks.shading));
+        }
+        let shown = shown(looks.show).into_iter();
+        changes.extend(shown.map(|(kind, shown)| ViewChange::Helper { kind, shown }));
         ask_for(changes, link).let_go();
     }
 
@@ -199,7 +254,9 @@ impl Engine {
         // What it said before it heard of the newest change is old.
         if self.changes_asked == 0 {
             (now.tool, now.space) = (state.tool, state.space);
+            now.looks.shading = state.shading;
         }
+        now.looks.has_wireframe = state.has_wireframe;
         if self.viewing != now {
             self.viewing = now;
             cx.notify();
@@ -209,6 +266,27 @@ impl Engine {
     /// Returns what is selected in a scene. The last one was selected last.
     pub(crate) fn selected(&self, scene: &PathInProject) -> &[ThingNumber] {
         self.selected.get(scene).map_or(&[], Vec::as_slice)
+    }
+
+    /// Returns why nobody can see the thing that was selected last in the scene in the view.
+    pub(crate) fn unseen(&self) -> Option<&WhyUnseen> {
+        let (scene, thing, why) = self.unseen.as_ref()?;
+        let is_chosen = self.selected(scene).last() == Some(thing);
+        let is_in_view = self.is_in_view() && self.in_view.as_ref() == Some(scene);
+        (is_chosen && is_in_view).then_some(why)
+    }
+
+    /// Selects what is at a place for its menu, and leaves the selection when that is in it already.
+    pub(crate) fn select_for_menu(&self, at: Point) -> Option<Pending<Selection>> {
+        let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
+            return None;
+        };
+        let question = Select {
+            scene: scene.clone(),
+            what: SelectWhat::At(at),
+            how: SelectHow::OnlyIfNew,
+        };
+        Some(running.link.ask(question, ANSWERS))
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.

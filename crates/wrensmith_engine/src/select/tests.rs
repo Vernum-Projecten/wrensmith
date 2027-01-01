@@ -25,12 +25,12 @@ use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
-    Button, CameraMove, HandleTool, HelperKind, HideAndLock, NamedKey, Point, Refusal, Select,
-    SelectHow, SelectWhat, ThingNumber, ViewChange, ViewSide,
+    Button, CameraMove, HandleTool, HelperKind, HideAndLock, NamedKey, NamedThing, Point, Refusal,
+    Select, SelectHow, SelectWhat, ThingNumber, ViewChange, ViewSide, WhyUnseen,
 };
 use wrensmith_scene::Edit;
 
-use super::{Bodies, COLOUR, EDGE, HiddenOrLocked, Marks, Twin};
+use super::{Bodies, COLOUR, EDGE, HiddenOrLocked, Marks, Twin, select_at, unseen};
 use crate::pace::tests::round;
 use crate::questions::{change_view, move_camera, select_things};
 use crate::scene;
@@ -73,6 +73,23 @@ fn a_click_selects_and_the_next_one_finds_what_is_behind() {
     assert!(table.selected().is_empty(), "there is nothing");
     assert_eq!(table.text(), before, "a selection is no edit");
     table.rest();
+}
+
+#[test]
+fn a_click_for_a_menu_leaves_what_is_selected_there() {
+    let mut table = table();
+    let at = |table: &mut Table, place| {
+        select_at(table.app.world_mut(), place, SelectHow::OnlyIfNew);
+        table.selected()
+    };
+    table.select(&["Back", "Side"]);
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Back", "Side"]);
+    let lamp = table.in_view(Vec3::new(-3.0, 2.0, 0.0));
+    assert_eq!(at(&mut table, lamp), ["Lamp"]);
+    for _ in 0..2 {
+        assert_eq!(at(&mut table, SIZE / 2.0), ["Front"]);
+    }
+    assert_eq!(at(&mut table, Vec2::splat(5.0)), [""; 0]);
 }
 
 #[test]
@@ -609,5 +626,78 @@ fn a_line_shows_on_every_colour() {
             let shows = contrast(line, edge);
             assert!(shows >= 3.0, "{line} on {below}: {shows}");
         }
+    }
+}
+
+/// Returns why nobody can see a thing, as the app would hear it.
+fn why(table: &mut Table, name: &str) -> Option<WhyUnseen> {
+    let (path, thing) = (table.path.clone(), table.thing(name));
+    unseen::why(table.app.world_mut(), &path, thing)
+}
+
+#[test]
+fn a_thing_that_nobody_can_see_says_why() {
+    const MATERIAL: &str =
+        "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
+    let hidden = "bevy_camera::visibility::Visibility::Hidden";
+    let inside = thing("Inside", [0.0; 3], "");
+    let flat = "bevy_transform::components::transform::Transform { scale: glam::Vec3 { x: 0.0, y: 0.0, z: 1.0 } }";
+    let things = [
+        camera(),
+        thing("Good", [0.0; 3], ""),
+        format!("{} {hidden}", thing("Group", [0.0; 3], &inside)),
+        format!("#Flat {flat}"),
+        thing("Away", [500.0, 0.0, 0.0], ""),
+        thing("Far", [0.0, 0.0, -9_000.0], ""),
+        thing("Lost", [0.0; 3], ""),
+        format!("{} {MATERIAL}", thing("Bare", [0.0; 3], "")),
+        format!(
+            "{} bevy_mesh::components::Mesh3d",
+            thing("Grey", [0.0; 3], "")
+        ),
+        format!("{} {LAMP}", thing("Lamp", [0.0; 3], "")),
+        format!(
+            "#Rules bevy_ecs::hierarchy::Children [ {} ]",
+            thing("Rule", [0.0; 3], "")
+        ),
+    ];
+    let cubes = ["Good", "Inside", "Flat", "Away", "Far"];
+    let mut table = Table::with(&things, &cubes);
+    for name in cubes {
+        let cube = table.entity(table.thing(name));
+        let material = MeshMaterial3d::<StandardMaterial>::default();
+        table.app.world_mut().entity_mut(cube).insert(material);
+    }
+    table.rest();
+    let (mesh, file) = read::<Mesh>(&table);
+    let lost = table.entity(table.thing("Lost"));
+    table.app.world_mut().entity_mut(lost).insert(Mesh3d(mesh));
+    assert_eq!(why(&mut table, "Lost"), None, "it can still come");
+    drop(file);
+    let start = Instant::now();
+    while why(&mut table, "Lost") != Some(WhyUnseen::File { file: None }) {
+        assert!(start.elapsed() < Duration::from_secs(60), "it never fails");
+        table.rounds(1);
+    }
+    let by = |table: &Table, name: &str| NamedThing {
+        thing: ThingNumber(table.thing(name).number()),
+        name: Some(wrensmith_link::message::Text::shortened(name)),
+    };
+    let (group, flat) = (by(&table, "Group"), by(&table, "Flat"));
+    let rules = by(&table, "Rules");
+    for (name, wanted) in [
+        ("Good", None),
+        ("Lamp", None),
+        ("Group", Some(WhyUnseen::Hidden { by: group.clone() })),
+        ("Inside", Some(WhyUnseen::Hidden { by: group })),
+        ("Flat", Some(WhyUnseen::NoSize { by: flat })),
+        ("Away", Some(WhyUnseen::OutOfView {})),
+        ("Far", Some(WhyUnseen::TooFar {})),
+        ("Bare", Some(WhyUnseen::NoMesh {})),
+        ("Grey", Some(WhyUnseen::NoMaterial {})),
+        ("Rules", Some(WhyUnseen::NoPlace { by: rules.clone() })),
+        ("Rule", Some(WhyUnseen::NoPlace { by: rules })),
+    ] {
+        assert_eq!(why(&mut table, name), wanted, "{name}");
     }
 }

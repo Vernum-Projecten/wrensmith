@@ -100,4 +100,7 @@ pub enum ThingMove {
     },
     /// By a factor for each axis of each thing, away from the middle of the things.
     Scale(Position),
+    /// Straight down until each thing stands on what is below it, or at the height 0 when nothing is. The lowest one
+    /// goes first. A thing that stands partly in the ground goes up.
+    ToTheGround {},
 }

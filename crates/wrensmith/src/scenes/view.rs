@@ -214,8 +214,10 @@ impl Render for SceneView {
             },
         );
         let engine = self.engine.read(cx);
-        let has_handles = is_live && engine.tool(&self.scene).is_some();
-        let tools = has_handles.then(|| engine.tools());
+        let looks = engine
+            .looks()
+            .filter(|_| is_live && engine.has_in_view(&self.scene));
+        let bars = looks.map(|looks| (engine.tools(), looks));
         // Two of them would cover a small view.
         let line = self
             .about_the_file(window, cx)
@@ -250,7 +252,7 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(tools.map(|now| tools::bar(now, &self.focus, cx)))
+            .children(bars.map(|(now, looks)| tools::bars(now, looks, &self.focus, cx)))
             .child(
                 // It lies over the picture, so nothing moves when a line comes or goes.
                 v_flex()

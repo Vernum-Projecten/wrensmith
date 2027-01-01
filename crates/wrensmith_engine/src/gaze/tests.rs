@@ -151,6 +151,25 @@ fn a_drag_turns_around_what_is_under_the_pointer() {
 }
 
 #[test]
+fn the_right_button_with_alt_comes_nearer() {
+    let mut table = table();
+    let corner = Vec3::new(0.0, 0.0, 0.5);
+    let start = table.in_view(corner);
+    let before = table.eye();
+    table.hear(&[alt(true)]);
+    for (way, is_nearer) in [(80.0, true), (-80.0, false)] {
+        table.drag(Button::Right, &[start, start + Vec2::new(way, 0.0)]);
+        let now = table.eye().translation.distance(corner);
+        let was = before.translation.distance(corner);
+        assert_eq!(now < was * 0.9, is_nearer, "{now} {was}");
+    }
+    let after = table.eye();
+    let way = after.translation.distance(before.translation);
+    assert!(way < 1e-2, "back again: {way}");
+    assert!(after.rotation.angle_between(before.rotation) < 1e-3);
+}
+
+#[test]
 fn a_turn_leaves_a_straight_side() {
     let mut table = table();
     go(&mut table, &CameraMove::Side(ViewSide::Top));

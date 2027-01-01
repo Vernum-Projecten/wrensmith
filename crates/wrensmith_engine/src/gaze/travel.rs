@@ -35,6 +35,10 @@ struct Way {
 }
 
 impl Journey {
+    pub(crate) const fn is_on_its_way(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Stays where the camera is now.
     pub(crate) fn stop(&mut self) {
         self.0 = None;

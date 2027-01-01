@@ -10,12 +10,16 @@
 use gpui_kit::{
     Bounds, Context, Entity, Hitbox, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels,
-    ScrollDelta, ScrollEvent, Window,
+    ScrollDelta, ScrollEvent, Window, rems,
 };
 use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
+use super::keys::key;
 use super::view::SceneView;
 use crate::engine::{Needs, in_order};
+
+/// How far the pointer may move during a click, in root sizes.
+const CLICK: f32 = 0.25;
 
 /// What the engine believes about the pointer and the keys.
 #[derive(Debug, Default)]
@@ -25,6 +29,8 @@ pub(super) struct Held {
     buttons: Vec<MouseButton>,
     /// The press of the left button that is down.
     drag: Option<InputNumber>,
+    /// Where the right button went down, as long as that can become a click.
+    right_click: Option<gpui_kit::Point<Pixels>>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
@@ -104,7 +110,9 @@ impl SceneView {
         if !self.is_live(cx) {
             return;
         }
-        if let Some(key) = Key::of(&event.keystroke.key) {
+        // A press with a key is a flight, and no click.
+        self.held.right_click = None;
+        if let Some(key) = key(&event.keystroke.key, cx) {
             if event.is_held && !self.held.keys.contains(&key) {
                 self.release_as(key, cx);
             }
@@ -127,7 +135,7 @@ impl SceneView {
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
         self.engine.update(cx, |engine, _| engine.end_gesture());
-        if let Some(key) = Key::of(&event.keystroke.key) {
+        if let Some(key) = key(&event.keystroke.key, cx) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
             } else {
@@ -241,6 +249,10 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                 if event.pressed_button.is_none() {
                     view.lift(cx);
                 }
+                let from = view.held.right_click;
+                if from.is_some_and(|from| is_far(event.position - from, window)) {
+                    view.held.right_click = None;
+                }
                 view.pointer(event.position, place, cx);
             });
         }
@@ -261,6 +273,9 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                     // The key can have gone down in another window.
                     view.snap(event.modifiers, cx);
                     view.held.modifiers = event.modifiers;
+                    let is_alone = view.held.buttons.is_empty();
+                    let is_click = is_alone && event.button == MouseButton::Right;
+                    view.held.right_click = is_click.then_some(event.position);
                     view.press(event.button, true, cx);
                 } else if event.button == MouseButton::Left {
                     // The engine never hears of a click on an old picture.
@@ -281,6 +296,12 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                 view.pointer(event.position, place, cx);
                 view.press(event.button, false, cx);
                 view.pointer(event.position, place, cx);
+                if event.button == MouseButton::Right
+                    && let Some(at) = view.held.right_click.take()
+                    && let Some(under) = point_in(at, place.bounds, place.scale)
+                {
+                    view.open_menu(under, at, window, cx);
+                }
             }
         });
     });
@@ -302,6 +323,12 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             }
         }
     });
+}
+
+/// Whether the pointer went so far that a press is no click any more.
+fn is_far(by: gpui_kit::Point<Pixels>, window: &Window) -> bool {
+    let limit = rems(CLICK).to_pixels(window.rem_size());
+    by.x.abs() > limit || by.y.abs() > limit
 }
 
 /// Returns a place in the pixels of the picture.

@@ -229,6 +229,9 @@ impl Engine {
             News::Event(Event::SelectionChanged { scene, selection }) => {
                 return self.hear_of_the_selection(scene, selection.things, cx);
             }
+            News::Event(Event::Unseen { scene, thing, why }) => {
+                self.unseen = why.map(|why| (scene, thing, why));
+            }
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,
             News::Event(Event::Problem {

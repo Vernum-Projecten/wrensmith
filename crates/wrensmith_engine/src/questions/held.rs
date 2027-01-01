@@ -8,7 +8,7 @@ use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     Asked, Done, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ReadSelection, ReadValues,
-    Refusal, ThingNumber,
+    Refusal, ThingMove, ThingNumber,
 };
 use wrensmith_scene::ThingId;
 
@@ -110,13 +110,15 @@ pub(crate) fn find_places(
     if !scene::has_version(world, &question.scene, question.version) {
         return Err(Refusal::OtherVersion);
     }
-    let (group, by) = viewing::work_out(
-        world,
-        &question.scene,
-        (&question.things, question.by, question.space),
-    )?;
     let mut found = FoundPlaces::default();
-    found.places = group.places(by);
+    found.places = if question.by == (ThingMove::ToTheGround {}) {
+        let group = viewing::group_of(world, &question.scene, &question.things)?;
+        tools::places_below(world, &group)
+    } else {
+        let asked = (question.things.as_slice(), question.by, question.space);
+        let (group, by) = viewing::work_out(world, &question.scene, asked)?;
+        group.places(by)
+    };
     Ok(found)
 }
 

@@ -14,6 +14,7 @@ mod pick;
 #[cfg(test)]
 mod tests;
 mod twin;
+mod unseen;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -36,6 +37,7 @@ pub(crate) use hidden::HiddenOrLocked;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
 pub(crate) use pick::{Mark, Marks, Picker};
 pub(crate) use twin::Twin;
+pub(crate) use unseen::tell as tell_unseen;
 
 /// A click so near to the last one means the same place, in units of the interface.
 const SAME_PLACE: f32 = 4.0;
@@ -99,7 +101,8 @@ impl Selected {
         let named: HashSet<ThingId> = things.iter().copied().collect();
         let without = || old.iter().filter(|thing| !named.contains(*thing)).copied();
         let new: Vec<ThingId> = match how {
-            SelectHow::Only => once_each(things),
+            SelectHow::OnlyIfNew if named.iter().any(|thing| old.contains(thing)) => return false,
+            SelectHow::Only | SelectHow::OnlyIfNew => once_each(things),
             SelectHow::Remove => without().collect(),
             SelectHow::Switch => {
                 let had: HashSet<ThingId> = old.iter().copied().collect();
@@ -223,6 +226,10 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
     let found = world.run_system_cached_with(pick::things_at, at);
     let found = found.unwrap_or_default();
     let mut selected = world.resource_mut::<Selected>();
+    let is_known = |thing| selected.of(&scene).contains(thing);
+    if how == SelectHow::OnlyIfNew && found.iter().any(is_known) {
+        return;
+    }
     // Whoever looks for what is there, to add it or for a menu, clicked nothing yet.
     let last = if how == SelectHow::Only {
         selected.clicked.replace(at)

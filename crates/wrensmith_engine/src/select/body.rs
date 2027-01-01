@@ -50,6 +50,11 @@ impl Body {
         self.least.midpoint(self.most)
     }
 
+    /// Returns its lowest and its highest corner.
+    pub(crate) const fn corners(self) -> (Vec3, Vec3) {
+        (self.least, self.most)
+    }
+
     /// Returns the radius of the ball around it.
     pub(crate) fn radius(self) -> f32 {
         self.least.distance(self.most) / 2.0

@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text, ViewState,
+    PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text, ThingNumber,
+    ViewState, WhyUnseen,
 };
 
 /// What the engine tells by itself.
@@ -71,6 +72,16 @@ pub enum Event {
         scene: PathInProject,
         /// Everything that is selected now.
         selection: Selection,
+    },
+    /// Whether somebody can see the thing that was selected last, when that is new. It waits while the camera moves.
+    Unseen {
+        /// The file of the scene.
+        scene: PathInProject,
+        /// The thing.
+        thing: ThingNumber,
+        /// Why nobody sees it, or nothing when it shows.
+        #[serde(default)]
+        why: Option<WhyUnseen>,
     },
     /// The view stands in another way, whoever did it. While the camera moves, this comes with
     /// every picture.

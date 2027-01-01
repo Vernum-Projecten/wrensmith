@@ -373,3 +373,34 @@ fn bevy_leaves_the_grey_rings_flat() {
         assert!(near(across, Vec3::Y, 1e-4), "{mode:?} looks along {across}");
     }
 }
+
+/// The cubes are one unit large, and have their place in the middle.
+#[test]
+fn things_fall_onto_what_is_below_them() {
+    let things = [
+        camera(),
+        thing("One", [0.0; 3], ""),
+        thing("Lamp", [0.0, 7.0, 0.0], ""),
+        thing("Three", [10.0, 9.0, 0.0], ""),
+        thing("Four", [10.4, 5.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["One", "Three", "Four"]);
+    let mut falls = |names: &[&str]| -> Vec<f32> {
+        let things: Vec<_> = names.iter().map(|name| table.thing(name)).collect();
+        table.moves(&things, ThingMove::ToTheGround {}, HandleSpace::World);
+        let heights = names.iter().map(|name| table.place(name).translation().y);
+        heights.collect()
+    };
+    let near = |heights: Vec<f32>, wanted: &[f32]| {
+        let all = heights.iter().zip(wanted);
+        assert_eq!(all.clone().count(), wanted.len());
+        assert!(
+            all.clone().all(|(one, other)| (one - other).abs() < 1e-4),
+            "{heights:?}"
+        );
+    };
+    near(falls(&["Four", "Three"]), &[0.5, 1.5]);
+    near(falls(&["Four", "Three"]), &[0.5, 1.5]);
+    near(falls(&["Lamp"]), &[0.5]);
+    near(falls(&["One"]), &[0.5]);
+}

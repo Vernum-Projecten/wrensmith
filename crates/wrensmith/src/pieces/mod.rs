@@ -436,9 +436,14 @@ fn is_tight(window: &Window) -> bool {
     window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
 }
 
+/// Returns the height that the words of a [`line`] can have: two lines in a tight window, and three in any other.
+const fn words_height(is_tight: bool) -> f32 {
+    if is_tight { 3. } else { 4.5 }
+}
+
 /// Returns the most room that a [`line`] takes. Between two panels a button can go below the words.
 pub(crate) fn line_room(window: &Window) -> Rems {
-    rems(if is_tight(window) { 3.75 } else { 5.75 })
+    rems(if is_tight(window) { 3.75 } else { 7.25 })
 }
 
 /// Makes a button for a [`line`]. Its name is a tip where there is no room for it.
@@ -478,7 +483,13 @@ pub(crate) fn line(
         .max_w_full()
         .gap_2()
         .child(mark(icon).text_color(colour))
-        .child(v_flex().flex_1().min_w_0().max_h(rems(3.)).child(words));
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .max_h(rems(words_height(is_tight)))
+                .child(words),
+        );
     let line = h_flex()
         .id(id)
         .test_support()

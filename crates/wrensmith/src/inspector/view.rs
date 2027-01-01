@@ -18,7 +18,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex}
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
+    Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
 };
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
@@ -53,6 +53,10 @@ const BACK: f32 = 1.5;
 
 /// How far a value stands behind the one that it is in.
 const STEP: f32 = 0.75;
+
+/// The room behind the last value, with the line in it. It always has this size, so no value moves when the line comes or
+/// goes.
+const ROOM: f32 = 10.;
 
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -94,6 +98,13 @@ impl Render for Inspector {
                     .child(muted("what", Text::new("inspector.reading"), cx)),
             ),
             Shows::Thing(shown) => {
+                let line = self.unseen.update(cx, |unseen, cx| {
+                    unseen.line(window, cx).map(IntoElement::into_any_element)
+                });
+                let mut room = rems(ROOM).to_pixels(window.rem_size());
+                if line.is_some() {
+                    room = (room - self.unseen.read(cx).height()).max(Pixels::ZERO);
+                }
                 let parts = shown
                     .content
                     .parts
@@ -106,13 +117,14 @@ impl Render for Inspector {
                     .pr(rems(0.5))
                     .children(notes(shown, cx))
                     .children(parts)
-                    .children(misfits(&shown.content.misfits, cx));
-                panel.child(self.top(shown, cx)).child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .child(reading::page(parts, window, cx)),
-                )
+                    .children(misfits(&shown.content.misfits, cx))
+                    .child(div().flex_shrink_0().h(room));
+                let page = reading::page(parts, window, cx);
+                panel
+                    .child(self.top(shown, cx))
+                    .child(div().flex_1().min_h_0().child(page))
+                    // It takes the bottom of the page, so what gets the focus is never under it.
+                    .children(line)
             }
         }
     }

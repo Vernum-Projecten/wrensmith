@@ -23,14 +23,17 @@ pub(crate) mod commands;
 mod gone;
 mod hidden;
 mod inputs;
+mod keys;
 mod list;
 mod look;
+mod menu;
 pub(crate) mod open;
 pub(crate) mod reasons;
 pub(crate) mod report;
 pub(crate) mod things;
 pub(crate) mod tools;
 pub(crate) mod unsaved;
+pub(crate) mod unseen;
 mod view;
 mod words;
 

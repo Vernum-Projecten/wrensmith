@@ -10,8 +10,9 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
-    HandleTool, HideAndLock, Input, InputNumber, Key, PathInProject, ReadSelection, Select,
-    SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
+    HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject, ReadSelection,
+    Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, ViewChange,
+    ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -80,6 +81,7 @@ impl Hand {
                         ViewChange::Space(space) => self.state.space = *space,
                         ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
                         ViewChange::Steps(steps) => self.state.steps = *steps,
+                        ViewChange::Shading(shading) => self.state.shading = *shading,
                         _ => {}
                     }
                 }
@@ -95,27 +97,15 @@ impl Hand {
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::Select(question, reply)) => {
-                if let Ok(program) = std::env::current_exe() {
-                    let what = format!("{:?}", question.what);
-                    drop(super::add_line(&program, "selected", &what));
-                }
-                if let SelectWhat::Things(things) = question.what {
-                    self.selected.clone_from(&things);
-                    if question.scene.as_str().contains("late") {
-                        thread::sleep(Duration::from_millis(300));
-                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
-                        link.tell(Event::SelectionChanged { scene, selection })?;
-                    } else if question.scene.as_str().contains("hush") {
-                        self.unanswered.push((Selection::new(things), reply));
-                        return Ok(None);
-                    } else if question.scene.as_str().contains("gap") {
-                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
-                        link.tell(Event::SelectionChanged { scene, selection })?;
-                        self.unanswered.push((Selection::new(things), reply));
-                        return Ok(None);
-                    }
-                    reply.give(Selection::new(things));
-                }
+                self.choose(question, reply, link)?;
+            }
+            // As the real engine. Without this answer the app shows the whole scene anew after each edit.
+            FromApp::Asked(Asked::ChangeShown(change, reply))
+                if !change.scene.as_str().contains("dim") =>
+            {
+                // Every edit repairs it.
+                self.says_why(None, link)?;
+                reply.give(Done::new());
             }
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
                 reply.give(values_in(&question.scene));
@@ -171,6 +161,39 @@ impl Hand {
         Ok(None)
     }
 
+    fn choose(
+        &mut self,
+        question: Select,
+        reply: Reply<Select>,
+        link: &Link,
+    ) -> Result<(), NotSent> {
+        if let Ok(program) = std::env::current_exe() {
+            let what = format!("{:?}", question.what);
+            drop(super::add_line(&program, "selected", &what));
+        }
+        if let SelectWhat::At(_) = question.what {
+            self.click(question.scene, link)?;
+            reply.give(Selection::new(vec![FIRST]));
+        } else if let SelectWhat::Things(things) = question.what {
+            self.selected.clone_from(&things);
+            if question.scene.as_str().contains("late") {
+                thread::sleep(Duration::from_millis(300));
+                let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                link.tell(Event::SelectionChanged { scene, selection })?;
+            } else if question.scene.as_str().contains("hush") {
+                self.unanswered.push((Selection::new(things), reply));
+                return Ok(());
+            } else if question.scene.as_str().contains("gap") {
+                let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                link.tell(Event::SelectionChanged { scene, selection })?;
+                self.unanswered.push((Selection::new(things), reply));
+                return Ok(());
+            }
+            reply.give(Selection::new(things));
+        }
+        Ok(())
+    }
+
     /// Selects the first thing when the left button goes down.
     fn select_with(&mut self, input: &Input, link: &Link) -> Result<(), NotSent> {
         if matches!(
@@ -181,21 +204,56 @@ impl Hand {
             }
         ) && let Some(scene) = self.scene.clone()
         {
-            self.selected = if scene.as_str().contains("several") {
-                vec![ThingNumber(2), FIRST]
-            } else {
-                vec![FIRST]
-            };
-            // The news of it is not there yet when the app needs it, however slow this computer is.
-            if !scene.as_str().contains("lazy") {
-                let selection = Selection::new(self.selected.clone());
-                link.tell(Event::SelectionChanged { scene, selection })?;
-            }
-            for (selection, reply) in self.unanswered.drain(..) {
-                reply.give(selection);
-            }
+            self.click(scene, link)?;
         }
         Ok(())
+    }
+
+    fn click(&mut self, scene: PathInProject, link: &Link) -> Result<(), NotSent> {
+        let things = if scene.as_str().contains("several") {
+            vec![ThingNumber(2), FIRST]
+        } else {
+            vec![FIRST]
+        };
+        if scene.as_str().contains("hidden") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::Hidden { by }), link)?;
+        }
+        if scene.as_str().contains("no_place") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::NoPlace { by }), link)?;
+        }
+        if scene.as_str().contains("no_model") {
+            let file = PathInProject::try_from("assets/gone.glb".to_owned()).ok();
+            self.says_why(Some(WhyUnseen::File { file }), link)?;
+        }
+        self.selected.clone_from(&things);
+        // The news of it is not there yet when the app needs it, however slow this computer is.
+        if !scene.as_str().contains("lazy") {
+            let selection = Selection::new(things);
+            link.tell(Event::SelectionChanged { scene, selection })?;
+        }
+        for (selection, reply) in self.unanswered.drain(..) {
+            reply.give(selection);
+        }
+        Ok(())
+    }
+
+    fn says_why(&self, why: Option<WhyUnseen>, link: &Link) -> Result<(), NotSent> {
+        let Some(scene) = self.scene.clone() else {
+            return Ok(());
+        };
+        link.tell(Event::Unseen {
+            scene,
+            thing: FIRST,
+            why,
+        })
     }
 
     fn take(&mut self, number: InputNumber, input: &Input) {
@@ -272,7 +330,11 @@ impl Hand {
         let far = 10.0 + f32::from(self.steps);
         ThingAt {
             thing,
-            translation: matches!(by, ThingMove::Move(_)).then_some([far, 0.0, 0.0]),
+            translation: match by {
+                ThingMove::Move(_) => Some([far, 0.0, 0.0]),
+                ThingMove::ToTheGround {} => Some([0.0, 0.5, 0.0]),
+                _ => None,
+            },
             rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
             scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),
         }

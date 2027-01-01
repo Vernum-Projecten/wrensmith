@@ -1,0 +1,155 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! How far things fall until they stand on what is below them.
+
+use bevy::asset::Assets;
+use bevy::ecs::change_detection::Res;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::query::With;
+use bevy::ecs::system::{In, Query, SystemParam};
+use bevy::ecs::world::World;
+use bevy::math::{Dir3, Vec3};
+use bevy::mesh::{Mesh, Mesh3d, VertexAttributeValues};
+use bevy::picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings, RayCastVisibility};
+use bevy::shape::Ray3d;
+use bevy::transform::components::GlobalTransform;
+use bevy::transform::systems::{
+    mark_dirty_trees, propagate_parent_transforms, sync_simple_transforms,
+};
+use wrensmith_link::message::ThingAt;
+use wrensmith_scene::ThingId;
+
+use super::{Aside, Group, Shift};
+use crate::scene::ShownScene;
+use crate::select::{Bodies, Twin};
+
+/// How far from the edge of a thing it looks for the ground, so that a wall beside it is none.
+const INSET: f32 = 0.01;
+
+/// Returns where these things stand on what is below them.
+pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
+    // The last edit can be newer than the places in the world, which Bevy works out at the end of a round.
+    let all = [
+        world.run_system_cached(mark_dirty_trees),
+        world.run_system_cached(propagate_parent_transforms),
+        world.run_system_cached(sync_simple_transforms),
+    ];
+    let things = group.things().collect();
+    let ways = match world.run_system_cached_with(fall, things) {
+        Ok(ways) if all.iter().all(Result::is_ok) => ways,
+        _ => Vec::new(),
+    };
+    let places = ways.into_iter().filter_map(|(thing, way)| {
+        let one = Group::of(world, &[thing], &Aside::new())?;
+        Some(one.places(Shift::Move(Vec3::Y * way)))
+    });
+    places.flatten().collect()
+}
+
+#[derive(SystemParam)]
+struct Falling<'w, 's> {
+    shown: Res<'w, ShownScene>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    bodies: Bodies<'w, 's>,
+    forms: Query<'w, 's, (&'static Mesh3d, &'static GlobalTransform)>,
+    meshes: Res<'w, Assets<Mesh>>,
+    twins: Query<'w, 's, (), With<Twin>>,
+    rays: MeshRayCast<'w, 's>,
+}
+
+/// A thing in the air, or in the ground.
+#[derive(Clone, Copy)]
+struct One {
+    thing: ThingId,
+    entity: Entity,
+    lowest: f32,
+    /// The box around it.
+    from: Vec3,
+    to: Vec3,
+}
+
+/// Returns how far each thing goes up. The lowest one goes first, and the others can land on it.
+fn fall(In(things): In<Vec<ThingId>>, mut all: Falling) -> Vec<(ThingId, f32)> {
+    let mut waiting: Vec<One> = things.iter().filter_map(|thing| all.one(*thing)).collect();
+    waiting.sort_by(|one, other| one.lowest.total_cmp(&other.lowest));
+    let mut fallen: Vec<(Entity, f32)> = Vec::new();
+    let mut ways = Vec::new();
+    for (at, one) in waiting.iter().enumerate() {
+        let still = waiting.get(at..).unwrap_or_default();
+        let way = all.ground_below(one, still, &fallen) - one.lowest;
+        fallen.push((one.entity, way));
+        ways.push((one.thing, way));
+    }
+    ways
+}
+
+impl Falling<'_, '_> {
+    fn one(&self, thing: ThingId) -> Option<One> {
+        let entity = self.shown.entity_of(thing)?;
+        let (from, to) = self.bodies.body(entity)?.corners();
+        // The box of a turned ball is lower than the ball.
+        let lowest = self.bodies.parts(entity).map(|part| {
+            let (mesh, place) = self.forms.get(part).ok()?;
+            let points = self.meshes.get(&mesh.0)?;
+            match points.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()? {
+                VertexAttributeValues::Float32x3(points) => points
+                    .iter()
+                    .map(|point| place.transform_point(Vec3::from(*point)).y)
+                    .min_by(f32::total_cmp),
+                _ => None,
+            }
+        });
+        // One part without points, such as a skeleton, leaves only the box.
+        let lowest: Option<Vec<f32>> = lowest.collect();
+        let lowest = lowest.and_then(|all| all.into_iter().min_by(f32::total_cmp));
+        Some(One {
+            thing,
+            entity,
+            lowest: lowest.unwrap_or(from.y),
+            from,
+            to,
+        })
+    }
+
+    /// Returns the height of what is highest under the top of a thing. Without anything there, that is 0.
+    fn ground_below(&mut self, one: &One, still: &[One], fallen: &[(Entity, f32)]) -> f32 {
+        let (shown, parents, twins) = (&self.shown, &self.parents, &self.twins);
+        let is_in = |entity: Entity, of: Entity| {
+            entity == of || parents.iter_ancestors(entity).any(|around| around == of)
+        };
+        let is_ground = |entity| {
+            !twins.contains(entity)
+                && shown.contains(entity, parents)
+                && !still.iter().any(|one| is_in(entity, one.entity))
+        };
+        let settings = MeshRayCastSettings {
+            visibility: RayCastVisibility::Visible,
+            filter: &is_ground,
+            // Something on the way can have fallen already.
+            early_exit_test: &|_| false,
+        };
+        let middle = one.from.midpoint(one.to);
+        let (from, to) = (one.from.lerp(middle, INSET), one.to.lerp(middle, INSET));
+        let places = [
+            (middle.x, middle.z),
+            (from.x, from.z),
+            (from.x, to.z),
+            (to.x, from.z),
+            (to.x, to.z),
+        ];
+        let mut highest: Option<f32> = None;
+        for (x, z) in places {
+            let ray = Ray3d::new(Vec3::new(x, one.to.y, z), Dir3::NEG_Y);
+            for (entity, hit) in self.rays.cast_ray(ray, &settings) {
+                let way = fallen.iter().find(|(of, _)| is_in(*entity, *of));
+                let height = hit.point.y + way.map_or(0.0, |(_, way)| *way);
+                if height <= one.to.y {
+                    highest = Some(highest.map_or(height, |highest| highest.max(height)));
+                }
+            }
+        }
+        highest.unwrap_or(0.0)
+    }
+}

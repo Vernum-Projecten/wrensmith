@@ -28,7 +28,7 @@ use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 use crate::picture::Outlook;
 use crate::questions::Questions;
 use crate::scene::{Files, Problems};
-use crate::select::Selected;
+use crate::select::{self, Selected};
 use crate::start::CardWatch;
 use crate::{input, picture, questions, scene, show, view};
 pub(crate) use breakage::Breakage;
@@ -68,6 +68,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     let mut clock = Clock::new(Instant::now());
     let mut told_late = false;
     let mut told_view = None;
+    let mut told_unseen = None;
     // Only a log that somebody follows says it, so nobody else pays for it.
     let mut still = enabled!(Level::DEBUG).then(Still::default);
     loop {
@@ -105,6 +106,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         let mut selected = app.world_mut().resource_mut::<Selected>();
         selected.bypass_change_detection().tell(link);
         told_view = questions::tell_view(app.world_mut(), link, told_view);
+        told_unseen = select::tell_unseen(app.world_mut(), link, told_unseen);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {

@@ -31,7 +31,9 @@ mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui_kit::{App, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
+use gpui_kit::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window,
+};
 use wrensmith_link::message::{PathInProject, ThingNumber};
 use wrensmith_project::colours::Found;
 
@@ -40,6 +42,7 @@ use self::live::Live;
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
+use crate::scenes::unseen::Unseen;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
@@ -81,6 +84,8 @@ pub(crate) const CONTEXT: &str = "Inspector";
 struct Inspector {
     project: Entity<Project>,
     focus: FocusHandle,
+    /// Says why nobody can see the thing.
+    unseen: Entity<Unseen>,
     shows: Shows,
     /// What the last question was about.
     asked: Option<Asked>,
@@ -102,7 +107,7 @@ struct Inspector {
     /// The parts that are folded, and those that show all their values.
     folded: BTreeSet<String>,
     unfolded: BTreeSet<String>,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Inspector {
@@ -120,14 +125,18 @@ impl Inspector {
                 sent.unwrap_or_default()
             });
         });
+        let focus = cx.focus_handle();
+        let unseen = cx.new(|cx| Unseen::new(project.clone(), focus.clone(), cx));
         let mut this = Self {
             _changes: [
+                cx.observe(&unseen, |_, _, cx| cx.notify()),
                 cx.observe_self(Self::tell_typed),
                 cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                 cx.observe_in(&scenes, window, |this, _, window, cx| this.look(window, cx)),
             ],
             project,
-            focus: cx.focus_handle(),
+            focus,
+            unseen,
             shows: Shows::NoScene,
             asked: None,
             reading: None,

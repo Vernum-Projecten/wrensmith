@@ -5,9 +5,9 @@
 
 use super::super::{
     Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
-    HelperKind, HideAndLock, MoveCamera, Position, ReadSelection, ReadView, Refusal, Select,
-    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange,
-    ViewSide, ViewState,
+    HelperKind, HideAndLock, MoveCamera, NamedThing, Position, ReadSelection, ReadView, Refusal,
+    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, Text, ThingMove, ThingNumber,
+    ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -136,8 +136,28 @@ fn selection() -> Vec<Sample> {
         SelectHow::Add,
         SelectHow::Remove,
         SelectHow::Switch,
+        SelectHow::OnlyIfNew,
     ];
     let selection = Selection::new(vec![WALL, DOOR]);
+    let by = NamedThing {
+        thing: WALL,
+        name: Some(Text::shortened("Wall")),
+    };
+    let reasons = [
+        WhyUnseen::Hidden { by: by.clone() },
+        WhyUnseen::NoSize { by: by.clone() },
+        WhyUnseen::File { file: None },
+        WhyUnseen::NoMesh {},
+        WhyUnseen::NoMaterial {},
+        WhyUnseen::OutOfView {},
+        WhyUnseen::TooFar {},
+        WhyUnseen::NoPlace { by },
+    ];
+    let unseen = Event::Unseen {
+        scene: scene.clone(),
+        thing: DOOR,
+        why: Some(WhyUnseen::NoMesh {}),
+    };
     let changed = Event::SelectionChanged {
         scene: scene.clone(),
         selection: selection.clone(),
@@ -158,6 +178,8 @@ fn selection() -> Vec<Sample> {
         sample("select_how", Kind::Question, &how.to_vec()),
         sample("selection", Kind::Answer, &selection),
         sample("selection_changed", Kind::Event, &changed),
+        sample("reasons_why_unseen", Kind::Event, &reasons.to_vec()),
+        sample("unseen", Kind::Event, &unseen),
     ]
 }
 
@@ -169,6 +191,7 @@ fn handles() -> Vec<Sample> {
             degrees: amount(45.0),
         },
         ThingMove::Scale(position(1.0, 2.0, 1.0)),
+        ThingMove::ToTheGround {},
     ];
     vec![sample("ways_to_move", Kind::Question, &ways.to_vec())]
 }

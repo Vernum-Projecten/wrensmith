@@ -3,11 +3,12 @@
 
 //! One step with a tool on an axis, for a person without a mouse. The desk makes it, as it does for an agent.
 
-use gpui_kit::{Action, App, Entity, InteractiveElement, actions};
+use gpui_kit::{Action, App, Context, Entity, InteractiveElement, actions};
 use wrensmith_link::message::{
     HandleTool, MoveThings, PathInProject, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
+use super::PutOnTheGround;
 use crate::engine::{Apart, Engine, Needs, in_order, refuse, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -132,7 +133,8 @@ fn why_still(engine: &Engine, scene: &PathInProject) -> Option<Text> {
 /// Says why a step that the window hears does nothing.
 pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
     let is_step = all().iter().any(|step| step.action.partial_eq(action));
-    let scene = engine.scene_in_view().filter(|_| is_step)?;
+    let moves = is_step || action.partial_eq(&PutOnTheGround);
+    let scene = engine.scene_in_view().filter(|_| moves)?;
     why_still(engine, scene)
 }
 
@@ -169,45 +171,46 @@ pub(super) fn handle<E: InteractiveElement>(
     cx: &App,
 ) -> E {
     let now = engine.read(cx);
-    let scene = now.scene_in_view();
-    if scene.is_none_or(|scene| now.selected(scene).is_empty() && !now.can_be_chosen(scene)) {
-        return element;
-    }
     all().into_iter().fold(element, |element, step| {
         let Some(by) = by(tool, step.way, steps_of(now.tools().snap)) else {
             return element;
         };
         super::on(element, step.action.as_ref(), engine, move |engine, cx| {
-            let Some(scene) = engine.scene_in_view().cloned() else {
-                return;
-            };
-            let (gesture, space) = (engine.gesture(cx), engine.tools().space);
-            let (own, needs) = (cx.entity(), Needs::Choice(scene.clone()));
-            // The engine is busy until then.
-            cx.defer(move |cx| {
-                in_order(&own.clone(), needs, cx, move |cx| {
-                    let engine = own.read(cx);
-                    let things = engine.selected(&scene).to_vec();
-                    if things.is_empty() {
-                        return;
-                    }
-                    if let Some(why) = why_still(engine, &scene) {
-                        return refuse(&own, why, cx);
-                    }
-                    let question = MoveThings {
-                        things,
-                        scene,
-                        by,
-                        space,
-                        author: SceneAuthor::Person,
-                        gesture: Some(gesture),
-                    };
-                    let scenes = engine.scenes().clone();
-                    scenes.update(cx, |scenes, cx| scenes.change(question, cx));
-                });
-            });
+            take(engine, by, cx);
         })
     })
+}
+
+/// Moves what is selected. All steps while a key stays down are one step of undo.
+pub(super) fn take(engine: &mut Engine, by: ThingMove, cx: &mut Context<Engine>) {
+    let Some(scene) = engine.scene_in_view().cloned() else {
+        return;
+    };
+    let (gesture, space) = (engine.gesture(cx), engine.tools().space);
+    let (own, needs) = (cx.entity(), Needs::Choice(scene.clone()));
+    // The engine is busy until then.
+    cx.defer(move |cx| {
+        in_order(&own.clone(), needs, cx, move |cx| {
+            let engine = own.read(cx);
+            let things = engine.selected(&scene).to_vec();
+            if things.is_empty() {
+                return;
+            }
+            if let Some(why) = why_still(engine, &scene) {
+                return refuse(&own, why, cx);
+            }
+            let question = MoveThings {
+                things,
+                scene,
+                by,
+                space,
+                author: SceneAuthor::Person,
+                gesture: Some(gesture),
+            };
+            let scenes = engine.scenes().clone();
+            scenes.update(cx, |scenes, cx| scenes.change(question, cx));
+        });
+    });
 }
 
 #[cfg(test)]

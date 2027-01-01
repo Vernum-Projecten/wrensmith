@@ -477,3 +477,78 @@ fn snap_stays_on_and_the_key_does_the_opposite(cx: &mut TestAppContext) {
         fs::read_to_string(&own).is_ok_and(|text| text.contains(kept))
     });
 }
+
+fn is_marked(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let marked = look(window, cx, |window| {
+        window.find_by_label(name).checked() == Some(true)
+    });
+    marked.unwrap()
+}
+
+/// What shows stays for the next start, and how the surfaces look does not.
+#[gpui_kit::test]
+fn two_buttons_say_how_the_view_shows_a_scene(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("How the surfaces look: Lit", cx);
+    act(window, "scene::Unlit", cx);
+    wait_words("How the surfaces look: Unlit", cx);
+    click("show", cx);
+    assert!(is_marked("Grid", window, cx));
+    let grid = look(window, cx, |window| {
+        window.find_by_label("Grid").bounds().center()
+    });
+    click_at(window, grid.unwrap(), cx);
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    wait_so("the setting", cx, |_| {
+        let text = fs::read_to_string(&settings).unwrap_or_default();
+        text.contains("grid = false") && text.contains("lights = true")
+    });
+    click("show", cx);
+    assert!(!is_marked("Grid", window, cx));
+    press(window, "escape", cx);
+    // A new engine shows it in the same way.
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, draws("island.bsn"));
+    wait_words("How the surfaces look: Unlit", cx);
+}
+
+#[gpui_kit::test]
+fn the_selection_goes_to_the_ground_with_a_key(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    let before = save(&file, window, cx);
+    click("view", cx);
+    wait_id("parts", cx);
+    press(window, "end", cx);
+    wait_words(NOT_SAVED, cx);
+    assert!(save(&file, window, cx).contains("y: 0.5"));
+    click("bar-undo", cx);
+    wait_words(NOT_SAVED, cx);
+    assert_eq!(save(&file, window, cx), before);
+}
+
+/// GPUI Kit draws this menu itself on Linux. On macOS and Windows it is the system's own, which no test can reach.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn a_right_click_opens_the_menu_of_the_tree(cx: &mut TestAppContext) {
+    let (_desk, _, window) = open_in("island.bsn", cx);
+    let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let none = Modifiers::default();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, none);
+    // Looking around is no click.
+    person.simulate_mouse_down(middle, MouseButton::Right, none);
+    person.simulate_mouse_move(middle + point(px(40.), px(0.)), MouseButton::Right, none);
+    person.simulate_mouse_up(middle, MouseButton::Right, none);
+    cx.run_until_parked();
+    assert!(!words(window, cx).iter().any(|it| it == "Put on the ground"));
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(middle, MouseButton::Right, none);
+    person.simulate_mouse_up(middle, MouseButton::Right, none);
+    wait_words("Put on the ground", cx);
+    let down = look(window, cx, |window| {
+        window.find_by_label("Put on the ground").bounds().center()
+    });
+    click_at(window, down.unwrap(), cx);
+    wait_words(NOT_SAVED, cx);
+}

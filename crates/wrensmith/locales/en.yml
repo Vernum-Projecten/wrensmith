@@ -1453,6 +1453,21 @@ tools:
   steps_for_turning: "Steps for turning: %{now}"
   world_axes: "Use the axes of the world"
   own_axes: "Use the axes of the thing"
+  to_the_ground: "Put on the ground"
+  lit: "Lit"
+  unlit: "Unlit"
+  wireframe: "Wireframe"
+  # %{now} is "Lit", "Unlit" or "Wireframe".
+  surfaces: "How the surfaces look: %{now}"
+  show: "Show"
+  show_what: "What shows beside the scene"
+  grid: "Grid"
+  lights: "Lights"
+  cameras: "Cameras"
+  # The marks of things without anything to show.
+  empty: "Empty things"
+  why_no_wireframe: "The graphics card of this computer cannot draw it."
+  why_not_to_the_ground: "Select a thing in a 3D scene first."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
@@ -1487,6 +1502,40 @@ unsaved:
   changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
 
 # The tab of one scene, with its 3D view.
+# One line over the inspector, for the thing that is selected.
+unseen:
+  # With the eye in the tree, which the game does not know.
+  hidden_here: "This is hidden here. Players still see it."
+  hidden: "You cannot see this, because it is hidden."
+  # %{name} is the name of a thing, or the words of "something".
+  hidden_by: "You cannot see this, because %{name} is hidden."
+  no_size: "You cannot see this, because its size is zero."
+  no_size_by: "You cannot see this, because the size of %{name} is zero."
+  something: "something around it"
+  file: "You cannot see this, because the file %{file} is missing or broken."
+  some_file: "You cannot see this, because a file that it needs is missing or broken."
+  no_mesh: "You cannot see this, because it has no shape."
+  no_material: "You cannot see this, because it has no material."
+  out_of_view: "This is outside of the view."
+  too_far: "This is too far away or too small to see."
+  # Transform is the name of the part in the inspector.
+  no_place: "You cannot move this, because it has no Transform."
+  no_place_by: "You cannot move this, because %{name} has no Transform."
+  give_place: "Give it a Transform"
+  some_reason: "You cannot see this now."
+  show: "Show it"
+  usual_size: "Reset the size"
+  give_cube: "Give it a cube"
+  give_material: "Give it a material"
+  look: "Look at it"
+  show_problems: "Show the problems"
+  another: "Choose another file…"
+  # The list of the models in the project.
+  which: "Which model do you want here?"
+  enter: "Enter uses it"
+  no_model: "This project has no other model with this name."
+  file_elsewhere: "This scene only borrows the thing. Open the scene that it comes from, and choose the file there."
+
 scene:
   view: "3D view of %{name}"
   save: "Save"
