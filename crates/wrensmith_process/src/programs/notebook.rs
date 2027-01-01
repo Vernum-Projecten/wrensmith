@@ -41,6 +41,10 @@ impl Notebook {
         let guard = start_guard(setup, program)
             .inspect_err(|error| tracing::warn!(%error, "the guard did not start"))
             .ok();
+        // Only here, so a list that is written late brings no folder back that is gone.
+        if let Err(error) = std::fs::create_dir_all(&setup.records) {
+            tracing::warn!(%error, "the folder for the list of programs was not made");
+        }
         let notebook = Self::new(app, guard, setup.records.clone());
         // The guard has to show that it listens before the first program needs it.
         notebook.ask_the_guard();
