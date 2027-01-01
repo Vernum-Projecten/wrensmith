@@ -2680,6 +2680,7 @@ first = [
 name = "Show the box of a skin"
 group = "tests"
 use = "add"
+before = "Give the shape \"Outer box follows the bones\" too. Without it nobody sees this box."
 first = [
     ["color", "Colour"],
 ]

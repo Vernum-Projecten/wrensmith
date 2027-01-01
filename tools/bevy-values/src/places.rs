@@ -3,12 +3,13 @@
 
 //! The things of the small game to which `prove` adds a part, by the words in `prove.toml`.
 
+use bevy::camera::visibility::DynamicSkinnedMeshBounds;
 use bevy::camera::{CameraMainTextureUsages, RenderTarget};
 use bevy::camera_controller::free_camera::FreeCamera;
 use bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera;
 use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
-use bevy::mesh::Indices;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::pbr::wireframe::Wireframe;
 use bevy::prelude::*;
 use bevy::render::render_resource::{
@@ -122,12 +123,28 @@ pub fn place(name: &str, world: &mut World) -> Entity {
         }
         "shape with bones" => {
             let shape = the_one_with::<Thing>(world);
+            // Each corner says which bones move it.
+            let mut form = Mesh::from(Cuboid::default());
+            let corners = form.count_vertices();
+            let first = VertexAttributeValues::Uint16x4(vec![[0; 4]; corners]);
+            form.insert_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, first);
+            form.insert_attribute(
+                Mesh::ATTRIBUTE_JOINT_WEIGHT,
+                vec![[1.0, 0.0, 0.0, 0.0]; corners],
+            );
+            let form = asset(world, form);
+            world.entity_mut(shape).insert(Mesh3d(form));
             let bones = SkinnedMeshInverseBindposes::from(vec![Mat4::IDENTITY]);
             let bones = SkinnedMesh {
                 inverse_bindposes: asset(world, bones),
                 joints: vec![world.spawn(Transform::default()).id()],
             };
             world.entity_mut(shape).insert(bones);
+            shape
+        }
+        "shape whose box follows its bones" => {
+            let shape = place("shape with bones", world);
+            world.entity_mut(shape).insert(DynamicSkinnedMeshBounds);
             shape
         }
         "shape for rays" => shape_for_rays(world),

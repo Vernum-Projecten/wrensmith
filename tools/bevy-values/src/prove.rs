@@ -7,13 +7,16 @@
 //! counts as working. What a part needs for that stands in `prove.toml`.
 //!
 //! - `prove` tries all of them, and first some games with a mistake that it has to find.
+//! - `prove share 1 3` tries the first of three shares. The first one has the games with a mistake too.
 //! - `prove only <name in Bevy>` judges that one, or a few.
 //! - `prove <name in Bevy>` runs one and shows what it writes. `ready` behind it does first what `before` asks, and
 //!   `without-code` leaves out its lines for `main` too.
 //! - `prove usual` runs the game without a part. A place and words for the camera can stand behind it.
 
 mod places;
+mod planted;
 mod readers;
+mod shares;
 mod verdict;
 
 use std::any::{TypeId, type_name};
@@ -44,6 +47,8 @@ use bevy::light::atmosphere::ScatteringMedium;
 use bevy::ui_widgets::ControlOrientation::Vertical;
 
 use places::{asset, layers, place, scene, view};
+use planted::PLANTED;
+use shares::Share;
 
 include!(concat!(env!("OUT_DIR"), "/parts.rs"));
 
@@ -129,6 +134,8 @@ const SHADERS: Duration = Duration::from_secs(90);
 /// A game that takes longer than this hangs.
 const LONGEST: Duration = Duration::from_mins(3);
 const AT_ONCE: usize = 4;
+/// The word that tries a share.
+const SHARE: &str = "share";
 /// The word that judges a few.
 const ONLY: &str = "only";
 /// The word that does first what `before` asks.
@@ -146,8 +153,15 @@ fn main() -> ExitCode {
     let rest: Vec<String> = words.collect();
     let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
     let how = match first.as_deref() {
-        None => return judged(&[]),
-        Some(ONLY) => return judged(&rest),
+        None => return shared(Share::WHOLE),
+        Some(SHARE) => {
+            let Some(share) = Share::read(&rest) else {
+                eprintln!("say which share, and of how many, such as `share 1 3`");
+                return ExitCode::from(2);
+            };
+            return shared(share);
+        }
+        Some(ONLY) => return only(&rest),
         Some(USUAL) => {
             let (on, camera) = rest.split_first().unwrap_or((&"", &[]));
             run(&Game {
@@ -444,127 +458,31 @@ fn has(app: &App, needed: &Needed) -> bool {
         && (needed.makers.is_empty() || needed.makers.contains(&maker))
 }
 
-/// A part that every planted game has.
-#[derive(Component)]
-struct Planted;
-
-const fn planted(ty: &'static str, code: fn(&mut App)) -> Tried {
-    Tried {
-        ty,
-        used: "add",
-        on: Some("empty"),
-        ready_on: None,
-        untried: None,
-        camera: &[],
-        without: None,
-        beside: &[],
-        read_by: None,
-        without_code: None,
-        expected: Expected {
-            alone: None,
-            says: None,
-        },
-        needed: None,
-        value: Some(|_| component(Planted)),
-        ready_value: None,
-        has_code: true,
-        code,
-    }
+/// Returns every part that a person can add, each value of the whole scene, and what comes with code.
+fn all_tried() -> Vec<&'static Tried> {
+    let is_tried = |part: &&Tried| ["add", "scene"].contains(&part.used) || part.has_code;
+    PARTS.iter().filter(is_tried).collect()
 }
 
-/// Games with a mistake, and what `prove` has to say about each. Otherwise its answers mean nothing.
-static PLANTED: &[(Tried, &str)] = &[
-    (
-        planted("planted::ends::Planted", |app| {
-            app.add_systems(
-                Update,
-                |mut ends: MessageWriter<AppExit>, _: Single<&Planted>| {
-                    ends.write(AppExit::error());
-                },
-            );
-        }),
-        "it ends the game",
-    ),
-    (
-        planted("planted::leaves_early::Planted", |app| {
-            app.add_systems(Update, |_: Single<&Planted>| std::process::exit(0));
-        }),
-        "before its last picture",
-    ),
-    (
-        planted("planted::taken_away::Planted", |app| {
-            app.add_systems(
-                Update,
-                |mut commands: Commands, it: Single<Entity, With<Planted>>| {
-                    commands.entity(*it).remove::<Planted>();
-                },
-            );
-        }),
-        "not there any more",
-    ),
-    (
-        planted("planted::warns::Planted", |app| {
-            app.add_systems(Update, |_: Single<&Planted>| warn!("a planted warning"));
-        }),
-        "a planted warning",
-    ),
-    (
-        planted("planted::panics::Planted", |app| {
-            app.add_systems(Update, |_: Single<&Planted>| panic!("planted"));
-        }),
-        "panicked at",
-    ),
-    (
-        planted("planted::nobody_knows_it::Planted", |_| {}),
-        "nothing in Bevy knows it",
-    ),
-    (
-        planted("planted::on_the_wrong_thing::Planted", |app| {
-            app.add_systems(Update, |_: Query<&Planted, With<Camera>>| {});
-        }),
-        "no system reads it on this thing",
-    ),
-    (
-        Tried {
-            on: Some("shape"),
-            value: Some(|_| component(bevy::ui_render::UiAntiAlias::Off)),
-            beside: &["Camera3d"],
-            read_by: Some("extract_ui_camera_view"),
-            ..planted("planted::for_a_camera_on_a_shape::Planted", |_| {})
-        },
-        "no system reads it on this thing",
-    ),
-    (
-        Tried {
-            on: Some("camera"),
-            value: Some(|_| component(EnvironmentMapLight::default())),
-            ..planted("planted::a_sky_without_pictures::Planted", |_| {})
-        },
-        "expects dimension = Cube",
-    ),
-    (
-        Tried {
-            on: Some("camera among shapes for rays"),
-            value: Some(|_| component(bevy::solari::pathtracer::Pathtracer::default())),
-            needed: Some(FOR_RAYS),
-            ..planted("planted::rays_on_a_usual_camera::Planted", |app| {
-                app.add_plugins(bevy::solari::pathtracer::PathtracingPlugin);
-            })
-        },
-        "Validation",
-    ),
-];
+/// Tries a share of the parts.
+fn shared(share: Share) -> ExitCode {
+    let planted = if share.is_first() { PLANTED } else { &[] };
+    judged(&share.take(all_tried()), planted)
+}
 
-/// Tries every part that a person can add, each value of the whole scene, and what comes with code.
-fn judged(only: &[&str]) -> ExitCode {
-    let is_tried = |part: &&Tried| ["add", "scene"].contains(&part.used) || part.has_code;
-    let is_asked = |part: &&Tried| only.is_empty() || only.contains(&part.ty);
-    let parts: Vec<&Tried> = PARTS.iter().filter(is_tried).filter(is_asked).collect();
-    if parts.len() < only.len() {
+/// Tries the parts with these names.
+fn only(names: &[&str]) -> ExitCode {
+    let mut parts = all_tried();
+    parts.retain(|part| names.contains(&part.ty));
+    if parts.is_empty() || parts.len() < names.len() {
         eprintln!("not each of them is in our list, or `prove` does not try it");
         return ExitCode::from(2);
     }
-    let planted = if only.is_empty() { PLANTED } else { &[] };
+    judged(&parts, &[])
+}
+
+/// Tries the parts, and first whether it finds each planted mistake.
+fn judged(parts: &[&'static Tried], planted: &'static [(Tried, &str)]) -> ExitCode {
     let games = parts
         .iter()
         .copied()
@@ -595,7 +513,7 @@ fn judged(only: &[&str]) -> ExitCode {
             part.ty
         );
     }
-    let mut became = beside_each_other(&parts, |part| (part.ty, try_one(part, &usual)));
+    let mut became = beside_each_other(parts, |part| (part.ty, try_one(part, &usual)));
     became.sort_by_key(|(ty, _)| *ty);
     let (mut fine, mut wrong, mut not_tried) = (0, 0, 0);
     for (ty, how) in &became {

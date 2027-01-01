@@ -645,13 +645,18 @@ jobs:
         run: scripts/checks/keep-used.sh "$JOB"
 
   # Builds the lines of code that a person gets with a part, and starts a small game with each part (ADR 0036).
+  # Each computer takes a share, so that they stay within the 20 minutes of ADR 0029.
   # A new lock file alone does not start it. `bevy` sees to it that the tool has the Bevy of the app.
   bevy-parts:
-    name: bevy-parts
+    name: bevy-parts (${{ matrix.share }})
     needs: changes
     if: needs.changes.outputs.parts == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -676,7 +681,10 @@ jobs:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Every part in a small game
-        run: cargo run --locked --bin prove
+        env:
+          SHARE: ${{ matrix.share }}
+          SHARES: ${{ strategy.job-total }}
+        run: cargo run --locked --bin prove share "$SHARE" "$SHARES"
 
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:

@@ -386,6 +386,7 @@ without = "Quitting the application due to Validation RenderError"
 untried = "it needs a file with baked light"
 
 [part."bevy_audio::AudioPlayer"]
+read_by = "play_queued_audio_system"
 value = "bevy::audio::AudioPlayer::<bevy::audio::AudioSource>(world.resource_mut::<Assets<bevy::audio::AudioSource>>().add(bevy::audio::AudioSource { bytes: SOUND.into() }))"
 
 [part."bevy_text::Underline"]
@@ -648,7 +649,7 @@ beside = ["InfiniteGridSettings", "GlobalTransform"]
 
 [part."bevy_solari::realtime::SolariLighting"]
 ready_place = "camera for rays"
-without = "Validation"
+without = "do not contain required usage flags TextureUsages(STORAGE_BINDING)"
 
 [part."bevy_picking::mesh_picking::MeshPickingCamera"]
 silent = "Clicks count for every camera then, and the log says nothing."
@@ -706,7 +707,7 @@ ready_value = "EnvironmentMapLight { diffuse_map: layers(world, 6), specular_map
 read_by = "extract_pathtracer"
 beside = ["Camera3d"]
 ready_place = "camera for rays"
-without = "Validation"
+without = "do not contain required usage flags TextureUsages(STORAGE_BINDING)"
 
 [part."bevy_anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening"]
 read_by = "contrast_adaptive_sharpening::ContrastAdaptiveSharpening"
@@ -933,3 +934,7 @@ beside = ["Mesh2d"]
 
 [part."bevy_camera::camera::ShadowLodOrigin"]
 beside = ["Camera3d"]
+
+[part."bevy_gizmos::skinned_mesh_bounds::ShowSkinnedMeshBoundsGizmo"]
+ready_place = "shape whose box follows its bones"
+silent = "There is no box, and the log says nothing."

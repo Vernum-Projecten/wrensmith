@@ -13,6 +13,8 @@ mod features;
 mod gate;
 mod moves;
 mod parts;
+#[cfg(test)]
+mod shares;
 mod snapshot;
 mod source;
 #[cfg(test)]
