@@ -18,7 +18,7 @@
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
 //! - `trusted`: the folder that it may open
-//! - `viewing`: the tool in its view
+//! - `viewing`: the tool in its view, and what is selected
 
 mod blame;
 mod closed;
@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
-use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ViewSize};
+use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize};
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
@@ -76,6 +76,8 @@ pub(crate) struct Engine {
     /// The scene that the engine has in its view.
     in_view: Option<PathInProject>,
     viewing: Viewing,
+    /// What is selected in each scene with a tab. It stays while the engine starts again.
+    selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -144,6 +146,7 @@ impl Engine {
             view: None,
             in_view: None,
             viewing: Viewing::default(),
+            selected: BTreeMap::new(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),
@@ -204,6 +207,7 @@ impl Engine {
         self.refusals = Refusals::default();
         self.problems = Problems::default();
         self.of_scenes = Problems::default();
+        self.selected.clear();
         cx.notify();
     }
 
@@ -270,6 +274,7 @@ impl Engine {
         }
         self.not_taken.remove(scene);
         self.of_scenes.forget(scene);
+        self.selected.remove(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;
             self.looking = None;

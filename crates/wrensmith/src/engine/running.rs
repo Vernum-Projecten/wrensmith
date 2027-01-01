@@ -226,6 +226,9 @@ impl Engine {
             News::Event(Event::ViewChanged { state, .. }) => {
                 return self.hear_of_the_view(&state, cx);
             }
+            News::Event(Event::SelectionChanged { scene, selection }) => {
+                return self.hear_of_the_selection(scene, selection.things, cx);
+            }
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,
             News::Event(Event::Problem {

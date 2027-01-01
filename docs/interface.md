@@ -170,8 +170,17 @@ The list also shows scenes with work from an earlier time that nobody saved, suc
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
 that work.
 
-The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
-that a key, a menu or an agent can do the same.
+A bar over the picture has the tools, in the corner where a line begins: Select, Move, Turn and Scale.
+`Q`, `W`, `E` and `R` choose them while the view has the focus, and the command palette has them too. While a
+button of the mouse is down, the same keys fly the camera. With Select a click only selects. The others show
+handles at what is selected. The engine has the last word about the tool, and a new engine gets the same one. A
+flat scene has no handles, so it has no bar.
+
+A drag of a handle goes on outside the window. It is one step of undo, and nothing of it is in the scene before
+the person lets go. `Escape` and undo both take a drag back while it goes on.
+
+The mouse in the 3D view does this. Each action is also a message, so that a key, a menu or an agent can do the
+same.
 
 | Mouse | What it does |
 | --- | --- |

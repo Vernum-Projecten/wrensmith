@@ -134,6 +134,7 @@ impl Engine {
             .update(cx, |screen, _| screen.show(scene.clone(), from));
         self.not_taken.remove(scene);
         self.in_view = Some(scene.clone());
+        self.give_selection(cx);
         cx.notify();
     }
 
