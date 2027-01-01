@@ -38,11 +38,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let program = env::current_exe()?;
+    // A test changes this as soon as it reads of the start.
+    let dies = program.with_file_name("dies").exists();
     let (run, _running) = begin_run(&program)?;
     add_line(&program, "starts", &format!("{run} {}", process::id()))?;
     let list = |name| open_list(&program, name);
     let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
-    if program.with_file_name("dies").exists() {
+    if dies {
         return Err("a test wants this".into());
     }
     let link = join(&program)?;
