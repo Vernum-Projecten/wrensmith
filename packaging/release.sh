@@ -21,22 +21,10 @@ site="${WRENSMITH_GITHUB:-https://github.com}"
 fail() { echo "error: $*" >&2; exit 1; }
 sha() { shasum -a 256 "$@"; }
 
-# text <commit> <version>   prints the text of the release, which the app shows too
+# text <commit> <version>   prints the part of this version in the changelog, which the app shows too
 text() {
-  git show "$1:docs/releases/$2.md" 2> /dev/null | sed '/^<!--.*-->$/d' | sed '/./,$!d'
-}
-
-# good_text   reads a text, and says what is wrong with it
-good_text() {
-  awk '
-    # The same rule as in the app, and in versions.sh.
-    { line = $0; sub(/^[ \t]+/, "", line); mark = substr(line, 1, 3) }
-    mark == "```" || mark == "~~~" { if (!code) code = mark; else if (code == mark) code = ""; words++; next }
-    code { next }
-    /^# / { print "it has a heading with one #. The app writes the version there itself"; exit }
-    /^## / { if ($0 !~ /^## (New|Better|Repaired)$/) { print "it has the part \"" $0 "\". Use New, Better and Repaired"; exit } parts++; next }
-    /[^[:space:]]/ { if (!parts) { print "it has words before its first part"; exit } words++ }
-    END { if (!words) print "it says nothing"; else if (code) print "it has a code block without an end" }' | head -1
+  git show "$1:CHANGELOG.md" 2> /dev/null | awk -v begin="## [$2]" '/^## / { on = index($0, begin) == 1; next } on' |
+    sed '/./,$!d'
 }
 
 # newer <version> <than>
@@ -44,13 +32,12 @@ newer() { [[ "$1" != "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = 
 
 # right <version> <commit>   looks at all that has to be right before a tag, and again before anything is built
 right() {
-  local version="$1" commit="$2" found wrong
+  local version="$1" commit="$2" found
   [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "a version looks like 0.1.0, and not $version"
   [[ "$version" != 0.0.* ]] || fail "0.0.N is for test releases"
   found="$(git show "$commit:Cargo.toml" | "$here/version.sh" /dev/stdin)"
   [[ "$found" = "$version" ]] || fail "the app says that it is $found, and not $version"
-  wrong="$(text "$commit" "$version" | good_text)"
-  [[ -z "$wrong" ]] || fail "docs/releases/$version.md: $wrong"
+  [[ -n "$(text "$commit" "$version")" ]] || fail "CHANGELOG.md says nothing about $version"
   # "behind" means that main has this commit and more.
   found="$(gh api "repos/{owner}/{repo}/compare/main...$commit" --jq .status)"
   [[ "$found" = identical || "$found" = behind ]] || fail "main does not have $commit"
@@ -110,7 +97,7 @@ tag() {
     printf 'Wrensmith %s\n\n' "$version"
     git log -1 --format='The commit: %H%n  %s%n  %an, %ad' --date=iso "$commit"
     printf '\nIt is the newest one of main. Its checks are green, the app says %s, and no newer version is published.\n' "$version"
-    printf '\nThe text, in docs/releases/%s.md:\n\n' "$version"
+    printf '\nThe text, from CHANGELOG.md:\n\n'
     text "$commit" "$version" | sed 's/^/  /'
     printf '\nA tag stays for good. Nobody can move or remove v%s, and its number is used up.\n' "$version"
   } >&2
@@ -179,11 +166,10 @@ draft() {
     still "$tag" "$commit"
     git cat-file -e "$commit" 2> /dev/null || git fetch --quiet --depth 1 origin "$commit"
     text "$commit" "$version" > "$notes"
-    [[ -s "$notes" ]] || fail "docs/releases/$version.md is empty"
     set -- --verify-tag
   else
     title="Test $version. Never publish this"
-    printf '## New\n- This is a test of the release workflow, and not a version of Wrensmith\n' > "$notes"
+    printf '### Added\n\n- This is a test of the release workflow, and not a version of Wrensmith\n' > "$notes"
     set -- --target "$commit" --prerelease
   fi
   gh release create "$tag" --draft --title "$title" --notes-file "$notes" "$@" "$folder"/*
