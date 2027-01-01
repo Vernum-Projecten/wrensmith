@@ -133,6 +133,32 @@ impl Repository {
             .collect())
     }
 
+    /// Counts how often `HEAD` came to this commit.
+    pub(crate) fn visits(&self, commit: &CommitId, watch: &Watch<'_>) -> Result<usize, GitError> {
+        let entries = entries_if_any(self.entries("HEAD", "", watch))?;
+        let there = entries.iter().filter(|(_, after)| after == commit);
+        Ok(there.count())
+    }
+
+    /// Returns where `HEAD` went after it had come to this commit so many times.
+    pub(crate) fn heads_since(
+        &self,
+        commit: &CommitId,
+        visit: usize,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<CommitId>, GitError> {
+        let entries = entries_if_any(self.entries("HEAD", "", watch))?;
+        let places = entries.iter().enumerate();
+        let places: Vec<usize> = places
+            .filter(|(_, (_, after))| after == commit)
+            .map(|(at, _)| at.saturating_add(1))
+            .collect();
+        // Only the end of a very long log is read, so the first ones can be gone.
+        let start = places.get(visit.saturating_sub(1)).or(places.last());
+        let since = entries.into_iter().skip(start.copied().unwrap_or_default());
+        Ok(since.map(|(_, after)| after).collect())
+    }
+
     fn leads_to(&self, commit: &CommitId, watch: &Watch<'_>) -> Result<bool, GitError> {
         let order = Order::look(&["merge-base", "--is-ancestor"]);
         let done = self.run(order.word(commit.word()).fixed("HEAD"), watch)?;
@@ -158,7 +184,7 @@ impl Repository {
         let is_back = self.run(order, watch)?.ended.went_well();
         // Somebody can have made another branch from our commit, and work there now.
         if is_back && !self.leads_to(&made.commit, watch)? {
-            Err(Problem::ChangedMeanwhile(Vec::new()).into())
+            Err(self.came_first().into())
         } else {
             crossed(before)
         }

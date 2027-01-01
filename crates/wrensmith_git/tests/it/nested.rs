@@ -237,7 +237,7 @@ fn branches_and_servers_start_no_program_of_a_nested_repository() -> Answer {
     let done = repository.go_on(&solved, false, &quiet());
     assert_eq!(
         done.map_err(|error| told(&error))?,
-        wrensmith_git::WentOn::ToTheEnd
+        wrensmith_git::WentOn::ToTheEnd(vec![])
     );
     is_silent(&app, "going on with a rebase")?;
 

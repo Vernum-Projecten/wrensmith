@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Context, Entity, InteractiveElement, IntoElement, Keystroke, Menu,
-    MenuItem, OperatingSystem, ParentElement, Render, TestAppContext, Window, WindowOptions,
-    actions, div,
+    AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
+    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
+    VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
 use wrensmith::{CloseWindow, MainWindow, Text, add_items};
@@ -397,4 +397,244 @@ async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppConte
     assert!(after.contains(&"Git".to_owned()), "{after:?}");
     after.retain(|name| before.contains(name));
     assert_eq!(after, before, "the others stay as they are");
+}
+
+/// Runs an item of the menu, or the keys that it shows.
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn edit(name: &str, with_keys: bool, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let menus = menus(SYSTEM);
+        let item = menus.items().iter().find(|item| item.name() == name);
+        let action = item.unwrap().action().unwrap();
+        if with_keys {
+            let mut shortcuts = menus.shortcuts().iter();
+            let shortcut = shortcuts.find(|it| it.action().partial_eq(action));
+            let keys = shortcut.unwrap().binding(cx).unwrap();
+            for keystroke in keys.keystrokes() {
+                window.dispatch_keystroke(keystroke.inner().clone(), cx);
+            }
+        } else {
+            window.dispatch_action(action.boxed_clone(), cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+async fn text_goes_to_the_clipboard_and_back(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    for with_keys in [false, true] {
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                let field = cx.new(|cx| InputState::new(window, cx));
+                field.update(cx, |field, cx| field.focus(window, cx));
+                cx.new(|_| TextField(field))
+            })
+        });
+        let (window, view) = opening.await.unwrap();
+        let holds = |cx: &mut TestAppContext| cx.read(|cx| view.read(cx).0.read(cx).value());
+        let copied = |cx: &mut TestAppContext| cx.read_from_clipboard().and_then(|it| it.text());
+        VisualTestContext::from_window(window, cx).simulate_input("wren");
+        assert_eq!(holds(cx), "wren");
+        for (name, text, clipboard) in [
+            ("Select all", "wren", ""),
+            ("Copy", "wren", "wren"),
+            ("Cut", "", "wren"),
+            ("Paste", "wren", "wren"),
+            ("Paste", "wrenwren", "wren"),
+            ("Undo", "wren", "wren"),
+            ("Redo", "wrenwren", "wren"),
+        ] {
+            if name == "Select all" {
+                cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
+            }
+            edit(name, with_keys, window, cx);
+            assert_eq!(holds(cx), text, "{name}, keys: {with_keys}");
+            assert_eq!(copied(cx).unwrap_or_default(), clipboard, "{name}");
+        }
+    }
+}
+
+/// Walks through the bar as somebody does who has no mouse. macOS has a bar of its own, with keys of its own.
+#[cfg(not(target_os = "macos"))]
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a helper of a test may fail the test"
+)]
+mod bar {
+    use gpui_kit::test::TestQueryExt;
+    use gpui_kit::{AnyWindowHandle, OwnedMenuItem, Role, TestAppContext};
+
+    use crate::person::*;
+
+    /// An item as the open menus show it.
+    struct Shown {
+        name: String,
+        is_grey: bool,
+        is_chosen: bool,
+        /// A menu inside another one is deeper.
+        depth: usize,
+    }
+
+    fn shown(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<Shown> {
+        look(window, cx, |window| {
+            let rows = window.find_all_by_role(Role::MenuItem).into_iter();
+            // The names in the bar itself have the same role, and nobody can choose one of them this way.
+            rows.filter_map(|row| {
+                Some(Shown {
+                    name: row.label()?.to_owned(),
+                    is_grey: row.disabled() == Some(true),
+                    is_chosen: row.selected()?,
+                    depth: row.path().len(),
+                })
+            })
+            .collect()
+        })
+        .unwrap()
+    }
+
+    /// The one in the innermost menu that is open.
+    fn chosen(window: AnyWindowHandle, cx: &mut TestAppContext) -> Option<String> {
+        let rows = shown(window, cx).into_iter().filter(|row| row.is_chosen);
+        rows.max_by_key(|row| row.depth).map(|row| row.name)
+    }
+
+    /// Goes down until the first item comes again.
+    fn walk(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+        let mut seen: Vec<String> = Vec::new();
+        loop {
+            let name = chosen(window, cx).unwrap();
+            if seen.first() == Some(&name) {
+                return seen;
+            }
+            assert!(seen.len() < 60, "{seen:?}");
+            seen.push(name);
+            press(window, "down", cx);
+        }
+    }
+
+    /// Shows a project, where most commands can do something.
+    fn open_a_game(cx: &mut TestAppContext) -> (crate::desk::Desk, AnyWindowHandle) {
+        let desk = new_desk();
+        let folder = desk.game("herd", MAIN).unwrap();
+        start(&desk, cx);
+        open_folder(&folder, cx);
+        click("trust", cx);
+        let window = wait_work("The game is built", cx);
+        (desk, window)
+    }
+
+    /// Walks through the open menu and through each one inside it. Returns how many items the keys reached.
+    fn reaches_all(
+        items: &[OwnedMenuItem],
+        window: AnyWindowHandle,
+        cx: &mut TestAppContext,
+    ) -> usize {
+        let before = shown(window, cx);
+        let mut wanted = before.iter().filter(|row| !row.is_grey);
+        let mut reached = 0;
+        let seen = walk(window, cx);
+        assert!(
+            seen.iter().eq(wanted.by_ref().map(|row| &row.name)),
+            "{seen:?}"
+        );
+        for item in items {
+            let OwnedMenuItem::Submenu(inside) = item else {
+                continue;
+            };
+            if !seen.contains(&inside.name.to_string()) {
+                continue;
+            }
+            while chosen(window, cx).as_deref() != Some(&*inside.name) {
+                press(window, "down", cx);
+            }
+            press(window, "right", cx);
+            let first = chosen(window, cx).unwrap();
+            assert_ne!(first, *inside.name, "the keyboard is inside it");
+            let seen = walk(window, cx);
+            let enabled = inside
+                .items
+                .iter()
+                .filter(|item| matches!(item, OwnedMenuItem::Action { disabled, .. } if !disabled));
+            assert_eq!(seen.len(), enabled.count(), "{}: {seen:?}", inside.name);
+            reached += seen.len();
+            press(window, "left", cx);
+        }
+        reached + seen.len()
+    }
+
+    #[gpui_kit::test]
+    fn the_keys_reach_every_item_that_does_something(cx: &mut TestAppContext) {
+        let (_desk, window) = open_a_game(cx);
+        let menus = cx.update(|cx| cx.get_menus()).unwrap();
+        let mut reached = 0;
+        for (place, menu) in menus.iter().enumerate() {
+            press(window, "f10", cx);
+            for _ in 0..place {
+                press(window, "right", cx);
+            }
+            press(window, "down", cx);
+            if chosen(window, cx).is_none() {
+                press(window, "down", cx);
+            }
+            let is_item = |item: &&OwnedMenuItem| {
+                matches!(
+                    item,
+                    OwnedMenuItem::Action { .. } | OwnedMenuItem::Submenu(_)
+                )
+            };
+            let items = menu.items.iter().filter(is_item).count();
+            assert_eq!(shown(window, cx).len(), items, "{}", menu.name);
+            reached += reaches_all(&menu.items, window, cx);
+            press(window, "escape", cx);
+            if !shown(window, cx).is_empty() {
+                press(window, "escape", cx);
+            }
+            assert!(shown(window, cx).is_empty(), "{}", menu.name);
+        }
+        assert!(reached > 25, "{reached}");
+        cx.quit();
+    }
+
+    /// Chooses an item with the keys alone.
+    fn choose(menu: &str, item: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+        let menus = cx.update(|cx| cx.get_menus()).unwrap();
+        let place = menus.iter().position(|it| it.name == menu).unwrap();
+        press(window, "f10", cx);
+        for _ in 0..place {
+            press(window, "right", cx);
+        }
+        press(window, "down", cx);
+        for _ in 0..60 {
+            if chosen(window, cx).as_deref() == Some(item) {
+                press(window, "enter", cx);
+                return;
+            }
+            press(window, "down", cx);
+        }
+        panic!("{item} is not in {menu}");
+    }
+
+    #[gpui_kit::test]
+    fn an_edit_item_of_the_bar_acts_on_the_text_that_had_the_keyboard(cx: &mut TestAppContext) {
+        let desk = new_desk();
+        let folders = ["wren", "owl"].map(|name| desk.real_game(name, "0.20.1").unwrap());
+        remember(&desk, &folders);
+        start(&desk, cx);
+        let home = wait_words("wren, ", cx);
+        cx.simulate_keystrokes(home, "w r e n");
+        let has_owl =
+            |cx: &mut TestAppContext| words(home, cx).iter().any(|it| it.starts_with("owl, "));
+        wait_so("one project", cx, |cx| !has_owl(cx));
+        choose("Edit", "Select all", home, cx);
+        choose("Edit", "Cut", home, cx);
+        wait_so("both projects", cx, has_owl);
+        let cut = cx.read_from_clipboard().and_then(|it| it.text());
+        assert_eq!(cut.as_deref(), Some("wren"));
+        choose("Edit", "Undo", home, cx);
+        wait_so("one project again", cx, |cx| !has_owl(cx));
+    }
 }

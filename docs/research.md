@@ -1966,6 +1966,13 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `save_todo` in the same file writes `git-rebase-todo` without the present step first, and adds it to `done`
+  after that. A kill that was aimed at that moment left the step in neither list in 138 of 408 tries.
+  `rebase-merge/end` counts the steps of both lists, with `exec`, `label` and `update-ref` and without
+  comments. Git writes it at the begin and with each `--continue`. `--edit-todo` does not write it, and keeps
+  the list from before as `git-rebase-todo.backup`. Read and tried on 2026-12-30.
+- `git revert` stops without `REVERT_HEAD` at a commit that is undone already, and `git revert --skip` goes on
+  from there. Tried with Git 2.54.0 on 2026-12-30.
 - `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
   2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>

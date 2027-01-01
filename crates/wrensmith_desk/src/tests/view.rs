@@ -345,6 +345,55 @@ fn an_engine_that_does_not_take_the_scene_is_told() -> Outcome {
     Ok(())
 }
 
+/// Many pieces are on their way, and the engine refuses each of them.
+#[test]
+fn a_refused_scene_of_many_pieces_is_told_once() -> Outcome {
+    let thing = format!("#Thing Text(\"{}\")\n--\n", "a".repeat(2000));
+    let place = Place::with(&(thing.repeat(7000) + "#Last\n"))?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Refuses)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    wait("a few answers", || Ok(engine.look(|copy| copy.asked) > 1))?;
+    std::thread::sleep(Duration::from_millis(300));
+    let _is_open = app.state()?;
+    let news = std::iter::from_fn(|| app.news.now());
+    let told = news.filter(|news| matches!(news, News::NotInView { .. }));
+    assert_eq!(told.count(), 1);
+    Ok(())
+}
+
+/// The change behind it is on its way already, and the engine says that its copy is too old for that one.
+#[test]
+fn the_view_is_right_again_after_a_change_that_failed() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    // The engine answers nothing before both are on their way.
+    engine.look(|copy| {
+        copy.skips = 1;
+        duplicate(&app)?;
+        duplicate(&app)
+    })?;
+    engine.wait_for(Some(&app.text()))?;
+    assert_eq!(engine.look(|copy| copy.whole), 2);
+    Ok(())
+}
+
+/// The change behind the one that failed still waits in the desk.
+#[test]
+fn the_view_is_right_again_when_the_next_change_did_not_go_yet() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    engine.look(|copy| copy.skips = 1);
+    duplicate(&app)?;
+    engine.wait_for(Some(&app.text()))
+}
+
 /// The app can ask an engine too much at once, and then a piece of the scene does not arrive.
 #[test]
 fn a_scene_that_did_not_arrive_goes_again() -> Outcome {
@@ -398,14 +447,14 @@ fn a_refused_scene_is_named_also_when_another_one_is_in_front() -> Outcome {
         let news = std::iter::from_fn(|| app.news.now());
         told.borrow_mut()
             .extend(news.filter(|news| matches!(news, News::NotInView { .. })));
-        Ok(!told.borrow().is_empty())
+        Ok(told.borrow().len() >= 2)
     })?;
-    let error = AskError::Refused(Refusal::NotUnderstood);
-    let first = News::NotInView {
-        scene: scene(),
-        error,
+    // A fast engine refuses the second one before the desk told about the first.
+    let refused = |scene| News::NotInView {
+        scene,
+        error: AskError::Refused(Refusal::NotUnderstood),
     };
-    assert_eq!(told.borrow().first(), Some(&first));
+    assert_eq!(*told.borrow(), [refused(scene()), refused(other)]);
     Ok(())
 }
 

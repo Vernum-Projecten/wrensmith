@@ -367,7 +367,8 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   on macOS. On Ubuntu 24.04 the release build loads in 3 ms, also from an AppImage. A start takes 6 ms there, and
   the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
   programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
-  an app that forgot it. The app never copies itself with `fork`. macOS runs code of its own in such a
+  an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
+  that it is `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before. The app never copies itself with `fork`. macOS runs code of its own in such a
   copy, and ends it when another thread was just setting up a part of the system, such as a watch on
   files.
 - **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.
@@ -459,7 +460,7 @@ settings.
 `moments` in the app writes every day and time, with `wrensmith_moment` ([ADR 0051](adr/0051-days-and-times.md)).
 Until the system answered, a day has the form of no region. The app asks for the region, the clock, the
 calendar and the time zone on a thread of its own: at the start, each minute, and when a window comes to the
-front. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
+front. At the start it first takes what needs no desktop. On GNOME only the clock can change after that. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
 
 ### Opening, making and building a project
 
@@ -528,8 +529,10 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   the app asks for trust as for any other one.
 - **`GitProgram::repository`** takes a `TrustedGit` and gives a `Repository`, which does everything else:
   `state`, `changes`, `commit`, `branches`, `switch`, `fetch`, `pull`, `push`, `throw_away`.
-- **`Watch`** hears the progress and the questions of a command, and stops it. A step that writes files goes
-  to its end, because stopping it would leave half of each side.
+- **`Watch`** hears the progress and the questions of a command, and stops it. After two seconds without a
+  start it hears `News::StartsSlowly`. Show that the app waits, with a way to stop. When Git is there and
+  gives no answer, `GitProgram::open` returns `NoGit::NoAnswer`. Offer to try it again, never to install Git.
+  `NoGit::NotStarted` has the reason why the system did not start it. A step that writes files goes to its end, because stopping it would leave half of each side.
 - **Questions.** Git and SSH start the app again to ask for a password, a passphrase or a new server
   (`GIT_ASKPASS`, `SSH_ASKPASS`). The second program sends the question through a private channel and
   prints the answer. So `main` calls `ask::answer_for_git` right after `guard::stand_when_asked`, before
@@ -547,14 +550,37 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   commits that another program made in the last moment. Show them, and offer a branch for them.
 - **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
   commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
-  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
-  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
-  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
+  commit. Ask before with `to_skip`, which names that commit and the files. When Git was ended in the middle of
+  a step that its list names, and nothing came since, `go_on` makes that one first.
+  - With `Problem::IsItDone` nobody knows whether the step is done. The state has that question too, as
+    `unsure`. Show what the step does, its files and the commits `since` then, and give the answer of the
+    person to `go_on_after`.
+  - `OpenStep::waiting` has files when these changes can be the step. Show them. With the answer `StepIs::Done`
+    they become its commit, with its author and message. With `StepIs::Missing` the person first makes a commit of
+    them or throws them away.
+  - With `Problem::HasChanges`, changes are there that belong to no step. The person makes a commit of them with
+    `commit`, or throws them away. After that `go_on` asks about the step. While a step of a rebase waits for its
+    commit, `commit` answers with `Problem::GoingOn`, and `go_on` makes it.
+  - With `Problem::StepsAreLost` no list has a step any more. The state has it as `lost`. Show both lists, and
+    `stood_there` as what the list had when the rebase began. Offer `leave` first, and `go_on_without`.
+  - `WentOn::ToTheEnd` names the commits that have no copy, with the reason when a list says it. Show them,
+    and offer a branch for them. Before Git ends a solved step of a rebase, the app writes the files of its commit
+    into the folder of the rebase. So the end also names a step that a terminal took away in that moment. With
+    `WentOn::Waits` the rebase stopped at `break` or `edit`, as the list says.
+  - Only a bisect goes on in a terminal.
+- **A commit beside a copied one.** Git would take it for the end of that one. So the app lets Git forget the copied
+  commit for that moment, with its number and message in `wrensmith-picked` in the folder of Git. When the app is
+  ended there, the next look at the state brings it back. While another Git runs, that takes up to a minute.
+- **A program that commits all the time** can always come first. After three tries in a row `commit` answers with
+  `Problem::OthersKeepCommitting`. Say that something commits there and has to stop first.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
   `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
   `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+  With `HeldBy::Git` the app only knows that a Git with that number runs, and not that it is the same one. So it
+  says that the lock may still be in use.
+  With `Problem::KeptElsewhere` a lock that has to stay could not go back. Show the folder that has it.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
   reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way

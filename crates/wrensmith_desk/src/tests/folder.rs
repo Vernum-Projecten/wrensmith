@@ -10,6 +10,7 @@ use wrensmith_link::message::{
     Event, FolderFound, LoadScene, PathInProject, Refusal, SaveScene, SceneEdit, SceneFile,
     ThingNumber,
 };
+use wrensmith_project::move_folder;
 
 use super::{App, Outcome, Place, scene};
 use crate::{DeskError, Unsaved};
@@ -42,7 +43,7 @@ fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
     let edited = app.text();
     let ours = place.game().with_file_name("ours");
     found(&app);
-    fs::rename(place.game(), &ours)?;
+    move_folder(&place.game(), &ours)?;
     app.wait("a look at the file", |state| {
         state.file == SceneFile::Unknown
     })?;
@@ -64,8 +65,8 @@ fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
     assert_eq!(app.text(), edited, "the edits are still there");
     app.wait_for_kept(&place, 1)?;
 
-    fs::rename(place.game(), place.game().with_file_name("other"))?;
-    fs::rename(&ours, place.game())?;
+    move_folder(&place.game(), &place.game().with_file_name("other"))?;
+    move_folder(&ours, &place.game())?;
     app.wait("the trusted folder", |state| state.file == SceneFile::Known)?;
     app.ask(save())?;
     assert_eq!(place.read()?, edited);
@@ -77,7 +78,7 @@ fn a_project_opens_only_with_the_mark_of_its_folder() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let folder = place.project()?;
-    fs::rename(place.game(), place.game().with_file_name("ours"))?;
+    move_folder(&place.game(), &place.game().with_file_name("ours"))?;
     fs::create_dir_all(place.game().join("assets"))?;
     place.write(TEXT)?;
     let opened = app.desk.open_project(folder, Unsaved::Keep).wait();

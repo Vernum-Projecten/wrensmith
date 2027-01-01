@@ -107,6 +107,8 @@ impl List {
     pub(super) fn open(setup: &Setup) -> io::Result<Arc<Self>> {
         let app = App::at(&setup.app);
         #[cfg(unix)]
+        let app = app.with_limit(setup.start_limit);
+        #[cfg(unix)]
         let (wake, woken) = sync_channel(1);
         #[cfg(unix)]
         let notebook = Notebook::open(setup, &app);

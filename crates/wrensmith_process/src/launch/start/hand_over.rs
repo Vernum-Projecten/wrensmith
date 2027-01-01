@@ -10,13 +10,6 @@ use std::time::Duration;
 use super::order::{READY, UNKNOWN};
 use crate::launch::{App, AppProblem, Life};
 
-/// How long the app may take to become the program. It takes about 10 ms.
-///
-/// A computer that stands still can take much longer. 10 seconds were not enough for a Mac with a guard
-/// against malware under full load, and then a command fails that has nothing wrong. With much more, a
-/// file of the app that hangs would hold up everything, because one command can start several programs.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
-
 /// Is a new process that is still the app, and waits for its order.
 ///
 /// When this is dropped, or when the app ends, the process hears that no order comes, and ends.
@@ -33,7 +26,7 @@ impl Waiting {
     ///
     /// When that fails, the process is ended.
     pub(in crate::launch) fn hand_over(self, life: &Life, app: &App) -> io::Result<()> {
-        hand_over(life, self.order, self.to, self.from).map_err(|error| {
+        hand_over(life, app, self.order, self.to, self.from).map_err(|error| {
             // A number of the system is about the program, and not about the app.
             if error.raw_os_error().is_some() {
                 error
@@ -55,6 +48,7 @@ pub(super) fn or_moved(problem: io::Error, app: &App, place: &Path) -> io::Error
 
 fn hand_over(
     life: &Life,
+    app: &App,
     order: Vec<u8>,
     mut to: PipeWriter,
     mut from: PipeReader,
@@ -70,7 +64,7 @@ fn hand_over(
         drop(says.send(from.read_to_end(&mut answer).map(|_| answer)));
     });
     let answer = hears
-        .recv_timeout(ANSWERS_WITHIN)
+        .recv_timeout(app.limit())
         .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
     if matches!(answer.as_deref(), Ok([READY])) {
         return Ok(());
