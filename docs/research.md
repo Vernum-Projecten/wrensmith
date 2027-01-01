@@ -2253,6 +2253,40 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 
+## Why GPU clustering is off
+
+Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an Apple M5 Pro.
+
+- **What a person saw:** now and then a lamp gave no light in the 3D view, also in the picture that stays
+  ([#363](https://github.com/Vernum-Projecten/wrensmith/issues/363)).
+- **The cause:** Bevy sorts the lamps by their depth, up to the depth of the farthest one in the picture before. With GPU clustering the
+  card measures that. `assign_objects_to_clusters` (`bevy_light/src/cluster/assign.rs`, line 813) still writes a zero in its place in each
+  round of the main world, because the processor counted nothing. `extract_clusters_for_gpu_clustering`
+  (`bevy_pbr/src/cluster/gpu.rs`, line 1591) writes the measured depth over it, and it runs only when a picture is drawn. After a round
+  without a picture the depth is `first_slice_depth`, which is 5 m, and lamps farther away give no light.
+- **Our engine has such rounds,** because it draws only when something changed (`update` in `crates/wrensmith_engine/src/pace/mod.rs`). That is
+  the only place in our code that leaves pictures out.
+- **A game that a person makes does not have this fault,** by reading. `bevy_winit` calls `App::update`, which runs the main world and then the
+  part that draws, in each round. Our `wrensmith_loader` does not change that. A game that draws less often by itself, as our engine does, would have it.
+- **A second reason, which we read and did not see:** `update_from_metadata` in `gpu.rs` makes the lists of the lamps larger only after the
+  card said that they were too small. Its own warning says that the light can be wrong for a few pictures.
+- **What we do** (`crates/wrensmith_engine/src/start/lamps.rs`): `GlobalClusterSettings::gpu_clustering` is `None`, so the processor sorts the
+  lamps and knows the depth itself.
+- **The price** (release build, 2560 by 1600). Other programs kept the computer busy, with a load of 23 to 61, so only large differences count.
+  Median of three rounds, before and after:
+
+  | Scene | Input to picture | One core while the view moves |
+  | --- | --- | --- |
+  | 5,000 things, no lamp | 18.0 and 17.0 ms | 83 and 71% |
+  | 5,000 things, 100 lamps | 18.0 and 17.4 ms | 82 and 78% |
+  | 5,000 things, 1,000 lamps | 19.8 and 18.3 ms | 91 and 87% |
+  | 400 things, 100 lamps | 16.7 and 21.9 ms | 73 and 67% |
+  | 400 things, 1,000 lamps close together | 35.9 and 40.0 ms | 86 and 97% |
+
+- **When it can come back:** when Bevy keeps the measured depth in a round without a picture. The test in `lamps.rs` shows whether it does.
+  The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
+  [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
+
 ## Checkpoints
 
 Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
@@ -2759,7 +2793,7 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
   `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
   what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
-  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  camera itself. [GPU clustering is off](#why-gpu-clustering-is-off) on every computer. The number of the maker is `0x5143`, or `0x4D4F4351` with
   DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.

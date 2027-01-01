@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Draws without the parts of Bevy 0.20 that lose things on graphics cards of Qualcomm.
+//! Draws without the two parts of Bevy 0.20 that lose things on graphics cards of Qualcomm.
 //!
 //! With the drivers of 2026 for Snapdragon computers, solid or see-through things are gone, or the driver
 //! stops the card: <https://redirect.github.com/bevyengine/bevy/issues/24777>. The processor does the work
-//! of these parts here. This file can go when Bevy or the driver has the repair.
+//! of these parts here. GPU clustering has to be off there too, and `lamps` switches it off everywhere.
+//! This file can go when Bevy or the driver has the repair.
 
 use bevy::app::{App, Plugin};
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::ResMut;
-use bevy::light::cluster::GlobalClusterSettings;
 use bevy::render::batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport};
 use bevy::render::{RenderApp, RenderStartup, init_gpu_resource};
 use tracing::warn;
@@ -23,7 +23,7 @@ pub(super) fn is_the_maker(vendor: u32) -> bool {
     QUALCOMM.contains(&vendor)
 }
 
-/// Switches GPU preprocessing, indirect drawing and GPU clustering off.
+/// Switches GPU preprocessing and indirect drawing off.
 ///
 /// Add it after the plugins of Bevy. Without preprocessing Bevy marks each camera with `NoIndirectDrawing`
 /// itself, also those for shadows.
@@ -40,15 +40,7 @@ impl Plugin for ByTheProcessor {
             RenderStartup,
             switch_off.after(init_gpu_resource::<GpuPreprocessingSupport>),
         );
-        warn!(
-            "a graphics card of Qualcomm: without GPU preprocessing, indirect drawing and GPU clustering"
-        );
-    }
-
-    fn finish(&self, app: &mut App) {
-        if let Some(mut settings) = app.world_mut().get_resource_mut::<GlobalClusterSettings>() {
-            settings.gpu_clustering = None;
-        }
+        warn!("a graphics card of Qualcomm: without GPU preprocessing and indirect drawing");
     }
 }
 
@@ -91,9 +83,9 @@ mod tests {
         }
     }
 
-    /// Draws with the real card, and tells whether Bevy preprocesses, prepares the meshes, draws indirectly
-    /// and clusters on it.
-    fn parts(is_qualcomm: bool) -> [bool; 4] {
+    /// Draws with the real card, and tells whether Bevy preprocesses, prepares the meshes and draws
+    /// indirectly on it.
+    fn parts(is_qualcomm: bool) -> [bool; 3] {
         let (copied, _pictures) = channel();
         let mut app = plugins::app(graphics::tests::creation(), copied, Files::default());
         if is_qualcomm {
@@ -110,23 +102,20 @@ mod tests {
         let preprocesses = render.resource::<GpuPreprocessingSupport>().is_available();
         let meshes = render.resource::<RenderMeshInstances>();
         let prepares = matches!(meshes, RenderMeshInstances::GpuBuilding(_));
+        // The driver needs this one off as well.
         let clusters = render.resource::<GlobalClusterSettings>().gpu_clustering;
+        assert!(clusters.is_none());
         let mut cameras = render.query_filtered::<Has<NoIndirectDrawing>, With<ExtractedCamera>>();
         let direct: Vec<bool> = cameras.iter(render).collect();
         assert!(!direct.is_empty(), "nothing is drawn");
-        [
-            preprocesses,
-            prepares,
-            direct.contains(&false),
-            clusters.is_some(),
-        ]
+        [preprocesses, prepares, direct.contains(&false)]
     }
 
     #[test]
     fn the_processor_does_the_work_on_qualcomm_only() {
-        assert_eq!(parts(true), [false; 4]);
-        let [preprocesses, prepares, _, clusters] = parts(false);
+        assert_eq!(parts(true), [false; 3]);
+        let [preprocesses, prepares, _] = parts(false);
         // Bevy draws indirectly only on cards that can do all it needs for that.
-        assert!(preprocesses && prepares && clusters);
+        assert!(preprocesses && prepares);
     }
 }

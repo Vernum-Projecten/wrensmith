@@ -30,6 +30,8 @@ use crate::show::ShowPlugin;
 use crate::tools::ToolsPlugin;
 use crate::view::ViewPlugin;
 
+use super::lamps::LampPlugin;
+
 /// The stack of a thread that reads files. The reader of models calls itself for each part inside
 /// another one, and the usual 2 MiB are too few for the deepest model that we let in.
 const STACK_FOR_FILES: usize = 16 * 1024 * 1024;
@@ -75,6 +77,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
             .disable::<PipelinedRenderingPlugin>(),
     );
     app.add_plugins((
+        LampPlugin,
         InputPlugin,
         ViewPlugin,
         (GazePlugin, SelectPlugin, ShowPlugin, ToolsPlugin),
