@@ -738,6 +738,8 @@ fn a_scene_that_has_no_room_goes_again_by_itself() -> Outcome {
             held.push(engine.app.ask(ForgetScene { scene }, LONG));
         }
         app.ask(LoadScene { scene: scene() })?;
+        // The view has its turn behind the answer.
+        app.look(|_| ());
         let rest = app.look(|room| room.rest());
         assert!(rest <= Duration::from_millis(100), "{rest:?}");
         Ok(())
