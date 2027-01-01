@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Runs the whole app as processes of their own, with a temporary home folder: a start, a
-//! second start, an orderly end, a start at the same place, a crash and the start after it.
+//! second start, an orderly end, a start at the same place, a second start with a project, a
+//! crash and the start after it.
 //!
 //! CI runs this on Windows, macOS and Linux, because only a real process shows how each
 //! system ends an app and where it puts a window.
@@ -13,6 +14,7 @@
 #![expect(clippy::print_stderr, reason = "a failed check says what went wrong")]
 
 mod home;
+mod later;
 mod place;
 
 use std::error::Error;
@@ -45,6 +47,11 @@ fn main() -> ExitCode {
         match part.as_str() {
             place::RESIZE => place::open(true),
             place::REOPEN => place::open(false),
+            later::TRUST | later::IS_OPENED => {
+                if later::play(&part).is_err() {
+                    return ExitCode::FAILURE;
+                }
+            }
             _ => wrensmith::run(),
         }
         return ExitCode::SUCCESS;
@@ -75,6 +82,7 @@ fn check() -> Checked {
     )?;
 
     place::check(&home)?;
+    later::check(&home, PROJECT)?;
 
     #[cfg(windows)]
     windows_can_end_it(&home)?;
@@ -247,18 +255,41 @@ impl App {
         #[cfg(unix)]
         self.signal("TERM")?;
         #[cfg(windows)]
-        {
-            // As the close button does. `WM_CLOSE` to the hidden window through which GPUI gets its own
-            // messages would take that window away, and without it the app never ends.
-            // NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
-            let id = self.0.id();
-            let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");
-            let mut shell = Command::new("powershell");
-            let asked = shell.args(["-NoProfile", "-Command", &close]).status()?;
-            demand(asked.success(), "the app could not be asked to end")?;
-        }
+        demand(self.close_window()?, "the app could not be asked to end")?;
         let ended = wait(&mut self.0, "the end")?;
         demand(ended, "the app ended with an error")
+    }
+
+    /// Does what the close button of its window does, and says whether there was a window.
+    ///
+    /// `WM_CLOSE` to the hidden window through which GPUI gets its own messages would take that window
+    /// away, and without it the app never ends.
+    /// NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
+    #[cfg(windows)]
+    fn close_window(&self) -> Result<bool, Box<dyn Error>> {
+        let id = self.0.id();
+        let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");
+        let mut shell = Command::new("powershell");
+        let asked = shell.args(["-NoProfile", "-Command", &close]).status()?;
+        Ok(asked.success())
+    }
+
+    /// Ends an app that has a project. On Windows the start screen comes after the last project, and the
+    /// app ends when that closes too.
+    fn end_with_project(&mut self) -> Checked {
+        #[cfg(windows)]
+        {
+            let start = Instant::now();
+            while self.0.try_wait()?.is_none() && start.elapsed() < LIMIT {
+                // Between two windows there can be none.
+                self.close_window()?;
+                thread::sleep(Duration::from_secs(1));
+            }
+            let ended = wait(&mut self.0, "the end with a project")?;
+            demand(ended, "the app ended with an error")
+        }
+        #[cfg(not(windows))]
+        self.end()
     }
 
     fn crash(mut self) -> Checked {

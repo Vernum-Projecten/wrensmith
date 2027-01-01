@@ -41,10 +41,9 @@ to sign in to GitHub and GitLab.
    packages and unchanged. The owner chose this. GitHub asks for permission to use its logo,
    so that is settled before the first public release.
 
-10. **Git 2.34 is the oldest one** that we use, from November 2021, because we held the tests against
-    2.34.1 and 2.54. Every system that we support has a newer one: 2.39.5 in the tools of Apple for
-    macOS 15, and 2.43 in Ubuntu 24.04. With one before 2.34 the check of the computer says so and shows how
-    to get a newer one, and no command runs.
+10. **Git 2.34 is the oldest one** that we use, from November 2021. Ubuntu 22.04 has it. With an older one
+    the check of the computer says so and shows how to get a newer one, and no command runs. We held the tests
+    against 2.34.1 and 2.54.
 11. **The app does not touch the index of the user** before a commit is there. It commits from a copy, so a
     hook that says no changes nothing, and what somebody put into the index with another tool stays.
 12. **The app is stricter than Git** where Git loses work without a word. A merge and a rebase write
@@ -60,7 +59,9 @@ to sign in to GitHub and GitLab.
     between two steps of ours.
     - Files that are thrown away move into a folder of ours first, which is one step. Only then they are
       compared with the checkpoint, and what comes back takes a free place only. What somebody wrote in that
-      moment stays, or the app names the folder with it.
+      moment stays, or the app names the folder with it. Before the folder goes, the app compares the content
+      once more. Size and time say nothing there, because a program can write as much as before in the same
+      moment, and on a FAT disk that moment is two seconds long.
     - Our commit has a name of its own in the log of `HEAD` (`git reflog`). That says for certain whether it
       was made and which commit came before it. When that is another one than the person saw, the app takes its
       own commit away again.
@@ -80,7 +81,7 @@ to sign in to GitHub and GitLab.
       the folder in its own data, and locks that note while it works. Looks share the lock. A folder that Git
       has files of, or a link, is not ours, so nobody can send one with a pull. One without a note is shown,
       because its `.gitignore` hides it from Git, and the app touches nothing in it. The disk of the project
-      needs no locks.
+      needs no locks. That `.gitignore` goes last, so what cannot be deleted never looks like new files.
     - A project can be copied, get another name or lie on a disk that is away. So a note goes only with its
       folder, in the project that it was made for. Some notes stay for good. Each is one short file.
     - After a crash the app names the folder and offers to put the files back. Each one moves in one step
@@ -98,18 +99,78 @@ to sign in to GitHub and GitLab.
       in between. A new one after the question stops it. Git itself does not go back over a commit that was
       made in between, and says that all went well. The app goes back after the yes, and looks afterwards
       whether it is there. For patches only Git knows the way, so there the commits stay.
-    - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
-      and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
-      committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
-      by itself when the commit is certainly there: made in the app, or by the same author at the same second,
-      and committed in a later second than the one in which Git began with it. A title or an author alone
-      proves nothing, because an AI tool can make several commits in one second with one title. The time of
-      the log of `HEAD` proves nothing either, because `git reset --hard` writes a line there. We used it at
-      first, and the app then passed over a commit without a word.
-    - In all other cases the app asks whether the step is done, and shows its commit
-      (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
-      could lose it. So there is one more question after a commit in a terminal with a message of its own, and
-      after `git reset --hard` in a conflict of a rebase.
+    - Git passes over a step when it was killed in the middle of it, and also after `git reset --hard`. The app
+      makes one by itself in one case only. The list of Git names it (`done` in a rebase, the first line of
+      `sequencer/todo` for copied commits), `HEAD` stands exactly where the last finished step left it, and
+      nothing of the person lies in the files or the index that the step would write over. So nothing is
+      guessed there.
+    - It passes over a step without a question only when nothing can get lost by that. Either the app ended the
+      step itself, and the log of `HEAD` has its commit with the number of the step. Or each file that the step
+      changes stands in `HEAD` exactly as the step leaves it, so making it again would change nothing. For an
+      undone commit Git itself writes its number into the message.
+    - No author, title or time counts. We used the author with the time of the commit, the list and the log. But
+      an AI tool makes several commits in one second with one title, changing a commit gives it a new time,
+      `git reset --hard` writes a line into the log, a FAT disk writes times that are up to two seconds old,
+      and a clock can be wrong. Each of these made the app pass over a commit without a word. So after a
+      commit in a terminal that solves a conflict, the app asks once.
+    - **What is staged is held against the step.** Files in the folder of Git only say which step it is, for a
+      rebase of both kinds, a pick and a revert. We first took one of them as the sign that a step waits, and
+      each was wrong somewhere: `git rebase` takes `CHERRY_PICK_HEAD` away, `rebase-merge/amend` is there before
+      the person did anything, and `MERGE_MSG` stays after `git restore`, `git rm` and `git read-tree`. Git asks
+      none of this, and commits whatever is staged with the author and the message of the step. So the app asks
+      Git what the step changes and what is staged against `HEAD`. A file that the other branch renamed, or whose
+      folder it renamed, counts under its new name.
+
+      | What is staged | What the app does |
+      |---|---|
+      | Every file that only the step changes, and Git has its message | It goes on |
+      | The same, and the message is gone, for example after `git stash` and `pop` | It asks. With "done", these files become the step, with its author and message |
+      | A part of those files | It asks in the same way, and names the files |
+      | Files, and none of them is of the step | It names them (`Problem::HasChanges`). They get a commit of the person, and then it asks about the step |
+      | Nothing | It asks about the step. Of a pick or a revert, Git says itself that nothing is left |
+
+      A file that both sides changed may be missing, because "ours" is a solution.
+    - **What this cannot see.** Another change in a file of the step looks like its solution. A file of the person
+      beside a whole step goes into the commit of the step, as with Git, because a solution can need a new
+      file. A step whose files all stay as they are by right looks like one that was thrown away, so the app
+      asks once. In a plain merge it asks nothing, because both sides stay in the history.
+    - The person can make a commit of their own in between. For a pick and a revert, `git commit` would take that
+      for the end of the step. So the app takes `CHERRY_PICK_HEAD` or `REVERT_HEAD` away for that moment.
+    - Git takes each line of a message that begins with `#` for a comment when it goes on after a conflict, and
+      stops when nothing else is there, as with "#123 repair". Then the app makes the commit first, with the whole
+      message (`git commit --cleanup=whitespace`). For a rebase that is the message of the step, for a pick and a
+      revert the one in `MERGE_MSG` without the names of the files that Git adds, and for a step that joins commits
+      the messages of those, put into the commit before it (`--amend`). Git takes all of these as they are.
+    - Where Git joins or rewords a commit without a conflict, such a line goes, as in a terminal. The app only
+      helps when nothing would be left and Git stops.
+    - When such a step is made again, `exec true` stands before it in the list. Git throws its half message away
+      then. Otherwise it would lose the message of a commit that came since, and Git 2.34 would write a wrong one.
+    - **A project can hide a submodule** with `ignore = all`. Git then leaves it out of a comparison, and takes two
+      commits for the same one when only the version of a submodule differs. Each comparison of the app asks for
+      submodules with `--ignore-submodules=none`. A rebase that began in a terminal can leave such a commit out, and
+      the end names it.
+    - **The app never makes a step that no list names.** Git takes a step out of `git-rebase-todo` first and
+      adds it to `done` after that, so a kill in between leaves it in neither. The count in `rebase-merge/end`
+      tells it. The app stops (`Problem::StepsAreLost`), shows both lists, and offers to leave the rebase, which
+      brings everything back, or to go on without the step. We first made the step again when it seemed
+      clear which one it was. That brought a commit back that the person had removed, because the list from
+      before the editor does not know what they wrote. The line of that list is shown only when everything
+      around the gap fits, and as what stood there at the start.
+    - Up to Git 2.40 the count has the empty lines of the list too, until somebody goes on. macOS 15 has such a
+      Git. The app takes them off then. When as many steps are lost as there are empty lines, it cannot tell,
+      and only the end names their commits.
+    - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
+      does, its commit, its files and the commits since Git looked last. Making it a second time could undo
+      what the person decided, and passing over it could lose it. So there is a question also after
+      `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
+    - **Nothing is lost without a word.** At the end of a rebase the app looks whether the history leads to a
+      copy of each commit that the branch had. It names every other one (`WentOn::ToTheEnd`), also a commit
+      that joined two branches when the rebase keeps branches. It says "you removed this" only when a list
+      has `drop` for it, and "you passed over it" after `skip`. A commit that no list named, and that a
+      branch, a tag or a server has, is left out.
+    - A stop that the person wrote into the list, with `break` or `edit`, is `WentOn::Waits` and no end.
+    - Git stops without `REVERT_HEAD` at a commit that is undone already. The app passes over it with
+      `skip` as well.
     - After a kill, the changes of a step can lie in the files or the index. Git goes on only without them, so
       the app names them (`Problem::HasChanges`). When they are thrown away, the app makes the step again.
       Git 2.34 that was ended in the last moment of a rebase cannot end it any more. Leaving works, and the
@@ -124,7 +185,9 @@ to sign in to GitHub and GitLab.
       offers to remove it when the Git that made it is gone. Our commands set `core.lockfilePid`, so a Git that
       knows it (2.54 does, and 2.34 does not) writes its number beside the lock. Without that number, the offer
       comes only when the lock is older than a minute and no Git runs on this computer, as Git itself advises.
-      The app cannot see a Git on another computer or in a virtual machine, so the question says that.
+      The app cannot see a Git on another computer or in a virtual machine, so the question says that. After the
+      yes it moves the file away in one step, and then looks at its content and asks again who holds it. When it
+      is another one, it goes back.
     - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
       in a switch, both kinds of files stay, and the app shows them as changes.
 

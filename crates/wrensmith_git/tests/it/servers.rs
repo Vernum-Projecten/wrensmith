@@ -263,7 +263,7 @@ fn conflicts_are_told_and_a_rebase_goes_on() -> Answer {
         let done = repository.go_on(&files, false, &quiet());
         assert_eq!(
             done.map_err(|error| told(&error))?,
-            wrensmith_git::WentOn::ToTheEnd
+            wrensmith_git::WentOn::ToTheEnd(vec![])
         );
     }
     let state = repository.state(&quiet())?;

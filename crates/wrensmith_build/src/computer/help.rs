@@ -36,15 +36,24 @@ pub(super) const LINUX_PAGE: &str =
 
 pub(super) fn for_part(part: Part, state: &State, places: &Places) -> Vec<Help> {
     match (part, state) {
-        // The person chose this file, and nothing that is installed takes its place.
-        (_, State::Unknown(WhyUnknown::ChosenDoesNotStart(_))) => Vec::new(),
+        // It is there, so nobody has to get it. One that the person chose has no other in its place either.
+        (
+            _,
+            State::Unknown(
+                WhyUnknown::ChosenDoesNotStart(_)
+                | WhyUnknown::DidNotStart(_)
+                | WhyUnknown::TookTooLong,
+            ),
+        ) => Vec::new(),
         (Part::Rust, State::TooOld { .. }) => vec![RUST_NEWER, RUST_PAGE],
         (Part::Rust, State::Unknown(WhyUnknown::NoToolchain)) => vec![RUST_CHOOSE, RUST_PAGE],
         (Part::Rust, _) => match places.system {
             System::Windows => vec![RUST_PAGE],
             System::MacOs | System::Linux => vec![RUST_COMMAND, RUST_PAGE],
         },
-        (Part::AppleTools, State::Unknown(WhyUnknown::LicenceOfXcode)) => vec![APPLE_LICENCE],
+        (Part::AppleTools | Part::Git, State::Unknown(WhyUnknown::LicenceOfXcode)) => {
+            vec![APPLE_LICENCE]
+        }
         (Part::AppleTools, _) => vec![APPLE_COMMAND, APPLE_PAGE],
         (Part::VisualStudio, _) => vec![VISUAL_STUDIO_PAGE],
         (Part::CCompiler | Part::LinuxLibraries, _) => linux::command(&places.os_release)

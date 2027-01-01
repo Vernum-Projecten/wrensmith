@@ -336,7 +336,7 @@ pub(crate) fn show_file(file: PathBuf, cx: &mut App) {
                     .map(|manager| Rc::clone(&manager.0));
                 match manager {
                     Some(show) => show(&place, cx),
-                    None => cx.reveal_path(&place),
+                    None => wrensmith_ui_open::show_in_folder(&place, cx),
                 }
             });
         }

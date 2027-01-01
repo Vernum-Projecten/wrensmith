@@ -1,16 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Edits over a real connection, as the app and an agent send them.
+//! Edits as the app and an agent send them.
 
-use wrensmith_link::app::AskError;
+use std::sync::Arc;
+
 use wrensmith_link::message::{
     CopyThings, EditScene, GoToStep, ListSteps, ListThings, ReadThing, ReasonCode, Redo, Refusal,
     SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text, ThingHolder, ThingNumber, ThingPlace,
     Undo,
 };
 
-use crate::desk::{Desk, Outcome, Room, scene};
+use super::engine::{FakeEngine, Manner};
+use super::{App, Outcome, Place, scene};
+use crate::DeskError;
 
 const TEXT: &str = "#House
 bevy_ecs::hierarchy::Children [
@@ -26,8 +29,8 @@ const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// Returns the things of a list with their names.
-fn list(desk: &mut Desk, of: ThingHolder) -> Outcome<Vec<(ThingNumber, String)>> {
-    let things = desk.ask(ListThings {
+fn list(app: &App, of: ThingHolder) -> Outcome<Vec<(ThingNumber, String)>> {
+    let things = app.ask(ListThings {
         scene: scene(),
         of,
         from: 0,
@@ -51,9 +54,9 @@ fn children(thing: ThingNumber) -> ThingHolder {
 }
 
 /// Returns why an edit was refused.
-fn refused<T: std::fmt::Debug>(answer: Result<T, AskError>) -> (u32, ReasonCode, Vec<String>) {
+fn refused<T: std::fmt::Debug>(answer: Result<T, DeskError>) -> (u32, ReasonCode, Vec<String>) {
     match answer {
-        Err(AskError::Refused(Refusal::EditRefused {
+        Err(DeskError::Refused(Refusal::EditRefused {
             edit,
             reason: Some(reason),
             problem,
@@ -69,24 +72,26 @@ fn refused<T: std::fmt::Debug>(answer: Result<T, AskError>) -> (u32, ReasonCode,
 
 #[test]
 fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
-    let room = Room::with(TEXT)?;
-    let mut desk = room.start()?;
-    let changes = desk.changes();
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let changes = app.changes();
     let [(came, _)] = &changes[..] else {
         return Err(format!("{changes:?}").into());
     };
     assert_eq!(*came, SceneChanges::everything());
-    let top = list(&mut desk, ThingHolder::Top)?;
+    let top = list(&app, ThingHolder::Top)?;
     let [(house, _), (sun, _)] = top[..] else {
         return Err(format!("{top:?}").into());
     };
-    let inside = list(&mut desk, children(house))?;
+    let inside = list(&app, children(house))?;
     let (door, _) = inside[0];
     let author = SceneAuthor::Agent {
         tool: Text::new("claude")?,
         task: Text::new("a garden")?,
     };
-    let edited = desk.ask(EditScene {
+    let edited = app.ask(EditScene {
         scene: scene(),
         command: SceneCommand {
             name: None,
@@ -99,7 +104,8 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
                 SceneEdit::SetValue {
                     things: vec![sun],
                     part: TRANSFORM.into(),
-                    // The file has neither of the two.
+                    // The file has neither of the two, so the engine is asked. This one puts every
+                    // value at `x`.
                     field: "translation.y".into(),
                     value: "9".into(),
                 },
@@ -109,29 +115,29 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
     })?;
     let tree = edited.things[0];
     assert_eq!(edited.things, [tree, sun]);
-    let names: Vec<String> = list(&mut desk, children(house))?
+    let names: Vec<String> = list(&app, children(house))?
         .into_iter()
         .map(|(_, name)| name)
         .collect();
     assert_eq!(names, ["Door", "Tree", "Window"]);
-    let content = desk.ask(ReadThing {
+    let content = app.ask(ReadThing {
         scene: scene(),
         thing: sun,
     })?;
     assert_eq!(content.holder, ThingHolder::Top);
     let part = content.parts[1].text.as_str();
     assert!(
-        part.contains("translation: glam::Vec3 { x: 0.0, y: 9.0, z: 0.0 }"),
+        part.contains("translation: Vec3 { x: 9, y: 0.0, z: 0.0 }"),
         "{part}"
     );
-    let changes = desk.changes();
+    let changes = app.changes();
     let [(changes, state)] = &changes[..] else {
         return Err(format!("{changes:?}").into());
     };
     assert_eq!(changes.added, [tree]);
     assert_eq!(changes.parts[0].thing, sun);
     assert_eq!(state.undo, edited.step);
-    let steps = desk.ask(ListSteps {
+    let steps = app.ask(ListSteps {
         scene: scene(),
         from: 0,
         most: 10,
@@ -140,42 +146,42 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
     assert_eq!(steps.steps[0].author, author);
     assert_eq!(steps.steps[0].name.as_str(), "several");
 
-    let undone = desk.ask(Undo { scene: scene() })?;
+    let undone = app.ask(Undo { scene: scene() })?;
     assert_eq!(undone.step, edited.step);
-    assert_eq!(desk.text(), TEXT);
-    let nothing = desk.ask(Undo { scene: scene() })?;
+    assert_eq!(app.text(), TEXT);
+    let nothing = app.ask(Undo { scene: scene() })?;
     assert_eq!(nothing.step, None);
-    desk.ask(Redo { scene: scene() })?;
-    assert!(desk.text().contains("#Tree"));
+    app.ask(Redo { scene: scene() })?;
+    assert!(app.text().contains("#Tree"));
     let step = None;
-    desk.ask(GoToStep {
+    app.ask(GoToStep {
         scene: scene(),
         step,
     })?;
-    assert_eq!(desk.text(), TEXT);
+    assert_eq!(app.text(), TEXT);
     let step = edited.step;
-    desk.ask(GoToStep {
+    app.ask(GoToStep {
         scene: scene(),
         step,
     })?;
-    assert!(desk.text().contains("#Tree"));
+    assert!(app.text().contains("#Tree"));
     Ok(())
 }
 
 #[test]
 fn what_was_copied_can_be_pasted() -> Outcome {
-    let room = Room::with(TEXT)?;
-    let mut desk = room.start()?;
-    let house = list(&mut desk, ThingHolder::Top)?[0].0;
-    let copied = desk.ask(CopyThings {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let house = list(&app, ThingHolder::Top)?[0].0;
+    let copied = app.ask(CopyThings {
         scene: scene(),
         things: vec![house],
     })?;
-    desk.edit(SceneEdit::Paste {
+    app.edit(SceneEdit::Paste {
         place: ThingPlace::LastIn(ThingHolder::Top),
         things: copied.text,
     })?;
-    let names: Vec<String> = list(&mut desk, ThingHolder::Top)?
+    let names: Vec<String> = list(&app, ThingHolder::Top)?
         .into_iter()
         .map(|(_, name)| name)
         .collect();
@@ -185,10 +191,12 @@ fn what_was_copied_can_be_pasted() -> Outcome {
 
 #[test]
 fn an_edit_that_does_not_work_has_a_reason_and_changes_nothing() -> Outcome {
-    let room = Room::with(TEXT)?;
-    let mut desk = room.start()?;
-    let house = list(&mut desk, ThingHolder::Top)?[0].0;
-    let door = list(&mut desk, children(house))?[0].0;
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::KnowsNothing)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let house = list(&app, ThingHolder::Top)?[0].0;
+    let door = list(&app, children(house))?[0].0;
     let gone = ThingNumber(999);
     let number = door.0.to_string();
     let set = |field: &str, value: &str| SceneEdit::SetValue {
@@ -238,26 +246,26 @@ fn an_edit_that_does_not_work_has_a_reason_and_changes_nothing() -> Outcome {
             Vec::new(),
         ),
     ] {
-        assert_eq!(refused(desk.edit(edit)), (0, code, values));
+        assert_eq!(refused(app.edit(edit)), (0, code, values));
     }
-    assert_eq!(desk.text(), TEXT);
-    assert!(!desk.state()?.is_unsaved);
-    let nobody = desk.ask(ReadThing {
+    assert_eq!(app.text(), TEXT);
+    assert!(!app.state()?.is_unsaved);
+    let nobody = app.ask(ReadThing {
         scene: scene(),
         thing: gone,
     });
-    assert_eq!(nobody, Err(AskError::Refused(Refusal::NoSuchThing)));
+    assert_eq!(nobody, Err(DeskError::Refused(Refusal::NoSuchThing)));
     Ok(())
 }
 
 #[test]
 fn long_lists_come_in_pieces() -> Outcome {
     let things: Vec<String> = (0..2500).map(|number| format!("#T{number}")).collect();
-    let room = Room::with(&things.join("\n--\n"))?;
-    let mut desk = room.start()?;
+    let place = Place::with(&things.join("\n--\n"))?;
+    let app = place.start()?;
     let mut found = 0;
     loop {
-        let some = desk.ask(ListThings {
+        let some = app.ask(ListThings {
             scene: scene(),
             of: ThingHolder::Top,
             from: found,

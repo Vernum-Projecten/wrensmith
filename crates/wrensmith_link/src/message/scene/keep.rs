@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::message::{NotAbsolute, PathInProject};
 
-/// Says where the engine keeps the unsaved edits of scenes for a crash. Ask it before a project is
-/// opened. Without it nothing is kept.
+/// Said where the engine keeps the unsaved edits of scenes for a crash. The app keeps them itself now, so nobody
+/// asks this, and an engine refuses it.
 ///
-/// From then on a scene that is opened gets back what a crash left of it.
+/// It goes with the next version of the protocol
+/// ([issue 348](https://github.com/Vernum-Projecten/wrensmith/issues/348)).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct KeepWork {
     /// The folder, in the folder for data of the app.

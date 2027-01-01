@@ -10,7 +10,7 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::support::{Answer, App, Game, quiet, throw};
+use crate::support::{Answer, App, Game, quiet, throw, until_git_is_gone};
 use crate::throwing::Everything;
 
 const COMPUTER: &str = "WRENSMITH_KILLED_ON";
@@ -130,8 +130,15 @@ fn kill(app: &App, folder: &Path, does: &str, moment: Moment) -> Result<bool, Bo
     }
     child.kill()?;
     let ended = child.wait()?;
-    // A Git that it had started ends right after it.
+    // A Git that it had started ends right after it, also one without a lock.
     thread::sleep(Duration::from_millis(300));
+    until_git_is_gone(
+        &Game {
+            app,
+            folder: folder.to_owned(),
+        }
+        .open()?,
+    )?;
     Ok(!ended.success())
 }
 

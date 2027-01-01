@@ -25,6 +25,7 @@ use bevy::reflect::{Reflect, TypePath as _};
 use bevy::tasks::block_on;
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::Transform;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode, Refusal, Text};
 use wrensmith_project::ProjectRoot;
 
@@ -33,7 +34,6 @@ use super::open::opened;
 use super::read::parse;
 use super::{Problems, ScenePlugin, Scenes, add, close, close_all, find, read, show_open};
 use crate::pace::Redraw;
-use crate::trouble::Trouble;
 use crate::view::{ViewCamera, ViewPlugin};
 
 type Outcome = Result<(), Box<dyn Error>>;

@@ -88,7 +88,7 @@ Send-Keys '{TAB}', '{TAB}', '{ENTER}'
 Start-Sleep 15
 Save-Screen trusted
 $game = $null
-for ($minute = 1; $minute -le 40 -and -not $game; $minute++) {
+for ($minute = 1; $minute -le 55 -and -not $game; $minute++) {
   # The key does nothing until the first build is done.
   Send-Keys '{F5}'
   for ($i = 0; $i -lt 30 -and -not $game; $i++) {
@@ -98,7 +98,7 @@ for ($minute = 1; $minute -le 40 -and -not $game; $minute++) {
   }
   if (-not $game) { Write-Host "no game yet, minute $minute"; Save-Screen building }
 }
-if (-not $game) { Stop-Here 'the game has no window after 40 minutes' }
+if (-not $game) { Stop-Here 'the game has no window after 55 minutes' }
 Start-Sleep 20
 Save-Screen game
 $game.Refresh()

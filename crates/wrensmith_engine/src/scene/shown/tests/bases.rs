@@ -37,14 +37,14 @@ fn whole(text: &str) -> String {
 }
 
 /// A project with some scenes, of which the first one is open.
-struct Both {
+pub(super) struct Both {
     folder: TempDir,
-    view: App,
+    pub(super) view: App,
     text: String,
 }
 
 impl Both {
-    fn new(files: &[(&str, &str)]) -> Outcome<Self> {
+    pub(super) fn new(files: &[(&str, &str)]) -> Outcome<Self> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("assets"))?;
         for (name, text) in files {
@@ -61,7 +61,7 @@ impl Both {
     }
 
     /// Goes on until every scene in the scene is there, or cannot be read.
-    fn rest(&mut self) -> Outcome {
+    pub(super) fn rest(&mut self) -> Outcome {
         let begun = Instant::now();
         loop {
             self.view.update();
@@ -157,7 +157,7 @@ impl Both {
     }
 
     /// Checks that the view has what the game has, and that nothing else is left in the view.
-    fn check(&self) -> Outcome {
+    pub(super) fn check(&self) -> Outcome {
         let view = self.view();
         assert_eq!(view, self.game()?, "{}", self.text);
         let mut places = self.view.world().try_query::<(Entity, &Transform)>();

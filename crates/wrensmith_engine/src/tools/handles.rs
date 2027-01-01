@@ -4,8 +4,7 @@
 //! The handles that move, turn and scale what is selected.
 //!
 //! They are Bevy's, and they move one thing in the world of Bevy. Here that is a helper in the
-//! middle of the selection. What it does becomes an edit of the scene, so a whole drag is one step
-//! of undo, and things inside others move right too.
+//! middle of the selection. The things follow it in the picture, and the app makes one edit of a drag.
 
 use bevy::app::{App, PostStartup, PostUpdate, Startup};
 use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
@@ -19,7 +18,6 @@ use bevy::ecs::change_detection::{DetectChanges as _, DetectChangesMut as _, Ref
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::query::{Has, Or, With, Without};
-use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::{IntoScheduleConfigs as _, SystemSet};
 use bevy::ecs::system::{Commands, Local, Query};
 use bevy::ecs::world::World;
@@ -38,15 +36,15 @@ use bevy::transform::components::{GlobalTransform, Transform};
 use bevy::transform::systems::{
     mark_dirty_trees, propagate_parent_transforms, sync_simple_transforms,
 };
-use wrensmith_link::message::{HandleSpace, HandleTool, PathInProject, SelectHow};
-use wrensmith_scene::{Author, Gesture, ThingId};
+use wrensmith_link::message::{HandleSpace, HandleTool};
 
 use super::Tools;
 use super::hand::Hand;
 use super::outside::go_on_outside;
-use super::shift::{Group, Shift, duplicate, remove, shift};
+use super::preview;
+use super::shift::{Group, Shift};
 use crate::pace::Redraw;
-use crate::scene::{self, Scenes, split_done};
+use crate::scene;
 use crate::select::{self, DeepOutline, Selected};
 use crate::show::{Helper, Samples, unit_at};
 use crate::view::ViewCamera;
@@ -57,9 +55,6 @@ const LENGTH: f32 = 90.0;
 /// How near the pointer has to be to a handle, in units of the interface. Bevy has 35, which
 /// takes many clicks away from what stands beside.
 const NEAR: f32 = 10.0;
-
-/// The gestures of the app count from 1. The ones that begin in this engine have this bit.
-const OURS: u64 = 1 << 63;
 
 /// The layer of Bevy's handles.
 pub(crate) const LAYER: usize = 15;
@@ -76,33 +71,12 @@ pub(super) struct Pivot;
 #[derive(Component, Debug)]
 struct HandleCamera;
 
-/// A drag that goes on.
-#[derive(Debug, Default, Resource)]
-struct Dragging {
-    now: Option<Drag>,
-    /// How many there were.
-    count: u64,
-}
-
-#[derive(Clone, Debug)]
-struct Drag {
-    scene: PathInProject,
-    group: Group,
-    gesture: Gesture,
-    /// Whether a copy has to be made before the first move.
-    copies: bool,
-    /// What was selected before, and the copies that move in its place.
-    copied: Option<(Vec<ThingId>, Vec<ThingId>)>,
-    done: Option<Shift>,
-}
-
 pub(super) fn add_to(app: &mut App) {
     if !app.is_plugin_added::<TransformGizmoRenderPlugin>() {
         // Bevy adds it by itself where there is a graphics card.
         app.add_plugins(TransformGizmoRenderPlugin);
     }
     app.add_plugins(TransformGizmoPlugin)
-        .init_resource::<Dragging>()
         .add_systems(Startup, make_pivot)
         .add_systems(PostStartup, take_over)
         .configure_sets(PostUpdate, TransformGizmoSystems.run_if(is_free))
@@ -191,7 +165,7 @@ fn set_up(tools: Res<Tools>, mut settings: ResMut<TransformGizmoSettings>) {
 
 /// Puts the handles into the middle of what is selected, or takes them away.
 fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
-    if world.resource::<Dragging>().now.is_some() {
+    if preview::goes_on(world) {
         return;
     }
     let is_wanted = world.resource::<Tools>().tool != HandleTool::Select;
@@ -199,10 +173,10 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
     let is_deep = views.iter(world).next().is_some();
     let group = if is_wanted && is_deep {
         let selected = world.resource::<Selected>();
-        let scene = world.resource::<Scenes>().shown();
+        let scene = scene::in_view(world);
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
         (!things.is_empty())
-            .then(|| Group::of(world, &things))
+            .then(|| Group::of(world, &things, &preview::aside(world)))
             .flatten()
     } else {
         None
@@ -291,96 +265,38 @@ fn see_handles(
 /// Moves the selected things as Bevy moved the handles.
 fn move_things(world: &mut World) {
     let is_active = world.resource::<TransformGizmoState>().active;
-    let drag = world.resource_mut::<Dragging>().now.take();
-    let drag = match (is_active, drag) {
-        (true, Some(drag)) => drag,
-        (true, None) => match begin(world) {
-            Some(drag) => drag,
-            None => return,
-        },
-        (false, Some(_)) => {
-            world.resource_mut::<Redraw>().ask();
-            return;
-        }
-        (false, None) => return,
-    };
-    let drag = go_on(world, drag);
-    world.resource_mut::<Dragging>().now = Some(drag);
+    preview::follow(world, is_active);
 }
 
-fn begin(world: &mut World) -> Option<Drag> {
-    let scene = world.resource::<Scenes>().shown()?.clone();
-    let things = world.resource::<Selected>().of(&scene).to_vec();
-    let mut dragging = world.resource_mut::<Dragging>();
-    dragging.count = dragging.count.saturating_add(1);
-    let gesture = Gesture(OURS | dragging.count);
-    let group = Group::of(world, &things)?;
-    Some(Drag {
-        scene,
-        group,
-        gesture,
-        copies: super::hand::has_shift(world),
-        copied: None,
-        done: None,
-    })
-}
-
-/// Lets copies of the things move from here on. The things stay where they are.
-fn move_copies(world: &mut World, drag: &mut Drag) {
-    let things = world.resource::<Selected>().of(&drag.scene).to_vec();
-    let copies = duplicate(world, &drag.scene, &things, drag.gesture);
-    if let Some(group) = Group::of(world, &copies) {
-        select::select(world, &drag.scene, copies.clone(), SelectHow::Only);
-        drag.group = group;
-        drag.copied = Some((things, copies));
-    }
-}
-
-fn go_on(world: &mut World, mut drag: Drag) -> Drag {
+/// Returns what the handles did since the press. Beyond the horizon there is nothing.
+pub(super) fn pulled(world: &mut World) -> Option<Shift> {
     let start = world.resource::<TransformGizmoState>().start_transform;
     let tool = world.resource::<Tools>().tool;
     let mut pivots = world.query_filtered::<&Transform, With<Pivot>>();
-    let Ok(now) = pivots.single(world).copied() else {
-        return drag;
-    };
+    let now = pivots.single(world).copied().ok()?;
     let by = match tool {
         HandleTool::Turn => Shift::Turn(now.rotation * start.rotation.inverse()),
         HandleTool::Scale => Shift::Scale(now.scale / start.scale, start.rotation),
         _ => Shift::Move(now.translation - start.translation),
     };
-    // Beyond the horizon the line below the pointer meets the axis behind the eye.
-    if matches!(by, Shift::Move(_)) && is_behind(world, now.translation) {
-        return drag;
-    }
-    if drag.done == Some(by) || (drag.done.is_none() && by.is_nothing()) {
-        return drag;
-    }
-    if std::mem::take(&mut drag.copies) {
-        move_copies(world, &mut drag);
-    }
-    let done = shift(
-        world,
-        &drag.scene,
-        &drag.group,
-        by,
-        Author::Person,
-        Some(drag.gesture),
-    );
-    if let Some(Ok(_)) = done {
-        drag.done = Some(by);
-        // Bevy worked out the places before, and the handles would run ahead of the things.
-        for system in [
-            world.run_system_cached(mark_dirty_trees),
-            world.run_system_cached(propagate_parent_transforms),
-            world.run_system_cached(sync_simple_transforms),
-        ] {
-            if system.is_err() {
-                // NOTE: our own design; the next round works them out anyway.
-                world.resource_mut::<Redraw>().ask();
-            }
+    // The line below the pointer meets the axis behind the eye there.
+    let is_beyond = matches!(by, Shift::Move(_)) && is_behind(world, now.translation);
+    (!is_beyond).then_some(by)
+}
+
+/// Works out all places in the world again. Bevy did it before the things moved, and the handles would
+/// run ahead of them.
+pub(super) fn place_again(world: &mut World) {
+    for system in [
+        world.run_system_cached(mark_dirty_trees),
+        world.run_system_cached(propagate_parent_transforms),
+        world.run_system_cached(sync_simple_transforms),
+    ] {
+        if system.is_err() {
+            // NOTE: our own design; the next round works them out anyway.
+            world.resource_mut::<Redraw>().ask();
         }
     }
-    drag
 }
 
 fn is_behind(world: &mut World, place: Vec3) -> bool {
@@ -425,7 +341,7 @@ pub(super) fn is_at_handle(world: &World) -> bool {
 
 /// Ends a drag where it is. Bevy only does that while the pointer is in the view.
 pub(super) fn end(world: &mut World) {
-    world.resource_mut::<Dragging>().now = None;
+    preview::let_go(world);
     let mut state = world.resource_mut::<TransformGizmoState>();
     state.active = false;
     state.axis = None;
@@ -434,34 +350,8 @@ pub(super) fn end(world: &mut World) {
 
 /// Takes a drag back that goes on.
 pub(super) fn cancel(world: &mut World) {
-    let drag = world.resource_mut::<Dragging>().now.take();
+    preview::call_off(world);
     end(world);
-    let Some(Drag {
-        scene,
-        mut group,
-        gesture,
-        copied,
-        done: Some(done),
-        ..
-    }) = drag
-    else {
-        return;
-    };
-    // An agent can have moved one of them after the last move here, and then it stays there.
-    group.leave_others(world, done);
-    scene::edit(world, &scene, |opened| {
-        let done = opened.scene.cancel(gesture)?;
-        let (_, changes) = split_done(done.unwrap_or_default());
-        Ok::<_, wrensmith_scene::Broken>(((), changes))
-    });
-    // Somebody else can have edited or saved meanwhile. Then a part of the drag is still there, and
-    // what they did stays.
-    if let Some((things, copies)) = copied {
-        remove(world, &scene, copies);
-        select::select(world, &scene, things, SelectHow::Only);
-    } else if !group.is_back(world, done) {
-        shift(world, &scene, &group, done.none(), Author::Person, None);
-    }
 }
 
 type Hover = (Option<TransformGizmoAxis>, bool);

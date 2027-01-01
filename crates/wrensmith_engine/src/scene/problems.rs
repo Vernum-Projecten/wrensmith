@@ -15,6 +15,7 @@ use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
 use tracing::warn;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, PathInProject, ReasonCode};
 use wrensmith_project::PathError;
@@ -24,7 +25,6 @@ use super::limits::Beyond;
 use super::read::describe;
 use super::refused::NO_WORLDS;
 use crate::pace::Redraw;
-use crate::trouble::Trouble;
 
 /// The most problems of one scene. After so many, the user knows enough.
 const MOST: usize = 100;
