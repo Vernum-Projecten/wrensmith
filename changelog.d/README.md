@@ -12,6 +12,9 @@ A change that people notice adds one file here. Its name is the number of the is
 | `fixed` | A fault is repaired |
 | `security` | A hole is closed |
 
+When the file of your issue and kind is there already, leave it as it is and add a number to yours, such as
+`91.added.1.md`. What stands in the other one belongs to the next version too.
+
 Write one or two sentences for a person who uses the app:
 
 ```markdown
