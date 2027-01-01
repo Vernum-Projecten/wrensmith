@@ -24,10 +24,9 @@ pub use command::{Author, Command, CommandName, Edit, Gesture, Holder, Place};
 pub use document::{
     Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView,
 };
-pub use edit::{EditError, FieldPath, FieldPathError, Step, Types};
+pub use edit::{EditError, FieldPath, FieldPathError, MissingValue, Step, Types};
 pub use handover::Handover;
 pub use history::{
-    CommandError, Done, FoundValues, InTheWay, MissingValue, OpenScene, ReadAgainError, StepId,
-    StepView,
+    CommandError, Done, FoundValues, InTheWay, OpenScene, ReadAgainError, StepId, StepView,
 };
 pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound};

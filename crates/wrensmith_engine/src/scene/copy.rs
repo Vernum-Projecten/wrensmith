@@ -11,7 +11,7 @@ use wrensmith_link::message::{
     ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, ReadValues, Refusal,
     SceneText, ShowScene, ThingValues, ValueInside,
 };
-use wrensmith_scene::{Document, FieldPath, Handover, ThingId, Types as _};
+use wrensmith_scene::{Document, Handover, MissingValue, ThingId, Types as _};
 
 use super::types::KnownTypes;
 use super::{Files, Scenes, ShownScene, shown};
@@ -237,20 +237,24 @@ pub(crate) fn hide(world: &mut World) {
     }
 }
 
-/// Writes values whole, with what the types of Bevy and of the game know.
+/// Writes values as a file needs them, with what the types of Bevy and of the game know.
 pub(crate) fn complete(world: &World, question: &CompleteValues) -> CompletedValues {
-    let types = KnownTypes::of(world);
+    let types = KnownTypes::of(world, question.scene.as_ref());
     let values = question.values.iter().take(MOST_VALUES);
     let mut completed = CompletedValues::default();
     completed.values = values.map(|value| complete_one(&types, value)).collect();
     completed
 }
 
-fn complete_one(types: &KnownTypes, value: &ValueInside) -> Option<SceneText> {
-    let field: FieldPath = value.field.as_str().parse().ok()?;
-    let outer = usize::try_from(value.outer).ok()?;
-    let (way, inside) = field.steps().split_at_checked(outer)?;
-    let parts: Vec<&str> = value.parts.iter().map(SceneText::as_str).collect();
-    let whole = types.whole_value(&parts, way, inside, value.value.as_str())?;
-    Some(whole.into())
+fn complete_one(types: &KnownTypes<'_>, value: &ValueInside) -> Option<SceneText> {
+    let parts = value.parts.iter().map(|part| part.as_str().to_owned());
+    let missing = MissingValue {
+        thing: value.thing.map(|thing| ThingId::from_number(thing.0)),
+        part: value.part.as_str().to_owned(),
+        parts: parts.collect(),
+        field: value.field.as_str().parse().ok()?,
+        outer: usize::try_from(value.outer).ok()?,
+        value: value.value.as_str().to_owned(),
+    };
+    Some(types.whole_value(&missing)?.into())
 }

@@ -329,6 +329,43 @@ fn a_thing_says_which_of_its_parts_come_from_where() -> Outcome {
     Ok(())
 }
 
+/// The file gets only what the person set. Everything beside it stays as the other scene has it, in the view and in
+/// the game.
+#[test]
+fn a_value_in_a_part_of_another_scene_leaves_the_others_as_they_are() -> Outcome {
+    let mut both = wood()?;
+    let (oak, pine) = (named(&both.view, "Oak"), named(&both.view, "Pine"));
+    let set = |thing: ThingId, part: &str, field: &str, value: &str| Edit::SetValue {
+        things: vec![thing],
+        part: whole(part),
+        field: field.parse().expect("a way"),
+        value: value.to_owned(),
+    };
+    // The part is in the file, and its scale is not. The other scene has it with 2 for X.
+    both.run(set(oak, "Transform", "scale.y", "3.0"))?;
+    both.check()?;
+    assert!(
+        both.text.contains("scale: glam::Vec3 { y: 3.0 }"),
+        "{}",
+        both.text
+    );
+    let place = |both: &Both, thing| {
+        *both
+            .view
+            .world()
+            .get::<Transform>(entity(&both.view, thing))
+            .expect("a place")
+    };
+    assert_eq!(place(&both, oak).scale.to_array(), [2.0, 3.0, 1.0]);
+    // The file does not have this part at all.
+    both.run(set(pine, "Transform", "translation.z", "7.0"))?;
+    both.check()?;
+    let part = whole("Transform { translation: glam::Vec3 { z: 7.0 } }");
+    assert!(both.text.contains(&part), "{}", both.text);
+    assert_eq!(place(&both, pine).scale.to_array(), [2.0, 1.0, 1.0]);
+    Ok(())
+}
+
 #[test]
 fn each_edit_around_a_scene_in_a_scene_shows_as_in_the_game() -> Outcome {
     let mut both = wood()?;

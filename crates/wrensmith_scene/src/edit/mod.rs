@@ -19,21 +19,31 @@ pub use error::{EditError, FieldPath, FieldPathError, Step};
 
 /// What somebody knows about the types of a game. This crate knows none.
 pub trait Types {
-    /// Returns a whole value of a component with one value inside it set.
+    /// Returns the value that a scene file needs so that one value inside it is set.
     ///
     /// A scene only has the values that differ. When a command sets `translation.x` and the file has
-    /// no `translation`, the values beside `x` have to come from the type. `parts` are the parts of
-    /// the thing with this type, as they are written. The answer is the value at the end of `way`,
-    /// with `value` at the end of `inside` in it.
+    /// no `translation`, its type and what has to stand beside `x` come from here.
     ///
     /// Nothing means that the type is not known, or that the value does not fit.
-    fn whole_value(
-        &self,
-        parts: &[&str],
-        way: &[Step],
-        inside: &[Step],
-        value: &str,
-    ) -> Option<String>;
+    fn whole_value(&self, missing: &MissingValue) -> Option<String>;
+}
+
+/// A value inside one that the file leaves out. Only somebody who knows the type can write the outer one.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MissingValue {
+    /// The thing, when its file does not say all about the part, because another scene or another part can bring
+    /// it along.
+    pub thing: Option<ThingId>,
+    /// The type of the part.
+    pub part: String,
+    /// The parts of the thing with this type, as they are written. Without one, the answer is a new part.
+    pub parts: Vec<String>,
+    /// The way to the value.
+    pub field: FieldPath,
+    /// How many steps of that way lead to the value that is asked for. It is the part itself after none.
+    pub outer: usize,
+    /// The value at the end of the way.
+    pub value: String,
 }
 
 /// The answer of an edit, the way back, and what is different now for a view and for a copy.

@@ -71,7 +71,10 @@ fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome
     }
     assert!(shown > 0, "ShowScene");
     settle(&mut asker.app);
-    let complete = CompleteValues { values: Vec::new() };
+    let complete = CompleteValues {
+        values: Vec::new(),
+        scene: None,
+    };
     let find = FindPlaces {
         scene: scene(),
         version: 0,

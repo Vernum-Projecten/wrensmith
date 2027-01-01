@@ -9,7 +9,7 @@ use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
-    SceneText, StepNumber, Text, ValueInside,
+    SceneText, StepNumber, Text, ThingNumber, ValueInside,
 };
 use wrensmith_scene::{
     Broken, Command, CommandError, Done, EditError, FoundValues, MissingValue, OpenScene,
@@ -67,7 +67,10 @@ impl Editing {
             }
             Some(Err(error)) => error,
         };
-        if matches!(error.reason, EditError::ValueNotWritten(_)) {
+        if matches!(
+            error.reason,
+            EditError::ValueNotWritten(_) | EditError::NoPart(_)
+        ) {
             let opened = room.scenes.get_mut(&self.scene);
             let mut missing = opened.map_or_else(Vec::new, |opened| {
                 opened.scene.missing_values(&self.command, &self.found)
@@ -83,7 +86,10 @@ impl Editing {
 
     fn ask(self, room: &Room, missing: Vec<MissingValue>, edit: usize) -> Option<Asking> {
         let values = missing.iter().map(to_message).collect();
-        let Some(values) = room.view.complete(CompleteValues { values }) else {
+        let Some(values) = room.view.complete(CompleteValues {
+            values,
+            scene: Some(self.scene.clone()),
+        }) else {
             self.reply.refuse(view_has_to_run(edit));
             return None;
         };
@@ -128,6 +134,8 @@ fn whole_texts(completed: CompletedValues) -> impl Iterator<Item = Option<String
 
 fn to_message(missing: &MissingValue) -> ValueInside {
     ValueInside {
+        thing: missing.thing.map(|thing| ThingNumber(thing.number())),
+        part: missing.part.as_str().into(),
         parts: missing
             .parts
             .iter()

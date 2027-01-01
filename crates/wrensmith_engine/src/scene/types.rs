@@ -5,61 +5,94 @@
 
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
-use bevy::reflect::{PartialReflect, ReflectMut};
+use bevy::reflect::{PartialReflect, ReflectMut, ReflectRef, TypeRegistry};
 use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
-use wrensmith_scene::{Step, Types};
+use wrensmith_link::message::PathInProject;
+use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing, write};
+use wrensmith_scene::{MissingValue, Step, Types};
 
 use super::source::Loader;
-use wrensmith_loader::values::{Maker, find_type, write};
+use super::{in_view, shown};
 
 /// The types that Bevy has registered, and the ones of the game.
-pub(crate) struct KnownTypes {
+pub(crate) struct KnownTypes<'w> {
     registry: AppTypeRegistry,
     loader: Loader,
+    /// The scene of the things that a question is about.
+    scene: Option<(&'w World, &'w PathInProject)>,
 }
 
-impl KnownTypes {
-    pub(crate) fn of(world: &World) -> Self {
+impl<'w> KnownTypes<'w> {
+    pub(crate) fn of(world: &'w World, scene: Option<&'w PathInProject>) -> Self {
         Self {
             registry: world.resource::<AppTypeRegistry>().clone(),
             loader: Loader::of(world),
+            scene: scene.map(|scene| (world, scene)),
         }
     }
 }
 
-impl Types for KnownTypes {
-    fn whole_value(
-        &self,
-        parts: &[&str],
-        way: &[Step],
-        inside: &[Step],
-        value: &str,
-    ) -> Option<String> {
+impl Types for KnownTypes<'_> {
+    fn whole_value(&self, missing: &MissingValue) -> Option<String> {
         let registry = self.registry.read();
         let mut found = Vec::new();
-        for part in parts {
+        for part in &missing.parts {
             let part = read_part(part, Limits::default()).ok()?;
             let PartKind::Component { path, fields } = part.kind else {
                 return None;
             };
             found.push((path, fields));
         }
-        let name = found.first()?.0.type_path();
-        let (kind, _) = find_type(&registry, &name)?;
+        let of_file = found.first().map(|(path, _)| path.type_path());
+        let (kind, _) = find_type(&registry, of_file.as_deref().unwrap_or(&missing.part))?;
+        if !is_part_of_a_thing(kind) {
+            return None;
+        }
+        // Nothing here has to be loaded.
+        let files = self.loader.now().only_names();
+        let start = match missing.thing {
+            Some(thing) => {
+                let (world, scene) = self.scene?;
+                if in_view(world) != Some(scene) {
+                    return None;
+                }
+                Some(shown::start_of(world, (&registry, &files), thing, kind)?)
+            }
+            None => None,
+        };
         // A value that points to a thing cannot be written whole, so nobody has to be found.
         let nobody = |_: &str| None;
-        let files = self.loader.now();
         let mut maker = Maker::new(&registry, &files, &nobody);
-        let mut component = maker.component(kind, &found, None)?;
+        let mut component = maker.component(kind, &found, start)?;
+        let (way, inside) = missing.field.steps().split_at_checked(missing.outer)?;
         let outer = follow(&mut *component, way)?;
         maker.misfits.clear();
-        let value = read_value(value, Limits::default()).ok()?;
+        let value = read_value(&missing.value, Limits::default()).ok()?;
         maker.write_value(follow(outer, inside)?, &value).ok()?;
         if !maker.misfits.is_empty() {
             return None;
         }
-        write(&registry, &files, outer)
+        write_around(&registry, &files, outer, inside)
     }
+}
+
+/// Writes only what a file needs. Bevy changes the values that a file names, and leaves those beside them as they
+/// are. That holds for values with names. A choice and values without names are written whole, because it makes
+/// those anew.
+fn write_around(
+    registry: &TypeRegistry,
+    files: &Files,
+    value: &dyn PartialReflect,
+    inside: &[Step],
+) -> Option<String> {
+    if let (ReflectRef::Struct(fields), [Step::Name(name), inside @ ..]) =
+        (value.reflect_ref(), inside)
+    {
+        let kind = value.get_represented_type_info()?.type_path();
+        let value = write_around(registry, files, fields.field(name)?, inside)?;
+        return Some(format!("{kind} {{ {name}: {value} }}"));
+    }
+    write(registry, files, value)
 }
 
 /// Goes to a value inside another one.

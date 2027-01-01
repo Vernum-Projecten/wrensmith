@@ -4,11 +4,11 @@
 //! Adding, changing and removing the parts of a thing.
 
 use wrensmith_bsn::trivia::ends_in_line_comment;
-use wrensmith_bsn::{Limits, PartKind, read_part};
+use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
 
-use super::error::Step;
+use super::error::{FieldPath, Step};
 use super::fields::{self, Style};
-use super::{EditError, Work};
+use super::{EditError, MissingValue, Work};
 use crate::document::{Broken, Change, Frame, Kind, ListId, Listed, Part, ThingId, key_of};
 use crate::text::{Text, common_indent, glue, has_comment, reindent};
 
@@ -20,7 +20,9 @@ impl Work<'_> {
         let key = key_of(key).unwrap_or_else(|| key.to_owned());
         let parts = &self.thing(thing)?.parts;
         let at = parts.iter().rposition(|part| part.key() == key);
-        at.ok_or(EditError::NoPart(thing))
+        // A part that is a choice has the name of that choice in its key.
+        let choice = || parts.iter().rposition(|part| is_choice(&part.key(), &key));
+        at.or_else(choice).ok_or(EditError::NoPart(thing))
     }
 
     fn part(&self, thing: ThingId, at: usize) -> Result<&Part, EditError> {
@@ -41,7 +43,8 @@ impl Work<'_> {
         self.put_parts(thing, at, 1, vec![part])
     }
 
-    /// Sets a value in a part, or leaves it out when there is none.
+    /// Sets a value in a part, or leaves it out when there is none. A part that the file does not have is added,
+    /// because another scene or another part can bring it along.
     pub(crate) fn set_value(
         &mut self,
         thing: ThingId,
@@ -49,7 +52,12 @@ impl Work<'_> {
         steps: &[Step],
         value: Option<&str>,
     ) -> Result<(), EditError> {
-        let mut at = self.find_part(thing, key)?;
+        let mut at = match (self.find_part(thing, key), value) {
+            (Err(EditError::NoPart(_)), Some(value)) => {
+                return self.add_with_value(thing, key, steps, value);
+            }
+            (found, _) => found?,
+        };
         let key = self.part(thing, at)?.key();
         // Of two parts with the same key, the last one that has the value counts.
         let parts = &self.thing(thing)?.parts;
@@ -73,8 +81,12 @@ impl Work<'_> {
                 };
                 match fields::set(part.core(), steps, value, style) {
                     Err(EditError::ValueNotWritten(there)) => {
-                        let (way, whole) = self
-                            .whole_value(thing, &key, steps, there, value)
+                        let outer = there.saturating_add(1);
+                        let way = steps
+                            .get(..outer)
+                            .ok_or(EditError::ValueNotWritten(there))?;
+                        let whole = self
+                            .whole_value(thing, &key, steps, outer, value)?
                             .ok_or(EditError::ValueNotWritten(there))?;
                         fields::set(part.core(), way, &whole, style)?
                     }
@@ -86,23 +98,52 @@ impl Work<'_> {
         self.set_core(thing, at, &core)
     }
 
-    /// Asks for the whole value around one that the file leaves out, with the way to it.
-    fn whole_value<'s>(
+    /// Asks for the value around one that the file leaves out, which is the part itself after no step.
+    fn whole_value(
         &self,
         thing: ThingId,
         key: &str,
-        steps: &'s [Step],
-        there: usize,
+        steps: &[Step],
+        outer: usize,
         value: &str,
-    ) -> Option<(&'s [Step], String)> {
-        let (way, inside) = steps.split_at_checked(there.saturating_add(1))?;
-        let parts = self.thing(thing).ok()?.parts.iter();
-        let parts: Vec<&str> = parts
-            .filter(|part| part.key() == key)
-            .map(Part::core)
-            .collect();
-        let whole = self.types?.whole_value(&parts, way, inside, value)?;
-        Some((way, whole))
+    ) -> Result<Option<String>, EditError> {
+        let all = &self.thing(thing)?.parts;
+        let parts = all.iter().filter(|part| part.key() == key);
+        let parts: Vec<String> = parts.map(|part| part.core().to_owned()).collect();
+        let has_scene = || {
+            all.iter()
+                .any(|part| matches!(part.kind, Kind::Scene { .. }))
+        };
+        let missing = MissingValue {
+            thing: (parts.is_empty() || has_scene()).then_some(thing),
+            part: key.to_owned(),
+            parts,
+            field: FieldPath::from_steps(steps.to_vec()),
+            outer,
+            value: value.to_owned(),
+        };
+        Ok(self.types.and_then(|types| types.whole_value(&missing)))
+    }
+
+    /// Adds a part with one value in it.
+    fn add_with_value(
+        &mut self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+        value: &str,
+    ) -> Result<(), EditError> {
+        if self.types.is_none()
+            || !matches!(
+                read_part(key, Limits::default())?.kind,
+                PartKind::Component { .. }
+            )
+        {
+            return Err(EditError::NoPart(thing));
+        }
+        read_value(value, Limits::default())?;
+        let part = self.whole_value(thing, key, steps, 0, value)?;
+        self.add_part(thing, &part.ok_or(EditError::NoPart(thing))?)
     }
 
     /// Reads a part that someone gives: a component, a template or another scene.
@@ -324,6 +365,15 @@ impl Work<'_> {
         frame.rest = Text::from(glue_separator(frame.rest.as_str(), newline));
         self.set_frame(thing, frame)
     }
+}
+
+/// Whether a key is a choice of this type, such as `Shape::Round` of `Shape`. Nothing else can stand behind the name
+/// of a type.
+fn is_choice(key: &str, kind: &str) -> bool {
+    let choice = key
+        .strip_prefix(kind)
+        .and_then(|rest| rest.strip_prefix("::"));
+    choice.is_some_and(|choice| !choice.contains("::"))
 }
 
 /// Makes sure that a line comment does not swallow what comes behind it.

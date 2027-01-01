@@ -128,9 +128,12 @@ line for the log. When Bevy has its loader, the project changes one line, and th
 - A template can have the values `size` and `@size`. A way to a value names the second with its `@`.
 - An edit writes the line ends that the file has, also for what comes from the clipboard.
 - The crate knows no types. It checks that a value can be read, and the engine checks that it fits. When a
-  value is changed inside one that the file leaves out, the crate asks for the whole outer value through
-  `Types`, because only the engine knows the defaults. So `translation.y` works on a thing whose file has
-  only `Transform`. When the engine does not know the type either, the edit is refused
+  value is changed inside one that the file leaves out, the crate asks for the outer value through
+  `Types`, because only the engine knows its type. So `translation.y` works on a thing whose file has
+  only `Transform`, and the file gets `translation: glam::Vec3 { y: 2.0 }`. Bevy's macro changes only the values
+  with a name that stand there, so `x` stays as the type or another scene has it. It makes a choice and values
+  without names anew, so those are written whole. A component that only another scene or another component
+  brings along is added in the same way, with the one value. When the engine does not know the type either, the edit is refused
   (`EditError::ValueNotWritten`). The app holds the document, so it asks the engine for these values before the
   command. When no engine runs, the refusal says that the 3D view has to run for this.
 - Values from play that you keep (point 6 of ADR 0020) are not in this list yet. The list for edits outside a

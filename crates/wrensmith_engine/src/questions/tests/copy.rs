@@ -181,21 +181,25 @@ fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
         field: field.into(),
         outer: 1,
         value: "2.0".into(),
+        thing: None,
+        part: part.into(),
     };
     let values = vec![
         value(TRANSFORM, "translation.x"),
         value("village::Size", "width.x"),
         value(TRANSFORM, "translation..x"),
     ];
-    let completed = desk.ask(CompleteValues { values })?.values;
+    let completed = desk
+        .ask(CompleteValues {
+            values,
+            scene: None,
+        })?
+        .values;
     let texts: Vec<_> = completed
         .iter()
         .map(|it| it.as_ref().map(SceneText::as_str))
         .collect();
-    assert_eq!(
-        texts,
-        [Some("glam::Vec3 { x: 2.0, y: 0.0, z: 0.0 }"), None, None]
-    );
+    assert_eq!(texts, [Some("glam::Vec3 { x: 2.0 }"), None, None]);
     Ok(())
 }
 

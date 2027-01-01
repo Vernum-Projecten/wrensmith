@@ -199,7 +199,10 @@ fn questions() -> Vec<Sample> {
                 field: "translation.x".into(),
                 outer: 1,
                 value: "2.0".into(),
+                thing: Some(DOOR),
+                part: TRANSFORM.into(),
             }],
+            scene: Some(scene()),
         }),
     ]
 }

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use bevy::app::Update;
 use bevy::asset::UntypedAssetLoadFailedEvent;
+use bevy::color::Color;
 use bevy::ecs::change_detection::ResMut;
 use bevy::ecs::component::Component;
 use bevy::ecs::message::MessageReader;
@@ -15,10 +16,13 @@ use bevy::ecs::resource::Resource;
 use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::sprite::Sprite;
+use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    PartFrom, PartNow, ReadValues, Refusal, ThingNumber, ThingValues, ValueNow, WhyLeftOut,
+    CompleteValues, PartFrom, PartNow, ReadValues, Refusal, SceneText, ThingNumber, ThingValues,
+    ValueInside, ValueNow, WhyLeftOut,
 };
+use wrensmith_scene::{Author, Command, Done, Edit, FoundValues, ThingId};
 
 use super::copy::Held;
 use crate::desk::{Desk, Outcome, Room, scene};
@@ -33,9 +37,24 @@ mod village {
 
     #[derive(Component, Default, Reflect)]
     #[reflect(Component, Default)]
+    #[require(Transform)]
     pub(super) struct House {
         pub(super) height: f32,
         pub(super) rooms: u8,
+        pub(super) is_open: bool,
+        pub(super) sign: String,
+        pub(super) paint: Color,
+        pub(super) shape: Shape,
+    }
+
+    #[derive(Clone, Default, Reflect)]
+    #[reflect(Default)]
+    pub(super) enum Shape {
+        #[default]
+        Plain,
+        Round {
+            radius: f32,
+        },
     }
 }
 
@@ -85,9 +104,12 @@ fn a_thing_tells_every_value_with_what_its_file_leaves_out() -> Outcome {
     assert_eq!(fields[0], moved);
     assert_eq!(fields[2], ValueNow::Fields(vec![one("1.0"); 3]), "left out");
     let house = part(&values, HOUSE);
-    assert_eq!(house.value, ValueNow::Fields(vec![one("0.0"), one("3")]));
+    assert_eq!(deep(&house.value)[..2], ["0.0", "3"]);
     let brought = part(&values, IN_WORLD);
-    assert_eq!(brought.from, PartFrom::Parts(vec![PLACE.into()]));
+    assert_eq!(
+        brought.from,
+        PartFrom::Parts(vec![PLACE.into(), HOUSE.into()])
+    );
     let left_out: Vec<_> = values
         .left_out
         .iter()
@@ -117,7 +139,7 @@ fn the_values_after_an_edit_have_what_follows_from_it() -> Outcome {
     let mut held = Held::new(&format!("#Door {PLACE}\n"))?;
     held.show(&mut desk)?;
     let old = held.version;
-    let change = held.set(1, PLACE, "translation", "Vec3 { x: 4.0 }");
+    let change = held.set(1, PLACE, "translation", "glam::Vec3 { x: 4.0 }");
     desk.ask(change)?;
     let values = read(&mut desk, &held, 1)?;
     assert_eq!(first(first(&part(&values, PLACE).value)), &one("4.0"));
@@ -167,6 +189,130 @@ struct Failed(usize);
 
 fn count_failed(mut news: MessageReader<UntypedAssetLoadFailedEvent>, mut failed: ResMut<Failed>) {
     failed.0 += news.read().count();
+}
+
+/// Carries out an edit as the desk does: what only the engine knows comes from a question.
+fn edit(desk: &mut Desk, held: &mut Held, edit: Edit) -> Outcome<Option<String>> {
+    let command = Command::new(Author::Person, vec![edit]);
+    let mut found = FoundValues::default();
+    loop {
+        let missing = held.scene.missing_values(&command, &found);
+        if missing.is_empty() {
+            break;
+        }
+        let values = missing.iter().map(|one| ValueInside {
+            thing: one.thing.map(|thing| ThingNumber(thing.number())),
+            part: one.part.as_str().into(),
+            parts: one.parts.iter().map(|part| part.as_str().into()).collect(),
+            field: one.field.to_string().into(),
+            outer: u32::try_from(one.outer).expect("a few steps"),
+            value: one.value.as_str().into(),
+        });
+        let question = CompleteValues {
+            values: values.collect(),
+            scene: Some(scene()),
+        };
+        let answers = desk.ask(question)?.values;
+        for (one, answer) in missing.into_iter().zip(answers) {
+            found.add(one, answer.map(SceneText::into_string));
+        }
+    }
+    let mut refused = None;
+    let change = held.change(|scene| match scene.run_knowing(&command, &found) {
+        Ok(done) => done,
+        Err(error) => {
+            refused = Some(error.reason.to_string());
+            Done::default()
+        }
+    });
+    desk.ask(change)?;
+    Ok(refused)
+}
+
+fn set(part: &str, field: &str, value: &str) -> Edit {
+    Edit::SetValue {
+        things: vec![ThingId::from_number(1)],
+        part: part.to_owned(),
+        field: field.parse().expect("a way"),
+        value: value.to_owned(),
+    }
+}
+
+/// Each simple kind goes into the file, shows in the view, and comes back with undo.
+#[test]
+fn each_simple_value_changes_and_comes_back() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    desk.app.register_type::<village::House>();
+    let before = format!("#Door {HOUSE} // mine\n");
+    let mut held = Held::new(&before)?;
+    held.show(&mut desk)?;
+    for (part_of, field, value, at) in [
+        (HOUSE, "height", "2.5", 0),
+        (HOUSE, "rooms", "3", 1),
+        (HOUSE, "is_open", "true", 2),
+        (HOUSE, "sign", "\"a \\\"b\\\"\"", 3),
+    ] {
+        let refused = edit(&mut desk, &mut held, set(part_of, field, value))?;
+        assert_eq!(refused, None, "{field}");
+        let values = read(&mut desk, &held, 1)?;
+        let ValueNow::Fields(fields) = &part(&values, part_of).value else {
+            return Err("no fields".into());
+        };
+        assert_eq!(fields[at], one(value), "{field}");
+    }
+    // A colour and a choice have values of their own.
+    let shape = HOUSE.replace("House", "Shape");
+    let red = "bevy_color::srgba::Srgba { red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0 }";
+    for (field, value) in [
+        ("paint", format!("bevy_color::color::Color::Srgba({red})")),
+        ("shape", format!("{shape}::Round {{ radius: 1.0 }}")),
+        ("shape.radius", "2.0".to_owned()),
+    ] {
+        let refused = edit(&mut desk, &mut held, set(HOUSE, field, &value))?;
+        assert_eq!(refused, None, "{field}");
+    }
+    let values = read(&mut desk, &held, 1)?;
+    assert_eq!(values.misfits, []);
+    let all = deep(&part(&values, HOUSE).value);
+    assert_eq!(all[4..], ["1.0", "0.0", "0.0", "1.0", "2.0"]);
+    // The house brings its place, and the file does not have it.
+    let refused = edit(&mut desk, &mut held, set(PLACE, "translation.y", "9.0"))?;
+    assert_eq!(refused, None);
+    let text = held.scene.document().write();
+    let place = format!("{PLACE} {{ translation: glam::Vec3 {{ y: 9.0 }} }}");
+    assert!(text.contains(&place), "{text}");
+    let back = Edit::ResetValue {
+        things: vec![ThingId::from_number(1)],
+        part: HOUSE.to_owned(),
+        field: "rooms".parse()?,
+    };
+    assert_eq!(edit(&mut desk, &mut held, back)?, None);
+    let values = read(&mut desk, &held, 1)?;
+    let house = part(&values, HOUSE);
+    assert!(
+        deep(&house.value).contains(&"0".to_owned()),
+        "it starts with 0 again"
+    );
+    while held.scene.next_undo().is_some() {
+        let change = held.change(|scene| scene.undo().expect("a list").expect("a step"));
+        desk.ask(change)?;
+    }
+    assert_eq!(held.scene.document().write(), before);
+    let values = read(&mut desk, &held, 1)?;
+    let house = part(&values, HOUSE);
+    assert_eq!(deep(&house.value)[..4], ["0.0", "0", "false", "\"\""]);
+    // Nothing brings a light, and a value that does not fit changes nothing.
+    let light = "bevy_light::point_light::PointLight";
+    for wrong in [
+        set(light, "range", "1.0"),
+        set(PLACE, "translation.x", "\"a\""),
+    ] {
+        let refused = edit(&mut desk, &mut held, wrong)?;
+        assert!(refused.is_some());
+    }
+    assert_eq!(held.scene.document().write(), before);
+    Ok(())
 }
 
 /// Returns every single value, because a text of the project does not show itself in a log.

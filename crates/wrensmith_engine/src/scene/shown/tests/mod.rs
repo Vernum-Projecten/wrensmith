@@ -30,7 +30,10 @@ use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot, WorldSerializationPlugin};
 use proptest::prelude::*;
 use wrensmith_link::message::PathInProject;
-use wrensmith_scene::{Author, Command, Done, Edit, Holder, OpenScene, Place, StepId, ThingId};
+use wrensmith_scene::{
+    Author, Changes, Command, Done, Edit, FoundValues, Holder, OpenScene, Place, StepId, ThingId,
+    Types as _,
+};
 
 use super::{ShownScene, show, take};
 use crate::desk;
@@ -151,9 +154,25 @@ fn change(app: &mut App, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> boo
 }
 
 fn run(app: &mut App, wanted: Edit) -> bool {
-    let types = KnownTypes::of(app.world());
     let command = Command::new(Author::Person, vec![wanted]);
-    change(app, |scene| scene.run_knowing(&command, &types).ok())
+    let mut found = FoundValues::default();
+    loop {
+        let mut missing = Vec::new();
+        edit(app.world_mut(), &path(), |scene| {
+            missing = scene.missing_values(&command, &found);
+            Changes::default()
+        });
+        if missing.is_empty() {
+            return change(app, |scene| scene.run_knowing(&command, &found).ok());
+        }
+        // As the desk asks over the link.
+        let path = path();
+        let types = KnownTypes::of(app.world(), Some(&path));
+        for value in missing {
+            let whole = types.whole_value(&value);
+            found.add(value, whole);
+        }
+    }
 }
 
 /// Returns what models brought into each thing, after Bevy had time for that.
@@ -297,8 +316,8 @@ fn a_value_that_changes_leaves_everything_else_as_it_is() {
     assert_eq!(place.scale, bevy::math::Vec3::new(1.0, 1.0, 5.0));
     let text = scene(&app).document().write();
     assert!(
-        text.contains("scale: glam::Vec3 { x: 1.0, y: 1.0, z: 5.0 }"),
-        "the values beside it come from the type: {text}"
+        text.contains("scale: glam::Vec3 { z: 5.0 }"),
+        "the file gets only what was set: {text}"
     );
     let mut anew = self::app();
     check(&app, &mut anew);
@@ -575,10 +594,14 @@ fn does(app: &mut App, random: &Random) {
         7 | 8 => Edit::SetValue {
             things,
             part: part(TRANSFORM),
-            field: ["translation.x", "scale.y", "size"][usize::from(random.value % 3)]
+            field: ["translation.x", "scale.y", "size", "scale"][usize::from(random.value % 4)]
                 .parse()
                 .expect("a way"),
-            value: format!("{:?}", f32::from(random.value)),
+            value: if random.value % 4 == 3 {
+                "glam::Vec3 { y: 2.0 }".to_owned()
+            } else {
+                format!("{:?}", f32::from(random.value))
+            },
         },
         9..=11 => edit_of_parts(random, things),
         12 => Edit::Paste {

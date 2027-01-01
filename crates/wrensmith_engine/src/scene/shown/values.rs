@@ -15,13 +15,13 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use bevy::reflect::{TypeInfo, TypeRegistration, TypeRegistry};
+use bevy::reflect::{PartialReflect, TypeInfo, TypeRegistration, TypeRegistry};
 use bevy::transform::components::Transform;
 use wrensmith_link::message::{
     LeftOutPart, PartFrom, PartNow, SceneText, ThingNumber, ThingValues, WhyLeftOut,
 };
 use wrensmith_loader::host::know_relationships;
-use wrensmith_loader::values::is_part_of_a_thing;
+use wrensmith_loader::values::{Files, is_part_of_a_thing};
 use wrensmith_scene::{Document, ThingId};
 
 use super::ShownScene;
@@ -72,22 +72,11 @@ pub(in crate::scene) fn values_of(
         let others = others(world, &registry, shown, thing, &of_scene);
         let world: &World = world;
         for (kind, from) in others {
-            let value = if kind.type_id() == TypeId::of::<Transform>() {
-                // A drag moves the thing in the world before the scene says so.
-                shown.place_of(thing).map(|place| teller.tell(&place))
-            } else {
-                let entity = shown
-                    .entity_of(thing)
-                    .and_then(|it| world.get_entity(it).ok());
-                let part = kind.data::<ReflectComponent>();
-                let value = part.zip(entity).and_then(|(part, it)| part.reflect(it));
-                value.map(|value| teller.tell(value.as_partial_reflect()))
-            };
-            if let Some(value) = value {
+            if let Some(value) = value_in_world(world, shown, thing, kind) {
                 values.parts.push(PartNow {
                     name: kind.type_info().type_path().into(),
                     from,
-                    value,
+                    value: teller.tell(value),
                 });
             }
         }
@@ -107,6 +96,44 @@ pub(in crate::scene) fn look<R: Resource<Mutability = Mutable> + Default, T>(
     let done = work(world, &lent);
     *world.resource_mut::<R>().bypass_change_detection() = lent;
     done
+}
+
+/// Returns what a part of a thing starts from, which another scene or another part can bring. Nothing says that
+/// nobody brings it, or that the view does not have the thing.
+pub(in crate::scene) fn start_of(
+    world: &World,
+    (registry, files): (&TypeRegistry, &Files),
+    thing: ThingId,
+    kind: &TypeRegistration,
+) -> Option<Box<dyn PartialReflect>> {
+    let shown = world.resource::<ShownScene>();
+    if let Some(base) = shown.bases.get(&thing) {
+        let scene = base.scene.as_ref()?;
+        if let Some(value) = scene.component(kind.type_id(), registry, &base.inside, files) {
+            return Some(value);
+        }
+    }
+    let value = value_in_world(world, shown, thing, kind)?
+        .reflect_clone()
+        .ok()?;
+    Some(value.into_partial_reflect())
+}
+
+/// Returns what the world has of a part.
+fn value_in_world<'w>(
+    world: &'w World,
+    shown: &'w ShownScene,
+    thing: ThingId,
+    kind: &TypeRegistration,
+) -> Option<&'w dyn PartialReflect> {
+    if kind.type_id() == TypeId::of::<Transform>() {
+        // A drag moves the thing in the world before the scene says so.
+        let place = shown.places.get(&thing)?;
+        return Some(place.as_partial_reflect());
+    }
+    let entity = world.get_entity(shown.entity_of(thing)?).ok()?;
+    let value = kind.data::<ReflectComponent>()?.reflect(entity)?;
+    Some(value.as_partial_reflect())
 }
 
 /// Finds the parts that a thing has in the world and not in the scene, by name.

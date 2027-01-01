@@ -8,7 +8,7 @@ use std::fmt;
 use serde::de::{SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::SceneText;
+use super::{SceneText, ThingNumber};
 use crate::message::PathInProject;
 
 /// Gives the engine a scene for the view, in one or more pieces. The one in the view before goes
@@ -54,29 +54,39 @@ pub struct ForgetScene {
     pub scene: PathInProject,
 }
 
-/// Asks for whole values, for an edit that sets a value inside one which the file leaves out.
+/// Asks for the values around others, for an edit that sets a value inside one which the file leaves out.
 ///
 /// Only the types of the game know what stands beside it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CompleteValues {
     /// The values, at most 10,000.
     pub values: Vec<ValueInside>,
+    /// The scene of the things in `values`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<PathInProject>,
 }
 
 /// A value inside another one that the file leaves out.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ValueInside {
-    /// The parts of the thing with this type, as they are written.
+    /// The thing, when its file does not say all about the part, because another scene or another part can bring
+    /// it along.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thing: Option<ThingNumber>,
+    /// The type of the part. An engine of an older version takes it from `parts`.
+    #[serde(default)]
+    pub part: SceneText,
+    /// The parts of the thing with this type, as they are written. Without one, the answer is a new part.
     pub parts: Vec<SceneText>,
     /// The way to the value, such as `translation.x`.
     pub field: SceneText,
-    /// How many steps of that way lead to the value that has to be whole.
+    /// How many steps of that way lead to the value that is asked for. It is the part itself after none.
     pub outer: u32,
     /// The value at the end of the way.
     pub value: SceneText,
 }
 
-/// The whole values, in the order of the question.
+/// The values as a scene file needs them, in the order of the question. They leave out what the file can leave out.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct CompletedValues {
