@@ -39,7 +39,17 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ![Setup screen: what is installed and what is missing](setup.jpg)
 
-When a tool gives no answer for 3 seconds, a line at the bottom says which ones are still waited for, and "Stop looking" takes the place of "Check again". After that the title is "Wrensmith stopped looking", and the tools without an answer say "Not checked". The card of the build has the same line above "Stop the build".
+### Setup that waits for a slow tool
+
+When a tool gives no answer for 3 seconds, a line at the bottom says which ones are still waited for, and "Stop looking" takes the place of "Check again". While the shell did not say yet where the tools are, the line names the shell. Requirements: PRJ-3.
+
+![Setup screen that waits: the C compiler has no answer yet, with a line that says so and a button to stop looking](setup-waits.jpg)
+
+### Setup after the looking was stopped
+
+What was found stays, and a tool without an answer says "Not checked". A build that waited in another window says that somebody stopped the look. Requirements: PRJ-3.
+
+![Setup screen after a stop: what was found, and a C compiler that was not checked](setup-stopped.jpg)
 
 ### Trust
 
@@ -52,6 +62,12 @@ Decide before running someone else's code: cancel, open without trust, or trust 
 Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
+
+### A build that waits for a slow tool
+
+The card has the same line as Setup, above "Stop the build". Requirements: FST-3, PRJ-3.
+
+![Build screen that waits: the card says which tool has no answer yet, with a button to stop the build](build-waits.jpg)
 
 ### Not clear whether the game is built
 

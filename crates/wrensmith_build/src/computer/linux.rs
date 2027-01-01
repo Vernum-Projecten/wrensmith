@@ -71,7 +71,8 @@ pub(super) fn libraries(tools: Tools<'_>) -> State {
             // The crates of Bevy ask it too, so nothing builds without it.
             Answer::NotFound => return State::Missing(vec!["pkg-config".to_owned()]),
             Answer::NotSeen => return State::NotSeen(vec!["pkg-config".to_owned()]),
-            Answer::NotStarted(_)
+            Answer::Refused(_)
+            | Answer::NotStarted(_)
             | Answer::ChosenDoesNotStart(_)
             | Answer::HeldUp
             | Answer::TookTooLong => {
@@ -105,6 +106,7 @@ fn can_be_opened(tools: Tools<'_>, library: &str) -> Option<bool> {
             Answer::Said { .. }
             | Answer::NotFound
             | Answer::NotSeen
+            | Answer::Refused(_)
             | Answer::NotStarted(_)
             | Answer::ChosenDoesNotStart(_)
             | Answer::HeldUp

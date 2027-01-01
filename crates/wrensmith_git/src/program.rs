@@ -106,10 +106,12 @@ impl GitProgram {
         let checked = check(&programs, &places, Part::Git, &|| true).ok_or(NoGit::NoAnswer)?;
         let version = match checked.state {
             State::Found(version) => version.as_deref().and_then(first_two),
-            State::Unknown(WhyUnknown::HeldUp | WhyUnknown::TookTooLong) => {
+            State::Unknown(
+                WhyUnknown::HeldUp | WhyUnknown::TookTooLong | WhyUnknown::CannotTell { .. },
+            ) => {
                 return Err(NoGit::NoAnswer);
             }
-            State::Unknown(WhyUnknown::DidNotStart(Some(why))) => {
+            State::Unknown(WhyUnknown::DidNotStart(why) | WhyUnknown::NotStarted(Some(why))) => {
                 return Err(NoGit::NotStarted(why));
             }
             _ => return Err(NoGit::Computer(Box::new(checked))),

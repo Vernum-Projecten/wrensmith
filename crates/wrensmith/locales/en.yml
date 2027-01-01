@@ -1005,6 +1005,8 @@ build:
     no_programs: "Wrensmith cannot start other programs now. Quit Wrensmith, and start it again."
     # The reason comes from the system, in its own words.
     system: "The system did not start it: %{reason}"
+    # It waited for the tools, and a person clicked "Stop looking" in another window.
+    not_looked: "Somebody stopped the look at the tools of this computer, on the page Setup. Build again, and Wrensmith looks first."
     held_up: "It did not start in time, and nothing is lost. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
   # A message of the system, when the person works in another app.
   told:
@@ -1245,6 +1247,9 @@ computer:
     stopped: "So it does not know everything about this computer. Check again when you have time. A build looks first as well."
   # It takes longer than usual. %{names} are the tools that did not answer yet, such as "Rust, Git".
   waits_for: "Still waiting for: %{names}. This happens on a very busy computer, or when something looks at each program before it starts, such as a virus scanner."
+  # A start file of the shell takes long, and it says where the tools are.
+  waits_for_the_shell: "Still waiting for your shell, which says where the tools are. Its start files take long."
+  waits_for_windows: "Still waiting for Windows to tell which variables you have set. They say where the tools are."
   stop: "Stop looking"
   # The tip of the button that checks again.
   still_checking: "Wrensmith still looks."
@@ -1292,6 +1297,11 @@ computer:
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
     # The reason has the file and what the system said about it.
     did_not_start_because: "It is here, and it does not start: %{reason}. When it does not start in your terminal either, install it again."
+    # The reason is about Wrensmith or the system, such as an app that was replaced while it runs.
+    not_started: "Wrensmith could not start it, so it does not know whether it works: %{reason}"
+    # Another program knows whether the tool is there, such as the one of Apple.
+    cannot_tell: "Wrensmith could not find out whether this works here, because the program that knows it gave no answer. Check again."
+    cannot_tell_held_up: "Wrensmith could not find out whether this works here, because the program that knows it did not start in time. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
     held_up: "It is here, and it did not start in time. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.

@@ -89,6 +89,8 @@ pub(crate) enum Why {
     Build(Failure),
     /// The app can start nothing. A message says why.
     NoPrograms,
+    /// A person stopped the look at the tools in another window.
+    NotLooked,
     /// The computer held up its start for too long. The next try can go well.
     HeldUp,
     /// Something else, in the words of the system.
@@ -142,8 +144,8 @@ impl Project {
         let computer = self.computer.read(cx);
         if !computer.is_checked() {
             // Somebody stopped it on the page Setup, so no answer comes any more.
-            if !computer.is_checking() {
-                self.stage = Stage::Stopped;
+            if !computer.is_checking() && matches!(self.stage, Stage::Checking) {
+                self.stage = Stage::NotStarted(Why::NotLooked);
                 cx.notify();
             }
             return;

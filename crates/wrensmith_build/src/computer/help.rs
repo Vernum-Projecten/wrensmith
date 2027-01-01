@@ -42,6 +42,7 @@ pub(super) fn for_part(part: Part, state: &State, places: &Places) -> Vec<Help> 
             State::Unknown(
                 WhyUnknown::ChosenDoesNotStart(_)
                 | WhyUnknown::DidNotStart(_)
+                | WhyUnknown::NotStarted(_)
                 | WhyUnknown::HeldUp
                 | WhyUnknown::TookTooLong,
             ),

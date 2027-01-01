@@ -80,7 +80,7 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
     // GPUI can all be busy, so none of them has a part in this.
     let last = last.into_iter().flatten();
     let last: Vec<_> = last
-        .map(|work| tasks::begin("the last work", work))
+        .map(|work| tasks::begin("the last work", work, cx))
         .collect();
     let saved = cx
         .foreground_executor()

@@ -249,6 +249,61 @@ fn nothing_of_apple_starts_when_its_tools_are_missing() -> Answer {
     Ok(())
 }
 
+/// Every Mac has `xcode-select` and a `git` of Apple, also one without the tools. So a start that hangs says
+/// nothing about those, and the way to get them stays in sight.
+#[cfg(unix)]
+#[test]
+fn a_full_mac_does_not_say_that_the_tools_of_apple_are_here() -> Answer {
+    let mut computer = Computer::new(System::MacOs)?;
+    for tool in [
+        "apple/xcode-select",
+        "apple/git",
+        "apple/xcrun",
+        "tools/rustc",
+    ] {
+        computer.tool(tool, "exit 2")?;
+    }
+    let paths = [computer.app.path("apple"), computer.app.path("tools")];
+    computer.app.set("PATH", std::env::join_paths(paths)?);
+    let programs = computer.app.open_on_a_full_computer()?;
+    for part in [Part::AppleTools, Part::Git] {
+        let checked = check(&programs, &computer.places, part, &|| true).ok_or("nothing")?;
+        let why = WhyUnknown::CannotTell { is_held_up: true };
+        assert_eq!(checked.state, State::Unknown(why), "{part:?}");
+        assert_ne!(checked.help, [], "{part:?}");
+    }
+    // This one was found by its own name.
+    let rust = check(&programs, &computer.places, Part::Rust, &|| true).ok_or("nothing")?;
+    assert_eq!(rust.state, State::Unknown(WhyUnknown::HeldUp));
+    assert_eq!(rust.help, []);
+    Ok(())
+}
+
+/// Only the system can say that a tool does not start. An app that is gone says nothing about the tool.
+#[cfg(unix)]
+#[test]
+fn a_tool_is_only_called_broken_when_the_system_refuses_it() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/cc", "")?;
+    fs::write(computer.app.path("tools/cc"), "#!/no/such/shell\n")?;
+    let state = computer.state(Part::CCompiler)?;
+    let State::Unknown(WhyUnknown::DidNotStart(why)) = &state else {
+        panic!("{state:?}");
+    };
+    assert!(why.contains("No such file"), "{why}");
+
+    let programs = computer.app.open_without_the_app()?;
+    let checked = check(&programs, &computer.places, Part::CCompiler, &|| true).ok_or("nothing")?;
+    assert!(
+        matches!(
+            checked.state,
+            State::Unknown(WhyUnknown::NotStarted(Some(_)))
+        ),
+        "{checked:?}"
+    );
+    Ok(())
+}
+
 /// A Git of the user's own does not need the tools of Apple.
 #[test]
 fn another_git_on_macos_works_without_the_tools_of_apple() -> Answer {

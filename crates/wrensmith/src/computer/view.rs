@@ -56,7 +56,7 @@ impl Render for Page {
                 Text::new("computer.title.checking"),
                 Text::new("computer.text.checking"),
             )
-        } else if has_no_answer {
+        } else if computer.was_stopped() {
             (
                 Text::new("computer.title.stopped"),
                 Text::new("computer.text.stopped"),

@@ -3,7 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Answer, Places, State, Tools, WhyUnknown, compiler, first_version, of_the_system};
+use super::{
+    Answer, Places, State, Tools, WhyUnknown, compiler, first_version, of_the_system,
+    without_helper,
+};
 
 /// Microsoft keeps `vswhere.exe` here. <https://github.com/microsoft/vswhere>
 const VSWHERE: &str = r"Microsoft Visual Studio\Installer\vswhere.exe";
@@ -54,7 +57,7 @@ fn visual_studio(tools: Tools<'_>, component: &'static str) -> Result<Option<Str
     let Some(path) = path.filter(|path| path.is_file()) else {
         return Ok(None);
     };
-    let program = of_the_system(&path).ok_or(WhyUnknown::DidNotStart(None))?;
+    let program = of_the_system(&path).ok_or(WhyUnknown::CannotTell { is_held_up: false })?;
     let arguments = [
         "-latest",
         "-products",
@@ -73,12 +76,7 @@ fn visual_studio(tools: Tools<'_>, component: &'static str) -> Result<Option<Str
                 .ok_or(WhyUnknown::StrangeAnswer),
         },
         Answer::Said { .. } => Err(WhyUnknown::StrangeAnswer),
-        Answer::NotFound | Answer::NotSeen | Answer::ChosenDoesNotStart(_) => {
-            Err(WhyUnknown::DidNotStart(None))
-        }
-        Answer::NotStarted(why) => Err(WhyUnknown::DidNotStart(Some(why))),
-        Answer::HeldUp => Err(WhyUnknown::HeldUp),
-        Answer::TookTooLong => Err(WhyUnknown::TookTooLong),
+        other => Err(without_helper(&other)),
     }
 }
 

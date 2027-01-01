@@ -408,6 +408,19 @@ fn a_check_that_hangs_says_what_it_waits_for_and_can_be_stopped(cx: &mut TestApp
             .join(" ")
             .contains("Getting ready to build")
     });
+
+    // Another window stops the look, and this one says why its build did not go on.
+    act(project, "wrensmith::ShowComputer", cx);
+    click("stop-checking", cx);
+    wait_so("the reason on the card", cx, |cx| {
+        let said = words(project, cx).join(" ");
+        said.contains("Somebody stopped the look at the tools of this computer")
+    });
+    click("build-again", cx);
+    wait_so("the card that waits once more", cx, |cx| {
+        let said = words(project, cx).join(" ");
+        said.contains("Getting ready to build")
+    });
     std::fs::remove_file(hang).unwrap();
     wait_work("The game is built", cx);
 }

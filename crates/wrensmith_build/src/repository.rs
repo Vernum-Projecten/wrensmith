@@ -67,7 +67,8 @@ pub fn start_repository(
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
         Answer::NotFound | Answer::NotSeen => Err(RepositoryError::NoGit),
-        Answer::NotStarted(_)
+        Answer::Refused(_)
+        | Answer::NotStarted(_)
         | Answer::ChosenDoesNotStart(_)
         | Answer::HeldUp
         | Answer::TookTooLong => Err(RepositoryError::NoAnswer),
@@ -119,7 +120,8 @@ pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>
             _ => Err(FilesUnknown::NoAnswer),
         },
         Answer::NotFound | Answer::NotSeen => Err(FilesUnknown::NoGit),
-        Answer::NotStarted(_)
+        Answer::Refused(_)
+        | Answer::NotStarted(_)
         | Answer::ChosenDoesNotStart(_)
         | Answer::HeldUp
         | Answer::TookTooLong => Err(FilesUnknown::NoAnswer),

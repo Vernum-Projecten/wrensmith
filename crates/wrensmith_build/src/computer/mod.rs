@@ -86,8 +86,17 @@ pub enum State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum WhyUnknown {
-    /// The tool could not be started, with the reason when there is one.
-    DidNotStart(Option<String>),
+    /// The tool is there, and the system does not start it, for this reason.
+    DidNotStart(String),
+    /// The app could not start it, with the reason when there is one, such as an app that was replaced while it
+    /// runs. That says nothing about the tool.
+    NotStarted(Option<String>),
+    /// Another program knows whether it is there, such as `xcode-select`, and that one gave no answer. So it can be
+    /// missing, and there is a way to get it.
+    CannotTell {
+        /// Whether the computer held up the start of that program.
+        is_held_up: bool,
+    },
     /// The user chose this file for the tool, and it is not there or does not start. Nothing else is
     /// started in its place.
     ChosenDoesNotStart(PathBuf),
@@ -221,13 +230,24 @@ fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
         Answer::NotSeen => State::NotSeen(vec![name.to_owned()]),
-        Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
+        Answer::Refused(why) => State::Unknown(WhyUnknown::DidNotStart(why.clone())),
+        Answer::NotStarted(why) => State::Unknown(WhyUnknown::NotStarted(Some(why.clone()))),
         Answer::ChosenDoesNotStart(place) => {
             State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
         }
         Answer::HeldUp => State::Unknown(WhyUnknown::HeldUp),
         Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
         Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
+    }
+}
+
+/// Says why nobody knows about a tool, when the program that knows it did not say so.
+fn without_helper(answer: &Answer) -> WhyUnknown {
+    match answer {
+        Answer::NotStarted(why) => WhyUnknown::NotStarted(Some(why.clone())),
+        other => WhyUnknown::CannotTell {
+            is_held_up: matches!(other, Answer::HeldUp),
+        },
     }
 }
 

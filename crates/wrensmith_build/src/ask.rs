@@ -38,7 +38,9 @@ pub(crate) enum Answer {
     NotSeen,
     /// The user chose this file, and it does not start.
     ChosenDoesNotStart(PathBuf),
-    /// It did not start, for this reason.
+    /// The system did not start this program, for this reason. It is there.
+    Refused(String),
+    /// The app could not start it, for this reason. That says nothing about the program.
     NotStarted(String),
     /// It is there, and the computer held up its start for too long.
     HeldUp,
@@ -100,9 +102,7 @@ pub(crate) fn ask(
         ))
     );
     match (answer(started, goes_on), chosen) {
-        (Answer::NotFound | Answer::NotStarted(_), Some(place)) => {
-            Answer::ChosenDoesNotStart(place)
-        }
+        (Answer::NotFound | Answer::Refused(_), Some(place)) => Answer::ChosenDoesNotStart(place),
         (Answer::NotFound, None) if is_in_no_folder && !knows_all(programs) => Answer::NotSeen,
         (answer, _) => answer,
     }
@@ -132,7 +132,13 @@ pub(crate) fn answer(started: Result<Running, StartError>, goes_on: &dyn Fn() ->
             }
             let why = std::error::Error::source(&error).map(ToString::to_string);
             let why = why.map_or_else(|| error.to_string(), |why| format!("{error}: {why}"));
-            return Answer::NotStarted(why);
+            // Only the system has such a number, and it gives it for the file that it was asked to start.
+            return match error {
+                StartError::DidNotStart { error, .. } if error.raw_os_error().is_some() => {
+                    Answer::Refused(why)
+                }
+                _ => Answer::NotStarted(why),
+            };
         }
     };
     let begun = Instant::now();
