@@ -82,8 +82,8 @@ pub(crate) struct Engine {
     changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
-    /// The scene of each choice from here that the engine has not answered yet.
-    own_selects: Vec<PathInProject>,
+    /// The last choice from here in each scene, until the engine answered it.
+    own_selects: BTreeMap<PathInProject, viewing::OwnSelect>,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -154,7 +154,7 @@ impl Engine {
             viewing: Viewing::new(preferences::current(cx).snap),
             changes_asked: 0,
             selected: BTreeMap::new(),
-            own_selects: Vec::new(),
+            own_selects: BTreeMap::new(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),

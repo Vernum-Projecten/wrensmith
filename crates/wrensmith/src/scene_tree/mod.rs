@@ -16,11 +16,12 @@ mod rows;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt;
-use gpui_kit::component::input::{Copy, Cut, Paste};
+use gpui_kit::component::input::{Copy, Cut, Input, InputEvent, InputState, Paste};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
-use gpui_kit::component::{ActiveTheme, SelectionChange, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, SelectionChange, Sizable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -36,8 +37,9 @@ use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened};
 use crate::scenes::things::{
-    Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu, WantsToRename,
+    self, Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu, Wants,
 };
+use crate::theme::TextSizes;
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
 use rows::{Rows, SCENE};
@@ -57,6 +59,7 @@ pub(crate) fn add_panels(cx: &mut App) {
 }
 
 struct SceneTree {
+    project: Entity<Project>,
     engine: Entity<Engine>,
     scenes: Entity<OpenScenes>,
     /// The scene that the rows are about. It stays while its tab is only covered.
@@ -71,6 +74,10 @@ struct SceneTree {
     /// The rows that are open, by their id, for each scene that was seen.
     open: BTreeMap<Option<PathInProject>, BTreeSet<SharedString>>,
     tree: Entity<TreeState>,
+    /// The field with the words that the rows have to have.
+    search: Entity<InputState>,
+    /// What these words find, or nothing without words.
+    found: Option<Vec<ThingNumber>>,
     /// The frame around the panel takes this one, and the rows get the focus from it.
     focus: FocusHandle,
     renaming: Option<Renaming>,
@@ -79,7 +86,7 @@ struct SceneTree {
     /// Why the last change did not work, or what came out of it in another way.
     says: Option<SharedString>,
     reading: Option<Task<()>>,
-    _changes: [Subscription; 6],
+    _changes: [Subscription; 7],
 }
 
 impl SceneTree {
@@ -89,45 +96,63 @@ impl SceneTree {
         let tree = cx.new(|cx| TreeState::new(cx).multiple(true));
         let chosen = tree.read(cx).selection_events().clone();
         let focus = cx.focus_handle();
-        let mut this = Self {
-            _changes: [
-                cx.on_focus(&focus, window, |this, window, cx| {
-                    if this.scene.is_some() {
-                        this.tree.focus_handle(cx).focus(window, cx);
-                    }
-                }),
-                cx.observe(&engine, |this, _, cx| this.look(cx)),
-                cx.subscribe_in(&engine, window, |this, _, _: &WantsToRename, window, cx| {
-                    this.begin_to_rename(window, cx);
-                }),
-                cx.observe(&scenes, |this, _, cx| this.look(cx)),
-                cx.subscribe(&tree, |this, _, event, _| match event {
-                    TreeEvent::Expanded(id) => {
-                        this.open_rows().insert(id.clone());
-                    }
-                    TreeEvent::Collapsed(id) => {
-                        this.open_rows().remove(id);
-                    }
-                }),
-                cx.subscribe(&chosen, |this, _, _: &SelectionChange, cx| {
-                    this.hear_of_the_rows(cx);
-                }),
-            ],
-            engine,
-            scenes,
-            scene: None,
-            revision: None,
-            rows: Rows::default(),
-            chosen: Vec::new(),
-            is_scene_chosen: false,
-            open: BTreeMap::new(),
-            tree,
-            focus,
-            renaming: None,
-            drop: None,
-            says: None,
-            reading: None,
-        };
+        let search = cx.new(|cx| {
+            let field = InputState::new(window, cx).clean_on_escape();
+            field.placeholder(Text::new("scene_tree.search"))
+        });
+        let mut this =
+            Self {
+                _changes: [
+                    cx.on_focus(&focus, window, |this, window, cx| {
+                        if this.scene.is_some() {
+                            this.tree.focus_handle(cx).focus(window, cx);
+                        }
+                    }),
+                    cx.observe(&engine, |this, _, cx| this.look(cx)),
+                    cx.subscribe_in(&engine, window, |this, _, wants: &Wants, window, cx| {
+                        match wants {
+                            Wants::ToRename => this.begin_to_rename(window, cx),
+                            Wants::ToFind => this.search.focus_handle(cx).focus(window, cx),
+                        }
+                    }),
+                    cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
+                        InputEvent::Change => this.search(cx),
+                        InputEvent::PressEnter { .. } => this.choose_the_first(window, cx),
+                        InputEvent::Blur | InputEvent::Focus => {}
+                    }),
+                    cx.observe(&scenes, |this, _, cx| this.look(cx)),
+                    cx.subscribe(&tree, |this, _, event, _| match event {
+                        // The search opens everything itself.
+                        _ if this.found.is_some() => {}
+                        TreeEvent::Expanded(id) => {
+                            this.open_rows().insert(id.clone());
+                        }
+                        TreeEvent::Collapsed(id) => {
+                            this.open_rows().remove(id);
+                        }
+                    }),
+                    cx.subscribe(&chosen, |this, _, _: &SelectionChange, cx| {
+                        this.hear_of_the_rows(cx);
+                    }),
+                ],
+                engine,
+                scenes,
+                scene: None,
+                revision: None,
+                rows: Rows::default(),
+                chosen: Vec::new(),
+                is_scene_chosen: false,
+                open: BTreeMap::new(),
+                tree,
+                project: project.clone(),
+                search,
+                found: None,
+                focus,
+                renaming: None,
+                drop: None,
+                says: None,
+                reading: None,
+            };
         this.look(cx);
         this
     }
@@ -198,11 +223,35 @@ impl SceneTree {
         open.or_insert_with(|| BTreeSet::from([SCENE.into()]))
     }
 
+    /// Returns what the words in the field find, or nothing when there are none.
+    fn find(&self, cx: &App) -> Option<Vec<ThingNumber>> {
+        let words = self.search.read(cx).value();
+        (!words.trim().is_empty()).then(|| self.rows.find(&words))
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        if self.find(cx).is_some() {
+            self.fill(cx);
+        } else {
+            // What was chosen in the search stays in sight.
+            self.show_the_choice(cx);
+        }
+    }
+
+    fn choose_the_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(first) = self.found.as_ref().and_then(|found| found.first().copied()) {
+            self.choose(vec![first], cx);
+            self.tree.focus_handle(cx).focus(window, cx);
+        }
+    }
+
     /// Gives the rows to GPUI Kit, and chooses the same ones again.
     fn fill(&mut self, cx: &mut Context<Self>) {
+        self.found = self.find(cx);
         let items = self.scene.clone().map(|scene| {
             let open = self.open_rows().clone();
-            self.rows.items(name(&scene).into(), &open)
+            self.rows
+                .items(name(&scene).into(), &open, self.found.as_deref())
         });
         let ids: Vec<_> = self.chosen.iter().map(|thing| rows::id(*thing)).collect();
         let is_scene_chosen = self.is_scene_chosen && ids.is_empty();
@@ -325,6 +374,7 @@ impl Render for SceneTree {
                     .menu(Text::new("things.delete"), Box::new(Delete))
             }
         });
+        let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);
         let says = self.says.clone().map(|why| {
             div()
                 .id("scene-tree-says")
@@ -334,7 +384,7 @@ impl Render for SceneTree {
                 .border_color(cx.theme().warning)
                 .child(LiveRegion::new("why", why).assertive())
         });
-        panel
+        things::handle_clipboard(panel, &self.project, cx)
             .when(!self.chosen.is_empty(), |panel| {
                 let rename = commands::hears(&this, Self::begin_to_rename);
                 let delete = commands::hears(&this, |this, _, cx| this.delete(cx));
@@ -353,7 +403,27 @@ impl Render for SceneTree {
                     .on_action(move |_: &MoveIn, window, cx| inside(window, cx))
                     .on_action(move |_: &MoveOut, window, cx| out(window, cx))
             })
-            .child(div().flex_1().min_h_0().child(rows))
+            .child(
+                div().flex_shrink_0().p_1().child(
+                    Input::new(&self.search)
+                        .id("find-thing")
+                        .small()
+                        .prefix(Icon::new(IconName::Search).small())
+                        .cleanable(true)
+                        .bg_field(cx)
+                        .aria_label(Text::new("scene_tree.search")),
+                ),
+            )
+            .children(finds_nothing.then(|| {
+                let text = Text::new("scene_tree.no_match");
+                div().px_3().py_1().child(muted("no-match", text, cx))
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .when(!finds_nothing, |this| this.child(rows)),
+            )
             .children(says)
     }
 }

@@ -163,7 +163,7 @@ pub(super) fn row(
         .gap_1p5()
         .text_normal()
         .child(div().flex_shrink_0().w(rems(f32::from(depth))))
-        .child(arrow(tree, entry))
+        .child(arrow(tree, entry, cx))
         .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
         .child(words)
         .children(count)
@@ -207,9 +207,10 @@ fn field_for(tree: &Entity<SceneTree>, input: &Entity<InputState>) -> AnyElement
 }
 
 /// Makes the arrow of a row that has others in it, or its room.
-fn arrow(tree: &Entity<SceneTree>, entry: &TreeEntry) -> AnyElement {
+fn arrow(tree: &Entity<SceneTree>, entry: &TreeEntry, cx: &App) -> AnyElement {
     let room = div().flex_shrink_0().size(rems(0.875));
-    if !entry.is_folder() {
+    // A search opens every row, so there is nothing to close.
+    if !entry.is_folder() || tree.read(cx).found.is_some() {
         return room.into_any_element();
     }
     let icon = if entry.is_expanded() {

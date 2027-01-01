@@ -33,6 +33,12 @@ const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
+const FIND: &str = if cfg!(target_os = "macos") {
+    "cmd-f"
+} else {
+    "ctrl-f"
+};
+
 /// Things in other things, and some without a name.
 const ISLAND: &str = "#Sun bevy_light::directional_light::DirectionalLight
 --
@@ -351,6 +357,14 @@ pub(crate) fn tree(to: &Path) -> Made {
         window.pointer_up(at, MouseButton::Right, cx);
     })?;
     scene.draw_usual("tree-menu", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    pointer(&mut scene, |window, cx| window.press(FIND, cx))?;
+    for letter in ["f", "o", "r", "a"] {
+        pointer(&mut scene, |window, cx| window.press(letter, cx))?;
+    }
+    scene.draw("tree-search", to)?;
+    pointer(&mut scene, |window, cx| window.press("z", cx))?;
+    scene.draw_usual("tree-search-nothing", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
     show(&mut scene, "new.bsn")?;
     scene.wait_for("add-first")?;

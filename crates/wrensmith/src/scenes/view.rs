@@ -19,7 +19,7 @@ use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 use super::inputs::{self, Held};
 use super::open::{Opened, has_work};
 use super::unsaved::{self, Closes};
-use super::{name, tools};
+use super::{name, things, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::{Document, Then};
@@ -211,7 +211,7 @@ impl Render for SceneView {
         let tools = has_handles.then(|| engine.tools());
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
-        let view = div()
+        let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))

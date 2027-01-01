@@ -52,6 +52,18 @@ impl Viewing {
     }
 }
 
+/// A choice from here that the engine has not answered.
+#[derive(Debug, Default)]
+pub(super) struct OwnSelect {
+    /// How many answers are on their way.
+    waiting: usize,
+    things: Vec<ThingNumber>,
+    /// The engine said it as news already.
+    is_told: bool,
+    /// What it said after that.
+    later: Option<Vec<ThingNumber>>,
+}
+
 impl Engine {
     /// Returns the tool for a scene, or nothing while it is not in the view or has no handles.
     pub(crate) fn tool(&self, scene: &PathInProject) -> Option<HandleTool> {
@@ -228,14 +240,19 @@ impl Engine {
                 scene.clone(),
                 things.clone(),
             );
-            self.own_selects.push(scene.clone());
+            let own = self.own_selects.entry(scene.clone()).or_default();
+            *own = OwnSelect {
+                waiting: own.waiting.saturating_add(1),
+                things: things.clone(),
+                ..OwnSelect::default()
+            };
             cx.spawn(async move |this, cx| {
                 let answer = answer.await;
                 // Fails when the window closed in the meantime.
                 drop(this.update(cx, |this, cx| {
-                    let own = this.own_selects.iter().position(|own| *own == scene);
-                    if let Some(own) = own {
-                        this.own_selects.swap_remove(own);
+                    let later = this.select_was_answered(&scene);
+                    if let Some(later) = later {
+                        return this.note_the_selection(scene, later, cx);
                     }
                     // One of them went while no engine ran.
                     if matches!(answer, Err(AskError::Refused(_)))
@@ -249,15 +266,31 @@ impl Engine {
         }
     }
 
-    /// Takes over what the engine says. While it has not answered a choice from here, its news is older than that.
+    /// Notes one answer, and returns what somebody chose in the view after the last choice from here.
+    fn select_was_answered(&mut self, scene: &PathInProject) -> Option<Vec<ThingNumber>> {
+        let own = self.own_selects.get_mut(scene)?;
+        own.waiting = own.waiting.saturating_sub(1);
+        if own.waiting > 0 {
+            return None;
+        }
+        self.own_selects.remove(scene)?.later
+    }
+
+    /// Takes over what the engine says. While it has not answered a choice from here, its news is older than that,
+    /// until it says that choice itself.
     pub(super) fn hear_of_the_selection(
         &mut self,
         scene: PathInProject,
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
-        if !self.own_selects.contains(&scene) {
-            self.note_the_selection(scene, things, cx);
+        let Some(own) = self.own_selects.get_mut(&scene) else {
+            return self.note_the_selection(scene, things, cx);
+        };
+        if own.things == things {
+            (own.is_told, own.later) = (true, None);
+        } else if own.is_told {
+            own.later = Some(things);
         }
     }
 

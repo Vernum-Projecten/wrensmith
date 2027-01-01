@@ -144,6 +144,7 @@ shows them with their keys. They come with the first panel.
 | Use a layout, one command for each | | DSK-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
+| Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
 | Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
@@ -276,10 +277,12 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
 | `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
 | `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneTree && !Input` | `backspace` | The same |
 | `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneView && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
 | `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneView && !Input` | `backspace` | The same |

@@ -178,14 +178,14 @@ fn what_was_copied_can_be_pasted() -> Outcome {
         scene: scene(),
         things: vec![house],
     })?;
-    app.edit(SceneEdit::Paste {
+    let edited = app.edit(SceneEdit::Paste {
         place: ThingPlace::LastIn(ThingHolder::Top),
         things: copied.text,
     })?;
-    let names: Vec<String> = list(&app, ThingHolder::Top)?
-        .into_iter()
-        .map(|(_, name)| name)
-        .collect();
+    let top = list(&app, ThingHolder::Top)?;
+    // Its door came along and is not named.
+    assert_eq!(edited.things, [top[2].0]);
+    let names: Vec<String> = top.into_iter().map(|(_, name)| name).collect();
     assert_eq!(names, ["House", "Sun", "House2"]);
     Ok(())
 }

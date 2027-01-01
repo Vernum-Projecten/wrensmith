@@ -3,6 +3,7 @@
 
 //! Commands on the scenes that are open, and the ways back and on.
 
+use std::collections::HashSet;
 use std::task::{Poll, Waker};
 
 use tracing::warn;
@@ -13,7 +14,7 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::{
     Author, Broken, Command, CommandError, Done, EditError, FoundValues, Gesture, MissingValue,
-    OpenScene,
+    OpenScene, ThingId,
 };
 
 use super::words;
@@ -216,6 +217,16 @@ pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
     let step = done.step.and_then(|step| scene.step(step));
     let mut edited = SceneEdited::default();
     edited.step = done.step.map(|step| StepNumber(step.number()));
-    edited.things = step.map_or_else(Vec::new, |step| words::numbers(&step.things));
+    let added: HashSet<_> = done.changes.added.iter().copied().collect();
+    let is_inside = |thing: &ThingId| {
+        let view = scene.document().thing(*thing);
+        let owner = view.and_then(|view| view.owner());
+        owner.is_some_and(|(owner, _)| added.contains(&owner))
+    };
+    let new = done.changes.added.iter().copied();
+    let mut things: Vec<_> = new.filter(|thing| !is_inside(thing)).collect();
+    let all = step.map_or_else(Vec::new, |step| step.things);
+    things.extend(all.into_iter().filter(|thing| !added.contains(thing)));
+    edited.things = words::numbers(&things);
     edited
 }

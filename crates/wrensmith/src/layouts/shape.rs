@@ -41,7 +41,7 @@ pub(crate) struct Arrangement {
 /// The size of a side in pixels at a text size of 100%.
 pub(crate) fn usual_size(side: Side) -> Pixels {
     pixels(match side {
-        Side::Left => 260.,
+        Side::Left => 280.,
         Side::Right => 320.,
         Side::Bottom | Side::Middle => 220.,
     })

@@ -10,7 +10,8 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
+    PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange,
+    ViewState,
 };
 
 /// The thing that each click selects.
@@ -31,6 +32,8 @@ pub(crate) struct Hand {
     /// How many steps the app asked for.
     steps: u8,
     asked: Option<(FollowDrag, Reply<FollowDrag>)>,
+    /// Each `Select` of a scene with "gap" in its name, until the next click.
+    unanswered: Vec<(Selection, Reply<Select>)>,
 }
 
 impl Hand {
@@ -84,6 +87,11 @@ impl Hand {
                         thread::sleep(Duration::from_millis(300));
                         let (scene, selection) = (question.scene, Selection::new(things.clone()));
                         link.tell(Event::SelectionChanged { scene, selection })?;
+                    } else if question.scene.as_str().contains("gap") {
+                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                        link.tell(Event::SelectionChanged { scene, selection })?;
+                        self.unanswered.push((Selection::new(things), reply));
+                        return Ok(None);
                     }
                     reply.give(Selection::new(things));
                 }
@@ -122,6 +130,9 @@ impl Hand {
                     self.selected = 1;
                     let selection = Selection::new(vec![FIRST]);
                     link.tell(Event::SelectionChanged { scene, selection })?;
+                    for (selection, reply) in self.unanswered.drain(..) {
+                        reply.give(selection);
+                    }
                 }
                 return Ok(Some(FromApp::Input { number, input }));
             }

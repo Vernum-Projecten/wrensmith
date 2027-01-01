@@ -1175,6 +1175,8 @@ reason:
 # The panel with the things of the scene in front.
 scene_tree:
   no_scene: "Open a scene to see what is in it."
+  search: "Search in this scene"
+  no_match: "Nothing here has this name."
   # A thing without a name that says nothing about itself.
   no_name: "Thing"
   move_up: "Move up in the scene"
@@ -1184,6 +1186,7 @@ scene_tree:
 
 # The commands for the selected things of a scene, in the menu Edit and in the tree.
 things:
+  find: "Find in this scene"
   duplicate: "Duplicate"
   rename: "Rename"
   delete: "Delete"

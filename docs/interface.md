@@ -207,6 +207,9 @@ So without the view such a move stays undone, and the panel gives the reason bel
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
 
+The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
+it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
+
 Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
 comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
 scene. Other programs see the text of the copied things. When you open a scene, its tree comes before the other tabs

@@ -64,7 +64,7 @@ pub struct SceneEdited {
     /// The step in the list of undo, or nothing when all of it was so already.
     #[serde(default)]
     pub step: Option<StepNumber>,
-    /// The first 1,000 things that the step is about, such as the ones that it added.
+    /// The things that it added, without those inside them, and at most 1,000 others that it is about.
     #[serde(default)]
     pub things: Vec<ThingNumber>,
     /// What came out in another way than somebody expects.

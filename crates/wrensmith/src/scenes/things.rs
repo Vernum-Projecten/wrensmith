@@ -3,7 +3,7 @@
 
 //! Copy, cut, paste, duplicate, rename and delete for what is selected in the scene in the view.
 //!
-//! The whole window hears them, so they work after a click in the 3D view and in the tree. A text that has the focus
+//! The keys work in the 3D view and the tree. Elsewhere the same keys belong to the part that has the focus, and a text
 //! takes them for itself first.
 
 use gpui_kit::component::input::{Copy, Cut, Paste};
@@ -36,6 +36,8 @@ actions!(
         Rename,
         /// Removes the selected things, with everything in them.
         Delete,
+        /// Goes to the field that finds a thing by its name.
+        FindThing,
         /// The same as Rename, without a key beside it in the menu of a Mac.
         RenameFromMenu,
         /// The same as Delete, without a key beside it in the menu of a Mac.
@@ -49,11 +51,17 @@ const THINGS: &str = "wrensmith things";
 pub(crate) fn add_items(menus: &mut Menus) {
     for part in [scene_tree::commands::KEYS, view::KEY_CONTEXT] {
         menus.shortcut("mod-d", Box::new(Duplicate), part);
+        menus.shortcut("mod-f", Box::new(FindThing), part);
         menus.shortcut("f2", Box::new(Rename), part);
         menus.shortcut("delete", Box::new(Delete), part);
         // The large key of a Mac is this one.
         menus.shortcut("backspace", Box::new(Delete), part);
     }
+    menus.command(
+        Place(MenuName::Edit, 45, 5),
+        Text::new("things.find"),
+        FindThing,
+    );
     let place = |order| Place(MenuName::Edit, 25, order);
     menus.item(place(10), Text::new("things.duplicate"), Duplicate);
     // The menu of a Mac takes its keys before a text gets them, and these two are keys for typing.
@@ -75,6 +83,9 @@ pub(crate) fn add_items(menus: &mut Menus) {
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     let all: [&dyn Action; 3] = [&Duplicate, &Rename, &Delete];
     let is_ours = all.iter().any(|own| own.partial_eq(action));
+    if action.partial_eq(&FindThing) {
+        return Some(Text::new("scene_tree.no_scene"));
+    }
     is_ours.then(|| Text::new("things.why_not"))
 }
 
@@ -175,7 +186,37 @@ fn copied_things(cx: &App) -> Option<SceneText> {
     is_ours.then(|| text.text().as_str().into())
 }
 
-/// Lets a window hear the commands. One that would do nothing has no handler, so the menus show it grey.
+/// Lets the view or the tree hear the keys of the clipboard, which any other part has too.
+pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
+    element: E,
+    project: &Entity<Project>,
+    cx: &App,
+) -> E {
+    let Some(selected) = Selected::of(project, cx) else {
+        return element;
+    };
+    let has_things = !selected.things.is_empty();
+    let on = |does: fn(Selected, &App)| {
+        let selected = selected.clone();
+        move |window: &Window, cx: &mut App| {
+            if !is_in_text(window) {
+                does(selected.clone(), cx);
+            }
+        }
+    };
+    let paste = on(Selected::paste);
+    let copy = on(|it, cx| it.copy(false, cx));
+    let cut = on(|it, cx| it.copy(true, cx));
+    element
+        .on_action(move |_: &Paste, window, cx| paste(window, cx))
+        .when(has_things, |element| {
+            element
+                .on_action(move |_: &Copy, window, cx| copy(window, cx))
+                .on_action(move |_: &Cut, window, cx| cut(window, cx))
+        })
+}
+
+/// Lets a window hear the other commands. One that would do nothing has no handler, so the menus show it grey.
 pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     element: E,
     project: &Entity<Project>,
@@ -193,9 +234,7 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             }
         }
     };
-    let paste = on(|it, _, cx| it.paste(cx));
-    let copy = on(|it, _, cx| it.copy(false, cx));
-    let cut = on(|it, _, cx| it.copy(true, cx));
+    let find = on(|it, window, cx| ask_the_tree(Wants::ToFind, it.engine, window, cx));
     let duplicate = on(|it, _, cx| {
         let things = it.things.clone();
         it.change(None, SceneEdit::Duplicate { things }, cx);
@@ -205,14 +244,12 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         it.change(None, SceneEdit::Remove { things }, cx);
     });
     let delete_too = delete.clone();
-    let rename = on(|it, window, cx| rename_in_the_tree(it.engine, window, cx));
+    let rename = on(|it, window, cx| ask_the_tree(Wants::ToRename, it.engine, window, cx));
     let rename_too = rename.clone();
     element
-        .on_action(move |_: &Paste, window, cx| paste(window, cx))
+        .on_action(move |_: &FindThing, window, cx| find(window, cx))
         .when(has_things, |element| {
             element
-                .on_action(move |_: &Copy, window, cx| copy(window, cx))
-                .on_action(move |_: &Cut, window, cx| cut(window, cx))
                 .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
                 .on_action(move |_: &Delete, window, cx| delete(window, cx))
                 .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
@@ -221,20 +258,25 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         })
 }
 
-/// Says that a person wants to type another name for what is selected.
-#[derive(Debug)]
-pub(crate) struct WantsToRename;
+/// What a person wants from the tree.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Wants {
+    /// A field for another name of what is selected.
+    ToRename,
+    /// The field that finds a thing.
+    ToFind,
+}
 
-impl EventEmitter<WantsToRename> for Engine {}
+impl EventEmitter<Wants> for Engine {}
 
-/// The field for a name is in the tree, so that comes to the front first.
-fn rename_in_the_tree(engine: Entity<Engine>, window: &mut Window, cx: &mut App) {
+/// Asks the tree for one of its fields. It comes to the front first.
+fn ask_the_tree(wants: Wants, engine: Entity<Engine>, window: &mut Window, cx: &mut App) {
     let tab = scene_tree::PANEL.into();
     window.dispatch_action(Box::new(Open { tab }), cx);
     // The panel takes the focus after a menu gave it back, and the field takes it then.
     menus::after_menu(window, cx, move |window, cx| {
         menus::after_menu(window, cx, move |_, cx| {
-            engine.update(cx, |_, cx| cx.emit(WantsToRename));
+            engine.update(cx, |_, cx| cx.emit(wants));
         });
     });
 }

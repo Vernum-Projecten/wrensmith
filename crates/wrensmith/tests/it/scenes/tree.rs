@@ -291,9 +291,48 @@ fn the_keys_for_the_chosen_things_count_in_the_view_too(cx: &mut TestAppContext)
     press(window, "backspace", cx);
     press(window, "enter", cx);
     wait_rows("island.bsn *hu Sun PointLight", cx);
+    // In another panel the clipboard is not for the scene.
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "scene" }),
+        cx,
+    );
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island.bsn hu *hu2 Sun PointLight", cx);
+    undo(window, cx);
     click("view", cx);
     press(window, "delete", cx);
     wait_rows("island.bsn Sun PointLight", cx);
+}
+
+/// The engine answers the choice of the tree only after the click, and the click counts.
+#[gpui_kit::test]
+fn a_click_in_the_view_counts_after_a_choice_in_the_tree(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-gap.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click("view", cx);
+    wait_rows("island-gap.bsn *House Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn the_search_finds_things_wherever_they_are(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("WIN", window, cx);
+    wait_rows("island.bsn *House Window", cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn House *Window", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("x", window, cx);
+    wait_words("Nothing here has this name.", cx);
+    // What was found stays in sight in the whole tree.
+    press(window, "escape", cx);
+    wait_rows("island.bsn House Door *Window Sun PointLight", cx);
 }
 
 /// Carries a row to a place in another one, and lets it go there.

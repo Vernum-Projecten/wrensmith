@@ -102,14 +102,41 @@ impl Rows {
         self.get(thing).map_or(Look::Thing, |(_, row)| look(row))
     }
 
+    /// Returns the things with all of these words in their names, in the order of the tree.
+    pub(super) fn find(&self, words: &str) -> Vec<ThingNumber> {
+        let words = words.to_lowercase();
+        let words: Vec<_> = words.split_whitespace().collect();
+        let found = self.all.iter().filter(|row| {
+            let name = name(row).to_lowercase();
+            words.iter().all(|word| name.contains(word))
+        });
+        found.map(|row| row.info.thing).collect()
+    }
+
     /// Makes the rows for GPUI Kit, with the scene around them.
-    pub(super) fn items(&self, scene: SharedString, open: &BTreeSet<SharedString>) -> TreeItem {
+    ///
+    /// After a search only what it `found` is there, with everything around that, and all of it is open.
+    pub(super) fn items(
+        &self,
+        scene: SharedString,
+        open: &BTreeSet<SharedString>,
+        found: Option<&[ThingNumber]>,
+    ) -> TreeItem {
+        let stays = found.map(|found| {
+            let around = found.iter().flat_map(|thing| self.around(*thing));
+            around.chain(found.iter().copied()).collect::<HashSet<_>>()
+        });
+        let is_open = |id: &str| found.is_some() || open.contains(id);
         let root = TreeItem::new(SCENE, scene).folder(true);
-        let mut waiting = vec![(None, root.expanded(open.contains(SCENE)))];
-        for row in &self.all {
+        let mut waiting = vec![(None, root.expanded(is_open(SCENE)))];
+        let rows = self.all.iter().filter(|row| {
+            let stays = stays.as_ref();
+            stays.is_none_or(|stays| stays.contains(&row.info.thing))
+        });
+        for row in rows {
             close(&mut waiting, Some(row.depth));
             let id = id(row.info.thing);
-            let is_open = open.contains(&id);
+            let is_open = is_open(&id);
             let item = TreeItem::new(id, name(row)).expanded(is_open);
             waiting.push((Some(row.depth), item));
         }
@@ -263,7 +290,12 @@ mod tests {
             format!("{sign}{}({})", item.id, inside.join(" "))
         }
         let open = BTreeSet::from([SCENE.into(), id(ThingNumber(2))]);
-        let root = rows().items("Island".into(), &open);
+        let root = rows().items("Island".into(), &open, None);
         assert_eq!(write(&root), "+scene(1(+2(3()) 4()) 5())");
+        let found = rows().find(" light d");
+        assert_eq!(found, things(&[5]));
+        let found = rows().find("SPRITE");
+        let root = rows().items("Island".into(), &open, Some(&found));
+        assert_eq!(write(&root), "+scene(+1(+2(+3())))");
     }
 }
