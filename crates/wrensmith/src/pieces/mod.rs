@@ -14,6 +14,7 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
@@ -339,6 +340,14 @@ pub(crate) fn card(cx: &App) -> Div {
 /// Makes a text that wraps, and that a screen reader finds.
 pub(crate) fn text(id: impl Into<ElementId>, words: impl Into<SharedString>) -> Label {
     Label::new(words).id(id).w_full().min_w_0().flex_shrink_0()
+}
+
+/// Makes words that only a screen reader says, each time when they change.
+pub(crate) fn spoken(id: impl Into<ElementId>, words: SharedString) -> LiveRegion {
+    LiveRegion::new(id, words)
+        .absolute()
+        .size_0()
+        .overflow_hidden()
 }
 
 /// Makes the same text in the grey for what is beside the point.

@@ -80,7 +80,7 @@ impl Project {
         };
         let mut was_missing = was_missing;
         let disk = tools::disk(cx);
-        let find = move |_: Option<&_>| {
+        let find = move |_: Option<&_>, _: &dyn Fn() -> bool| {
             disk.begins();
             if std::mem::take(&mut was_missing) {
                 project.note_that_it_was_away();

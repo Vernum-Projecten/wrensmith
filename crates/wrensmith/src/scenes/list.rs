@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeMap;
+use std::mem;
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
@@ -19,11 +20,11 @@ use gpui_kit::{
 use wrensmith_link::message::{PathInProject, SceneFile};
 use wrensmith_project::{Foreign, scenes};
 
-use super::look::{self, Found};
+use super::look::{self, Found, Missing, Patience};
 use super::{SCENE, name};
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
-use crate::pieces::{mark, muted, text};
+use crate::pieces::{at_start, button, mark, muted, spoken, text};
 use crate::project::Project;
 use crate::tasks::{EVERY, Look};
 use crate::theme::TextSizes;
@@ -38,6 +39,11 @@ pub(super) struct SceneList {
     /// Has the focus while there is no list.
     focus: FocusHandle,
     look: Option<Look>,
+    /// The person asked for a look, and waits for what it finds.
+    waits: bool,
+    /// What a screen reader hears, once the person asked for a look.
+    news: Option<Text>,
+    patience: Patience,
     listens: Option<Task<()>>,
     /// Asks for a look again and again, while the window is in front.
     repeats: Option<Task<()>>,
@@ -78,6 +84,9 @@ impl SceneList {
             list: cx.new(|cx| ListState::new(rows, window, cx).searchable(true)),
             focus: cx.focus_handle(),
             look: None,
+            waits: false,
+            news: None,
+            patience: Patience::default(),
             listens: None,
             repeats: None,
         };
@@ -94,7 +103,7 @@ impl SceneList {
         };
         let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
         scenes.update(cx, |scenes, cx| scenes.look_for_kept(folder.clone(), cx));
-        let (look, found) = look::begin(folder, cx);
+        let (look, found) = look::begin(folder, self.patience, cx);
         self.look = Some(look);
         self.listens = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(found) = found.recv().await {
@@ -127,6 +136,9 @@ impl SceneList {
     }
 
     fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
+        if mem::take(&mut self.waits) {
+            self.news = Some(about(found.missing));
+        }
         self.found = Some(found);
         self.fill(window, cx);
         cx.notify();
@@ -212,7 +224,22 @@ impl Render for SceneList {
                     .child(muted("what", Text::new("scenes.loading"), cx)),
             );
         };
-        let incomplete = found.is_incomplete.then(|| {
+        let incomplete = found.missing.map(|missing| {
+            let again = matches!(missing, Missing::TookTooLong { .. }).then(|| {
+                let again = button("look-again", Text::new("opening.look_again"))
+                    .loading(self.waits)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Some(look) = &this.look {
+                            look.at_once();
+                            this.waits = true;
+                            this.news = Some(Text::new("scenes.looks"));
+                            // This button goes, and the person goes on with the list.
+                            this.focus_handle(cx).focus(window, cx);
+                            cx.notify();
+                        }
+                    }));
+                at_start(again, cx)
+            });
             h_flex()
                 .id("scenes-incomplete")
                 .test_support()
@@ -222,9 +249,20 @@ impl Render for SceneList {
                 .gap_2()
                 .p_3()
                 .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
-                .child(text("what", Text::new("scenes.incomplete")))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .child(text("what", about(Some(missing))))
+                        .children(again),
+                )
         });
+        let news = self.news.map_or_default(SharedString::from);
+        let panel = panel.child(spoken("scenes-news", news));
         if !self.has_list(cx) {
+            // While something can be missing, nobody knows that there is none.
+            let is_known = incomplete.is_none();
             let nothing = v_flex()
                 .id("no-scenes")
                 .test_support()
@@ -237,7 +275,7 @@ impl Render for SceneList {
             return panel
                 .track_focus(&self.focus)
                 .children(incomplete)
-                .child(nothing);
+                .children(is_known.then_some(nothing));
         }
         // The search field of the list has no edge of its own, and the arrow keys choose a row from there. So the
         // ring goes around both.
@@ -255,6 +293,16 @@ impl Render for SceneList {
         panel
             .children(incomplete)
             .child(div().flex_1().min_h_0().p_1().child(list))
+    }
+}
+
+/// Says what a look found out about the scenes.
+const fn about(missing: Option<Missing>) -> Text {
+    match missing {
+        None => Text::new("scenes.complete"),
+        Some(Missing::TookTooLong { .. }) => Text::new("scenes.too_long"),
+        Some(Missing::TooMuch) => Text::new("scenes.too_much"),
+        Some(Missing::NotRead) => Text::new("scenes.incomplete"),
     }
 }
 
@@ -426,15 +474,17 @@ impl ListDelegate for Rows {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::time::{Duration, Instant};
 
     use gpui_kit::{AppContext, SharedString, TestAppContext, VisualTestContext};
     use wrensmith_project::ProjectRoot;
+    use wrensmith_project::look::{self, look_while};
 
-    use super::{Found, SceneList};
+    use super::{Found, Missing, SceneList};
     use crate::language::Text;
-    use crate::messages::tests::nodes;
+    use crate::messages::tests::{click, has, live_words, nodes};
     use crate::process::tests::start_app;
-    use crate::project::Project;
+    use crate::project::{Found as Opened, Project};
     use crate::tasks::EVERY;
 
     #[gpui_kit::test]
@@ -444,11 +494,20 @@ mod tests {
         let root = ProjectRoot::open(around.path()).unwrap();
         let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
         let window = cx.add_window(|window, cx| SceneList::new(project, window, cx));
-        for is_cut_off in [true, false] {
+        let all = [
+            Text::new("scenes.too_long"),
+            Text::new("scenes.too_much"),
+            Text::new("scenes.incomplete"),
+        ];
+        for (missing, says) in [
+            (Some(Missing::TookTooLong { looks: 1 }), Some(0)),
+            (Some(Missing::TooMuch), Some(1)),
+            (Some(Missing::NotRead), Some(2)),
+            (None, None),
+        ] {
             let found = Found {
                 scenes: Vec::new(),
-                is_incomplete: is_cut_off,
-                is_cut_off,
+                missing,
             };
             window
                 .update(cx, |list, window, cx| {
@@ -459,9 +518,83 @@ mod tests {
                 .unwrap();
             cx.run_until_parked();
             let words = format!("{:?}", nodes(window.into(), cx));
-            let message: SharedString = Text::new("scenes.incomplete").into();
-            assert_eq!(words.contains(message.as_ref()), is_cut_off, "{words}");
+            for (place, message) in all.into_iter().enumerate() {
+                let message = SharedString::from(message);
+                let is_there = words.contains(message.as_ref());
+                assert_eq!(is_there, says == Some(place), "{message}: {words}");
+            }
+            let says_none = has("no-scenes", window.into(), cx);
+            assert_eq!(says_none, says.is_none(), "one can be there");
+            // Only more time can change what was found.
+            assert_eq!(has("look-again", window.into(), cx), says == Some(0));
         }
+    }
+
+    /// The person hears how the look went that they asked for, also when it took too long once more.
+    #[gpui_kit::test]
+    fn look_again_looks_and_says_how_it_went(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        start_app(around.path(), cx);
+        cx.executor().allow_parking();
+        let folder = around.path().join("game");
+        fs::create_dir_all(folder.join("assets")).unwrap();
+        fs::create_dir_all(folder.join("src")).unwrap();
+        for (file, text) in [
+            (
+                "Cargo.toml",
+                "[package]\nname = \"herd\"\n[dependencies]\nbevy = \"0.20\"\n",
+            ),
+            ("src/main.rs", ""),
+            ("assets/a.bsn", ""),
+        ] {
+            fs::write(folder.join(file), text).unwrap();
+        }
+        let look = look_while(&folder, Duration::MAX, &|| true)
+            .unwrap()
+            .unwrap();
+        let look::Found::Game(game) = look.found else {
+            panic!("{:?}", look.found);
+        };
+        let opened = Opened {
+            root: look.root.clone(),
+            game: *game,
+            agreed: None,
+        };
+        let project = cx.update(|cx| cx.new(|cx| Project::new(look.root, cx)));
+        project.update(cx, |project, cx| project.take(opened, cx));
+        let list = cx.add_window(|window, cx| SceneList::new(project, window, cx));
+        let window = list.into();
+        let wait = |is_so: fn(&SceneList) -> bool, cx: &mut TestAppContext| {
+            let begun = Instant::now();
+            while !list.update(cx, |list, _, _| is_so(list)).unwrap() {
+                assert!(begun.elapsed() < Duration::from_secs(20), "it never ends");
+                std::thread::sleep(Duration::from_millis(10));
+                cx.run_until_parked();
+            }
+            cx.run_until_parked();
+        };
+        let begin = |first, cx: &mut TestAppContext| {
+            list.update(cx, |list, window, cx| {
+                list.found = None;
+                list.patience.first = first;
+                list.begin(window, cx);
+            })
+            .unwrap();
+            wait(|list| list.found.is_some(), cx);
+        };
+        begin(Duration::ZERO, cx);
+        let too_long = SharedString::from(Text::new("scenes.too_long"));
+        assert!(!live_words(window, cx).contains(&too_long.to_string()));
+        click("look-again", window, cx);
+        wait(|list| !list.waits, cx);
+        assert!(live_words(window, cx).contains(&too_long.to_string()));
+        assert!(has("look-again", window, cx));
+        // The next answer is for the person too.
+        list.update(cx, |list, _, _| list.waits = true).unwrap();
+        begin(Duration::from_secs(60), cx);
+        assert!(!has("scenes-incomplete", window, cx));
+        let complete = SharedString::from(Text::new("scenes.complete"));
+        assert!(live_words(window, cx).contains(&complete.to_string()));
     }
 
     #[gpui_kit::test]
