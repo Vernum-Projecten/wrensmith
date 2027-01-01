@@ -163,8 +163,14 @@ fn every_file_that_goes_into_the_app_counts() {
         for entry in fs::read_dir(of_a_crate.unwrap().path()).unwrap() {
             let entry = entry.unwrap();
             let name = entry.file_name();
-            // What somebody runs to look at the app, and never what a person downloads.
-            if ["tests", "examples", "proptest-regressions", ".DS_Store"]
+            // What is for working on the app, and never what a person downloads.
+            if [
+                "tests",
+                "examples",
+                "proptest-regressions",
+                "CLAUDE.md",
+                ".DS_Store",
+            ]
                 .map(OsStr::new)
                 .contains(&&*name)
             {
