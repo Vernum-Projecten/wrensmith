@@ -7,7 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Escape, Input, NumberInput, Redo, Textarea, Undo};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
@@ -28,7 +28,7 @@ use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
-use crate::pieces::{WithTip, mark, muted, text, tip};
+use crate::pieces::{Flat, WithTip, mark, muted, text, tip};
 use crate::scenes::commands::{self, Save};
 use crate::scenes::open::{OpenScenes, Opened};
 use crate::theme::TextSizes;
@@ -230,7 +230,7 @@ impl Inspector {
                 cx.notify();
             });
             Button::new("more")
-                .ghost()
+                .flat(cx)
                 .small()
                 .icon(icon)
                 .accessibility_label(words.clone())
@@ -525,7 +525,7 @@ fn back(key: &Key, name: &SharedString, cx: &Context<Inspector>) -> impl IntoEle
     let key = key.clone();
     let reset = cx.listener(move |this, _, window, cx| this.reset(&key, window, cx));
     Button::new("reset")
-        .ghost()
+        .flat(cx)
         .small()
         .icon(IconName::RotateCcw)
         .accessibility_label(words.clone())
