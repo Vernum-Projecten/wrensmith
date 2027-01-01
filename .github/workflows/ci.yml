@@ -532,10 +532,41 @@ jobs:
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
+      # The tests draw with the compiler that people get (ADR 0040). They get our own build of the same version, which
+      # takes long to make, so windows-download.yml tests with that one. Without the download they use the one of Windows.
+      - name: The compiler of Microsoft for DirectX 12
+        id: compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          DXC: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
+          DXC_SHA256: c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:RUNNER_TEMP 'dxc'
+          try {
+            Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip" -MaximumRetryCount 2 -RetryIntervalSec 10
+          } catch {
+            Write-Output "::warning::No compiler of Microsoft, so the tests use the one of Windows: $_"
+            exit 0
+          }
+          if ((Get-FileHash "$folder.zip" -Algorithm SHA256).Hash -ne $env:DXC_SHA256) {
+            throw 'This is another file than the one that we looked at.'
+          }
+          Expand-Archive "$folder.zip" $folder
+          $library = Join-Path $folder 'bin/x64/dxcompiler.dll'
+          $signature = Get-AuthenticodeSignature $library
+          if ($signature.Status -ne 'Valid') { throw "The signature is $($signature.Status)." }
+          Copy-Item $library target/debug
+          'there=true' >> $env:GITHUB_OUTPUT
+          # Two tests fail when the engine uses another one.
+          'WRENSMITH_COMPILER=dxcompiler.dll' >> $env:GITHUB_ENV
       # A test that fails prints the log of its engine, with the warnings of Bevy and wgpu.
       - name: Tests
         env:
           WRENSMITH_ENGINE_LOG: all
+          # As in the app that people get, wgpu makes no shaders for a debugger. Its checks stay on.
+          WGPU_DEBUG: ${{ runner.os == 'Windows' && '0' || '1' }}
         run: scripts/checks/slices.sh --run "$SLICE" --locked -p wrensmith_engine
       # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
       # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
@@ -550,38 +581,8 @@ jobs:
             awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
               END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
                 if (!NR) print "none" }'
-      # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which use the one of Windows. People get our
-      # own build of the same version. It takes long to make, so windows-download.yml tests with it. The library stays in
-      # this job, and without the download only this number lacks.
-      - name: The compiler of Microsoft for DirectX 12
-        id: compiler
-        if: runner.os == 'Windows' && matrix.slice != '1/2'
-        shell: pwsh
-        env:
-          DXC: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
-          DXC_SHA256: c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $folder = Join-Path $env:RUNNER_TEMP 'dxc'
-          try {
-            Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip" -MaximumRetryCount 2 -RetryIntervalSec 10
-          } catch {
-            Write-Output "::warning::No compiler of Microsoft to measure: $_"
-            exit 0
-          }
-          if ((Get-FileHash "$folder.zip" -Algorithm SHA256).Hash -ne $env:DXC_SHA256) {
-            throw 'This is another file than the one that we looked at.'
-          }
-          Expand-Archive "$folder.zip" $folder
-          $library = Join-Path $folder 'bin/x64/dxcompiler.dll'
-          $signature = Get-AuthenticodeSignature $library
-          if ($signature.Status -ne 'Valid') { throw "The signature is $($signature.Status)." }
-          Copy-Item $library target/debug
-          'there=true' >> $env:GITHUB_OUTPUT
       - name: The first picture with the compiler of Microsoft
-        if: steps.compiler.outputs.there == 'true'
-        env:
-          WRENSMITH_COMPILER: dxcompiler.dll
+        if: steps.compiler.outputs.there == 'true' && matrix.slice != '1/2'
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
