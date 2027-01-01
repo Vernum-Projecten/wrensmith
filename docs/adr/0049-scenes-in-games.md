@@ -27,9 +27,9 @@ has no date.
    what it brings is in the view as the parts of a model are: you see it, and you edit it in its own file.
 5. **Everything comes through the asset server of Bevy.** The library opens no file, so a game can keep its
    files in a pack or get them from a network.
-6. **It is small.** It uses Bevy with `bevy_asset` and `bevy_scene` alone, our reader, and crates that Bevy
-   brings anyway. No crate for drawing, for windows or of the editor comes along. It builds with the oldest
-   Rust that Bevy 0.20 takes.
+6. **It is small.** It uses Bevy with `bevy_asset`, `bevy_scene` and `bevy_world_serialization` alone, our reader, and
+   crates that Bevy brings anyway. Every game in 2D or 3D has these three. No crate for drawing, for windows or of the
+   editor comes along. It builds with the oldest Rust that Bevy 0.20 takes.
 7. **Before it is on crates.io, a project gets it from our repository**, at the tag of the release that made
    the project. Cargo writes the commit into `Cargo.lock`, so a game builds the same later. Cargo downloads the
    whole repository for that once, which is about 50 MB. After it is published, the line has a version. Only
@@ -135,8 +135,16 @@ A check that no part of the editor is in a finished game therefore has to allow 
   0.20.1 panics when it is asked for such a file and does not say so before. So the library asks Bevy for the loader
   first, and leaves out a value when there is none. It follows the rule of Bevy: a path such as `rock.gltf#Scene0`
   has the loader of its file, whatever kind of thing the part is, and a path without `#` has the loader of its kind.
-  One case stays: a part of a file that has a loader, of a kind whose plugin is missing, such as a program with the
-  plugin for glTF and without the one for its materials. Bevy refuses the whole scene then.
+  A kind that Bevy knows without its plugin, such as the mesh in a program with the plugin for glTF and without the
+  one for meshes, is left out too. Three limits stay:
+  - Bevy knows only a kind with `Reflect`. A scene of a model in a program with the plugin for glTF and without
+    `WorldSerializationPlugin` has none, and then Bevy refuses the whole scene.
+  - A game that names parts of a file of its own kind, with `#`, has to call `register_asset_reflect` for the kind when
+    that has `Reflect`. Otherwise it is left out.
+  - A loader that only the `.meta` file beside a file names is not found, because Bevy reads that file later.
+- **A model goes with its component.** Bevy replaces the things of a model when another one comes, and forgets them when
+  the component goes, so they would stay. So the library removes them when the changed file has no model there any more.
+  One that is still loading then can come after that, until the game starts again.
 - Until 0.1.0 the library asked only for the kind. Nothing loads the scene or the mesh of a glTF file as its own kind,
   so a game showed no `WorldAssetRoot("rock.gltf#Scene0")`, and Wrensmith did. A project takes the repair with a newer tag
   in its `Cargo.toml`.

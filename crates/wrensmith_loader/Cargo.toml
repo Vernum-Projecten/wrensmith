@@ -25,7 +25,8 @@ wrensmith_bsn.workspace = true
 [dependencies.bevy]
 version = "0.20.1"
 default-features = false
-features = ["bevy_asset", "bevy_scene"]
+# Every game in 2D or 3D has the last one too. It is for the models in a scene.
+features = ["bevy_asset", "bevy_scene", "bevy_world_serialization"]
 
 [dev-dependencies]
 async-channel.workspace = true
