@@ -15,6 +15,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
+#[cfg(target_os = "macos")]
+use gpui_kit::OperatingSystem;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
@@ -22,6 +24,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, p
 use super::{Board, FileManager, Message, Offer, Topic, card_in, show, withdraw, words};
 use crate::MainWindow;
 use crate::language::Text;
+use crate::menus::Menus;
 use crate::theme::{InterfaceSize, Look, look, set_look};
 use crate::window::questions::READABLE;
 use crate::window::questions::tests::activate;
@@ -209,6 +212,17 @@ fn is_around_the_card(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool 
 
 #[gpui_kit::test]
 fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) {
+    use_the_message_with_keys(cx);
+}
+
+/// The part that had the focus before the message can be gone when it closes, as an item of these menus is.
+#[gpui_kit::test]
+fn escape_closes_it_with_the_row_of_menus_too(cx: &mut TestAppContext) {
+    cx.set_global(Menus::new(OperatingSystem::Linux));
+    use_the_message_with_keys(cx);
+}
+
+fn use_the_message_with_keys(cx: &mut TestAppContext) {
     let window = open(cx);
     activate(window, cx);
     let acted = Rc::new(Cell::new(0));
@@ -236,11 +250,8 @@ fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) 
         .unwrap();
         cx.run_until_parked();
     };
-    let keys = if cfg!(target_os = "macos") {
-        "cmd-+"
-    } else {
-        "ctrl-+"
-    };
+    let is_mac = cx.update(|cx| cx.global::<Menus>().is_mac());
+    let keys = if is_mac { "cmd-+" } else { "ctrl-+" };
     let percent = |cx: &mut TestAppContext| cx.update(|cx| look(cx).size.percent());
     press(keys, cx);
     assert_eq!(percent(cx), 110);

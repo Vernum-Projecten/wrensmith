@@ -115,6 +115,10 @@ fn of(root: &ProjectRoot, cx: &mut App) -> Entity<Project> {
 struct MenuBar {
     logo: Logo,
     menus: Entity<AppMenuBar>,
+    /// Is around the menus.
+    focus: FocusHandle,
+    /// The menus of the app changed since the bar took them.
+    is_old: bool,
 }
 
 impl std::fmt::Debug for MenuBar {
@@ -209,10 +213,13 @@ impl MainWindow {
         put_window_buttons(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
         let messages = messages::show_in(&focus, window, cx);
+        let menus_focus = cx.focus_handle();
         Self {
-            menu_bar: window::has_menu_row(SYSTEM).then(|| MenuBar {
+            menu_bar: window::has_menu_row(cx).then(|| MenuBar {
                 logo: Logo::small(),
                 menus: AppMenuBar::new(cx),
+                focus: menus_focus.clone(),
+                is_old: false,
             }),
             bars,
             body,
@@ -227,17 +234,34 @@ impl MainWindow {
                 messages,
                 theme::follow_system(window, cx),
                 preferences::look_again_with(window, cx),
-                cx.observe_global::<Menus>(|this, cx| {
-                    if let Some(bar) = &this.menu_bar {
+                cx.observe_global_in::<Menus>(window, |this, window, cx| {
+                    if let Some(bar) = &mut this.menu_bar {
+                        bar.is_old = true;
                         // The feature that adds the items is still busy with them.
-                        let menus = bar.menus.clone();
-                        cx.defer(move |cx| menus.update(cx, AppMenuBar::reload));
+                        cx.defer_in(window, Self::renew_menus);
                     }
+                }),
+                cx.on_focus_out(&menus_focus, window, |this, _, window, cx| {
+                    this.renew_menus(window, cx);
                 }),
             ]
             .into_iter()
             .chain(follows)
             .collect(),
+        }
+    }
+
+    /// Gives the bar the menus as they are now, once nobody is in it with the keyboard.
+    ///
+    /// NOTE: gpui-component 1.2.0, `AppMenuBar::reload`: it makes every item again, and the focus is lost with them.
+    /// So it waits for an open menu and the F10 key, and this waits for the Tab key.
+    fn renew_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(bar) = &mut self.menu_bar
+            && bar.is_old
+            && !bar.focus.contains_focused(window, cx)
+        {
+            bar.is_old = false;
+            bar.menus.update(cx, AppMenuBar::reload);
         }
     }
 
@@ -346,7 +370,13 @@ impl Render for MainWindow {
                                 .min_w_0()
                                 .gap_2()
                                 .child(bar.logo.show(rems(1.25)).flex_shrink_0())
-                                .child(div().h_full().min_w_0().child(bar.menus.clone())),
+                                .child(
+                                    div()
+                                        .track_focus(&bar.focus)
+                                        .h_full()
+                                        .min_w_0()
+                                        .child(bar.menus.clone()),
+                                ),
                         )
                         .children(name),
                 )

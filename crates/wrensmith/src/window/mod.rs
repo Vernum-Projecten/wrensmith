@@ -19,7 +19,7 @@ use gpui_kit::{
 use crate::APP_ID;
 use crate::app::logo;
 use crate::language::{LanguageChanged, Text};
-use crate::menus::{MenuName, Menus, Place};
+use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::project;
 use crate::theme::title_bar_height;
 
@@ -128,8 +128,11 @@ pub(crate) fn options_with_title_bar(title: impl Into<SharedString>, cx: &App) -
 
 /// Whether the main window has its menus in a row of its own. macOS has them at the top of
 /// the screen.
-pub(crate) fn has_menu_row(system: OperatingSystem) -> bool {
-    system != OperatingSystem::Mac
+///
+/// A test on a Mac sees the row too, when it puts empty [`Menus`] of another system there before the app starts.
+pub(crate) fn has_menu_row(cx: &App) -> bool {
+    !cx.try_global::<Menus>()
+        .map_or(SYSTEM == OperatingSystem::Mac, Menus::is_mac)
 }
 
 /// Returns the title bar that we draw, in the colour of the designs.

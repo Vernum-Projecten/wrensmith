@@ -26,7 +26,6 @@ use gpui_kit::{
     Styled, Window, div,
 };
 
-use crate::menus::SYSTEM;
 use crate::pieces::tip;
 use crate::theme::{TextSizes, bottom_bar_height, title_bar_height, top_bar_height};
 use crate::workspace::Workspace;
@@ -155,7 +154,7 @@ fn has_bottom(cx: &App) -> bool {
 
 /// Returns the height that the bars of a main window take together.
 pub(crate) fn height(cx: &App) -> Pixels {
-    let menus = if crate::window::has_menu_row(SYSTEM) {
+    let menus = if crate::window::has_menu_row(cx) {
         title_bar_height(cx)
     } else {
         Pixels::ZERO

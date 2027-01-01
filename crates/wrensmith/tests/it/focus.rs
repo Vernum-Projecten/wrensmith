@@ -31,8 +31,8 @@ fn focused(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     format!("{role:?} {name:?} {}", node["element_id"])
 }
 
-/// Whether a ring or a line in the colour of the focus is drawn, and nothing cuts it off.
-fn is_seen(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+/// Returns how many sides a person sees of the ring or the line in the colour of the focus.
+fn sides_seen(window: AnyWindowHandle, cx: &mut TestAppContext) -> usize {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let ring = cx.theme().ring;
@@ -42,7 +42,7 @@ fn is_seen(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
                 && quad.content_mask.bounds.intersect(&quad.bounds) == quad.bounds
         };
         if quads.iter().any(is_line) {
-            return true;
+            return 4;
         }
         let rings = quads.iter().filter(|quad| {
             let colour = quad.border_color;
@@ -58,16 +58,17 @@ fn is_seen(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
                 None => shown.push((quad.bounds, piece)),
             }
         }
-        shown.iter().any(|(whole, all)| {
-            [
+        let sides = shown.iter().map(|(whole, all)| {
+            let missing = [
                 all.left() - whole.left(),
                 all.top() - whole.top(),
                 whole.right() - all.right(),
                 whole.bottom() - all.bottom(),
-            ]
-            .iter()
-            .all(|missing| missing.as_f32() < 1.)
-        })
+            ];
+            let seen = missing.iter().filter(|missing| missing.as_f32() < 1.);
+            seen.count()
+        });
+        sides.max().unwrap_or(0)
     })
     .unwrap()
 }
@@ -83,8 +84,9 @@ pub(crate) fn lost(at: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -
             break;
         }
         // A tab has an inner shadow, and GPUI tells a test nothing of shadows.
-        if !stop.contains("Tab\"") && !is_seen(window, cx) {
-            lost.push(format!("{at}: {stop}"));
+        let sides = sides_seen(window, cx);
+        if !stop.contains("Tab\"") && sides < 4 {
+            lost.push(format!("{at}: {stop} {sides} sides"));
         }
     }
     assert!(stops.len() > 2, "{at}: {stops:?}");
@@ -93,6 +95,17 @@ pub(crate) fn lost(at: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -
 
 #[gpui_kit::test]
 fn every_stop_of_the_tab_key_is_seen(cx: &mut TestAppContext) {
+    look_at_every_stop(cfg!(not(target_os = "macos")), cx);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn every_stop_is_seen_with_the_row_of_menus_too(cx: &mut TestAppContext) {
+    use_the_row_of_menus(cx);
+    look_at_every_stop(true, cx);
+}
+
+fn look_at_every_stop(has_menu_row: bool, cx: &mut TestAppContext) {
     let mut desk = new_desk();
     desk.updater = Some(Arc::new(StandIn::new(offered())).updater());
     let folder = desk.game("herd", MAIN).unwrap();
@@ -123,6 +136,17 @@ fn every_stop_of_the_tab_key_is_seen(cx: &mut TestAppContext) {
         .iter()
         .position(|stop| stop.starts_with("settings: Some(\"Tree\")"));
     all.remove(known.unwrap());
+    // GPUI Kit 1.2.0 draws the ring in its row of menus, and cuts off the outer side of the first and the last one,
+    // because they stand at the edges of a part that scrolls. This says when it does no longer.
+    for name in ["File", "Help"] {
+        let is_cut = |stop: &String| {
+            stop.contains(&format!("Some(\"MenuItem\") Some(\"{name}\")"))
+                && stop.ends_with(" 3 sides")
+        };
+        let count = all.iter().filter(|stop| is_cut(stop)).count();
+        assert_eq!(count, if has_menu_row { 4 } else { 0 }, "{all:#?}");
+        all.retain(|stop| !is_cut(stop));
+    }
     assert!(all.is_empty(), "{all:#?}");
 }
 

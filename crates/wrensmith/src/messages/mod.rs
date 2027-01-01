@@ -111,6 +111,8 @@ struct Showing {
     card: FocusHandle,
     /// What had the focus before the card.
     work: WeakFocusHandle,
+    /// Is around everything in the window.
+    home: WeakFocusHandle,
     /// Whether the list around the card is out of the order of the Tab key.
     list_is_skipped: bool,
     /// The window draws the message itself, below its content, where it covers nothing.
@@ -132,7 +134,7 @@ struct Card;
 /// Lets a window show the messages, also those from before it opened.
 ///
 /// `home` is around everything in the window. A closed message gives the focus back to the
-/// part of it that had it.
+/// part of it that had it, or to `home` when that part is gone.
 pub(crate) fn show_in<V: 'static>(
     home: &FocusHandle,
     window: &mut Window,
@@ -162,6 +164,7 @@ fn add_place<V: 'static>(
             window: window.window_handle(),
             card: cx.focus_handle(),
             work: home.downgrade(),
+            home: home.downgrade(),
             list_is_skipped: false,
             beside,
         },
@@ -272,7 +275,8 @@ fn refresh(cx: &mut App) {
         return;
     };
     let (window, id) = (place.window, place.window.window_id());
-    let (card, work) = (place.card.clone(), place.work.clone());
+    let card = place.card.clone();
+    let (work, home) = (place.work.clone(), place.home.clone());
     let is_beside = place.beside.is_some();
     let first = board.open.values().next().cloned();
     let before = board.shown.take();
@@ -309,7 +313,10 @@ fn refresh(cx: &mut App) {
     drop(window.update(cx, |_, window, cx| {
         if !same
             && card.contains_focused(window, cx)
-            && let Some(work) = work.upgrade()
+            // GPUI would look for another place near the card, where the shortcuts of the window do not work.
+            && let Some(work) = (work.upgrade())
+                .filter(|work| work.is_rendered(window))
+                .or_else(|| home.upgrade())
         {
             work.focus(window, cx);
         }

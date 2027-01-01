@@ -30,7 +30,8 @@ use gpui_kit::{
 
 use wrensmith_desktop::look::{self as desktop, SystemLook};
 
-use crate::menus::{self, SYSTEM};
+use crate::menus;
+use crate::window::has_menu_row;
 use chosen::Strength;
 
 #[cfg(test)]
@@ -251,11 +252,12 @@ fn apply(cx: &mut App) {
         None => cx.text_scale_factor(),
     };
     let scale = scale(look.size, system);
+    let has_menu_row = has_menu_row(cx);
     chosen::with(dark, strength(current), |palette| {
         cx.global_mut::<Current>().field = colours::colour(palette.field);
         Theme::update(cx, |theme| {
             colours::apply(palette, theme);
-            sizes(scale, theme);
+            sizes(scale, has_menu_row, theme);
             theme.font_family = fonts::INTERFACE.into();
             theme.mono_font_family = fonts::CODE.into();
         });
@@ -275,7 +277,7 @@ fn scale(size: InterfaceSize, system: f32) -> f32 {
     clippy::disallowed_methods,
     reason = "every other size of the app follows from these"
 )]
-fn sizes(scale: f32, theme: &mut Theme) {
+fn sizes(scale: f32, has_menu_row: bool, theme: &mut Theme) {
     theme.font_size = px(ROOT * scale);
     theme.mono_font_size = px(NORMAL_TEXT * scale);
     theme.radius = px(RADIUS * scale);
@@ -283,7 +285,7 @@ fn sizes(scale: f32, theme: &mut Theme) {
 
     // GPUI Kit places these below a title bar of one height, and ours grows. The width of a
     // message stays, because a wider one leaves the smallest window when a sheet is open.
-    let bar = main_bars(theme);
+    let bar = main_bars(theme, has_menu_row);
     let margin = px(MESSAGE_MARGIN * scale);
     theme.sheet.margin_top = bar;
     theme.notification.margins = Edges {
@@ -306,15 +308,15 @@ pub fn title_bar_height(cx: &App) -> Pixels {
 ///
 /// macOS puts the window buttons in it, so it is a little higher there, as in the designs.
 pub(crate) fn top_bar_height(cx: &App) -> Pixels {
-    top_bar(cx.theme())
+    top_bar(cx.theme(), has_menu_row(cx))
 }
 
 #[expect(
     clippy::disallowed_methods,
     reason = "the buttons grow with the text and the space around them stays"
 )]
-fn top_bar(theme: &Theme) -> Pixels {
-    let space = if crate::window::has_menu_row(SYSTEM) {
+fn top_bar(theme: &Theme, has_menu_row: bool) -> Pixels {
+    let space = if has_menu_row {
         TOP_BAR_SPACE
     } else {
         TOP_BAR_SPACE_WITH_BUTTONS
@@ -323,13 +325,13 @@ fn top_bar(theme: &Theme) -> Pixels {
 }
 
 /// Returns the height of everything above the panels of the main window.
-fn main_bars(theme: &Theme) -> Pixels {
-    let menus = if crate::window::has_menu_row(SYSTEM) {
+fn main_bars(theme: &Theme, has_menu_row: bool) -> Pixels {
+    let menus = if has_menu_row {
         title_bar(theme)
     } else {
         Pixels::ZERO
     };
-    menus + top_bar(theme)
+    menus + top_bar(theme, has_menu_row)
 }
 
 /// Returns the height of the tabs of a panel, as GPUI Kit draws them.
