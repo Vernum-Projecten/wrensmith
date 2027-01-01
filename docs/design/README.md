@@ -519,7 +519,7 @@ Another program moved or deleted the file of an open scene. The app has the last
 
 ![A bar above the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
 
-![Every state of the bar in the dark and the light: gone, being saved, could not be saved with the reason, a narrow tab with large text, and the row in the list of scenes](scene-gone-states.jpg)
+![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
 ### Another folder in the place of a project
 
