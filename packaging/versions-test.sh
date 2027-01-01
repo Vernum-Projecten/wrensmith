@@ -79,6 +79,10 @@ ok "without a file so far, a text can go out" versions gather "$T/site" "$T/none
 ok "with a word about it" says "0.x.json is not there. This line never had a file"
 UPDATE_VERSIONS_KEY="$(cat "$T/versions.key")"
 export UPDATE_VERSIONS_KEY
+ok "the key fits" versions fits
+ok "it says so" says "the key for the list of versions fits"
+ok "no key is shown" no grep -qF "$(tail -1 "$T/versions.key")" "$T/out"
+ok "nothing of it stays" [ -z "$(grep -rl "trial of a key\|no list of versions" "$T/work")" ]
 ok "it is signed" versions sign "$T/new"
 ok "no key is shown" no grep -qF "$(tail -1 "$T/versions.key")" "$T/out"
 cp "$T/new/0.x.json" "$T/copy"
@@ -144,6 +148,14 @@ ok "as the new one" grep -q '"version": "0.2.0"' "$T/site/updates/0.x.json"
 rm -r "$T/site/updates"
 release 0.1.0 packages
 
+UPDATE_VERSIONS_KEY="$(cat "$T/stranger.key")"
+ok "the key of a stranger does not fit" no versions fits
+ok "and it says which one" says "UPDATE_VERSIONS_KEY in the environment \"versions\" does not fit the key of_versions in setup.rs"
+ok "and shows nothing of it" no grep -qF "$(tail -1 "$T/stranger.key")" "$T/out"
+ok "nothing of it stays either" [ -z "$(grep -rl "trial of a key\|no list of versions" "$T/work")" ]
+UPDATE_VERSIONS_KEY="no key"
+ok "something else does not fit" no versions fits
+ok "in the same words" says "does not fit the key of_versions"
 UPDATE_VERSIONS_KEY="$(cat "$T/stranger.key")"
 ok "another key than the app has" versions make "$T/other"
 ok "is refused" no versions sign "$T/other"

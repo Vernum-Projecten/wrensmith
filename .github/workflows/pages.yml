@@ -22,6 +22,8 @@ on:
       - "crates/wrensmith/fonts/**"
       - ".github/workflows/pages.yml"
       - "packaging/versions.*"
+      - "packaging/trial-of-a-key.txt"
+      - "crates/wrensmith_update/src/setup.rs"
   # Every week, because the app trusts a file for 30 days.
   schedule:
     - cron: "7 5 * * 1"
@@ -87,6 +89,12 @@ jobs:
           # The lines that are right go on, and the last step tells about the others.
           packaging/versions.sh make versions || echo wrong=true >> "$GITHUB_OUTPUT"
           if [ -n "$(ls versions)" ]; then echo there=true >> "$GITHUB_OUTPUT"; fi
+      # There is not always something to sign. A wrong key has to show before a release, and not after it.
+      - name: The key fits the one in the app
+        env:
+          MINISIGN: ${{ steps.make.outputs.minisign }}
+          UPDATE_VERSIONS_KEY: ${{ secrets.UPDATE_VERSIONS_KEY }}
+        run: packaging/versions.sh fits
       - name: Sign, and check it with the key that the app has
         if: steps.make.outputs.there == 'true'
         env:

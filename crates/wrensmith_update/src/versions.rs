@@ -247,6 +247,9 @@ mod tests {
     use super::*;
     use crate::Keys;
 
+    /// `packaging/versions.sh` signs it with the real key, to show that the key fits.
+    const TRIAL: &[u8] = include_bytes!("../../../packaging/trial-of-a-key.txt");
+
     const HASH: &str = "AF00000000000000000000000000000000000000000000000000000000000009";
 
     fn source() -> Source {
@@ -283,6 +286,14 @@ mod tests {
             file[name] = value.clone();
         }
         file
+    }
+
+    #[test]
+    fn the_trial_of_the_key_is_no_list_of_versions() {
+        for keeper in [Keeper::App, Keeper::Elsewhere] {
+            let found = read(TRIAL, &source(), keeper, now());
+            assert!(matches!(found, Err(Problem::NothingFits(_))), "{found:?}");
+        }
     }
 
     fn answer(change: &serde_json::Value) -> Result<Release, Problem> {

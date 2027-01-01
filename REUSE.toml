@@ -23,6 +23,7 @@ path = [
     "packaging/oldest.json",
     "packaging/windows/compiler/release.md",
     "packaging/tests/*.json",
+    "packaging/trial-of-a-key.txt",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"
