@@ -12,7 +12,8 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{AnyElement, App, Context, Entity, Window};
 use wrensmith_link::message::{PathInProject, StepNumber};
 
-use super::open::{OpenScenes, Opened};
+use super::commands::{Way, travel};
+use super::open::Opened;
 use super::view::SceneView;
 use crate::engine::{Apart, Engine, refuse};
 use crate::language::Text;
@@ -50,20 +51,18 @@ pub(super) fn has_to_show_first(
 }
 
 /// Says that something hidden went with what a person removed, and offers to take that step back.
-pub(super) fn say_gone(
-    scenes: Entity<OpenScenes>,
+pub(crate) fn say_gone(
+    engine: Entity<Engine>,
     scene: PathInProject,
     step: StepNumber,
     cx: &mut App,
 ) {
     let undo = move |cx: &mut App| {
         messages::withdraw(Topic::NotChanged, cx);
-        scenes.update(cx, |scenes, cx| {
-            let opened = scenes.get(&scene);
-            if matches!(opened, Some(Opened::IsOpen(state)) if state.undo == Some(step)) {
-                scenes.undo(&scene, cx);
-            }
-        });
+        let opened = engine.read(cx).scenes().read(cx).get(&scene);
+        if matches!(opened, Some(Opened::IsOpen(state)) if state.undo == Some(step)) {
+            travel(&engine, scene.clone(), Way::Back, cx);
+        }
     };
     let message = Message {
         // The next change takes it away.

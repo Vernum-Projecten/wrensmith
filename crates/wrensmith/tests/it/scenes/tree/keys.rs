@@ -27,7 +27,7 @@ fn a_key_right_after_a_click_is_for_what_the_click_chose(cx: &mut TestAppContext
     quick("delete", window, cx);
     wait_rows("island-lazy.bsn Sun PointLight", cx);
     undo(window, cx);
-    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+    wait_rows("island-lazy.bsn *House Sun PointLight", cx);
 
     quick(keys("cmd-d", "ctrl-d"), window, cx);
     wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
@@ -43,7 +43,7 @@ fn a_key_right_after_a_click_is_for_what_the_click_chose(cx: &mut TestAppContext
     quick(keys("cmd-x", "ctrl-x"), window, cx);
     wait_rows("island-lazy.bsn Sun PointLight", cx);
     undo(window, cx);
-    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+    wait_rows("island-lazy.bsn *House Sun PointLight", cx);
 
     // Undo comes behind what waits for the click. This copy leaves nothing to do again.
     quick(keys("cmd-d", "ctrl-d"), window, cx);
@@ -141,7 +141,7 @@ fn quick_keys_each_count_for_what_the_one_before_left(cx: &mut TestAppContext) {
     press(window, "delete", cx);
     press(window, "delete", cx);
     undo(window, cx);
-    wait_rows("island-lazy.bsn House House2 House3 Sun PointLight", cx);
+    wait_rows("island-lazy.bsn House House2 *House3 Sun PointLight", cx);
     click("view", cx);
     press(window, keys("cmd-x", "ctrl-x"), cx);
     press(window, keys("cmd-v", "ctrl-v"), cx);

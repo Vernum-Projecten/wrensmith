@@ -22,7 +22,7 @@ pub(crate) mod add;
 mod card;
 pub(crate) mod commands;
 mod gone;
-mod hidden;
+pub(crate) mod hidden;
 mod inputs;
 mod keys;
 mod list;

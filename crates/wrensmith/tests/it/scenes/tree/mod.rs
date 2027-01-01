@@ -261,7 +261,7 @@ fn the_chosen_things_go_as_one_step_of_undo(cx: &mut TestAppContext) {
     press(window, keys("backspace", "delete"), cx);
     wait_rows("island.bsn *PointLight", cx);
     undo(window, cx);
-    wait_rows("island.bsn House Sun *PointLight", cx);
+    wait_rows("island.bsn *House *Sun PointLight", cx);
     // The scene itself cannot go.
     click_row("island.bsn", Modifiers::default(), window, cx);
     press(window, "delete", cx);
@@ -368,7 +368,7 @@ fn copied_things_come_behind_what_is_chosen_also_in_another_scene(cx: &mut TestA
     wait_rows("other.bsn Hut", cx);
     go_to("island.bsn", window, cx);
     undo(window, cx);
-    wait_rows("island.bsn House Sun PointLight", cx);
+    wait_rows("island.bsn *House *Sun PointLight", cx);
 }
 
 #[gpui_kit::test]
@@ -559,7 +559,8 @@ fn the_mouse_moves_things_in_the_tree(cx: &mut TestAppContext) {
     carry("House", ("Sun", 0.9), window, cx);
     wait_rows("island.bsn *PointLight Sun House Door Window", cx);
     undo(window, cx);
-    wait_rows("island.bsn *PointLight House Door Window Sun", cx);
+    wait_rows("island.bsn PointLight *House Door Window Sun", cx);
+    click_row("PointLight", Modifiers::default(), window, cx);
     click_row("Sun", more(), window, cx);
     wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
     // Nothing goes into itself.
@@ -665,6 +666,22 @@ fn things_go_into_a_group_and_out_again(cx: &mut TestAppContext) {
     );
     press(window, "escape", cx);
     undo(window, cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
     undo(window, cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn undo_and_redo_choose_what_the_step_was_about(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    // It goes again, and nothing is left to choose.
+    click_row("Sun", Modifiers::default(), window, cx);
     wait_rows("island.bsn House *Sun PointLight", cx);
+    click("bar-redo", cx);
+    wait_rows("island.bsn Sun PointLight", cx);
 }

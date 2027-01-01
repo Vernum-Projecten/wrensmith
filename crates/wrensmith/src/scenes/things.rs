@@ -300,8 +300,7 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     takes_hidden: bool,
     cx: &mut App,
 ) {
-    let scenes = engine.read(cx).scenes().clone();
-    let Some(changed) = scenes.read(cx).ask(edit) else {
+    let Some(changed) = engine.read(cx).scenes().read(cx).ask(edit) else {
         return;
     };
     // The next key is for what this leaves selected.
@@ -311,12 +310,13 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
         cx.update(|cx| match changed {
             Ok(edited) => {
                 corner::withdraw(Topic::NotChanged, cx);
+                // Nothing happened without a step, such as with an undo behind the last one.
                 let Some(step) = edited.step else {
                     return;
                 };
                 engine.update(cx, |engine, cx| engine.select(&scene, edited.things, cx));
                 if takes_hidden {
-                    hidden::say_gone(scenes, scene, step, cx);
+                    hidden::say_gone(engine, scene, step, cx);
                 }
             }
             Err(error) => reasons::tell_not_changed(&error, cx),

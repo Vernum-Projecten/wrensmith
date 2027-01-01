@@ -18,7 +18,7 @@ use super::rows::id;
 use crate::engine::{Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::scenes::reasons;
+use crate::scenes::{hidden, reasons};
 
 /// What the scenes call the field for a name.
 pub(super) const FIELDS: &str = "the tree";
@@ -175,9 +175,16 @@ impl SceneTree {
     }
 
     fn remove(&mut self, things: Vec<ThingNumber>, next: Vec<ThingNumber>, cx: &mut Context<Self>) {
+        let scene = self.scene.clone();
+        let scene = scene.filter(|it| self.engine.read(cx).has_hidden_inside(it, &things));
         self.edit(
             SceneEdit::Remove { things },
-            move |this, _, cx| this.choose(next, cx),
+            move |this, edited, cx| {
+                this.choose(next, cx);
+                if let (Some(scene), Some(step)) = (scene, edited.step) {
+                    hidden::say_gone(this.engine.clone(), scene, step, cx);
+                }
+            },
             cx,
         );
     }
