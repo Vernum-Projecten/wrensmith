@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::num::NonZeroU8;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -21,7 +20,6 @@ use wrensmith_link::message::{
 };
 use wrensmith_loader::values::is_part_of_a_thing;
 
-use super::describe::describe_at_most;
 use super::{Teller, describe};
 use crate::pace::tests::engine;
 use crate::scene;
@@ -52,7 +50,7 @@ struct Lamp {
 }
 
 #[derive(Default, Reflect)]
-struct Range(#[reflect(@..=5_u64)] u64);
+struct Range(#[reflect(@0..=5_u64)] u64);
 
 #[derive(Clone, Default, Reflect)]
 enum Shape {
@@ -120,7 +118,7 @@ fn a_part_of_a_game_says_what_it_is_made_of() {
         Some("How bright it is.\n\nIt is off at 0.")
     );
     let (count, number) = kind("count");
-    assert_eq!(count.limits, limits(Some("1"), Some("9"), None));
+    assert_eq!(count.limits, limits(Some("1"), None, Some("10")));
     assert_eq!(
         *number,
         ValueKind::Whole(limits(Some("0"), Some("255"), None))
@@ -159,7 +157,7 @@ fn a_part_of_a_game_says_what_it_is_made_of() {
         panic!("no fields");
     };
     assert_eq!(inside[0].name, None);
-    assert_eq!(inside[0].limits, limits(None, Some("5"), None));
+    assert_eq!(inside[0].limits, limits(Some("0"), Some("5"), None));
     let ValueKind::Choices { choices } = &types[SHAPE].kind else {
         panic!("no choices");
     };
@@ -170,8 +168,7 @@ fn a_part_of_a_game_says_what_it_is_made_of() {
     assert_eq!(choices, [("Point", 0), ("Round", 1), ("Both", 2)]);
 }
 
-/// What a game can write by mistake. The app gives these to its fields, and `f64::clamp` ends a program when the two
-/// ends do not fit.
+/// What a game can write by mistake. `f64::clamp` ends a program when the two ends do not fit.
 #[derive(Component, Default, Reflect)]
 #[reflect(Component, Default)]
 struct Odd {
@@ -183,22 +180,6 @@ struct Odd {
     turned: f64,
     #[reflect(@1.0..1.0)]
     empty: f64,
-    #[reflect(@-1e300..=1e300)]
-    too_far: f32,
-    #[reflect(@-5.0..=300.5)]
-    small: u8,
-    #[reflect(@300..=400)]
-    outside: u8,
-    #[reflect(@0.5..2.5)]
-    between: i32,
-    #[reflect(@0..=10)]
-    not_zero: Option<NonZeroU8>,
-    #[reflect(@0_u128..=u128::MAX)]
-    huge: u128,
-    #[reflect(@0..=100)]
-    share: f32,
-    #[reflect(@0.1_f32..)]
-    tenth: f32,
 }
 
 #[test]
@@ -210,53 +191,10 @@ fn limits_that_make_no_sense_do_not_reach_the_app() {
     let ValueKind::Fields { fields } = &types[&odd].kind else {
         panic!("no fields");
     };
-    let found = fields.iter().map(|field| {
-        let name = field.name.as_ref().map_or("", SceneText::as_str);
-        (name, field.limits.clone())
-    });
-    let largest = format!("{:?}", f32::MAX);
-    let smallest = format!("-{largest}");
-    let wanted = [
-        ("no_start", limits(None, Some("1.0"), None)),
-        ("no_end", limits(Some("0.0"), None, None)),
-        ("turned", limits(None, None, None)),
-        ("empty", limits(None, None, None)),
-        ("too_far", limits(Some(&smallest), Some(&largest), None)),
-        ("small", limits(Some("0"), Some("255"), None)),
-        ("outside", limits(None, None, None)),
-        ("between", limits(Some("1"), Some("2"), None)),
-        ("not_zero", limits(Some("0.0"), Some("10.0"), None)),
-        (
-            "huge",
-            limits(Some("0"), Some(&i128::MAX.to_string()), None),
-        ),
-        ("share", limits(Some("0.0"), Some("100.0"), None)),
-        ("tenth", limits(Some("0.1"), None, None)),
-    ];
-    assert_eq!(found.collect::<Vec<_>>(), wanted);
-}
-
-/// A message has a limit, and an answer over it would be lost as a whole.
-#[test]
-fn an_answer_that_gets_too_large_says_what_is_left() {
-    let app = with_lamp();
-    let all = described(&app, &[LAMP]);
-    let (mut waiting, mut found) = (vec![SceneText::from(LAMP)], BTreeMap::new());
-    let mut rounds = 0;
-    while !waiting.is_empty() {
-        rounds += 1;
-        assert!(rounds < 100, "it never ends: {waiting:?}");
-        let question = DescribeTypes { types: waiting };
-        let answer = describe_at_most(app.world(), &question, 1000);
-        assert!(answer.types.iter().len() > 0, "no step further");
-        for one in answer.types {
-            found.insert(one.name.as_str().to_owned(), one);
-        }
-        waiting = answer.left;
-        waiting.retain(|name| !found.contains_key(name.as_str()));
+    assert_eq!(fields.len(), 4);
+    for field in fields {
+        assert_eq!(field.limits, limits(None, None, None), "{:?}", field.name);
     }
-    assert!(rounds > 2, "{rounds}");
-    assert_eq!(found, all);
 }
 
 #[test]

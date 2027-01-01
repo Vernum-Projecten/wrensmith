@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use super::ValueNow;
 use crate::message::SceneText;
-use crate::message::later::grows;
 
 /// Asks what some types are, such as the parts of a thing.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -15,15 +14,12 @@ pub struct DescribeTypes {
     pub types: Vec<SceneText>,
 }
 
-/// The types of the question and every type inside them, each one once, as far as they fit into one message.
+/// The types of the question and every type inside them, each one once.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct DescribedTypes {
     /// The types, sorted by name. One that Bevy does not know is not there.
     pub types: Vec<TypeInfo>,
-    /// The names of those that did not fit. Ask for them next.
-    #[serde(default)]
-    pub left: Vec<SceneText>,
 }
 
 /// What a type is.
@@ -44,7 +40,7 @@ pub struct TypeInfo {
 /// What the values of a type look like, and so which field fits them.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
-#[serde(remote = "Self", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum ValueKind {
     /// On or off.
     YesNo,
@@ -102,6 +98,7 @@ pub enum ValueKind {
     },
     /// Something else, such as a function or a kind of a later version.
     #[default]
+    #[serde(other)]
     Other,
 }
 
@@ -136,9 +133,7 @@ pub struct ChoiceInfo {
 
 /// Which numbers fit. They are texts, so that no digit gets lost.
 ///
-/// Each one is a number that the type can hold, and never endless. `least` is at most `most`, and smaller than
-/// `below`. `below` is only there for numbers with a fraction. Of a value with others inside it, such as a place,
-/// the limits count for each number in it.
+/// Each is finite, and they are in order. What a game wrote can still be more than the type holds.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ValueLimits {
     /// The smallest one.
@@ -151,12 +146,3 @@ pub struct ValueLimits {
     #[serde(default)]
     pub below: Option<SceneText>,
 }
-
-grows!(
-    ValueKind,
-    Self::Other,
-    [
-        "yes_no", "whole", "fraction", "letter", "text", "time", "thing", "file", "range",
-        "fields", "choices", "optional", "list", "pairs", "other",
-    ]
-);

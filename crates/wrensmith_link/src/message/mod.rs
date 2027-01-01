@@ -22,13 +22,11 @@
 //! - A new field has a default value, which means what an old version did.
 //! - A field that is not needed any more is still sent as long as an old version needs it.
 //! - An unknown field is left out. An unknown message is refused, and the connection stays.
-//! - A choice inside a larger answer that can get more goes through `later.rs`, so an unknown one costs only itself.
 //! - Everything else is a new version of the protocol.
 
 mod event;
 mod input;
 mod key;
-mod later;
 mod path;
 mod place;
 mod question;

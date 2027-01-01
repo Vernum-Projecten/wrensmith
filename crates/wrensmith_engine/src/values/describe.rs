@@ -5,7 +5,12 @@
 
 use std::any::TypeId;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet};
+use std::fmt::Debug;
+use std::num::{
+    NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroIsize, NonZeroU8, NonZeroU16, NonZeroU32,
+    NonZeroU64, NonZeroUsize,
+};
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -14,50 +19,34 @@ use bevy::asset::ReflectHandle;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
+use bevy::reflect::attributes::CustomAttributes;
 use bevy::reflect::enums::VariantInfo;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField};
 use wrensmith_link::message::{
-    self, ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, SceneText, ValueKind, ValueNow,
+    self, ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, SceneText, ValueKind, ValueLimits,
 };
 use wrensmith_loader::values::{Files, inner_of_option};
 
 use super::Teller;
-use super::limits::{limits, of_type, whole};
 use crate::scene;
 
 /// The most types that one question may name.
 const MOST_ASKED: usize = 1000;
 
-/// The most types in an answer, with those that are left to ask. All of Bevy has fewer.
+/// The most types in an answer. All of Bevy has fewer.
 const MOST_TYPES: usize = 10_000;
-
-/// The most bytes of all types in one answer. A message can hold twice that.
-const MOST_BYTES: usize = 8 * 1024 * 1024;
-
-/// What a type, a field or a value counts without its texts.
-const BYTES_OF_ONE: usize = 64;
 
 /// Describes some types, and every type inside them.
 pub(crate) fn describe(world: &World, question: &DescribeTypes) -> DescribedTypes {
-    describe_at_most(world, question, MOST_BYTES)
-}
-
-pub(super) fn describe_at_most(
-    world: &World,
-    question: &DescribeTypes,
-    most: usize,
-) -> DescribedTypes {
     let registry = world.resource::<AppTypeRegistry>().read();
     let files = scene::files_now(world).only_names();
     let asked = question.types.iter().take(MOST_ASKED);
     let asked = asked.filter_map(|name| registry.get_with_type_path(name.as_str()));
-    let mut waiting: VecDeque<TypeId> = asked.map(TypeRegistration::type_id).collect();
+    let mut waiting: Vec<TypeId> = asked.map(TypeRegistration::type_id).collect();
     let mut seen = HashSet::new();
     let mut found = BTreeMap::new();
-    let mut left = BTreeSet::new();
-    let mut room = most;
-    while let Some(next) = waiting.pop_front() {
+    while let Some(next) = waiting.pop() {
         if seen.len() == MOST_TYPES || !seen.insert(next) {
             continue;
         }
@@ -66,65 +55,11 @@ pub(super) fn describe_at_most(
             continue;
         };
         let name = kind.type_info().type_path();
-        if room == 0 {
-            left.insert(name);
-            continue;
-        }
-        let mut inside = Vec::new();
-        let one = describe_one(&registry, &files, kind, &mut inside);
-        // The first one always fits, so that each question brings the app further.
-        match room.checked_sub(size(&one)) {
-            None if !found.is_empty() => {
-                room = 0;
-                left.insert(name);
-                continue;
-            }
-            rest => room = rest.unwrap_or_default(),
-        }
-        waiting.extend(inside);
-        found.insert(name, one);
+        found.insert(name, describe_one(&registry, &files, kind, &mut waiting));
     }
     let mut described = DescribedTypes::default();
     described.types = found.into_values().collect();
-    described.left = left.into_iter().map(Into::into).collect();
     described
-}
-
-/// Counts about what a type takes in a message.
-fn size(one: &message::TypeInfo) -> usize {
-    let text = |text: &Option<SceneText>| text.as_ref().map_or(0, |text| text.as_str().len());
-    let fields = |fields: &[FieldInfo]| -> usize {
-        let sizes = fields.iter().map(|field| {
-            BYTES_OF_ONE + text(&field.name) + field.of.as_str().len() + text(&field.help)
-        });
-        sizes.sum()
-    };
-    let kind = match &one.kind {
-        ValueKind::Fields { fields: all } => fields(all),
-        ValueKind::Choices { choices } => {
-            let sizes = choices.iter().map(|choice| {
-                let name = choice.name.as_str().len();
-                BYTES_OF_ONE + name + text(&choice.help) + fields(&choice.fields)
-            });
-            sizes.sum()
-        }
-        _ => BYTES_OF_ONE,
-    };
-    let start = one.start.as_ref().map_or(0, size_of_value);
-    BYTES_OF_ONE + one.name.as_str().len() + text(&one.help) + kind + start
-}
-
-fn size_of_value(value: &ValueNow) -> usize {
-    let inside = match value {
-        ValueNow::One(text) | ValueNow::Locked { text, .. } => text.as_str().len(),
-        ValueNow::Fields(values) => values.iter().map(size_of_value).sum(),
-        ValueNow::Choice { name, values } => {
-            let values: usize = values.iter().map(size_of_value).sum();
-            name.as_str().len() + values
-        }
-        _ => 0,
-    };
-    BYTES_OF_ONE + inside
 }
 
 fn describe_one(
@@ -218,7 +153,7 @@ fn named<'f>(
         FieldInfo {
             name: Some(field.name().into()),
             of: field.type_path().into(),
-            limits: limits(field.custom_attributes(), field.type_id()),
+            limits: limits(field.custom_attributes()),
             help: help(field.docs()),
         }
     });
@@ -234,7 +169,7 @@ fn unnamed<'f>(
         FieldInfo {
             name: None,
             of: field.type_path().into(),
-            limits: limits(field.custom_attributes(), field.type_id()),
+            limits: limits(field.custom_attributes()),
             help: help(field.docs()),
         }
     });
@@ -248,9 +183,43 @@ fn list(of: TypeId, name: &str, inside: &mut Vec<TypeId>) -> ValueKind {
 
 /// Says what a type is that has no others inside it.
 fn one_value(kind: TypeId) -> Option<ValueKind> {
-    if let Some(found) = whole(kind) {
-        return Some(ValueKind::Whole(of_type(found)));
+    macro_rules! whole_numbers {
+        ($($number:ty),*) => {
+            $(
+                if kind == TypeId::of::<$number>() {
+                    return Some(ValueKind::Whole(ValueLimits {
+                        least: Some(text(<$number>::MIN)),
+                        most: Some(text(<$number>::MAX)),
+                        below: None,
+                    }));
+                }
+            )*
+        };
     }
+    whole_numbers!(
+        i8,
+        i16,
+        i32,
+        i64,
+        i128,
+        isize,
+        u8,
+        u16,
+        u32,
+        u64,
+        u128,
+        usize,
+        NonZeroI8,
+        NonZeroI16,
+        NonZeroI32,
+        NonZeroI64,
+        NonZeroIsize,
+        NonZeroU8,
+        NonZeroU16,
+        NonZeroU32,
+        NonZeroU64,
+        NonZeroUsize
+    );
     macro_rules! ranges {
         ($($number:ty),*) => {
             $(
@@ -286,6 +255,46 @@ fn one_value(kind: TypeId) -> Option<ValueKind> {
     })
 }
 
+/// Reads the limits that stand at a field. Rust takes `@0.0..=1.0` for a range of `f64`, whatever the field is, so
+/// every kind of number counts. Nobody checks what a game writes there, so only ends that are in order go on.
+fn limits(notes: &CustomAttributes) -> ValueLimits {
+    macro_rules! of_numbers {
+        ($($number:ty),*) => {
+            $(
+                if let Some(range) = notes.get::<RangeInclusive<$number>>() {
+                    return in_order(range.start(), range.end(), false);
+                }
+                if let Some(range) = notes.get::<Range<$number>>() {
+                    return in_order(&range.start, &range.end, true);
+                }
+            )*
+        };
+    }
+    of_numbers!(
+        f32, f64, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+    );
+    ValueLimits::default()
+}
+
+fn in_order<T: PartialOrd + Debug>(least: &T, end: &T, is_below: bool) -> ValueLimits {
+    let (from, to) = (format!("{least:?}"), format!("{end:?}"));
+    let is_finite = |text: &str| text.parse::<f64>().is_ok_and(f64::is_finite);
+    let fits = if is_below { least < end } else { least <= end };
+    if !(fits && is_finite(&from) && is_finite(&to)) {
+        return ValueLimits::default();
+    }
+    let (most, below) = if is_below {
+        (None, Some(to.into()))
+    } else {
+        (Some(to.into()), None)
+    };
+    ValueLimits {
+        least: Some(from.into()),
+        most,
+        below,
+    }
+}
+
 /// Takes what stands above something in the code. Each line of it begins with the space behind `///`.
 fn help(words: Option<&str>) -> Option<SceneText> {
     let lines = words?.trim().lines();
@@ -293,4 +302,8 @@ fn help(words: Option<&str>) -> Option<SceneText> {
         .map(|line| line.strip_prefix(' ').unwrap_or(line))
         .collect();
     Some(lines.join("\n").into())
+}
+
+fn text(number: impl ToString) -> SceneText {
+    number.to_string().into()
 }
