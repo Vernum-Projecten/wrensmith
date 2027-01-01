@@ -434,9 +434,11 @@ Show the folder, and read how to give it to a friend. Requirements: SHP-1, SHP-3
 
 ### Editor settings
 
-Theme, contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
+Theme, contrast, text size, language, the direction of up and down in the 3D view, and privacy. Requirements: DSK-8, Q-7, SCN-13.
 
-![Editor settings screen: theme, contrast, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, contrast, text size, language, a switch that inverts up and down in the 3D view, and privacy](settings.jpg)
+
+![The same page in the light look on Windows, with up and down inverted](settings-light.jpg)
 
 ### Strong contrast
 
@@ -818,9 +820,13 @@ One window names every scene with unsaved work, before its tab, its project or t
 
 ![Unsaved work screen: two scenes with their folders, and buttons to close without saving, to cancel, or to save and close](unsaved.jpg)
 
-The window closes only when every scene is saved. Otherwise it stays and says why below that scene.
+The window closes only when every scene is saved. Otherwise it stays and says why below that scene. "Save a copy elsewhere…" stands there too, and opens the window of the system for choosing a place.
 
 ![Every state in the dark and the light: a save failed, it saves, newer work, another program changed the file, the file is gone, the app quits, and the tabs with a dot](unsaved-states.jpg)
+
+After the copy nothing can get lost, so the red button goes, and the window waits until you choose Close. When nothing is unsaved and only a game runs, the question is about that alone.
+
+![A copy is written and everything is safe, one of two scenes has its copy, the copy failed too, and the questions before a game stops: to close, to quit and to restart](safe-to-close.jpg)
 
 ### Update
 
