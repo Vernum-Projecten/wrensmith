@@ -13,7 +13,7 @@ ADR 0033 has two places at the top, Scene and Code, and opens everything else in
 expects that this gets crowded: the top says "Scene" while you work on a material, the tools for moving things stand
 above it, and tabs of every kind share one row.
 
-He compared four ways on 1 January 2027, with our own screens:
+The owner compared four ways on 1 January 2027, with our own screens:
 
 | Way | Good | Not good |
 | --- | --- | --- |
