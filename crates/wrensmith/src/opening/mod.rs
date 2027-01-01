@@ -44,7 +44,7 @@ use wrensmith_project::{ProjectRoot, readable};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::project::{Found, Project};
-use crate::{MainWindow, home, projects, tasks, tools};
+use crate::{MainWindow, home, process, projects, tasks, tools};
 use look::{Asked, Looked};
 use refusal::Refusal;
 
@@ -78,7 +78,11 @@ pub(crate) fn add_items(menus: &mut Menus) {
 }
 
 pub(crate) fn connect(cx: &mut App) {
-    cx.on_action(|_: &OpenProject, cx| choose_folder(cx));
+    cx.on_action(|_: &OpenProject, cx| {
+        // The Dock menu asks while another app is in front.
+        process::come_forward(cx);
+        choose_folder(cx);
+    });
 }
 
 /// Asks the system for a folder, and opens it.

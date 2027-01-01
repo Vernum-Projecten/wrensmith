@@ -60,9 +60,12 @@ pub(super) fn open(request: &Request, cx: &mut App) {
 }
 
 /// Brings the window that a person used last to the front.
-fn come_forward(cx: &mut App) {
+pub(crate) fn come_forward(cx: &mut App) {
     cx.activate(true);
-    if let Some(window) = last_used(cx) {
+    // On Windows GPUI presses Alt for this, which a window in front would hear.
+    if cx.active_window().is_none()
+        && let Some(window) = last_used(cx)
+    {
         // NOTE: no specification governs this: our own design. A window that closes at this
         // moment cannot come forward.
         drop(window.update(cx, |_, window, _| window.activate_window()));
@@ -70,7 +73,6 @@ fn come_forward(cx: &mut App) {
 }
 
 fn last_used(cx: &App) -> Option<AnyWindowHandle> {
-    cx.active_window()
-        .or_else(|| cx.window_stack()?.first().copied())
-        .or_else(|| cx.windows().first().copied())
+    let front = cx.window_stack().and_then(|all| all.first().copied());
+    front.or_else(|| cx.windows().first().copied())
 }
