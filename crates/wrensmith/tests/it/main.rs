@@ -46,6 +46,7 @@ mod painted;
 )]
 mod person;
 mod playing;
+mod project_menu;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod project_settings;
 mod projects;

@@ -42,6 +42,7 @@ pub(crate) struct Scene {
 pub(crate) fn draw_all(to: &Path) -> Made {
     right_to_left(to)?;
     home(to)?;
+    menu(to)?;
     computers(to)?;
     #[cfg(unix)]
     waits(to)?;
@@ -295,9 +296,73 @@ fn remember(desk: &Desk, folders: &[(PathBuf, &str, i64)]) -> Made {
     let now = jiff::Timestamp::now();
     for (folder, name, minutes) in folders.iter().rev() {
         let then = now - jiff::SignedDuration::from_mins(*minutes);
-        file.opened(&ProjectRoot::open(folder)?, name, name, then)?;
+        let package = folder.file_name().and_then(|name| name.to_str());
+        let package = package.ok_or("no text")?;
+        file.opened(&ProjectRoot::open(folder)?, package, name, then)?;
     }
     Ok(())
+}
+
+/// The menu of projects with one, with a few and with many.
+pub(crate) fn menu(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let game = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&game)?;
+    scene.click("trust")?;
+    scene.wait_for("project")?;
+    scene.click("project-menu")?;
+    scene.draw("menu-one", to)?;
+    drop(scene);
+
+    let desk = new_desk()?;
+    let mut listed = Vec::new();
+    for (folder, name) in [
+        ("evolution", "evolution"),
+        ("creature-lab", "Creature Lab"),
+        ("little-world", "Little World"),
+        ("space-race", "Space Race"),
+        (
+            "school/year-three/second-half/the-very-long-voyage-of-the-smallest-ship",
+            "The Very Long Voyage of the Smallest Ship in the Widest Sea",
+        ),
+        ("puzzle-dungeon", "Puzzle Dungeon"),
+        ("生き物", "生き物"),
+    ] {
+        let game = desk.game(folder, "fn main() { bevy::run() }\n")?;
+        let manifest = game.join("Cargo.toml");
+        let text = fs::read_to_string(&manifest)?;
+        let title = format!("{text}\n[package.metadata.wrensmith]\nname = \"{name}\"\n");
+        desk::write(&manifest, &title)?;
+        listed.push((game, name, 60));
+    }
+    for number in 1..=12 {
+        let game = desk.game(&format!("trial-{number}"), "fn main() {}\n")?;
+        listed.push((game, "Trial", 90_000));
+    }
+    remember(&desk, &listed)?;
+    let (gone, _, _) = listed.get(3).ok_or("no fourth project")?;
+    fs::remove_dir_all(gone)?;
+    let mut scene = Scene::open(desk)?;
+    scene.wait_for("projects")?;
+    scene.draw("menu-home", to)?;
+    for (game, _, _) in listed.iter().take(2).rev() {
+        let folder = game.to_str().ok_or("no text")?;
+        let data = serde_json::json!({ "folder": folder });
+        scene.run("projects::OpenRecent", Some(data))?;
+        scene.click("trust")?;
+        scene.wait_for("project")?;
+        scene.settle()?;
+    }
+    scene.draw("menu-closed", to)?;
+    scene.click("project-menu")?;
+    scene.draw("menu-many", to)?;
+    scene.draw_strong("menu-many", to)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "l a b");
+    scene.draw("menu-search", to)?;
+    type_keys(&mut scene.cx, window, "x x");
+    scene.draw("menu-nothing", to)
 }
 
 fn home(to: &Path) -> Made {

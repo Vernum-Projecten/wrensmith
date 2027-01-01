@@ -164,6 +164,17 @@ bar:
   panels: "Panels"
   sides: "Sides"
 
+# The button with the name of the project at the top left, and its menu.
+project_menu:
+  # A screen reader says it. %{name} is the project of this window.
+  button: "%{name}, go to another project"
+  tip: "Go to another project"
+  open_now: "Open now"
+  opened_before: "Opened before"
+  # Behind the project that this window shows, for a screen reader.
+  here: "in this window"
+  all: "All projects"
+
 palette:
   placeholder: "Find a command"
   nothing: "No command has these words"

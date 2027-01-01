@@ -14,7 +14,7 @@
 //! behind the folder, only the screens around opening a project are drawn, with `library` only those about the library
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
-//! version, with `background` only the list of work in the background, with `scenes` only those with the 3D view, and
+//! version, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
 //! with `work` only those of adding and saving. These need the engine:
 //! `cargo build -p wrensmith_engine`.
 
@@ -92,6 +92,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(2).as_deref() {
         Some("projects") => return projects::draw_all(&folder),
         Some("library") => return projects::library(&folder),
+        Some("project-menu") => return projects::menu(&folder),
         Some("scenes") => return scenes::draw_all(&folder),
         Some("work") => return scenes::work(&folder),
         Some("tree") => return scenes::tree(&folder),

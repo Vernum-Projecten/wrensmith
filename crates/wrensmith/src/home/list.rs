@@ -25,7 +25,6 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
 };
 use jiff::Timestamp;
-use wrensmith_project::recent::ProjectPlace;
 
 use super::NewProject;
 use crate::computer::{self, Computer, ShowComputer};
@@ -33,8 +32,8 @@ use crate::language::Text;
 use crate::opening::{self, OpenProject};
 use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text, tip};
 use crate::projects::{
-    self, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread, is_missing,
-    words,
+    self, Badge, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread,
+    is_missing, state_of, words,
 };
 use crate::theme::TextSizes;
 use crate::window::reading;
@@ -53,6 +52,7 @@ pub(super) struct ProjectList {
 #[derive(Clone)]
 struct Row {
     folder: PathBuf,
+    badge: Badge,
     name: SharedString,
     place: SharedString,
     /// When it was opened, how far its build is, or why it cannot be opened.
@@ -388,22 +388,23 @@ impl Rows {
 fn row(entry: &Entry, projects: &Projects, cx: &App) -> Row {
     let folder = entry.project.folder.raw();
     let open = projects.open_in(folder);
+    let name = entry.project.name.to_string();
     let mut opened = None;
     let state = match (open, entry.place) {
         (Some(open), _) => open.read(cx).status(),
-        (None, Some(ProjectPlace::Gone)) => Text::new("projects.state.gone").into(),
-        (None, Some(ProjectPlace::DiskMissing)) => Text::new("projects.state.disk_missing").into(),
-        (None, Some(ProjectPlace::NoProject)) => Text::new("projects.state.no_project").into(),
-        (None, Some(ProjectPlace::Unknown)) => Text::new("projects.state.unknown").into(),
-        (None, Some(ProjectPlace::Present) | None) => entry.project.opened.map_or_default(|then| {
-            let when = moments::when(then, Timestamp::now(), cx);
-            opened = Some(when.full.into());
-            words::opened(when.words)
-        }),
+        (None, place) => match state_of(place) {
+            Some(why) => why.into(),
+            None => entry.project.opened.map_or_default(|then| {
+                let when = moments::when(then, Timestamp::now(), cx);
+                opened = Some(when.full.into());
+                words::opened(when.words)
+            }),
+        },
     };
     Row {
         folder: folder.clone(),
-        name: entry.project.name.to_string().into(),
+        badge: Badge::of(&name, entry.project.package.raw()),
+        name: name.into(),
         place: words::folder(folder, projects.home()),
         state,
         opened,
@@ -461,11 +462,6 @@ impl ListDelegate for Rows {
     ) -> Option<Self::Item> {
         let row = self.at(index)?.clone();
         let is_selected = self.selected == Some(index);
-        let icon = if row.is_missing {
-            IconName::FolderX
-        } else {
-            IconName::Folder
-        };
         let state_colour = if row.is_missing {
             cx.theme().warning
         } else if row.is_open {
@@ -507,7 +503,7 @@ impl ListDelegate for Rows {
                     .flex_row_dir(cx)
                     .w_full()
                     .gap_3()
-                    .child(mark(icon).text_color(cx.theme().muted_foreground))
+                    .child(row.badge.draw(rems(2.), cx))
                     .child(
                         v_flex()
                             .flex_1()

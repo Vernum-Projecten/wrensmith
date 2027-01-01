@@ -592,6 +592,12 @@ stand there, with a tooltip.
 - When a window closed during a build, the start screen says that the build stopped and that its
   finished parts are kept.
 - The house at the start of the top bar of a project shows all projects. The project stays open.
+- Beside it stands the project of the window, with its badge and its name. It opens a menu with a search field, "New
+  project…", "Open project…", the projects that are open now and those that were opened before, and "All projects". An
+  open project comes to the front with its own window. Enter leads to another project than the one of this window, and
+  the menu keeps its size while you type.
+- The badge of a project has the first letters of its name on a colour. The colour comes from the name of the package,
+  so it stays when you give the game another name.
 - A question about a project stands in its own window or in the start screen, and never in the window
   of another project.
 

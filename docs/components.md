@@ -48,6 +48,8 @@ Six things to know for every component:
 | Pages of Home and Settings | `Sidebar` | Collapsed it is 48 pixels at every text size, and cuts its icons at 200%. The start screen then shows a column of `Button` |
 | Place in the assets | `Breadcrumb` | |
 | Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights. The heights need `variable_item_height`. While it is not drawn it cannot have the focus, so the page has a focus of its own |
+| The badge of a project | `Avatar` of [Base](https://gpui-kit.com/base/primitives/avatar) | The finished `Avatar` chooses its colour from the letters, and takes no other. Two projects with the same letters would look the same, and its contrast is 4.5 to 1, where our strong themes have 7 to 1. So the letters and the colour are ours, in `projects/badge.rs` and `theme/tints.rs` |
+| The menu of projects | `Popover` with `Input` and `List` | The field stands outside of the list, because there are two buttons between them. A wrapper with the key context `List` gives it the arrow keys |
 | Groups in the inspector | `Collapsible` or `Accordion` | |
 | A number with X, Y, Z or a unit | `NumberInput` with `stepper(false)`, prefix and suffix | It takes only a point for decimals |
 | On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse. A segmented `TabBar` shows its choice too weakly in the dark |

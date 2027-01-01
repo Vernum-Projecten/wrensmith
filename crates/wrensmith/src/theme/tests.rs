@@ -11,8 +11,8 @@ use wrensmith_desktop::look::{self as desktop, ChosenColours, SystemLook};
 
 use super::palette::Palette;
 use super::{
-    Brightness, Contrast, Current, InterfaceSize, Look, ROOT, SMALL, colours, has_chosen_colours,
-    is_strong, lacks_contrast, scale, set_look, system_has, told,
+    Brightness, Contrast, Current, InterfaceSize, Look, ROOT, SMALL, TINTS, colours,
+    has_chosen_colours, is_strong, lacks_contrast, scale, set_look, system_has, tint, told,
 };
 
 /// Returns how bright a colour is, from 0 to 1.
@@ -646,4 +646,17 @@ fn the_app_follows_the_system_until_the_person_chooses(cx: &mut TestAppContext) 
         system_has(ThemeMode::Dark, cx);
         assert!(!cx.theme().is_dark());
     });
+}
+
+/// A badge has small letters on its colour, in every theme.
+#[gpui_kit::test]
+fn the_letters_on_each_tint_can_be_read(cx: &mut TestAppContext) {
+    for (palette, contrast_of_look) in Palette::ALL {
+        theme(palette, contrast_of_look, cx);
+        for place in 0..TINTS {
+            let tint = cx.update(|cx| tint(place, cx));
+            let found = contrast(tint.text, tint.fill);
+            assert!(found >= 7., "{} has {found} at {place}", palette.name);
+        }
+    }
 }

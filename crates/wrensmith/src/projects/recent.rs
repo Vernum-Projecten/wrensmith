@@ -32,6 +32,17 @@ pub(crate) struct Entry {
     pub(crate) place: Option<ProjectPlace>,
 }
 
+/// Says what is wrong with the place of a project, or that nobody could look.
+pub(crate) fn state_of(place: Option<ProjectPlace>) -> Option<Text> {
+    Some(match place? {
+        ProjectPlace::Gone => Text::new("projects.state.gone"),
+        ProjectPlace::DiskMissing => Text::new("projects.state.disk_missing"),
+        ProjectPlace::NoProject => Text::new("projects.state.no_project"),
+        ProjectPlace::Unknown => Text::new("projects.state.unknown"),
+        ProjectPlace::Present => return None,
+    })
+}
+
 /// Why the list cannot be shown.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Unread {
