@@ -227,7 +227,7 @@ fn list(this: &Entity<InTheBar>, window: &Window, cx: &App) -> AnyElement {
         ("work-earlier", Text::new("work.earlier"), finished),
     ] {
         if !part.is_empty() {
-            let label = muted(id, title, cx).px_4().pt_2();
+            let label = div().px_4().pt_2().child(muted(id, title, cx));
             let has_line = !rows.is_empty();
             rows.push(with_line(label, has_line, cx).into_any_element());
             rows.extend(part);
