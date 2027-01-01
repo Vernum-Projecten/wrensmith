@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Lets the real app update itself, with the keys as a person can, and looks whether the settings and the project stay.
+#   update.sh <folder for the pictures> <folder with the project "played"> <older .dmg> <version it becomes> <log of the server>
+# crates/wrensmith_project/examples/new_project.rs makes the project and the settings, and gives "Check for updates" F6.
+# It takes the keyboard and changes /Applications, so only a workflow may start it.
+set -euo pipefail
+
+[[ -n "${GITHUB_ACTIONS:-}" ]] || { echo "error: it takes the keyboard, so only a workflow may start it" >&2; exit 1; }
+pictures="$1" project="$(cd "$2" && pwd)/played" version="$4" log="$5"
+settings="$HOME/Library/Application Support/eu.wrensmith.Wrensmith/settings.toml"
+recent="$HOME/Library/Application Support/eu.wrensmith.Wrensmith/data/recent.toml"
+app=/Applications/Wrensmith.app
+program="$app/Contents/MacOS/wrensmith"
+mkdir -p "$pictures"
+picture() { screencapture -x "$pictures/update-$1.png" || echo "there is no picture \"$1\""; }
+fail() { picture failed; echo "error: $*" >&2; exit 1; }
+runs() { pgrep -f "^$program( |\$)" > /dev/null; }
+tell() { osascript -e "tell application \"System Events\" to $1"; }
+windows() { tell 'count windows of (first process whose name is "wrensmith")' 2> /dev/null || echo 0; }
+wait_for_window() {
+  for _ in $(seq 60); do [[ "$(windows)" -gt 0 ]] && return; sleep 1; done
+  fail "the app has no window after a minute"
+}
+tab=48 return=36 escape=53 f6=97
+press() {
+  local key
+  tell 'set frontmost of (first process whose name is "wrensmith") to true' || echo "the app did not come to the front"
+  for key in "$@"; do sleep 1; tell "key code $key"; done
+}
+files() { (cd "$project" && find . -type f -exec shasum -a 256 {} + | sort -k 2); }
+
+cp "$settings" "$pictures/settings-before.toml"
+files > "$pictures/files-before.txt"
+# The version of Bevy stands in these, and an update of the app never moves a project to another one (ADR 0032).
+for one in Cargo.toml Cargo.lock wrensmith.toml; do
+  grep -qF "./$one" "$pictures/files-before.txt" || fail "the project has no $one"
+done
+place="$(mktemp -d)"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$place" "$3"
+ditto "$place/Wrensmith.app" "$app"
+hdiutil detach -quiet "$place"
+old="$("$program" --version)"
+echo "before: $old"
+[[ "$old" != "wrensmith $version" ]] || fail "the app has the new version already"
+open "$app" --args "$project"
+wait_for_window
+sleep 15
+# The focus stands on "Cancel". Behind it comes "Open without trust".
+press "$tab" "$return"
+sleep 10
+grep -qF "$project" "$recent" || fail "the app does not remember the project"
+picture opened
+press "$f6"
+sleep 10
+picture offered
+# The focus stands on the button that changes nothing. Behind it comes "Install update".
+press "$tab" "$return"
+for _ in $(seq 60); do grep -q "GET /Wrensmith-$version-macos-arm64.tar.gz" "$log" && break; sleep 1; done
+grep -q "GET /Wrensmith-$version-macos-arm64.tar.gz" "$log" || fail "the app downloads nothing"
+sleep 60
+picture ready
+# Again from the start, because the button for the download is gone. Behind "Close" comes "Restart".
+press "$escape" "$f6"
+sleep 5
+press "$tab"
+picture restart
+press "$return"
+for _ in $(seq 90); do [[ "$("$program" --version 2> /dev/null)" = "wrensmith $version" ]] && break; sleep 1; done
+now="$("$program" --version)"
+echo "after: $now"
+[[ "$now" = "wrensmith $version" ]] || fail "the app is still $now"
+sleep 10
+runs || fail "the new version did not start"
+wait_for_window
+sleep 10
+picture after
+cmp "$settings" "$pictures/settings-before.toml" || fail "the settings are others"
+grep -qF "$project" "$recent" || fail "the project is not in the list any more"
+files | diff "$pictures/files-before.txt" - || fail "a file of the project changed"
+echo "the real app became $version, with its settings and the project"

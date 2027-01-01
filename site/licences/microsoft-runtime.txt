@@ -1,0 +1,16 @@
+Terms for the parts of Microsoft in Wrensmith for Windows
+
+Our own code is under the MIT licence or Apache 2.0, as you choose. These terms do not change that.
+
+The programs for Windows also hold parts of the C and C++ runtime of Microsoft: wrensmith.exe, wrensmith_engine.exe and dxcompiler.dll. These parts belong to Microsoft and its suppliers. Microsoft wants everybody who gets them to agree to terms that protect them. So these terms are for these parts alone:
+
+1. You may use, copy and pass on the parts only as part of Wrensmith.
+2. You may not take them out, offer them on their own, rent or lease them, or change them.
+3. You may not work around their technical limits, reverse engineer, decompile or disassemble them, or try to get their source code in another way.
+4. You may not remove, hide or change notices of Microsoft or its suppliers in them.
+5. You may use them only as the law allows, and that includes the law on exports.
+6. Whoever gets them from you has to agree to these terms too.
+
+Where the law gives you more rights, you keep them. The same is true for a part that has an open licence of its own.
+
+You agree when you tick the box in the installer, or when you install Wrensmith without its window. If you do not agree, do not install it.

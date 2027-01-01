@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+// What Windows shows about our programs. Windows Installer replaces a file by the version in it.
+// Who includes this gives NAME and TITLE. resource.rs gives MAJOR, MINOR and PATCH.
+// https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource
+
+#define QUOTED(number) #number
+#define TEXT(number) QUOTED(number)
+#define VERSION TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH)
+
+1 VERSIONINFO
+FILEVERSION MAJOR, MINOR, PATCH, 0
+PRODUCTVERSION MAJOR, MINOR, PATCH, 0
+FILEOS 0x40004 // VOS_NT_WINDOWS32
+FILETYPE 0x1 // VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0" // English, in Unicode
+    BEGIN
+      VALUE "CompanyName", "Wrensmith contributors"
+      VALUE "FileDescription", TITLE
+      VALUE "FileVersion", VERSION
+      VALUE "InternalName", NAME
+      VALUE "LegalCopyright", "Copyright 2026 Wrensmith contributors"
+      VALUE "OriginalFilename", NAME ".exe"
+      VALUE "ProductName", "Wrensmith"
+      VALUE "ProductVersion", VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

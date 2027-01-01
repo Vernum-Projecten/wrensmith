@@ -22,6 +22,10 @@ published can never be used again. So the script looks at everything before the 
 
 2. After the merge, wait until the checks of `main` are green.
 3. Make a test release first, as below, when something in `packaging` or `.github` changed since the last one.
+   Start the [update trial](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/update-trial.yml) too, before the first
+   release and when something changed in how the app updates itself, starts, or keeps settings and projects:
+   `gh workflow run update-trial.yml --ref main`. The real app updates itself there on each system, and its settings and
+   its project have to stay. It takes more than an hour.
 4. Make the tag. The script shows the commit, its checks and the text, and asks twice. It signs the tag as this
    computer signs commits:
 
@@ -37,6 +41,19 @@ published can never be used again. So the script looks at everything before the 
    updates itself from them. Then the release is published, a job looks at it as somebody without rights does, and the
    website tells the apps.
 7. Look whether <https://wrensmith.eu/updates/0.x.json> names the new version.
+
+### The number of a version
+
+A version is three numbers, such as 0.1.0, and never has more. `packaging/version.sh` refuses 0.1.0-rc.1.
+
+Windows keeps a version as four numbers, and there is no place for text in them. So 0.1.0-rc.1, 0.1.0-rc.2 and 0.1.0
+would all be 0.1.0.0, and Windows Installer would take them for the same version. During an update it replaces a program
+only by one with a higher version, whatever the dates of the files say. A test release therefore has a number of its
+own, 0.0.N.
+
+Our fourth number is always 0, because Windows Installer ignores it in the version of a package. The first two can go up
+to 255, and the third up to 65,535. Both programs have the version in their properties
+(`crates/wrensmith/build/version.rc`), and `package.ps1` makes no package when one of them says something else.
 
 ### Checking a file
 

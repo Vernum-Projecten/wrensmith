@@ -73,7 +73,20 @@ users to agree to terms that protect the Distributable Code at least as much as 
 **The owner decided on 31 December 2026: we accept these terms for the linked parts, in our two programs and in our build of the
 compiler, and name the parts openly.** The [page with the licences](https://wrensmith.eu/licences/) names them, and goes into every package. An AI read the terms and is no
 lawyer, and no lawyer looked at this. It is unclear whether all linked parts are on the lists of Microsoft: the Universal C Runtime is, and we did not
-find the others. How our users hear of the terms is not decided yet.
+find the others.
+
+**The owner decided on 1 January 2027 how the users hear of it: a short text of our own, only for Windows, and a box to tick in the installer.**
+
+- **The text** is [microsoft-runtime.txt](https://wrensmith.eu/licences/microsoft-runtime.txt), in `site/licences`. It is for the parts of Microsoft alone. What a person may
+  do with our own code stays as it was. It stands there once: every package gets it with the other licences, so it lies beside the programs, and the installer shows the same file.
+- **The installer waits for the tick** before it installs, on its only page. "Install" is off until then, as in the pages that WiX brings.
+- **An update of the app asks nothing, because the person agreed to the same words before.** Our updater compares the text of the new version with
+  the installed one. When a word changed, the installer opens its page, and the person can agree or stay with the old version.
+- **An install without a window cannot ask.** The text says that whoever installs in this way agrees. We do not know whether that holds in
+  every country.
+- **We say nothing about warranty or damages of Microsoft in it.** The terms ask for words that protect the code, and we bind nobody to more than that.
+
+An AI wrote the text and these rules from the terms of Microsoft. No lawyer looked at them.
 
 These were the other choices:
 

@@ -46,6 +46,53 @@ fn an_older_app() -> Answer {
     Ok(())
 }
 
+/// The two questions that the updater asks about an app, with nothing switched off. The third app stands on each Mac of
+/// GitHub: <https://github.com/actions/runner-images/tree/main/images/macos>.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "WRENSMITH_INSTALLED and WRENSMITH_UNPACKED have to name the signed app, from its image and from its update"]
+fn only_our_app_is_of_our_team() -> Answer {
+    use wrensmith_update::Problem;
+    const OTHER: &str = "/Applications/Google Chrome.app";
+    const THEIRS: &str = "EQHXZ8M8AV";
+    let world = World::empty()?;
+    let mut setup = setup(
+        Version::new(0, 0, 0),
+        world.source(),
+        world.folders(),
+        world.app.clone(),
+    )?;
+    setup.team = Some(TEAM.to_owned());
+    let refused = |app: &Path| {
+        let found = setup.is_vouched_for(app, TEAM);
+        assert!(matches!(found, Err(Problem::NotTrusted(_))), "{found:?}");
+    };
+
+    let folder = tempfile::tempdir()?;
+    let without = crate::package::app(folder.path(), "0.1.0")?;
+    let words = ["--remove-signature", without.to_str().ok_or("no text")?];
+    crate::package::macos::tool("codesign", &words)?;
+    let found = setup.is_of_our_team(&without);
+    assert!(!matches!(found, Ok(true)), "{found:?}");
+    refused(&without);
+    println!("an app without a signature is not: {found:?}");
+
+    let other = Path::new(OTHER);
+    // So the next two say no because of the team, and not because of the app.
+    setup.is_vouched_for(other, THEIRS)?;
+    assert!(!setup.is_of_our_team(other)?);
+    refused(other);
+    println!("an app of another team is not");
+
+    for name in ["WRENSMITH_INSTALLED", "WRENSMITH_UNPACKED"] {
+        let app = PathBuf::from(env::var_os(name).ok_or(name)?);
+        assert!(setup.is_of_our_team(&app)?, "{name}");
+        setup.is_vouched_for(&app, TEAM)?;
+        println!("{name} is of our team, and Apple vouches for it");
+    }
+    Ok(())
+}
+
 /// Only the address of the files and the key of the file about versions are of this test.
 #[test]
 #[ignore = "WRENSMITH_RELEASE has to name a folder that release.sh fetched, and it installs what is in there"]

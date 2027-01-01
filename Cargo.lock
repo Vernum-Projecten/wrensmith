@@ -12510,6 +12510,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "bevy",
+ "embed-resource",
  "image",
  "ktx2",
  "libproc",

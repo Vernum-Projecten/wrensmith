@@ -1597,6 +1597,9 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://github.com/dmgbuild/dmgbuild>
 - Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
   then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- Finder on macOS 26.7.3 refuses the script `duplicate item "X.app" of disk "X"` with -8058, for our app and for
+  another one that Apple looked at. With a path (`POSIX file`), and with a drag of the mouse, it copies both. The
+  headers of the SDK do not name the number. Tried on 2027-01-01.
 - GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
@@ -1621,6 +1624,13 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   the signature of the whole package has to do it (issue 31).
   <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
   <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- During an update, Windows Installer keeps an installed file without a version when it was modified after it was
+  made. A file with a version replaces one without, and a higher version a lower one. A companion file is left out
+  only when the installed parent has a higher version. The version of a file is four numbers up to 65,535, and the one
+  of a package has three that count, up to 255, 255 and 65,535.
+  <https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/productversion>
+  <https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource> (2027-01-01)
 - An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
   deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
 - GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
@@ -2231,6 +2241,21 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   counts for these. The [list of the Windows SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist) names the
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
+
+Read again on 1 January 2027, for the text that our users agree to (ADR 0040):
+
+- **Which terms:** our installer was built on the image `windows-2025-vs2026`, version 20261213.340, with Visual Studio Enterprise 2026. Its terms are the
+  [Word file](https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual_Studio_2026-License-Enterprise_Professional_ENU-2-1.docx)
+  "Last Updated: October 1, 2025", with the SHA-256 `dd2ab92a7c2bb90dd509e16572707a34b13bc0bc09b9199d115f25594ac39053`. They can change at any time, so
+  somebody has to look at them again with a new Visual Studio.
+- **What protects the code there** ("Scope of license"): use "only as expressly permitted", and no way to "work around any technical limitations", "reverse engineer, decompile, or
+  disassemble the software, or otherwise attempt to derive the source code", "remove, minimize, block, or modify any notices", use it "in any way that is against the law", or "share, publish, rent, or
+  lease" it. "Applicable law" can give more rights.
+- **What we may pass on:** "You may permit distributors of your applications to copy and distribute the Distributable Code as part of those applications."
+- **How a person agrees** is not in the terms. They say "require distributors and external end users to agree", and nothing of a box, a window or an update.
+- **The page of the installer:** WiX 7.0.1 has the text, a box and a button that is off until then on one page,
+  [AdvancedWelcomeEulaDlg](https://github.com/wixtoolset/wix/blob/v7.0.1/src/ext/UI/wixlib/AdvancedWelcomeEulaDlg.wxs). We use its conditions, and not the page, because ours has another
+  design. The field for a long text shows [RTF](https://learn.microsoft.com/en-us/windows/win32/msi/scrollabletext-control).
 
 ## What Bevy draws wrong with DirectX 12
 
