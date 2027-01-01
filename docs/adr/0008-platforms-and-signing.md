@@ -58,9 +58,9 @@ it yet. The [research](../research.md#signing-on-windows) has the other ways.
 1. **[jsign](https://ebourg.github.io/jsign/) 7.7 signs both programs, the compiler for DirectX 12 and the `.msi`.** It asks
    Certum's service and makes the code of the phone app itself. It also knows Microsoft Artifact Signing, so a move to
    the company needs no other tool. `packaging/windows/sign.ps1` gets it by its hash, before a secret is there.
-2. **Its makers call the part for Certum a preview.** So `signtool` of Microsoft checks each signature, its time and the name.
-   When the secrets are there and one file is not signed right, the release stops. Without the secrets it goes on
-   unsigned and warns.
+2. **The part for Certum is new in jsign, since 15 December 2026.** So `signtool` of Microsoft checks each signature, its time and the name.
+   When the secrets are there and one file is not signed right, the release stops. With only one of the two it
+   stops too. Without both it goes on unsigned and warns, until the page about installing says that the download is signed.
 3. **The first real signature is made in a trial,** with `release.yml` started by hand on `main`, and never in a release.
 4. **A job of its own signs for Windows,** because only Windows makes an `.msi` with WiX. Both it and the one for
    macOS wait for the same jobs, so that one approval should let both begin. The trial shows whether it does.

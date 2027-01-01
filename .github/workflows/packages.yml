@@ -12,7 +12,7 @@ on:
     outputs:
       artifact:
         description: The number of the artifact with all packages.
-        value: ${{ jobs.attest.outputs.artifact }}
+        value: ${{ jobs.whole.outputs.artifact }}
       signed-for-windows:
         description: Whether there was a certificate for Windows.
         value: ${{ jobs.sign-windows.outputs.signed }}
@@ -25,6 +25,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/windows-download.yml
+    with:
+      plays-later: true # release.yml plays the signed one.
 
   linux:
     name: Linux
@@ -108,10 +110,14 @@ jobs:
         name: Is there a certificate?
         shell: bash
         env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
           CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
         run: |
-          if [[ -n "$CERTUM_OTP" ]]; then echo "signed=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::No certificate, so Windows will warn about this download"; fi
+          case "${CERTUM_EMAIL:+email}${CERTUM_OTP:+secret}" in
+            emailsecret) echo "signed=true" >> "$GITHUB_OUTPUT" ;;
+            "") echo "::warning::No certificate, so Windows will warn about this download" ;;
+            *) echo "::error::Only one of CERTUM_EMAIL and CERTUM_OTP is there"; exit 1 ;;
+          esac
       # When the certificate is there and this fails, the release stops.
       - name: Sign the programs
         if: steps.there.outputs.signed
@@ -205,17 +211,14 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # It starts nothing that was built, and it is the only job here that GitHub vouches for. So no step that builds our code
-  # can reach what signs the proof.
-  attest:
-    name: proof
+  # A job without a key, and without the proof, because it runs a tool of others.
+  whole:
+    name: all packages
     needs: [sign-windows, sign]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
-      attestations: write
       contents: read
-      id-token: write # GitHub vouches for this workflow with it.
     outputs:
       artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
@@ -234,16 +237,6 @@ jobs:
           MINISIGN="$(packaging/release.sh tool "$RUNNER_TEMP/minisign")"
           export MINISIGN
           packaging/release.sh whole packages
-      # The files as people download them, so after every signature. Everybody can read a proof for good.
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-        with:
-          subject-path: |
-            packages/*.dmg
-            packages/*.tar.gz
-            packages/*.msi
-            packages/*.AppImage
-            packages/*.deb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
@@ -252,3 +245,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
+
+  # The only job here that GitHub vouches for. It starts nothing but two actions of GitHub, so no step that builds our code
+  # can reach what signs the proof.
+  attest:
+    name: proof
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    needs: whole
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write # GitHub vouches for this workflow with it.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.whole.outputs.artifact }}
+          path: packages
+      # The files as people download them, so after every signature. Everybody can read a proof for good.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            packages/*.dmg
+            packages/*.tar.gz
+            packages/*.msi
+            packages/*.AppImage
+            packages/*.deb

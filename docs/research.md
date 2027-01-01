@@ -1465,7 +1465,7 @@ More facts of 1 January 2027:
 
 - SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
 - jsign 7.7 of 15 December 2026 (Apache-2.0, since 2012) signs `.exe`, `.dll` and `.msi` with
-  [Certum's cloud](https://ebourg.github.io/jsign/#example-certumcloud), and calls that a preview. We read its two files
+  [Certum's cloud](https://ebourg.github.io/jsign/#example-certumcloud). That part is new in this version. We read its two files
   for it: it sends the address and a code of six digits to `cloudsign.webnotarius.pl`, and never the secret.
 - Certum shows the secret in a QR code, behind a link that
   [works once and for 24 hours](https://files.certum.eu/documents/manual_en/SimplySign-Instruction-manual-iOS-6-1-2.pdf). A new

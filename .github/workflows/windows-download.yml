@@ -9,6 +9,11 @@ on:
   workflow_dispatch:
   # packages.yml calls it.
   workflow_call:
+    inputs:
+      plays-later:
+        description: Whether the caller signs the package and plays a game with that one.
+        type: boolean
+        default: false
     # Any job of a run can put another artifact in the place of one with a name, and the play jobs run code of others.
     # Its number changes then, so what is packed, signed or published goes by the number:
     # https://github.com/actions/upload-artifact/blob/v7.0.2/README.md#overwriting-an-artifact
@@ -221,6 +226,7 @@ jobs:
 
   play:
     name: play
+    if: ${{ !inputs.plays-later }}
     needs: package
     runs-on: windows-latest
     timeout-minutes: 75

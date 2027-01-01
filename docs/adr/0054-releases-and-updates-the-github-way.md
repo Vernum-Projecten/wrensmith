@@ -56,7 +56,7 @@ checks the proof of each file, and only then publishes. This is held against the
 | The proof is signed by the platform | With a key that lives for minutes, which Sigstore gives to the identity of the workflow | The same check |
 | No step that builds can reach what signs the proof | Only the last job may ask for that identity (`id-token: write`). It starts nothing that was built. The jobs that build may only read the repository | The permissions in the file |
 | No step that builds can change what the proof says | GitHub fills in the workflow, the commit and the tag. The names and hashes of the files come from our jobs, and SLSA allows that | The action and GitHub's word |
-| Builds run on a hosted platform | Only computers of GitHub, and the check refuses others | The release checks it |
+| Builds run on a hosted platform | Only computers of GitHub | `runs-on` of each job. The check of the proof sees it for the last job alone |
 | No build can reach another one, or leave something for the next | Each job gets a new computer | GitHub's word |
 | Nothing comes from a cache that another build could fill | No job of this workflow restores a cache | The files |
 
