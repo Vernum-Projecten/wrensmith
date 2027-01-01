@@ -127,6 +127,11 @@ to hear what you miss when you make games with Bevy today. Read
 [ACCESSIBILITY.md](ACCESSIBILITY.md) says what we aim for and how to report something that
 stands in your way.
 
+## Who makes it
+
+[Ruben Talstra](https://github.com/rubentalstra) maintains Wrensmith, and Vernum Projecten B.V. started it. It is free
+and open source, and nobody sells it.
+
 ## Made with AI
 
 AI writes much of Wrensmith under a person's direction, including the logo and the
