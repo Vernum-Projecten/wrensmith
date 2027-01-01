@@ -9,9 +9,9 @@ use std::{fs, thread, time};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 
+#[cfg(unix)]
 use crate::desk::wait_until;
 use crate::desk::{Desk, write};
-#[cfg(unix)]
 use crate::focus::lost;
 use crate::person::*;
 use crate::scenes::{HUT, act_with, activate, choose, draws, open_and_trust, prepare, starts};
