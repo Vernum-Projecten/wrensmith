@@ -41,7 +41,7 @@ The bar with the places ([ADR 0057](adr/0057-places-at-the-left.md)) grows with 
 | Release | What comes into the window |
 | --- | --- |
 | 0.3.0 | The bar with Scene and Code. Home and the project at the top left, and the icons of the panels |
-| 0.4.0 | The branch at the top left |
+| 0.4.0 | Git as a place, and the branch at the top left |
 | 0.5.0 | The agent at the right edge, and the terminal at the bottom |
 | 0.7.0 | Animation, first for frames of pictures |
 | 0.8.0 | Materials |

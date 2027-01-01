@@ -123,7 +123,8 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
-| Show names, for the bars at the left and the right | | DSK-7 | 1 |
+| Places, with each place and its name | | DSK-7 | 1 |
+| Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1 |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
@@ -136,6 +137,10 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Larger, Smaller, Normal size | `Mod++`, `Mod+-`, `Mod+0` | DSK-15 | 1, in the app |
 | As the system, Light, Dark | | DSK-4 | 1, in the app |
 | Strong contrast, on or off | | Q-18 | 1, in the app |
+
+The cog at the top right repeats these entries: Settings…, Project settings…, Shortcuts, AI tools…, the look and the strong
+contrast under Theme, the three sizes under Text size, the layouts under Layout, and Check for updates…. Planned for
+0.3.0. An entry comes when its feature works.
 
 ## Only in the command palette
 
@@ -227,7 +232,7 @@ has "Start using Git…".
 | Open on GitHub, or the server of the project | GIT-10 | 2 |
 
 The branch at the top left opens a shorter menu: Pull, Commit, Push, New branch and the branches with a search field.
-Planned for 0.4.0.
+Commit… leads to the place Git, here and in that menu. Planned for 0.4.0.
 
 ## Tools
 
@@ -320,7 +325,7 @@ opens it at the chosen row with `Shift+F10` too.
 | On | Items |
 | --- | --- |
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
-| A scene in the list | Open, Rename, Duplicate, Show in Finder or the file manager, Delete |
+| A scene in the list | Open, Rename, Duplicate, Delete, Show the file |
 | The bar with the places | Show names |
 | A tab of the terminal | New terminal, Rename, End |
 | A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |

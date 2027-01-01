@@ -19,29 +19,31 @@ He compared four ways on 1 January 2027, with our own screens:
 | Two places, as in ADR 0033 | Little to learn | What the top says is often not what you do |
 | All places at the top | Known from Blender and Godot | Seven words push Play aside and do not fit in a small window. Nothing leads you back |
 | One thing at a time | The calmest | Slow for someone who goes from a material to code and back all day |
-| Places at the left | Calm and quick, and opening a thing leads you there and back | Someone new has to learn seven icons, or show their names |
+| Places at the left | Calm and quick, and opening a thing leads you there and back | Someone new has to learn the icons, or show their names |
 
 Renzora, an editor that is also made with Bevy, has five such places. Opening a document brings its place there
 ([sources](../research.md#where-other-editors-put-their-tools)).
 
 ## Decision
 
-1. **A bar at the left has the places:** Scene, Materials, Effects, Animation, Menus, Sound and Code.
+1. **A bar at the left has the places:** Scene, Materials, Effects, Animation, Menus, Sound, Code and
+   Git.
 2. **Something gets a place when you work on it apart from the scene and it has tools of its own.** Ground, light,
    paths and physics stay in Scene, because they need the world around them. A cutscene belongs to Animation, a template
-   to Scene and the mixer to Sound.
+   to Scene and the mixer to Sound. Git fits this rule too. The project settings do not, and stay a page without a place.
 3. **A place appears in the release that builds it.** Nobody sees an empty one.
 4. **Opening a thing brings its place.** "Back" returns to the same thing in the same scene. You still open it in the
    ways of ADR 0033: a double-click or Enter in the assets, or the button beside its name in the inspector.
 5. **Each place keeps its own tabs, tools, panels and their sizes,** for each project. Undo changes what is open in the
    place. The inspector and the agent are the same two panels everywhere.
-6. **The bar shows icons, and each has its name in a tip.** "Show names" puts the names below them. Only the person
-   changes the width of the bar.
+6. **The bar shows icons, and each has its name in a tip.** "Show names" puts the names below them, and is off at
+   first. Only the person changes the width of the bar.
 7. **The panels at the bottom open from the lower end of the same bar,** and the inspector and the agent from a narrow
    bar at the right. So the bottom has no row of tabs, and a hidden panel leaves no empty strip. They are Assets,
    Terminal, Console and Problems, and a place can add one. The terminal is the person's own shell. A panel hides with a
    minus, because nothing of it ends. An x ends or closes something.
 8. **Home, the project and its branch stand at the top left,** in this order. The branch leaves the bar at the bottom.
+   A cog at the far top right has a menu with the settings, the look, the text size and the layout.
 9. **In a window that is too narrow** the bars give way to one button at the top with the name of the place. Its menu
    has all of them.
 
@@ -57,5 +59,6 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
   below the middle.
 - `Sidebar` of GPUI Kit 1.2.0 folds to 48 pixels at every text size and cuts its icons at 200%
   ([components](../components.md)). We use it when a release repairs that. Otherwise the bar is a column of its buttons.
-- Icons without names are harder for someone new. The tips, "Show names" and opening things from the scene answer a part
-  of that. People who try the app show whether the names should be on at the first start.
+- The names are hidden at the first start too, which the owner decided on 1 January 2027. So a beginner learns an icon
+  from its tip, from the list of places with their names in the View menu and the command palette, and by opening things
+  from the scene. A screen reader always says the name.

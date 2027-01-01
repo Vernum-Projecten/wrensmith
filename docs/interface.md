@@ -129,7 +129,8 @@ of each.
 | M |           |     [selected] + message box  | component      |   |
 | S +-----------+-------------------------------+ of the thing   |   |
 | C | Assets                                    |                |   |
-| - | folders | previews of every asset         |                |   |
+| G | folders | previews of every asset         |                |   |
+| - |                                           |                |   |
 | A |                                           |                |   |
 | T |                                           |                |   |
 | C |                                           |                |   |
@@ -326,7 +327,7 @@ there. The chosen line is blue. A command that is on has a mark. The first Escap
 next one closes. An open menu closes when the palette opens.
 
 **The bars** have a fixed spot for each part. At the top stand home, the project, the branch, saving, playing, finding,
-checkpoints and the layout. At the bottom stand work, saving, errors, warnings and the MCP button.
+checkpoints and the cog. At the bottom stand work, saving, errors, warnings and the MCP button.
 
 ### The places
 
@@ -342,13 +343,17 @@ which place.
 | Menus | Lay out the title screen and what stands over the game | None |
 | Sound | Choose sounds and music, and mix them | Mixer |
 | Code | Write Rust, with the running game beside it | None |
+| Git | Commit your changes, see the history and answer pull requests | None |
 
 **The bar at the left**
 
 - Above are the places, and below a line the panels for the bottom. The chosen place has a blue field, and an open panel
   a grey one.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
-  and the command palette have **Show names**, which puts the names below the icons at both sides. The choice stays.
+  and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
+  first, and the choice stays.
+- **Three things say what an icon means** without its name: the tip, the name that a screen reader says, and the list of all
+  places with their names in the View menu and the palette ("Go to Materials"). Each new place comes with all three.
 - **Nothing else changes its width.** The pointer, the focus, a dot or a longer word never moves anything.
 - A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
   reader says "Code, not saved yet".
@@ -367,12 +372,24 @@ which place.
 - Undo, Redo and Save are about what is open in the place, and their tips name it: "Undo in creature_skin". Save all is
   in the File menu.
 - Play plays the game from every place, and the view of the place stays.
-- **Every place except Scene has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel 41` and
+- **Every place except Scene and Git has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel 41` and
   `creature_skin`. Back selects Kestrel 41 in the scene again. A file that you open from the assets has its folder there
   and no Back. The row is always there, so nothing moves.
 - Materials and Effects have a small picture of your scene at the left, where you see a change on the thing that you
   came from. Without such a thing the picture is not there.
 - When nothing is open, the place says what belongs in it, with a button that makes one and the newest ones to open.
+
+**In Git** the changed files and the message stand at the left, and the difference in the middle. Planned for 0.4.0.
+
+- Its icon has the number of changed files, without yellow, because a changed file is nothing to worry about. Above 99 it
+  says 99+. The tip says "Git: 6 changed files".
+- A row at the top has Back, what there is to push and to pull, then Changes, History and Pull requests, and Pull and
+  Push. The branch is not in it, because it stands at the top of the window.
+- Commit… in the menu of the branch and in the menu Git leads here. Back leads to where you were.
+- The bottom is hidden at first. The agent can be opened as everywhere. The button of the inspector stays and is off, and
+  its tip says "The inspector has nothing to show here".
+- A project without Git says "This project does not use Git yet", what Git is good for, and has the button "Start using
+  Git…". When Git is not on this computer, the button leads to Setup.
 
 **The terminal at the bottom** is your own shell in the folder of the project. It is planned for 0.5.0.
 
@@ -404,6 +421,10 @@ which place.
   disk is not connected". A long name or folder ends in dots and is whole in its tip.
 - The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
   Below Pull, Commit and Push stands in small words what each one does.
+
+**The cog** at the far top right opens a menu: Settings, Project settings, Shortcuts and AI tools, then Theme, Text size and
+Layout, which change at once, and Check for updates. Each entry also stands in one of the [menus](menus.md), so nothing
+is only there.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
 and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
@@ -457,7 +478,7 @@ moves them.
   timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
   few words what each one is for. **Add** puts something in the scene.
-- **A full page,** such as Git or the project settings, fills the room between the bars. No place is marked while it is
+- **A full page,** such as the project settings or the profiler, fills the room between the bars. No place is marked while it is
   open, and a click on a place brings back what was there.
 - **The editor settings are a window of their own.** You can move it beside the editor, and both keep
   working, so a new theme or text size shows at once in the editor. There is one settings window
@@ -467,8 +488,8 @@ moves them.
 - **Each open project has its own window.** A question that needs an answer first is a dialog
   inside the window that it is about.
 - **One place and one name.** A thing stands in one panel or page, and its tab, title and menu
-  item have the same name. The profiler and Git are pages, so they are not in the list of
-  panels. What an agent does is in the Agent tab.
+  item have the same name. The profiler is a page and Git a place, so they are not in the
+  list of panels. What an agent does is in the Agent tab.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
