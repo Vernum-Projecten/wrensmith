@@ -216,6 +216,8 @@ fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) 
 }
 
 /// The part that had the focus before the message can be gone when it closes, as an item of these menus is.
+/// The other systems have this row in the test above.
+#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn escape_closes_it_with_the_row_of_menus_too(cx: &mut TestAppContext) {
     cx.set_global(Menus::new(OperatingSystem::Linux));
