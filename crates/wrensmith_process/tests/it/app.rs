@@ -171,12 +171,14 @@ mod on_unix {
         let hangs = app.path("hangs").display().to_string();
         let mut setup = app.setup();
         setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
+        // The guard can still begin when the file is there, and one that hangs would stay behind after the test.
+        let is_a_start = "[ \"$1\" = --wrensmith-becomes-program ]";
         let text = std::fs::read_to_string(&setup.app)?;
         std::fs::write(
             &setup.app,
             text.replacen(
                 '\n',
-                &format!("\n[ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
+                &format!("\n{is_a_start} && [ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
                 1,
             ),
         )?;
