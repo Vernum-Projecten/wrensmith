@@ -808,7 +808,7 @@ opening:
   part_of: "Cargo builds it together with the workspace in %{folder}. Open that folder to work on it."
   without_bevy: "It is a Rust project, and it does not use Bevy."
   # Nothing is broken. The next look gets twice the time.
-  too_long: "The look took too long, because this computer was busy or its disk is slow. Nothing has to be wrong with the project, and what you said about it before still counts. Nothing of it runs until Wrensmith knows which programs it starts. The next look gets more time."
+  too_long: "The look took too long, because this computer was busy or its disk is slow. Your project can be fine. Nothing of it runs yet, and the next look gets more time."
   too_much: "Wrensmith found no Bevy game in the part that it looked at. Choose the folder of the game itself."
   without_program: "It uses Bevy, and it is a library without a program that can be started."
   bevy_too_old: "The game uses Bevy %{theirs}. This version of Wrensmith works with Bevy %{ours}. The guide of Bevy shows how to move a game to a newer version. Nothing was changed."
@@ -983,7 +983,7 @@ project:
   new_ai_files:
     one: "There is %{count} new file for AI tools that can start programs: %{names}. Look at it before you use an AI tool here."
     other: "There are %{count} new files for AI tools that can start programs: %{names}. Look at them before you use an AI tool here."
-  ai_files_late: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at the files for AI tools. Look at them yourself before you use an AI tool here, or open the project again later."
+  ai_files_late: "Wrensmith did not finish its look at the files for AI tools, because this computer was busy or its disk is slow. Look at them yourself before you use an AI tool here, or open the project again later."
   bevy:
     test_version: "This game uses a test version of Bevy. Wrensmith works with the released version, so some things can fail."
     not_published: "This game uses its own copy of Bevy. Wrensmith works with the released version, so some things can fail."
@@ -993,7 +993,7 @@ project:
     look: "Look at Git"
     changed: "Git would start programs here that you did not agree to. Wrensmith uses no Git in this project until you do."
     unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git in this project."
-    too_long: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at what Git would start here. It uses no Git in this project until it has."
+    too_long: "Wrensmith did not finish its look at what Git would start here, because this computer was busy or its disk is slow. It uses no Git in this project until it has."
     refused: "Git does not work in this repository, because it belongs to someone else or is not allowed. The build works without it."
     no_answer: "Git did not say where your own settings are. Wrensmith uses no Git in this project, and asks again when you look."
   no_repository:
