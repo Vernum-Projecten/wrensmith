@@ -211,9 +211,10 @@ fn follow_the_arrow_keys(contrast: desktop::Contrast, cx: &mut TestAppContext) {
                 let scale = window.scale_factor();
                 let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
                 let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
+                let bar = window.rem_size() * super::BAR;
                 let is_right = [
                     (seen.left(), row.left()),
-                    (seen.right(), row.right()),
+                    (seen.right(), row.right() - bar),
                     (seen.top(), row.top()),
                     (seen.bottom(), row.bottom()),
                 ];
