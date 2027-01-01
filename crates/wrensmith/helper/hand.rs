@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag,
-    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
-    ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber,
-    ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
+    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FindPlacesIn,
+    FollowDrag, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing,
+    PathInProject, ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove,
+    ThingNumber, ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -66,6 +66,20 @@ fn describe(question: DescribeTypes) -> DescribedTypes {
     }
     let mut found = DescribedTypes::default();
     found.types = types.into_values().collect();
+    found
+}
+
+/// Puts everything to one place in something else.
+fn places_in(question: FindPlacesIn) -> FoundPlaces {
+    let places = question.things.into_iter().map(|thing| ThingAt {
+        thing,
+        translation: Some([5.0, 0.0, 0.0]),
+        rotation: None,
+        scale: None,
+    });
+    let mut found = FoundPlaces::default();
+    found.places.extend(places);
+    found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
     found
 }
 
@@ -166,17 +180,7 @@ impl Hand {
                 }
                 reply.give(found);
             }
-            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
-                let places = question.things.into_iter().map(|thing| ThingAt {
-                    thing,
-                    translation: Some([5.0, 0.0, 0.0]),
-                    rotation: None,
-                    scale: None,
-                });
-                let mut found = FoundPlaces::default();
-                found.places.extend(places);
-                reply.give(found);
-            }
+            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
                 self.answer();

@@ -25,7 +25,7 @@ use crate::questions::refused;
 use crate::room::Room;
 
 /// The key of the part that holds the place of a thing.
-const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+pub(crate) const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// The mouse can rest for as long as somebody likes.
 const RESTS: Duration = Duration::from_hours(24);
@@ -430,6 +430,15 @@ pub(crate) fn edits(document: &Document, places: &[ThingAt]) -> Vec<Edit> {
         }
     }
     edits
+}
+
+/// How a thing says that it shows when what it is in shows.
+pub(crate) const INHERITED: &str = "bevy_camera::visibility::Visibility::Inherited";
+
+/// Writes a new group at this place. Bevy wants a `Visibility` on everything that holds things with one.
+pub(crate) fn group_at([x, y, z]: [f32; 3]) -> String {
+    let place = format!("translation: glam::Vec3 {{ x: {x:?}, y: {y:?}, z: {z:?} }}");
+    format!("#Group\n{TRANSFORM} {{ {place} }}\n{INHERITED}")
 }
 
 /// Returns the values of a place as a scene writes them.

@@ -33,6 +33,11 @@ impl Work<'_> {
                 Ok(vec![*thing])
             }
             Edit::Move { things, place } => self.move_things(things, place),
+            Edit::Gather {
+                things,
+                into,
+                relationship,
+            } => self.gather(things, into, relationship),
             Edit::SetValue {
                 things,
                 part,
@@ -128,6 +133,24 @@ impl Work<'_> {
             self.insert(*thing, list, before)?;
         }
         Ok(things)
+    }
+
+    fn gather(
+        &mut self,
+        things: &[ThingId],
+        into: &str,
+        relationship: &str,
+    ) -> Result<Vec<ThingId>, EditError> {
+        let things = self.outer(things)?;
+        let first = *things.first().ok_or(EditError::Nothing)?;
+        let (list, before) = self.resolve(&Place::Before(first), &BTreeSet::new())?;
+        let new = self.paste(list, before, into)?;
+        let holder = Holder::Thing {
+            thing: *new.first().ok_or(EditError::Nothing)?,
+            relationship: relationship.to_owned(),
+        };
+        self.move_things(&things, &Place::LastIn(holder))?;
+        Ok(new)
     }
 
     /// Whether the things stand behind each other in this place already.

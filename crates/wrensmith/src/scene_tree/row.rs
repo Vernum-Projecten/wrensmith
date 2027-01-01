@@ -122,7 +122,7 @@ pub(super) fn row(
         Some(look) => (
             look.icon(),
             match look {
-                Look::Light => theme.yellow,
+                Look::Light | Look::Folder => theme.yellow,
                 Look::Sound => theme.green,
                 Look::Camera | Look::Picture => theme.cyan,
                 Look::Thing => theme.blue,

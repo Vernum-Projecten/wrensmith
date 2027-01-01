@@ -1213,6 +1213,7 @@ reason:
   into_itself: "A thing cannot move into itself."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
@@ -1307,6 +1308,8 @@ things:
   one_is_hidden: "Something that is selected is hidden here. Show it first."
   hidden_is_gone: "Something hidden was in it and is gone too."
   one_is_locked: "Something that is selected is locked here. Unlock it first."
+  group: "Group"
+  ungroup: "Ungroup"
   hide_or_show: "Hide or show"
   lock_or_unlock: "Lock or unlock"
   duplicate: "Duplicate"
@@ -1314,6 +1317,7 @@ things:
   delete: "Delete"
   # Why one of these commands can do nothing now.
   why_not: "Choose a thing in the scene first."
+  why_no_ungroup: "Choose one group in the scene first."
 
 # The panel with the values of the selected thing.
 inspector:

@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, ListSteps, ListThings, PlaceThings, ReadThing, ReadTree,
-    Reason, ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text,
-    ThingHolder, ThingNumber, ThingPlace, Undo,
+    CopyThings, EditScene, GoToStep, GroupThings, ListSteps, ListThings, PlaceThings, ReadThing,
+    ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneCommand,
+    SceneEdit, Text, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
 };
 
 use super::engine::{FakeEngine, Manner};
@@ -347,5 +347,52 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     let (_, code, _) = refused(app.ask(goes(&[sun], ThingPlace::LastIn(children(window)))));
     assert_eq!(code, ReasonCode::NoPlaceInside);
     assert_eq!(tree(&app)?, before);
+    Ok(())
+}
+
+#[test]
+fn things_go_into_a_group_and_out_again() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [door, sun] = [1, 3].map(|at| all[at].info.thing);
+    let author = SceneAuthor::Person;
+    let edited = app.ask(GroupThings {
+        scene: scene(),
+        things: vec![sun, door],
+        author: author.clone(),
+    })?;
+    // It comes where the first one was, and the next choice is the group.
+    assert_eq!(
+        tree(&app)?,
+        ["House", ".Group", "..Door", "..Sun", ".Window"]
+    );
+    let [group] = edited.things[..] else {
+        return Err("one group".into());
+    };
+    assert!(
+        app.text().contains("x: 1.0, y: 2.0, z: 3.0"),
+        "{}",
+        app.text()
+    );
+    let ungroup = |group| UngroupThings {
+        scene: scene(),
+        group,
+        author: author.clone(),
+    };
+    // A door has a size, and the sun holds nothing.
+    for thing in [door, sun] {
+        let (_, code, _) = refused(app.ask(ungroup(thing)));
+        assert_eq!(code, ReasonCode::NotAGroup);
+    }
+    let edited = app.ask(ungroup(group))?;
+    assert_eq!(edited.things, [door, sun]);
+    assert_eq!(tree(&app)?, ["House", ".Door", ".Sun", ".Window"]);
+    for _ in 0..2 {
+        app.ask(Undo { scene: scene() })?;
+    }
+    assert_eq!(app.text(), TEXT);
     Ok(())
 }

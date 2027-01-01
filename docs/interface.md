@@ -264,6 +264,10 @@ it found with everything around that. `Enter` chooses the first one, and `Escape
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
 apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
 
+`Mod+G` puts what is selected into a new group, which comes in the place of the first thing and stands in the middle of
+them. Everything stays where it is in the world. A group has the sign of a folder. It is a thing that does nothing but hold others, so `Mod+Shift+G`
+takes the things out of it and removes it. Anything that is more than that says so and stays.
+
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
 a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.

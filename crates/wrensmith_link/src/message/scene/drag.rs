@@ -102,6 +102,8 @@ pub struct FindPlacesIn {
     pub things: Vec<ThingNumber>,
     /// What they go into, or nothing for the scene itself.
     pub inside: Option<ThingNumber>,
+    /// They go into a new thing there, which stands in the middle of them.
+    pub in_a_new_one: bool,
 }
 
 /// The answer to [`FindPlaces`] and [`FindPlacesIn`].
@@ -116,4 +118,6 @@ pub struct FoundPlaces {
     /// What cannot stay where it is, because something is scaled to nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost: Vec<ThingNumber>,
+    /// Where the new thing stands in the one that it is in, when there is one.
+    pub middle: Option<[f32; 3]>,
 }

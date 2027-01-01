@@ -74,7 +74,7 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
-| Group, Ungroup | `Mod+G` | SCN-43 | 1 |
+| Group, Ungroup | `Mod+G`, `Mod+Shift+G` in the 3D view and the tree | SCN-43 | 1, in the app |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
 | Put on the ground | `End` in the 3D view. The menu bar of macOS has it without its key | SCN-7 | 1, in the app |
@@ -304,6 +304,8 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
 | `SceneView && !Input` | `end` | Puts each selected thing on what is below it |
 | `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneTree && !Input` | `mod-g` | Puts what is selected into a new group |
+| `SceneTree && !Input` | `mod-shift-g` | Takes the things out of the selected group, which goes |
 | `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
 | `SceneTree && !Input` | `h` | Hides what is selected while you work, or shows it again |
@@ -311,6 +313,8 @@ same. The name is that of the key context in the code.
 | `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneTree && !Input` | `backspace` | The same |
 | `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneView && !Input` | `mod-g` | Puts what is selected into a new group |
+| `SceneView && !Input` | `mod-shift-g` | Takes the things out of the selected group, which goes |
 | `SceneView && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
 | `SceneView && !Input` | `h` | Hides what is selected while you work, or shows it again |
@@ -340,7 +344,7 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | A scene in the list | Open, Rename, Duplicate, Delete, Show the file |
 | The bar with the places | Show names |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Focus on the selection, Put on the ground, Hide or show, Lock or unlock, Rename, Delete. In the app. Group, Add a component, Ask about this and Open its code are planned |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Hide or show, Lock or unlock, Rename, Delete. In the app. Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |

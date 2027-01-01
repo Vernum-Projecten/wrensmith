@@ -10,10 +10,12 @@ use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    FindPlaces, FindPlacesIn, FoundPlaces, MoveThings, PathInProject, PlaceThings, Reason,
-    ReasonCode, Refusal, SceneAuthor, SceneEdited, Text,
+    FindPlaces, FindPlacesIn, FoundPlaces, GroupThings, MoveThings, PathInProject, PlaceThings,
+    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, UngroupThings,
 };
-use wrensmith_scene::{Command, CommandError, Document, Edit, Gesture, Holder, Place, ThingId};
+use wrensmith_scene::{
+    Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId,
+};
 
 use super::edits::answer;
 use super::words;
@@ -21,6 +23,8 @@ use crate::ask::Reply;
 use crate::drag;
 use crate::room::Room;
 use crate::view::Places;
+
+const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
 /// How often the engine is asked. The first time its copy can be old, or the scene changes meanwhile.
 const TRIES: u8 = 2;
@@ -30,6 +34,17 @@ const TRIES: u8 = 2;
 pub(super) enum Wanted {
     By(MoveThings),
     To(PlaceThings),
+    Group(GroupThings),
+    Ungroup(UngroupThings),
+}
+
+/// What happens in the tree before the things get their new places, and after that.
+struct Goes {
+    first: Edit,
+    last: Option<Edit>,
+    things: Vec<ThingId>,
+    /// What they are in then, or what a new group is in.
+    inside: Option<ThingId>,
 }
 
 impl Wanted {
@@ -37,6 +52,8 @@ impl Wanted {
         match self {
             Self::By(question) => &question.scene,
             Self::To(question) => &question.scene,
+            Self::Group(question) => &question.scene,
+            Self::Ungroup(question) => &question.scene,
         }
     }
 
@@ -44,6 +61,8 @@ impl Wanted {
         match self {
             Self::By(question) => &question.author,
             Self::To(question) => &question.author,
+            Self::Group(question) => &question.author,
+            Self::Ungroup(question) => &question.author,
         }
     }
 
@@ -51,24 +70,64 @@ impl Wanted {
     const fn gesture(&self) -> Option<u64> {
         match self {
             Self::By(question) => question.gesture,
-            Self::To(_) => None,
+            Self::To(_) | Self::Group(_) | Self::Ungroup(_) => None,
         }
     }
 
-    /// Returns the edit that puts the things somewhere else, and what they are in then.
-    fn goes(&self, document: &Document) -> Result<Option<(Edit, Option<ThingId>)>, Refusal> {
-        let Self::To(question) = self else {
-            return Ok(None);
-        };
-        let place = words::place(question.place.clone()).ok_or(Refusal::NotUnderstood)?;
-        let inside = match &place {
-            Place::Before(thing) | Place::After(thing) => owner(document, *thing),
-            Place::FirstIn(Holder::Thing { thing, .. })
-            | Place::LastIn(Holder::Thing { thing, .. }) => Some(*thing),
-            Place::FirstIn(Holder::Top) | Place::LastIn(Holder::Top) => None,
-        };
-        let things = words::things(&question.things);
-        Ok(Some((Edit::Move { things, place }, inside)))
+    /// Returns what happens in the tree, for an engine that `found` the places or is still to be asked.
+    fn goes(&self, document: &Document, found: &FoundPlaces) -> Result<Option<Goes>, Refusal> {
+        match self {
+            Self::By(_) => Ok(None),
+            Self::To(question) => {
+                let place = words::place(question.place.clone()).ok_or(Refusal::NotUnderstood)?;
+                let inside = match &place {
+                    Place::Before(thing) | Place::After(thing) => owner(document, *thing),
+                    Place::FirstIn(Holder::Thing { thing, .. })
+                    | Place::LastIn(Holder::Thing { thing, .. }) => Some(*thing),
+                    Place::FirstIn(Holder::Top) | Place::LastIn(Holder::Top) => None,
+                };
+                let things = words::things(&question.things);
+                Ok(Some(Goes {
+                    first: Edit::Move {
+                        things: things.clone(),
+                        place,
+                    },
+                    last: None,
+                    things,
+                    inside,
+                }))
+            }
+            Self::Group(question) => {
+                let things = words::things(&question.things);
+                let all = document.all_things().into_iter();
+                let first = all.into_iter().find(|thing| things.contains(thing));
+                Ok(Some(Goes {
+                    first: Edit::Gather {
+                        things: things.clone(),
+                        into: drag::group_at(found.middle.unwrap_or_default()),
+                        relationship: CHILDREN.to_owned(),
+                    },
+                    last: None,
+                    things,
+                    inside: owner(document, first.ok_or(Refusal::NoSuchThing)?),
+                }))
+            }
+            Self::Ungroup(question) => {
+                let group = ThingId::from_number(question.group.0);
+                let things = things_of_group(document, group)?;
+                Ok(Some(Goes {
+                    first: Edit::Move {
+                        things: things.clone(),
+                        place: Place::After(group),
+                    },
+                    last: Some(Edit::Remove {
+                        things: vec![group],
+                    }),
+                    things,
+                    inside: owner(document, group),
+                }))
+            }
+        }
     }
 
     /// Whether the things only get another order, which needs no engine.
@@ -77,13 +136,36 @@ impl Wanted {
             return false;
         };
         let document = opened.scene.document();
-        matches!(self.goes(document), Ok(Some((Edit::Move { things, .. }, inside)))
-            if things.iter().all(|thing| owner(document, *thing) == inside))
+        matches!(self, Self::To(_))
+            && matches!(self.goes(document, &FoundPlaces::default()), Ok(Some(goes))
+                if goes.things.iter().all(|thing| owner(document, *thing) == goes.inside))
     }
 }
 
 fn owner(document: &Document, thing: ThingId) -> Option<ThingId> {
     Some(document.thing(thing)?.owner()?.0)
+}
+
+/// Returns what is in a group. Anything else would lose more than a place in the tree.
+fn things_of_group(document: &Document, group: ThingId) -> Result<Vec<ThingId>, Refusal> {
+    let view = document.thing(group).ok_or(Refusal::NoSuchThing)?;
+    let mut lists = view.lists();
+    let things: Vec<_> = match (lists.next(), lists.next()) {
+        (Some(list), None) if list.relationship().raw() == CHILDREN => {
+            list.things().map(|thing| thing.id()).collect()
+        }
+        _ => Vec::new(),
+    };
+    let is_plain = view.parts().all(|part| {
+        part.is_name()
+            || part.key().raw() == drag::TRANSFORM
+            || part.text().raw().trim() == drag::INHERITED
+    });
+    if is_plain && !things.is_empty() {
+        return Ok(things);
+    }
+    let problem = "Only a group can be taken apart, and this thing is more than that.";
+    Err(refused_because(ReasonCode::NotAGroup, problem))
 }
 
 /// Things that move as soon as the engine says where to.
@@ -192,21 +274,27 @@ impl Moving {
         if self.number < room.questions.engine_was_busy_at {
             return Err(view_is_busy());
         }
-        let goes = self.question.goes(opened.scene.document())?;
-        let asked = match &self.question {
-            Wanted::By(question) => room.view.find(FindPlaces {
+        let goes = self
+            .question
+            .goes(opened.scene.document(), &FoundPlaces::default())?;
+        let asked = if let Wanted::By(question) = &self.question {
+            room.view.find(FindPlaces {
                 scene: scene.clone(),
                 version,
                 things: question.things.clone(),
                 by: question.by,
                 space: question.space,
-            }),
-            Wanted::To(question) => room.view.find(FindPlacesIn {
+            })
+        } else {
+            let goes = goes.ok_or(Refusal::NotUnderstood)?;
+            let things = goes.things.into_iter().map(words::number);
+            room.view.find(FindPlacesIn {
                 scene: scene.clone(),
                 version,
-                things: question.things.clone(),
-                inside: goes.and_then(|(_, inside)| inside).map(words::number),
-            }),
+                things: things.collect(),
+                inside: goes.inside.map(words::number),
+                in_a_new_one: matches!(self.question, Wanted::Group(_)),
+            })
         };
         self.asked = Some((asked.ok_or_else(view_has_to_run)?, version));
         self.tries = self.tries.saturating_add(1);
@@ -223,12 +311,19 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
     let scene = question.scene();
     let author = words::author(question.author()).ok_or(Refusal::NotUnderstood)?;
     let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
-    let goes = question.goes(opened.scene.document())?;
-    let mut edits: Vec<Edit> = goes.into_iter().map(|(edit, _)| edit).collect();
+    let goes = question.goes(opened.scene.document(), found)?;
+    let (first, last) = goes.map_or((None, None), |goes| (Some(goes.first), goes.last));
+    let mut edits: Vec<Edit> = first.into_iter().collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {
         edits.extend(drag::edits(opened.scene.document(), &found.places));
+        edits.extend(last);
         let command = Command::new(author, edits);
+        let command = match question {
+            Wanted::By(_) | Wanted::To(_) => command,
+            Wanted::Group(_) => command.named(CommandName::Group),
+            Wanted::Ungroup(_) => command.named(CommandName::Ungroup),
+        };
         let command = match gesture {
             Some(gesture) => command.during(Gesture(gesture)),
             None => command,

@@ -234,10 +234,10 @@ pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
         let owner = view.and_then(|view| view.owner());
         owner.is_some_and(|(owner, _)| added.contains(&owner))
     };
-    let new = done.changes.added.iter().copied();
-    let mut things: Vec<_> = new.filter(|thing| !is_inside(thing)).collect();
+    let mut things = done.changes.added.clone();
     let all = step.map_or_else(Vec::new, |step| step.things);
     things.extend(all.into_iter().filter(|thing| !added.contains(thing)));
+    things.retain(|thing| scene.document().thing(*thing).is_some() && !is_inside(thing));
     edited.things = words::numbers(&things);
     edited
 }

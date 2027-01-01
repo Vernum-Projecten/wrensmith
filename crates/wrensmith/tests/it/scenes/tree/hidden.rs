@@ -70,6 +70,10 @@ fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext)
     wait_so("the list", cx, |_| {
         closed_scenes(&desk).contains("[[0, \"House\", 0, \"Window\"]]")
     });
+    // The engine can still be on its start.
+    wait_so("the engine hears it", cx, |_| {
+        desk.path("programs/inputs").exists()
+    });
     cx.quit();
 
     fs::remove_file(desk.path("programs/inputs")).unwrap();

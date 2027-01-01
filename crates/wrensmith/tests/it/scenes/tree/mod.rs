@@ -588,6 +588,8 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
         "Copy",
         "Paste",
         "Duplicate",
+        "Group",
+        "Ungroup",
         "Focus on the selection",
         "Put on the ground",
         "Hide or show",
@@ -609,7 +611,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..9 {
+    for _ in 0..11 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);
@@ -641,4 +643,28 @@ fn a_scene_with_5000_things_stays_quick(cx: &mut TestAppContext) {
     wait_rows("*island.bsn", cx);
     let took = began.elapsed();
     assert!(took < Duration::from_secs(20), "{took:?}");
+}
+
+#[gpui_kit::test]
+fn things_go_into_a_group_and_out_again(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group", cx);
+    press(window, "right", cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+    // Something with a life of its own is no group, and says so.
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_words(
+        "This is no group. Only a thing that does nothing but hold others can be ungrouped.",
+        cx,
+    );
+    press(window, "escape", cx);
+    undo(window, cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun PointLight", cx);
 }

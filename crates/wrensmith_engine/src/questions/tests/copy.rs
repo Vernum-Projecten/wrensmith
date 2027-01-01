@@ -292,6 +292,7 @@ fn a_thing_that_goes_into_another_one_stays_where_it_is() -> Outcome {
             version,
             things: vec![ThingNumber(2)],
             inside: Some(ThingNumber(1)),
+            in_a_new_one: false,
         })
     };
     let found = ask(held.version)?.places;
@@ -343,6 +344,7 @@ fn a_thing_says_when_it_cannot_stay_the_same_inside_another_one() -> Outcome {
             version: held.version,
             things: vec![ThingNumber(3)],
             inside: Some(ThingNumber(inside)),
+            in_a_new_one: false,
         })
     };
     let long = ask(1)?;
@@ -352,5 +354,28 @@ fn a_thing_says_when_it_cannot_stay_the_same_inside_another_one() -> Outcome {
     let flat = ask(2)?;
     assert_eq!(flat.lost, [ThingNumber(3)]);
     assert_eq!(flat.places, []);
+    Ok(())
+}
+
+#[test]
+fn a_new_group_stands_in_the_middle_of_its_things() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let held = Held::new(&format!(
+        "#One {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 2.0, z: 3.0 }} }}\n--\n\
+         #Other {TRANSFORM} {{ translation: glam::Vec3 {{ x: 5.0, y: 2.0, z: 3.0 }} }}\n"
+    ))?;
+    held.show(&mut desk)?;
+    let found = desk.ask(FindPlacesIn {
+        scene: scene(),
+        version: held.version,
+        things: vec![ThingNumber(1), ThingNumber(2)],
+        inside: None,
+        in_a_new_one: true,
+    })?;
+    assert_eq!(found.middle, Some([3.0, 2.0, 3.0]));
+    let places = found.places.iter().map(|place| place.translation);
+    let wanted = [Some([-2.0, 0.0, 0.0]), Some([2.0, 0.0, 0.0])];
+    assert_eq!(places.collect::<Vec<_>>(), wanted);
     Ok(())
 }

@@ -52,7 +52,19 @@ fn questions() -> Vec<Sample> {
             version: 8,
             things: vec![DOOR],
             inside: Some(WALL),
+            in_a_new_one: false,
         }),
+        sample(
+            "find_places_in_a_new_one",
+            Kind::Question,
+            &FindPlacesIn {
+                scene: scene(),
+                version: 8,
+                things: vec![DOOR],
+                inside: None,
+                in_a_new_one: true,
+            },
+        ),
         question(FollowDrag {
             scene: scene(),
             press: InputNumber(12),
@@ -100,6 +112,7 @@ fn answers() -> Vec<Sample> {
         places,
         slanted: vec![ThingNumber(3)],
         lost: vec![ThingNumber(4)],
+        middle: None,
     };
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),

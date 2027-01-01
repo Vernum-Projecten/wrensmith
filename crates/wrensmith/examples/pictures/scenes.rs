@@ -33,6 +33,12 @@ const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
+const GROUP: &str = if cfg!(target_os = "macos") {
+    "cmd-g"
+} else {
+    "ctrl-g"
+};
+
 const EVERYTHING: &str = if cfg!(target_os = "macos") {
     "cmd-a"
 } else {
@@ -414,6 +420,7 @@ pub(crate) fn tree(to: &Path) -> Made {
     pointer(&mut scene, |window, cx| window.press("z", cx))?;
     scene.draw_usual("tree-search-nothing", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    group(&mut scene, to)?;
     let sun = place(&mut scene, "Sun")?;
     pointer(&mut scene, |window, cx| {
         window.pointer_down(sun, MouseButton::Left, cx);
@@ -427,6 +434,24 @@ pub(crate) fn tree(to: &Path) -> Made {
     show(&mut scene, "new.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw_usual("tree-empty", to)
+}
+
+/// Puts the first two things into a group, and opens it.
+fn group(scene: &mut Scene, to: &Path) -> Made {
+    let sun = place(scene, "Sun")?;
+    pointer(scene, |window, cx| {
+        window.pointer_down(sun, MouseButton::Left, cx);
+        window.pointer_up(sun, MouseButton::Left, cx);
+        window.press("shift-down", cx);
+    })?;
+    scene.settle()?;
+    pointer(scene, |window, cx| window.press(GROUP, cx))?;
+    scene.wait("the group", &|window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        rows.iter().any(|row| row.label() == Some("Group"))
+    })?;
+    pointer(scene, |window, cx| window.press("right", cx))?;
+    scene.draw("tree-group", to)
 }
 
 /// Returns the middle of a row.

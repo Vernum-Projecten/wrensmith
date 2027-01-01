@@ -24,6 +24,7 @@ icon_assets!(
         Eye,
         EyeOff,
         Focus,
+        Folder,
         FolderX,
         GitBranch,
         Globe,

@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
-    AnswerFileChange, CopiedThings, CopyThings, Done, EditScene, ForgetWork, GoToStep, ListSteps,
-    ListThings, LoadScene, Loaded, LookAtScene, MoveThings, PlaceThings, ReadThing, ReadTree, Redo,
-    Refusal, SaveScene, SceneEdited, SceneState, Steps, ThingContent, ThingInTree, Things, Undo,
+    AnswerFileChange, CopiedThings, CopyThings, Done, EditScene, ForgetWork, GoToStep, GroupThings,
+    ListSteps, ListThings, LoadScene, Loaded, LookAtScene, MoveThings, PlaceThings, ReadThing,
+    ReadTree, Redo, Refusal, SaveScene, SceneEdited, SceneState, Steps, ThingContent, ThingInTree,
+    Things, Undo, UngroupThings,
 };
 
 use crate::project::UnsavedScene;
@@ -213,6 +214,8 @@ questions! {
     EditScene => SceneEdited,
     MoveThings => SceneEdited,
     PlaceThings => SceneEdited,
+    GroupThings => SceneEdited,
+    UngroupThings => SceneEdited,
     Undo => SceneEdited,
     Redo => SceneEdited,
     GoToStep => SceneEdited,
