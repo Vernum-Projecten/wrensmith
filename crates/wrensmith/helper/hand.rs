@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool, Input,
+    Asked, Button, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool, Input,
     InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove,
     ThingNumber, ViewChange, ViewState,
 };
@@ -98,6 +98,8 @@ impl Hand {
                     reply.give(Selection::new(things));
                 }
             }
+            // As the real engine. Without this answer the app shows the whole scene anew after each edit.
+            FromApp::Asked(Asked::ChangeShown(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::FindPlaces(question, reply))
                 if question.scene.as_str().contains("stuck") =>
             {
