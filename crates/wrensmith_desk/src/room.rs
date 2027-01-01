@@ -282,7 +282,7 @@ impl Room {
         }
     }
 
-    fn tell(&mut self, news: News) {
+    pub(crate) fn tell(&mut self, news: News) {
         self.waiting.push_back(news);
     }
 

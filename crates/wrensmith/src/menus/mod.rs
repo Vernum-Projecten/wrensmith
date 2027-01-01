@@ -95,6 +95,11 @@ impl Menus {
         self.push(place, name.into(), Does::Action(Box::new(action)), false);
     }
 
+    /// Adds an item for an action that is in a list with others.
+    pub(crate) fn boxed_item(&mut self, place: Place, name: Text, action: Box<dyn Action>) {
+        self.push(place, name.into(), Does::Action(action), true);
+    }
+
     /// Adds such a command for an action that is in a list with others.
     pub(crate) fn boxed_command(&mut self, place: Place, name: Text, action: Box<dyn Action>) {
         self.push(place, name.into(), Does::Action(action), false);
@@ -282,6 +287,26 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
         keys::bind(cx);
     }
     show(cx);
+}
+
+/// Marks items, and builds the menus again only when something is different.
+pub(crate) fn mark(mut marks: Vec<(Box<dyn Action>, State)>, cx: &mut App) {
+    let menus = cx.global::<Menus>();
+    marks.retain(|(action, state)| {
+        let now = menus.state(action.as_ref());
+        now.is_some_and(|now| now != *state)
+    });
+    if marks.is_empty() {
+        return;
+    }
+    // Every menu is built again, so this waits until the window has its new form.
+    cx.defer(move |cx| {
+        add(cx, |menus| {
+            for (action, state) in marks {
+                menus.mark(action.as_ref(), state);
+            }
+        });
+    });
 }
 
 /// Shows the menus as they are now.

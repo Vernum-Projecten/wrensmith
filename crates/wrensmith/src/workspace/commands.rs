@@ -18,7 +18,7 @@ use super::tree::focused;
 use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
-use crate::menus::{self, Menus, Off, State};
+use crate::menus::{self, Off, State};
 use crate::panels::documents::Open;
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
@@ -387,23 +387,7 @@ impl Workspace {
             off: self.name.is_none().then_some(Off::LeftOut),
         };
         marks.push((Box::new(Delete), without_name));
-        marks.retain(|(action, state)| {
-            let menus = cx.global::<Menus>();
-            menus
-                .state(action.as_ref())
-                .is_some_and(|now| now != *state)
-        });
-        if marks.is_empty() {
-            return;
-        }
-        // Every menu is built again, so this waits until the window has its new form.
-        cx.defer(move |cx| {
-            menus::add(cx, |menus| {
-                for (action, state) in marks {
-                    menus.mark(action.as_ref(), state);
-                }
-            });
-        });
+        menus::mark(marks, cx);
     }
 }
 

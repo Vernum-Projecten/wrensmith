@@ -19,6 +19,9 @@ pub(super) struct Viewing {
     tool: HandleTool,
     /// A flat scene has no handles.
     is_flat: bool,
+    /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
+    is_busy: bool,
+    gesture: Option<u64>,
 }
 
 impl Engine {
@@ -26,6 +29,28 @@ impl Engine {
     pub(crate) fn tool(&self, scene: &PathInProject) -> Option<HandleTool> {
         let has_handles = self.in_view.as_ref() == Some(scene) && !self.viewing.is_flat;
         has_handles.then_some(self.viewing.tool)
+    }
+
+    /// Notes whether the engine hears the keys now, such as for a flight.
+    pub(crate) const fn set_busy(&mut self, is_busy: bool) {
+        self.viewing.is_busy = is_busy;
+    }
+
+    /// Whether a key belongs to the engine before it is for a command.
+    pub(crate) const fn is_busy(&self) -> bool {
+        self.viewing.is_busy
+    }
+
+    /// Returns the gesture of the key that is down. All steps of it are one step of undo.
+    pub(crate) fn gesture(&mut self, cx: &mut Context<Self>) -> u64 {
+        let scenes = &self.scenes;
+        let new = || scenes.update(cx, |scenes, _| scenes.new_gesture());
+        *self.viewing.gesture.get_or_insert_with(new)
+    }
+
+    /// Lets the next step be one of its own, because a key went up or the focus went elsewhere.
+    pub(crate) const fn end_gesture(&mut self) {
+        self.viewing.gesture = None;
     }
 
     /// Takes another tool. It counts at once, because the next key can come before the engine answers.
@@ -68,6 +93,7 @@ impl Engine {
                 state.tool
             },
             is_flat: state.is_flat,
+            ..self.viewing
         };
         if self.viewing != now {
             self.viewing = now;

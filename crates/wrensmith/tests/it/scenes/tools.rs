@@ -297,3 +297,29 @@ fn an_arrow_that_stays_down_is_one_step_of_undo(cx: &mut TestAppContext) {
     wait_words(NOT_SAVED, cx);
     assert_eq!(save(&file, window, cx), before);
 }
+
+/// The place of this thing has no names, so nobody can write a new one.
+#[gpui_kit::test]
+fn an_edit_that_does_not_work_says_why(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&[]);
+    let odd = "#Hut bevy_transform::components::transform::Transform(1)\n";
+    write(&folder.join("assets/island.bsn"), odd).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = begin_a_drag(window, cx);
+    let_go(at, window, cx);
+    wait_words("Nothing was changed", cx);
+    let why =
+        "The file of the scene writes this value in another form, so Wrensmith cannot change it.";
+    wait_words(why, cx);
+    // A step with the keys says it in the same way.
+    click("close-message", cx);
+    wait_without(why, cx);
+    press(window, "right", cx);
+    wait_words(why, cx);
+}

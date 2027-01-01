@@ -255,6 +255,7 @@ impl Engine {
             // Nobody hears any more when something goes up.
             self.input(scene, Input::AllReleased {});
             self.set_focus(scene, false);
+            self.set_busy(false);
             self.is_seen = false;
             self.pictures = None;
             cx.notify();

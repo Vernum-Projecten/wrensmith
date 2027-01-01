@@ -197,6 +197,9 @@ The arrows, `Page Up` and `Page Down` do the same as the handles without the mou
 metre, 15 degrees or a tenth of the size for each press, and each press is one step of undo. Left and right are the X
 axis, up and down the Z axis, and the page keys the Y axis. Scaling follows the axes of the thing.
 
+When a scene does not take an edit, a message in the corner says "Nothing was changed" with the reason, and the things in
+the view go back. A panel with a place of its own, such as a field of the inspector, says the reason there.
+
 A drag of a handle goes on outside the window. It is one step of undo, and nothing of it is in the scene before
 the person lets go. `Escape` and undo both take a drag back while it goes on.
 

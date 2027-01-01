@@ -178,7 +178,7 @@ fn refuse((edit, trouble): Refused) -> Refusal {
 }
 
 /// Explains why a command was refused.
-pub(super) fn refused(error: &CommandError) -> Refusal {
+pub(crate) fn refused(error: &CommandError) -> Refusal {
     let refusal = refuse((error.edit, explain(&error.reason)));
     match (refusal, &error.reason) {
         (

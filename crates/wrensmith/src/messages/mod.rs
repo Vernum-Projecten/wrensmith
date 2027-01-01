@@ -35,6 +35,8 @@ pub(crate) enum Topic {
     /// A choice of the person could not be saved.
     NotSaved,
     LayoutNotSaved,
+    /// A scene did not take an edit.
+    NotChanged,
     /// A part of the app stopped, and the rest goes on.
     PartStopped,
     /// No other program can start, so nothing can be checked or built.

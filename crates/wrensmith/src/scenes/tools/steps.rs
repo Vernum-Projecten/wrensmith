@@ -3,14 +3,15 @@
 
 //! One step with a tool on an axis, for a person without a mouse. The desk makes it, as it does for an agent.
 
-use gpui_kit::{Action, Context, InteractiveElement, actions};
+use gpui_kit::{Action, App, Entity, InteractiveElement, actions};
 use wrensmith_link::message::{
     HandleSpace, HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
+use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::scenes::view::{KEY_CONTEXT, SceneView};
+use crate::scenes::view::KEY_CONTEXT;
 
 actions!(
     scene,
@@ -120,39 +121,37 @@ fn by(tool: HandleTool, way: [f32; 3]) -> Option<ThingMove> {
     }
 }
 
-/// Lets the view hear the steps. Call it only while something is selected.
+/// Lets a window hear the steps, while something is selected and the tool can do something with it.
 pub(super) fn handle<E: InteractiveElement>(
     element: E,
     tool: HandleTool,
-    cx: &Context<SceneView>,
+    engine: &Entity<Engine>,
+    cx: &App,
 ) -> E {
+    let now = engine.read(cx);
+    let scene = now.scene_in_view();
+    if scene.is_none_or(|scene| now.selected(scene).is_empty()) {
+        return element;
+    }
     all().into_iter().fold(element, |element, step| {
         let Some(by) = by(tool, step.way) else {
             return element;
         };
-        let take = cx.listener(move |this, (): &(), _, cx| {
-            if this.held.is_busy() {
-                cx.propagate();
+        super::on(element, step.action.as_ref(), engine, move |engine, cx| {
+            let Some(scene) = engine.scene_in_view().cloned() else {
                 return;
-            }
-            let engine = this.engine.read(cx);
-            let scenes = engine.scenes().clone();
-            let things = engine.selected(&this.scene).to_vec();
-            let gesture = this.held.gesture;
-            let gesture = gesture.unwrap_or_else(|| scenes.update(cx, |it, _| it.new_gesture()));
-            this.held.gesture = Some(gesture);
+            };
+            let gesture = engine.gesture(cx);
             let question = MoveThings {
-                scene: this.scene.clone(),
-                things,
+                things: engine.selected(&scene).to_vec(),
+                scene,
                 by,
                 space: HandleSpace::World,
                 author: SceneAuthor::Person,
                 gesture: Some(gesture),
             };
+            let scenes = engine.scenes().clone();
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
-        });
-        element.on_boxed_action(step.action.as_ref(), move |_, window, cx| {
-            take(&(), window, cx);
         })
     })
 }

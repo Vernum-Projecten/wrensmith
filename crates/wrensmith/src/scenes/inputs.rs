@@ -22,8 +22,6 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
-    /// The steps of the key that is down, which are one step of undo.
-    pub(super) gesture: Option<u64>,
     /// The press of the left button that is down.
     drag: Option<InputNumber>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
@@ -31,14 +29,6 @@ pub(super) struct Held {
     keys: Vec<Key>,
     /// Command on a Mac.
     has_platform: bool,
-}
-
-impl Held {
-    /// Whether the engine hears the keys now, such as for a flight. One that is still down when the button goes up
-    /// belongs to the engine until it goes up too.
-    pub(super) const fn is_busy(&self) -> bool {
-        !self.buttons.is_empty() || !self.keys.is_empty()
-    }
 }
 
 impl SceneView {
@@ -63,11 +53,12 @@ impl SceneView {
         }
     }
 
-    fn press(&mut self, button: MouseButton, down: bool, cx: &Context<Self>) {
+    fn press(&mut self, button: MouseButton, down: bool, cx: &mut Context<Self>) {
         self.held.buttons.retain(|held| *held != button);
         if down {
             self.held.buttons.push(button);
         }
+        self.tell_busy(cx);
         self.held.are_buttons_known = down;
         let button = match button {
             MouseButton::Left => Button::Left,
@@ -92,6 +83,13 @@ impl SceneView {
         }
     }
 
+    /// Keeps the keys for the engine as long as it has a button or a key. A key that is still down when the button
+    /// goes up belongs to it until it goes up too.
+    fn tell_busy(&self, cx: &mut Context<Self>) {
+        let is_busy = !self.held.buttons.is_empty() || !self.held.keys.is_empty();
+        self.engine.update(cx, |engine, _| engine.set_busy(is_busy));
+    }
+
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         if !self.is_live(cx) {
             return;
@@ -102,6 +100,7 @@ impl SceneView {
             }
             if !self.held.keys.contains(&key) {
                 self.held.keys.push(key);
+                self.tell_busy(cx);
             }
             let again = event.is_held;
             self.give(
@@ -116,8 +115,8 @@ impl SceneView {
         }
     }
 
-    pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
-        self.held.gesture = None;
+    pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
+        self.engine.update(cx, |engine, _| engine.end_gesture());
         if let Some(key) = Key::of(&event.keystroke.key) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
@@ -127,7 +126,7 @@ impl SceneView {
         }
     }
 
-    pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &Context<Self>) {
+    pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &mut Context<Self>) {
         // NOTE: AppKit, `NSApplication.sendEvent`: a key that goes up while Command is down is told
         // to nobody. So the keys go up with Command.
         if cfg!(target_os = "macos") && !event.modifiers.platform {
@@ -145,7 +144,7 @@ impl SceneView {
     ///
     /// GPUI does not say which place on the keyboard it was. A key that goes up too early is down
     /// again after its next press, and one that stays down never ends.
-    fn release_as(&mut self, now: Key, cx: &Context<Self>) {
+    fn release_as(&mut self, now: Key, cx: &mut Context<Self>) {
         if !matches!(now, Key::Sign(_)) {
             return;
         }
@@ -156,9 +155,10 @@ impl SceneView {
         }
     }
 
-    fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &Context<Self>) {
+    fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &mut Context<Self>) {
         let (up, held) = self.held.keys.drain(..).partition(|key| goes_up(key));
         self.held.keys = held;
+        self.tell_busy(cx);
         let up: Vec<Key> = up;
         for key in up {
             let (down, again) = (false, false);
@@ -181,12 +181,13 @@ impl SceneView {
         if is_new {
             // Without the focus no key is down for the engine.
             self.held.keys.clear();
-            self.held.gesture = None;
+            self.tell_busy(cx);
+            self.engine.update(cx, |engine, _| engine.end_gesture());
         }
     }
 
     /// Notes that the buttons went up where the view did not hear it.
-    fn lift(&mut self, cx: &Context<Self>) {
+    fn lift(&mut self, cx: &mut Context<Self>) {
         if !self.held.are_buttons_known {
             return;
         }

@@ -63,6 +63,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Cut, Copy, Paste | System | SCN-43 | 1 |
 | Duplicate, Delete | `Mod+D` | SCN-7 | 1 |
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
+| Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, and its steps | | SCN-7 | 1 |
@@ -139,7 +140,6 @@ shows them with their keys. They come with the first panel.
 | Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
-| Select, Move, Turn or Scale in the 3D view | `Q`, `W`, `E`, `R` | SCN-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 
 ### In the terminal
@@ -248,7 +248,7 @@ has "Start using Git…".
 
 ## Keys of a part
 
-These count only while the focus is in that part. They stand in no menu, and a button does the
+These count only while the focus is in that part. Most of them stand in no menu, and a button does the
 same. The name is that of the key context in the code.
 
 | Part | Keys | What they do |

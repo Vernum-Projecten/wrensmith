@@ -11,6 +11,7 @@ mod words;
 
 #[cfg(test)]
 pub(crate) use edits::travel;
+pub(crate) use words::refused;
 
 use std::collections::VecDeque;
 use std::time::Instant;

@@ -50,6 +50,8 @@ pub enum News {
     /// [`ProjectNews::dragged`](crate::ProjectNews::dragged) has something new. This comes once until somebody
     /// looks.
     Dragged,
+    /// The scene did not take what the person dragged, so the things are back. [`News::DragOver`] comes after it.
+    DragRefused(DeskError),
     /// The drag is over. Its edit came before this, when there is one.
     DragOver,
     /// The engine did not take the scene in front. It runs, so the scene is the likely reason. The scene is

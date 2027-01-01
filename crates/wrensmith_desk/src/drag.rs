@@ -18,7 +18,9 @@ use wrensmith_scene::{
     Author, Command, CommandError, CommandName, Document, Done, Edit, Gesture, OpenScene, ThingId,
 };
 
+use crate::desk::News;
 use crate::project::ProjectNumber;
+use crate::questions::refused;
 use crate::room::Room;
 
 /// The key of the part that holds the place of a thing.
@@ -338,6 +340,7 @@ impl Room {
         });
         if let Some(Err(error)) = done {
             warn!(%error, "a drag is no edit");
+            self.tell(News::DragRefused(refused(&error).into()));
         }
         // It stands behind the edit, so nothing jumps.
         self.view.end_drag(scene, drag.press);

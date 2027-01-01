@@ -184,7 +184,6 @@ impl Render for SceneView {
             },
         );
         let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
-        let has_selection = !self.engine.read(cx).selected(&self.scene).is_empty();
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
         let view = div()
@@ -215,10 +214,6 @@ impl Render for SceneView {
             .w_full()
             .min_h_0()
             .relative()
-            .map(|view| match tool {
-                Some(tool) => tools::handle(view, tool, has_selection, cx),
-                None => view,
-            })
             .child(view)
             .children(tool.map(|tool| tools::bar(tool, cx)));
         v_flex()

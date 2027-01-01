@@ -3,12 +3,17 @@
 
 //! What the engine has to say about a scene and its files, in the words of the app.
 
-use gpui_kit::SharedString;
-use wrensmith_link::message::{self, Reason, ReasonCode};
+use std::rc::Rc;
+
+use gpui_kit::component::notification::NotificationType;
+use gpui_kit::{App, SharedString};
+use wrensmith_desk::DeskError;
+use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
 use wrensmith_project::Foreign;
 
 use crate::engine::Problem;
 use crate::language::Text;
+use crate::messages::{self, Message, Topic};
 
 /// Says a problem in plain words.
 pub(crate) fn told(problem: &Problem) -> SharedString {
@@ -27,9 +32,38 @@ pub(crate) fn path_outside(problem: &Problem) -> Option<&str> {
     Some(reason.values.get(place)?.as_str())
 }
 
+/// Says why a scene did not take an edit.
+pub(crate) fn not_changed(error: &DeskError) -> SharedString {
+    tracing::warn!(%error, "a scene did not change");
+    match error {
+        DeskError::Refused(Refusal::EditRefused {
+            problem, reason, ..
+        }) => words(reason.as_ref(), problem).into(),
+        _ => Text::new("scene.not_changed.try_again").into(),
+    }
+}
+
+/// Says it in the corner, for an edit that has no place of its own on the screen.
+pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
+    // Nobody waits for it any more.
+    if matches!(error, DeskError::OtherProject | DeskError::Closed) {
+        return;
+    }
+    let why = not_changed(error);
+    let message = Message {
+        topic: Topic::NotChanged,
+        kind: NotificationType::Error,
+        title: messages::words(Text::new("scene.not_changed.title")),
+        lines: vec![Rc::new(move || why.clone())],
+        offers: Vec::new(),
+        on_close: None,
+    };
+    messages::show(message, cx);
+}
+
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
-pub(super) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
+pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
     let known = reason.and_then(|reason| Some((reason, sentence(reason.code)?)));
     let Some((reason, sentence)) = known else {
         return shown(english);
@@ -116,6 +150,15 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::MayNotWrite => Text::new("reason.may_not_write"),
         ReasonCode::NotWritten => Text::new("reason.not_written"),
         ReasonCode::WorkOfUnknownProject => Text::new("reason.work_of_unknown_project"),
+        ReasonCode::ThingGone => Text::new("reason.thing_gone"),
+        ReasonCode::PartGone => Text::new("reason.part_gone"),
+        ReasonCode::PartIsThere => Text::new("reason.part_is_there"),
+        ReasonCode::NoSuchValue => Text::new("reason.no_such_value"),
+        ReasonCode::ValuesAroundUnknown => Text::new("reason.values_around_unknown"),
+        ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
+        ReasonCode::IntoItself => Text::new("reason.into_itself"),
+        ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
+        ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),
         _ => return None,
     })
 }

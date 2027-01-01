@@ -154,8 +154,9 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all";
-    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Settings…";
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale";
+    let others_edit =
+        "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale|-|Settings…";
     let view = "Find a command…|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";

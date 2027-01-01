@@ -13,15 +13,17 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    Action, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Styled, actions,
-    div,
+    Action, App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Styled, Subscription, Window, actions, div,
 };
 use wrensmith_link::message::HandleTool;
 
 use super::view::{KEY_CONTEXT, SceneView};
+use crate::engine::Engine;
 use crate::language::Text;
-use crate::menus::{MenuName, Menus, Place};
+use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{WithTip, at_start};
+use crate::project::Project;
 
 actions!(
     scene,
@@ -87,7 +89,7 @@ fn all() -> [Tool; 4] {
 pub(crate) fn add_items(menus: &mut Menus) {
     for (order, tool) in (10..).step_by(10).zip(all()) {
         menus.shortcut(tool.key, tool.action.boxed_clone(), KEY_CONTEXT);
-        menus.boxed_command(Place(MenuName::Edit, 40, order), tool.name, tool.action);
+        menus.boxed_item(Place(MenuName::Edit, 40, order), tool.name, tool.action);
     }
     steps::add_items(menus);
 }
@@ -99,31 +101,75 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     why.or_else(|| steps::why_not(action))
 }
 
-/// Lets the view hear the commands. Call it only while the scene has handles.
-pub(super) fn handle<E: InteractiveElement>(
-    element: E,
-    now: HandleTool,
-    has_selection: bool,
-    cx: &Context<SceneView>,
-) -> E {
-    let element = if has_selection {
-        steps::handle(element, now, cx)
-    } else {
-        element
+/// Lets a window hear the commands for the scene in its view. Without handles there nobody hears them.
+pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project>, cx: &App) -> E {
+    let engine = project.read(cx).engine();
+    let Some(now) = tool_now(engine.read(cx)) else {
+        return element;
     };
-    all().into_iter().fold(element, |element, tool| {
-        let take = cx.listener(move |this, (): &(), _, cx| {
-            if this.held.is_busy() {
-                cx.propagate();
-            } else {
-                this.engine
-                    .update(cx, |engine, cx| engine.take_tool(tool.does, cx));
-            }
-        });
-        element.on_boxed_action(tool.action.as_ref(), move |_, window, cx| {
-            take(&(), window, cx);
+    let element = all().into_iter().fold(element, |element, tool| {
+        let does = tool.does;
+        on(element, tool.action.as_ref(), engine, move |engine, cx| {
+            engine.take_tool(does, cx);
         })
+    });
+    steps::handle(element, now, engine, cx)
+}
+
+fn tool_now(engine: &Engine) -> Option<HandleTool> {
+    engine.tool(engine.scene_in_view()?)
+}
+
+/// Does something for a command, or hands the key on while the camera flies with it.
+fn on<E: InteractiveElement>(
+    element: E,
+    action: &dyn Action,
+    engine: &Entity<Engine>,
+    what: impl Fn(&mut Engine, &mut Context<Engine>) + 'static,
+) -> E {
+    let engine = engine.clone();
+    element.on_boxed_action(action, move |_, _, cx| {
+        if engine.read(cx).is_busy() {
+            cx.propagate();
+        } else {
+            engine.update(cx, |engine, cx| what(engine, cx));
+        }
     })
+}
+
+/// Draws a window again when the tools can do something else than before, and marks the tool in the menus.
+pub(crate) fn follow<V: 'static>(
+    project: &Entity<Project>,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> [Subscription; 2] {
+    let engine = project.read(cx).engine().clone();
+    let of_window = engine.clone();
+    let mut last = None;
+    [
+        cx.observe_in(&engine, window, move |_, engine, window, cx| {
+            let engine = engine.read(cx);
+            let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
+            let now = (tool_now(engine), selected.is_some_and(|it| !it.is_empty()));
+            if last.replace(now) != Some(now) {
+                mark(now.0, window, cx);
+                cx.notify();
+            }
+        }),
+        cx.observe_window_activation(window, move |_, window, cx| {
+            mark(tool_now(of_window.read(cx)), window, cx);
+        }),
+    ]
+}
+
+fn mark(now: Option<HandleTool>, window: &Window, cx: &mut App) {
+    if window.is_window_active() {
+        let marks = all().into_iter().map(|tool| {
+            let checked = now == Some(tool.does);
+            (tool.action, State { checked, off: None })
+        });
+        menus::mark(marks.collect(), cx);
+    }
 }
 
 /// Makes the bar that lies over the picture.

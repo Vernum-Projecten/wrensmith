@@ -1099,6 +1099,15 @@ problems:
 
 # What the 3D view says about a scene and its files. The values come from the engine.
 reason:
+  thing_gone: "This thing is not in the scene any more."
+  part_gone: "The thing does not have this component any more."
+  part_is_there: "The thing has this component already."
+  no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
+  values_around_unknown: "Wrensmith does not know the other values of this component, so it cannot write this one."
+  view_has_to_run: "The 3D view has to run for this. Only the view knows where things stand in the world."
+  into_itself: "A thing cannot move into itself."
+  name_is_taken: "Another thing has this name already."
+  name_is_needed: "Another thing points to this one by its name, so it needs one."
   file_missing: "The scene uses this file, and it is not there."
   file_outside: "The scene uses this file, and it is outside the project. Copy it into the folder assets."
   file_too_large: "This file is larger than %{value} MB, so the 3D view leaves it out."
@@ -1216,13 +1225,16 @@ tools:
   step_back_y: "One step back on the Y axis"
   step_z: "One step on the Z axis"
   step_back_z: "One step back on the Z axis"
-  why_no_tool: "Click in the 3D view of a scene first. A flat scene has no handles."
-  why_no_step: "Click a thing in the 3D view first, and choose Move, Turn or Scale."
+  why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
+  why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  not_changed:
+    title: "Nothing was changed"
+    try_again: "The scene did not take it. Try again."
   # Why a command can do nothing now.
   no_scene: "Open a scene first."
   all_saved: "Everything is saved."

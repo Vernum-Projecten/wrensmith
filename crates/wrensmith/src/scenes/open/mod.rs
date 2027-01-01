@@ -29,6 +29,7 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
+use super::reasons;
 use crate::{tasks, tools};
 
 /// How long the disk may take for a scene.
@@ -482,6 +483,7 @@ impl OpenScenes {
             News::Event(event) => cx.emit(Heard::Problem(event)),
             // Whether something stands in it is in how it stands.
             News::InView { scene, .. } => cx.emit(Heard::InView(scene)),
+            News::DragRefused(error) => reasons::tell_not_changed(&error, cx),
             News::NotInView { scene, error } => cx.emit(Heard::NotInView { scene, error }),
             _ => {}
         }
@@ -614,21 +616,20 @@ impl OpenScenes {
         project.map(|project| project.ask(question))
     }
 
-    /// Asks the desk for a change. Its news says how the scene stands then.
+    /// Asks the desk for a change. Its news says how the scene stands then, and a message says why it did not work.
     pub(crate) fn change<Q: Ask>(&self, question: Q, cx: &Context<Self>)
     where
-        Q::Answer: 'static,
+        Q::Answer: Send + 'static,
     {
         let Some(changed) = self.ask(question) else {
             return;
         };
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(error) = changed.answer().await {
-                    tracing::warn!(%error, "a scene did not change");
-                }
-            })
-            .detach();
+        cx.spawn(async move |_, cx| {
+            if let Err(error) = changed.answer().await {
+                cx.update(|cx| reasons::tell_not_changed(&error, cx));
+            }
+        })
+        .detach();
     }
 
     /// Forgets how the last save went when that does not count any more.
