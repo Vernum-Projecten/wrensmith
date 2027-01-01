@@ -17,7 +17,7 @@ use std::time::Duration;
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{
-    Ask, Closing, Desk, DeskError, Kept, News, Project, ProjectNews, Unsaved, kept_scenes,
+    Ask, Closing, Desk, DeskError, Kept, News, Pending, Project, ProjectNews, Unsaved, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -316,7 +316,7 @@ impl OpenScenes {
         }
         self.wanted = Some(scene.clone());
         match &self.held {
-            Some(held) if held.project.is_some() => self.ask(cx),
+            Some(held) if held.project.is_some() => self.ask_for_the_wanted(cx),
             Some(_) => {}
             None => self.open(folder, cx),
         }
@@ -378,11 +378,11 @@ impl OpenScenes {
                 }
             }
         }));
-        self.ask(cx);
+        self.ask_for_the_wanted(cx);
     }
 
     /// Asks for the scene that somebody wants.
-    fn ask(&mut self, cx: &mut Context<Self>) {
+    fn ask_for_the_wanted(&mut self, cx: &mut Context<Self>) {
         let project = self.held.as_ref().and_then(|held| held.project.clone());
         let (Some(project), Some(scene)) = (project, self.wanted.take()) else {
             return;
@@ -565,16 +565,21 @@ impl OpenScenes {
         self.change(AnswerFileChange { scene, answer }, cx);
     }
 
+    /// Asks the desk something, or nothing while no project is open. Hold the answer until it is there, because
+    /// dropping it can take the question back.
+    pub(crate) fn ask<Q: Ask>(&self, question: Q) -> Option<Pending<Q::Answer>> {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        project.map(|project| project.ask(question))
+    }
+
     /// Asks the desk for a change. Its news says how the scene stands then.
     pub(crate) fn change<Q: Ask>(&self, question: Q, cx: &Context<Self>)
     where
         Q::Answer: 'static,
     {
-        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
-        let Some(project) = project else {
+        let Some(changed) = self.ask(question) else {
             return;
         };
-        let changed = project.ask(question);
         cx.background_executor()
             .spawn(async move {
                 if let Err(error) = changed.answer().await {
