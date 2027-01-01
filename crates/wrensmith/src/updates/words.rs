@@ -113,8 +113,8 @@ pub(super) fn about_a_folder(problem: &Problem) -> Option<(Text, &Path, Text)> {
 pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString {
     let text = match problem {
         Problem::NoAnswer(_) => Text::new("updates.problem.no_answer"),
-        Problem::NothingFits(_) => Text::new("updates.problem.nothing_fits"),
-        Problem::WrongDate(_) => Text::new("updates.problem.wrong_date"),
+        Problem::NotReadable(_) => Text::new("updates.problem.not_readable"),
+        Problem::TooManyQuestions => Text::new("updates.problem.too_many_questions"),
         Problem::DiskFull(_) => Text::new("updates.problem.disk_full"),
         Problem::NotAllowed(_) => Text::new("updates.problem.not_allowed"),
         Problem::WrongPlace(_) if cfg!(target_os = "macos") => {
@@ -139,7 +139,7 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
 
 #[cfg(test)]
 pub(super) mod tests {
-    use wrensmith_update::{Amount, Change, Fits, Offer, Version};
+    use wrensmith_update::{Amount, Change, Offer, Version};
 
     use super::{about, checked, long_amount, megabytes, newest, percent};
     use crate::moments::Words;
@@ -156,8 +156,6 @@ pub(super) mod tests {
             }],
             page: None,
             deb: None,
-            fits: Fits::Yes,
-            newer: None,
         }
     }
 

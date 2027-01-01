@@ -16,34 +16,24 @@ use crate::{Problem, trial};
 /// The team at Apple that signs Wrensmith. It stands in every signed app, and is no secret.
 pub const TEAM: &str = "A8S2486A44";
 
-/// Says where new versions are told, and whose word counts.
+/// Says where our releases are listed, and who signs them.
 #[derive(Clone, Debug)]
 pub struct Source {
-    /// The address of the file about versions. Its signature has `.minisig` behind it.
+    /// The address that lists the releases, in the form of GitHub.
     pub address: String,
-    /// Who may sign the file about versions.
-    pub versions: Keys,
     /// Who may sign a package.
     pub packages: Keys,
-    /// The id of the app, which the file has to name.
-    pub app: String,
-    /// The line of releases, which the file has to name too. A line supports one version of Bevy.
-    pub line: String,
 }
 
 impl Source {
-    /// Returns where Wrensmith tells its new versions, for the version that runs.
-    ///
-    /// Each line of releases has a file of its own, such as `0.x`.
+    /// Returns where Wrensmith has its releases. GitHub gives the newest hundred.
     #[must_use]
-    pub fn of_wrensmith(runs: &Version) -> Self {
-        let line = format!("{}.x", runs.major);
+    pub fn of_wrensmith() -> Self {
         Self {
-            address: format!("https://wrensmith.eu/updates/{line}.json"),
-            versions: Keys::of_versions(),
+            address:
+                "https://api.github.com/repos/Vernum-Projecten/wrensmith/releases?per_page=100"
+                    .to_owned(),
             packages: Keys::of_packages(),
-            app: "eu.wrensmith.Wrensmith".to_owned(),
-            line,
         }
     }
 
@@ -71,12 +61,6 @@ impl Keys {
     #[must_use]
     pub fn of_packages() -> Self {
         Self::only("RWTyEvVt6Jahkm7M9BCzX1Eskfez7+SqJYYR/R8INElaTiX9Ix2KMqg4")
-    }
-
-    /// Returns the key that signs the file about the versions of Wrensmith.
-    #[must_use]
-    pub fn of_versions() -> Self {
-        Self::only("RWRygIbp8qCIJp6QCuG/XeL7tluHbXn5w2XxeYJCC24+qSmoyrzc5uxF")
     }
 
     fn only(key: &str) -> Self {
@@ -177,10 +161,7 @@ mod tests {
             version: Version::new(0, 1, 0),
             source: Source {
                 address: String::new(),
-                versions: Keys::of_versions(),
                 packages: Keys::of_packages(),
-                app: String::new(),
-                line: String::new(),
             },
             folders: Folders::inside(folder.path(), Build::Release),
             installed: None,
@@ -189,14 +170,14 @@ mod tests {
             programs: Programs::open(programs)?.into(),
         };
         for address in [
-            "https://wrensmith.eu/updates/0.x.json",
+            "https://api.github.com/releases",
             "",
             "https://127.0.0.1.eu",
         ] {
             setup.source.address = address.to_owned();
             assert_eq!(setup.wanted_team(), Some(TEAM), "{address}");
         }
-        setup.source.address = "http://127.0.0.1:80/versions.json".to_owned();
+        setup.source.address = "http://127.0.0.1:80/releases".to_owned();
         assert_eq!(setup.wanted_team(), None);
         setup.team = Some("OTHER".to_owned());
         assert_eq!(setup.wanted_team(), Some("OTHER"));

@@ -10,7 +10,6 @@ use std::sync::mpsc::channel;
 
 use minisign::{KeyAlgorithm, KeyPair};
 use semver::Version;
-use sha2::{Digest as _, Sha256};
 use wrensmith_project::{Build, Folders};
 
 use super::*;
@@ -142,7 +141,6 @@ impl World {
         let package = Package {
             url: format!("http://{}/one", listener.local_addr()?),
             size: u64::try_from(bytes.len())?,
-            sha256: Sha256::digest(&bytes)[..].try_into()?,
             signature: signature.into_string(),
         };
         let keys = Keys {

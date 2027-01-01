@@ -20,6 +20,8 @@ pub(crate) enum File {
     CutOnce(Vec<u8>),
     /// The second half waits until the test lets go.
     Held(Vec<u8>, Arc<Mutex<Receiver<()>>>),
+    /// The server refuses, with this status and these headers.
+    Refused(&'static str),
 }
 
 impl File {
@@ -111,6 +113,9 @@ fn answer(
         return stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n");
     };
     let bytes = match &file {
+        File::Refused(how) => {
+            return write!(stream, "HTTP/1.1 {how}\r\ncontent-length: 0\r\n\r\n");
+        }
         File::Whole(bytes) | File::Cut(bytes) | File::CutOnce(bytes) | File::Held(bytes, _) => {
             bytes
         }

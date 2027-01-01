@@ -32,15 +32,6 @@ pub(crate) use installer::{Prepared, check, clean, may_begin};
 use crate::keeper::Keeper;
 use crate::{Problem, Setup};
 
-/// The kind of package that updates the app here.
-pub(crate) const PACKAGE: &str = if cfg!(target_os = "macos") {
-    "tar.gz"
-} else if cfg!(windows) {
-    "msi"
-} else {
-    "appimage"
-};
-
 /// Finds out who looks after this copy, and where the app stands that an update replaces.
 pub(crate) fn installation(setup: &Setup) -> (Keeper, Option<PathBuf>) {
     let found = match &setup.installed {

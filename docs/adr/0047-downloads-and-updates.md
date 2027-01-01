@@ -4,7 +4,9 @@
 # 0047: How downloads are made, and how an update takes their place
 
 Status: accepted, 2026-12-31. The owner answered the points that were open. Replaces
-[ADR 0030](0030-updates.md).
+[ADR 0030](0030-updates.md). Since 1 January 2027
+[ADR 0054](0054-releases-and-updates-the-github-way.md) replaces points 6, 10, 12, 17 to 22 and 28 to 32, and all that stands
+here about a signed file about versions.
 
 ## Context
 

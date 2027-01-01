@@ -1,24 +1,15 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes a release from a signed tag (ADR 0047). Started by hand on `main` it makes a test, with a version
-# 0.0.N that no app takes for a new one, and leaves no release behind. With the name of a tag it makes the release
-# of that tag, with the workflows and scripts of `main`, because a tag with a fault in them can never move.
+# Makes a release from a tag such as v0.1.0 (ADR 0054). Started by hand on a branch it does the same without the last
+# signature, and publishes nothing. Started by hand for a tag it tries the release again. Only on `main` and for a tag the
+# keys are there, after an approval.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: A tag whose own run had a fault. Leave it empty for a test.
-        required: false
-
-# Two at once would not know which one is the newest.
-concurrency:
-  group: release
-  cancel-in-progress: false
 
 permissions: {}
 
@@ -26,92 +17,44 @@ jobs:
   look:
     name: look
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: read
       checks: read # Reads whether the checks of the commit are green.
-    outputs:
-      tag: ${{ steps.look.outputs.tag }}
-      commit: ${{ steps.look.outputs.commit }}
-      version: ${{ steps.look.outputs.version }}
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Is everything right?
-        id: look
+      - name: Is the commit right for a release?
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
-            echo "::error::Start it on main"
-            exit 1
-          fi
-          if [[ -n "$TAG" ]]; then
-            commit="$(packaging/release.sh look "$TAG")"
-            version="${TAG#v}"
-            what="Wrensmith $version, for everybody"
-          else
-            commit="$GITHUB_SHA"
-            version="0.0.$GITHUB_RUN_NUMBER"
-            TAG="test-$version"
-            what="Test $version, for nobody"
-          fi
-          printf 'tag=%s\ncommit=%s\nversion=%s\n' "$TAG" "$commit" "$version" >> "$GITHUB_OUTPUT"
-          {
-            printf '## %s\n\n' "$what"
-            printf 'The app comes from [%s](%s/%s/commit/%s).\n\n' "$commit" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$commit"
-            printf 'The first approval lets Apple vouch for the app that this commit makes. The second one comes when all files are there, and signs them for installed apps.\n'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # The keys of Apple stand in the environment of one job in there.
-  macos:
-    name: macOS
-    needs: look
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-      attestations: write
-    uses: ./.github/workflows/macos-download.yml
-    with:
-      commit: ${{ needs.look.outputs.commit }}
-      version: ${{ needs.look.outputs.version }}
-    secrets: inherit # zizmor: ignore[secrets-inherit] The repository has none outside the environments.
+          packaging/release.sh check
+          [[ "$GITHUB_REF_NAME" = "v$(packaging/version.sh)" ]] || { echo "::error::The app has another version"; exit 1; }
 
   windows:
     name: Windows
     needs: look
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     uses: ./.github/workflows/windows-download.yml
-    with:
-      commit: ${{ needs.look.outputs.commit }}
-      version: ${{ needs.look.outputs.version }}
 
   linux:
     name: Linux
     needs: look
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     uses: ./.github/workflows/linux-download.yml
-    with:
-      commit: ${{ needs.look.outputs.commit }}
-      version: ${{ needs.look.outputs.version }}
 
-  # Without all three systems nothing goes on.
-  gather:
-    name: gather
-    needs: [look, macos, windows, linux]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  # Code of others runs while this builds, so no secret is near.
+  macos:
+    name: macOS
+    needs: look
+    runs-on: macos-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -120,37 +63,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
-          # By number, because every job of this run could put something else in the place of a name.
-          artifact-ids: ${{ needs.macos.outputs.artifact }},${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
-          path: made
-      - name: All packages, and nothing else
-        env:
-          VERSION: ${{ needs.look.outputs.version }}
+          tool: cargo-about@0.9.3
+      # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
+      - name: Build
         run: |
           set -euo pipefail
-          packaging/release.sh gather made files "$VERSION"
-          {
-            printf '## The files of %s\n\nThe second approval signs these:\n\n' "$VERSION"
-            packaging/release.sh list files
-          } >> "$GITHUB_STEP_SUMMARY"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+          mkdir programs
+          cp target/release/wrensmith target/release/wrensmith_engine programs/
+          packaging/version.sh --check programs
+          scripts/licences.sh programs/licences
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
-          name: release-files
-          path: files
+          name: macos-programs
+          path: programs
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
-  # The key of the packages gets files, and starts nothing that was in them.
+  # The only job with a key. It starts nothing that was built.
   sign:
     name: sign
-    needs: [look, gather]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release
+    needs: [windows, linux, macos]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
     permissions:
       contents: read
     outputs:
@@ -161,42 +105,58 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.gather.outputs.artifact }}
-          path: files
-      # Before the key comes, so that nothing is fetched while it is there.
-      - name: Tool
-        id: tool
+          artifact-ids: ${{ needs.macos.outputs.artifact }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
+          path: packages
+          merge-multiple: true
+      # Before the keys come, so that nothing is fetched while they are there.
+      - name: Tools
         run: |
           set -euo pipefail
-          (cd files && sha256sum --check SHA256SUMS)
-          { printf '## The key signs these\n\n'; packaging/release.sh list files; } | tee -a "$GITHUB_STEP_SUMMARY"
-          minisign="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
-          echo "minisign=$minisign" >> "$GITHUB_OUTPUT"
-      - name: Sign, and check it with the key that the app has
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          echo "MINISIGN=$(packaging/release.sh tool "$RUNNER_TEMP/minisign")" >> "$GITHUB_ENV"
+      - name: Certificate and sign-in at Apple, when they are there
         env:
-          MINISIGN: ${{ steps.tool.outputs.minisign }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: packaging/macos/keychain.sh make
+      - name: Package for macOS
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh programs made
+          mv made/*.dmg made/*.tar.gz packages/
+      - name: Forget the certificate
+        if: always()
+        run: packaging/macos/keychain.sh delete
+      - name: Sign all packages for installed apps
+        if: github.ref_type == 'tag'
+        env:
           UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
-          VERSION: ${{ needs.look.outputs.version }}
-        run: packaging/versions.sh sign-packages files "$VERSION"
+        run: packaging/release.sh sign packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
-          name: release-signed
-          path: files
+          name: packages
+          path: packages
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
-  # Nobody without rights sees a draft. A run that stopped halfway left one, and this makes it anew.
-  draft:
-    name: draft
-    needs: [look, sign]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  play:
+    name: macOS / play
+    needs: sign
+    runs-on: macos-latest
+    timeout-minutes: 75
     permissions:
-      contents: write # Makes the draft, and reads it again. GitHub shows a draft to nobody else.
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -204,81 +164,32 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
-          path: files
-      - name: Make the draft, and look at each file in it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.look.outputs.tag }}
-          COMMIT: ${{ needs.look.outputs.commit }}
-          VERSION: ${{ needs.look.outputs.version }}
-        run: |
-          set -euo pipefail
-          packaging/release.sh draft files "$TAG" "$COMMIT" "$VERSION"
-          packaging/release.sh fetch "$TAG" draft
-          MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")"
-          export MINISIGN
-          packaging/versions.sh from draft/release.json draft draft/versions.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
-        with:
-          name: release-draft
-          path: draft
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-  # An app with an older version updates itself from the files of the draft.
-  update:
-    name: update (${{ matrix.os }})
-    needs: draft
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04, ubuntu-26.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.draft.outputs.artifact }}
-          path: draft
+          path: made
       - name: Toolchain
         run: rustup toolchain install
-      - name: Update
-        shell: bash
+      - name: Install, open a new project and play it
         run: |
           set -euo pipefail
-          WRENSMITH_RELEASE="$PWD/draft" cargo test --locked -p wrensmith_update --test it -- \
-            --ignored --exact release::an_older_app_updates_itself_from_a_release --nocapture
-      # The app asks this about itself and about each new version, and no trial without the certificate can show it.
-      - name: Is the app of our team?
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          image="$(mktemp -d)"
-          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$image" draft/*.dmg
-          ditto "$image/Wrensmith.app" /Applications/Wrensmith.app
-          hdiutil detach -quiet "$image"
-          mkdir unpacked
-          tar -xzf draft/*.tar.gz -C unpacked
-          WRENSMITH_INSTALLED=/Applications/Wrensmith.app WRENSMITH_UNPACKED="$PWD/unpacked/Wrensmith.app" \
-            cargo test --locked -p wrensmith_update --test it -- \
-            --ignored --exact release::only_our_app_is_of_our_team --nocapture
+          mkdir "$RUNNER_TEMP/projects"
+          cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
+          packaging/macos/play.sh made/*.dmg "$RUNNER_TEMP/projects" pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-pictures-play
+          path: pictures
+          retention-days: 3
 
   publish:
     name: publish
-    if: startsWith(needs.look.outputs.tag, 'v')
-    needs: [look, sign, draft, update]
+    if: github.ref_type == 'tag'
+    needs: [sign, play]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
-      contents: write # Publishes the draft. After that nobody can change it.
+      attestations: write
+      contents: write # Makes the release.
+      id-token: write # GitHub vouches for this workflow with it.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,60 +197,17 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
-          path: files
-      - name: Publish
+          path: packages
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: packages/SHA256SUMS
+      # It uploads all files first, and only then everybody sees the release. After that nobody can change it.
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.look.outputs.tag }}
-          COMMIT: ${{ needs.look.outputs.commit }}
-        run: packaging/release.sh publish files "$TAG" "$COMMIT"
-
-  # When this fails, the apps hear nothing about the release.
-  stranger:
-    name: as a stranger
-    needs: [look, gather, publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.gather.outputs.artifact }}
-          path: files
-      - name: Download and check as docs/releasing.md says
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.look.outputs.tag }}
-        run: packaging/release.sh stranger "$TAG" files/SHA256SUMS
-
-  # The website tells the apps. GitHub starts nothing for what a workflow publishes.
-  website:
-    needs: stranger
-    permissions:
-      actions: write
-    uses: ./.github/workflows/released.yml
-
-  forget:
-    name: forget the test
-    if: always() && startsWith(needs.look.outputs.tag, 'test-')
-    needs: [look, draft, update]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write # Removes the draft.
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Remove the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.look.outputs.tag }}
-        run: packaging/release.sh forget "$TAG"
+        run: |
+          set -euo pipefail
+          packaging/release.sh text > "$RUNNER_TEMP/text.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Wrensmith ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/text.md" packages/*

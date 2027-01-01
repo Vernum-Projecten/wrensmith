@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::env::consts::{ARCH, OS};
 use std::error::Error;
 use std::fs;
 use std::io::Cursor;
@@ -12,14 +11,13 @@ use std::time::{Duration, SystemTime};
 
 use minisign::{KeyAlgorithm, KeyPair};
 use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
 use wrensmith_process::{Environment, Programs};
 use wrensmith_project::{Build, Folders};
 use wrensmith_update::{
     Asked, Keys, Offer, Problem, Setup, Source, State, Step, TRIAL, Trial, Updates, Version,
 };
 
-use crate::package::{self, FORMAT};
+use crate::package;
 use crate::server::{File, Server};
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
@@ -63,13 +61,29 @@ impl Key {
 pub(crate) struct World {
     folder: tempfile::TempDir,
     pub(crate) server: Server,
-    pub(crate) versions: Key,
     pub(crate) packages: Key,
     pub(crate) app: PathBuf,
 }
 
 /// The name of the package on the server.
 pub(crate) const PACKAGE: &str = "package";
+
+/// The name of its signature there.
+pub(crate) const SIGNATURE: &str = "package.minisig";
+
+/// The name of the answer about our releases.
+pub(crate) const RELEASES: &str = "releases";
+
+/// The name of the package in a release.
+pub(crate) fn name_of(version: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("Wrensmith-{version}-macos-arm64.tar.gz")
+    } else if cfg!(windows) {
+        format!("Wrensmith-{version}-windows-x86_64.msi")
+    } else {
+        format!("Wrensmith-{version}-linux-x86_64.AppImage")
+    }
+}
 
 impl World {
     /// Has version 0.1.0 installed, and nothing on the server.
@@ -86,7 +100,6 @@ impl World {
             app: package::app(&place, "0.1.0")?,
             folder,
             server: Server::new()?,
-            versions: Key::new()?,
             packages: Key::new()?,
         })
     }
@@ -95,7 +108,7 @@ impl World {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let world = Self::empty()?;
         let package = package::package(world.path(), "0.2.0")?;
-        world.offer(package, &json!({}))?;
+        world.offer(package)?;
         Ok(world)
     }
 
@@ -107,56 +120,60 @@ impl World {
         Folders::inside(&self.path().join("app"), Build::Release)
     }
 
-    /// Serves this package as version 0.2.0, with these changes in the file about versions.
-    pub(crate) fn offer(&self, package: Vec<u8>, change: &Value) -> Answer {
-        self.offer_as("0.2.0", package, change)
+    /// Serves this package as version 0.2.0.
+    pub(crate) fn offer(&self, package: Vec<u8>) -> Answer {
+        self.offer_as("0.2.0", package)
     }
 
-    pub(crate) fn offer_as(&self, version: &str, package: Vec<u8>, change: &Value) -> Answer {
+    /// Serves this package as the newest version. The two before 0.2.0 are there without one.
+    pub(crate) fn offer_as(&self, version: &str, package: Vec<u8>) -> Answer {
         let comment = format!("version:{version} file:package");
         let signature = self.packages.sign(&package, &comment)?;
-        let asset = json!({
-            "name": format!("Wrensmith-{version}.{FORMAT}"),
-            "url": format!("{}/{PACKAGE}", self.server.address),
-            "os": OS, "arch": ARCH, "format": FORMAT, "size": package.len(),
-            "sha256": hex(&package), "signature": signature,
-        });
+        let release = self.release(version, "New", Some(package.len()));
         self.server.serve(PACKAGE, File::Whole(package));
-        self.publish(&asset, change)
-    }
-
-    pub(crate) fn publish(&self, asset: &Value, change: &Value) -> Answer {
-        let end = jiff::Timestamp::now().checked_add(jiff::SignedDuration::from_hours(24 * 30))?;
-        let mut file = json!({
-            "schema_version": 1, "app_id": "eu.wrensmith.Test", "channel": "0.x",
-            "version": "0.2.0", "expires": end.to_string(),
-            "published_at": "2027-03-14T12:00:00Z",
-            "notes": "# 0.2.0, 14 March 2027\nNew\n# 0.1.5\nBetter\n# 0.1.0\nFirst\n",
-            "assets": [asset],
-        });
-        if let (Some(file), Some(change)) = (file.as_object_mut(), change.as_object()) {
-            file.extend(change.clone());
-        }
-        self.tell(&file)
-    }
-
-    /// Serves this as the file about versions, with our signature.
-    pub(crate) fn tell(&self, file: &Value) -> Answer {
-        let file = file.to_string().into_bytes();
-        let signature = self.versions.sign(&file, "file:versions.json")?;
-        self.server.serve("versions.json", File::Whole(file));
-        self.server
-            .serve("versions.json.minisig", File::Whole(signature.into_bytes()));
+        self.sign(signature);
+        self.publish(&[
+            self.release("0.1.0", "First", None),
+            self.release("0.1.5", "Better", None),
+            release,
+        ]);
         Ok(())
+    }
+
+    pub(crate) fn sign(&self, signature: String) {
+        self.server
+            .serve(SIGNATURE, File::Whole(signature.into_bytes()));
+    }
+
+    /// Returns a release as GitHub tells it, with a package for this computer when that has a size.
+    pub(crate) fn release(&self, version: &str, text: &str, size: Option<usize>) -> Value {
+        let asset = |name: String, file: &str, size: usize| {
+            json!({
+                "name": name, "size": size,
+                "browser_download_url": format!("{}/{file}", self.server.address),
+            })
+        };
+        let assets = size.map(|size| {
+            let name = name_of(version);
+            let signature = format!("{name}.minisig");
+            [asset(name, PACKAGE, size), asset(signature, SIGNATURE, 300)]
+        });
+        json!({
+            "tag_name": format!("v{version}"), "draft": false, "prerelease": false,
+            "published_at": "2027-03-14T12:00:00Z", "html_url": "https://github.com",
+            "body": text, "assets": assets.into_iter().flatten().collect::<Vec<_>>(),
+        })
+    }
+
+    pub(crate) fn publish(&self, releases: &[Value]) {
+        let releases = json!(releases).to_string().into_bytes();
+        self.server.serve(RELEASES, File::Whole(releases));
     }
 
     pub(crate) fn source(&self) -> Source {
         Source {
-            address: format!("{}/versions.json", self.server.address),
-            versions: self.versions.public(),
+            address: format!("{}/{RELEASES}", self.server.address),
             packages: self.packages.public(),
-            app: "eu.wrensmith.Test".into(),
-            line: "0.x".into(),
         }
     }
 
@@ -165,7 +182,6 @@ impl World {
         let source = self.source();
         [
             source.address,
-            source.versions.key,
             source.packages.key,
             self.path().join("app").display().to_string(),
             self.app.display().to_string(),
@@ -202,12 +218,6 @@ impl World {
         }
         Ok(found)
     }
-}
-
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::new(), |hex, byte| format!("{hex}{byte:02x}"))
 }
 
 pub(crate) fn setup(
@@ -258,19 +268,15 @@ impl App {
     /// Is version 0.1.0 in the world of another program.
     pub(crate) fn described(world: &str) -> Result<Self, Box<dyn Error>> {
         let lines: Vec<&str> = world.lines().collect();
-        let [address, versions, packages, folder, installed] = lines[..] else {
+        let [address, packages, folder, installed] = lines[..] else {
             return Err("no world".into());
-        };
-        let keys = |key: &str| Keys {
-            key: key.into(),
-            other: None,
         };
         let source = Source {
             address: address.into(),
-            versions: keys(versions),
-            packages: keys(packages),
-            app: "eu.wrensmith.Test".into(),
-            line: "0.x".into(),
+            packages: Keys {
+                key: packages.into(),
+                other: None,
+            },
         };
         let folders = Folders::inside(Path::new(folder), Build::Release);
         let mut setup = setup(OLD, source, folders, installed.into())?;

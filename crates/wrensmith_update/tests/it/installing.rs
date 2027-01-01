@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-use serde_json::json;
 use wrensmith_update::Next;
 
 use crate::support::{Answer, App, World};
@@ -47,7 +46,7 @@ fn the_app_installs_a_real_package() -> Answer {
     world.app = PathBuf::from(given("LOCALAPPDATA")?).join(r"Programs\Wrensmith\wrensmith.exe");
     let version = env::var("WRENSMITH_OFFERS")?;
     let package = fs::read(given("WRENSMITH_PACKAGE")?)?;
-    world.offer_as(&version, package, &json!({ "version": version }))?;
+    world.offer_as(&version, package)?;
     let project = world.path().join("project");
     fs::create_dir_all(&project)?;
     fs::copy(&world.app, project.join("msiexec.exe"))?;

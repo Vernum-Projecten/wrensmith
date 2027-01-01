@@ -163,16 +163,11 @@ jobs:
           bash scripts/gh/uncovered.sh --self-test
       - name: Packages of Ubuntu
         run: .github/actions/ubuntu-packages/packages.sh --self-test
-      - name: What a release has to know
+      - name: Scripts for packages
         run: |
           set -euo pipefail
-          packaging/protected.sh --self-test
-          packaging/version.sh --self-test
           packaging/linux/start.sh
-          packaging/versions.sh --self-test
-          packaging/release-test.sh
           scripts/gh/tell.sh --self-test
-          MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
       - name: Tools of a Linux desktop
         uses: ./.github/actions/ubuntu-packages
         with:
@@ -282,13 +277,6 @@ jobs:
       - name: Pictures between two processes
         # In a folder of its own, so that the saved libraries do not grow.
         run: cargo run --release --locked --target-dir "$RUNNER_TEMP/speed" -p wrensmith_link --example speed -- 2
-      - name: The answers of the script for the download
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          packaging/macos/package.sh --self-test
-          packaging/macos/keychain.sh --self-test
-          packaging/owner-keys-test.sh
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/checks/keep-used.sh lint

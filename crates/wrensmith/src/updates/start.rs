@@ -60,9 +60,9 @@ impl ThisStart {
 
 /// Returns where to ask for the newest version, or nothing when the person turned that off.
 fn source(folders: &Folders) -> Option<Source> {
-    let version = VERSION.parse().ok();
-    let version = version.filter(|_| Before::read(folders).says(&CHECK_FOR_UPDATES))?;
-    Some(Source::of_wrensmith(&version))
+    Before::read(folders)
+        .says(&CHECK_FOR_UPDATES)
+        .then(Source::of_wrensmith)
 }
 
 #[cfg(test)]

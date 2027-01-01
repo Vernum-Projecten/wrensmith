@@ -43,7 +43,6 @@ fn package(file: &[u8], signature: String) -> Result<Package, Box<dyn Error>> {
     Ok(Package {
         url: String::new(),
         size: u64::try_from(file.len())?,
-        sha256: Sha256::digest(file)[..].try_into()?,
         signature,
     })
 }
@@ -86,14 +85,6 @@ fn another_size_is_refused() -> Tried {
         &refused(&wrong, &key.keys(), FILE)?,
         "has 11 bytes, and not 12",
     )
-}
-
-#[test]
-fn another_hash_is_refused() -> Tried {
-    let key = Key::new()?;
-    let mut wrong = package(FILE, key.sign(FILE, RIGHT)?)?;
-    wrong.sha256[31] ^= 1;
-    so(&refused(&wrong, &key.keys(), FILE)?, "another hash")
 }
 
 /// Our signature stands under another package.
@@ -163,8 +154,6 @@ fn a_signature_of_the_older_kind_is_refused() -> Tried {
     };
     let signature = Signature::decode(SIGNATURE)?;
     PublicKey::from_base64(KEY)?.verify(b"one", &signature, true)?;
-    let small = check_bytes(b"one", SIGNATURE, &keys);
-    so(&format!("{small:?}"), "none of our keys")?;
     let wrong = package(b"one", SIGNATURE.into())?;
     so(&refused(&wrong, &keys, b"one")?, "none of our keys")
 }

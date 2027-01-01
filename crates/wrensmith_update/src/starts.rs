@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::mpsc::channel;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use std::{fs, io};
 
 use semver::Version;
@@ -16,7 +16,7 @@ use wrensmith_project::{Access, save};
 
 use crate::keeper::Keeper;
 use crate::problem::Cause;
-use crate::{Source, system, versions};
+use crate::{Source, versions};
 
 /// The message comes after so many starts without a window.
 const ENOUGH: u32 = 2;
@@ -97,7 +97,7 @@ impl Starts {
     /// The message names the newest version when `source` is given, which a person can turn off (Q-7).
     #[must_use]
     pub fn help(&self, source: Option<Source>, programs: &Programs) -> Help {
-        let newer = source.and_then(|source| self.newer(source, programs));
+        let newer = source.and_then(|source| self.newer(source));
         let page = format!("{RELEASES}{}", newer.as_ref().unwrap_or(&self.version));
         let answer = ask(&self.text(newer.as_ref(), &page), programs);
         if matches!(answer, Ok(false)) {
@@ -115,20 +115,15 @@ impl Starts {
         Help::End
     }
 
-    /// Returns a newer version that can start on this system.
-    fn newer(&self, source: Source, programs: &Programs) -> Option<Version> {
+    /// Returns a newer version with a package for this system.
+    fn newer(&self, source: Source) -> Option<Version> {
         let (sender, answer) = channel();
+        let runs = self.version.clone();
         thread::Builder::new()
             .name("newest".into())
-            .spawn(move || {
-                let newest = versions::newest(&source, Keeper::App, SystemTime::now());
-                drop(sender.send(newest));
-            })
+            .spawn(move || drop(sender.send(versions::newest(&source, Keeper::App, &runs))))
             .ok()?;
-        let (newest, _) = answer.recv_timeout(PATIENCE).ok()?.ok()?;
-        let fits = system::fits(newest.oldest.as_deref(), programs);
-        (newest.version > self.version && newest.package.is_some() && !fits.is_no())
-            .then_some(newest.version)
+        Some(answer.recv_timeout(PATIENCE).ok()?.ok()??.version)
     }
 
     fn text(&self, newer: Option<&Version>, page: &str) -> String {

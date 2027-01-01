@@ -1513,12 +1513,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- Windows 10 ended with build 19045, and Windows 11 began with 22000. So the app can name the system
-  behind a number. A Windows Server has builds of its own. Read on 2026-12-31.
-  <https://learn.microsoft.com/en-us/windows/release-health/release-information>
-  <https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information>
-- `PRETTY_NAME` in `os-release` is the name of a Linux for people, and a system can leave it out.
-  Read on 2026-12-31. <https://www.freedesktop.org/software/systemd/man/latest/os-release.html>
+- GitHub tells everybody the releases of a public repository, without a login and without the drafts. Each one has its
+  text, and each file its address, size and hash. Read on 2027-01-01 for ADR 0054.
+  <https://docs.github.com/en/rest/releases/releases?apiVersion=2022-11-28#list-releases>
+- It answers 60 questions an hour for one address on the internet. After that it says 403 or 429, with
+  `x-ratelimit-remaining: 0` or `retry-after`. Read on 2027-01-01.
+  <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
+- A question that names no version of the API gets 2022-11-28, and one that names an ended version gets 410. So the app
+  names none. Read on 2027-01-01. <https://docs.github.com/en/rest/about-the-rest-api/api-versions>
+- `gh release create` with files makes a draft, uploads them, and publishes then. Read on 2027-01-01.
+  <https://cli.github.com/manual/gh_release_create>
 - We used `gpui-updater-core` until 2026-12-31 (ADR 0047). Version 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
   signature. Signatures are optional until they are required in its settings. It has one call with
@@ -1532,8 +1536,7 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - `tar` 0.4.47 (MIT or Apache-2.0, begun by Alex Crichton, now kept by the `composefs` project) and `flate2` 1.2.0 (MIT or
   Apache-2.0, the `rust-lang` project, already in the app through pictures) unpack the update on macOS.
   <https://docs.rs/tar/0.4.47/tar/> <https://docs.rs/flate2/1.2.0/flate2/>
-- `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) fetches the file about versions. The library brings
-  it anyway, and has no reader that says which system a package needs.
+- `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) asks GitHub and fetches the packages.
   <https://docs.rs/ureq/3.6.1/ureq/>
 - `minisign` 0.11.0 (MIT, Frank Denis) makes the keys and signatures of the tests. Its usual kind of key is
   SLH-DSA now, and `minisign-verify` 0.2.5 in the updater only reads Ed25519. So our keys are made as

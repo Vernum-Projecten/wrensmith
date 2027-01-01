@@ -3,13 +3,9 @@
 
 # Releasing
 
-How a release is made and checked, what to do when it stops halfway, and how its keys are renewed.
-[ADR 0047](adr/0047-downloads-and-updates.md) has the reasons.
+[ADR 0054](adr/0054-releases-and-updates-the-github-way.md) has the reasons.
 
 ## Making a release
-
-**A tag stays for good.** The rules of the repository let nobody move or remove a tag `v...`, and a number that was
-published can never be used again. So the script looks at everything before the tag exists.
 
 1. In a pull request, set `version` in the `Cargo.toml` of the workspace, and gather the files of `changelog.d/` into
    `CHANGELOG.md`. The release at GitHub, the app and the website show this text:
@@ -18,150 +14,56 @@ published can never be used again. So the script looks at everything before the 
    pipx run towncrier==26.9.0 build --version 0.2.0
    ```
 
-2. After the merge, wait until the checks of `main` are green.
-3. Make a test release first, as below, when something in `packaging` or `.github` changed since the last one.
-   Start the [update trial](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/update-trial.yml) too, before the first
-   release and when something changed in how the app updates itself, starts, or keeps settings and projects:
-   `gh workflow run update-trial.yml --ref main`. The real app updates itself there on each system, and its settings and
-   its project have to stay. It takes more than an hour.
-4. Make the tag. The script shows the commit, its checks and the text, and asks twice. It signs the tag as this
-   computer signs commits:
+2. When `packaging`, a workflow for releases or the updates of the app changed since the last release, try that on `main`.
+   The first one makes signed packages and publishes nothing. In the second the real app updates itself on each system:
 
    ```sh
-   packaging/release.sh tag 0.1.0
+   gh workflow run release.yml --ref main
+   gh workflow run update-trial.yml --ref main
    ```
 
-5. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) begins. It
-   looks at the same things again, and waits twice for an approval. The page of the run shows what is asked:
-   - **First** the commit and the version. After it, Apple vouches for the app.
-   - **Then** the list of all files with their hashes. After it, the key for updates signs them.
-6. The rest goes by itself. All files go into a draft, and are fetched and compared again. On each system an older app
-   updates itself from them. Then the release is published, a job looks at it as somebody without rights does, and the
-   website tells the apps.
-7. Look whether <https://wrensmith.eu/updates/0.x.json> names the new version.
+3. Make the tag. The script looks at the commit and its checks, shows the text and asks once. **A tag stays for good:**
+   nobody can move or remove it, and its number is used up.
 
-### The number of a version
+   ```sh
+   packaging/release.sh tag
+   ```
 
-A version is three numbers, such as 0.1.0, and never has more. `packaging/version.sh` refuses 0.1.0-rc.1.
+4. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) builds and tries
+   the packages. Then it waits for one approval, signs them and publishes. The apps hear of it within a day.
 
-Windows keeps a version as four numbers, and there is no place for text in them. So 0.1.0-rc.1, 0.1.0-rc.2 and 0.1.0
-would all be 0.1.0.0, and Windows Installer would take them for the same version. During an update it replaces a program
-only by one with a higher version, whatever the dates of the files say. A test release therefore has a number of its
-own, 0.0.N.
+When it stops, people see nothing yet. Run the jobs that failed again with `gh run rerun <run> --failed`, and remove a draft that
+is left. A fault in the code needs a new version. Nothing in a published release can change except its text. A bad one can be deleted, and then no app
+offers it any more. Who has it keeps it, so make a new version soon.
 
-Our fourth number is always 0, because Windows Installer ignores it in the version of a package. The first two can go up
-to 255, and the third up to 65,535. Both programs have the version in their properties
-(`crates/wrensmith/build/version.rc`), and `package.ps1` makes no package when one of them says something else.
+## The number of a version
 
-### Checking a file
-
-Each release has `SHA256SUMS`, and everybody can check a file with the
-[GitHub CLI](https://cli.github.com). The first command says whether the file is the one of the release. The second
-says that our workflow built it, and from which commit:
-
-```sh
-gh release verify-asset v0.1.0 Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith
-gh attestation verify Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith \
-  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml \
-  --source-ref refs/tags/v0.1.0
-```
-
-The files for macOS come from `macos-download.yml`, and the one for Windows from `windows-download.yml`. When a release
-was made again from an older tag, as below, the workflow ran on `main`. Then the second command needs
-`--source-ref refs/heads/main` and names the commit of the workflow, and the first the commit of the tag.
-
-### A test release
-
-Start the workflow Release by hand on `main` and leave the field empty:
-
-```sh
-gh workflow run release.yml --ref main
-```
-
-It goes the same way with the version 0.0.N, where N is the number of the run. No app takes that as a new version. It
-gets no tag, and stays a draft that only people see who can write here. The draft goes away at the end, also after a
-failure. Two things stay, and both name the test: the proofs of its files in the public log of GitHub, and the record of
-the app at Apple. The files themselves stand on the page of the run for one to seven days, and those for macOS are signed.
-
-### When it stops halfway
-
-| Where it stopped | What people see | What to do |
-| --- | --- | --- |
-| Before the tag, in the script | Nothing | Repair what it names, and start it again |
-| The first look, after the tag | Nothing | The tag stays without a release. Repair it on `main`, raise the number and make a new tag |
-| While it builds, packs or signs | Nothing | `gh run rerun <run> --failed`. Its files are kept for a day. After that, `gh run rerun <run>` |
-| It says that an artifact was not found, or that a package is missing | Nothing | Another job put something else in its place, or removed it. Find out which one. Then `gh run rerun <run>` without `--failed`, because the job that made it has to run again |
-| The draft, or an app does not update itself | Nothing, because nobody else sees a draft | The same. The draft is made anew |
-| A fault in a workflow or a script of the tag | Nothing | Repair it on `main`. Then start it for the old tag. The app still comes from the tag |
-| Published, and the look as a stranger fails | The release. The apps hear nothing yet, but **the website tells them when it is made again**: on Monday, or after a merge that changes it | Find out why at once. When a file is wrong, delete the release before that. Nothing in it can be changed, so a repair is a new version |
-| Only the website | The release. The apps hear nothing | `gh workflow run pages.yml --ref main` |
-
-For a tag that is there already:
-
-```sh
-gh workflow run release.yml --ref main -f tag=v0.1.0
-```
-
-A release that turns out to be bad can be deleted, and then the website offers the one before it. Who has it already
-keeps it, so make a new version soon.
+A version is three numbers, such as 0.1.0, and never has more. Windows has no place for text in a version, so it would
+take 0.1.0-rc.1 and 0.1.0 for the same one. The first two go up to 255, and the third up to 65,535. A trial has 0.0.N.
 
 ## The keys
 
-One script puts all keys at GitHub, and makes those of Apple. It says each step, goes on where it stopped, and shows no
-secret. Run it on a Mac, as the Account Holder at Apple:
+All of them stand in the environment `release` at GitHub, and the copies in the owner's password manager. Only the owner
+puts one there, and it never goes through a file of the repository:
 
 ```sh
-bash packaging/owner-keys.sh              # what is missing
-bash packaging/owner-keys.sh certificate  # a new certificate, when the old one ends
-bash packaging/owner-keys.sh notary       # a new key for the check by Apple
+gh secret set NOTARY_KEY --env release < <the file>
 ```
 
-| Secret | Environment | Ends |
+| Secret | What it is | Ends |
 | --- | --- | --- |
-| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | `release` | 29 January 2028. The package warns 30 days before |
-| `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | `release` | When it is withdrawn at Apple |
-| `UPDATE_PACKAGES_KEY` | `release` | Never. Without it no installed app accepts an update any more |
-| `UPDATE_VERSIONS_KEY` | `versions` | Never |
+| `MACOS_CERTIFICATE` | The Developer ID Application certificate with its key, as a `.p12` in base64 | 29 January 2028 |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of that file | |
+| `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | A Team Key of App Store Connect with the role Developer | When it is withdrawn at Apple |
+| `UPDATE_PACKAGES_KEY` | The key of minisign for packages, without a password | Never. Without it no installed app accepts an update any more |
 
-The workflow [Website](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/pages.yml) shows each week and after
-each change of the key in the app whether `UPDATE_VERSIONS_KEY` still fits. It signs a short text that is no list of versions, and throws it away. The newest run on `main`
-has to be green before a tag. A test release shows the same for `UPDATE_PACKAGES_KEY`.
-
-The copies stand in the owner's password manager. The script only puts an update key at GitHub when the app has
-its public part. It stops at any other one, and makes no new one.
-
-**`versions` has no approval, and that is on purpose**, because a workflow signs that file every week. Only `main`
-can use it. So everybody who may merge into `main` can reach that key with a new workflow. Look at each change in
-`.github/workflows` with that in mind. Who has the key can only offer versions that the other key signed.
-
-## How the apps hear of it
-
-The app hears about a release from the website. The workflow [Released](https://github.com/Vernum-Projecten/wrensmith/blob/main/.github/workflows/released.yml) lets the
-website make that file again. It runs by itself when a person publishes, changes or deletes a release.
-
-**A workflow that publishes a release has to call it as its last job**, because
-[GitHub starts nothing](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
-for what a workflow does with its own token. `release.yml` does that, and `packaging/versions.sh --self-test` fails for
-one that does not.
-
-A person can still change the text of a published release, and the app then shows the new text. The app takes a version
-for withdrawn when the text no longer names it, and removes it although it is ready. So the workflow stops at a text
-that hides an older version, such as with a code block without an end.
-
-`packaging/macos/package.sh` makes a disk for the `.dmg`, and its tool `dmgbuild` knows that disk only by the name of its
-device. macOS gives such a name again. So on the computer of a person it only runs with `WRENSMITH_MAKE_DISK=yes`. Connect
-and eject no other disk meanwhile.
+[Apple's page](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) says how the
+Account Holder makes a new certificate. Use the G2 Sub-CA.
 
 ## When somebody makes a cask for Homebrew
 
-There is none yet. The app updates itself, so a cask needs this line:
-
-```ruby
-auto_updates true
-```
-
-`brew upgrade` then looks at the version of the installed app, and leaves one alone that is as new as the cask
-([Cask Cookbook](https://docs.brew.sh/Cask-Cookbook), read on 31 December 2026).
+The app updates itself, so a cask needs `auto_updates true`. `brew upgrade` then leaves an app alone that is as new as the
+cask ([Cask Cookbook](https://docs.brew.sh/Cask-Cookbook), read on 31 December 2026).
 
 ## A new compiler for DirectX 12
 
@@ -176,61 +78,3 @@ repair something that we need:
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
 3. Take the same version of Microsoft in `.github/workflows/ci.yml`, with its hash.
 4. Start the workflow "Windows download" by hand on the branch. It builds, tests the engine with the new file, and tries the installer. It publishes nothing.
-
-## After 60 days of rest
-
-GitHub [turns every workflow with a schedule off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
-in a public repository without activity for 60 days. Then nobody signs the file about versions, and the checks at
-night do not see it either. At most 30 days after the last signing the app accepts the file no more. It works on,
-and says so when a person looks for a new version. GitHub's pages promise no mail before that, and do not say what
-counts as activity.
-
-So when nothing happened in the repository for some weeks, look, and turn both on again:
-
-```sh
-gh workflow list --all                 # disabled_inactivity stands behind what is off
-gh workflow enable night.yml
-gh workflow enable pages.yml
-gh workflow run pages.yml --ref main   # signs the file now
-```
-
-A new release does the last three by itself.
-
-## The first signed package for macOS
-
-This can only run from `main`, after the workflow is there. It makes no release, no tag and no page: the
-workflow may only read the repository. Apple gets the app to look at, and its log keeps the name of the file.
-
-**The result is a real Wrensmith that Apple vouches for, and everybody who is signed in at GitHub can download it**,
-as every artifact of a public repository. It is version 0.0.0 and cannot update itself. Only withdrawing the
-certificate stops a copy, and that stops every other copy of Wrensmith too. GitHub has no setting that hides an
-artifact, so it is kept for one day, the shortest time that there is. Delete it on the page of the run when you
-have looked at it.
-
-1. Open [Actions](https://github.com/Vernum-Projecten/wrensmith/actions), choose "macOS download", then "Run
-   workflow" with the branch `main`.
-2. The job `package` waits. Look at the commit before you approve, here and at each release. Everybody who can
-   write in the repository can make a tag `v...`, and its workflow then waits for you in the same way.
-3. The run is green, and has no warning about a certificate. It stops by itself when Apple does not answer
-   "Accepted" for the app or for the `.dmg`.
-4. The names of both files have no `not-signed` and no `not-notarized`.
-5. Download the artifact with a browser, so that macOS treats it as a file from the internet. Then:
-
-   ```sh
-   spctl --assess --type open --context context:primary-signature --verbose=4 Wrensmith-*.dmg
-   xcrun stapler validate Wrensmith-*.dmg
-   ```
-
-   The first says `source=Notarized Developer ID`, the second that it worked.
-6. Open the `.dmg` and look at the window. Drag the app to Applications and open it. macOS asks once whether
-   you want to open a file from the internet, and gives no warning about an unknown developer.
-7. The 3D view shows a project. The engine is a second program, and the stricter rules for a signed app
-   ([hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime)) count for it too.
-8. This has to end without a word, because the updater asks the same, with our team:
-
-   ```sh
-   codesign --verify --test-requirement '=notarized and anchor apple generic and certificate leaf[subject.OU] = "A8S2486A44"' /Applications/Wrensmith.app
-   ```
-
-9. Unpack the `.tar.gz` and do step 8 with the app in it. An update takes that file.
-10. Look at [Releases](https://github.com/Vernum-Projecten/wrensmith/releases): nothing new stands there.

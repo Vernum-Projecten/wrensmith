@@ -121,13 +121,13 @@ impl NewUpdater {
         Self(Arc::new(open))
     }
 
-    /// Returns the one that asks our website. Nothing comes back when nobody knows which version this is.
+    /// Returns the one that asks GitHub. Nothing comes back when nobody knows which version this is.
     pub(crate) fn of_wrensmith(folders: &Folders) -> Option<Self> {
         let version: Version = env!("CARGO_PKG_VERSION").parse().ok()?;
         let folders = folders.clone();
         Some(Self::new(move |programs, tell| {
             let setup = Setup {
-                source: Source::of_wrensmith(&version),
+                source: Source::of_wrensmith(),
                 version: version.clone(),
                 folders: folders.clone(),
                 installed: None,

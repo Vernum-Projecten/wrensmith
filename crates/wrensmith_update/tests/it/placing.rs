@@ -177,7 +177,6 @@ fn a_version_that_cannot_take_its_place_is_told_after_the_next_start() -> Answer
 #[test]
 fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     use crate::package::{self, macos};
-    use serde_json::json;
 
     let world = World::empty()?;
     let app = world.start(OLD)?;
@@ -185,7 +184,7 @@ fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     let mut half = package::package(world.path(), "0.2.0")?;
     half.truncate(half.len().div_ceil(2));
     for damaged in [vec![7; 100_000], half] {
-        world.offer(damaged, &json!({}))?;
+        world.offer(damaged)?;
         let (step, problem) = failed(app.fetch()?)?;
         assert_eq!(step, Step::Prepare);
         assert!(matches!(*problem, Problem::NotWhole(_)), "{problem:?}");
@@ -194,12 +193,12 @@ fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     let work = tempfile::tempdir()?;
     let broken = package::app(work.path(), "0.2.0")?;
     fs::write(broken.join("Contents/Resources/heart"), "0.2.0\nshort")?;
-    world.offer(macos::archive(work.path())?, &json!({}))?;
+    world.offer(macos::archive(work.path())?)?;
     let (step, problem) = failed(app.fetch()?)?;
     assert_eq!(step, Step::Prepare);
     assert!(matches!(*problem, Problem::NotWhole(_)), "{problem:?}");
     // An old app that somebody signed as the new one.
-    world.offer(package::package(world.path(), "0.1.5")?, &json!({}))?;
+    world.offer(package::package(world.path(), "0.1.5")?)?;
     let (step, problem) = failed(app.fetch()?)?;
     assert_eq!(step, Step::Prepare);
     assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
@@ -208,7 +207,7 @@ fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     let one = package::app(work.path(), "0.2.0")?;
     fs::rename(&one, work.path().join("Other.app"))?;
     package::app(work.path(), "0.2.0")?;
-    world.offer(macos::archive(work.path())?, &json!({}))?;
+    world.offer(macos::archive(work.path())?)?;
     failed(app.fetch()?)?;
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());
@@ -239,7 +238,6 @@ fn a_new_version_without_our_team_is_refused() -> Answer {
 #[ignore = "WRENSMITH_NOTARIZED_APP has to name an app of version 0.2.0 that Apple looked at"]
 fn only_our_team_and_apple_together_are_trusted() -> Answer {
     use crate::package::{self, macos};
-    use serde_json::json;
 
     let real = std::env::var("WRENSMITH_NOTARIZED_APP")?;
     let mut world = World::empty()?;
@@ -249,7 +247,7 @@ fn only_our_team_and_apple_together_are_trusted() -> Answer {
     let app = world.start(OLD)?;
 
     // A good seal and the right version, and Apple knows nobody behind it.
-    world.offer(package::package(world.path(), "0.2.0")?, &json!({}))?;
+    world.offer(package::package(world.path(), "0.2.0")?)?;
     let (step, problem) = failed(app.fetch()?)?;
     assert_eq!(step, Step::Prepare);
     assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
@@ -257,7 +255,7 @@ fn only_our_team_and_apple_together_are_trusted() -> Answer {
     let work = tempfile::tempdir()?;
     let packed = work.path().join("Wrensmith.app").display().to_string();
     macos::tool("ditto", &[&real, &packed])?;
-    world.offer(macos::archive(work.path())?, &json!({}))?;
+    world.offer(macos::archive(work.path())?)?;
     assert_eq!(app.update(Next::End)?, None);
     macos::tool("diff", &["-r", "--no-dereference", &real, &installed])?;
     macos::tool("xcrun", &["stapler", "validate", "-q", &installed])?;

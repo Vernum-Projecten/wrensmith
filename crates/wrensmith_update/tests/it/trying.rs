@@ -12,9 +12,8 @@ use wrensmith_update::Starts;
 #[cfg(unix)]
 use {
     crate::support::{App, World, failed, setup_with},
-    serde_json::json,
     std::time::{Duration, Instant},
-    wrensmith_update::{Problem, State, Step, Trial},
+    wrensmith_update::{Asked, Problem, State, Step, Trial},
 };
 
 use crate::support::{Answer, NEW, OLD};
@@ -131,7 +130,7 @@ pub(crate) fn world() -> Result<World, Box<dyn Error>> {
     } else {
         fs::read(HELPER)?
     };
-    world.offer(package, &json!({}))?;
+    world.offer(package)?;
     Ok(world)
 }
 
@@ -162,6 +161,9 @@ fn a_version_that_does_not_start_never_takes_the_place() -> Answer {
         assert_eq!(world.beside()?, Vec::<String>::new(), "{wish}");
         assert_eq!(fs::read_dir(temporary(&world)?)?.count(), 0, "{wish}");
     }
+    // The app offers it no more by itself, and a person can still try.
+    let state = world.start(OLD)?.check(Asked::ByApp)?;
+    assert!(matches!(state, State::Declined(_)), "{state:?}");
     let state = update_to(&world, "ready 0.2.0", Duration::from_mins(1))?;
     assert!(matches!(state, State::Ready(_)), "{state:?}");
     Ok(())
@@ -259,8 +261,6 @@ impl Desktop {
         let desktop = Self { folder };
         let place = desktop.folder.path().join("tools");
         fs::create_dir_all(&place)?;
-        // The oldest system that a version needs is compared with what this one says.
-        std::os::unix::fs::symlink("/usr/bin/getconf", place.join("getconf"))?;
         for (name, code) in tools {
             let file = place.join(name);
             let script = format!(
@@ -356,28 +356,16 @@ fn nobody_is_locked_out() -> Answer {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn the_message_names_only_a_newer_version_that_can_start_here() -> Answer {
-    for (offered, oldest, named) in [
-        ("0.3.0", None, "0.3.0"),
-        ("0.3.0", Some("2.1"), "0.3.0"),
-        ("0.3.0", Some("99.0"), "0.2.0"),
-        ("0.2.0", None, "0.2.0"),
-        ("0.1.9", None, "0.2.0"),
-    ] {
+fn the_message_names_only_a_newer_version() -> Answer {
+    for (offered, named) in [("0.3.0", "0.3.0"), ("0.2.0", "0.2.0"), ("0.1.9", "0.2.0")] {
         let world = World::empty()?;
-        let asset = json!({
-            "name": "Wrensmith", "url": "http://127.0.0.1/package", "os": env::consts::OS,
-            "arch": env::consts::ARCH, "format": crate::package::FORMAT, "size": 7,
-            "sha256": crate::support::hex(b"package"),
-            "signature": world.packages.sign(b"package", "a package")?, "minimum_os_version": oldest,
-        });
-        world.publish(&asset, &json!({ "version": offered }))?;
+        world.offer_as(offered, b"package".to_vec())?;
         let source = world.source();
-        let given = [source.versions.key, source.packages.key, source.address].join(" ");
+        let given = [source.packages.key, source.address].join(" ");
         let desktop = Desktop::new(&[("zenity", "0"), ("busctl", "0")])?;
         desktop.count_two();
         let (_, asked) = desktop.start(Some(&given))?;
-        let case = format!("{offered} {oldest:?}: {asked}");
+        let case = format!("{offered}: {asked}");
         assert_eq!(asked.contains("0.3.0 is newer"), named == "0.3.0", "{case}");
         assert_eq!(
             asked.matches(&format!("/releases/tag/v{named}")).count(),
@@ -439,7 +427,7 @@ fn a_real_appimage_is_tried_wherever_the_app_lies() -> Answer {
         for (wish, limit) in [("", 60), ("hang", 5)] {
             // Of its own, because the first version is ready again after the next start.
             let world = World::empty_in(&place)?;
-            world.offer(appimage(world.path(), HELPER)?, &json!({}))?;
+            world.offer(appimage(world.path(), HELPER)?)?;
             let own = [("WRENSMITH_TEST_WISH".into(), wish.into())];
             let environment = env::vars_os().chain(own).collect();
             let state = update_in(&world, environment, Duration::from_secs(limit))?;
