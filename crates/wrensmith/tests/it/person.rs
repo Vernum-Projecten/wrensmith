@@ -246,11 +246,8 @@ pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext)
     if matches!(key, "enter" | "space") {
         read_what_is_new(window, cx);
     }
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.press(key, cx);
-    })
-    .unwrap();
+    cx.update_window(window, |_, window, cx| window.press(key, cx))
+        .unwrap();
     cx.run_until_parked();
 }
 

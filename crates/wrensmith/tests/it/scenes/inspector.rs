@@ -341,6 +341,48 @@ fn a_wrong_value_and_escape_change_nothing(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(&file).unwrap(), INN);
 }
 
+fn click_in_the_tree(row: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let at = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        let row = rows.iter().find(|it| it.label() == Some(row));
+        row.map(|it| it.bounds().center())
+    });
+    click_at(window, at.flatten().unwrap(), cx);
+}
+
+/// The next thing has the same parts, so it gets the same fields.
+#[gpui_kit::test]
+fn the_text_in_a_field_stays_with_its_thing(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    write(&file, &format!("{INN}--\n{}", INN.replace("#Inn", "#Mill"))).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    choose("valued.bsn", window, cx);
+    wait_for("the picture", cx, draws("valued.bsn"));
+    wait_for("the tree", cx, |window| {
+        window.find_all_by_role(Role::TreeItem).len() > 2
+    });
+    click_in_the_tree("Inn", window, cx);
+    wait_id("parts", cx);
+    type_in("Position X", "5", window, cx);
+    click_in_the_tree("Mill", window, cx);
+    wait_so("another thing", cx, |cx| {
+        value("Position X", window, cx) == "2"
+    });
+    type_in("Position X", "north", window, cx);
+    click_in_the_tree("Inn", window, cx);
+    wait_so("the first thing", cx, |cx| {
+        value("Position X", window, cx) == "2"
+    });
+    act(window, "scene::Save", cx);
+    wait_in_file("x: 5.0", &file, cx);
+    let text = fs::read_to_string(&file).unwrap();
+    let (inn, mill) = text.split_once("#Mill").unwrap();
+    assert!(inn.contains("x: 5.0") && mill.contains("x: 2.0"), "{text}");
+}
+
 #[gpui_kit::test]
 fn the_last_of_several_is_shown(cx: &mut TestAppContext) {
     let (_desk, _file, window) = open("several.bsn", cx);
