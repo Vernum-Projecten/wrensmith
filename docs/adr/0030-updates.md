@@ -51,7 +51,7 @@ certificates (ADR 0008).
 - `gpui-updater` is young: its repository began on 2026-05-31, and one person wrote most of
   it. We pin the exact version and read what changed before every upgrade. Its licence (MIT
   or Apache-2.0) lets us continue it ourselves.
-- On macOS a running app starts programs through its own file. After an update that is the file
+- On macOS and Linux a running app starts programs through its own file. After an update that is the file
   of the newer version. So the first form of the order that it gives never changes, which a test
   holds. A newer version that no longer knows a form says so, and the app asks for a restart.
 - It downloads while the thread waits, so it gets its own thread, away from the interface.

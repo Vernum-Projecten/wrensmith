@@ -4,8 +4,8 @@
 //! Stands for the engine in the tests of the app. It draws every scene in one colour, and the
 //! name of a scene can say what goes wrong.
 //!
-//! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! It writes its run and the number of its process in the file `starts` beside it, see [`begin_run`], and each
+//! size of the view in `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
 //! `end_as_wanted`.
@@ -34,9 +34,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let program = env::current_exe()?;
+    let (run, _running) = begin_run(&program)?;
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
-    writeln!(starts, "{}", process::id())?;
+    // In one piece, because a test can read it at any moment.
+    starts.write_all(format!("{run} {}\n", process::id()).as_bytes())?;
     let list = |name| {
         let file = program.with_file_name(name);
         OpenOptions::new().create(true).append(true).open(file)
@@ -101,7 +103,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => {
                         reply.refuse(why);
-                        writeln!(list("refused")?, "{}", process::id())?;
+                        writeln!(list("refused")?, "{run}")?;
                         unreadable += 1;
                         if unreadable == 2 {
                             end_as_wanted(&link, &program, Moment::SecondMistake)?;
@@ -131,6 +133,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Takes the next number in the folder `runs`, which no other engine there gets. The system gives the number of
+/// a process again, and Windows does so within seconds.
+///
+/// The system lets go of the lock when this process ends, however that happens.
+fn begin_run(program: &Path) -> io::Result<(usize, File)> {
+    let runs = program.with_file_name("runs");
+    fs::create_dir_all(&runs)?;
+    let mut run = 0;
+    loop {
+        match File::create_new(runs.join(run.to_string())) {
+            Ok(file) => {
+                file.lock()?;
+                return Ok((run, file));
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => run += 1,
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Hands the question back, or refuses the project when the test lets it go on. The answer about the scene

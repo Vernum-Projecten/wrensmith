@@ -53,7 +53,10 @@ fn marks_in_the_index_are_asked_about_before_going_on() -> Answer {
     let asked = problem(repository.commit(&new_commit("One", Vec::new()), &quiet()))?;
     assert!(matches!(asked, Problem::HasMarks(files) if files.len() == 1));
     let went_on = repository.go_on(&[], true, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     Ok(())
 }
 

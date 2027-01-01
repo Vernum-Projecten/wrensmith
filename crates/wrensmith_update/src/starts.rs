@@ -167,6 +167,10 @@ fn ask(text: &str, _programs: &Programs) -> Result<bool, Cause> {
 }
 
 #[cfg(windows)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "GPUI does not run yet, and the browser has to outlive the app"
+)]
 fn open_page(page: &str, _programs: &Programs) -> Result<(), Cause> {
     use winsafe::prelude::*;
     use winsafe::{HWND, co};

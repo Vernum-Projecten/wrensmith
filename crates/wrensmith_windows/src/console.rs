@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! One call to Windows that no library offers without `unsafe`.
-//!
-//! This is the only crate of ours with `unsafe` code, and it holds nothing else (ADR 0044). It is empty on
-//! macOS and Linux.
+use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 
 /// Makes this process, and every program that it starts from now on, hear Ctrl+C again.
 ///
@@ -16,11 +13,8 @@
 /// # Errors
 ///
 /// Returns the error of Windows when it refuses.
-#[cfg(windows)]
 #[expect(unsafe_code, reason = "no library has a safe function for this call")]
 pub fn hear_control_c() -> std::io::Result<()> {
-    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
-
     // SAFETY: Windows allows no handler here, and then only changes a mark of this process. No pointer
     // is passed, and any thread may call it at any time.
     let worked = unsafe { SetConsoleCtrlHandler(None, 0) };
@@ -30,7 +24,7 @@ pub fn hear_control_c() -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     /// The tests of `wrensmith_process` show that a program really hears it.
     #[test]

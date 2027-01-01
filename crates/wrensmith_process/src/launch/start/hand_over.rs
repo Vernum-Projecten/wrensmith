@@ -2,27 +2,53 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io::{self, PipeReader, PipeWriter, Read as _, Write as _};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process};
-
 use super::order::{READY, UNKNOWN};
-use crate::launch::AppProblem;
+use crate::launch::{App, AppProblem, Life};
 
-/// How long the app may take to become the program. It takes about 10 ms.
+/// Is a new process that is still the app, and waits for its order.
 ///
-/// A computer that stands still can take much longer. 10 seconds were not enough for a Mac with a guard
-/// against malware under full load, and then a command fails that has nothing wrong. With much more, a
-/// file of the app that hangs would hold up everything, because one command can start several programs.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
+/// When this is dropped, or when the app ends, the process hears that no order comes, and ends.
+pub(in crate::launch) struct Waiting {
+    pub(super) order: Vec<u8>,
+    pub(super) to: PipeWriter,
+    pub(super) from: PipeReader,
+    /// The file of the app that was started.
+    pub(super) place: PathBuf,
+}
 
-/// Gives the order to a new process that is the app, and waits until it is the program.
-///
-/// When that fails, the process is ended and collected.
-pub(super) fn hand_over(
-    id: u32,
+impl Waiting {
+    /// Gives the process its order, and waits until it is the program.
+    ///
+    /// When that fails, the process is ended.
+    pub(in crate::launch) fn hand_over(self, life: &Life, app: &App) -> io::Result<()> {
+        hand_over(life, app, self.order, self.to, self.from).map_err(|error| {
+            // A number of the system is about the program, and not about the app.
+            if error.raw_os_error().is_some() {
+                error
+            } else {
+                or_moved(error, app, &self.place)
+            }
+        })
+    }
+}
+
+/// Says that the app was moved when it is not at `place` any more, and else what went wrong.
+pub(super) fn or_moved(problem: io::Error, app: &App, place: &Path) -> io::Error {
+    if app.is_at(place) {
+        problem
+    } else {
+        io::Error::other(AppProblem::Moved)
+    }
+}
+
+fn hand_over(
+    life: &Life,
+    app: &App,
     order: Vec<u8>,
     mut to: PipeWriter,
     mut from: PipeReader,
@@ -38,16 +64,13 @@ pub(super) fn hand_over(
         drop(says.send(from.read_to_end(&mut answer).map(|_| answer)));
     });
     let answer = hears
-        .recv_timeout(ANSWERS_WITHIN)
+        .recv_timeout(app.limit())
         .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
     if matches!(answer.as_deref(), Ok([READY])) {
         return Ok(());
     }
     // One that says nothing and stays is no app, and nobody else would end it.
-    if let Some(pid) = i32::try_from(id).ok().and_then(Pid::from_raw) {
-        kill_process(pid, Signal::KILL)?;
-    }
-    let ended = crate::launch::collect(id);
+    let ended = life.end(Duration::ZERO).map_err(io::Error::other)?;
     Err(match answer?.split_first() {
         Some((&READY, error)) => <[u8; 4]>::try_from(error)
             .map_or_else(io::Error::other, |error| {

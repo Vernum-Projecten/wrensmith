@@ -38,8 +38,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
    fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
-   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 comes along
-   once the question at the end of ADR 0040 is answered. The AppImage brings the three libraries for the keyboard that not every desktop
+   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 lies beside the
+   engine (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
 4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
    30 December 2026. We build there, because a program asks for the C library of the computer that built
@@ -102,7 +102,9 @@ real app were tried on Ubuntu 24.04 and 26.04.
     app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
     place first, and for a moment no app stands there. When the computer stops in that moment, the old app
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
-    one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
+    one the person installs again, and the settings and projects are untouched. Right before the change we look whether
+    the app on the disk is still the one that started. When a person or another program put one there meanwhile, that
+    one stays, because it can be a newer one, and the version that was ready goes away. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
     certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
     Windows `msiexec` works after the app has ended, started by a script of ours. That names `msiexec` with its whole
     path and works in the folder of Windows, so nothing in the folder of a project can take its place (T-18). It

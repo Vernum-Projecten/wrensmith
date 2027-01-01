@@ -4,7 +4,6 @@
 //! The page with the projects that were opened before.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
@@ -29,18 +28,15 @@ use wrensmith_project::recent::ProjectPlace;
 use super::NewProject;
 use crate::computer::{self, Computer, ShowComputer};
 use crate::language::Text;
-use crate::messages;
 use crate::opening::{self, OpenProject};
-use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text};
+use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text, tip};
 use crate::projects::{
     self, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread, is_missing,
     words,
 };
 use crate::theme::TextSizes;
 use crate::window::reading;
-
-/// The words for the time change with the minutes.
-const MINUTE: Duration = Duration::from_mins(1);
+use crate::{messages, moments};
 
 pub(super) struct ProjectList {
     projects: Entity<Projects>,
@@ -48,8 +44,7 @@ pub(super) struct ProjectList {
     /// Has the focus while there is no list.
     focus: FocusHandle,
     list: Entity<ListState<Rows>>,
-    _changes: [Subscription; 2],
-    _clock: Task<()>,
+    _changes: [Subscription; 3],
 }
 
 /// One project as the list shows it.
@@ -60,6 +55,8 @@ struct Row {
     place: SharedString,
     /// When it was opened, how far its build is, or why it cannot be opened.
     state: SharedString,
+    /// The whole day and time when it was opened, when the row says that.
+    opened: Option<SharedString>,
     is_missing: bool,
     is_open: bool,
 }
@@ -91,15 +88,6 @@ impl ProjectList {
             list.set_selected_index(Some(IndexPath::default()), window, cx);
             list
         });
-        let clock = cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(MINUTE).await;
-                let updated = this.update(cx, |this: &mut Self, cx| this.refresh(cx));
-                if updated.is_err() {
-                    return;
-                }
-            }
-        });
         Self {
             _changes: [
                 cx.observe_in(&projects, window, |this, _, window, cx| {
@@ -109,12 +97,12 @@ impl ProjectList {
                     }
                 }),
                 cx.observe(&computer, |_, _, cx| cx.notify()),
+                cx.observe(&moments::the(cx), |this, _, cx| this.refresh(cx)),
             ],
             projects,
             computer,
             focus: cx.focus_handle(),
             list,
-            _clock: clock,
         }
     }
 
@@ -383,22 +371,25 @@ impl Rows {
 fn row(entry: &Entry, projects: &Projects, cx: &App) -> Row {
     let folder = entry.project.folder.raw();
     let open = projects.open_in(folder);
+    let mut opened = None;
     let state = match (open, entry.place) {
         (Some(open), _) => open.read(cx).status(),
         (None, Some(ProjectPlace::Gone)) => Text::new("projects.state.gone").into(),
         (None, Some(ProjectPlace::DiskMissing)) => Text::new("projects.state.disk_missing").into(),
         (None, Some(ProjectPlace::NoProject)) => Text::new("projects.state.no_project").into(),
         (None, Some(ProjectPlace::Unknown)) => Text::new("projects.state.unknown").into(),
-        (None, Some(ProjectPlace::Present) | None) => entry
-            .project
-            .opened
-            .map_or_default(|then| words::ago(then, Timestamp::now())),
+        (None, Some(ProjectPlace::Present) | None) => entry.project.opened.map_or_default(|then| {
+            let when = moments::when(then, Timestamp::now(), cx);
+            opened = Some(when.full.into());
+            words::opened(when.words)
+        }),
     };
     Row {
         folder: folder.clone(),
         name: entry.project.name.to_string().into(),
         place: words::folder(folder, projects.home()),
         state,
+        opened,
         is_missing: open.is_none() && is_missing(entry.place),
         is_open: open.is_some(),
     }
@@ -437,7 +428,12 @@ impl ListDelegate for Rows {
 
     fn item_accessibility_label(&self, index: IndexPath, _: &App) -> Option<SharedString> {
         let row = self.at(index)?;
-        Some(format!("{}, {}, {}", row.name, row.place, row.state).into())
+        let mut label = format!("{}, {}, {}", row.name, row.place, row.state);
+        if let Some(opened) = &row.opened {
+            label.push_str(", ");
+            label.push_str(opened);
+        }
+        Some(label.into())
     }
 
     fn render_item(
@@ -466,9 +462,16 @@ impl ListDelegate for Rows {
             .clone()
             .map(|folder| more(folder, &row.name, is_selected));
         let state = (!row.state.is_empty()).then(|| {
-            text("state", row.state)
+            let state = text("state", row.state)
                 .text_small()
-                .text_color(state_colour)
+                .text_color(state_colour);
+            let opened = row.opened;
+            div()
+                .id("when")
+                .child(state)
+                .when_some(opened, |this, opened| {
+                    this.tooltip(move |window, cx| tip(opened.clone()).build(window, cx))
+                })
         });
         Some(
             ListItem::new(SharedString::from(

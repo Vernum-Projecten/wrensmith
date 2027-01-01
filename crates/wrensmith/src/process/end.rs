@@ -20,7 +20,7 @@ use wrensmith_update::Next;
 
 use super::parts;
 use crate::window::places;
-use crate::{layouts, preferences, tools, updates};
+use crate::{layouts, preferences, tasks, tools, updates};
 
 /// How long the end waits for the last choices to be saved and for programs to end. Windows
 /// gives an app five seconds at shutdown.
@@ -74,11 +74,17 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
         layouts::save_the_rest(cx),
         tools::end_all(cx),
     ];
+    // All begin now, each on its own thread, so a slow disk holds up only what needs it. The background threads of
+    // GPUI can all be busy, and a task that did not begin there in time is cancelled.
+    let last = last.into_iter().flatten();
+    let last: Vec<_> = last
+        .map(|work| tasks::on_own_thread("the last work", work, cx))
+        .collect();
     let saved = cx
         .foreground_executor()
         .block_with_timeout(LAST_WORK, async {
-            // All of them run already, so this waits for the slowest one only.
-            for work in last.into_iter().flatten() {
+            // This waits for the slowest one only.
+            for work in last {
                 work.await;
             }
         });
@@ -145,6 +151,10 @@ pub(crate) fn restart(cx: &mut App) {
     // script starts the new version.
     if let Some(program) = end(Ending::Restart, cx) {
         cx.set_restart_path(program);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the new app has to outlive this one, and everything that `wrensmith_process` starts ends with it"
+        )]
         cx.restart();
     } else {
         cx.quit();

@@ -580,6 +580,8 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+| [`icu_datetime`](https://docs.rs/icu_datetime/2.4.0/icu_datetime/), [`icu_calendar`](https://docs.rs/icu_calendar/2.4.0/icu_calendar/) | 2.4.0 | Unicode-3.0 | Writes a day and a time in the language and calendar of the person. The Unicode project | One file in `wrensmith_moment` |
+| [`ashpd`](https://docs.rs/ashpd/0.14.3/ashpd/), [`async-io`](https://docs.rs/async-io/2.7.0/async_io/) | 0.14.3, 2.7.0 | MIT; MIT or Apache-2.0 | Asks GNOME for the clock of 12 or 24 hours, with a limit of time. GPUI brings both along | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
@@ -679,8 +681,15 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
-  start cannot pass its token on, and the system may only mark the window.
+  start cannot pass its token on, and the system may only mark the window. `org.freedesktop.Application`
+  over D-Bus gives the app the same token, so it changes nothing. Read again on 2026-12-31.
   <https://wayland.app/protocols/xdg-activation-v1>
+- On Linux `open_url` of GPUI 0.3.0 starts `xdg-open` or the next program of the crate `open` 5.4.5, with the token of
+  the last click, and asks the desktop over D-Bus only when none works. `reveal_path` asks over D-Bus first. The
+  program gets the environment of the app. Our AppImage finds its libraries with `rpath` and sets no
+  `LD_LIBRARY_PATH`, so a browser gets only variables such as `APPIMAGE` and `APPDIR` from it. GPUI Kit 1.2.0 also
+  opens addresses by itself: `Link::href`, `link` of a menu, a link in a `TextView` without `on_link_click`, and the
+  pop-ups of its editor. Read in the sources on 2026-12-31, not tried in an AppImage.
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -1168,11 +1177,25 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
-- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in its own session on Linux and in a job object on Windows. Without it we
-  would need `unsafe` code for both. Its source shows that the job gets
-  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
-  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0) puts a program into a job object on Windows after it started
+  it stopped, as its source shows. We used it until we named the job for the start itself.
+  <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- **A program that stays when the app ends,** tried on 31 December 2026 on Windows Server 2025 at GitHub with `ping.exe`. A small app
+  started four programs at a time without a pause and was killed after 60 to 100 ms, for 4 minutes in each way. With `process-wrap`,
+  as our app used it, 46 of 81 apps left a program for more than 5 seconds. With `PROC_THREAD_ATTRIBUTE_JOB_LIST` in our own call it
+  was none of 2,537. An app that ended itself right after the start left one 5 of 5 times, and with our call never. It says that the
+  gap is real, and not how often a person meets it.
+- Windows takes a list of jobs for a new program with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10 and Windows
+  Server 2016, and a list of the files that it inherits with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. A batch file needs
+  `cmd.exe` and `/c`, and the variables stand in the order of their names. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute>,
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw>
+- `windows-spawn` 0.1.0 (2026-08-03) and `win-custody` 0.1.7 (2026-12-20), both MIT or Apache-2.0, can start a program in
+  a job. `process-wrap`, `win32job` 2.1.0 and `winsafe` 0.0.29 cannot. The standard library of Rust 1.101.0 can on nightly
+  only. Read on 2026-12-31. <https://github.com/rust-lang/rust/issues/114854>
+- `alacritty_terminal` 0.26.0 is the newest version, from 2026-04-06. Its start on Windows makes room for one attribute,
+  the pseudo-console, and its options name no other one. Its source on GitHub is the same on 2026-12-31.
+  <https://github.com/alacritty/alacritty/blob/master/alacritty_terminal/src/tty/windows/conpty.rs>
 - `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
   Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
   no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
@@ -1190,7 +1213,7 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   a form of our own would need its own rules for quoting. Replacing them is one file.
 - `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
   the other crates. No event holds an argument, a variable or output of a program.
-- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+- `nix` 0.32.0 (MIT, by the `nix` project) starts programs on macOS and Linux. Its
   `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
   such as those of a company network. It can wait for a server there, so our time limit covers
   it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
@@ -1232,6 +1255,11 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
   has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
   as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- Linux has `POSIX_SPAWN_SETSID` since glibc 2.26, and `libc` 0.2.192 names it with the value 128. Read
+  on 2026-12-31. <https://man7.org/linux/man-pages/man3/posix_spawn.3.html>
+- Linux can end a child when its parent dies (`PR_SET_PDEATHSIG`). It means the thread that started the
+  child, and the setting has to be made in the child, which needs `unsafe` code. So we do not use it.
+  Read on 2026-12-31. <https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html>
 - macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
   We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
   not be read without a browser, so its text is not checked here.
@@ -1381,7 +1409,7 @@ What other terminals let a program do, by their own documentation:
   test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
 - We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
   only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
-  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  `wrensmith_windows` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
   or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
@@ -1670,6 +1698,29 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
 
+### Days and times
+
+Read on 2026-12-31, and tried on macOS 27.2. [ADR 0051](adr/0051-days-and-times.md) has the decision.
+
+- `icu_datetime` 2.4.0 writes a day, a time, or both, in each language and in 13 calendars. It takes the region, the
+  clock and the calendar from a language tag (`en-NL-u-ca-buddhist-hc-h23`). It does not follow `rg`, the
+  region that macOS puts beside another language (`en-US-u-rg-nlzzzz`), so we put the region in the tag.
+  <https://docs.rs/icu_datetime/2.4.0/icu_datetime/>
+- Plain `en`, and English in a region without an English of its own (Brazil, Mexico), is "January 30, 2027" and
+  2:05 PM. The formatter of macOS writes 31 December 2026 and 19:37 for English in Brazil. English in the
+  Netherlands is the same in both.
+- It puts a narrow space (U+202F) before PM. Inter, the font of the app, has that sign.
+- Its data is not `Send`, so the interface thread keeps the writer.
+- `icu_host_info` in the repository of ICU4X reads the wishes of the person on each system. Its `Cargo.toml` says
+  `publish = false`. <https://github.com/unicode-org/icu4x/tree/main/utils/host_info>
+- `GetLocaleInfoEx` with the locale of the user gives what the person changed, and Microsoft advises against
+  the flag that leaves that out.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex>
+- The portal for settings does not describe `org.gnome.desktop.interface`. Its page says that a desktop can have
+  other keys, which are not documented. GPUI 0.3.0 reads the size of the text and of the pointer there.
+  <https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html>
+- `jiff` 1.1.1 keeps the zone of the system for five minutes (`tz/system/mod.rs`).
+
 ## Places of windows
 
 Read on 2026-12-29 in the source of GPUI 0.3.0 and on the pages of GPUI Kit about
@@ -1858,6 +1909,20 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
+**The start of a game for a phone,** read on 2026-12-31 in Bevy 0.20.1:
+
+- [`#[bevy_main]`](https://docs.rs/bevy/0.20.1/bevy/prelude/attr.bevy_main.html) adds the function that Android calls,
+  and changes nothing on other systems. The function has to be called `main`.
+- Bevy's [example for phones](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) has it in `src/lib.rs`, and a
+  `src/main.rs` that uses it, which is the start on iOS.
+- The example also has `crate-type = ["lib", "cdylib"]`. Our templates leave it out, because each build on a computer would then
+  link the game twice. [`cargo rustc --crate-type`](https://doc.rust-lang.org/cargo/commands/cargo-rustc.html) can ask for it in a
+  build for Android. We have not tried that.
+- [Subsecond](https://docs.rs/subsecond/0.7.10/subsecond/) 0.7.10 cannot replace the code of such a game while it runs: "Crate setups that
+  have a `main.rs` importing a `lib.rs` won't patch sensibly".
+- Cargo 1.100.1 builds a library for `cargo run` and `cargo check` of the program beside it, also when its only type is `cdylib`. Tried on
+  macOS with `-v`.
+
 Who owns a repository, read on 2026-12-30 in the source of
 [Git 2.98.0](https://github.com/git/git/tree/v2.98.0) and in the documentation of
 [`safe`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory), and tried with
@@ -1925,6 +1990,13 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `save_todo` in the same file writes `git-rebase-todo` without the present step first, and adds it to `done`
+  after that. A kill that was aimed at that moment left the step in neither list in 138 of 408 tries.
+  `rebase-merge/end` counts the steps of both lists, with `exec`, `label` and `update-ref` and without
+  comments. Git writes it at the begin and with each `--continue`. `--edit-todo` does not write it, and keeps
+  the list from before as `git-rebase-todo.backup`. Read and tried on 2026-12-30.
+- `git revert` stops without `REVERT_HEAD` at a commit that is undone already, and `git revert --skip` goes on
+  from there. Tried with Git 2.54.0 on 2026-12-30.
 - `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
   2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
@@ -2190,6 +2262,40 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   (`scene/directx.rs`). The test for several sprites is off on
   Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
+
+## Why GPU clustering is off
+
+Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an Apple M5 Pro.
+
+- **What a person saw:** now and then a lamp gave no light in the 3D view, also in the picture that stays
+  ([#363](https://github.com/Vernum-Projecten/wrensmith/issues/363)).
+- **The cause:** Bevy sorts the lamps by their depth, up to the depth of the farthest one in the picture before. With GPU clustering the
+  card measures that. `assign_objects_to_clusters` (`bevy_light/src/cluster/assign.rs`, line 813) still writes a zero in its place in each
+  round of the main world, because the processor counted nothing. `extract_clusters_for_gpu_clustering`
+  (`bevy_pbr/src/cluster/gpu.rs`, line 1591) writes the measured depth over it, and it runs only when a picture is drawn. After a round
+  without a picture the depth is `first_slice_depth`, which is 5 m, and lamps farther away give no light.
+- **Our engine has such rounds,** because it draws only when something changed (`update` in `crates/wrensmith_engine/src/pace/mod.rs`). That is
+  the only place in our code that leaves pictures out.
+- **A game that a person makes does not have this fault,** by reading. `bevy_winit` calls `App::update`, which runs the main world and then the
+  part that draws, in each round. Our `wrensmith_loader` does not change that. A game that draws less often by itself, as our engine does, would have it.
+- **A second reason, which we read and did not see:** `update_from_metadata` in `gpu.rs` makes the lists of the lamps larger only after the
+  card said that they were too small. Its own warning says that the light can be wrong for a few pictures.
+- **What we do** (`crates/wrensmith_engine/src/start/lamps.rs`): `GlobalClusterSettings::gpu_clustering` is `None`, so the processor sorts the
+  lamps and knows the depth itself.
+- **The price** (release build, 2560 by 1600). Other programs kept the computer busy, with a load of 23 to 61, so only large differences count.
+  Median of three rounds, before and after:
+
+  | Scene | Input to picture | One core while the view moves |
+  | --- | --- | --- |
+  | 5,000 things, no lamp | 18.0 and 17.0 ms | 83 and 71% |
+  | 5,000 things, 100 lamps | 18.0 and 17.4 ms | 82 and 78% |
+  | 5,000 things, 1,000 lamps | 19.8 and 18.3 ms | 91 and 87% |
+  | 400 things, 100 lamps | 16.7 and 21.9 ms | 73 and 67% |
+  | 400 things, 1,000 lamps close together | 35.9 and 40.0 ms | 86 and 97% |
+
+- **When it can come back:** when Bevy keeps the measured depth in a round without a picture. The test in `lamps.rs` shows whether it does.
+  The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
+  [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
 
 ## Checkpoints
 
@@ -2710,7 +2816,7 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
   `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
   what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
-  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  camera itself. [GPU clustering is off](#why-gpu-clustering-is-off) on every computer. The number of the maker is `0x5143`, or `0x4D4F4351` with
   DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.

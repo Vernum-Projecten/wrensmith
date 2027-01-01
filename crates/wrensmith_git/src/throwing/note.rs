@@ -148,17 +148,23 @@ impl Note {
             return false;
         }
         // The app made these itself, or they were thrown away for good.
-        let parts = [COMING, THROWN].map(|part| fs::remove_dir_all(self.folder.join(part)));
-        let files = [ROOM, IGNORE].map(|file| fs::remove_file(self.folder.join(file)));
+        let parts = [COMING, THROWN].map(|part| {
+            let part = self.folder.join(part);
+            let_everything_go(&part);
+            fs::remove_dir_all(part)
+        });
+        let files = [ROOM].map(|file| fs::remove_file(self.folder.join(file)));
         let is_left = |done: &io::Result<()>| {
             let error = done.as_ref().err();
             error.is_some_and(|error| error.kind() != io::ErrorKind::NotFound)
         };
         if parts.iter().chain(&files).any(is_left) {
             // The next look tries it again.
+            // Git still leaves it out then, so nobody commits what is in it.
             tracing::warn!("a folder for thrown away files stays");
             return true;
         }
+        drop(fs::remove_file(self.folder.join(IGNORE)));
         // It stays when somebody put another file there. Git shows that one now.
         drop(fs::remove_dir(&self.folder));
         if self.is_of_this_project {
@@ -167,6 +173,33 @@ impl Note {
         true
     }
 }
+
+/// Lets the files in a folder be removed. The person can have a folder that nobody may write in.
+///
+/// Windows has no such right for folders.
+#[cfg(unix)]
+fn let_everything_go(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Ok(there) = folder.symlink_metadata().map(|folder| folder.permissions()) else {
+        return;
+    };
+    let mode = there.mode() | 0o700;
+    if mode != there.mode() {
+        // NOTE: our own design; what stays is told, and the next look tries it again.
+        drop(fs::set_permissions(
+            folder,
+            fs::Permissions::from_mode(mode),
+        ));
+    }
+    for entry in folder.read_dir().into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let_everything_go(&entry.path());
+        }
+    }
+}
+
+#[cfg(windows)]
+const fn let_everything_go(_folder: &Path) {}
 
 /// No path is longer.
 const LONGEST: u64 = 128 * 1024;

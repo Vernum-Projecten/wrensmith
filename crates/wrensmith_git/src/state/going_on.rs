@@ -7,11 +7,13 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::plan::{Began, OpenStep, Step, began, picks};
+use super::began::began;
+use super::lists::LostSteps;
+use super::plan::{Began, OpenStep, Step, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
-use crate::run::Watch;
+use crate::run::{Order, Watch};
 
 /// What Git is in the middle of. It waits for the person to go on or to leave it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -25,6 +27,12 @@ pub enum GoingOn {
         branch: Option<BranchName>,
         /// Which commit it is at, and how many there are.
         at: Option<(u64, u64)>,
+        /// A step, when nothing tells whether it is done. See
+        /// [`Problem::IsItDone`](crate::Problem::IsItDone).
+        unsure: Option<OpenStep>,
+        /// Steps that no list of Git has any more. See
+        /// [`Problem::StepsAreLost`](crate::Problem::StepsAreLost).
+        lost: Option<LostSteps>,
     },
     /// Patches from an e-mail are added, with `git am` in a terminal.
     Patches,
@@ -65,6 +73,7 @@ pub(crate) fn look(
     repository: &Repository,
     watch: &Watch<'_>,
 ) -> Result<Option<GoingOn>, GitError> {
+    repository.bring_back_picked(watch);
     let folder = repository.inside();
     let has = |name: &str| folder.join(name).exists();
     let rebase = |part: &str, at: &str, all: &str| {
@@ -78,6 +87,9 @@ pub(crate) fn look(
         GoingOn::Rebase {
             branch,
             at: number(at).zip(number(all)),
+            // The files tell whether the person is in the middle of it, so this comes after them.
+            unsure: None,
+            lost: None,
         }
     };
     if has("rebase-merge") {
@@ -106,8 +118,8 @@ pub(crate) fn look(
     }
     if let Some(steps) = picks(repository) {
         let undoes = steps.first().is_some_and(Step::undoes);
-        let (is_open, unsure) = match began(repository, watch)? {
-            Began::Done => (false, None),
+        let (is_open, unsure) = match began(repository, &[], watch)? {
+            Began::Done | Began::Past | Began::Lost(_) => (false, None),
             Began::Open(_) => (true, None),
             Began::Unsure(_, step) => (false, Some(step)),
         };
@@ -166,7 +178,36 @@ pub(crate) fn before(
         }
         None => true,
     };
+    if files == ["sequencer/head"] && !is_a_beginning(repository, to.as_ref(), watch)? {
+        // Git would go to a wrong commit by itself, or say no.
+        return Ok(Before {
+            to: None,
+            by_itself: false,
+        });
+    }
     Ok(Before { to, by_itself })
+}
+
+/// Says whether copying commits can have begun at this one.
+///
+/// On a branch without commits, Git notes whatever number is in its memory. That can be a commit of another branch.
+/// <https://github.com/git/git/blob/v2.56.1/sequencer.c>
+fn is_a_beginning(
+    repository: &Repository,
+    to: Option<&CommitId>,
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let Some(last) = repository.last(watch)? else {
+        return Ok(false);
+    };
+    let Some(to) = to else {
+        // A single commit has no such note.
+        return Ok(!repository.inside().join("sequencer/head").exists());
+    };
+    let order = Order::look(&["merge-base"])
+        .word(to.word())
+        .word(last.word());
+    Ok(repository.run(order, watch)?.ended.went_well())
 }
 
 /// Reads one short line. Git can remove such a file at any moment.

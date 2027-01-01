@@ -8,6 +8,7 @@ use std::thread;
 use std::time::SystemTime;
 
 use semver::Version;
+use wrensmith_project::Stamp;
 
 use crate::download::{self, End, Patience, Stop};
 use crate::downloads::{Downloads, OpenDownloads, Ours};
@@ -48,6 +49,8 @@ struct Inner {
     setup: Setup,
     keeper: Keeper,
     installed: Option<PathBuf>,
+    /// The program of that app, as it was when this one started.
+    runs: Option<Stamp>,
     file: MemoryFile,
     downloads: Downloads,
     tell: Box<dyn Fn(&State) + Send + Sync>,
@@ -141,6 +144,8 @@ impl Updates {
             place::clean(app);
             downloads.remove(|ours| ours == Ours::Trial);
         }
+        // After the cleaning, because that can bring the app back to its place.
+        let runs = installed.as_deref().and_then(place::stamp);
         if let Some(version) = now.memory.placing.clone() {
             if version > setup.version {
                 // A person decides whether it tries again. Each start says it until somebody has seen it.
@@ -172,6 +177,7 @@ impl Updates {
             setup,
             keeper,
             installed,
+            runs,
             file,
             downloads,
             tell: Box::new(tell),
@@ -338,7 +344,8 @@ impl Updates {
     ///
     /// Returns a [`Problem`] when the system refuses. The app that is installed is then unchanged, and
     /// [`Updates::installed`] starts it again. The next start says [`Problem::NotInPlace`], also after a failure of
-    /// the installer of Windows, which works after the app has ended. When Windows is ending the session, nothing
+    /// the installer of Windows, which works after the app has ended. The one exception is [`Problem::Replaced`]: the
+    /// ready version is gone then, and nobody hears of it. When Windows is ending the session, nothing
     /// begins, and the version is ready after the next start.
     pub fn put_in_place(&self, next: Next) -> Result<Option<PathBuf>, Arc<Problem>> {
         let Kept { prepared, offer } = {
@@ -355,6 +362,16 @@ impl Updates {
             now.state = State::Ready(Arc::clone(&kept.offer));
             kept
         };
+        if !self.0.still_has_its_place() {
+            tracing::info!(
+                "another app stands in the place of this one, so the new version goes away"
+            );
+            self.0.forget(Kept { prepared, offer });
+            // The last answer was about another app, so the next start asks again.
+            self.0.remember(|memory| memory.checked = None);
+            let _job = self.0.begin(|_| Some(State::Unknown));
+            return Err(Arc::new(Problem::Replaced));
+        }
         self.0
             .remember(|memory| memory.placing = Some(offer.version.clone()));
         prepared.put_in_place(next).map_err(|problem| {
@@ -531,6 +548,12 @@ impl Inner {
         if present.is_unsure && matches!(present.state, State::Preparing(_)) {
             present.waits = Some((asked, now));
         }
+    }
+
+    /// Says whether the app on the disk is still the one that runs. Somebody can put a newer one there meanwhile.
+    fn still_has_its_place(&self) -> bool {
+        let now = self.installed.as_deref().and_then(place::stamp);
+        matches!((now, self.runs), (Some(now), Some(runs)) if now.is_same_file_as(&runs))
     }
 
     /// Removes a version that must not be installed any more.

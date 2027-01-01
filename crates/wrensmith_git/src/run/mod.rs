@@ -18,7 +18,7 @@ mod runner;
 mod watch;
 mod words;
 
-pub(crate) use order::Order;
+pub(crate) use order::{Order, SUBMODULES_TOO};
 pub use progress::{Progress, Step};
 pub(crate) use runner::{Done, Runner};
 pub use watch::{News, Watch};

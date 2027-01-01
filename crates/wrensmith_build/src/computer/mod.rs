@@ -19,7 +19,9 @@ mod windows;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
-use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
+use wrensmith_process::{
+    EnvironmentProblem, FindError, Folder, Program, Programs, ShellError, UserChoice,
+};
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
@@ -83,12 +85,12 @@ pub enum State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum WhyUnknown {
-    /// The tool did not start.
-    DidNotStart,
+    /// The tool could not be started, with the reason when there is one.
+    DidNotStart(Option<String>),
     /// The user chose this file for the tool, and it is not there or does not start. Nothing else is
     /// started in its place.
     ChosenDoesNotStart(PathBuf),
-    /// The tool did not end in time.
+    /// The tool did not start or did not end in time.
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
     StrangeAnswer,
@@ -206,7 +208,7 @@ pub(crate) fn ask_there(
 ) -> Answer {
     match Folder::elsewhere(&places.neutral) {
         Ok(folder) => ask(programs, program, folder, arguments),
-        Err(_) => Answer::NotStarted,
+        Err(error) => Answer::NotStarted(error.to_string()),
     }
 }
 
@@ -214,7 +216,7 @@ pub(crate) fn ask_there(
 fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
-        Answer::NotStarted => State::Unknown(WhyUnknown::DidNotStart),
+        Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
         Answer::ChosenDoesNotStart(place) => {
             State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
         }
@@ -297,20 +299,50 @@ fn rust(programs: &Programs, places: &Places) -> State {
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
 pub(crate) fn may_start_git(programs: &Programs, places: &Places) -> bool {
+    in_the_way_of_git(programs, places).is_none()
+}
+
+/// Says what it means that Git was not found.
+///
+/// Only the start files of the person can say where it is. When the shell was too slow to read them, nobody
+/// knows whether Git is there.
+fn not_found(problem: Option<EnvironmentProblem>) -> State {
+    match problem {
+        Some(
+            EnvironmentProblem::NoAnswer(why)
+            | EnvironmentProblem::StartFilesLeftOut(why)
+            | EnvironmentProblem::StillTheEarlierAnswer(why),
+        ) if matches!(*why, ShellError::TooSlow(_)) => State::Unknown(WhyUnknown::TookTooLong),
+        _ => State::Missing(vec!["git".to_owned()]),
+    }
+}
+
+/// Returns what the check has to say when Git may not be started.
+fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
     let git = match programs.find(&Program::named("git"), None) {
         Ok(git) => git,
         // Asking it says which file it is, and opens no window.
-        Err(FindError::ChosenIsNoProgram(_)) => return true,
-        Err(_) => return false,
+        Err(FindError::ChosenIsNoProgram(_)) => return None,
+        Err(_) => {
+            return Some(not_found(
+                programs.environment().and_then(|origin| origin.problem),
+            ));
+        }
     };
-    places.system != System::MacOs
-        || git.path().parent() != Some(&places.apple)
-        || matches!(macos::tools(programs, places), State::Found(_))
+    if places.system != System::MacOs || git.path().parent() != Some(&places.apple) {
+        return None;
+    }
+    match macos::tools(programs, places) {
+        State::Found(_) => None,
+        // The tools can be there, and then Git is too.
+        unknown @ State::Unknown(_) => Some(unknown),
+        _ => Some(not_found(None)),
+    }
 }
 
 fn git(programs: &Programs, places: &Places) -> State {
-    if !may_start_git(programs, places) {
-        return State::Missing(vec!["git".to_owned()]);
+    if let Some(state) = in_the_way_of_git(programs, places) {
+        return state;
     }
     let answer = ask_there(programs, places, Program::named("git"), &["--version"]);
     let state = if is_named(&answer, "git version ") {
@@ -372,7 +404,17 @@ fn of_the_system(path: &Path) -> Option<Program> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_version, whole_version};
+    use wrensmith_process::{EnvironmentProblem, ShellError};
+
+    use super::{State, WhyUnknown, first_version, not_found, whole_version};
+
+    #[test]
+    fn git_is_not_missing_when_the_shell_was_too_slow_to_name_it() {
+        let slow = std::sync::Arc::new(ShellError::TooSlow(std::time::Duration::ZERO));
+        let state = not_found(Some(EnvironmentProblem::NoAnswer(slow)));
+        assert_eq!(state, State::Unknown(WhyUnknown::TookTooLong));
+        assert!(matches!(not_found(None), State::Missing(_)));
+    }
 
     #[test]
     fn a_short_version_is_a_version() {
