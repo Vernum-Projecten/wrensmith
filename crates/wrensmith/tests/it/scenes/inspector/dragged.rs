@@ -146,6 +146,24 @@ fn the_end_of_the_engine_ends_a_drag(cx: &mut TestAppContext) {
     assert!(save(&file, window, cx).contains("x: 3.0"));
 }
 
+/// The engine is busy, so the panel does not know yet that the other axis has another number.
+#[gpui_kit::test]
+fn a_rotation_that_is_on_its_way_stays(cx: &mut TestAppContext) {
+    let (desk, file, window) = busy(cx);
+    step(cx);
+    key_down("z", window, cx);
+    step(cx);
+    type_in("Rotation X", "30", window, cx);
+    let at = letter_of("Rotation Y", window, cx);
+    let at = drag_from(at, &[10., 90.], window, cx);
+    let_go(at, window, cx);
+    wait_words(NOT_SAVED, cx);
+    let text = save(&file, window, cx);
+    // 30 degrees around X and 90 around Y.
+    assert!(text.contains("x: 0.18301"), "{text}");
+    File::create(desk.path("programs/goes-on")).unwrap();
+}
+
 /// Windows does not always tell that the button went up.
 #[gpui_kit::test]
 fn a_move_without_the_button_ends_a_drag(cx: &mut TestAppContext) {

@@ -144,6 +144,14 @@ impl Editor {
         (now.as_ref() != was).then(|| now.to_string())
     }
 
+    /// Returns what stands in a field of one line.
+    fn line(&self, cx: &App) -> Option<String> {
+        match self {
+            Self::Line { input, .. } => Some(input.read(cx).value().to_string()),
+            _ => None,
+        }
+    }
+
     /// Returns another colour than before, which no scene has yet. The same one counts when its file is not right.
     pub(super) fn colour(&self, is_file_wrong: bool, cx: &App) -> Result<Option<Hsla>, NoValue> {
         let Self::Colour {
@@ -456,8 +464,9 @@ impl Inspector {
                 let mut typed = self.degrees(before);
                 for (at, (degrees, typed)) in degrees.iter_mut().zip(&mut typed).enumerate() {
                     let beside = Key { at, ..key.clone() };
-                    let editor = self.editors.get(&beside);
-                    if let Some(new) = editor.and_then(|editor| editor.typed(cx)) {
+                    // Another axis can be on its way, and then only its field has it.
+                    let shown = self.editors.get(&beside).and_then(|editor| editor.line(cx));
+                    if let Some(new) = shown.filter(|shown| shown != typed) {
                         let new = texts::plain(&new, row.unit.as_deref());
                         *typed = new.ok_or(NoValue::Number)?;
                         *degrees = texts::read_number(typed).ok_or(NoValue::Number)?;
