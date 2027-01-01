@@ -532,35 +532,28 @@ jobs:
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
-      # The tests draw with the compiler that people get (ADR 0040). They get our own build of the same version, which
-      # takes long to make, so windows-download.yml tests with that one. Without the download they use the one of Windows.
-      - name: The compiler of Microsoft for DirectX 12
+      # The tests draw with the compiler that people get, our own build (ADR 0040). `main` makes and saves it in
+      # windows-compiler.yml, because that takes too long here. Right after a change of its version it is not there yet.
+      - name: Our compiler for DirectX 12
         id: compiler
         if: runner.os == 'Windows'
-        shell: pwsh
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: windows-compiler-${{ hashFiles('.github/actions/windows-compiler/**', 'packaging/windows/compiler/**') }}
+      - name: Put it beside the engine
+        if: runner.os == 'Windows'
         env:
-          DXC: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
-          DXC_SHA256: c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
+          THERE: ${{ steps.compiler.outputs.cache-hit }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $folder = Join-Path $env:RUNNER_TEMP 'dxc'
-          try {
-            Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip" -MaximumRetryCount 2 -RetryIntervalSec 10
-          } catch {
-            Write-Output "::warning::No compiler of Microsoft, so the tests use the one of Windows: $_"
-            exit 0
-          }
-          if ((Get-FileHash "$folder.zip" -Algorithm SHA256).Hash -ne $env:DXC_SHA256) {
-            throw 'This is another file than the one that we looked at.'
-          }
-          Expand-Archive "$folder.zip" $folder
-          $library = Join-Path $folder 'bin/x64/dxcompiler.dll'
-          $signature = Get-AuthenticodeSignature $library
-          if ($signature.Status -ne 'Valid') { throw "The signature is $($signature.Status)." }
-          Copy-Item $library target/debug
-          'there=true' >> $env:GITHUB_OUTPUT
-          # Two tests fail when the engine uses another one.
-          'WRENSMITH_COMPILER=dxcompiler.dll' >> $env:GITHUB_ENV
+          set -euo pipefail
+          if [ "$THERE" = true ]; then
+            cp made/dxcompiler.dll target/debug/
+            # Two tests fail when the engine uses another one.
+            echo "WRENSMITH_COMPILER=dxcompiler.dll" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Our compiler for DirectX 12 is not saved, so the tests use FXC, the one of Windows."
+          fi
       # A test that fails prints the log of its engine, with the warnings of Bevy and wgpu.
       - name: Tests
         env:
@@ -581,8 +574,8 @@ jobs:
             awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
               END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
                 if (!NR) print "none" }'
-      - name: The first picture with the compiler of Microsoft
-        if: steps.compiler.outputs.there == 'true' && matrix.slice != '1/2'
+      - name: The first picture with our compiler
+        if: steps.compiler.outputs.cache-hit == 'true' && matrix.slice != '1/2'
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture

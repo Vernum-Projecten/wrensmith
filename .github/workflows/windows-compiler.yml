@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Keeps our own build of the compiler for DirectX 12 for the checks of pull requests (ADR 0029, ADR 0040). It takes about
+# a quarter of an hour to make, so `main` makes it once for each version of it. The night makes it again when GitHub
+# removed it. A release takes nothing from here and builds it new.
+#
+# A pull request can read what `main` saved and cannot change it:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache
+name: Windows compiler
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/actions/windows-compiler/**
+      - .github/workflows/windows-compiler.yml
+      - packaging/windows/compiler/**
+  workflow_dispatch:
+  # The night calls it.
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  save:
+    name: save the compiler
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is it there already
+        id: there
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: windows-compiler-${{ hashFiles('.github/actions/windows-compiler/**', 'packaging/windows/compiler/**') }}
+          lookup-only: true
+      - if: steps.there.outputs.cache-hit != 'true'
+        uses: ./.github/actions/windows-compiler
+      - if: steps.there.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: ${{ steps.there.outputs.cache-primary-key }}
