@@ -315,7 +315,7 @@ proves wrong is changed here with the measurement.
 | --- | --- |
 | Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first release. Windows 11 and Linux on ARM64 follow with 0.17.0. Macs with Intel and a Raspberry Pi are not supported. |
 | Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. The Windows installer is signed with the publisher's name. |
-| Q-3 | Every download has a published checksum and a signature that the updater verifies. |
+| Q-3 | Every download has a published checksum, and the updater verifies a signature of each package that it installs. |
 | Q-4 | The app opens to the project list within 3 seconds on an M1 Mac. |
 | Q-5 | A small Rust change in the template project is playable again within 5 seconds, after the first build. |
 | Q-6 | The editor stays above 60 frames per second with 5,000 simple entities on an M1 Mac. |

@@ -7,16 +7,18 @@
 #   release.sh text            print the text of the release, which the app shows too
 #   release.sh tool <folder>   fetch minisign by its hash, and print where it is
 #   release.sh sign <folder>   sign the packages there with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
-#   release.sh whole <folder>  are all packages there, with our signature? Then write their hashes
+#   release.sh whole <folder>  are all packages there, with our signature?
 #   release.sh proven <folder> does GitHub prove that our workflow made each package from this commit?
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/.."
 version="$("$here/version.sh")"
-# The app looks for these names.
-packages=("Wrensmith-$version-macos-arm64.dmg" "Wrensmith-$version-macos-arm64.tar.gz" "Wrensmith-$version-windows-x86_64.msi"
+# The app looks for these names, each with its signature beside it. 0.1.0 wants one beside the .deb too.
+packages=("Wrensmith-$version-macos-arm64.tar.gz" "Wrensmith-$version-windows-x86_64.msi"
   "Wrensmith-$version-linux-x86_64.AppImage" "wrensmith_${version}_amd64.deb")
+# Only people take this one, and macOS checks it.
+image="Wrensmith-$version-macos-arm64.dmg"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
@@ -65,13 +67,6 @@ tool() {
   find "$1" -type f \( -name minisign -o -name minisign.exe \) | grep -v aarch64
 }
 
-# The key that the app has. With another one no installed app would take an update.
-right() {
-  local key
-  key="$(sed -n 's/.*Self::only("\(RW[^"]*\)").*/\1/p' "$here/../crates/wrensmith_update/src/setup.rs")"
-  [[ "$("$MINISIGN" -V -Q -P "$key" -x "$1.minisig" -m "$1" | tr -d '\r')" = "version:$version file:$1" ]] || fail "$1 has a wrong signature"
-}
-
 sign() {
   local name signed=0
   umask 077
@@ -82,18 +77,22 @@ sign() {
   for name in "${packages[@]}"; do
     if [[ ! -f "$name" ]]; then continue; fi
     "$MINISIGN" -S -W -s "$secret" -t "version:$version file:$name" -x "$name.minisig" -m "$name" > /dev/null
-    right "$name"
     signed=$((signed + 1))
   done
   [[ "$signed" -gt 0 ]] || fail "no package of $version is in $1"
 }
 
 whole() {
-  local name
+  local name key
+  # The key that the app has. With another one no installed app would take an update.
+  key="$(sed -n 's/.*Self::only("\(RW[^"]*\)").*/\1/p' crates/wrensmith_update/src/setup.rs)"
   cd "$1"
-  # A package without a signature of Apple has another name, so it is missing here.
-  for name in "${packages[@]}"; do right "$name"; done
-  shasum -a 256 "${packages[@]}" > SHA256SUMS
+  # Without a signature of Apple, both packages for macOS have another name.
+  [[ -f "$image" ]] || fail "$image is not there"
+  for name in "${packages[@]}"; do
+    [[ "$("$MINISIGN" -V -Q -P "$key" -x "$name.minisig" -m "$name")" = "version:$version file:$name" ]] \
+      || fail "$name has a wrong signature"
+  done
 }
 
 # https://cli.github.com/manual/gh_attestation_verify
@@ -105,7 +104,7 @@ comes_from() {
 proven() {
   local name
   cd "$1"
-  for name in "${packages[@]}"; do comes_from packages.yml "$name" || fail "nothing proves where $name comes from"; done
+  for name in "$image" "${packages[@]}"; do comes_from packages.yml "$name" || fail "nothing proves where $name comes from"; done
   # The check itself has to say no.
   if comes_from release.yml "$name" > /dev/null 2>&1; then fail "another workflow was taken for ours"; fi
   cp "$name" changed
