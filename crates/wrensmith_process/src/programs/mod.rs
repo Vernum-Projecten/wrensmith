@@ -44,7 +44,7 @@ pub(crate) use running::end_in_the_background;
 
 use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
-use crate::launch::{Blueprint, EndError, GoesOn};
+use crate::launch::{Blueprint, EndError, GoesOn, Refused};
 use crate::records::Leftovers;
 use crate::request::{Program, RequestError, Start, UserChoice, is_git};
 use wrensmith_project::trust::TrustedProject;
@@ -336,6 +336,15 @@ impl Programs {
 
 /// Says why the system did not start a program.
 fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
+    let error = match error.downcast::<Refused>() {
+        Ok(Refused(error)) => {
+            return StartError::DidNotStart {
+                program: blueprint.program.clone(),
+                error,
+            };
+        }
+        Err(error) => error,
+    };
     #[cfg(unix)]
     if error.get_ref().and_then(|error| error.downcast_ref())
         == Some(&crate::launch::AppProblem::Moved)
@@ -351,7 +360,7 @@ fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
     if error.kind() == std::io::ErrorKind::InvalidInput {
         StartError::Argument
     } else {
-        StartError::DidNotStart {
+        StartError::CouldNotStart {
             program: blueprint.program.clone(),
             error,
         }

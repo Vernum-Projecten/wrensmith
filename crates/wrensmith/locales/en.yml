@@ -1006,7 +1006,7 @@ build:
     # The reason comes from the system, in its own words.
     system: "The system did not start it: %{reason}"
     # It waited for the tools, and a person clicked "Stop looking" in another window.
-    not_looked: "Somebody stopped the look at the tools of this computer, on the page Setup. Build again, and Wrensmith looks first."
+    not_looked: "The look at the tools of this computer was stopped on the page Setup. Build again, and Wrensmith looks first."
     held_up: "It did not start in time, and nothing is lost. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
   # A message of the system, when the person works in another app.
   told:
@@ -1262,7 +1262,7 @@ computer:
   how_to_install: "How to install it"
   part:
     rust: "Rust"
-    apple_tools: "Command line tools of Apple"
+    apple_tools: "Command line tools from Apple"
     visual_studio: "Build tools of Visual Studio"
     c_compiler: "C compiler"
     linux_libraries: "Libraries for sound and game controllers"

@@ -7,9 +7,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::order::{HERE, READY, UNKNOWN};
+use super::order::{AROUND, HERE, READY, UNKNOWN};
 use crate::launch::spawn::{GoesOn, stopped};
-use crate::launch::{App, AppProblem, Life};
+use crate::launch::{App, AppProblem, Life, Refused};
 
 /// How often to look whether somebody still wants the program.
 const LOOK: Duration = Duration::from_millis(20);
@@ -41,8 +41,7 @@ impl Waiting {
         let place = self.place.clone();
         self.become_the_program(life, app, goes_on)
             .map_err(|error| {
-                // A number of the system is about the program, and not about the app.
-                if error.raw_os_error().is_some() {
+                if is_refusal(&error) {
                     error
                 } else {
                     or_moved(error, app, &place)
@@ -80,14 +79,21 @@ impl Waiting {
         // One that says nothing and stays is no app, and nobody else would end it.
         let ended = life.end(Duration::ZERO).map_err(io::Error::other)?;
         Err(match answer?.split_first() {
-            Some((&READY, error)) => <[u8; 4]>::try_from(error)
-                .map_or_else(io::Error::other, |error| {
-                    io::Error::from_raw_os_error(i32::from_ne_bytes(error))
-                }),
+            Some((&READY, &[a, b, c, d])) => io::Error::other(Refused(of_the_system([a, b, c, d]))),
+            Some((&READY, &[a, b, c, d, AROUND])) => of_the_system([a, b, c, d]),
             Some((&UNKNOWN, _)) => io::Error::other(AppProblem::Moved),
             _ => io::Error::other(AppProblem::Ended(ended)),
         })
     }
+}
+
+fn is_refusal(error: &io::Error) -> bool {
+    let inner = error.get_ref();
+    inner.is_some_and(|inner| inner.downcast_ref::<Refused>().is_some())
+}
+
+fn of_the_system(number: [u8; 4]) -> io::Error {
+    io::Error::from_raw_os_error(i32::from_ne_bytes(number))
 }
 
 /// Says that the app was moved when it is not at `place` any more, and else what went wrong.

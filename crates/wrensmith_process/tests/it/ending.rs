@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use wrensmith_process::{Ended, StartError, Word};
+use wrensmith_process::{Ended, Folder, Program, Start, StartError, UserChoice, Word};
 
 use crate::support::{Answer, App, HELPER, LONG, is_freed, is_gone, is_held};
 
@@ -144,6 +144,33 @@ fn a_program_that_the_system_cannot_start_is_said() -> Answer {
     assert!(
         matches!(&started, Err(StartError::DidNotStart { program, error })
             if *program == file && error.kind() == std::io::ErrorKind::NotFound),
+        "{started:?}"
+    );
+    Ok(())
+}
+
+/// A folder that nobody may enter says nothing about the program.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_is_closed_is_not_told_as_a_broken_program() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    use wrensmith_process::StartError;
+
+    let app = App::new()?;
+    let programs = app.open()?;
+    let folder = app.path("closed");
+    std::fs::create_dir_all(&folder)?;
+    let asks = Start::new(
+        Program::chosen(UserChoice::made_by_the_user("/usr/bin/true".to_owned())),
+        Folder::elsewhere(&folder)?,
+    );
+    let mode = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
+    mode(0o000)?;
+    let started = programs.start(asks);
+    mode(0o755)?;
+    assert!(
+        matches!(&started, Err(StartError::CouldNotStart { error, .. })
+            if error.kind() == std::io::ErrorKind::PermissionDenied),
         "{started:?}"
     );
     Ok(())

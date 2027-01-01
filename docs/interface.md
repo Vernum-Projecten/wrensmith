@@ -418,8 +418,8 @@ longer than 3 seconds is named in a message.
 
 When the tools take longer than 3 seconds to answer, Setup and the card of the build name the ones that they still
 wait for, and why that can be. "Stop looking" on Setup ends the wait and keeps what was found. A tool without an
-answer says "Not checked" then, and the next build looks again. A build that waited in another window says that somebody
-stopped the look. The build has its own "Stop the build". While the shell did not say yet where the tools are, both name
+answer says "Not checked" then, and the next build looks again. A build that waited in another window says that
+the look was stopped. The build has its own "Stop the build". While the shell did not say yet where the tools are, both name
 the shell. A tool that does not start says why, with the words of the system. One that the computer held up is never
 called missing. "It is here" stands only where somebody saw the tool. `xcode-select` is on every Mac, so when that one
 gives no answer, the app says that it could not find out, and the way to get the tools stays in sight.

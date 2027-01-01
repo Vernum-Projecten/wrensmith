@@ -26,7 +26,16 @@ pub enum StartError {
     /// A batch file of Windows cannot get this path or argument in a safe way.
     #[error("the batch file {} cannot get these arguments in a safe way", .0.display())]
     Batch(PathBuf),
-    /// The system refused to start it.
+    /// Something around the start failed, such as the file of the app or a pipe. That says nothing about the program.
+    #[error("the app could not start {}", program.display())]
+    CouldNotStart {
+        /// The program.
+        program: PathBuf,
+        /// What went wrong.
+        #[source]
+        error: io::Error,
+    },
+    /// The system refused to start this program itself, so it is there and does not work.
     #[error("{} did not start", program.display())]
     DidNotStart {
         /// The program.

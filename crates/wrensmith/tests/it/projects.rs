@@ -414,7 +414,7 @@ fn a_check_that_hangs_says_what_it_waits_for_and_can_be_stopped(cx: &mut TestApp
     click("stop-checking", cx);
     wait_so("the reason on the card", cx, |cx| {
         let said = words(project, cx).join(" ");
-        said.contains("Somebody stopped the look at the tools of this computer")
+        said.contains("The look at the tools of this computer was stopped")
     });
     click("build-again", cx);
     wait_so("the card that waits once more", cx, |cx| {

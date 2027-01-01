@@ -51,6 +51,11 @@ pub(super) fn stopped() -> io::Error {
     io::Error::other("the start was stopped")
 }
 
+/// The system refused the program itself. Every other error of a start is about what stands around it.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub(crate) struct Refused(pub(crate) io::Error);
+
 /// Starts a program that can be ended with everything that it starts.
 ///
 /// `app` is the program file of the app, which macOS and Linux need for a start: see

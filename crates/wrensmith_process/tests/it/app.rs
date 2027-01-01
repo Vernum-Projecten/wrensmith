@@ -235,7 +235,7 @@ mod on_unix {
         let programs = open(&app, &file)?;
         let started = programs.start(app.start("/usr/bin/true")?);
         assert!(
-            matches!(&started, Err(StartError::DidNotStart { error, .. })
+            matches!(&started, Err(StartError::CouldNotStart { error, .. })
                 if error.to_string().contains("signal 9")),
             "{started:?}"
         );

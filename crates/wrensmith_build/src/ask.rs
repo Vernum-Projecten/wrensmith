@@ -132,11 +132,8 @@ pub(crate) fn answer(started: Result<Running, StartError>, goes_on: &dyn Fn() ->
             }
             let why = std::error::Error::source(&error).map(ToString::to_string);
             let why = why.map_or_else(|| error.to_string(), |why| format!("{error}: {why}"));
-            // Only the system has such a number, and it gives it for the file that it was asked to start.
             return match error {
-                StartError::DidNotStart { error, .. } if error.raw_os_error().is_some() => {
-                    Answer::Refused(why)
-                }
+                StartError::DidNotStart { .. } => Answer::Refused(why),
                 _ => Answer::NotStarted(why),
             };
         }

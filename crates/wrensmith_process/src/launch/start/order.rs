@@ -54,6 +54,8 @@ pub(super) const HERE: u8 = b'H';
 /// The new process is about to become the program. After it comes the number of the error of the
 /// system, or nothing when all went well.
 pub(super) const READY: u8 = b'R';
+/// Comes behind the number of the system when it is about the folder or the terminal, and not about the program.
+pub(super) const AROUND: u8 = b'A';
 /// The app does not know this form. This is the same for every version.
 pub(super) const UNKNOWN: u8 = b'V';
 

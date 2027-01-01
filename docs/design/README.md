@@ -43,13 +43,19 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 When a tool gives no answer for 3 seconds, a line at the bottom says which ones are still waited for, and "Stop looking" takes the place of "Check again". While the shell did not say yet where the tools are, the line names the shell. Requirements: PRJ-3.
 
-![Setup screen that waits: the C compiler has no answer yet, with a line that says so and a button to stop looking](setup-waits.jpg)
+![Setup screen that waits: the tools from Apple have no answer yet, with a line that says so and a button to stop looking](setup-waits.jpg)
 
 ### Setup after the looking was stopped
 
-What was found stays, and a tool without an answer says "Not checked". A build that waited in another window says that somebody stopped the look. Requirements: PRJ-3.
+What was found stays, and a tool without an answer says "Not checked". A build that waited in another window says that the look was stopped. Requirements: PRJ-3.
 
-![Setup screen after a stop: what was found, and a C compiler that was not checked](setup-stopped.jpg)
+![Setup screen after a stop: what was found, and tools from Apple that were not checked](setup-stopped.jpg)
+
+### When a tool is not clear
+
+"It is here" stands only where somebody saw the tool. When another program knows it, such as `xcode-select` of Apple, and that one gave no answer, the app says that it could not find out, and the way to get the tool stays. Requirements: PRJ-3, FST-3.
+
+![Words of Setup when the app could not find out about a tool, when the shell takes long, and the card of a build after the look was stopped](setup-unclear.jpg)
 
 ### Trust
 
