@@ -43,7 +43,7 @@ pub(in crate::scene) fn values_of(
     let registry = world.resource::<AppTypeRegistry>().clone();
     let registry = registry.read();
     know_relationships(world, &registry);
-    let files = Loader::of(world).now();
+    let files = Loader::of(world).now().only_names();
     look(world, |world, shown: &ShownScene| {
         let number = |entity: Entity| {
             let thing = shown.entities.get(&entity)?;

@@ -8,6 +8,7 @@ use std::ops::{Range, RangeInclusive};
 use std::time::Duration;
 
 use bevy::asset::ReflectHandle;
+use bevy::ecs::entity::Entity;
 use bevy::reflect::enums::{Enum, VariantType};
 use bevy::reflect::{
     PartialReflect, Reflect, ReflectRef, ReflectSerialize, TypePath as _, TypeRegistry,
@@ -32,10 +33,15 @@ fn write_into(
     value: &dyn PartialReflect,
     out: &mut String,
 ) -> Option<()> {
+    if value.try_downcast_ref::<Entity>().is_some() {
+        // Its number means something in this run only. A file names a thing with `#`.
+        return None;
+    }
     let info = value.get_represented_type_info()?;
     if let Some(handle) = registry.get_type_data::<ReflectHandle>(info.type_id()) {
         let handle = handle.downcast_handle_untyped(value.try_as_reflect()?.as_any())?;
-        let path = handle.path().map(|path| files.as_written(path).to_string());
+        let path = files.path_of(&handle);
+        let path = path.map(|path| files.as_written(&path).to_string());
         out.push_str(&quote(&path.unwrap_or_default()));
         return Some(());
     }

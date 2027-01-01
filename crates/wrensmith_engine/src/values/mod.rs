@@ -6,6 +6,7 @@
 //! Everything comes from the registry of Bevy, so a part of the game gets the same fields as one of Bevy.
 
 mod describe;
+mod limits;
 mod tell;
 #[cfg(test)]
 mod tests;

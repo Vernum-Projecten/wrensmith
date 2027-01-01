@@ -35,7 +35,7 @@ pub(crate) struct Flat {
     /// Nothing at all stands in its own file.
     pub(crate) is_blank: bool,
     /// Loads the files that its values name.
-    loads: Files,
+    pub(crate) loads: Files,
     /// The kinds of files that nothing in this program loads.
     no_loader: HashSet<TypeId>,
     pub(crate) size: Size,
@@ -144,7 +144,7 @@ impl Flat {
         // The things have no entities yet, and any one shows whether the rest fits.
         let nobody = |_: usize| Some(Entity::PLACEHOLDER);
         for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
-            let made = self.make(registry, component, &nobody, &mut left_out);
+            let made = self.make(registry, component, &self.loads, &nobody, &mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
             // A `#` in a text only costs a little time.
             if let Some(made) = made
@@ -184,6 +184,7 @@ impl Flat {
         &self,
         registry: &TypeRegistry,
         component: &FlatComponent,
+        loads: &Files,
         find: &dyn Fn(usize) -> Option<Entity>,
         left_out: &mut Notes,
     ) -> Option<Box<dyn PartialReflect>> {
@@ -199,7 +200,7 @@ impl Flat {
                     continue;
                 };
                 let what = path.type_path().into_owned();
-                let mut maker = Maker::new(registry, &self.loads, &find);
+                let mut maker = Maker::new(registry, loads, &find);
                 maker.no_loader = Some(&self.no_loader);
                 made = maker.component(kind, &[(path, fields)], made);
                 let mut note = |what, why, times| {

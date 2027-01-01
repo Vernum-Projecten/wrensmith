@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::any::TypeId;
+use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::asset::io::AssetSourceId;
-use bevy::asset::{AssetPath, AssetServer, UntypedHandle};
+use bevy::asset::uuid::Uuid;
+use bevy::asset::{AssetPath, AssetServer, UntypedAssetId, UntypedHandle};
 
 use crate::left_out::Why;
 
@@ -16,7 +19,11 @@ pub struct Files {
     server: AssetServer,
     /// Where a path without a source leads.
     source: AssetSourceId<'static>,
+    /// The paths that were asked for, when nothing may be loaded.
+    names: Option<Arc<Mutex<Names>>>,
 }
+
+type Names = HashMap<UntypedAssetId, AssetPath<'static>>;
 
 impl fmt::Debug for Files {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -36,7 +43,35 @@ impl Files {
     /// Takes a path without a source as one in this source. An editor gives each project its own.
     #[must_use]
     pub const fn in_source(server: AssetServer, source: AssetSourceId<'static>) -> Self {
-        Self { server, source }
+        Self {
+            server,
+            source,
+            names: None,
+        }
+    }
+
+    /// Makes one that loads nothing. Its handles are only good for [`path_of`](Self::path_of).
+    ///
+    /// Bevy reads a file that failed again each time that somebody asks for it.
+    #[must_use]
+    pub fn only_names(&self) -> Self {
+        Self {
+            names: Some(Arc::default()),
+            ..self.clone()
+        }
+    }
+
+    /// Returns the path of the file behind a handle.
+    #[must_use]
+    pub fn path_of(&self, handle: &UntypedHandle) -> Option<AssetPath<'static>> {
+        let of_server = handle.path().map(AssetPath::clone_owned);
+        of_server.or_else(|| {
+            let names = self.names.as_ref()?.lock();
+            names
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&handle.id())
+                .cloned()
+        })
     }
 
     /// Returns a path as Bevy needs it.
@@ -87,7 +122,17 @@ impl Files {
     /// Asks for a file of this kind.
     #[must_use]
     pub fn load(&self, kind: TypeId, path: AssetPath<'static>) -> UntypedHandle {
-        let loads = self.server.load_builder();
-        loads.load_erased(kind, self.whole(path))
+        let path = self.whole(path);
+        let Some(names) = &self.names else {
+            return self.server.load_builder().load_erased(kind, path);
+        };
+        let mut names = names.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = u128::try_from(names.len()).unwrap_or(u128::MAX);
+        let handle = UntypedHandle::Uuid {
+            type_id: kind,
+            uuid: Uuid::from_u128(u128::MAX.saturating_sub(count)),
+        };
+        names.insert(handle.id(), path);
+        handle
     }
 }

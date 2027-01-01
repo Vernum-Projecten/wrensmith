@@ -59,7 +59,7 @@ impl<'a> Teller<'a> {
             return ValueNow::Thing((self.find)(*thing));
         }
         if let Some(handle) = self.handle(value) {
-            return if handle.path().is_some() || is_empty(&handle) {
+            return if self.files.path_of(&handle).is_some() || is_empty(&handle) {
                 self.one(value)
             } else {
                 locked(WhyLocked::MadeByGame, String::new())

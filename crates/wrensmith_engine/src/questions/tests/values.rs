@@ -3,10 +3,18 @@
 
 //! What the inspector asks about a thing in the view.
 
+use std::time::Duration;
+
+use bevy::app::Update;
+use bevy::asset::UntypedAssetLoadFailedEvent;
+use bevy::ecs::change_detection::ResMut;
 use bevy::ecs::component::Component;
+use bevy::ecs::message::MessageReader;
 use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::resource::Resource;
 use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
+use bevy::sprite::Sprite;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     PartFrom, PartNow, ReadValues, Refusal, ThingNumber, ThingValues, ValueNow, WhyLeftOut,
@@ -124,6 +132,41 @@ fn the_values_after_an_edit_have_what_follows_from_it() -> Outcome {
     let gone = read(&mut desk, &held, 99);
     assert_eq!(gone, Err(AskError::Refused(Refusal::NoSuchThing)));
     Ok(())
+}
+
+/// Bevy reads a file that failed again each time that somebody asks for it, and the person would hear of it each time.
+#[test]
+fn a_look_asks_for_no_file() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let sprite = "bevy_sprite::sprite::Sprite";
+    desk.app
+        .register_type::<Sprite>()
+        .init_resource::<Failed>()
+        .add_systems(Update, count_failed);
+    let held = Held::new(&format!(
+        "#Door {PLACE} {sprite} {{ image: \"gone.png\" }}\n"
+    ))?;
+    held.show(&mut desk)?;
+    desk.wait("the error", |desk| {
+        desk.app.world().resource::<Failed>().0 > 0
+    })?;
+    for _ in 0..3 {
+        let values = read(&mut desk, &held, 1)?;
+        let image = first(&part(&values, sprite).value).clone();
+        assert_eq!(image, one("\"gone.png\""));
+        desk.work_for(Duration::from_millis(100));
+    }
+    assert_eq!(desk.app.world().resource::<Failed>().0, 1);
+    Ok(())
+}
+
+/// How often a file could not be loaded.
+#[derive(Default, Resource)]
+struct Failed(usize);
+
+fn count_failed(mut news: MessageReader<UntypedAssetLoadFailedEvent>, mut failed: ResMut<Failed>) {
+    failed.0 += news.read().count();
 }
 
 /// Returns every single value, because a text of the project does not show itself in a log.

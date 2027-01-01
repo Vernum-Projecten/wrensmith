@@ -321,7 +321,7 @@ impl<'a> Builder<'a> {
         let base = shown.bases.get(&thing);
         let start = base.and_then(|base| {
             let scene = base.scene.as_ref()?;
-            scene.component(kind.type_id(), self.registry, &base.inside)
+            scene.component(kind.type_id(), self.registry, &base.inside, self.files)
         });
         let made = maker.component(kind, parts, start);
         shown.add_files(maker.files);

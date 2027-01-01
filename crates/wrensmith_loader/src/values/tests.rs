@@ -316,6 +316,36 @@ fn a_type_that_is_one_value_writes_itself() {
     assert_eq!(again, first);
 }
 
+/// The number of a thing means something in one run only, and `Entity` can write itself as one.
+#[test]
+fn a_thing_is_never_written_as_a_number() {
+    #[derive(Default, Reflect)]
+    #[reflect(Default)]
+    struct Deep {
+        to: Vec<Entity>,
+        pair: (u8, Option<Entity>),
+    }
+    let mut app = app();
+    app.register_type::<Deep>().register_type::<Entity>();
+    let thing = app.world_mut().spawn_empty().id();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let files = files(&app);
+    assert_eq!(write(&registry, &files, &thing), None);
+    assert_eq!(write(&registry, &files, &Entity::PLACEHOLDER), None);
+    assert_eq!(write(&registry, &files, &(1_u8, Some(thing))), None);
+    let every = Every {
+        thing: Some(thing),
+        ..Every::default()
+    };
+    assert_eq!(write(&registry, &files, &every), None);
+    let deep = Deep {
+        to: vec![thing],
+        pair: (1, Some(thing)),
+    };
+    assert_eq!(write(&registry, &files, &deep.pair), None);
+    assert_eq!(write(&registry, &files, &deep), None);
+}
+
 /// Bevy offers the seconds of a length of time only to its reader.
 #[test]
 fn a_length_of_time_reads_and_writes() {

@@ -478,7 +478,9 @@ impl<'a> Maker<'a> {
                 UntypedHandle::default_for_type(asset)
             } else {
                 let made = self.loads.load(asset, file);
-                self.files.insert(made.id());
+                if matches!(made, UntypedHandle::Strong(_)) {
+                    self.files.insert(made.id());
+                }
                 made
             }
         };

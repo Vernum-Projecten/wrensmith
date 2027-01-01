@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::message::later::grows;
 use crate::message::{PathInProject, SceneText, ThingNumber};
 
 /// Asks for every value of a thing in the view, also those that its file leaves out.
@@ -47,7 +48,7 @@ pub struct PartNow {
 /// Why a thing has a part.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
-#[serde(rename_all = "snake_case")]
+#[serde(remote = "Self", rename_all = "snake_case")]
 pub enum PartFrom {
     /// The file of the scene says so.
     File,
@@ -57,7 +58,6 @@ pub enum PartFrom {
     Parts(Vec<SceneText>),
     /// Bevy or the game gave it to the thing while it ran, or a later version knows more.
     #[default]
-    #[serde(other)]
     Program,
 }
 
@@ -66,7 +66,7 @@ pub enum PartFrom {
 /// What is inside stands in the order of [`FieldInfo`](super::FieldInfo).
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
-#[serde(rename_all = "snake_case")]
+#[serde(remote = "Self", rename_all = "snake_case")]
 pub enum ValueNow {
     /// One value, as a scene file writes it.
     One(SceneText),
@@ -94,14 +94,13 @@ pub enum ValueNow {
     },
     /// A value of a later version.
     #[default]
-    #[serde(other)]
     Unknown,
 }
 
 /// Why a value cannot be written in a scene file.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
-#[serde(rename_all = "snake_case")]
+#[serde(remote = "Self", rename_all = "snake_case")]
 pub enum WhyLocked {
     /// The type offers no way to write it.
     NoText,
@@ -113,7 +112,6 @@ pub enum WhyLocked {
     TooMuch,
     /// A reason of a later version.
     #[default]
-    #[serde(other)]
     Unknown,
 }
 
@@ -129,7 +127,7 @@ pub struct LeftOutPart {
 /// Why the view does not have a part of a file.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
-#[serde(rename_all = "snake_case")]
+#[serde(remote = "Self", rename_all = "snake_case")]
 pub enum WhyLeftOut {
     /// Neither Bevy nor the game has a type with this name.
     UnknownType,
@@ -139,6 +137,37 @@ pub enum WhyLeftOut {
     Template,
     /// A reason of a later version.
     #[default]
-    #[serde(other)]
     Unknown,
 }
+
+grows!(
+    PartFrom,
+    Self::Program,
+    ["file", "other_scene", "parts", "program"]
+);
+
+grows!(
+    ValueNow,
+    Self::Unknown,
+    [
+        "one", "fields", "choice", "thing", "many", "locked", "unknown"
+    ]
+);
+
+grows!(
+    WhyLocked,
+    Self::Unknown,
+    [
+        "no_text",
+        "no_number",
+        "made_by_game",
+        "too_much",
+        "unknown"
+    ]
+);
+
+grows!(
+    WhyLeftOut,
+    Self::Unknown,
+    ["unknown_type", "no_part", "template", "unknown"]
+);
