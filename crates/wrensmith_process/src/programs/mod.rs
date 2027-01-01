@@ -72,7 +72,7 @@ pub struct Setup {
     /// Programs wait at most a second longer for it, also when the shell does not even start.
     /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
-    /// How long the app may take to become a program, on macOS, and on Linux for a terminal.
+    /// How long the app may take to become a program, on macOS and Linux.
     ///
     /// Every start gets all of it, because a computer that stood still can be slow for longer. Show that
     /// the app waits, and let the person stop it with [`Programs::start_while`].

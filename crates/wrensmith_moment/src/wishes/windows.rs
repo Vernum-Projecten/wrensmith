@@ -8,7 +8,7 @@ use icu_locale_core::preferences::extensions::unicode::keywords::{
     CalendarAlgorithm, HijriCalendarAlgorithm,
 };
 use icu_locale_core::subtags::Region;
-use wrensmith_console::{Regional, regional};
+use wrensmith_windows::{Regional, regional};
 
 use super::Wishes;
 use super::pattern::clock_of;

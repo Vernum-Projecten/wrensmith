@@ -354,23 +354,27 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   that `cmd.exe` does not look there either.
 - **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
   stands.
-- **Ending.** On Windows a job object holds each program, and the system ends the job with
-  the app. On macOS and Linux each program leads its own session. The app collects a program
+- **Ending.** On Windows a job object holds each program from its first moment, and the system ends
+  the job with the app. On macOS and Linux each program leads its own session. The app collects a program
   only after everything in its session is gone, so the number of the session cannot go to
   another program. `ps` shows such a program as ended until then.
-- **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
-  own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
-  order from a pipe and becomes the program. The order holds the arguments and variables,
-  because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
-  the same, and the app hears why it failed when it did. When the app is gone by then, nothing
-  starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
-  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it. A start
-  gets 30 seconds, because a guard against malware can look at the app for long. After that it is
-  `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before.
-- **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
-  When its file was deleted, or a version stands there that does not know the form of the order,
-  `StartError::AppMoved` says that the app has to be started again.
+- **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
+  order from a pipe and becomes the program. The app first tells the guard and the file about the
+  process, and gives the order after that. When the app is gone by then, the pipe closes and nothing
+  starts. So no program runs that nobody knows. The order holds the arguments and variables, because
+  macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
+  the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
+  on macOS. On Ubuntu 24.04 the release build loads in 3 ms, also from an AppImage. A start takes 6 ms there, and
+  the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
+  programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
+  an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
+  that it is `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before. The app never copies itself with `fork`. macOS runs code of its own in such a
+  copy, and ends it when another thread was just setting up a part of the system, such as a watch on
+  files.
+- **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.
+  Linux can also start that file after it was deleted. When it was deleted on macOS, or a version stands
+  there that does not know the form of the order, `StartError::AppMoved` says that the app has to be
+  started again.
 - **When the app is killed.** On macOS and Linux the app starts itself a second time as a
   guard, which ends the programs when the app is gone. A list on disk lets the next start find
   what was left when the guard was gone too. It shows them and ends nothing by itself. A
@@ -422,12 +426,15 @@ What it does not do:
   decision.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
-- An app that is killed in the moment between a start and writing it down leaves that program
-  running.
+- A guard or a disk that does not answer holds up a start for a second at most. The program starts
+  then all the same, and `Programs::protection` says so.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
   the terminal joins its job just after its start there. The app then looks for what it already
   started and puts that into the job too. Only something whose parent is gone by then stays outside. A
   variable cannot be left out there, so it is empty.
+- On Windows, an app that is killed between the start of a program in the terminal and that moment can leave
+  the program running, when it does not end by itself without its terminal. `alacritty_terminal` starts it, and has no way to name a job for that:
+  not in 0.26.0, and not in its source on 2026-12-31. When it gets one, the app uses it.
 
 ### A new version of the app
 
@@ -697,7 +704,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_console` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, and the regional format of the person. Our only `unsafe` code | No |
+| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, a program is in its job from the start, and the regional format of the person. Our only `unsafe` code | No |
 | `wrensmith_moment` | Days and times in the language of the app, with the region, clock and calendar of the person | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |

@@ -4,7 +4,6 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write as _};
-#[cfg(target_os = "macos")]
 use std::os::fd::RawFd;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -13,11 +12,9 @@ use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP, SI
 
 use super::order::{IN_TERMINAL, Order, READY, UNKNOWN, VERSION};
 
-/// The number of the file with the order. On Linux it is the input.
-#[cfg(target_os = "macos")]
+/// The number of the file with the order.
 pub(super) const ORDER: RawFd = 3;
-/// The number of the file for the answer. On Linux it is the output.
-#[cfg(target_os = "macos")]
+/// The number of the file for the answer.
 pub(super) const ANSWER: RawFd = 4;
 
 /// Reads an order of the app and becomes the program that it names.
@@ -39,7 +36,6 @@ pub(crate) fn become_program(version: Option<OsString>) {
 }
 
 /// Returns the order and the place for the answer. The program will not get them.
-#[cfg(target_os = "macos")]
 fn files() -> Option<(File, File)> {
     let order = File::open(format!("/dev/fd/{ORDER}")).ok()?;
     let answer = File::options()
@@ -49,16 +45,6 @@ fn files() -> Option<(File, File)> {
     nix::unistd::close(ORDER).ok()?;
     nix::unistd::close(ANSWER).ok()?;
     Some((order, answer.ok()?))
-}
-
-/// Returns the order and the place for the answer. The terminal takes their place later.
-#[cfg(not(target_os = "macos"))]
-fn files() -> Option<(File, File)> {
-    use std::os::fd::AsFd as _;
-    let copy = |file: std::os::fd::BorrowedFd<'_>| file.try_clone_to_owned().ok();
-    let order = copy(io::stdin().as_fd())?;
-    let answer = copy(io::stdout().as_fd())?;
-    Some((order.into(), answer.into()))
 }
 
 /// Becomes the program, or says why not.

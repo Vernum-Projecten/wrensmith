@@ -8,9 +8,6 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
-use process_wrap::std::ChildWrapper;
-
-#[cfg(windows)]
 use super::{Blueprint, Input, Output};
 use crate::ending::Ended;
 #[cfg(unix)]
@@ -21,13 +18,11 @@ const FORCED: Duration = Duration::from_secs(5);
 /// How long to wait before the system is told again.
 const FORCED_PAUSE: Duration = Duration::from_millis(50);
 /// How often to look whether the children of a program that ended are gone.
-#[cfg(unix)]
 const CALM: Duration = Duration::from_secs(2);
 /// How old a list may be for such a look. Programs that wait together share one this way.
 #[cfg(unix)]
 const CALM_AGE: Duration = Duration::from_secs(1);
 /// The same, while someone waits for it. The pause grows between the two.
-#[cfg(unix)]
 const IN_A_HURRY: [Duration; 2] = [Duration::from_millis(10), Duration::from_millis(100)];
 
 /// Says why a program could not be ended.
@@ -304,7 +299,7 @@ impl Life {
 
 /// Takes the message that a child of the app has ended, which frees its number.
 #[cfg(unix)]
-pub(super) fn collect(id: u32) -> Ended {
+fn collect(id: u32) -> Ended {
     use rustix::process::{Pid, WaitOptions, waitpid};
     let pid = i32::try_from(id).ok().and_then(Pid::from_raw);
     if pid.is_none() {
@@ -426,30 +421,50 @@ impl Life {
             // Windows starts it without help of the app.
             &super::App::at(std::path::Path::new("")),
             Box::new(|| {}),
+            // The job holds it, and the wait below ends it soon.
+            &|_| Ok(()),
         )?;
         asked.life.wait(Duration::from_secs(2));
         Ok(())
     }
 
     fn force(&self) -> io::Result<()> {
-        self.group.job.terminate(1)
+        self.group.job.end()
     }
 
     /// Follows the program until nothing of it is left.
-    pub(super) fn follow(&self, child: Option<Box<dyn ChildWrapper>>) {
-        let Some(mut child) = child else {
-            self.reached(Stage::Gone(Ended::Unknown));
-            return (self.on_change)();
+    pub(super) fn follow(&self) {
+        let ended = match self.group.program.wait() {
+            Ok(status) => Ended::from_status(status),
+            Err(error) => {
+                tracing::warn!(%error, "the end of a program is not known");
+                Ended::Unknown
+            }
         };
-        // The outer child waits for the whole job, the inner one for the program.
-        let ended = child
-            .inner_mut()
-            .wait()
-            .map_or(Ended::Unknown, Ended::from_status);
         self.reached(Stage::ChildrenLeft(ended));
         (self.on_change)();
-        if let Err(error) = child.wait() {
-            tracing::warn!(%error, "the job of a program cannot be followed");
+        // Windows can count a program for a moment after it ended, so the first looks come fast.
+        let [mut pause, in_a_hurry] = IN_A_HURRY;
+        loop {
+            match self.group.job.is_empty() {
+                Ok(true) => break,
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "the job of a program cannot be followed");
+                    break;
+                }
+            }
+            let state = self.lock();
+            if state.hurry {
+                drop(state);
+                std::thread::sleep(pause.min(in_a_hurry));
+            } else {
+                drop(
+                    self.changed
+                        .wait_timeout_while(state, pause, |state| !state.hurry),
+                );
+            }
+            pause = (pause * 2).min(CALM);
         }
         self.reached(Stage::Gone(ended));
         (self.on_change)();
@@ -482,6 +497,7 @@ mod tests {
             },
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
+            &|_| Ok(()),
         )
         .expect("a program");
         let id = started.life.id();
@@ -541,6 +557,7 @@ mod tests {
             },
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
+            &|_| Ok(()),
         )
         .expect("a program");
         let life = &started.life;

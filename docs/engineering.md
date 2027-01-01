@@ -48,7 +48,7 @@ flowchart TB
   PRJ["wrensmith_project"]
   PLA["wrensmith_place"]
   PROC["wrensmith_process"]
-  CON["wrensmith_console"]
+  CON["wrensmith_windows"]
   MOM["wrensmith_moment"]
   BUILD["wrensmith_build"]
   GIT["wrensmith_git"]
@@ -149,7 +149,7 @@ flowchart TB
 - `wrensmith_ui_open` opens a web page or a folder outside of the app, for the shell and the terminal. It is the
   one place that calls `open_url` and `reveal_path` of GPUI, which start a program on Linux. A lint in
   `clippy.toml` checks it.
-- `wrensmith_console` holds the calls to Windows that no library has, and is the only crate with `unsafe`
+- `wrensmith_windows` holds the calls to Windows that no library has, and is the only crate with `unsafe`
   code. Only `wrensmith_process` and `wrensmith_moment` use it
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 - `wrensmith_moment` writes a day and a time as the person knows them, and nothing else in the app does
