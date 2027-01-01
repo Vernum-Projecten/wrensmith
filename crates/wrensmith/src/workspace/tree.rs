@@ -28,6 +28,8 @@ pub(super) struct Abilities {
     pub(super) can_change: (bool, bool),
     /// Its group fills the window.
     pub(super) is_filling: bool,
+    /// It has a title in place of a tab, because a bar has an icon for it. Files beside it need their tabs.
+    pub(super) has_title: bool,
 }
 
 /// A split around a panel, along one axis.
@@ -241,8 +243,11 @@ impl Workspace {
             let has_edge = side.is_some_and(|side| sides.contains(&side));
             !self.is_filling(cx) && (has_edge || self.split_around(name, axis, cx).is_some())
         };
+        let files = group.iter().flat_map(|group| &group.panels);
+        let has_file = files.into_iter().any(|slot| slot.read(cx).is_document());
         Abilities {
             side,
+            has_title: matches!(side, Some(Side::Bottom | Side::Right)) && !has_file,
             has_neighbours: group.is_some_and(|group| group.panels.len() > 1),
             can_change: (
                 can(Axis::Horizontal, &[Side::Left, Side::Right]),

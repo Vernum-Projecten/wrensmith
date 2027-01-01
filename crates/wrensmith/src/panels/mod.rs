@@ -39,6 +39,8 @@ pub(crate) use commands::{
 const PANELS: u16 = 20;
 /// The group of the View menu that holds the three sides.
 const SIDES: u16 = 30;
+/// What can be done with the panel that has the focus.
+const OWN: u16 = 35;
 
 /// A part of the main window that holds panels.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

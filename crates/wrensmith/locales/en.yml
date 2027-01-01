@@ -117,7 +117,11 @@ panel:
   move_down: "Move this panel to the bottom"
   move_to_middle: "Move this panel to the middle"
   hide: "Hide this panel"
-  more: "What you can do with %{name}"
+  # The tip of the minus at the top of a panel, and its name for a screen reader.
+  hide_tip: "Hide"
+  hide_name: "Hide %{name}"
+  # The x in the tab of a file, for a screen reader.
+  close_name: "Close %{name}"
   wider: "Make this panel wider"
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"

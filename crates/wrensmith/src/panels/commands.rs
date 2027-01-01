@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::documents::DOCUMENT_CONTEXT;
-use super::{PANELS, PanelKind, SIDES};
+use super::{OWN, PANELS, PanelKind, SIDES};
 use crate::bars;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -139,14 +139,15 @@ pub(super) fn add_items(menus: &mut Menus) {
     let text = Text::new("panel.previous_tab");
     menus.command_with_keys(go(40), text, PreviousTab, previous);
 
-    let act = |order| Place(MenuName::Window, 70, order);
+    // They are about the panel with the focus. A right-click on its title or its tab has them too.
+    let act = |order| Place(MenuName::View, OWN, order);
     let text = Text::new("panel.fill_window");
-    menus.command_with_keys(act(10), text, FillWindow, "shift-escape");
-    menus.command(act(20), Text::new("panel.move_left"), MoveLeft);
-    menus.command(act(30), Text::new("panel.move_right"), MoveRight);
-    menus.command(act(40), Text::new("panel.move_down"), MoveDown);
-    menus.command(act(50), Text::new("panel.move_to_middle"), MoveToMiddle);
-    menus.command(act(60), Text::new("panel.hide"), Hide);
+    menus.item_with_keys(act(10), text, FillWindow, "shift-escape");
+    menus.item(act(20), Text::new("panel.move_left"), MoveLeft);
+    menus.item(act(30), Text::new("panel.move_right"), MoveRight);
+    menus.item(act(40), Text::new("panel.move_down"), MoveDown);
+    menus.item(act(50), Text::new("panel.move_to_middle"), MoveToMiddle);
+    menus.item(act(60), Text::new("panel.hide"), Hide);
 
     // NOTE: kwin, `windowvieweffect.cpp`: Plasma takes Control with F7, F9 and F10 for itself.
     // None of the desktops takes these keys, and they are on every keyboard.

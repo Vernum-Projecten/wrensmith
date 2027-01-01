@@ -22,7 +22,8 @@ use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
 use crate::panels::documents::{self, Close, Open};
 use crate::panels::{
-    FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
+    FillWindow, FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide,
+    ToggleRightSide,
 };
 use crate::theme::scaled;
 
@@ -119,12 +120,18 @@ impl Workspace {
                 return;
             }
         }
-        // The file comes forward, and not one of the other panels.
+        // The file comes forward. Without one there are no tabs, and nobody expects another panel in this place.
         let group = self.group_of(name, cx);
-        let mut beside = group.into_iter().flat_map(|group| group.panels);
-        if let Some(file) = beside.find(|slot| slot.read(cx).is_document()) {
+        let panels = group.map_or_else(Vec::new, |group| group.panels);
+        if let Some(file) = panels.iter().find(|slot| slot.read(cx).is_document()) {
             self.area
-                .update(cx, |area, cx| area.select_panel(id(&file), window, cx));
+                .update(cx, |area, cx| area.select_panel(id(file), window, cx));
+        } else if matches!(side, Some(Side::Bottom | Side::Right)) {
+            for slot in panels {
+                if slot.read(cx).name() != name {
+                    slot.update(cx, |slot, cx| slot.show(false, window, cx));
+                }
+            }
         }
         self.leave(name, window, cx, |_, slot, window, cx| {
             slot.update(cx, |slot, cx| slot.show(false, window, cx));
@@ -507,6 +514,11 @@ impl Workspace {
             off: self.name.is_none().then_some(Off::LeftOut),
         };
         marks.push((Box::new(Delete), without_name));
+        let fills = State {
+            checked: self.is_filled,
+            off: None,
+        };
+        marks.push((Box::new(FillWindow), fills));
         menus::mark(marks, cx);
     }
 }

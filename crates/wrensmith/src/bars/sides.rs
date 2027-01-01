@@ -42,11 +42,11 @@ actions!(
 );
 
 /// The width of a bar in pixels at a text size of 100%, without and with names.
-const WIDTHS: [f32; 2] = [48., 68.];
+const WIDTHS: [f32; 2] = [48., 72.];
 /// The width and the height of a button, in root sizes.
 const BUTTON: (Rems, Rems) = (Rems(2.5), Rems(2.25));
 /// The same with its name below the icon.
-const BUTTON_WITH_NAME: (Rems, Rems) = (Rems(3.875), Rems(2.875));
+const BUTTON_WITH_NAME: (Rems, Rems) = (Rems(4.), Rems(2.875));
 const ICON: Rems = Rems(1.25);
 
 /// Shows the names, or hides them.

@@ -48,9 +48,9 @@ fn a_panel_that_is_gone_leaves_the_rest_and_keeps_its_place(cx: &mut TestAppCont
     let window = start_app_with(around.path(), fewer, &mut cx);
     let shown = cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        window.find_all_by_role(Role::Tab).len()
+        heads(window).len()
     });
-    assert_eq!(shown.unwrap(), 5, "nobody sees the one that is gone");
+    assert_eq!(shown.unwrap(), 4, "nobody sees the one that is gone");
     act(window, toggle("console"), &mut cx);
     wait(&mut cx);
     cx.quit();

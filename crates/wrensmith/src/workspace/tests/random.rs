@@ -60,7 +60,7 @@ fn perform(act: &Act, window: AnyWindowHandle, cx: &mut TestAppContext) {
         Act::Drag(tab, to, x, y) => {
             let places = places_or_none(window, cx);
             let tabs = cx.update_window(window, |_, window, _| {
-                let tabs = window.find_all_by_role(Role::Tab);
+                let tabs = heads(window);
                 tabs.iter()
                     .map(|tab| tab.bounds().center())
                     .collect::<Vec<_>>()

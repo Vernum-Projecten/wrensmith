@@ -74,9 +74,9 @@ fn the_mouse_takes_the_only_panel_of_a_side_away(cx: &mut TestAppContext) {
     assert_eq!(width(Side::Left, cx), None);
 }
 
-/// The tabs of the closed bottom stay on the screen at every text size.
+/// The view gets all of it, and the icon in the bar brings the panel back.
 #[gpui_kit::test]
-fn a_click_on_a_tab_opens_the_closed_bottom(cx: &mut TestAppContext) {
+fn a_hidden_bottom_leaves_nothing_behind(cx: &mut TestAppContext) {
     for percent in [100, 200] {
         let around = tempfile::tempdir().unwrap();
         let mut cx = cx.new_app();
@@ -89,20 +89,24 @@ fn a_click_on_a_tab_opens_the_closed_bottom(cx: &mut TestAppContext) {
         resize_window(window, 1440., 1200., &mut cx);
         act(window, panels::ToggleBottom, &mut cx);
         assert_eq!(width(Side::Bottom, &cx), None);
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let tabs = window.find_all_by_role(Role::Tab).into_iter();
-            let tab = tabs.map(|tab| tab.bounds()).max_by_key(Bounds::top);
-            let tab = tab.unwrap();
-            assert!(tab.bottom() <= window.viewport_size().height + px(1.));
-            window.pointer_down(tab.center(), MouseButton::Left, cx);
-            window.pointer_up(tab.center(), MouseButton::Left, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        assert!(width(Side::Bottom, &cx).is_some(), "{percent}");
+        let view = places(window, &mut cx)["Game"];
+        let all = cx.read(workspace_bounds);
+        assert!((view.bottom() - all.bottom()).abs() <= px(1.), "{view:?}");
         cx.quit();
     }
+}
+
+/// The minus at the top of a panel is the command that hides it.
+#[gpui_kit::test]
+fn the_minus_hides_a_panel_and_no_other_one_comes(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    click_label("Hide Edit", window, cx);
+    assert_eq!(on_screen(cx), ["scene", "view", "assets"]);
+    click_label("Hide File", window, cx);
+    assert_eq!(on_screen(cx), ["scene", "view"]);
+    act(window, toggle("agent"), cx);
+    assert_eq!(on_screen(cx), ["scene", "view", "agent"]);
 }
 
 /// A click on the button in the tabs is the same as the command.
@@ -590,13 +594,13 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     resize_window(window, 1440., 900., cx);
-    for tab in ["Game", "Tools"] {
+    for tab in ["Game", "Tools", "File", "Edit"] {
         let tab = tab_at(tab, window, cx);
-        drag(window, tab, point(px(1385.), px(500.)), cx);
+        drag(window, tab, point(px(188.), px(500.)), cx);
     }
-    go_to("scene", window, cx);
-    act(window, panels::MoveRight, cx);
-    resize_window(window, 800., 500., cx);
+    for _ in 0..20 {
+        act(window, panels::Narrower, cx);
+    }
     let items = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -606,19 +610,18 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     };
     // Windows and Linux have a row with menus, which are such items too.
     let menus = items(cx);
-    let row = cx.update_window(window, |_, window, _| {
-        let tabs = window.find_all_by_role(Role::Tab);
-        tabs.iter().map(|tab| tab.bounds().center().y).min()
-    });
-    let arrow = point(px(517.), row.unwrap().unwrap());
+    let front = tab_at("Edit", window, cx);
+    // The button stands at the end of the tabs, after the bar with the places and the side.
+    let end = px(48.) + width(Side::Left, cx).unwrap();
+    let arrow = point(end - px(26.), front.y);
     drag(window, arrow, arrow, cx);
-    assert_eq!(items(cx), menus + 3, "the menu is open");
+    assert_eq!(items(cx), menus + 5, "the menu is open");
     cx.update_window(window, |_, window, cx| {
-        window.pointer_move(point(px(500.), arrow.y + px(57.)), None, cx);
+        window.pointer_move(point(arrow.x - px(17.), arrow.y + px(57.)), None, cx);
     })
     .unwrap();
     cx.run_until_parked();
-    assert_eq!(items(cx), menus + 3);
+    assert_eq!(items(cx), menus + 5);
 }
 
 /// The part with the focus has no room when the window gets smaller.

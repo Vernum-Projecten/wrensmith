@@ -10,6 +10,7 @@
 mod arrange;
 mod carry;
 mod commands;
+mod heads;
 mod parts;
 mod skin;
 mod slot;
@@ -19,7 +20,6 @@ pub(crate) mod start;
 mod tests;
 mod tree;
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -55,8 +55,6 @@ pub(crate) struct Workspace {
     slots: Slots,
     /// Stands in the middle when no panel does.
     start: Content,
-    /// The height of the tabs of the closed bottom.
-    strip: Rc<Cell<Pixels>>,
     /// What the person wants of the sides, also when there is no room for it.
     sides: Sides,
     /// What the window has now. A difference comes from the mouse.
@@ -110,7 +108,6 @@ impl Workspace {
             .filter(|name| !layouts::is_deleted(name, cx));
         let is_forgotten = name != known_name;
         let slots = Slots::new(kinds, cx.weak_entity());
-        let strip = Rc::new(Cell::new(Pixels::ZERO));
         let mut look = None;
         let mut tabs = None;
         let area = cx.new(|cx| {
@@ -119,7 +116,6 @@ impl Workspace {
             let skin = Skin {
                 kit,
                 slots: slots.clone(),
-                strip: Rc::clone(&strip),
             };
             DockArea::new("panels", Some(shape::VERSION), window, cx).with_renderer(Rc::new(skin))
         });
@@ -128,8 +124,6 @@ impl Workspace {
             // keyboard reaches them. It does not reach the buttons of GPUI Kit for this.
             kit.set_panel_style(PanelStyle::TabBar, cx);
             kit.set_toggle_button_visible(false, cx);
-            // Only the tab of a file can close.
-            kit.set_close_button_visible(true, cx);
             kit.set_tab_variant(theme::tab_variant(cx), cx);
             tabs = Some(cx.observe_global::<Theme>(move |_, cx| {
                 kit.set_tab_variant(theme::tab_variant(cx), cx);
@@ -179,7 +173,6 @@ impl Workspace {
             area,
             slots,
             start,
-            strip,
         };
         // We draw the empty middle ourselves.
         this.area

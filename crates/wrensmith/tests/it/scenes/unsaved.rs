@@ -56,7 +56,15 @@ fn a_tab_closes_only_when_its_work_is_safe_or_given_up(cx: &mut TestAppContext) 
     start(&desk, cx);
     let window = open_it(&folder, cx);
     for ways in ["escape", "stay"] {
-        act(window, "panel::CloseTab", cx);
+        // The x asks in the same way as the command.
+        if ways == "escape" {
+            let cross = look(window, cx, |window| {
+                window.find_by_label("Close herd.bsn").bounds().center()
+            });
+            click_at(window, cross.unwrap(), cx);
+        } else {
+            act(window, "panel::CloseTab", cx);
+        }
         wait_id("unsaved-question", cx);
         if ways == "escape" {
             press(window, ways, cx);

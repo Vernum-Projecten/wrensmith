@@ -456,28 +456,40 @@ fn every_button_has_a_name(cx: &mut TestAppContext) {
     };
     let shown = names(cx);
     assert!(!shown.contains(&String::new()), "{shown:?}");
-    assert!(
-        shown.contains(&"What you can do with Add".to_owned()),
-        "{shown:?}"
-    );
+    assert!(shown.contains(&"Hide File".to_owned()), "{shown:?}");
     act(window, toggle("agent"), cx);
     act(window, panels::FillWindow, cx);
     let filled = names(cx);
     assert!(!filled.contains(&String::new()), "{filled:?}");
-    assert!(
-        filled.contains(&"What you can do with Task".to_owned()),
-        "{filled:?}"
-    );
+    assert!(filled.contains(&"Hide Task".to_owned()), "{filled:?}");
 }
 
+/// Returns the tabs, and the titles that panels have in their place at the bottom and the right.
+fn heads(window: &Window) -> Vec<gpui_kit::test::ElementSnapshot> {
+    let mut heads = window.find_all_by_role(Role::Tab);
+    heads.extend(window.find_all_by_role(Role::Heading));
+    heads
+}
+
+/// Returns where a person takes a panel. At the bottom and the right only the one in front can be taken, so the
+/// person opens it first.
 fn tab_at(title: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Point<Pixels> {
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let tabs = window.find_all_by_role(Role::Tab);
-        let tab = tabs.iter().find(|tab| tab.label() == Some(title));
-        tab.unwrap().bounds().center()
-    })
-    .unwrap()
+    let find = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let heads = heads(window);
+            let head = heads.iter().find(|head| head.label() == Some(title));
+            head.map(|head| head.bounds().center())
+        })
+        .unwrap()
+    };
+    if let Some(at) = find(cx) {
+        return at;
+    }
+    let is_it = |kind: &panels::PanelKind| gpui_kit::SharedString::from(kind.title()) == title;
+    let kind = kinds().into_iter().find(is_it).unwrap();
+    act(window, toggle(kind.name()), cx);
+    find(cx).unwrap()
 }
 
 /// Small text makes everything smaller, and GPUI Kit has a least size for a side.

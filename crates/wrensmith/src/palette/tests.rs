@@ -130,7 +130,8 @@ fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
         cx.run_until_parked();
     }
     let before = cx.update_window(window, |_, window, cx| window.focused(cx));
-    for button in ["Layout: Default", "What you can do with Edit"] {
+    {
+        let button = "Layout: Default";
         let at = cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             window.find_by_label(button).bounds().center()
