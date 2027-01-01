@@ -493,9 +493,14 @@ fn judged(parts: &[&'static Tried], planted: &'static [(Tried, &str)]) -> ExitCo
         let run = in_a_program([USUAL].into_iter().chain(words.iter().copied()));
         let run = run.expect("this program starts");
         let complaints = complaints(&run.text);
-        let became = judge(&run, &complaints, Expected::default());
-        assert_eq!(became, Became::Fine, "the game without a part, {words:?}");
-        (words.clone(), complaints)
+        let works = match judge(&run, &complaints, Expected::default()) {
+            Became::Fine => Ok(complaints),
+            Became::Wrong(why) | Became::NotTried(why) => {
+                let all: Vec<String> = complaints.into_iter().collect();
+                Err(format!("{why}. {}", all.join(". ")))
+            }
+        };
+        (words.clone(), works)
     });
     let usual: Usual = usual.into_iter().collect();
     for (part, finds) in planted {
@@ -561,8 +566,8 @@ fn beside_each_other<T: Sync, R: Send>(of: &[T], does: impl Fn(&T) -> R + Sync) 
     done.into_inner().expect("no panic")
 }
 
-/// What each game writes without a part, by its place and its camera.
-type Usual = BTreeMap<Vec<&'static str>, BTreeSet<String>>;
+/// What each game writes without a part, or why it does not work, by its place and its camera.
+type Usual = BTreeMap<Vec<&'static str>, Result<BTreeSet<String>, String>>;
 
 /// Tries a part, and what our list says about it. A reason that is no longer true is wrong too.
 fn try_one(part: &'static Tried, usual: &Usual) -> Became {
@@ -592,9 +597,17 @@ fn try_one(part: &'static Tried, usual: &Usual) -> Became {
 }
 
 fn try_it(part: &'static Tried, how: Option<&str>, usual: &Usual) -> Became {
-    match in_a_program([part.ty].into_iter().chain(how)) {
-        Ok(run) => judge(&run, &usual[&Game::with(part, how).usual()], part.expected),
-        Err(error) => Became::Wrong(format!("the program did not run: {error}")),
+    let usual = &usual[&Game::with(part, how).usual()];
+    let none = BTreeSet::new();
+    let became = match in_a_program([part.ty].into_iter().chain(how)) {
+        Ok(run) => judge(&run, usual.as_ref().unwrap_or(&none), part.expected),
+        Err(error) => return Became::Wrong(format!("the program did not run: {error}")),
+    };
+    match (became, usual) {
+        // A place for a part that this computer cannot have may be impossible here too.
+        (Became::NotTried(why), _) => Became::NotTried(why),
+        (_, Err(why)) => Became::Wrong(format!("the same game does not work without it: {why}")),
+        (became, Ok(_)) => became,
     }
 }
 
