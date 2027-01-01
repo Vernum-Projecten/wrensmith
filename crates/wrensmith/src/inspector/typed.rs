@@ -15,6 +15,32 @@ use crate::language::Text;
 use crate::scenes::open::{Sent, until_done};
 use crate::scenes::reasons::not_changed;
 
+/// The typing in one field. GPUI Kit does not say whether a field has something to redo, so this counts.
+pub(super) struct TypedIn {
+    pub(super) key: Key,
+    /// How often undo took typing back that redo can bring again.
+    undone: usize,
+    way: Option<Way>,
+}
+
+/// Where undo and redo go in the typing.
+#[derive(Clone, Copy)]
+pub(super) enum Way {
+    Back,
+    On,
+}
+
+impl TypedIn {
+    /// Counts a change of the text.
+    fn changes(&mut self) {
+        self.undone = match self.way {
+            Some(Way::Back) => self.undone.saturating_add(1),
+            Some(Way::On) => self.undone.saturating_sub(1),
+            None => 0,
+        };
+    }
+}
+
 impl Inspector {
     /// Tells the scenes whether a text is still in a field, because there is something to save then.
     pub(super) fn tell_typed(&mut self, cx: &mut Context<Self>) {
@@ -27,7 +53,8 @@ impl Inspector {
         let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
         scenes.update(cx, |scenes, cx| {
             scenes.is_typed_for(CONTEXT, scene, cx);
-            scenes.can_redo_in(CONTEXT, self.typed_in.is_some(), cx);
+            let typed_in = self.typed_in.as_ref();
+            scenes.can_redo_in(CONTEXT, typed_in.is_some_and(|it| it.undone > 0), cx);
         });
     }
 
@@ -69,10 +96,44 @@ impl Inspector {
 
     /// Notes that a person typed in this field.
     pub(super) fn is_changed(&mut self, key: &Key, cx: &mut Context<Self>) {
-        if self.has_typed(key, cx) {
-            self.typed_in = Some(key.clone());
+        let has_typed = self.has_typed(key, cx);
+        match &mut self.typed_in {
+            Some(typed) if typed.key == *key => typed.changes(),
+            _ if has_typed => {
+                self.typed_in = Some(TypedIn {
+                    key: key.clone(),
+                    undone: 0,
+                    way: None,
+                });
+            }
+            _ => {}
         }
         cx.notify();
+    }
+
+    /// Notes that undo or redo goes to the field with the focus. The change that the field tells after it is no typing.
+    pub(super) fn goes_through_typing(
+        &mut self,
+        way: Way,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(typed) = &mut self.typed_in else {
+            return;
+        };
+        typed.way = Some(way);
+        let own = cx.weak_entity();
+        // What the field tells comes between these two.
+        window.defer(cx, move |_, cx| {
+            cx.defer(move |cx| {
+                // Fails when the panel is gone.
+                drop(own.update(cx, |this, _| {
+                    if let Some(typed) = &mut this.typed_in {
+                        typed.way = None;
+                    }
+                }));
+            });
+        });
     }
 
     /// Whether a field has something that the scene does not have yet.

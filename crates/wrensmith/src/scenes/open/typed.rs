@@ -31,7 +31,7 @@ pub(crate) struct Sent {
 struct Fields {
     /// The scene that a text in them is for.
     scene: Option<PathInProject>,
-    /// Somebody typed in one that still has the focus.
+    /// Undo took typing in one of them back.
     can_redo: bool,
     send: Option<Send>,
 }
@@ -64,8 +64,7 @@ impl OpenScenes {
         }
     }
 
-    /// Notes whether redo can bring typing back in a field of this part. GPUI Kit does not say whether a field has
-    /// something to redo, so this is true as soon as somebody typed in it.
+    /// Notes whether redo can bring typing back in a field of this part.
     pub(crate) fn can_redo_in(
         &mut self,
         part: &'static str,

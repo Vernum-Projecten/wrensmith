@@ -42,6 +42,7 @@ use crate::project::Project;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.inspector");
@@ -92,8 +93,8 @@ struct Inspector {
     refused: Option<Refused>,
     painting: Vec<Painting>,
     live: Option<Live>,
-    /// The field that a person typed in since it has the focus. Redo in it can bring typing back.
-    typed_in: Option<Key>,
+    /// The field that a person typed in since it has the focus.
+    typed_in: Option<TypedIn>,
     /// The file of the colour that is shown, when it is not there or says something else.
     colour_file: Option<(String, Found)>,
     colour_look: Option<Task<()>>,

@@ -4,6 +4,8 @@
 //! The inspector beside the view (SCN-4). The engine that stands in says the same about the thing after each edit,
 //! so the file shows what an edit did.
 
+mod dragged;
+
 use super::kept::wait_without;
 use super::*;
 use gpui_kit::{Bounds, Pixels, Point};
@@ -742,112 +744,44 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
     }
 }
 
-/// Presses the mouse on the letter of a number, and moves it. The first move begins the drag, and nobody lets go.
-fn drag_from(
-    at: Point<Pixels>,
-    ways: &[f32],
-    window: AnyWindowHandle,
-    cx: &mut TestAppContext,
-) -> Point<Pixels> {
-    let mut person = VisualTestContext::from_window(window, cx);
-    person.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    let mut now = at;
-    for way in ways {
-        now.x += px(*way);
-        person.simulate_mouse_move(now, MouseButton::Left, Modifiers::default());
-    }
-    now
-}
-
-fn let_go(at: Point<Pixels>, window: AnyWindowHandle, cx: &mut TestAppContext) {
-    let mut person = VisualTestContext::from_window(window, cx);
-    person.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
-}
-
-/// Returns the place of the letter in a field.
-fn letter_of(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Point<Pixels> {
-    let at = look(window, cx, |window| {
-        let all = window.elements();
-        let field = all.iter().rfind(|it| it.label() == Some(field))?;
-        Some(point(
-            field.bounds().left() + px(10.),
-            field.bounds().center().y,
-        ))
-    });
-    at.flatten().unwrap()
-}
-
-#[gpui_kit::test]
-fn a_dragged_number_changes_at_once_and_is_one_step(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    for (field, ways, part) in [
-        ("Position X", [10., 25., 25.], "x: 3.0"),
-        ("Rotation Y", [10., 45., 45.], "y: 0.70710677"),
-    ] {
-        let at = letter_of(field, window, cx);
-        let at = drag_from(at, &ways, window, cx);
-        // The pointer is still down.
-        wait_words(NOT_SAVED, cx);
-        let_go(at, window, cx);
-        holds_one_step(&file, INN, part, window, cx);
-    }
-}
-
-#[gpui_kit::test]
-fn escape_takes_a_dragged_number_back(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    let at = letter_of("Position X", window, cx);
-    let at = drag_from(at, &[10., 50.], window, cx);
-    wait_words(NOT_SAVED, cx);
-    press(window, "escape", cx);
-    wait_without(NOT_SAVED, cx);
-    let mut person = VisualTestContext::from_window(window, cx);
-    let on = point(at.x + px(30.), at.y);
-    person.simulate_mouse_move(on, MouseButton::Left, Modifiers::default());
-    let_go(on, window, cx);
-    wait_so("the value before", cx, |cx| {
-        value("Position X", window, cx) == "2"
-    });
-    assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
-    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
-}
-
 /// Redo in the bar brings the typing back, as the keys do.
 #[gpui_kit::test]
 fn the_button_for_redo_brings_the_typing_back(cx: &mut TestAppContext) {
+    let is_off = |window, cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            window.find("bar-redo").disabled() == Some(true)
+        })
+        .unwrap()
+    };
     let (_desk, _file, window) = open("valued.bsn", cx);
     type_in("Position X", "5", window, cx);
+    assert!(is_off(window, cx), "nothing was taken back");
     click("bar-undo", cx);
     assert_eq!(value("Position X", window, cx), "2");
+    assert!(!is_off(window, cx));
     click("bar-redo", cx);
     assert_eq!(value("Position X", window, cx), "5");
+    assert!(is_off(window, cx), "it is all there again");
 }
 
-#[gpui_kit::test]
-fn a_click_on_the_letter_goes_to_the_field(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    let at = letter_of("Position X", window, cx);
-    click_at(window, at, cx);
-    press(window, keys("cmd-a", "ctrl-a"), cx);
-    cx.update_window(window, |_, window, cx| window.input("7", cx))
-        .unwrap();
-    press(window, "enter", cx);
-    holds_one_step(&file, INN, "x: 7.0", window, cx);
+/// Types one colour after another in the open picker.
+fn type_colours(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    for colour in ["#00FF00", "#0000FF"] {
+        press(window, keys("cmd-a", "ctrl-a"), cx);
+        cx.update_window(window, |_, window, cx| window.input(colour, cx))
+            .unwrap();
+        step(cx);
+    }
 }
 
 /// The picker is still open, so the scene follows the colours in it.
 #[gpui_kit::test]
 fn a_colour_changes_the_scene_while_its_picker_is_open(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
-    for ends in ["beside", "escape", "save"] {
+    for ends in ["beside", "escape", "save", "save and escape"] {
         click("value-paint", cx);
         wait_id("colour-parts", cx);
-        for colour in ["#00FF00", "#0000FF"] {
-            press(window, keys("cmd-a", "ctrl-a"), cx);
-            cx.update_window(window, |_, window, cx| window.input(colour, cx))
-                .unwrap();
-            step(cx);
-        }
+        type_colours(window, cx);
         wait_words(NOT_SAVED, cx);
         match ends {
             "beside" => {
@@ -859,6 +793,13 @@ fn a_colour_changes_the_scene_while_its_picker_is_open(cx: &mut TestAppContext) 
                 wait_without(NOT_SAVED, cx);
                 assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
             }
+            "save and escape" => {
+                assert!(save(&file, window, cx).contains("blue: 1.0"));
+                press(window, "escape", cx);
+                wait_words(NOT_SAVED, cx);
+                assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
+                assert_eq!(save(&file, window, cx), INN);
+            }
             _ => {
                 assert!(save(&file, window, cx).contains("blue: 1.0"));
                 beside(window, cx);
@@ -868,45 +809,4 @@ fn a_colour_changes_the_scene_while_its_picker_is_open(cx: &mut TestAppContext) 
             }
         }
     }
-}
-
-/// The number gets much longer on the way, and the button that brings the value back comes.
-#[gpui_kit::test]
-fn a_drag_moves_no_field(cx: &mut TestAppContext) {
-    // The list of scenes says it too, and is hidden here.
-    const NOT_IN_FILE: &str = "● valued.bsn";
-    let (_desk, file, window) = open("valued.bsn", cx);
-    act(window, "panel::ToggleLeftSide", cx);
-    for (width, height) in [(1440., 900.), (800., 500.)] {
-        cx.simulate_window_resize(window, size(px(width), px(height)));
-        for _ in 0..3 {
-            step(cx);
-        }
-        click_field("Let Position be as at the start", window, cx);
-        wait_without("Let Position be as at the start", cx);
-        click("view", cx);
-        press(window, keys("cmd-z", "ctrl-z"), cx);
-        wait_words("Let Position be as at the start", cx);
-        let at = letter_of("Position X", window, cx);
-        click_at(window, at, cx);
-        let before = places(window, cx);
-        for way in [5001., -5001.] {
-            let at = drag_from(at, &[10., way, 0.], window, cx);
-            wait_words(NOT_IN_FILE, cx);
-            assert!(value("Position X", window, cx).len() > 5);
-            assert_eq!(places(window, cx), before, "the button is down, {width}");
-            let_go(at, window, cx);
-            for _ in 0..10 {
-                step(cx);
-            }
-            assert_eq!(places(window, cx), before, "the button is up, {width}");
-            // Both moves are one step.
-            click("view", cx);
-            press(window, keys("cmd-z", "ctrl-z"), cx);
-            wait_without(NOT_IN_FILE, cx);
-            click_at(window, letter_of("Position X", window, cx), cx);
-            assert_eq!(places(window, cx), before, "taken back, {width}");
-        }
-    }
-    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
 }

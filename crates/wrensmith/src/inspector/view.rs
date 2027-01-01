@@ -27,6 +27,7 @@ use super::colour_field::colour_field;
 use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
 use super::live::with_drag;
+use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
 use crate::pieces::{Flat, WithTip, mark, muted, text, tip};
@@ -60,6 +61,12 @@ impl Render for Inspector {
             .test_support()
             .track_focus(&self.focus)
             .key_context(CONTEXT)
+            .capture_action(cx.listener(|this, _: &Undo, window, cx| {
+                this.goes_through_typing(Way::Back, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Redo, window, cx| {
+                this.goes_through_typing(Way::On, window, cx);
+            }))
             .size_full()
             .min_h_0()
             .bg(cx.theme().sidebar)

@@ -98,6 +98,8 @@ impl Inspector {
         self.reading = None;
         self.refused = None;
         self.editors.clear();
+        self.live = None;
+        self.typed_in = None;
         self.shows = shows;
         cx.notify();
     }
