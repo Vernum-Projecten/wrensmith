@@ -119,6 +119,10 @@ The names are hidden at first. This is the light look on Linux, with the names s
 
 ![The bars with the names below the icons: Scene, Materials, Effects, Animation, Menus, Sound, Code, and Git below a line](bar-names.jpg)
 
+One icon in the bars is blue: the part where you work. What is open besides is grey.
+
+![The same window four times: work in the tree and in the 3D view with Scene in blue, work in the assets with Assets in blue, and work in the inspector with Inspector in blue](blue-icon.jpg)
+
 ### The list of scenes
 
 Every scene of the game, where the game starts, and what is not saved. Requirements: SCN-42.
