@@ -6,8 +6,9 @@ use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, WindowBounds, WindowOptions, div, px, rems, size,
+    IntoElement, ParentElement, Pixels, Render, Role, SharedString, Size,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, WindowBounds, WindowOptions,
+    div, px, rems, size,
 };
 
 use wrensmith_project::ProjectRoot;
@@ -232,16 +233,26 @@ impl MainWindow {
         }
     }
 
+    /// Returns the smallest size that a main window can have on this system.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the system places and limits windows in pixels"
+        reason = "the system limits windows in pixels"
+    )]
+    #[must_use]
+    pub fn smallest_size() -> Size<Pixels> {
+        window::smallest(SYSTEM, size(px(800.), px(500.)))
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the system places windows in pixels"
     )]
     fn options(cx: &App) -> WindowOptions {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         let options = window::options_with_title_bar(APP_NAME, cx);
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(window::smallest(SYSTEM, size(px(800.), px(500.)))),
+            window_min_size: Some(Self::smallest_size()),
             ..options
         }
     }
