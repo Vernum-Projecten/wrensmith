@@ -29,7 +29,24 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Request {
     open: Vec<PathBuf>,
+    wish: Option<Wish>,
     activation_token: Option<String>,
+}
+
+/// What a person wants to begin with, from the list of the app in the taskbar of Windows.
+///
+/// A later version may add one. An app that does not know it only comes to the front.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Wish {
+    /// Make a new project.
+    NewProject,
+    /// Choose a project and open it.
+    OpenProject,
+    /// A wish of a later version.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The request cannot be handed over.
@@ -76,6 +93,7 @@ impl Request {
         }
         let request = Self {
             open,
+            wish: None,
             activation_token: None,
         };
         // The number of the wait and the token have no place yet, and need far less than this.
@@ -83,6 +101,15 @@ impl Request {
         match write_request(&request, Duration::ZERO) {
             Ok(message) if message.len() <= room => Ok(request),
             Ok(_) | Err(_) => Err(RequestError::TooLong),
+        }
+    }
+
+    /// Asks to begin with this, without a path.
+    #[must_use]
+    pub fn begin_with(wish: Wish) -> Self {
+        Self {
+            wish: Some(wish),
+            ..Self::default()
         }
     }
 
@@ -102,6 +129,12 @@ impl Request {
     /// any path that a person gives.
     pub fn paths(&self) -> impl Iterator<Item = &Path> {
         self.open.iter().map(PathBuf::as_path)
+    }
+
+    /// Returns what the person wants to begin with.
+    #[must_use]
+    pub const fn wish(&self) -> Option<Wish> {
+        self.wish
     }
 
     /// Returns the token for coming to the front on Wayland.
@@ -124,6 +157,8 @@ struct RequestMessage {
     wait_milliseconds: u64,
     /// In the form of the system, because a name may be no Unicode.
     open: Vec<OsString>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wish: Option<Wish>,
     activation_token: Option<String>,
 }
 
@@ -167,6 +202,7 @@ pub(super) fn write_request(request: &Request, wait: Duration) -> serde_json::Re
         version: VERSION,
         wait_milliseconds: u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
         open: request.open.iter().map(OsString::from).collect(),
+        wish: request.wish,
         activation_token: request.activation_token.clone(),
     })
 }
@@ -189,6 +225,7 @@ pub(super) fn read_request(message: &[u8]) -> Result<(Request, Duration), Answer
     }
     let request = Request {
         open,
+        wish: found.wish,
         activation_token: found.activation_token,
     };
     let wait = Duration::from_millis(found.wait_milliseconds).min(LONGEST_WAIT);

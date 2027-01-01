@@ -48,7 +48,7 @@ pub struct Setup {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum NoGit {
-    /// Git is missing or too old, or does not work. This says which, and how to get it on this system.
+    /// Git was not found or is too old, or does not work. This says which, and how to get it on this system.
     #[error("Git cannot be used on this computer")]
     Computer(Box<Checked>),
     /// Git is there and gave no answer, for example while the computer stands still. Offer to try it again,

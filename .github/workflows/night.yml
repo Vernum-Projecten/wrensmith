@@ -174,11 +174,13 @@ jobs:
 
   # A new project takes the newest versions that fit, so a release of someone else can break it.
   templates:
-    name: templates (${{ matrix.os }})
+    name: templates (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        # Each builds Bevy in its own way. Windows needs 75 minutes for the first and 40 for the second.
+        part: [play, dev]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions:
@@ -188,6 +190,7 @@ jobs:
         shell: bash
     env:
       CARGO_INCREMENTAL: "0"
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -206,12 +209,11 @@ jobs:
       - name: Make, build and play a game from every template
         run: |
           set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run --auto-servernum \
-              cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast
-          else
-            cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast
-          fi
+          tests='test(starts_with_dev)'
+          if [ "$PART" = play ]; then tests="not $tests"; fi
+          run=(cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast -E "$tests")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run --auto-servernum "${run[@]}"); fi
+          "${run[@]}"
 
   # Every version of macOS that GitHub has. On FAT the older ones say that they exchanged two files, and
   # then one of them is gone (ADR 0007). A pull request tries only one version.

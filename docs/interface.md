@@ -301,7 +301,9 @@ stand there, with a tooltip.
 - A missing project stays in the list and says whether its folder is gone or its disk is not
   connected. "…" has "Remove from the list", which touches no file of the project.
 - File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The
-  jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
+  Dock and the jump list also have "New project…" and "Open project…", which come to the front and do the
+  same as in the File menu. When a question is open at that moment, it stays in front of the page for a new
+  project and keeps the keyboard. The jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
   you remove one from the jump list, it also leaves the list of the app, because Windows refuses a
   list that brings it back at once.
 - Opening a project closes the start screen. Closing the last project window brings it back, with
@@ -363,8 +365,9 @@ A page scrolls to what gets the focus with the keyboard, with the bar of GPUI Ki
 
 **Setup** names each tool, what it is for, and a command to copy or a page to read. It looks again
 when you come back to the window. When a tool is missing for a build, the project says so in its own
-window, and the build starts when the tool is there. When your shell did not tell its variables, both say
-that an installed tool can count as missing, and to look at the start files first. A shell that takes
+window, and the build starts when the tool is there. When your shell did not tell all its variables, a tool that is
+not found can still be there. Then both say so, and to try it in the terminal first. The way to get the tool stays in
+sight, because it can be missing too. A shell that takes
 longer than 3 seconds is named in a message.
 
 ## The terminal

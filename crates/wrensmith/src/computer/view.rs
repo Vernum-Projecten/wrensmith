@@ -52,6 +52,11 @@ impl Render for Page {
                 Text::new("computer.title.checking"),
                 Text::new("computer.text.checking"),
             )
+        } else if super::is_only_not_seen(&computer.missing()) {
+            (
+                Text::new("computer.title.not_seen"),
+                Text::new("computer.text.not_seen"),
+            )
         } else if !computer.missing().is_empty() {
             (
                 Text::new("computer.title.missing"),
@@ -152,7 +157,7 @@ fn draw(row: &Row, has_line: bool, cx: &App) -> AnyElement {
                 .text_color(cx.theme().danger)
                 .into_any_element()
         }
-        Some(State::Unknown(_)) => mark(IconName::CircleQuestionMark)
+        Some(State::Unknown(_) | State::NotSeen(_)) => mark(IconName::CircleQuestionMark)
             .text_color(cx.theme().warning)
             .into_any_element(),
         None | Some(State::Missing(_) | State::TooOld { .. }) => mark(IconName::Circle)

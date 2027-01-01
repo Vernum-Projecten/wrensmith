@@ -12442,6 +12442,7 @@ name = "wrensmith_build"
 version = "0.0.0"
 dependencies = [
  "cargo_metadata",
+ "image",
  "semver",
  "serde_json",
  "tempfile",
@@ -12496,6 +12497,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "tracing",
+ "tracing-log",
  "tracing-subscriber",
  "widestring",
  "wrensmith_link",

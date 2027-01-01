@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use wrensmith_project::trust::TrustEnded;
 
-use super::{Project, RunGame, Stage, StopGame, problems, words};
+use super::{Project, RunGame, Stage, StopGame, card, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
 use crate::pieces::WithTip;
@@ -69,7 +69,7 @@ impl Render for Status {
         let project = of.read(cx);
         match self.part {
             Part::Game => game(of, cx).into_any_element(),
-            Part::Build => match build(project) {
+            Part::Build => match build(project, cx) {
                 Some(words) => StatusWords::new("build-status", words).into_any_element(),
                 None => div().into_any_element(),
             },
@@ -121,7 +121,7 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
-fn build(project: &Project) -> Option<SharedString> {
+fn build(project: &Project, cx: &App) -> Option<SharedString> {
     match project.gone() {
         Some(TrustEnded::Closed) => return Some(Text::new("project.closed").into()),
         Some(_) => return Some(Text::new("project.away").into()),
@@ -134,7 +134,7 @@ fn build(project: &Project) -> Option<SharedString> {
         Stage::Crashed(_) => Text::new("game.title.crashed").into(),
         Stage::Failed(_) => Text::new("build.title.failed").into(),
         Stage::Unheard => Text::new("build.title.unheard").into(),
-        Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
+        Stage::PartsMissing => card::title_of_what_is_missing(project, cx).into(),
         Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
         Stage::CutOff(at_work, _) => words::cut_off(*at_work).into(),
         Stage::NotTrusted(_) => Text::new("build.title.not_trusted").into(),

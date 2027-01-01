@@ -167,3 +167,35 @@ fn plays(programs: &Arc<Programs>, project: &TrustedProject) -> Answer {
     assert!(matches!(ended, Some(GameEnd::Stopped)), "{ended:?}");
     Ok(())
 }
+
+/// Cargo builds `dev` with Bevy as a library beside the game, and only a start shows that the game finds it.
+///
+/// A feature of Bevy for tests saves a picture of the window after 600 frames, and ends the game well:
+/// <https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_dev_tools/src/ci_testing/mod.rs>
+#[test]
+#[ignore = "slow, needs a network and a screen, and shows two windows for some seconds"]
+fn every_template_starts_with_dev_and_ends_well() -> Answer {
+    let app = app()?;
+    let programs = app.open()?;
+    app.write("plan.ron", "(events: [(600, ScreenshotAndExit)])")?;
+    for template in templates()? {
+        let project = create(&app, &template)?;
+        let start = Start::new(Program::named("cargo"), Folder::project(&project))
+            .arguments(["run", "--features", "dev,bevy/bevy_ci_testing"].map(Word::fixed))
+            .set("CI_TESTING_CONFIG", Word::path(&app.path("plan.ron"))?);
+        runs(&programs, start).map_err(|error| format!("{}: {error}", template.id()))?;
+        let picture = image::open(project.root().folder().join("screenshot-600.png"))?.into_rgb8();
+        let middle = picture.get_pixel(
+            picture.width().div_euclid(2),
+            picture.height().div_euclid(2),
+        );
+        // macOS lets nobody draw into a window that is covered, and behind a locked screen all of them are. Bevy's
+        // own background is grey, so a black picture is one that nobody drew.
+        if cfg!(target_os = "macos") && middle.0 == [0; 3] {
+            continue;
+        }
+        // Each first scene has something in the middle, and nothing in the corner.
+        assert_ne!(middle, picture.get_pixel(0, 0), "{}", template.id());
+    }
+    Ok(())
+}

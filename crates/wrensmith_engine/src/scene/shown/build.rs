@@ -21,7 +21,7 @@ use bevy::reflect::{
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
-use wrensmith_loader::host::{self, LoadedScene};
+use wrensmith_loader::host::{self, LoadedScene, Nowhere};
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
 use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
@@ -167,7 +167,7 @@ impl<'a> Builder<'a> {
         if let Some(entity) = shown.things.get(&thing).copied() {
             remove_models(world, shown, entity);
             if let Ok(mut entity) = world.get_entity_mut(entity) {
-                entity.retain::<(ChildOf, Children)>();
+                entity.retain::<(ChildOf, Children, Nowhere)>();
             }
         }
         self.make(world, shown, thing);

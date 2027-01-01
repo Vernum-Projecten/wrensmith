@@ -9,7 +9,7 @@ use wrensmith_project::trust::TrustedProject;
 
 use crate::ask::{Answer, answer};
 use crate::computer::ask_there;
-use crate::computer::{self, Places};
+use crate::computer::{self, Places, State};
 
 /// What came of starting a repository.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,8 +24,8 @@ pub enum Repository {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RepositoryError {
-    /// Git is not installed.
-    #[error("Git is not installed")]
+    /// Git was not found. Most often it is not installed.
+    #[error("Git was not found")]
     NoGit,
     /// Git did not start, or did not end.
     #[error("Git gave no answer")]
@@ -56,8 +56,10 @@ pub fn start_repository(
     if let Some(folder) = root.ancestors().find(is_repository) {
         return Ok(Repository::AlreadyIn(readable(folder).into_owned()));
     }
-    if !computer::may_start_git(programs, places) {
-        return Err(RepositoryError::NoGit);
+    match computer::in_the_way_of_git(programs, places) {
+        None => {}
+        Some(State::Unknown(_)) => return Err(RepositoryError::NoAnswer),
+        Some(_) => return Err(RepositoryError::NoGit),
     }
     if project.refuses_a_repository().is_some() {
         return Err(RepositoryError::AnotherOwner);
@@ -65,7 +67,7 @@ pub fn start_repository(
     match answer(programs.make_repository(project)) {
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
-        Answer::NotFound => Err(RepositoryError::NoGit),
+        Answer::NotFound | Answer::NotSeen => Err(RepositoryError::NoGit),
         Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
             Err(RepositoryError::NoAnswer)
         }
@@ -76,8 +78,8 @@ pub fn start_repository(
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum FilesUnknown {
-    /// Git is not installed.
-    #[error("Git is not installed")]
+    /// Git was not found, so nothing of the app uses it. Ask again, because somebody can install it meanwhile.
+    #[error("Git was not found")]
     NoGit,
     /// This Git is older than 2.42 and cannot tell. The usual places of `OwnFolders` count then.
     #[error("this version of Git does not say which settings it reads")]
@@ -97,8 +99,10 @@ pub enum FilesUnknown {
 ///
 /// Returns a [`FilesUnknown`] when Git did not say it about both.
 pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>, FilesUnknown> {
-    if !computer::may_start_git(programs, places) {
-        return Err(FilesUnknown::NoGit);
+    match computer::in_the_way_of_git(programs, places) {
+        None => {}
+        Some(State::Unknown(_)) => return Err(FilesUnknown::NoAnswer),
+        Some(_) => return Err(FilesUnknown::NoGit),
     }
     let ask = |what| match ask_there(programs, places, Program::named("git"), &["var", what]) {
         Answer::Said {
@@ -113,7 +117,7 @@ pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>
             Ended::Code(129) => Err(FilesUnknown::TooOld),
             _ => Err(FilesUnknown::NoAnswer),
         },
-        Answer::NotFound => Err(FilesUnknown::NoGit),
+        Answer::NotFound | Answer::NotSeen => Err(FilesUnknown::NoGit),
         Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
             Err(FilesUnknown::NoAnswer)
         }
