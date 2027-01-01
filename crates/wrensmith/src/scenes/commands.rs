@@ -104,7 +104,7 @@ pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) 
         return (!can_save_all(project, cx)).then(|| Text::new("scene.all_saved"));
     }
     if !action.partial_eq(&Save) {
-        return None;
+        return super::tools::why_not_now(action, project.read(cx).engine().read(cx));
     }
     match Can::of(project, cx) {
         None => Some(Text::new("scene.no_scene")),

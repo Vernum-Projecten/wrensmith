@@ -12,7 +12,7 @@ use super::scene::{
 };
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
-    ChangeView, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
+    ChangeView, HideAndLock, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
 };
 use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
@@ -108,6 +108,7 @@ questions! {
     ChangeView => ViewState, "change_view";
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
+    HideAndLock => Done, "hide_and_lock";
 }
 
 /// It worked, and there is nothing more to say.

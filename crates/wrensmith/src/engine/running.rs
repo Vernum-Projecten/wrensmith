@@ -85,7 +85,7 @@ impl Engine {
             cx.background_executor().timer(pause).await;
             if let Some(left_closed) = left_closed {
                 let found = left_closed.await;
-                let goes_on = this.update(cx, |this, cx| this.take_left_closed(found, cx));
+                let goes_on = this.update(cx, |this, cx| this.take_known(found, cx));
                 if !goes_on.unwrap_or(false) {
                     return;
                 }

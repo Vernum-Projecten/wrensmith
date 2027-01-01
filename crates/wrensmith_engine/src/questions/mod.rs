@@ -106,6 +106,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             answer(reply, || viewing::move_camera(world, &question.to));
         }
         Asked::Select(question, reply) => answer(reply, || viewing::select(world, question)),
+        Asked::HideAndLock(question, reply) => answer(reply, || {
+            viewing::hide_and_lock(world, question);
+            Ok(Done::new())
+        }),
         Asked::ReadSelection(question, reply) => {
             answer(reply, || viewing::selection(world, &question));
         }

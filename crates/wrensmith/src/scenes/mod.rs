@@ -21,6 +21,7 @@ pub(crate) mod add;
 mod card;
 pub(crate) mod commands;
 mod gone;
+mod hidden;
 mod inputs;
 mod list;
 mod look;

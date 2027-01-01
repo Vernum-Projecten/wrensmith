@@ -5,9 +5,9 @@
 
 use super::super::{
     Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
-    HelperKind, MoveCamera, Position, ReadSelection, ReadView, Refusal, Select, SelectHow,
-    SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange, ViewSide,
-    ViewState,
+    HelperKind, HideAndLock, MoveCamera, Position, ReadSelection, ReadView, Refusal, Select,
+    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange,
+    ViewSide, ViewState,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -147,6 +147,11 @@ fn selection() -> Vec<Sample> {
             scene: scene.clone(),
             what: SelectWhat::All,
             how: SelectHow::Switch,
+        }),
+        question(HideAndLock {
+            scene: scene.clone(),
+            hidden: vec![DOOR],
+            locked: vec![WALL],
         }),
         question(ReadSelection { scene }),
         sample("select_what", Kind::Question, &what.to_vec()),

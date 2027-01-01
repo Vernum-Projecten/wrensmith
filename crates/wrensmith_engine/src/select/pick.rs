@@ -27,9 +27,9 @@ use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::transform::components::GlobalTransform;
 use wrensmith_scene::ThingId;
 
-use super::Twin;
 use super::body::Bodies;
 use super::coming::Coming;
+use super::{HiddenOrLocked, Twin};
 use crate::scene::ShownScene;
 use crate::show::Shown;
 use crate::view::ViewCamera;
@@ -65,6 +65,7 @@ type Bare = (Entity, &'static GlobalTransform);
 #[derive(SystemParam)]
 pub(crate) struct Marks<'w, 's> {
     scene: Res<'w, ShownScene>,
+    apart: Res<'w, HiddenOrLocked>,
     shown: Res<'w, Shown>,
     lights: Query<'w, 's, Marked, IsLight>,
     cameras: Query<'w, 's, Marked, (With<Camera>, Without<ViewCamera>)>,
@@ -119,12 +120,14 @@ impl Marks<'_, '_> {
         let marked = lights
             .chain(cameras)
             .filter(|((entity, _, visible), _)| visible.get() && self.scene.is_thing(*entity))
+            .filter(|((entity, ..), _)| !self.apart.is_hidden(*entity))
             .map(|((entity, place, _), mark)| (entity, place, mark));
         let empty = self.others.iter().filter(|(entity, _)| {
             // Without the last one, each model would have a mark for a moment when a scene opens.
             self.shown.empty
                 && self.is_empty(*entity)
                 && !self.is_hidden(*entity)
+                && !self.apart.is_hidden(*entity)
                 && !self.coming.contains(*entity)
         });
         marked.chain(empty.map(|(entity, place)| (entity, place, Mark::Empty)))
@@ -147,6 +150,7 @@ type Boxed = (
 #[derive(SystemParam)]
 pub(crate) struct Picker<'w, 's> {
     scene: Res<'w, ShownScene>,
+    apart: Res<'w, HiddenOrLocked>,
     parents: Query<'w, 's, &'static ChildOf>,
     eyes: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<ViewCamera>>,
     rays: MeshRayCast<'w, 's>,
@@ -202,7 +206,12 @@ impl Picker<'_, '_> {
 
     fn mark_at(&self, at: Vec2) -> Option<Entity> {
         let (camera, eye) = self.eyes.single().ok()?;
-        let marks = self.marks.iter().filter_map(|(entity, place, _)| {
+        // One that is locked would cover what stands behind it.
+        let marks = self
+            .marks
+            .iter()
+            .filter(|(entity, ..)| !self.apart.has(*entity));
+        let marks = marks.filter_map(|(entity, place, _)| {
             let place = camera.world_to_viewport(eye, place.translation()).ok()?;
             let distance = place.distance(at);
             (distance <= NEAR_MARK).then_some((entity, distance))
@@ -241,7 +250,8 @@ pub(super) fn things_at(In(at): In<Vec2>, mut picker: Picker) -> Vec<ThingId> {
     let mark = picker.mark_at(at).into_iter();
     let all = mark.chain(hits.into_iter().map(|(entity, _)| entity));
     let mut seen = HashSet::new();
-    all.filter_map(|entity| picker.scene.thing_of(entity, &picker.parents))
+    all.filter(|entity| !picker.apart.has(*entity))
+        .filter_map(|entity| picker.scene.thing_of(entity, &picker.parents))
         .filter(|thing| seen.insert(*thing))
         .collect()
 }
@@ -263,7 +273,9 @@ pub(super) fn things_between(In((one, other)): In<(Vec2, Vec2)>, picker: Picker)
     let marks = marks.map(|(entity, place, _)| (entity, place.translation()));
     // Looking up the thing of a part takes longer than its place.
     let mut found: HashMap<ThingId, Entity> = HashMap::new();
-    for (entity, _) in bodies.chain(marks).filter(|(_, place)| is_inside(*place)) {
+    let all = bodies.chain(marks);
+    let all = all.filter(|(entity, _)| !picker.apart.has(*entity));
+    for (entity, _) in all.filter(|(_, place)| is_inside(*place)) {
         if let Some(thing) = picker.scene.thing_of(entity, &picker.parents) {
             found.entry(thing).or_insert(entity);
         }

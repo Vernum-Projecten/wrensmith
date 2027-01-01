@@ -1,0 +1,411 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What a person hid or locked in a scene while they work.
+//!
+//! The scene and its list of undo have nothing of it. It stays while the engine starts again, and the data folder of the
+//! app keeps it for the next time. A thing is found again by its place and its name at each level. When these do not fit
+//! any more, it shows and can be clicked.
+
+use std::collections::{BTreeSet, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui_kit::{App, AppContext as _, Context};
+use wrensmith_link::app::Engine as Link;
+use wrensmith_link::message::{
+    HideAndLock, PathInProject, ReadTree, SceneText, ThingInTree, ThingNumber,
+};
+use wrensmith_project::scenes::{HiddenOrLocked, SceneFile, WayToThing};
+
+use super::Engine;
+use super::running::{ANSWERS, Has, Stage};
+use crate::saving::Inbox;
+use crate::scenes::open::Opened;
+use crate::{tasks, tools};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Apart {
+    Hidden,
+    Locked,
+}
+
+/// What is hidden or locked in one scene. Some of these things can be gone, and undo brings them back.
+#[derive(Debug, Default)]
+pub(super) struct OfScene {
+    hidden: BTreeSet<ThingNumber>,
+    locked: BTreeSet<ThingNumber>,
+    /// What they hide and lock, with everything inside them.
+    all_hidden: BTreeSet<ThingNumber>,
+    all_locked: BTreeSet<ThingNumber>,
+    /// Whether nothing at all shows.
+    is_empty: bool,
+    /// The revision of the scene for which the ways to them were found.
+    revision: Option<u64>,
+}
+
+/// What to do once the tree of the scene is here.
+enum Work {
+    Find,
+    Turn(Vec<ThingNumber>, Apart),
+    TurnOne(ThingNumber, Apart),
+    ShowAll,
+    Keep,
+}
+
+struct Change {
+    game: PathBuf,
+    scene: PathInProject,
+    things: HiddenOrLocked,
+}
+
+/// What still has to be saved, in the order in which it happened.
+pub(super) struct Unsaved(Arc<Inbox<Change>>);
+
+impl Unsaved {
+    pub(super) fn new() -> Self {
+        Self(Arc::new(Inbox::new()))
+    }
+
+    fn save(&self, change: Change, cx: &mut App) {
+        let Some(folders) = tools::folders(cx) else {
+            return;
+        };
+        self.0.add(change);
+        let wanted = Arc::clone(&self.0);
+        let work = cx.background_spawn(async move {
+            let file = SceneFile::new(&folders);
+            wanted.empty(|changes| {
+                for Change {
+                    game,
+                    scene,
+                    things,
+                } in changes
+                {
+                    let saved = file.keep_hidden_or_locked(&game, scene.as_str(), &things);
+                    // The next start then shows everything, and nothing of the scene is lost.
+                    if saved.is_err() {
+                        tracing::warn!("what is hidden or locked was not saved");
+                    }
+                }
+            });
+        });
+        tasks::keep(work, cx);
+    }
+}
+
+impl OfScene {
+    const fn of(&self, how: Apart) -> &BTreeSet<ThingNumber> {
+        match how {
+            Apart::Hidden => &self.hidden,
+            Apart::Locked => &self.locked,
+        }
+    }
+
+    const fn of_mut(&mut self, how: Apart) -> &mut BTreeSet<ThingNumber> {
+        match how {
+            Apart::Hidden => &mut self.hidden,
+            Apart::Locked => &mut self.locked,
+        }
+    }
+
+    /// Hides or locks these things, or takes that back when all of them are so already.
+    fn turn(&mut self, tree: &[ThingInTree], things: &[ThingNumber], how: Apart) {
+        let named = self.of_mut(how);
+        let (mut ways, mut way) = (Vec::new(), Vec::new());
+        for row in tree {
+            way.truncate(depth(row));
+            way.push(row.info.thing);
+            if things.contains(&row.info.thing) {
+                ways.push(way.clone());
+            }
+        }
+        let is_so = |way: &Vec<ThingNumber>| way.iter().any(|thing| named.contains(thing));
+        if ways.iter().all(is_so) {
+            // What a thing is in can be the one that hides it.
+            for thing in ways.into_iter().flatten() {
+                named.remove(&thing);
+            }
+        } else {
+            named.extend(things);
+        }
+    }
+
+    fn find(&mut self, tree: &[ThingInTree], kept: &HiddenOrLocked) {
+        let (hidden, locked): (HashSet<_>, HashSet<_>) =
+            (kept.hidden.iter().collect(), kept.locked.iter().collect());
+        for_each_way(tree, |thing, way| {
+            if hidden.contains(way) {
+                self.hidden.insert(thing);
+            }
+            if locked.contains(way) {
+                self.locked.insert(thing);
+            }
+        });
+    }
+
+    /// Notes what is in what now, and returns the ways to keep.
+    fn look(&mut self, tree: &[ThingInTree]) -> HiddenOrLocked {
+        let mut now = HiddenOrLocked::default();
+        for_each_way(tree, |thing, way| {
+            if self.hidden.contains(&thing) {
+                now.hidden.push(way.clone());
+            }
+            if self.locked.contains(&thing) {
+                now.locked.push(way.clone());
+            }
+        });
+        self.all_hidden = with_inside(tree, &self.hidden);
+        self.all_locked = with_inside(tree, &self.locked);
+        let mut outer = tree.iter().filter(|row| row.depth == 0);
+        self.is_empty =
+            !tree.is_empty() && outer.all(|row| self.all_hidden.contains(&row.info.thing));
+        now
+    }
+}
+
+/// Returns these things with everything inside them.
+fn with_inside(tree: &[ThingInTree], things: &BTreeSet<ThingNumber>) -> BTreeSet<ThingNumber> {
+    let mut around = None;
+    let all = tree.iter().filter(|row| {
+        around = around.filter(|around| row.depth > *around);
+        if things.contains(&row.info.thing) {
+            around = around.or(Some(row.depth));
+        }
+        around.is_some()
+    });
+    all.map(|row| row.info.thing).collect()
+}
+
+fn depth(row: &ThingInTree) -> usize {
+    usize::try_from(row.depth).unwrap_or(usize::MAX)
+}
+
+/// Goes through a tree with the way to each thing.
+fn for_each_way(tree: &[ThingInTree], mut does: impl FnMut(ThingNumber, &WayToThing)) {
+    let mut way = WayToThing::new();
+    for row in tree {
+        let name = row.info.name.as_ref().map_or("", SceneText::as_str);
+        way.truncate(depth(row).saturating_add(1));
+        if way.len() > depth(row)
+            && let Some((before, last)) = way.last_mut()
+        {
+            *before = before.saturating_add(1);
+            name.clone_into(last);
+        } else {
+            way.push((0, name.to_owned()));
+        }
+        does(row.info.thing, &way);
+    }
+}
+
+impl Engine {
+    /// Whether a person hid or locked this very thing. It can also be inside another one.
+    pub(crate) fn is_apart(&self, scene: &PathInProject, thing: ThingNumber, how: Apart) -> bool {
+        let of_scene = self.apart.get(scene);
+        of_scene.is_some_and(|it| it.of(how).contains(&thing))
+    }
+
+    /// Returns the things that a person hid and locked themselves.
+    pub(crate) fn all_apart(&self, scene: &PathInProject) -> [BTreeSet<ThingNumber>; 2] {
+        let of_scene = self.apart.get(scene);
+        of_scene.map_or_else(Default::default, |it| {
+            [it.hidden.clone(), it.locked.clone()]
+        })
+    }
+
+    /// Whether one of these things is hidden or locked, also because of what it is in.
+    pub(crate) fn has_one_apart(
+        &self,
+        scene: &PathInProject,
+        things: &[ThingNumber],
+        how: Apart,
+    ) -> bool {
+        let of_scene = self.apart.get(scene);
+        of_scene.is_some_and(|it| {
+            let all = match how {
+                Apart::Hidden => &it.all_hidden,
+                Apart::Locked => &it.all_locked,
+            };
+            things.iter().any(|thing| all.contains(thing))
+        })
+    }
+
+    /// Whether the picture of a scene is empty because a person hid everything.
+    pub(crate) fn is_all_hidden(&self, scene: &PathInProject) -> bool {
+        self.apart.get(scene).is_some_and(|it| it.is_empty)
+    }
+
+    pub(crate) fn show_all(&self, scene: &PathInProject, cx: &Context<Self>) {
+        self.work_on_apart(scene, Work::ShowAll, cx);
+    }
+
+    /// Hides or locks a thing itself, or takes that back. What it is in stays as it is.
+    pub(crate) fn turn_one_apart(
+        &self,
+        scene: &PathInProject,
+        thing: ThingNumber,
+        how: Apart,
+        cx: &Context<Self>,
+    ) {
+        // In the first moment nobody knows yet what was hidden before.
+        if self.apart.contains_key(scene) {
+            self.work_on_apart(scene, Work::TurnOne(thing, how), cx);
+        }
+    }
+
+    /// Hides or locks things, or takes that back when all of them are so already.
+    pub(crate) fn turn_apart(
+        &self,
+        scene: &PathInProject,
+        things: Vec<ThingNumber>,
+        how: Apart,
+        cx: &Context<Self>,
+    ) {
+        // In the first moment nobody knows yet what was hidden before.
+        if self.apart.contains_key(scene) {
+            self.work_on_apart(scene, Work::Turn(things, how), cx);
+        }
+    }
+
+    /// Finds what was hidden or locked in a scene the last time. Returns whether that is known, so that the engine can
+    /// draw the scene and nobody sees for a moment what is hidden.
+    pub(super) fn find_apart(&mut self, scene: &PathInProject, cx: &Context<Self>) -> bool {
+        let opened = self.scenes.read(cx).get(scene);
+        if self.apart.contains_key(scene) {
+            return true;
+        }
+        if !self.knows_left_closed || !matches!(opened, Some(Opened::IsOpen(_))) {
+            return false;
+        }
+        if self.kept_apart.contains_key(scene) && self.work_on_apart(scene, Work::Find, cx) {
+            return false;
+        }
+        self.apart.insert(scene.clone(), OfScene::default());
+        true
+    }
+
+    /// Whether the engine has to wait with a scene, because it is not known yet which things in it are hidden.
+    pub(super) fn has_to_find_apart(&self, scene: &PathInProject) -> bool {
+        !self.apart.contains_key(scene) && self.kept_apart.contains_key(scene)
+    }
+
+    /// Keeps the new places of what is hidden or locked after an edit.
+    pub(super) fn follow_apart(&mut self, cx: &Context<Self>) {
+        let mut changed = Vec::new();
+        for (scene, of_scene) in &mut self.apart {
+            let opened = self.scenes.read(cx).get(scene);
+            if let Some(Opened::IsOpen(state)) = opened
+                && of_scene.revision != Some(state.revision)
+            {
+                of_scene.revision = Some(state.revision);
+                if !of_scene.hidden.is_empty() || !of_scene.locked.is_empty() {
+                    changed.push(scene.clone());
+                }
+            }
+        }
+        for scene in changed {
+            self.work_on_apart(&scene, Work::Keep, cx);
+        }
+    }
+
+    /// Does something with the tree of a scene as it is now. Returns whether it comes.
+    fn work_on_apart(&self, scene: &PathInProject, work: Work, cx: &Context<Self>) -> bool {
+        let question = ReadTree {
+            scene: scene.clone(),
+        };
+        let Some(tree) = self.scenes.read(cx).ask(question) else {
+            return false;
+        };
+        let scene = scene.clone();
+        cx.spawn(async move |this, cx| {
+            // A scene that closed meanwhile has no tree.
+            let tree = tree.answer().await.unwrap_or_default();
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| this.take_apart(&scene, work, &tree, cx)));
+        })
+        .detach();
+        true
+    }
+
+    fn take_apart(
+        &mut self,
+        scene: &PathInProject,
+        work: Work,
+        tree: &[ThingInTree],
+        cx: &mut Context<Self>,
+    ) {
+        if !self.tabs.contains(scene) {
+            return;
+        }
+        let kept = self.kept_apart.get(scene).cloned().unwrap_or_default();
+        let is_new = !self.apart.contains_key(scene);
+        let of_scene = self.apart.entry(scene.clone()).or_default();
+        if is_new {
+            of_scene.find(tree, &kept);
+        } else if matches!(work, Work::Find) {
+            return;
+        }
+        let is_edit = matches!(work, Work::Keep);
+        match work {
+            Work::Turn(things, how) => of_scene.turn(tree, &things, how),
+            Work::TurnOne(thing, how) => {
+                let named = of_scene.of_mut(how);
+                if !named.remove(&thing) {
+                    named.insert(thing);
+                }
+            }
+            Work::ShowAll => of_scene.hidden.clear(),
+            Work::Find | Work::Keep => {}
+        }
+        let things = of_scene.look(tree);
+        if let Some(game) = self
+            .game
+            .as_ref()
+            .filter(|_| things != kept && !tree.is_empty())
+        {
+            if things == HiddenOrLocked::default() {
+                self.kept_apart.remove(scene);
+            } else {
+                self.kept_apart.insert(scene.clone(), things.clone());
+            }
+            let (game, scene) = (game.place.clone(), scene.clone());
+            self.unsaved_apart.save(
+                Change {
+                    game,
+                    scene,
+                    things,
+                },
+                cx,
+            );
+        }
+        if !is_edit {
+            match &self.stage {
+                Stage::Runs(running) if running.has == Has::Scene => {
+                    self.give_apart(scene, &running.link);
+                }
+                // An engine gets it with the scene.
+                _ => self.draw(cx),
+            }
+            cx.notify();
+        }
+    }
+
+    /// Gives an engine what is hidden and locked in every scene.
+    pub(super) fn give_all_apart(&self, link: &Link) {
+        for scene in self.apart.keys() {
+            self.give_apart(scene, link);
+        }
+    }
+
+    fn give_apart(&self, scene: &PathInProject, link: &Link) {
+        if let Some(of_scene) = self.apart.get(scene) {
+            let question = HideAndLock {
+                scene: scene.clone(),
+                hidden: of_scene.hidden.iter().copied().collect(),
+                locked: of_scene.locked.iter().copied().collect(),
+            };
+            link.ask(question, ANSWERS).let_go();
+        }
+    }
+}

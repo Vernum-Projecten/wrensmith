@@ -17,7 +17,7 @@ use super::types::KnownTypes;
 use super::{Files, ShownScene, shown};
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
-use crate::select::Selected;
+use crate::select::{HiddenOrLocked, Selected};
 use crate::tools;
 
 /// The most values that one question may have.
@@ -212,6 +212,10 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
     if selected.knows(scene) {
         selected.close(scene);
     }
+    let mut apart = world.resource_mut::<HiddenOrLocked>();
+    if apart.knows(scene) {
+        apart.close(scene);
+    }
     world.resource_mut::<Kept>().close(scene);
 }
 
@@ -220,6 +224,7 @@ pub(crate) fn forget_all(world: &mut World) {
     tools::let_go(world);
     hide(world);
     *world.resource_mut::<Selected>() = Selected::default();
+    world.resource_mut::<HiddenOrLocked>().forget_all();
     *world.resource_mut::<Kept>() = Kept::default();
 }
 

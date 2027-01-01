@@ -10,8 +10,8 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
-    HandleTool, Input, InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt,
-    ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
+    HandleTool, HideAndLock, Input, InputNumber, Key, PathInProject, Select, SelectWhat, Selection,
+    ThingAt, ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
 };
 
 use crate::sample;
@@ -46,6 +46,16 @@ impl Hand {
         self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
         self.tell(Some(scene.clone()), link)
+    }
+
+    /// Writes down what is hidden or locked, and whether the scene was in the view already.
+    pub(crate) fn hide(&self, question: &HideAndLock, reply: Reply<HideAndLock>) {
+        if let Ok(program) = std::env::current_exe() {
+            let is_shown = self.scene.as_ref() == Some(&question.scene);
+            let heard = format!("{question:?}, is shown: {is_shown}");
+            drop(super::add_line(&program, "inputs", &heard));
+        }
+        reply.give(Done::new());
     }
 
     fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {

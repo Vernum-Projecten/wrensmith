@@ -8,6 +8,7 @@
 
 mod body;
 mod coming;
+mod hidden;
 mod outline;
 mod pick;
 #[cfg(test)]
@@ -31,6 +32,7 @@ use crate::pace::Redraw;
 use crate::scene::{self, SceneCopy, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
+pub(crate) use hidden::HiddenOrLocked;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
 pub(crate) use pick::{Mark, Marks, Picker};
 pub(crate) use twin::Twin;
@@ -43,6 +45,7 @@ pub(crate) struct SelectPlugin;
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
+        hidden::add_to(app);
         outline::add_to(app);
         twin::add_to(app);
     }
@@ -62,6 +65,7 @@ pub(crate) struct Selected {
 #[derive(SystemParam)]
 pub(crate) struct SelectedHere<'w> {
     selected: Res<'w, Selected>,
+    apart: Res<'w, HiddenOrLocked>,
     copy: Res<'w, SceneCopy>,
     shown: Res<'w, ShownScene>,
 }
@@ -69,14 +73,17 @@ pub(crate) struct SelectedHere<'w> {
 impl SelectedHere<'_> {
     /// Whether it may be something else than before.
     pub(crate) fn is_changed(&self) -> bool {
-        self.selected.is_changed() || self.copy.is_changed()
+        self.selected.is_changed() || self.apart.is_changed() || self.copy.is_changed()
     }
 
+    /// Returns those that a person can see.
     pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
         let scene = self.copy.shown();
         let things = scene.map(|scene| self.selected.of(scene));
         let things = things.into_iter().flatten();
-        things.filter_map(|thing| self.shown.entity_of(*thing))
+        things
+            .filter_map(|thing| self.shown.entity_of(*thing))
+            .filter(|entity| !self.apart.is_hidden(*entity))
     }
 }
 
@@ -189,6 +196,21 @@ pub(crate) fn select(
     if selected.change(scene, things, how) {
         world.resource_mut::<Redraw>().ask();
     }
+}
+
+/// Returns every thing that a person can reach with the mouse. In a scene that is not in the view that is each one.
+pub(crate) fn all(world: &World, scene: &PathInProject, document: &Document) -> Vec<ThingId> {
+    let mut things = document.all_things();
+    if scene::in_view(world) == Some(scene) {
+        things.retain(|thing| !is_hidden_or_locked(world, *thing));
+    }
+    things
+}
+
+/// Whether a thing of the scene in the view is hidden or locked.
+pub(crate) fn is_hidden_or_locked(world: &World, thing: ThingId) -> bool {
+    let entity = world.resource::<ShownScene>().entity_of(thing);
+    entity.is_some_and(|entity| world.resource::<HiddenOrLocked>().has(entity))
 }
 
 /// Selects what is at a place in the view, given in units of the interface.
