@@ -217,7 +217,7 @@ impl Render for SceneView {
         let has_handles = is_live && engine.tool(&self.scene).is_some();
         let tools = has_handles.then(|| engine.tools());
         let card = self.card(window, cx);
-        let file = self.about_the_file(cx);
+        let file = self.about_the_file(window, cx);
         let hidden = self.about_the_hidden(window, cx);
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
@@ -256,13 +256,13 @@ impl Render for SceneView {
                     .bottom_0()
                     .left_0()
                     .w_full()
-                    .children(hidden),
+                    .children(hidden)
+                    .children(file),
             );
         v_flex()
             .relative()
             .size_full()
             .child(self.save_news(cx))
-            .children(file)
             .child(view)
     }
 }

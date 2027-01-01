@@ -4,13 +4,12 @@
 //! What a person sees when something is wrong with the file of an open scene, or with saving it.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, rems,
+    AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription,
+    Window, div,
 };
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
@@ -20,10 +19,9 @@ use super::view::SceneView;
 use super::{name, reasons};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{WithTip, button, button_with_icon, mark, spoken};
+use crate::pieces::{WithTip, button, line, line_button, spoken};
 use crate::project::Project;
 use crate::projects;
-use crate::window::reading;
 
 /// What a button of the bar does with the scene.
 type Act = fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>);
@@ -54,10 +52,14 @@ impl SceneView {
         spoken("save-news", words)
     }
 
-    /// Says above the picture what is wrong with the file, or with the last save, and has the buttons for it.
+    /// Says over the picture what is wrong with the file, or with the last save, and has the buttons for it.
     ///
     /// The `Alert` of GPUI Kit 1.2.0 has no place for a button, and it is always an alert for a screen reader.
-    pub(super) fn about_the_file(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn about_the_file(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let file = self.file(cx)?;
         let scenes = self.engine.read(cx).scenes().read(cx);
         let saving = scenes.saving(&self.scene);
@@ -106,46 +108,18 @@ impl SceneView {
                 .icon(Spinner::new().small())
                 .off_because(Some(Text::new("scene.file_gone.is_saving")))
         } else {
-            button_with_icon("save-again", IconName::Save, save_name, cx)
+            line_button("save-again", IconName::Save, save_name, window, cx)
                 .on_click(cx.listener(move |this, _, window, cx| this.do_it(save, window, cx)))
         };
         let take = (file == SceneFile::Changed && !is_saving).then(|| {
             let take = Text::new("scene.file_changed.take");
-            button_with_icon("take-file", IconName::RefreshCw, take, cx).on_click(
+            line_button("take-file", IconName::RefreshCw, take, window, cx).on_click(
                 cx.listener(|this, _, window, cx| this.do_it(OpenScenes::take_file, window, cx)),
             )
         });
-        // Long words scroll, so that the button is always there. It goes below them when there is no room beside them.
-        let words = reading::text(
-            "file-words",
-            &self.words,
-            [words.w_full().into_any_element()],
-        );
-        let words = h_flex()
-            .flex_row_dir(cx)
-            .flex_1()
-            .min_w(rems(10.))
-            .max_w_full()
-            .gap_2()
-            .child(mark(icon).text_color(colour))
-            .child(v_flex().flex_1().min_w_0().max_h(rems(4.)).child(words));
-        let bar = h_flex()
-            .id(id)
-            .test_support()
-            .flex_row_dir(cx)
-            .flex_wrap()
-            .flex_shrink_0()
-            .w_full()
-            .gap_2()
-            .px_3()
-            .py_1()
-            .bg(colour.opacity(0.1))
-            .border_b_1()
-            .border_color(colour)
-            .child(words)
-            .children(take)
-            .child(save);
-        Some(reading::scrolls_with_keys(bar, &self.words).into_any_element())
+        let (looks, scroll) = ((colour, icon), &self.words);
+        let buttons = take.into_iter().chain([save]);
+        Some(line(id, looks, words, scroll, buttons, window, cx))
     }
 
     fn do_it(&mut self, what: Act, window: &mut Window, cx: &mut Context<Self>) {

@@ -486,7 +486,7 @@ fn stop_of(window: &Window) -> Option<Point<Pixels>> {
 }
 
 /// The file of an open scene goes, and the save of it fails at first.
-fn gone(to: &Path) -> Made {
+pub(crate) fn gone(to: &Path) -> Made {
     let cubes = sample::deep_scene(49)?;
     let scenes = [("creatures/herd.bsn", HUT), ("island.bsn", cubes.as_str())];
     let (desk, folder) = game("wrensmith_engine", &scenes)?;

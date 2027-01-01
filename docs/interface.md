@@ -204,15 +204,15 @@ While there is no picture, a card in the tab says why:
 | The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
-When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
-again". When that fails, the reason stands there. When the file comes back with a mistake in it, the bar says that the app
+When another program removes the file of an open scene, the picture stays and a line at the bottom of it says so, with "Save it
+again". When that fails, the reason stands there. When the file comes back with a mistake in it, the line says that the app
 still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
-fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
-nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
+fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
+nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
