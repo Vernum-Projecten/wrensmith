@@ -385,6 +385,7 @@ fn the_keys_for_the_chosen_things_count_in_the_view_too(cx: &mut TestAppContext)
     wait_rows("island.bsn hu *hu2 Sun PointLight", cx);
     undo(window, cx);
     click("view", cx);
+    wait_rows("island.bsn *hu Sun PointLight", cx);
     press(window, "delete", cx);
     wait_rows("island.bsn Sun PointLight", cx);
 }
