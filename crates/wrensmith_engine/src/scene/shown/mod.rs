@@ -31,7 +31,7 @@ use bevy::ecs::world::World;
 use bevy::transform::components::Transform;
 use tracing::error;
 use wrensmith_bsn::PartKind;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{Event, PathInProject};
 use wrensmith_scene::{Changes, Document, PartView, ThingId};
 
 use super::Files;
@@ -70,6 +70,8 @@ pub(crate) struct ShownScene {
     size_of_bases: Size,
     /// The files that the scene uses. The watch of the files looks at them from its own thread.
     files: Arc<Mutex<HashSet<UntypedAssetId>>>,
+    /// The other scenes that are read again, because their files changed.
+    read_again: HashSet<UntypedAssetId>,
     /// What the user heard already.
     told: LeftOut,
 }
@@ -164,8 +166,25 @@ pub(super) fn make_again(
     path: &PathInProject,
     document: &Document,
     things: &[ThingId],
+    is_changed: bool,
 ) {
     let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let told = shown.told.explain();
+    let mut problems = world.resource_mut::<Problems>();
+    let all;
+    let things = if is_changed && !told.is_empty() {
+        // Nobody knows which of these are right now, so the whole scene says it again.
+        problems.scene_is_over(path, &told);
+        shown.told = LeftOut::default();
+        all = document.all_things();
+        &*all
+    } else {
+        things
+    };
+    // The values of these things are others now, and the scene itself is the same.
+    problems.push(Event::OtherScenesRead {
+        scene: path.clone(),
+    });
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();

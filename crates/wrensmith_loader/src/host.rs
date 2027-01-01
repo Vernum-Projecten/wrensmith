@@ -8,8 +8,10 @@
 
 use std::any::TypeId;
 use std::fmt;
+use std::path::Path;
 use std::sync::Arc;
 
+use bevy::asset::AssetPath;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
@@ -71,6 +73,11 @@ impl LoadedScene {
     #[must_use]
     pub fn depth(&self) -> usize {
         self.0.depth
+    }
+
+    /// Returns its file and the files of every scene in it, also one that cannot be read.
+    pub fn files(&self) -> impl Iterator<Item = &Path> {
+        self.0.needs.iter().map(AssetPath::path)
     }
 
     /// Returns what the files say and the scene does not have.

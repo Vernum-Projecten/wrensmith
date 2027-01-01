@@ -268,6 +268,11 @@ impl Engine {
         self.selected.get(scene).map_or(&[], Vec::as_slice)
     }
 
+    /// Returns another number when values that come from a scene in a scene can be new.
+    pub(crate) const fn other_scenes_read(&self) -> u64 {
+        self.other_scenes_read
+    }
+
     /// Returns why nobody can see the thing that was selected last in the scene in the view.
     pub(crate) fn unseen(&self) -> Option<&WhyUnseen> {
         let (scene, thing, why) = self.unseen.as_ref()?;

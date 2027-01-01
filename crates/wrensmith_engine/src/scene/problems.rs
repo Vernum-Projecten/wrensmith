@@ -99,6 +99,15 @@ impl Problems {
         self.waiting.push_back(gone);
     }
 
+    /// Takes back what is not in the view of a scene, because another scene in it changed.
+    pub(super) fn scene_is_over(&mut self, scene: &PathInProject, told: &[Trouble]) {
+        self.known.retain(|(file, _)| file.as_ref() != Some(scene));
+        let gone = told
+            .iter()
+            .map(|trouble| trouble.is_gone(Some(scene.clone())));
+        self.waiting.extend(gone);
+    }
+
     /// Tells the app something that belongs to no scene, or that was looked at already.
     pub(crate) fn push(&mut self, event: Event) {
         // The app did not take the same one yet, from before the scene was opened again.
@@ -172,7 +181,13 @@ fn note_missing_files(
             trouble.text = format!("{path}: {}", trouble.text);
             trouble = trouble.with(&path);
         }
-        problems.failed.push((failure.id, file, trouble));
+        let mut failed = std::mem::take(&mut problems.failed);
+        // A file that changed can be wrong in another way.
+        for (_, file, old) in failed.extract_if(.., |(id, ..)| *id == failure.id) {
+            problems.file_is_over(file, &old);
+        }
+        failed.push((failure.id, file, trouble));
+        problems.failed = failed;
         problems.has_new = true;
     }
     if problems.rounds > 0 {

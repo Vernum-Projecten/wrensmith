@@ -83,6 +83,12 @@ pub enum Event {
         #[serde(default)]
         why: Option<WhyUnseen>,
     },
+    /// What comes from the scenes in a scene is there now, or is different. The scene itself is the same, so ask again
+    /// for the values of its things.
+    OtherScenesRead {
+        /// The file of the scene.
+        scene: PathInProject,
+    },
     /// The view stands in another way, whoever did it. While the camera moves, this comes with
     /// every picture.
     ViewChanged {

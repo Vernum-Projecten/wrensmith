@@ -7,11 +7,14 @@
 //! thing is the thing that names it. The others are no things of the document, as with a model.
 
 use std::any::TypeId;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
-use bevy::app::{App, SpawnScene};
+use bevy::app::{App, SpawnScene, Update};
 use bevy::asset::io::AssetSourceId;
-use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, Assets, Handle};
+use bevy::asset::{
+    AssetApp as _, AssetEvent, AssetId, AssetPath, AssetServer, Assets, Handle, UntypedAssetId,
+};
+use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::message::MessageCursor;
@@ -27,6 +30,7 @@ use wrensmith_loader::{BsnLoader, TooLarge, values};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
+use crate::scene::Files;
 use crate::scene::copy::make_again;
 use crate::scene::source::Loader;
 
@@ -47,12 +51,44 @@ pub(super) fn add_to(app: &mut App) {
     let loader = BsnLoader::from_world(app.world_mut())
         .keep_unknown_lists()
         .stay_in_the_source();
+    app.add_systems(Update, read_again);
     app.register_asset_loader(loader).add_systems(
         SpawnScene,
         follow_files
             .run_if(on_message::<AssetEvent<ScenePatch>>)
             .after(bevy::app::SceneSpawnerSystems::SceneSpawn),
     );
+}
+
+/// Reads the other scenes again whose files changed, also when the file is one further inside.
+fn read_again(
+    files: Res<Files>,
+    server: Res<AssetServer>,
+    patches: Res<Assets<ScenePatch>>,
+    mut shown: ResMut<ShownScene>,
+) {
+    let changed = files.take_changed();
+    if changed.is_empty() {
+        return;
+    }
+    let needs_it = |base: &&Base| {
+        let scene = patches.get(&base.file).and_then(LoadedScene::of);
+        // Nobody knows what one needs that cannot be read.
+        server.load_state(&base.file).is_failed()
+            || scene.is_none_or(|scene| {
+                scene
+                    .files()
+                    .any(|file| changed.iter().any(|path| path == file))
+            })
+    };
+    let bases = shown.bases.values().filter(needs_it);
+    let bases: BTreeMap<UntypedAssetId, AssetPath<'static>> = bases
+        .map(|base| (base.file.id().untyped(), base.path.clone()))
+        .collect();
+    for (file, path) in bases {
+        shown.read_again.insert(file);
+        server.reload(path);
+    }
 }
 
 /// Makes the things again whose other scene was read now.
@@ -63,14 +99,20 @@ fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<Scen
         _ => None,
     });
     let read: HashSet<AssetId<ScenePatch>> = events.collect();
-    let bases = &world.resource::<ShownScene>().bases;
+    let mut shown = world.resource_mut::<ShownScene>();
+    let is_changed = read
+        .iter()
+        .filter(|file| shown.read_again.remove(&file.untyped()))
+        .count()
+        > 0;
+    let bases = &shown.bases;
     let things = bases
         .iter()
         .filter(|(_, base)| read.contains(&base.file.id()));
     let mut things: Vec<ThingId> = things.map(|(thing, _)| *thing).collect();
     if !things.is_empty() {
         things.sort_unstable();
-        make_again(world, &things);
+        make_again(world, &things, is_changed);
     }
 }
 

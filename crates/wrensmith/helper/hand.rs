@@ -11,8 +11,8 @@ use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
     HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject, ReadSelection,
-    Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, ViewChange,
-    ViewState, WhyUnseen,
+    ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues,
+    ViewChange, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -42,6 +42,8 @@ pub(crate) struct Hand {
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
     numb: Vec<Reply<ReadSelection>>,
+    /// Whether somebody asked for values in a scene with "renewed" in its name.
+    is_read: bool,
 }
 
 impl Hand {
@@ -108,7 +110,7 @@ impl Hand {
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
-                reply.give(values_in(&question.scene));
+                self.give_values(question, reply, link)?;
             }
             FromApp::Asked(Asked::DescribeTypes(_, reply)) => {
                 reply.give(all_types());
@@ -159,6 +161,24 @@ impl Hand {
             other => return Ok(Some(other)),
         }
         Ok(None)
+    }
+
+    /// The house in a scene with "renewed" in its name comes from another scene, which is read a moment later.
+    fn give_values(
+        &mut self,
+        question: ReadValues,
+        reply: Reply<ReadValues>,
+        link: &Link,
+    ) -> Result<(), NotSent> {
+        let scene = question.scene;
+        let is_late =
+            scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
+        if !is_late {
+            reply.give(values_in(&scene));
+            return Ok(());
+        }
+        reply.give(ThingValues::default());
+        link.tell(Event::OtherScenesRead { scene })
     }
 
     fn choose(

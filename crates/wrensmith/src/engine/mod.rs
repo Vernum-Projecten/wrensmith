@@ -103,6 +103,8 @@ pub(crate) struct Engine {
     row: order::Row,
     /// Why nobody can see the thing that was selected last, as the engine said it last.
     unseen: Option<(PathInProject, ThingNumber, WhyUnseen)>,
+    /// How often something new came from the scenes in a scene.
+    other_scenes_read: u64,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -182,6 +184,7 @@ impl Engine {
             unsaved_apart: Unsaved::new(),
             row: order::Row::default(),
             unseen: None,
+            other_scenes_read: 0,
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),

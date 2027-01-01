@@ -233,7 +233,7 @@ fn another_scene_that_is_read_again_does_not_need_the_thing() -> Outcome {
     let top = named(&both.view, "Top");
     let gone = entity(&both.view, top);
     both.view.world_mut().entity_mut(gone).despawn();
-    make_again(both.view.world_mut(), &[top]);
+    make_again(both.view.world_mut(), &[top], false);
     both.rest()?;
     press_on(&mut both.view, &[top]);
     both.rest()?;

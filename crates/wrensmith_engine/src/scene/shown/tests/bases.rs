@@ -90,6 +90,14 @@ impl Both {
         }
     }
 
+    /// Changes a file as another program does.
+    pub(super) fn write(&self, name: &str, text: &str) -> Outcome {
+        Ok(fs::write(
+            self.folder.path().join("assets").join(name),
+            whole(text),
+        )?)
+    }
+
     /// Runs an edit, and gives the game the same scene.
     pub(super) fn run(&mut self, edit: Edit) -> Outcome {
         assert!(run(&mut self.view, edit));
@@ -154,7 +162,7 @@ impl Both {
         })
     }
 
-    fn view(&self) -> Vec<Node> {
+    pub(super) fn view(&self) -> Vec<Node> {
         let world = self.view.world();
         let shown = world.resource::<ShownScene>();
         let tops = scene(&self.view).document().things();
@@ -208,15 +216,15 @@ impl Both {
 
 /// A thing in the world with everything in it.
 #[derive(Debug, PartialEq)]
-struct Node {
-    name: String,
+pub(super) struct Node {
+    pub(super) name: String,
     /// Where it is drawn, and whether.
     stands: Option<GlobalTransform>,
     /// What it points to, by the name of that.
     link: Option<String>,
     /// Each component with its values.
     components: Vec<String>,
-    children: Vec<Self>,
+    pub(super) children: Vec<Self>,
 }
 
 fn children(world: &World, thing: Entity) -> impl Iterator<Item = Entity> + '_ {

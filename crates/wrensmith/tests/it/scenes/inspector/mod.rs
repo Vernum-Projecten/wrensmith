@@ -157,6 +157,15 @@ fn each_kind_of_value_changes_in_one_step(cx: &mut TestAppContext) {
     assert!(!save(&file, window, cx).contains("rooms"));
 }
 
+#[gpui_kit::test]
+fn what_a_scene_in_the_scene_brings_shows_as_soon_as_it_is_read(cx: &mut TestAppContext) {
+    let (_desk, _, window) = open("renewed.bsn", cx);
+    wait_so("the rooms", cx, |cx| {
+        all_words(cx).iter().any(|it| it == "Rooms")
+    });
+    assert_eq!(value("Rooms", window, cx), "3");
+}
+
 const COLOUR: &str = "value-0bevy_pbr::mesh_material::MeshMaterial3d<\
                       bevy_pbr::pbr_material::StandardMaterial>";
 

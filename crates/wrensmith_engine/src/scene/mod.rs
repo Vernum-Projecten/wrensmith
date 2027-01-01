@@ -7,6 +7,7 @@
 //! document, and the things in the world follow that. Bevy 0.20 has no loader for a `.bsn` file, so
 //! `wrensmith_loader` turns the values into those of Bevy.
 
+mod changed;
 mod copy;
 mod directx;
 mod explain;

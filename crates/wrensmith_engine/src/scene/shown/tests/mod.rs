@@ -4,6 +4,7 @@
 //! The view follows each edit, and then has the same as a view that was made anew.
 
 mod bases;
+mod changed;
 mod games;
 mod places;
 
