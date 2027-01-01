@@ -13,7 +13,7 @@ use bevy::app::{App, First, Startup};
 use bevy::asset::Assets;
 use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::camera::{Camera2d, Projection};
-use bevy::ecs::change_detection::{DetectChanges as _, Ref, ResMut};
+use bevy::ecs::change_detection::{DetectChanges as _, Ref, Res, ResMut};
 use bevy::ecs::query::{Has, With};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Commands, Query};
@@ -28,6 +28,7 @@ use bevy::transform::components::Transform;
 
 use super::{Helper, Plain};
 use crate::pace::Redraw;
+use crate::scene::ShownScene;
 use crate::select::Coming;
 use crate::view::ViewCamera;
 use crate::{select, tools};
@@ -68,6 +69,12 @@ impl Samples {
     /// Whether the sample is drawn now.
     pub(crate) const fn are_drawn(&self) -> bool {
         self.now.is_some()
+    }
+
+    /// Lets the scene go first. Something new in it can need programs too, and they would count as those of the
+    /// sample. The lens keeps waiting, so the sample comes back when the view rests again.
+    const fn step_aside(&mut self) {
+        self.now = None;
     }
 
     /// Goes one step on, when the view rests. Returns whether something has to be drawn for it.
@@ -114,14 +121,21 @@ fn lay(
 fn go_on(
     views: Query<(Ref<Projection>, Has<Camera2d>), With<ViewCamera>>,
     coming: Coming,
+    scene: Res<ShownScene>,
     mut redraw: ResMut<Redraw>,
     mut samples: ResMut<Samples>,
 ) {
     let Ok((lens, is_flat)) = views.single() else {
         return;
     };
-    let is_done = samples.waiting.is_empty();
-    if is_done || !redraw.rests() || lens.is_changed() || coming.has_any() {
+    if samples.waiting.is_empty() {
+        return;
+    }
+    let has_news = scene.is_changed() || coming.has_any();
+    if has_news {
+        samples.step_aside();
+    }
+    if has_news || !redraw.rests() || lens.is_changed() {
         return;
     }
     if samples.step(Lens::of(is_flat, &lens)) {
@@ -131,7 +145,37 @@ fn go_on(
 
 #[cfg(test)]
 mod tests {
-    use super::{Lens, Samples};
+    use bevy::app::{App, First};
+    use bevy::world_serialization::WorldSerializationPlugin;
+
+    use super::{Lens, Samples, go_on};
+    use crate::desk;
+    use crate::pace::Redraw;
+    use crate::scene::{add, close_all, opened};
+
+    /// The app says that the view is still being prepared only while no sample is drawn.
+    #[test]
+    fn a_scene_that_opens_meanwhile_goes_first() {
+        let mut app = desk::app();
+        app.add_plugins(WorldSerializationPlugin);
+        app.insert_resource(Samples {
+            waiting: [Lens::Flat, Lens::Straight, Lens::Deep].into(),
+            now: None,
+        })
+        .insert_resource(Redraw::at_rest())
+        .add_systems(First, go_on);
+        let is_drawn = |app: &mut App| {
+            app.update();
+            app.world().resource::<Samples>().are_drawn()
+        };
+        for _ in 0..2 {
+            close_all(app.world_mut());
+            add(app.world_mut(), opened(&desk::scene(), "#Thing"));
+            assert!(!is_drawn(&mut app), "the scene is new");
+            app.insert_resource(Redraw::at_rest());
+            assert!(is_drawn(&mut app), "the scene is there");
+        }
+    }
 
     #[test]
     fn the_sample_is_drawn_once_for_each_lens() {

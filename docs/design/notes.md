@@ -57,6 +57,8 @@ line when it has the focus. With strong contrast every field has an edge of more
   to add a thing, so only Escape and the cross close it.
 - **Add window:** the left and right arrow go between groups and pictures, and typing starts the
   search from anywhere in it. Escape first clears the search, and then closes.
+- **Axes:** the red of X is `#df2a2a` and the blue of Z is `#3072f0` in the app. The pictures still have
+  `#ef4444` and `#3b82f6`. Everybody can tell the new ones apart, also without the cones for one colour. The green of Y stays `#4ade80`.
 - **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click
   opens, because a drawing has no double-click.
 - **Right-click menus** are `NativeMenu`, without shortcuts and without red items.

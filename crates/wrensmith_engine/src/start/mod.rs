@@ -9,6 +9,8 @@ mod lamps;
 mod log;
 pub(crate) mod plugins;
 mod qualcomm;
+#[cfg(test)]
+mod shared;
 mod watch;
 
 use std::env;

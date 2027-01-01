@@ -98,6 +98,17 @@ impl Redraw {
         self.rests
     }
 
+    #[cfg(test)]
+    pub(crate) const fn at_rest() -> Self {
+        Self {
+            asked: false,
+            left: 0,
+            drew: false,
+            rests: true,
+            kept: 0,
+        }
+    }
+
     /// Notes that the last round did not draw, because another one follows right away.
     pub(super) const fn draws_later(&mut self) {
         self.drew = false;
