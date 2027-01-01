@@ -33,6 +33,12 @@ const PROBLEM: &str = "problem";
 /// of the person down.
 const LOST_WORK: &str = "lost-work";
 
+/// How the line of a file begins whose work the disk refused.
+const SURE: char = '-';
+
+/// How the line of a file begins whose work the disk did not answer for.
+const UNSURE: char = '?';
+
 /// The most bytes of a marker that are read.
 const LARGEST: u64 = 1 << 16;
 
@@ -127,19 +133,19 @@ impl Run {
         fs::rename(&self.marker, self.marker.with_extension(PROBLEM))
     }
 
-    /// Notes which files have work of the user that could not be written down. The next start finds them in a
+    /// Notes which files have work of the user that was not written down. The next start finds them in a
     /// [`BadEnd`]. Call it before the run ends in any way.
     ///
     /// # Errors
     ///
     /// Returns an error when the marker cannot be written, such as on a full disk. [`Run::end_with_lost_work`] still
     /// tells that something is lost then.
-    pub fn note_lost_work(&self, files: &[PathBuf]) -> io::Result<()> {
+    pub fn note_lost_work(&self, files: &[LostWork]) -> io::Result<()> {
         let mut text = String::new();
-        for file in files {
+        for lost in files {
+            text.push(if lost.is_sure { SURE } else { UNSURE });
             // One line for each, also when a name has a line break in it.
-            let name = file.display().to_string();
-            text.push_str(&name.replace(char::is_control, " "));
+            text.push_str(&lost.file.replace(char::is_control, " "));
             text.push('\n');
         }
         (&self.file).write_all(text.as_bytes())
@@ -219,7 +225,7 @@ fn lock_marker(folder: &Path, id: &RunId, marker: &Path) -> io::Result<File> {
 }
 
 /// Reads the names that [`Run::note_lost_work`] wrote.
-fn files_in(marker: &Path) -> Vec<String> {
+fn files_in(marker: &Path) -> Vec<LostWork> {
     let mut bytes = Vec::new();
     let read = File::open(marker).and_then(|file| file.take(LARGEST).read_to_end(&mut bytes));
     if read.is_err() {
@@ -227,8 +233,15 @@ fn files_in(marker: &Path) -> Vec<String> {
         return Vec::new();
     }
     let text = String::from_utf8_lossy(&bytes);
-    let lines = text.lines().filter(|line| !line.is_empty());
-    lines.map(ToOwned::to_owned).collect()
+    let lines = text.lines().filter_map(|line| {
+        let (file, is_sure) = match line.strip_prefix(SURE) {
+            Some(file) => (file, true),
+            None => (line.strip_prefix(UNSURE)?, false),
+        };
+        let file = file.to_owned();
+        Some(LostWork { file, is_sure })
+    });
+    lines.collect()
 }
 
 /// Whether nobody holds the marker any more.
@@ -243,6 +256,16 @@ fn is_abandoned(marker: &Path) -> bool {
     }
 }
 
+/// A file with work of the user that a run did not write down.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LostWork {
+    /// The file as the app named it. After a start it comes from a file, so make it safe before it is shown.
+    pub file: String,
+    /// Whether the disk refused the work. Otherwise the run ended before the disk said anything, and the work can be
+    /// there.
+    pub is_sure: bool,
+}
+
 /// An earlier run that did not end well.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BadEnd {
@@ -251,7 +274,7 @@ pub struct BadEnd {
     reports: Vec<PathBuf>,
     logs: Vec<PathBuf>,
     came_to_its_end: bool,
-    lost_work: Option<Vec<String>>,
+    lost_work: Option<Vec<LostWork>>,
 }
 
 impl BadEnd {
@@ -292,9 +315,9 @@ impl BadEnd {
     }
 
     /// Returns the files with work that was not written down, when there was such work. The list is empty when nobody
-    /// knows which files. They come from a file, so make them safe before they are shown.
+    /// knows which files.
     #[must_use]
-    pub fn lost_work(&self) -> Option<&[String]> {
+    pub fn lost_work(&self) -> Option<&[LostWork]> {
         self.lost_work.as_deref()
     }
 

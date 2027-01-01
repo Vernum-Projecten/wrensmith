@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use wrensmith_desktop::run::{BadEnd, Run, RunId};
+use wrensmith_desktop::run::{BadEnd, LostWork, Run, RunId};
 use wrensmith_project::{Build, Folders};
 
 use crate::other_process::{Other, tell, wait};
@@ -125,7 +125,11 @@ fn work_that_was_lost_at_the_end_is_named_until_it_is_dismissed() -> Outcome {
     let around = tempfile::tempdir()?;
     let folders = Folders::inside(around.path(), Build::Release);
     let run = Run::begin(&folders, RunId::new(clock(), 7))?;
-    run.note_lost_work(&["herd/a.bsn".into(), "herd/b\n.bsn".into()])?;
+    let lost = |file: &str, is_sure| LostWork {
+        file: file.to_owned(),
+        is_sure,
+    };
+    run.note_lost_work(&[lost("herd/a.bsn", true), lost("herd/b\n.bsn", false)])?;
     run.end_with_lost_work()?;
     drop(run);
     // The disk can be too full for the names.
@@ -134,9 +138,9 @@ fn work_that_was_lost_at_the_end_is_named_until_it_is_dismissed() -> Outcome {
     drop(run);
     let next = Run::begin(&folders, RunId::new(clock(), 9))?;
     let ends = next.earlier_bad_ends()?;
-    let lost: Vec<_> = ends.iter().map(BadEnd::lost_work).collect();
-    let names = ["herd/a.bsn".to_owned(), "herd/b .bsn".to_owned()];
-    assert_eq!(lost, [Some(&[][..]), Some(&names[..])]);
+    let found: Vec<_> = ends.iter().map(BadEnd::lost_work).collect();
+    let files = [lost("herd/a.bsn", true), lost("herd/b .bsn", false)];
+    assert_eq!(found, [Some(&[][..]), Some(&files[..])]);
     for end in ends {
         assert!(end.came_to_its_end());
         end.dismiss()?;

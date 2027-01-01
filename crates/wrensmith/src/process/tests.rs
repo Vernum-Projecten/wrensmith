@@ -23,7 +23,7 @@ use crate::messages::Topic;
 use crate::messages::tests::{click, open_topics, words_of};
 use crate::panels;
 use crate::scenes::open::OpenScenes;
-use crate::scenes::open::tests::{game, load, lose, path};
+use crate::scenes::open::tests::{game, load, lose, path, wait_for_the_desks};
 use crate::tools::{self, Outside};
 
 /// How long a test waits for another thread.
@@ -621,25 +621,36 @@ fn the_end_of_the_app_waits_until_unsaved_scenes_are_kept(cx: &mut TestAppContex
     assert_eq!(markers(around.path()), 0);
 }
 
+/// The project closes first, and its desk is long gone when the app ends.
 #[gpui_kit::test]
-fn a_scene_that_could_not_be_kept_at_the_end_is_told_at_the_next_start(cx: &mut TestAppContext) {
-    let around = tempfile::tempdir().unwrap();
-    start_app(around.path(), cx);
-    connect_tools(around.path(), cx);
+fn a_scene_that_could_not_be_kept_is_told_at_the_next_start(cx: &mut TestAppContext) {
+    for closes_before in [false, true] {
+        let around = tempfile::tempdir().unwrap();
+        let mut app = cx.new_app();
+        loses_a_scene(around.path(), closes_before, &mut app);
+        let mut next = cx.new_app();
+        let window = start_app(around.path(), &mut next);
+        let told = words_of(window, &mut next);
+        assert_eq!(told[0], "Some of your last changes were not kept");
+        assert!(told[1].ends_with("before it ended: a.bsn."), "{told:?}");
+        click("close-message", window, &mut next);
+        next.quit();
+        assert_eq!(markers(around.path()), 0);
+    }
+}
+
+fn loses_a_scene(around: &Path, closes_before: bool, cx: &mut TestAppContext) {
+    start_app(around, cx);
+    connect_tools(around, cx);
     // Nothing can be written where a file has the name of the folder.
-    let recovery = Recovery::folder(&folders(around.path()));
-    std::fs::write(&recovery, "").unwrap();
+    std::fs::write(Recovery::folder(&folders(around)), "").unwrap();
     let folder = game(&["a.bsn"]);
     let scenes = cx.new(OpenScenes::new);
     load(&scenes, &folder, "a.bsn", cx).unwrap();
     lose(&scenes, &folder, "a.bsn", cx);
+    if closes_before {
+        scenes.update(cx, OpenScenes::let_go);
+        wait_for_the_desks(cx);
+    }
     cx.quit();
-    let mut next = cx.new_app();
-    let window = start_app(around.path(), &mut next);
-    let told = words_of(window, &mut next);
-    assert_eq!(told[0], "Some of your last changes were not kept");
-    assert!(told[1].ends_with("before it ended: a.bsn."), "{told:?}");
-    click("close-message", window, &mut next);
-    next.quit();
-    assert_eq!(markers(around.path()), 0);
 }

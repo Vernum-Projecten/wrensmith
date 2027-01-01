@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{App, AppContext};
-use wrensmith_desktop::run::{BadEnd, Run};
+use wrensmith_desktop::run::{BadEnd, LostWork, Run};
 use wrensmith_project::Foreign;
 
 use crate::language::Text;
@@ -69,15 +69,24 @@ fn message(ends: Vec<BadEnd>) -> Message {
     };
     let lost: Vec<_> = ends.iter().filter_map(BadEnd::lost_work).collect();
     let is_lost = !lost.is_empty();
-    let names: Vec<_> = lost.into_iter().flatten().map(|file| name(file)).collect();
+    let (sure, unsure): (Vec<_>, Vec<_>) =
+        lost.into_iter().flatten().partition(|lost| lost.is_sure);
+    let is_sure = !sure.is_empty() || unsure.is_empty();
     let mut lines = Vec::new();
-    if is_lost {
-        lines.push(lost_work(names));
+    if is_lost && is_sure {
+        lines.push(lost_work("stopped.lost.scenes", &sure));
         lines.push(words(Text::new("stopped.lost.what_to_do")));
+    }
+    if !unsure.is_empty() {
+        lines.push(lost_work("stopped.lost.unsure", &unsure));
     }
     lines.push(words(text));
     let title: Words = if crashes == 0 && is_lost {
-        words(Text::new("stopped.lost.title"))
+        words(Text::new(if is_sure {
+            "stopped.lost.title"
+        } else {
+            "stopped.lost.maybe_title"
+        }))
     } else if crashes == 0 {
         words(Text::new("stopped.earlier_part"))
     } else {
@@ -104,8 +113,9 @@ fn name(file: &str) -> String {
     Foreign::<String>::from(name).to_string()
 }
 
-/// Says which scenes have work that is gone.
-fn lost_work(mut names: Vec<String>) -> Words {
+/// Names the scenes with such work.
+fn lost_work(text: &'static str, lost: &[&LostWork]) -> Words {
+    let mut names: Vec<_> = lost.iter().map(|lost| name(&lost.file)).collect();
     if names.is_empty() {
         return words(Text::new("stopped.lost.unnamed"));
     }
@@ -118,7 +128,7 @@ fn lost_work(mut names: Vec<String>) -> Words {
                 .count(more, &[("names", &names)])
                 .to_string();
         }
-        Text::new("stopped.lost.scenes").with(&[("names", &names)])
+        Text::new(text).with(&[("names", &names)])
     })
 }
 

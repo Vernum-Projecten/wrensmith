@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::TestAppContext;
-use wrensmith_desktop::run::{Run, RunId};
+use wrensmith_desktop::run::{LostWork, Run, RunId};
 
 use crate::messages::Topic;
 use crate::messages::tests::{
@@ -116,4 +116,27 @@ fn a_run_that_only_lost_a_part_did_not_stop_unexpectedly(cx: &mut TestAppContext
         words_of(window, cx)[0],
         "A part of Wrensmith stopped working last time"
     );
+}
+
+/// A slow disk can still take the work after the app ended, so nobody says that it is gone.
+#[gpui_kit::test]
+fn work_that_may_be_kept_is_not_called_lost(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let time = SystemTime::UNIX_EPOCH;
+    let run = Run::begin(&folders(around.path()), RunId::new(time, 7)).unwrap();
+    let lost = |file: &str, is_sure| LostWork {
+        file: file.to_owned(),
+        is_sure,
+    };
+    run.note_lost_work(&[lost("/herd/a.bsn", false)]).unwrap();
+    run.end_with_lost_work().unwrap();
+    drop(run);
+    let window = start_app(around.path(), cx);
+    let told = words_of(window, cx);
+    assert_eq!(told[0], "Some of your last changes may not be kept");
+    assert!(
+        told[1].contains("these scenes: a.bsn. Open them"),
+        "{told:?}"
+    );
+    assert!(!told.join(" ").contains("the disk is full"), "{told:?}");
 }

@@ -15,10 +15,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_channel::Receiver;
-use gpui_kit::{
-    App, AppContext as _, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity,
-};
+use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{Closing, Desk, DeskError, News, Project, ProjectNews, Unsaved, kept_scenes};
+use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
     Event, LoadScene, LookAtScene, PathInProject, ProjectFolder, Refusal, SaveScene, SceneFile,
@@ -83,6 +82,8 @@ pub(crate) struct OpenScenes {
     left: BTreeSet<PathInProject>,
     /// The scenes with unsaved edits that an earlier desk left.
     kept: BTreeSet<PathInProject>,
+    /// The scenes that were open since the last look began. The desk says how those stand.
+    told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
@@ -102,7 +103,8 @@ impl Global for Desks {}
 impl Desks {
     fn writes(cx: &mut App) -> Vec<Writes> {
         let all = &mut cx.default_global::<Self>().writes;
-        all.retain(|writes| !writes.ends.is_closed());
+        // One that lost work stays until the app ends, because only the end notes that.
+        all.retain(|writes| !writes.ends.is_closed() || !writes.lost().is_empty());
         all.clone()
     }
 }
@@ -121,6 +123,24 @@ struct Writes {
 impl Writes {
     async fn done(&self) {
         while self.ends.recv().await.is_ok() {}
+    }
+
+    /// Returns the scenes whose work is not on the disk until now.
+    fn lost(&self) -> Vec<LostWork> {
+        let (scenes, is_sure) = match self.missing.get() {
+            Some(missing) => (missing.clone(), true),
+            // The disk can still take these.
+            None => (self.closing.left(), false),
+        };
+        let scenes = scenes.into_iter();
+        let lost = scenes.map(|scene| {
+            let file = self.folder.join(scene.as_str());
+            LostWork {
+                file: file.display().to_string(),
+                is_sure,
+            }
+        });
+        lost.collect()
     }
 }
 
@@ -151,15 +171,16 @@ impl LastWrites {
         }
     }
 
-    /// Returns the files of the scenes whose work is not written down until now.
-    pub(crate) fn lost(&self) -> Vec<PathBuf> {
-        let lost = self.0.iter().flat_map(|writes| {
-            let missing = writes.missing.get().cloned();
-            let missing = missing.unwrap_or_else(|| writes.closing.left());
-            let files = missing.into_iter();
-            files.map(|scene| writes.folder.join(scene.as_str()))
-        });
-        lost.collect()
+    /// Returns the files of the scenes whose work is not written down until now, each one once.
+    pub(crate) fn lost(&self) -> Vec<LostWork> {
+        let mut files = BTreeMap::new();
+        for lost in self.0.iter().flat_map(Writes::lost) {
+            *files.entry(lost.file).or_default() |= lost.is_sure;
+        }
+        let files = files.into_iter();
+        files
+            .map(|(file, is_sure)| LostWork { file, is_sure })
+            .collect()
     }
 }
 
@@ -207,31 +228,38 @@ impl OpenScenes {
             })
     }
 
-    /// Returns the scenes that are not open and have unsaved edits from an earlier time.
+    /// Returns the scenes that did not open yet and have unsaved edits from an earlier time.
     pub(crate) fn kept(&self) -> impl Iterator<Item = &PathInProject> {
-        let is_open = |scene: &&PathInProject| matches!(self.get(scene), Some(Opened::IsOpen(_)));
-        self.kept.iter().filter(move |scene| !is_open(scene))
+        self.kept.iter()
     }
 
     /// Looks for the unsaved edits that an earlier desk left for this folder.
     pub(crate) fn look_for_kept(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         self.kept.clear();
+        self.told = self.all_open().map(|(scene, _)| scene.clone()).collect();
         let Some(recovery) = tools::folders(cx).map(|folders| Recovery::folder(&folders)) else {
             return;
         };
         let writes = Desks::writes(cx);
-        let look = cx.background_spawn(async move {
+        let look = move || {
             let game = ProjectRoot::open(&folder).ok()?;
-            until_written(writes, game.folder()).await;
+            for writes in writes
+                .iter()
+                .filter(|writes| writes.folder == game.folder())
+            {
+                while writes.ends.recv_blocking().is_ok() {}
+            }
             kept_scenes(&recovery, &game)
                 .inspect_err(|error| tracing::warn!(%error, "nobody knows which edits were kept"))
                 .ok()
-        });
+        };
+        let look = tasks::on_own_thread("the kept scenes", look, cx);
         self.looks = Some(cx.spawn(async move |this, cx| {
             let Some(kept) = look.await else { return };
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                this.kept = kept.into_iter().collect();
+                let kept = kept.into_iter();
+                this.kept = kept.filter(|scene| !this.told.contains(scene)).collect();
                 cx.notify();
             }));
         }));
@@ -366,6 +394,7 @@ impl OpenScenes {
                     Ok(Ok(state)) => {
                         // From now on the desk says what is not saved.
                         this.kept.remove(&path);
+                        this.told.insert(path.clone());
                         this.scenes.insert(path.clone(), Opened::IsOpen(state));
                         this.front = Some(path.clone());
                         cx.emit(Heard::InFront(path));
@@ -536,11 +565,11 @@ impl OpenScenes {
     pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
         let folder = self.held.as_ref().map(|held| held.folder.path().to_owned());
         self.write_and_close(cx);
+        self.scenes.clear();
+        self.left.clear();
         if let Some(folder) = folder {
             self.look_for_kept(folder, cx);
         }
-        self.scenes.clear();
-        self.left.clear();
         cx.notify();
     }
 

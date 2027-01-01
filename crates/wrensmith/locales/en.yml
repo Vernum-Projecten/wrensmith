@@ -236,6 +236,9 @@ stopped:
     title: "Some of your last changes were not kept"
     scenes: "Wrensmith could not write them down before it ended: %{names}."
     unnamed: "Wrensmith could not write them down before it ended."
+    # The disk was too slow to say whether it has them.
+    maybe_title: "Some of your last changes may not be kept"
+    unsure: "Wrensmith ended before your disk was done with these scenes: %{names}. Open them to see what is there."
     what_to_do: "Check whether the disk is full, and whether you may write in your own folders."
 
 # In a message box of the system, because the window of the app could not be opened. The text
