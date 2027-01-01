@@ -9,6 +9,13 @@ on:
   workflow_dispatch:
   # release.yml calls it.
   workflow_call:
+    # Any job of a run can put another artifact in the place of one with a name, and the play jobs run code of others.
+    # Its number changes then, so what is packed, signed or published goes by the number:
+    # https://github.com/actions/upload-artifact/blob/v7.0.2/README.md#overwriting-an-artifact
+    outputs:
+      artifact:
+        description: The number of the artifact with the packages.
+        value: ${{ jobs.package.outputs.artifact }}
 
 permissions: {}
 
@@ -20,6 +27,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +54,7 @@ jobs:
           packaging/version.sh --check programs
           scripts/licences.sh programs/licences
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: linux-programs
           path: programs
@@ -59,13 +69,15 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-programs
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: programs
       - name: Packages for the tools
         uses: ./.github/actions/ubuntu-packages
@@ -80,6 +92,7 @@ jobs:
           while read -r one; do export "${one?}"; done <<< "$tools"
           packaging/linux/package.sh programs made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: linux-download
           path: |

@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes a release from a tag such as v0.1.0 (ADR 0054). Started by hand it does the same without the last signature,
-# and publishes nothing. Only on `main` and for a tag the keys of Apple are there, after an approval.
+# Makes a release from a tag such as v0.1.0 (ADR 0054). Started by hand on a branch it does the same without the last
+# signature, and publishes nothing. Started by hand for a tag it tries the release again. Only on `main` and for a tag the
+# keys are there, after an approval.
 name: Release
 
 on:
@@ -56,6 +57,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,11 +80,12 @@ jobs:
           packaging/version.sh --check programs
           scripts/licences.sh programs/licences
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: macos-programs
           path: programs
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
   # The only job with a key. It starts nothing that was built.
@@ -93,17 +97,19 @@ jobs:
     environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos-programs
+          artifact-ids: ${{ needs.macos.outputs.artifact }}
           path: programs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{windows,linux}-download"
+          artifact-ids: ${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
           path: packages
           merge-multiple: true
       # Before the keys come, so that nothing is fetched while they are there.
@@ -136,12 +142,12 @@ jobs:
           UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
         run: packaging/release.sh sign packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: packages
           path: packages
           if-no-files-found: error
-          # Everybody can download it, and it is signed.
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
   play:
@@ -157,7 +163,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
           path: made
       - name: Toolchain
         run: rustup toolchain install
@@ -177,7 +183,7 @@ jobs:
   publish:
     name: publish
     if: github.ref_type == 'tag'
-    needs: play
+    needs: [sign, play]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -190,7 +196,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
           path: packages
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
