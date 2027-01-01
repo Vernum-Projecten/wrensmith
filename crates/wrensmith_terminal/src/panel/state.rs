@@ -68,7 +68,9 @@ impl State {
                 Words::new("terminal.why.no_folder").with(&[("folder", &path(folder))])
             }
             StartError::AppMoved => Words::new("terminal.why.app_moved").into(),
-            StartError::DidNotStart { error, .. } | StartError::NoTerminal(error) => {
+            StartError::DidNotStart { error, .. }
+            | StartError::CouldNotStart { error, .. }
+            | StartError::NoTerminal(error) => {
                 Words::new("terminal.why.refused").with(&[("reason", &error.to_string())])
             }
             other => {

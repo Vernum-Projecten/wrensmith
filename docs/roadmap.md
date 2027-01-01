@@ -7,6 +7,9 @@ Wrensmith grows in eighteen small releases up to 1.0.0. Each one adds one thing 
 works on Windows, macOS and Linux. The order puts the largest risks first, and nothing comes before
 what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 
+[0.1.0](https://github.com/Vernum-Projecten/wrensmith/releases/tag/v0.1.0) came out on 1 January 2027, and you can
+[install it](guide/install.md). 0.2.0 is being built now.
+
 | Release | What you can do with it |
 | --- | --- |
 | 0.1.0 | Open a project and see its scenes, in an app with menus, movable panels, settings and updates |

@@ -313,15 +313,23 @@ editor_settings:
   # %{value} is what counts when nobody chose anything, such as Normal or Off.
   not_used: "This does not work in your settings file, so “%{value}” is used."
   use_usual: "Use “%{value}”"
-  "off": "Off"
   "on": "On"
   normal: "Normal"
   general: "General"
   theme: "Theme"
   # The theme or the language is the one of the system.
   follow_system: "Follow the system"
-  contrast: "Strong contrast"
+  # The contrast is the one of the system.
+  as_the_system: "As the system"
+  strong: "Strong"
+  contrast: "Contrast"
   contrast_what: "Goes with light and with dark"
+  # Below the name of that setting, when the colours are those of a contrast theme.
+  contrast_of_windows: "Windows has a contrast theme on, and the app uses its colours."
+  # Strong is the choice with that name.
+  contrast_unknown: "This desktop does not tell apps which contrast you chose. You can choose Strong here."
+  # Below the light and the dark theme.
+  themes_are_off: "These do nothing now, because Windows has a contrast theme on."
   text_size: "Text size"
   text_size_what: "Changes every panel"
   size_normal: "Normal, %{percent}%"
@@ -510,6 +518,67 @@ projects:
     what_to_do: "Your projects themselves are fine. Check that the disk has room, and that you may write in the folder with the settings."
 
 # New versions of the app: the button in the bar at the bottom, and the window that it opens.
+# The list of builds, updates and other long work, at the start of the status bar.
+work:
+  title: "Background work"
+  # The button for the list. %{says} is "2 running" or "1 failed".
+  button: "Background work, %{says}"
+  running:
+    one: "%{count} running"
+    other: "%{count} running"
+  failed:
+    one: "%{count} failed"
+    other: "%{count} failed"
+  clear: "Clear"
+  close: "Close the list"
+  now: "Now"
+  earlier: "Earlier"
+  stop: "Stop"
+  show: "Show"
+  nothing:
+    title: "Nothing is running"
+    what: "You see builds and updates here, and you can stop them."
+  # %{name} is the project, and %{what} is such as "242 of 391 parts" or "in 6 minutes".
+  of: "%{name}, %{what}"
+  # Two sentences after each other. The first one comes without its full stop.
+  sentences: "%{first}. %{second}"
+  # A screen reader says this when something begins or ends. %{title} is such as "The game is built".
+  news: "%{name}: %{title}"
+  seconds:
+    one: "Busy for %{count} second"
+    other: "Busy for %{count} seconds"
+  # How long it took. It stands behind the name of the project.
+  took:
+    seconds:
+      one: "in %{count} second"
+      other: "in %{count} seconds"
+    minutes:
+      one: "in %{count} minute"
+      other: "in %{count} minutes"
+  build:
+    stopped_by_person: "You stopped the build"
+    errors:
+      one: "%{count} error. Repair it, and build again."
+      other: "%{count} errors. Repair them, and build again."
+  computer:
+    done: "Wrensmith looked at this computer"
+  # %{name} is the name of the project.
+  new_project:
+    title: "Making %{name}"
+    step: "Writing the files"
+    done: "%{name} is made"
+    failed: "%{name} was not made"
+    again: "New project"
+  update:
+    title: "Getting Wrensmith %{version} ready"
+    preparing: "Checking the download"
+    of: "%{done} of %{total} MB"
+    so_far: "%{done} MB so far"
+    stopped: "You stopped the download"
+    not_downloaded: "Wrensmith %{version} was not downloaded"
+    not_installed: "Wrensmith %{version} was not installed"
+    folder: "There is a problem with the folder for downloads."
+
 updates:
   button:
     new: "Update to %{version}"
@@ -806,12 +875,15 @@ trust:
     downloads: "Changes where packages come from, in %{file}"
     build: "Changes the build, in %{file}"
     unreadable: "Cannot be read, in %{file}"
+    not_reached: "Wrensmith did not get to this in time, in %{file}"
     # It stands below the full path of a folder.
     too_many: "There are more than 100 files in this folder for hooks, and Wrensmith cannot check so many. Keep only the hooks there, or let core.hooksPath name another folder."
   git:
     title: "May Wrensmith use Git in this project?"
     what: "The settings of this repository let Git start these programs. Until you agree, Wrensmith uses no Git here. Everything else works."
     unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git. Repair this, and look again."
+    late_title: "Wrensmith could not check Git here yet"
+    late: "This computer was too busy, or its disk too slow, so Wrensmith did not finish its look at what Git would start in this project. Until it has, it uses no Git here. Everything else works. Look again in a moment."
     allow: "Use Git here"
     starts:
       one: "Git starts a program here in %{count} way"
@@ -1002,6 +1074,9 @@ build:
     no_programs: "Wrensmith cannot start other programs now. Quit Wrensmith, and start it again."
     # The reason comes from the system, in its own words.
     system: "The system did not start it: %{reason}"
+    # It waited for the tools, and a person clicked "Stop looking" in another window.
+    not_looked: "The look at the tools of this computer was stopped on the page Setup. Build again, and Wrensmith looks first."
+    held_up: "It did not start, and nothing is lost. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
   # A message of the system, when the person works in another app.
   told:
     built: "The game is built."
@@ -1230,12 +1305,21 @@ computer:
     # The app knows not all folders of the person, so a tool that it does not find can be there.
     not_seen: "Wrensmith did not find everything"
     unknown: "One check gave no clear answer"
+    # The person stopped the check before every tool had answered.
+    stopped: "Wrensmith stopped looking"
   text:
     checking: "Wrensmith looks for the tools that build a game."
     ready: "Everything that a game needs is here."
     missing: "Install what is missing. Wrensmith looks again when you come back, and installs nothing by itself."
     not_seen: "Try it in your terminal first. Install only what does not work there either. Wrensmith looks again when you come back, and installs nothing by itself."
     unknown: "You can build all the same. The build says it when something is missing."
+    stopped: "So it does not know everything about this computer. Check again when you have time. A build looks first as well."
+  # It takes longer than usual. %{names} are the tools that did not answer yet, such as "Rust, Git".
+  waits_for: "Still waiting for: %{names}. This happens on a very busy computer, or when something looks at each program before it starts, such as a virus scanner."
+  # A start file of the shell takes long, and it says where the tools are.
+  waits_for_the_shell: "Still waiting for your shell, which says where the tools are. Its start files can take long, or this computer is very busy."
+  waits_for_windows: "Still waiting for Windows to tell which variables you have set. They say where the tools are."
+  stop: "Stop looking"
   # The tip of the button that checks again.
   still_checking: "Wrensmith still looks."
   needed: "Needed to build a game"
@@ -1247,7 +1331,7 @@ computer:
   how_to_install: "How to install it"
   part:
     rust: "Rust"
-    apple_tools: "Command line tools of Apple"
+    apple_tools: "Command line tools from Apple"
     visual_studio: "Build tools of Visual Studio"
     c_compiler: "C compiler"
     linux_libraries: "Libraries for sound and game controllers"
@@ -1256,11 +1340,14 @@ computer:
   purpose:
     rust: "The language and its tools. They turn the code into a game."
     linker: "They put the parts of a game together."
+    # The same for one tool, which has this name on Linux.
+    c_compiler: "It puts the parts of a game together."
     linux_libraries: "Bevy uses them to play sound and to find game controllers."
     git: "Keeps the versions of your game. You can do without."
     unnamed: "This version of Wrensmith has no words for it."
   state:
     checking: "Looking…"
+    not_checked: "Not checked"
     found: "Found"
     # The version is what the tool says about itself.
     found_version: "Found: %{version}"
@@ -1277,6 +1364,14 @@ computer:
     # %{file} is the full path of a program that the person chose.
     chosen_does_not_start: "%{file} is not there any more, or does not start. Choose another one in the editor settings, under Programs."
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
+    # The reason has the file and what the system said about it.
+    did_not_start_because: "It is here, and it does not start: %{reason}. When it does not start in your terminal either, install it again."
+    # The reason is about Wrensmith or the system, such as an app that was replaced while it runs.
+    not_started: "Wrensmith could not start it, so it does not know whether it works: %{reason}"
+    # Another program knows whether the tool is there, such as the one of Apple.
+    cannot_tell: "Wrensmith could not find out whether this works here, because the program that knows it gave no answer. Check again."
+    cannot_tell_held_up: "Wrensmith could not find out whether this works here, because the program that knows it did not start. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
+    held_up: "It is here, and it did not start. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.
     gave_an_error: "It is here, and it ends with an error: %{error}"
@@ -1302,7 +1397,7 @@ programs:
     windows: "Windows did not tell which variables you have set."
     no_answer: "Your shell did not tell which variables you have set."
     waiting: "Wrensmith waits for your terminal settings"
-    waits_for_the_shell: "Your shell takes long with its start files. The check of this computer and a build begin when it is ready."
+    waits_for_the_shell: "The check of this computer and a build begin when your shell has said where the tools are. Its start files can take long, or this computer is very busy."
     waits_for_windows: "Windows takes long to tell which variables you have set. The check of this computer and a build begin after that."
     what_it_means: "A tool that works in your terminal can be missing here."
     look_again: "Look again"

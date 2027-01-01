@@ -14,6 +14,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
@@ -24,6 +25,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::tasks;
+use crate::window::questions;
 
 pub(crate) use card::{add_items, button};
 
@@ -92,7 +94,14 @@ struct Board {
     places: Vec<Showing>,
     open: BTreeMap<Topic, Rc<Message>>,
     /// The message that is there now, and its window.
-    shown: Option<(WindowId, Rc<Message>)>,
+    shown: Option<Shown>,
+}
+
+/// The message that a person sees.
+struct Shown {
+    window: WindowId,
+    message: Rc<Message>,
+    since: Instant,
 }
 
 /// A window that can show a message.
@@ -102,6 +111,8 @@ struct Showing {
     card: FocusHandle,
     /// What had the focus before the card.
     work: WeakFocusHandle,
+    /// Is around everything in the window.
+    home: WeakFocusHandle,
     /// Whether the list around the card is out of the order of the Tab key.
     list_is_skipped: bool,
     /// The window draws the message itself, below its content, where it covers nothing.
@@ -123,7 +134,7 @@ struct Card;
 /// Lets a window show the messages, also those from before it opened.
 ///
 /// `home` is around everything in the window. A closed message gives the focus back to the
-/// part of it that had it.
+/// part of it that had it, or to `home` when that part is gone.
 pub(crate) fn show_in<V: 'static>(
     home: &FocusHandle,
     window: &mut Window,
@@ -153,6 +164,7 @@ fn add_place<V: 'static>(
             window: window.window_handle(),
             card: cx.focus_handle(),
             work: home.downgrade(),
+            home: home.downgrade(),
             list_is_skipped: false,
             beside,
         },
@@ -208,7 +220,11 @@ fn close(message: &Rc<Message>, cx: &mut App) {
 pub(crate) fn beside(window: &Window, cx: &App) -> Option<AnyElement> {
     let id = window.window_handle().window_id();
     let board = cx.try_global::<Board>()?;
-    let (_, message) = board.shown.as_ref().filter(|(shown, _)| *shown == id)?;
+    let message = &board
+        .shown
+        .as_ref()
+        .filter(|shown| shown.window == id)?
+        .message;
     let mut places = board.places.iter();
     let place = places.find(|place| place.window.window_id() == id)?;
     Some(card::beside(message, place.beside.as_ref()?, window, cx))
@@ -220,6 +236,21 @@ fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
     let mut places = cx.try_global::<Board>()?.places.iter();
     let place = places.find(|place| place.window.window_id() == id)?;
     Some(place.card.clone())
+}
+
+/// Whether a press of the mouse at this moment comes before a person could read the message.
+fn is_early(window: &Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    let shown = cx.default_global::<Board>().shown.as_ref();
+    let since = shown.filter(|it| it.window == id).map(|it| it.since);
+    since.is_some_and(|since| questions::is_too_new(since, window, cx))
+}
+
+/// Whether a key at this moment is for a message that a person could not read yet, because the one before it just
+/// closed.
+pub(crate) fn is_early_for_keys(window: &Window, cx: &mut App) -> bool {
+    card_in(window, cx).is_some_and(|card| card.contains_focused(window, cx))
+        && is_early(window, cx)
 }
 
 /// Returns how many messages wait behind the first one.
@@ -235,6 +266,7 @@ fn refresh(cx: &mut App) {
         .iter()
         .map(AnyWindowHandle::window_id)
         .collect();
+    let now = cx.background_executor().now();
     let board = cx.default_global::<Board>();
     board
         .places
@@ -243,12 +275,23 @@ fn refresh(cx: &mut App) {
         return;
     };
     let (window, id) = (place.window, place.window.window_id());
-    let (card, work) = (place.card.clone(), place.work.clone());
+    let card = place.card.clone();
+    let (work, home) = (place.work.clone(), place.home.clone());
     let is_beside = place.beside.is_some();
     let first = board.open.values().next().cloned();
     let before = board.shown.take();
-    board.shown = first.clone().map(|first| (id, first));
-    let old = before.as_ref().map(|(window, _)| *window);
+    let is_same = |before: &Shown, first: &Rc<Message>| {
+        before.window == id && Rc::ptr_eq(&before.message, first)
+    };
+    board.shown = first.clone().map(|message| Shown {
+        window: id,
+        since: before
+            .as_ref()
+            .filter(|before| is_same(before, &message))
+            .map_or(now, |before| before.since),
+        message,
+    });
+    let old = before.as_ref().map(|before| before.window);
     if let Some(old) = old.filter(|old| *old != id)
         && let Some(old) = board.place(old).map(|place| place.window)
     {
@@ -259,10 +302,10 @@ fn refresh(cx: &mut App) {
             window.refresh();
         }));
     }
-    let before = before.filter(|(window, _)| *window == id);
+    let before = before.filter(|before| before.window == id);
     let same = match (&first, &before) {
         (None, None) => return,
-        (Some(first), Some((_, shown))) => Rc::ptr_eq(first, shown),
+        (Some(first), Some(before)) => is_same(before, first),
         (Some(_), None) | (None, Some(_)) => false,
     };
     // NOTE: no specification governs this: our own design. A window that closes at this moment
@@ -270,7 +313,10 @@ fn refresh(cx: &mut App) {
     drop(window.update(cx, |_, window, cx| {
         if !same
             && card.contains_focused(window, cx)
-            && let Some(work) = work.upgrade()
+            // GPUI would look for another place near the card, where the shortcuts of the window do not work.
+            && let Some(work) = (work.upgrade())
+                .filter(|work| work.is_rendered(window))
+                .or_else(|| home.upgrade())
         {
             work.focus(window, cx);
         }

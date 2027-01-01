@@ -36,6 +36,7 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Global,
     PathPromptOptions, ScrollHandle, SharedString, Task, WeakEntity, actions,
 };
+use serde::{Deserialize, Serialize};
 use wrensmith_project::create::Created;
 use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::look::Game;
@@ -157,6 +158,28 @@ pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
     the(cx).update(cx, |this, cx| this.add(request, cx));
 }
 
+/// A project that was open before the app restarted.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct Again {
+    pub(crate) folder: PathBuf,
+    pub(crate) game: Option<String>,
+    pub(crate) is_trusted: bool,
+}
+
+/// Opens the projects of before a restart. One that nobody trusted opens so again.
+pub(crate) fn open_after_restart(projects: Vec<Again>, cx: &mut App) {
+    the(cx).update(cx, |this, cx| {
+        for project in projects {
+            let request = Request {
+                game: project.game,
+                without_trust: !project.is_trusted,
+                ..Request::new(project.folder)
+            };
+            this.add(request, cx);
+        }
+    });
+}
+
 /// Returns the game that a project of the list had the last time, by the real folder of it.
 fn last_game(folder: &Path, cx: &mut App) -> Option<String> {
     let projects = projects::the(cx);
@@ -209,6 +232,10 @@ pub(crate) fn ask_about_git(project: &Entity<Project>, cx: &mut App) {
 
 /// One folder that somebody wants to open.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing about the request, and any two can be true"
+)]
 struct Request {
     folder: PathBuf,
     /// The game to take when the folder has several.
@@ -220,6 +247,8 @@ struct Request {
     created: Option<Created>,
     wants_git: bool,
     only_git: bool,
+    /// The person opened it so before the restart, and nobody asks again.
+    without_trust: bool,
     /// Something went wrong before there was a folder.
     refusal: Option<Refusal>,
 }
@@ -234,8 +263,16 @@ impl Request {
             created: None,
             wants_git: false,
             only_git: false,
+            without_trust: false,
             refusal: None,
         }
+    }
+
+    /// Whether both only open the same folder, so that one answer is enough.
+    fn asks_the_same_as(&self, other: &Self) -> bool {
+        let only_opens =
+            |it: &Self| it.into.is_none() && it.created.is_none() && it.refusal.is_none();
+        only_opens(self) && only_opens(other) && readable(&self.folder) == readable(&other.folder)
     }
 
     fn refused(self, refusal: Refusal) -> Self {
@@ -274,6 +311,8 @@ struct Now {
     /// The rows of the question whose details are open, with how many pages of them.
     open_rows: BTreeMap<question::Row, usize>,
     stop: Arc<AtomicBool>,
+    /// Whether the person was in the app when it began. They can go to another one before the dialog comes.
+    began_in_front: bool,
     dialog: Option<(AnyWindowHandle, DialogId)>,
     /// On the button that changes nothing. The question starts there. Each one has its own, because
     /// the dialog of the last one still fades out.
@@ -327,10 +366,15 @@ fn the(cx: &mut App) -> Entity<Opening> {
 
 impl Opening {
     fn add(&mut self, request: Request, cx: &mut Context<Self>) {
-        self.waiting.push_back(request);
+        let now = self.now.iter().map(|now| &now.request);
+        let mut known = now.chain(&self.waiting);
+        let is_known = known.any(|known| known.asks_the_same_as(&request));
+        if !is_known {
+            self.waiting.push_back(request);
+        }
         self.next(cx);
         let asks = self.now.as_ref().and_then(|now| now.dialog.as_ref());
-        if let Some((window, _)) = asks.filter(|_| !self.waiting.is_empty()) {
+        if let Some((window, _)) = asks.filter(|_| is_known || !self.waiting.is_empty()) {
             let window = *window;
             // The person comes from somewhere else, and sees here what the folder waits for.
             cx.defer(move |cx| {
@@ -392,6 +436,7 @@ impl Opening {
             is_keeping: false,
             open_rows: BTreeMap::new(),
             stop,
+            began_in_front: cx.active_window().is_some(),
             dialog: None,
             safe: cx.focus_handle(),
             work,
@@ -475,6 +520,7 @@ impl Opening {
         };
         now.stage = Stage::Looking;
         let (created, only_git) = (now.request.created.clone(), now.request.only_git);
+        let without_trust = now.request.without_trust;
         let stop = Arc::clone(&now.stop);
         let work = cx.spawn(async move |this, cx| {
             let (own, file) = match (own.await, file) {
@@ -500,6 +546,8 @@ impl Opening {
             };
             // Fails when the app ends.
             drop(this.update(cx, |this, cx| match answer {
+                // First, because the folder can have an answer of long ago.
+                Ok(answer) if without_trust => this.open(answer.without_trust(), cx),
                 Err(refusal) => this.show(number, Stage::Refused(refusal), cx),
                 Ok(look::Answer::Trusted(found, not_kept)) => {
                     if let Some(why) = not_kept {

@@ -55,7 +55,8 @@ pub struct About {
     /// The new name of the type.
     #[serde(rename = "type")]
     pub ty: String,
-    /// The field or choice, or `brings a::B` for what it brings along. Without it, the whole type.
+    /// The field or choice, `brings a::B` for what it brings along, or `needs c` for a feature. Without it,
+    /// the whole type.
     #[serde(default)]
     pub field: Option<String>,
     /// What a person reads about it.
@@ -247,6 +248,14 @@ fn start(it: Option<&String>) -> &str {
 #[must_use]
 pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
     let mut out = Vec::new();
+    // A project has the features of `default` anyway.
+    let usual = new.features.get("default");
+    let more = |was: &[String], is: &[String]| -> Vec<String> {
+        let is = is.iter().filter(|it| !was.contains(it));
+        is.filter(|it| !usual.is_some_and(|usual| usual.contains(*it)))
+            .cloned()
+            .collect()
+    };
     let mut add = |sort, ty: &str, field: Option<&str>, text: String| {
         out.push(Break {
             sort,
@@ -285,6 +294,15 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
                 !was.fixed, !is.fixed
             );
             add(Sort::Changed, ty, None, text);
+        }
+        for feature in more(&was.needs, &is.needs) {
+            let what = format!("needs {feature}");
+            add(
+                Sort::Changed,
+                ty,
+                Some(&what),
+                "not there without a feature".to_owned(),
+            );
         }
         for other in was.brings.difference(&is.brings) {
             let what = format!("brings {other}");
@@ -335,6 +353,15 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
         if was.role != is.role {
             let text = format!("was {}, is {}", was.role, is.role);
             add(Sort::Changed, ty, None, text);
+        }
+        for feature in more(&was.needs, &is.needs) {
+            let what = format!("needs {feature}");
+            add(
+                Sort::Changed,
+                ty,
+                Some(&what),
+                "not there without a feature".to_owned(),
+            );
         }
         for other in was.brings.difference(&is.brings) {
             let what = format!("brings {other}");
@@ -439,6 +466,20 @@ mod tests {
         start = [{ type = "b::Light", field = "lumen", say = "A new lamp is brighter." }]
         gone = [{ type = "a::Old", say = "It did nothing." }]
     "#;
+
+    #[test]
+    fn a_part_that_needs_another_feature_than_before_is_told() {
+        let lamp = r#""a::Lamp": {"kind": "struct", "role": "component""#;
+        let old = bevy(&format!("{lamp}}}"), "");
+        let mut new = bevy(&format!(r#"{lamp}, "needs": ["light", "rays"]}}"#), "");
+        let usual = ["light".to_owned()].into();
+        new.features.insert("default".to_owned(), usual);
+        let told = "not there without a feature: a::Lamp, needs rays";
+        assert_eq!(found(&old, &new), [told]);
+        let rule =
+            "[[changed]]\ntype = \"a::Lamp\"\nfield = \"needs rays\"\nsay = \"Switch it on.\"\n";
+        assert_eq!(left(rule, old, &new), [""; 0]);
+    }
 
     #[test]
     fn nothing_is_left_when_every_change_has_a_rule() {

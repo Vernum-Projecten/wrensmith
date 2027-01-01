@@ -196,6 +196,25 @@ mod on_unix {
         Ok(())
     }
 
+    /// The new process answers with the number of a full computer, and says nothing about the program with it.
+    #[test]
+    fn a_full_computer_is_a_reason_to_try_again() -> Answer {
+        let app = App::new()?;
+        let no_process = if cfg!(target_os = "macos") { 35 } else { 11 };
+        for number in [no_process, 12, 23, 24, 26] {
+            let says = format!(
+                "printf H >&4; cat <&3 >/dev/null; printf 'R\\{number:03o}\\000\\000\\000' >&4"
+            );
+            let file = app.program("full", &says)?;
+            let started = open(&app, &file)?.start(app.start("/usr/bin/true")?);
+            assert!(
+                matches!(started, Err(StartError::NoAnswer(_))),
+                "{number}: {started:?}"
+            );
+        }
+        Ok(())
+    }
+
     /// Nobody has to wait for the limit.
     #[test]
     fn a_start_that_hangs_can_be_stopped() -> Answer {
@@ -221,13 +240,9 @@ mod on_unix {
             "{:?}",
             begin.elapsed()
         );
-        // What comes too late is ended at once, also when the app stays.
+        // The process only comes to its order after that, and gets none.
         std::thread::sleep(Duration::from_secs(9).saturating_sub(begin.elapsed()));
-        let id = std::fs::read_to_string(&ran).unwrap_or_default();
-        assert!(
-            id.is_empty() || crate::killed::signal("-0", id.trim()).is_err(),
-            "{id}"
-        );
+        assert!(!ran.exists());
         programs.end_all(LONG)?;
         Ok(())
     }
@@ -239,7 +254,7 @@ mod on_unix {
         let programs = open(&app, &file)?;
         let started = programs.start(app.start("/usr/bin/true")?);
         assert!(
-            matches!(&started, Err(StartError::DidNotStart { error, .. })
+            matches!(&started, Err(StartError::CouldNotStart { error, .. })
                 if error.to_string().contains("signal 9")),
             "{started:?}"
         );

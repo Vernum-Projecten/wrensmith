@@ -105,14 +105,7 @@ fn a_layout_with_a_name_is_saved_used_and_deleted(cx: &mut TestAppContext) {
     act(window, named.clone(), &mut cx);
     assert_eq!(side("agent", &cx), Some(Side::Left));
     act(window, Delete, &mut cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let delete = window.find_by_label("Delete").bounds().center();
-        window.pointer_down(delete, MouseButton::Left, cx);
-        window.pointer_up(delete, MouseButton::Left, cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+    click_label("Delete", window, &mut cx);
     assert!(cx.read(|cx| cx.global::<Menus>().state(&named).is_none()));
     assert_eq!(side("agent", &cx), Some(Side::Left), "the panels stay");
     assert_eq!(open_topics(&mut cx), []);

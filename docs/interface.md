@@ -22,12 +22,25 @@ stands in the [settings](settings.md) for the next start.
 | Choice | Values | From the start |
 | --- | --- | --- |
 | Light or dark | As the system, light, dark | As the system |
-| Strong contrast | On, off | Off |
+| Contrast | As the system, normal, strong | As the system |
 | Size of the interface | 75 to 200 percent. The menu goes through 75, 90, 100, 110, 125, 150, 175 and 200 | 100 percent |
 
 Text has a contrast of at least 4.5 to 1, and 7 to 1 with strong contrast. A test checks
-the pairs of text and background that our screens use, so a new pair belongs in it. GPUI does not
-tell which contrast the system asks for, so the person turns it on.
+the pairs of text and background that our screens use, so a new pair belongs in it.
+
+**As the system** follows "Increase contrast" of macOS, the contrast themes of Windows and "High contrast" of
+GNOME, also when they change while the app runs ([ADR 0055](adr/0055-look-of-the-system.md)). KDE tells no app
+which contrast it has, and the settings say so there.
+
+- In a contrast theme of Windows the app has the eight colours of that theme. Light and dark are no choice then.
+  A chosen row has an edge, which every list of ours gets with `edge_of_choice`. The main button and the chosen page at the side are filled, because they have a text
+  colour of their own. Errors and warnings keep their icon and their words. The 3D view keeps the colours of the
+  game.
+- With strong contrast of any kind a line below the open tab says which one it is.
+- What has the focus has a ring of 3 pixels around it with a contrast of at least 3 to 1, or a line of 1 pixel where
+  there is no room. Nothing else has that colour. A test goes through the windows with the Tab key and looks for it.
+- The size of the interface is multiplied with the text size of the system, and goes to 225 percent together.
+- "Strong contrast" in the View menu turns it on or off, also when the system turned it on.
 
 A view takes a colour by its name in the theme, and never writes one:
 
@@ -67,6 +80,10 @@ Each system adds its own fonts for Chinese, Japanese, Korean, Arabic, Hebrew and
 without such a font shows boxes, so our Linux packages will ask for the Noto fonts.
 
 ## Messages of the app
+
+A question or a message can come between looking and clicking. So its buttons take no click, and a question no
+Enter or Space, before it was there for half a second. Escape and what you type in a field always count. This is
+in one place for the whole app (`window/questions.rs`), so a new question needs nothing for it.
 
 What the app itself has to say stands in one card at the bottom end of the main window. At the
 top it would cover the buttons of a page. It never takes the focus and never goes away by itself.
@@ -326,7 +343,12 @@ bottom.
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Background work** has a button at the bottom left. It says how much is running, and opens
-  the list of work and messages. Beside it stands if your work is saved.
+  the list of work and messages. Beside it stands if your work is saved. The list is the same in
+  every window, with the name of the project in each line. So you can stop a build of another
+  window, and its card then says that the build is stopped. When a window closes, its build ends
+  and the list says so. A check of this computer and a new project only come into the list after
+  3 seconds, because they are often done at once. The game that plays has its buttons at the top,
+  and does not stand in the list.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
@@ -416,6 +438,14 @@ not found can still be there. Then both say so, and to try it in the terminal fi
 sight, because it can be missing too. A shell that takes
 longer than 3 seconds is named in a message.
 
+When the tools take longer than 3 seconds to answer, Setup and the card of the build name the ones that they still
+wait for, and why that can be. "Stop looking" on Setup ends the wait and keeps what was found. A tool without an
+answer says "Not checked" then, and the next build looks again. A build that waited in another window says that
+the look was stopped. The build has its own "Stop the build". While the shell did not say yet where the tools are, both name
+the shell. A tool that does not start says why, with the words of the system. One that the computer held up is never
+called missing. "It is here" stands only where somebody saw the tool. `xcode-select` is on every Mac, so when that one
+gives no answer, the app says that it could not find out, and the way to get the tools stays in sight.
+
 ## The terminal
 
 The panel is built in `wrensmith_terminal`. The main window does not show it yet. `--example open` shows it with your own
@@ -459,8 +489,8 @@ Text from right to left stands in the order of the cells, and Arabic letters do 
 
 ## Values in the inspector
 
-A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
-found 271 components and 45 resources, with these kinds of values in them. The field follows
+Our tool asked Bevy 0.20.1 on 2026-12-31 which values it offers to other programs. With every feature
+that adds parts for a game, it found 363 components and 49 resources, with these kinds of values in them. The field follows
 from the type, so the components of a game work the same way. The design has
 [every kind of value](design/README.md#every-kind-of-value) on one screen, the
 [rare kinds](design/README.md#rare-kinds-of-value) on another, and
@@ -508,19 +538,30 @@ These rules hold for every component:
 - **Changed values:** a value that differs from its start value has a bold name and a button
   to set it back.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
-  Bevy has its own text for 414 of the 508 fields. Our plain names come first.
+  Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
-- **Not listed by Bevy:** Bevy leaves 241 of its components out of its own list. The useful ones
+- **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
   are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
   name with the line of code that would change that. In Bevy itself this holds for the sky of
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
   readable as a whole, without their parts. We write fields for the ones people need.
+- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with
+  rays (Solari) and the endless grid. The window "Add component" shows them like the others. Adding one shows
+  the line that `Cargo.toml` gets, and adds the part and the line as steps that you can undo. When the game
+  needs lines in its code too, the same question shows them, exactly as they have to stand in `main`.
+  Single values can need more of Bevy as well, such as the soft shadow of a lamp, and ask in the same way.
+- **Needs another computer:** a part such as light with rays says before you add it that this graphics card
+  cannot show it, and what it needs. You can add it all the same, for players with another computer. For some
+  parts Bevy ends the whole game on a computer without it, and the text says so.
+- **Feathers is left out:** Bevy has buttons, colour pickers and lists of its own for editors
+  (`bevy_feathers`), and says that they are not meant for the menus of a game. We offer the parts of
+  `bevy_ui_widgets` for those. A game that uses Feathers all the same shows its parts by their names in Bevy.
 
 ## A task from start to end
 

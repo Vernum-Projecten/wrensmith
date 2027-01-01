@@ -85,3 +85,4 @@
   - [0052: Games for the browser and for phones](adr/0052-games-for-web-and-phones.md)
   - [0053: Wrensmith on ARM](adr/0053-wrensmith-on-arm.md)
   - [0054: The app asks GitHub for new versions, and one workflow makes a release](adr/0054-releases-and-updates-the-github-way.md)
+  - [0055: The look follows the system](adr/0055-look-of-the-system.md)

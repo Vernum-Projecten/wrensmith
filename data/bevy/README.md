@@ -8,6 +8,7 @@
 | File | Holds | Written by |
 | --- | --- | --- |
 | `parts.toml` | The plain name, group and first values of every part that a person sees, and the list of what Bevy keeps for itself | A person |
+| `features.toml` | The features of Bevy that our tool is not built with, each with a reason. A game may use each of them | A person |
 | `<version>.json` | Every public component, resource and asset of that version, with values and start values. `unlisted` holds what we read from the source | `save` |
 | `moves/<version>.toml` | How a project comes along to that version | A person |
 
@@ -23,10 +24,20 @@ cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no r
 1. Raise the version in `tools/bevy-values/Cargo.toml` and run `save`. Keep the old file, because
    the check compares each version with the one before.
 2. Run `check`. Give every new part a name and a group in `parts.toml`, or put it in
-   `inside_bevy`. Run `save` again, because the file marks the parts of our list.
-3. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
+   `inside_bevy`. Use every new feature in `tools/bevy-values/Cargo.toml`, or give a reason in
+   `features.toml`. Run `save` again, because the file marks the parts of our list.
+3. Run `cargo run --locked --bin prove`. It starts a small game with each part. What it needs to know stands in
+   `tools/bevy-values/prove.toml`, and every new part needs its place there. `--bin prove only <name in Bevy>` judges
+   one part, or a few.
+4. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
    change means. They are in the `bevy` package, in `_release-content/migration-guides`.
-4. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
+5. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
+
+## Names and the search
+
+Our names are plain words, and many people know the word of Bevy. So the search of "Add component" has to look in both,
+with the name of Bevy split into words. Then "bloom" finds `Bloom`, "decal" finds `ForwardDecal`, and "ambient
+occlusion" finds `ScreenSpaceAmbientOcclusion`.
 
 ## Rules in `moves`
 
@@ -55,5 +66,6 @@ field = "intensity"
 say = "Lamps start weaker now."
 ```
 
-A `changed` rule with `field = "brings a::B"` is about a part that it brought along. A rule that settles
+A `changed` rule with `field = "brings a::B"` is about a part that it brought along, and one with
+`field = "needs c"` about a feature that it needs now. A rule that settles
 nothing is an error, and so is a new name that is not in the new version.

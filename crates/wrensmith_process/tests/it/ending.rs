@@ -149,6 +149,73 @@ fn a_program_that_the_system_cannot_start_is_said() -> Answer {
     Ok(())
 }
 
+/// An installer or a virus scanner can hold the file for a moment. Nothing is wrong with the program then.
+#[cfg(windows)]
+#[test]
+fn a_file_that_another_program_holds_can_be_tried_again() -> Answer {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use wrensmith_process::StartError;
+
+    let app = App::new()?;
+    let programs = app.open()?;
+    let file = app.path("tool.exe");
+    std::fs::copy(r"C:\Windows\System32\whoami.exe", &file)?;
+    // The virus scanner of Windows may still read the new file.
+    let begun = std::time::Instant::now();
+    let alone = loop {
+        let mut alone = std::fs::File::options();
+        match alone.write(true).share_mode(0).open(&file) {
+            Err(_) if begun.elapsed() < Duration::from_secs(20) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            opened => break opened?,
+        }
+    };
+    let started = programs.start(app.start(&file)?);
+    assert!(
+        matches!(started, Err(StartError::NoAnswer(_))),
+        "{started:?}"
+    );
+    drop(alone);
+    drop(programs.start(app.start(&file)?)?);
+
+    let broken = app.path("broken.exe");
+    std::fs::write(&broken, "no program")?;
+    let started = programs.start(app.start(&broken)?);
+    assert!(
+        matches!(started, Err(StartError::DidNotStart { .. })),
+        "{started:?}"
+    );
+    Ok(())
+}
+
+/// A folder that nobody may enter says nothing about the program.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_is_closed_is_not_told_as_a_broken_program() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    use wrensmith_process::{Folder, Program, Start, UserChoice};
+
+    let app = App::new()?;
+    let programs = app.open()?;
+    let folder = app.path("closed");
+    std::fs::create_dir_all(&folder)?;
+    let asks = Start::new(
+        Program::chosen(UserChoice::made_by_the_user("/usr/bin/true".to_owned())),
+        Folder::elsewhere(&folder)?,
+    );
+    let mode = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
+    mode(0o000)?;
+    let started = programs.start(asks);
+    mode(0o755)?;
+    assert!(
+        matches!(&started, Err(StartError::CouldNotStart { error, .. })
+            if error.kind() == std::io::ErrorKind::PermissionDenied),
+        "{started:?}"
+    );
+    Ok(())
+}
+
 /// Parts of macOS open files that a program would get, unless the start leaves them out.
 #[cfg(target_os = "macos")]
 #[test]

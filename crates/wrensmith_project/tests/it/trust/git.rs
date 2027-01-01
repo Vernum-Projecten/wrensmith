@@ -306,8 +306,14 @@ fn a_question_ends_when_nobody_waits_for_it() -> Outcome {
         place.file.user_trusts(&question).err(),
         Some(CannotTrust::Unreadable)
     );
-    let unknown = ("", SettingKind::Unreadable);
+    // That is another thing than a file that is broken.
+    let unknown = ("", SettingKind::NotReached);
     assert!(keys(&question.git_settings).contains(&unknown));
+    assert!(!keys(&question.git_settings).contains(&("", SettingKind::Unreadable)));
+    place.write(".git/config", "[remote \"origin")?;
+    let question = TrustQuestion::about_while(&look, &own, long, &|| true).ok_or("stopped")?;
+    let broken = ("", SettingKind::Unreadable);
+    assert!(keys(&question.git_settings).contains(&broken));
     Ok(())
 }
 

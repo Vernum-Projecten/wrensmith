@@ -57,6 +57,8 @@ line when it has the focus. With strong contrast every field has an edge of more
   to add a thing, so only Escape and the cross close it.
 - **Add window:** the left and right arrow go between groups and pictures, and typing starts the
   search from anywhere in it. Escape first clears the search, and then closes.
+- **Axes:** X is `#df2a2a`, Y is `#4ade80` and Z is `#3072f0`, and an older picture that still shows another
+  red or blue gets these when its board is drawn again.
 - **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click
   opens, because a drawing has no double-click.
 - **Right-click menus** are `NativeMenu`, without shortcuts and without red items.
@@ -168,6 +170,4 @@ line when it has the focus. With strong contrast every field has an edge of more
 - An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
 - Sharing the game when it fails.
-- Strong contrast in a whole window. The colours are in the app, and the settings screen shows
-  the dark one.
 - Missing files with hundreds of rows.

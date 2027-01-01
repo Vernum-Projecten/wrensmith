@@ -35,6 +35,7 @@ use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
+use crate::theme;
 use parts::Splits;
 use skin::Skin;
 use slots::Slots;
@@ -74,6 +75,7 @@ pub(crate) struct Workspace {
     saved: Option<Layout>,
     /// Waits until nothing changes.
     quiet: Option<Task<()>>,
+    _tabs: Option<Subscription>,
     _subscriptions: [Subscription; 5],
 }
 
@@ -102,6 +104,7 @@ impl Workspace {
         let slots = Slots::new(kinds, cx.weak_entity());
         let strip = Rc::new(Cell::new(Pixels::ZERO));
         let mut look = None;
+        let mut tabs = None;
         let area = cx.new(|cx| {
             let kit = DockSkin::new(cx);
             look = Some(Rc::clone(&kit));
@@ -119,6 +122,10 @@ impl Workspace {
             kit.set_toggle_button_visible(false, cx);
             // Only the tab of a file can close.
             kit.set_close_button_visible(true, cx);
+            kit.set_tab_variant(theme::tab_variant(cx), cx);
+            tabs = Some(cx.observe_global::<Theme>(move |_, cx| {
+                kit.set_tab_variant(theme::tab_variant(cx), cx);
+            }));
         }
         let mut this = Self {
             owner,
@@ -133,6 +140,7 @@ impl Workspace {
             drags: false,
             saved: None,
             quiet: None,
+            _tabs: tabs,
             _subscriptions: [
                 cx.subscribe_in(&area, window, |_, _, event: &DockEvent, window, cx| {
                     if matches!(event, DockEvent::LayoutChanged) {

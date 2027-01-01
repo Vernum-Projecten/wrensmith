@@ -16,7 +16,9 @@ use wrensmith_build::computer::{Help, State};
 
 use super::{Computer, Row, the, words};
 use crate::language::Text;
-use crate::pieces::{WithTip, button, card, command, heading, link, mark, muted, text};
+use crate::pieces::{
+    WithTip, button, button_with_icon, card, command, heading, link, mark, muted, text,
+};
 use crate::theme::TextSizes;
 use crate::window::reading;
 
@@ -45,12 +47,19 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let computer = self.computer.read(cx);
         let rows = computer.rows();
-        let is_checking = !computer.is_checked();
+        let is_checking = computer.is_checking();
+        let waits_for = computer.waits_for();
         let lacks_something = !is_checking && computer.lacks_something();
-        let (title, what) = if is_checking && rows.iter().any(|row| row.found.is_none()) {
+        let has_no_answer = rows.iter().any(|row| row.found.is_none());
+        let (title, what) = if is_checking && has_no_answer {
             (
                 Text::new("computer.title.checking"),
                 Text::new("computer.text.checking"),
+            )
+        } else if computer.was_stopped() {
+            (
+                Text::new("computer.title.stopped"),
+                Text::new("computer.text.stopped"),
             )
         } else if super::is_only_not_seen(&computer.missing()) {
             (
@@ -79,6 +88,24 @@ impl Render for Page {
         let doubt = computer.doubt().map(|words| warning(words, cx));
         let (needed, other): (Vec<_>, Vec<_>) =
             rows.iter().cloned().partition(|row| row.part.is_needed());
+        let button = if waits_for.is_some() {
+            button_with_icon(
+                "stop-checking",
+                IconName::Square,
+                Text::new("computer.stop"),
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.computer.update(cx, super::Computer::stop);
+            }))
+        } else {
+            button("check-again", Text::new("computer.check_again"))
+                .when(lacks_something, ButtonVariants::primary)
+                .off_because(is_checking.then(|| Text::new("computer.still_checking")))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.computer.update(cx, super::Computer::check);
+                }))
+        };
         let page = v_flex().id("computer").test_support().p_6().child(
             reading::column(cx)
                 .max_w(rems(51.))
@@ -102,16 +129,12 @@ impl Render for Page {
                         .flex_row_dir(cx)
                         .flex_wrap()
                         .justify_flex_end()
-                        .child(
-                            button("check-again", Text::new("computer.check_again"))
-                                .when(lacks_something, ButtonVariants::primary)
-                                .off_because(
-                                    is_checking.then(|| Text::new("computer.still_checking")),
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.computer.update(cx, super::Computer::check);
-                                })),
-                        ),
+                        .gap_3()
+                        .children(waits_for.map(|words| {
+                            let words = LiveRegion::new("waits-for", words).w_full();
+                            div().flex_1().min_w(rems(14.)).child(words)
+                        }))
+                        .child(button),
                 ),
         );
         reading::page(page, window, cx)
@@ -169,7 +192,8 @@ fn draw(row: &Row, has_line: bool, cx: &App) -> AnyElement {
     };
     let found = match &row.found {
         Some(found) => words::state(found),
-        None => Text::new("computer.state.checking").into(),
+        None if row.is_checking => Text::new("computer.state.checking").into(),
+        None => Text::new("computer.state.not_checked").into(),
     };
     let help = row.found.iter().flat_map(|found| &found.help).enumerate();
     let help = help.map(|(place, help)| match help {
@@ -196,7 +220,13 @@ fn draw(row: &Row, has_line: bool, cx: &App) -> AnyElement {
         .when(has_line, |this| {
             this.border_t_1().border_color(cx.theme().border)
         })
-        .child(div().flex_shrink_0().pt_1().child(sign))
+        // Each sign gets the same room, so the words do not jump when an answer comes.
+        .child(
+            div()
+                .flex_shrink_0()
+                .pt_1()
+                .child(h_flex().size(rems(1.25)).justify_center().child(sign)),
+        )
         .child(
             v_flex()
                 .flex_1()

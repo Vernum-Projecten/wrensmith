@@ -36,6 +36,7 @@ use crate::panels::tests::{add_all, kinds};
 use crate::panels::{self, Side, Toggle};
 use crate::process::tests::{folders, open_window, project, start_app_with, start_in_front};
 use crate::theme::{InterfaceSize, Look, set_look};
+use crate::window::questions;
 
 fn start(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     start_in_front(around, add_all, cx)
@@ -421,6 +422,7 @@ fn save_as_mine(window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 fn click_label(label: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    questions::tests::read(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let at = window.find_by_label(label).bounds().center();

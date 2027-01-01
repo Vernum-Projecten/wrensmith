@@ -41,7 +41,20 @@ pub(crate) struct Started {
 /// On macOS and Linux the program itself does not run yet, and it starts only after this went well.
 pub(crate) type Known<'a> = &'a dyn Fn(&Arc<Life>) -> io::Result<()>;
 
+/// Says whether somebody still wants the program. It is called many times while a start takes long.
+pub(crate) type GoesOn<'a> = &'a dyn Fn() -> bool;
+
 type OnChange = Box<dyn Fn() + Send + Sync>;
+
+/// The error of a start that nobody wants any more.
+pub(super) fn stopped() -> io::Error {
+    io::Error::other("the start was stopped")
+}
+
+/// The system refused the program itself. Every other error of a start is about what stands around it.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub(crate) struct Refused(pub(crate) io::Error);
 
 /// Starts a program that can be ended with everything that it starts.
 ///
@@ -50,16 +63,20 @@ type OnChange = Box<dyn Fn() + Send + Sync>;
 ///
 /// `on_change` runs in another thread each time the program gets further. When `known` fails, the
 /// program is ended, and this returns that error.
+///
+/// On macOS and Linux, a start that `goes_on` stops before the program got its order never runs it. On Windows
+/// the system starts the program at once, so this only helps before that.
 pub(crate) fn spawn(
     blueprint: &Blueprint,
     app: &App,
     on_change: OnChange,
     known: Known<'_>,
+    goes_on: GoesOn<'_>,
 ) -> io::Result<Started> {
     #[cfg(unix)]
-    return spawn_with(blueprint, app, None, on_change, known);
+    return spawn_with(blueprint, app, None, on_change, known, goes_on);
     #[cfg(windows)]
-    spawn_with(blueprint, app, on_change, known)
+    spawn_with(blueprint, app, on_change, known, goes_on)
 }
 
 /// Does the same for a program whose input and output is a terminal.
@@ -71,7 +88,7 @@ pub(crate) fn spawn_in_terminal(
     on_change: OnChange,
     known: Known<'_>,
 ) -> io::Result<Started> {
-    spawn_with(blueprint, app, Some(terminal), on_change, known)
+    spawn_with(blueprint, app, Some(terminal), on_change, known, &|| true)
 }
 
 fn spawn_with(
@@ -80,12 +97,16 @@ fn spawn_with(
     #[cfg(unix)] terminal: Option<&OwnedFd>,
     on_change: OnChange,
     known: Known<'_>,
+    goes_on: GoesOn<'_>,
 ) -> io::Result<Started> {
     if !blueprint.program.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "a program needs a full path",
         ));
+    }
+    if !goes_on() {
+        return Err(stopped());
     }
     // The thread comes first. Without it nobody would wait for the program.
     let (to_thread, from_here) = mpsc::sync_channel::<Arc<Life>>(1);
@@ -132,7 +153,7 @@ fn spawn_with(
     }
     let begun = known(&life);
     #[cfg(unix)]
-    let begun = begun.and_then(|()| process.waiting.hand_over(&life, app));
+    let begun = begun.and_then(|()| process.waiting.hand_over(&life, app, goes_on));
     if let Err(error) = begun {
         life.end(Duration::ZERO).map_err(io::Error::other)?;
         return Err(error);
@@ -241,7 +262,13 @@ mod tests {
             println!("process {}", life.id());
             std::process::exit(0);
         };
-        drop(spawn(&sleeps(), &App::at(&file), Box::new(|| {}), &ends));
+        drop(spawn(
+            &sleeps(),
+            &App::at(&file),
+            Box::new(|| {}),
+            &ends,
+            &|| true,
+        ));
         panic!("the app went on");
     }
 
@@ -262,7 +289,13 @@ mod tests {
             assert_eq!(known.wait(Duration::from_secs(1)), None);
             Err(io::Error::other("no"))
         };
-        let started = spawn(&blueprint, &App::at(&file), Box::new(|| {}), &refuses);
+        let started = spawn(
+            &blueprint,
+            &App::at(&file),
+            Box::new(|| {}),
+            &refuses,
+            &|| true,
+        );
         assert_eq!(started.expect_err("a refusal").to_string(), "no");
         let life = life.into_inner().expect("no panic").expect("a process");
         assert!(matches!(life.stage(), crate::launch::Stage::Gone(_)));

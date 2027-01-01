@@ -19,11 +19,11 @@ mod windows;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
-use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
+use wrensmith_process::{FindError, Program, Programs, UserChoice};
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
-use crate::ask::{Answer, ask, knows_all};
+use crate::ask::{Answer, Tools, knows_all};
 pub use help::Help;
 
 /// Something that building a game needs, or that the app works with.
@@ -86,12 +86,24 @@ pub enum State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum WhyUnknown {
-    /// The tool could not be started, with the reason when there is one.
-    DidNotStart(Option<String>),
+    /// The tool is there, and the system does not start it, for this reason.
+    DidNotStart(String),
+    /// The app could not start it, with the reason when there is one, such as an app that was replaced while it
+    /// runs. That says nothing about the tool.
+    NotStarted(Option<String>),
+    /// Another program knows whether it is there, such as `xcode-select`, and that one gave no answer. So it can be
+    /// missing, and there is a way to get it.
+    CannotTell {
+        /// Whether the computer held up the start of that program.
+        is_held_up: bool,
+    },
     /// The user chose this file for the tool, and it is not there or does not start. Nothing else is
     /// started in its place.
     ChosenDoesNotStart(PathBuf),
-    /// The tool did not start or did not end in time.
+    /// It is there, and the computer held up its start for too long. A computer that is very busy does that, or a
+    /// guard against malware that looks at each program first. It can work at the next try.
+    HeldUp,
+    /// The tool started, and did not end in time.
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
     StrangeAnswer,
@@ -180,16 +192,28 @@ pub const fn parts(system: System) -> &'static [Part] {
 
 /// Looks at one part. It starts small programs, so call it in a background task.
 ///
+/// It gives up as soon as `goes_on` says no, and then returns nothing. It can wait for more than a minute when
+/// the computer holds up each start, so say what it waits for, and let the person stop it.
+///
 /// Before a new check after the user installed something, call [`Programs::refresh`].
-#[must_use]
-pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
+pub fn check(
+    programs: &Programs,
+    places: &Places,
+    part: Part,
+    goes_on: &dyn Fn() -> bool,
+) -> Option<Checked> {
+    let tools = Tools {
+        programs,
+        places,
+        goes_on,
+    };
     let state = match part {
-        Part::Rust => rust(programs, places),
-        Part::AppleTools => macos::tools(programs, places),
-        Part::VisualStudio => windows::tools(programs, places),
-        Part::CCompiler => linux::compiler(programs, places),
-        Part::LinuxLibraries => linux::libraries(programs, places),
-        Part::Git => git(programs, places),
+        Part::Rust => rust(tools),
+        Part::AppleTools => macos::tools(tools),
+        Part::VisualStudio => windows::tools(tools),
+        Part::CCompiler => linux::compiler(tools),
+        Part::LinuxLibraries => linux::libraries(tools),
+        Part::Git => git(tools),
     };
     let help = match state {
         State::Found(_) | State::NotUsed => Vec::new(),
@@ -197,20 +221,8 @@ pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
             help::for_part(part, &state, places)
         }
     };
-    Checked { part, state, help }
-}
-
-/// Asks a tool in the folder of the app, where no project has a say.
-pub(crate) fn ask_there(
-    programs: &Programs,
-    places: &Places,
-    program: Program,
-    arguments: &[&'static str],
-) -> Answer {
-    match Folder::elsewhere(&places.neutral) {
-        Ok(folder) => ask(programs, program, folder, arguments),
-        Err(error) => Answer::NotStarted(error.to_string()),
-    }
+    // What a tool said before it was stopped can be anything.
+    goes_on().then_some(Checked { part, state, help })
 }
 
 /// Turns an answer without a text to read into a state.
@@ -218,12 +230,24 @@ fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
         Answer::NotSeen => State::NotSeen(vec![name.to_owned()]),
-        Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
+        Answer::Refused(why) => State::Unknown(WhyUnknown::DidNotStart(why.clone())),
+        Answer::NotStarted(why) => State::Unknown(WhyUnknown::NotStarted(Some(why.clone()))),
         Answer::ChosenDoesNotStart(place) => {
             State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
         }
+        Answer::HeldUp => State::Unknown(WhyUnknown::HeldUp),
         Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
         Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
+    }
+}
+
+/// Says why nobody knows about a tool, when the program that knows it did not say so.
+fn without_helper(answer: &Answer) -> WhyUnknown {
+    match answer {
+        Answer::NotStarted(why) => WhyUnknown::NotStarted(Some(why.clone())),
+        other => WhyUnknown::CannotTell {
+            is_held_up: matches!(other, Answer::HeldUp),
+        },
     }
 }
 
@@ -233,8 +257,8 @@ struct Compiler {
     host: String,
 }
 
-fn compiler(programs: &Programs, places: &Places) -> Result<Compiler, State> {
-    let answer = ask_there(programs, places, Program::named("rustc"), &["-vV"]);
+fn compiler(tools: Tools<'_>) -> Result<Compiler, State> {
+    let answer = tools.ask(Program::named("rustc"), &["-vV"]);
     let Answer::Said {
         ended,
         text,
@@ -275,13 +299,13 @@ fn gave_an_error(errors: &str) -> WhyUnknown {
     })
 }
 
-fn rust(programs: &Programs, places: &Places) -> State {
-    let found = match compiler(programs, places) {
+fn rust(tools: Tools<'_>) -> State {
+    let found = match compiler(tools) {
         Ok(compiler) => compiler.version,
         Err(state) => return state,
     };
     // A Linux can have them in two packages.
-    let cargo = ask_there(programs, places, Program::named("cargo"), &["--version"]);
+    let cargo = tools.ask(Program::named("cargo"), &["--version"]);
     if !is_named(&cargo, "cargo ") {
         return without_text(&cargo, "cargo");
     }
@@ -300,19 +324,21 @@ fn rust(programs: &Programs, places: &Places) -> State {
 /// Returns what the check has to say when Git may not be started, because it was not found or because nobody knows.
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
-pub(crate) fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
+pub(crate) fn in_the_way_of_git(tools: Tools<'_>) -> Option<State> {
     let missing = || State::Missing(vec!["git".to_owned()]);
-    let git = match programs.find(&Program::named("git"), None) {
+    let git = match tools.programs.find(&Program::named("git"), None) {
         Ok(git) => git,
         // Asking it says which file it is, and opens no window.
         Err(FindError::ChosenIsNoProgram(_)) => return None,
-        Err(_) if !knows_all(programs) => return Some(State::NotSeen(vec!["git".to_owned()])),
+        Err(_) if !knows_all(tools.programs) => {
+            return Some(State::NotSeen(vec!["git".to_owned()]));
+        }
         Err(_) => return Some(missing()),
     };
-    if places.system != System::MacOs || git.path().parent() != Some(&places.apple) {
+    if tools.places.system != System::MacOs || git.path().parent() != Some(&tools.places.apple) {
         return None;
     }
-    match macos::tools(programs, places) {
+    match macos::tools(tools) {
         State::Found(_) => None,
         // The tools can be there, and then Git is too.
         unknown @ State::Unknown(_) => Some(unknown),
@@ -320,11 +346,11 @@ pub(crate) fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<
     }
 }
 
-fn git(programs: &Programs, places: &Places) -> State {
-    if let Some(state) = in_the_way_of_git(programs, places) {
+fn git(tools: Tools<'_>) -> State {
+    if let Some(state) = in_the_way_of_git(tools) {
         return state;
     }
-    let answer = ask_there(programs, places, Program::named("git"), &["--version"]);
+    let answer = tools.ask(Program::named("git"), &["--version"]);
     let state = if is_named(&answer, "git version ") {
         version_of(&answer, "git")
     } else {

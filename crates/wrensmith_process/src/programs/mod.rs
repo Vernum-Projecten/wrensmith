@@ -27,6 +27,7 @@ mod terminal;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -43,7 +44,7 @@ pub(crate) use running::end_in_the_background;
 
 use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
-use crate::launch::{Blueprint, EndError};
+use crate::launch::{Blueprint, EndError, GoesOn, Refused};
 use crate::records::Leftovers;
 use crate::request::{Program, RequestError, Start, UserChoice, is_git};
 use wrensmith_project::trust::TrustedProject;
@@ -253,7 +254,7 @@ impl Programs {
     ///
     /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
     pub fn start(&self, start: Start) -> Result<Running, StartError> {
-        self.inner.start(start)
+        self.inner.start(start, &|| true)
     }
 
     /// Does the same, and gives up as soon as `goes_on` says no.
@@ -264,19 +265,27 @@ impl Programs {
     ///
     /// # Errors
     ///
-    /// Returns [`StartError::Stopped`] then. A program that comes after that is ended at once.
+    /// Returns [`StartError::Stopped`] then. On macOS and Linux the program never runs when it was stopped before
+    /// it got its order. In every other case it is ended at once.
     pub fn start_while(
         &self,
         start: Start,
         goes_on: &dyn Fn() -> bool,
     ) -> Result<Running, StartError> {
+        if !goes_on() {
+            return Err(StartError::Stopped);
+        }
         // With no place in the channel, a program comes only to somebody who still waits for it.
         let (gives, takes) = mpsc::sync_channel(0);
+        let is_wanted = Arc::new(AtomicBool::new(true));
+        let wanted = Arc::clone(&is_wanted);
         let inner = Arc::clone(&self.inner);
         thread::Builder::new()
             .name("start".into())
             .spawn(move || {
-                if let Err(mpsc::SendError(Ok(late))) = gives.send(inner.start(start)) {
+                if let Err(mpsc::SendError(Ok(late))) =
+                    gives.send(inner.start(start, &|| wanted.load(Ordering::Acquire)))
+                {
                     // Whoever wanted it is gone.
                     let mut late: Running = late;
                     if let Err(error) = late.end(Duration::ZERO) {
@@ -289,7 +298,10 @@ impl Programs {
             match takes.recv_timeout(LOOK) {
                 Ok(started) => return started,
                 Err(mpsc::RecvTimeoutError::Timeout) if goes_on() => {}
-                Err(mpsc::RecvTimeoutError::Timeout) => return Err(StartError::Stopped),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    is_wanted.store(false, Ordering::Release);
+                    return Err(StartError::Stopped);
+                }
                 Err(gone @ mpsc::RecvTimeoutError::Disconnected) => {
                     return Err(StartError::System(std::io::Error::other(gone)));
                 }
@@ -324,6 +336,19 @@ impl Programs {
 
 /// Says why the system did not start a program.
 fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
+    let error = match error.downcast::<Refused>() {
+        Ok(Refused(error)) if !can_pass(&error) => {
+            return StartError::DidNotStart {
+                program: blueprint.program.clone(),
+                error,
+            };
+        }
+        Ok(Refused(error)) | Err(error) => error,
+    };
+    if can_pass(&error) {
+        tracing::warn!(%error, "the computer has no room for a program now");
+        return StartError::NoAnswer(blueprint.program.clone());
+    }
     #[cfg(unix)]
     if error.get_ref().and_then(|error| error.downcast_ref())
         == Some(&crate::launch::AppProblem::Moved)
@@ -339,11 +364,32 @@ fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
     if error.kind() == std::io::ErrorKind::InvalidInput {
         StartError::Argument
     } else {
-        StartError::DidNotStart {
+        StartError::CouldNotStart {
             program: blueprint.program.clone(),
             error,
         }
     }
+}
+
+/// Says whether the same start can work a moment later. The computer is full, or somebody holds or writes the file.
+///
+/// <https://man7.org/linux/man-pages/man2/execve.2.html>
+/// <https://man7.org/linux/man-pages/man2/fork.2.html>
+/// <https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes>
+fn can_pass(error: &std::io::Error) -> bool {
+    // NOTE: `EAGAIN`, `ENOMEM`, `ENFILE`, `EMFILE` and `ETXTBSY`. On Windows `ERROR_TOO_MANY_OPEN_FILES`,
+    // `ERROR_NOT_ENOUGH_MEMORY`, `ERROR_SHARING_VIOLATION`, `ERROR_NO_SYSTEM_RESOURCES` and
+    // `ERROR_COMMITMENT_LIMIT`.
+    const FOR_NOW: [i32; 5] = if cfg!(windows) {
+        [4, 8, 32, 1450, 1455]
+    } else if cfg!(target_os = "macos") {
+        [35, 12, 23, 24, 26]
+    } else {
+        [11, 12, 23, 24, 26]
+    };
+    error
+        .raw_os_error()
+        .is_some_and(|number| FOR_NOW.contains(&number))
 }
 
 impl Drop for Programs {
@@ -373,10 +419,16 @@ impl Inner {
         )
     }
 
-    fn start(&self, start: Start) -> Result<Running, StartError> {
+    fn start(&self, start: Start, goes_on: GoesOn<'_>) -> Result<Running, StartError> {
         let (name, _, blueprint) = self.prepare(start)?;
-        let started = self.list.launch(&name, &blueprint);
-        let started = started.map_err(|error| did_not_start(&blueprint, error))?;
+        let started = self.list.launch(&name, &blueprint, goes_on);
+        let started = started.map_err(|error| {
+            if goes_on() {
+                did_not_start(&blueprint, error)
+            } else {
+                StartError::Stopped
+            }
+        })?;
         started.map(Running::new).ok_or(StartError::Closing)
     }
 
@@ -458,7 +510,7 @@ impl Inner {
     fn ask(&self) -> Answer {
         crate::environment::ask(&self.setup.environment, self.setup.shell_limit, &|shell| {
             self.list
-                .launch("login shell", shell)?
+                .launch("login shell", shell, &|| true)?
                 .ok_or_else(|| std::io::Error::other("the app is closing"))
         })
     }

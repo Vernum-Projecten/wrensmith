@@ -3,9 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use wrensmith_process::Programs;
-
-use super::{Answer, Places, State, WhyUnknown, ask_there, compiler, first_version, of_the_system};
+use super::{
+    Answer, Places, State, Tools, WhyUnknown, compiler, first_version, of_the_system,
+    without_helper,
+};
 
 /// Microsoft keeps `vswhere.exe` here. <https://github.com/microsoft/vswhere>
 const VSWHERE: &str = r"Microsoft Visual Studio\Installer\vswhere.exe";
@@ -15,8 +16,8 @@ const VSWHERE: &str = r"Microsoft Visual Studio\Installer\vswhere.exe";
 /// <https://rust-lang.github.io/rustup/installation/windows-msvc.html>
 // NOTE: `find-msvc-tools` of the Rust project finds the same, and starts `vswhere` itself. Only
 // `wrensmith_process` may start programs, so it is not used.
-pub(super) fn tools(programs: &Programs, places: &Places) -> State {
-    let host = compiler(programs, places).map(|compiler| compiler.host);
+pub(super) fn tools(tools: Tools<'_>) -> State {
+    let host = compiler(tools).map(|compiler| compiler.host);
     if host.as_ref().is_ok_and(|host| !host.ends_with("-msvc")) {
         return State::NotUsed;
     }
@@ -29,12 +30,12 @@ pub(super) fn tools(programs: &Programs, places: &Places) -> State {
     };
     let mut missing = Vec::new();
     let mut version = None;
-    match visual_studio(programs, places, compiler) {
+    match visual_studio(tools, compiler) {
         Ok(Some(found)) => version = Some(found),
         Ok(None) => missing.push("msvc".to_owned()),
         Err(why) => return State::Unknown(why),
     }
-    if !sdk(places).is_some_and(|kits| has_library(&kits, folder)) {
+    if !sdk(tools.places).is_some_and(|kits| has_library(&kits, folder)) {
         missing.push("windows-sdk".to_owned());
     }
     if missing.is_empty() {
@@ -45,12 +46,8 @@ pub(super) fn tools(programs: &Programs, places: &Places) -> State {
 }
 
 /// Returns the version of the newest Visual Studio with this component, or nothing.
-fn visual_studio(
-    programs: &Programs,
-    places: &Places,
-    component: &'static str,
-) -> Result<Option<String>, WhyUnknown> {
-    let path = places.program_files.as_ref().map(|folder| {
+fn visual_studio(tools: Tools<'_>, component: &'static str) -> Result<Option<String>, WhyUnknown> {
+    let path = tools.places.program_files.as_ref().map(|folder| {
         // The parts one by one, so that the tests can run on another system.
         VSWHERE
             .split('\\')
@@ -60,7 +57,7 @@ fn visual_studio(
     let Some(path) = path.filter(|path| path.is_file()) else {
         return Ok(None);
     };
-    let program = of_the_system(&path).ok_or(WhyUnknown::DidNotStart(None))?;
+    let program = of_the_system(&path).ok_or(WhyUnknown::CannotTell { is_held_up: false })?;
     let arguments = [
         "-latest",
         "-products",
@@ -71,7 +68,7 @@ fn visual_studio(
         "installationVersion",
         "-utf8",
     ];
-    match ask_there(programs, places, program, &arguments) {
+    match tools.ask(program, &arguments) {
         Answer::Said { ended, text, .. } if ended.went_well() => match text.trim() {
             "" => Ok(None),
             line => first_version(line)
@@ -79,11 +76,7 @@ fn visual_studio(
                 .ok_or(WhyUnknown::StrangeAnswer),
         },
         Answer::Said { .. } => Err(WhyUnknown::StrangeAnswer),
-        Answer::NotFound | Answer::NotSeen | Answer::ChosenDoesNotStart(_) => {
-            Err(WhyUnknown::DidNotStart(None))
-        }
-        Answer::NotStarted(why) => Err(WhyUnknown::DidNotStart(Some(why))),
-        Answer::TookTooLong => Err(WhyUnknown::TookTooLong),
+        other => Err(without_helper(&other)),
     }
 }
 

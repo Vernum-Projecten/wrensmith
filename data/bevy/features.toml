@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# The features of Bevy that the tool for our list of parts, tools/bevy-values, is not built with, each with the reason.
+# Without them the list misses no part that the tool could read. A game may use each of them. The check of the tool fails
+# on a feature of Bevy that stands neither here nor in tools/bevy-values/Cargo.toml.
+
+[[left_out]]
+features = ["dlss", "force_disable_dlss"]
+because = "Building it needs the SDK of NVIDIA, which its licence keeps us from bringing along. So it adds no part here, and we read its part from the source. Help for a game that uses it is #439."
+
+[[left_out]]
+features = ["android-game-activity", "android-native-activity"]
+because = "For games on Android (#334), adds no part."
+
+[[left_out]]
+features = ["web", "webgpu"]
+because = "For games in a browser (#333), adds no part."
+
+[[left_out]]
+features = ["critical-section", "default_no_std", "libm"]
+because = "For computers without a normal system, such as a small console."
+
+[[left_out]]
+features = ["reflect_auto_register_static"]
+because = "Another way to do what `reflect_auto_register` does, for systems that do not know that one."
+
+[[left_out]]
+features = ["dynamic_linking"]
+because = "Builds faster, and adds no part. A project has it as the feature `dev`."
+
+[[left_out]]
+features = ["detailed_trace", "trace", "trace_chrome", "trace_tracy", "trace_tracy_memory"]
+because = "Measures where Bevy spends its time, and adds no part. Showing that time in Wrensmith is #196."
+
+[[left_out]]
+features = ["hotpatching"]
+because = "Changes code while the game runs (#28), needs another program for it, and adds no part."
+
+[[left_out]]
+features = ["raw_vulkan_init", "shader_format_spirv", "spirv_shader_passthrough", "statically-linked-dxc", "type_label_buffers"]
+because = "Changes how shaders and the graphics card are reached, and adds no part."
+
+[[left_out]]
+features = ["zstd_c"]
+because = "Unpacks the same files as `zstd_rust`, with a library in C."
+
+[[left_out]]
+features = ["basis-universal", "compressed_image_saver", "compressed_image_saver_universal"]
+because = "Makes and reads small pictures with a library in C++, and adds no part. A model with pictures in Basis Universal cannot be read without the first one. Help for a game that uses it is #439."
+
+[[left_out]]
+features = ["bevy_ci_testing"]
+because = "It takes pictures in the tests of Bevy itself, and adds no part. With it, the line of code for `CameraMovement` ends the game."

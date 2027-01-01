@@ -11,7 +11,7 @@
 #   - the engine never uses wrensmith_desk, because the app holds the scenes (ADR 0048)
 #   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
 #   - only wrensmith_windows calls Windows itself and may have unsafe code. It uses none of our
-#     crates, and only wrensmith_process and wrensmith_moment use it
+#     crates, and only wrensmith_process, wrensmith_moment and wrensmith_desktop use it
 #   - wrensmith_moment uses only wrensmith_windows of our crates
 #   - only tests use wrensmith_test_disks, and it uses none of our crates
 #   crate-borders.sh              check the workspace
@@ -56,11 +56,11 @@ broken() {
         "\($crate) uses \($uses). It goes into games, so it may only use wrensmith_bsn"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_windows") then
         "\($crate) uses \($uses). Only wrensmith_windows calls Windows itself (ADR 0044)"
-      elif ($uses == "wrensmith_windows") and ($crate | IN("wrensmith_process", "wrensmith_moment") | not) then
-        "\($crate) uses \($uses). Only wrensmith_process and wrensmith_moment may"
+      elif ($uses == "wrensmith_windows") and ($crate | IN("wrensmith_process", "wrensmith_moment", "wrensmith_desktop") | not) then
+        "\($crate) uses \($uses). Only wrensmith_process, wrensmith_moment and wrensmith_desktop may"
       elif ($crate == "wrensmith_moment") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_windows") then
         "\($crate) uses \($uses). It only writes days and times, so it may only use wrensmith_windows"
-      elif ($crate == "wrensmith_windows") and ($uses != "windows-sys") then
+      elif ($crate == "wrensmith_windows") and ($uses | IN("windows-sys", "windows") | not) then
         "\($crate) uses \($uses). It holds calls to Windows and nothing else (ADR 0044)"
       else empty end'
 }
@@ -91,7 +91,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
-    "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" \
+    "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" "wrensmith_desktop wrensmith_windows" \
+    "wrensmith_windows windows" \
     "wrensmith wrensmith_desk" "wrensmith_desk wrensmith_scene" \
     "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader" \
     "wrensmith_project wrensmith_test_disks dev" "wrensmith_engine wrensmith_desk dev"; do

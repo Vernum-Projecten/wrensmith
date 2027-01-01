@@ -137,7 +137,13 @@ impl<'a> Reader<'a> {
 
     /// Notes something that we do not know, so it can start a program.
     fn unknown(&mut self, path: &Path) {
-        self.nobody_knows(path, SettingKind::Unreadable);
+        // From then on nothing is read, so it says nothing about this file.
+        let kind = if self.budget.is_spent() {
+            SettingKind::NotReached
+        } else {
+            SettingKind::Unreadable
+        };
+        self.nobody_knows(path, kind);
     }
 
     fn nobody_knows(&mut self, path: &Path, kind: SettingKind) {

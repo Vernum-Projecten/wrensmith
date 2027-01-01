@@ -20,16 +20,19 @@ use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
 use gpui_kit::component::{ActiveTheme, Selectable, h_flex};
 use gpui_kit::{
     AnyElement, AnyView, App, AppContext, Axis, Context, Div, Empty, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, div, rems,
+    IntoElement, ParentElement, Pixels, Rems, Render, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, div, rems,
 };
 
 use super::Slots;
 use crate::layouts::shape;
-use crate::theme::TextSizes;
+use crate::theme::{self, TextSizes};
 
 /// The room for the buttons at the end of the tabs, in root sizes.
 const BUTTONS: f32 = 4.;
+
+/// The room before the first tab when a line says which one is open.
+const EDGE: Rems = Rems(0.5);
 
 /// The look of a [`DockArea`](gpui_kit::component::dock::DockArea) in our windows.
 pub(super) struct Skin {
@@ -140,6 +143,11 @@ impl TabGroupRenderer for Tabs {
             let tabs = self.kit.render_tab_bar(group, window, cx);
             only_tab(group, tabs, cx)
         };
+        let tabs = if theme::tab_variant(cx) == TabVariant::Underline {
+            away_from_the_edge(tabs, cx)
+        } else {
+            tabs
+        };
         let slot = slot.read(cx);
         // The focus can be on a tab, and then a command means the panel in front.
         slot.handle(div().id("tabs"))
@@ -179,6 +187,24 @@ impl TabGroupRenderer for Tabs {
     ) -> Option<AnyElement> {
         self.kit.render_empty(group, window, cx)
     }
+}
+
+/// Gives tabs with a line the room at the start that the others have inside of them.
+fn away_from_the_edge(tabs: AnyElement, cx: &App) -> AnyElement {
+    let line = div()
+        .absolute()
+        .bottom_0()
+        .inset_s(Pixels::ZERO, cx)
+        .w(EDGE)
+        .border_b_1()
+        .border_color(cx.theme().border);
+    div()
+        .relative()
+        .w_full()
+        .ps(EDGE, cx)
+        .child(tabs)
+        .child(line)
+        .into_any_element()
 }
 
 /// Lets a person drag the only tab of a side.
@@ -241,7 +267,7 @@ fn filled(group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyElem
         })
         .collect();
     TabBar::new("tab-bar")
-        .with_variant(TabVariant::Tab)
+        .with_variant(theme::tab_variant(cx))
         .children(tabs)
         .suffix(
             h_flex()

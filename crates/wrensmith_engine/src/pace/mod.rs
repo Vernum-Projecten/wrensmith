@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use bevy::app::{App, Plugin};
 use bevy::ecs::change_detection::DetectChangesMut as _;
+use bevy::ecs::world::World;
 use bevy::render::RenderApp;
 use wrensmith_link::Trouble;
 use wrensmith_link::engine::{FromApp, Gone, Link};
@@ -29,7 +30,7 @@ use crate::questions::Questions;
 use crate::scene::{Files, Problems};
 use crate::select::Selected;
 use crate::start::CardWatch;
-use crate::{input, picture, questions, scene, view};
+use crate::{input, picture, questions, scene, show, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -83,7 +84,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         questions::work(app.world_mut());
         drop(works);
         let (moves, outlook) = update(app, more);
-        let is_late = outlook.is_late;
+        let is_late = outlook.is_late || outlook.lacks_tools;
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);
         }
@@ -151,6 +152,12 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
     }
 }
 
+/// Decides whether this round draws, and what the picture is for.
+fn decide(world: &mut World, outlook: Outlook) -> bool {
+    show::let_the_scene_go_first(world);
+    world.resource_mut::<Redraw>().decide(outlook)
+}
+
 /// Lets every system work once, and draws when something asks for it. Returns whether the next
 /// round has to come soon, and how the picture stands.
 ///
@@ -169,8 +176,8 @@ fn update(app: &mut App, more: bool) -> (bool, Outlook) {
     }
     let outlook = app.sub_app_mut(RenderApp).world_mut();
     let outlook = picture::look_ahead(outlook);
-    let mut redraw = app.world_mut().resource_mut::<Redraw>();
-    let draws = redraw.decide(outlook);
+    let draws = decide(app.world_mut(), outlook);
+    let redraw = app.world().resource::<Redraw>();
     let is_made = !outlook.is_whole && !outlook.is_late;
     let waits = is_made || (redraw.is_asked() && !outlook.can_send);
     if draws {

@@ -139,6 +139,7 @@ impl Game {
             BsnPlugin,
         ));
         app.register_type::<Transform>()
+            .register_type::<GlobalTransform>()
             .register_type::<House>()
             .register_type::<Lamp>()
             .register_type::<Sign>()

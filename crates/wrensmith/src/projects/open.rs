@@ -7,6 +7,7 @@ use gpui_kit::{AnyWindowHandle, App, Context, Entity, SharedString, Subscription
 use wrensmith_project::{ProjectRoot, readable};
 
 use super::Projects;
+use crate::opening::Again;
 use crate::project::{Project, Stage};
 
 /// A project that has a window, or gets one in a moment.
@@ -61,7 +62,13 @@ impl Projects {
         let mut open = self.open.iter_mut();
         if let Some(open) = open.find(|open| open.root == *root) {
             open.window = Some(window);
+            self.used_last = Some(window);
         }
+    }
+
+    /// Remembers that the window of a project came to the front. Not every system tells their order later.
+    pub(crate) const fn is_used(&mut self, window: AnyWindowHandle) {
+        self.used_last = Some(window);
     }
 
     /// Lets go of a project, which stops its build. What is finished stays on the disk.
@@ -126,6 +133,22 @@ impl Projects {
     pub(crate) fn runs_with_another_cargo(&self, now: Option<&Path>, cx: &App) -> bool {
         let mut runs = self.open.iter();
         runs.any(|open| open.project.read(cx).runs_with_another_cargo(now))
+    }
+
+    /// Returns the open projects for the next run of the app. The one that the person used last comes
+    /// last, so it is in front again.
+    pub(crate) fn to_open_again(&self, cx: &App) -> Vec<Again> {
+        let mut open: Vec<_> = self.open.iter().collect();
+        open.sort_by_key(|open| open.window.is_some() && open.window == self.used_last);
+        let projects = open.into_iter().map(|open| {
+            let project = open.project.read(cx);
+            Again {
+                folder: open.root.folder().to_owned(),
+                game: project.game_name(),
+                is_trusted: project.trusted().is_some(),
+            }
+        });
+        projects.collect()
     }
 
     /// Returns how many projects have a window.

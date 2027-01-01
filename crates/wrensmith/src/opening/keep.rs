@@ -75,12 +75,7 @@ impl Opening {
             return;
         };
         if let Stage::Ask(asked) = &now.stage {
-            let found = Found {
-                root: asked.question.root.clone(),
-                game: asked.game.clone(),
-                agreed: None,
-            };
-            self.open(found, cx);
+            self.open(asked.without_trust(), cx);
         }
     }
 

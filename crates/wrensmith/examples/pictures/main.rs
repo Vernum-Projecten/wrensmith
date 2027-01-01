@@ -12,9 +12,12 @@
 //! The second one times the frames of the main window and makes no pictures. With `view` behind it,
 //! it times the 3D view on its whole way through the engine and the app. With `projects`
 //! behind the folder, only the screens around opening a project are drawn, with `settings` only
-//! the editor settings, with `updates` only those about a new version, with `scenes` only those with the 3D view, and with `work` only those of adding and saving. These need the engine:
+//! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
+//! version, with `background` only the list of work in the background, with `scenes` only those with the 3D view, and
+//! with `work` only those of adding and saving. These need the engine:
 //! `cargo build -p wrensmith_engine`.
 
+mod contrast;
 mod desk;
 mod editor_settings;
 mod frame;
@@ -34,6 +37,7 @@ mod scenes;
 #[expect(dead_code, reason = "the tests also ask what the app wanted")]
 mod stand_in;
 mod updates;
+mod work;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -77,6 +81,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         if std::env::args().any(|word| word == "view") {
             return pace::measure();
         }
+        if std::env::args().any(|word| word == "work") {
+            return work::measure();
+        }
         return frame::measure();
     }
     let folder = PathBuf::from(wanted);
@@ -86,7 +93,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("scenes") => return scenes::draw_all(&folder),
         Some("work") => return scenes::work(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
+        Some("contrast") => return contrast::draw_all(&folder),
         Some("updates") => return updates::draw_all(&folder),
+        Some("background") => return work::draw_all(&folder),
         _ => {}
     }
     let text = platform::current_platform(true).text_system();
@@ -158,6 +167,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     messages::draw_all(&folder)?;
     editor_settings::draw_all(&folder)?;
     updates::draw_all(&folder)?;
+    work::draw_all(&folder)?;
     projects::draw_all(&folder)
 }
 

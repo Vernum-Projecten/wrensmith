@@ -22,7 +22,7 @@ use wrensmith::theme::{InterfaceSize, Look, set_look};
 use crate::desk::{Desk, write};
 use crate::person::{
     MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
-    wait_words, wait_work, words,
+    wait_so, wait_words, wait_work, words,
 };
 use crate::scenes::HUT;
 
@@ -507,7 +507,8 @@ fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {
         press(window, "escape", cx);
         read(cx);
     }
-    assert_eq!(words(window, cx), before);
+    // The seconds of a test go faster than the check of the computer, which is in the list of work then.
+    wait_so("the page as it was", cx, |cx| words(window, cx) == before);
     // Without the menu, a click at the same place opens a project.
     click_at(window, menu.center(), cx);
     wait_id("buttons", cx);

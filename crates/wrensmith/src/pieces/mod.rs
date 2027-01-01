@@ -13,7 +13,9 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
+};
 use gpui_kit::{
     Action, AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, rems,
@@ -28,6 +30,18 @@ const TIP: f32 = 20.;
 /// Makes the words of a tip, which continue on the next line when they are long.
 pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
     Tooltip::new(words.into()).max_w(rems(TIP))
+}
+
+/// Makes a button for the bar at the bottom. The bar has no room for the ring of the focus, so it has a line.
+pub(crate) fn bar_button(id: &'static str, cx: &App) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .text_small()
+        .focus_ring(false)
+        .border_1()
+        .border_color(cx.theme().transparent)
+        .focus_visible(|style| style.border_color(cx.theme().ring))
 }
 
 /// What a button says while the pointer rests on it.

@@ -13,6 +13,7 @@
 //! - `page`: the panel about the game
 //! - `card`: the build itself on that page
 //! - `problems`: the panel with what the compiler says
+//! - `report`: what the list of background work says about the build
 //! - `status`: the same in short, in the bars of the window
 //! - `notes`: what else a person has to know, such as a question about Git
 //! - `words`: what went wrong, and what helps
@@ -25,6 +26,7 @@ mod notes;
 mod page;
 mod play;
 mod problems;
+mod report;
 mod status;
 pub(crate) mod words;
 
@@ -37,11 +39,12 @@ use wrensmith_project::look::{Game, Support};
 use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
 use wrensmith_project::{Foreign, ProjectRoot};
 
-use crate::computer::{self, Computer};
+use crate::computer::{self, Computer, Cover};
 use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
+use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
@@ -157,9 +160,13 @@ pub(crate) struct Project {
     no_repository: Option<RepositoryError>,
     /// Waits for tools, or listens to the build. Another one takes its place.
     work: Option<Task<()>>,
+    /// Stands in the list of background work while the build runs.
+    report: Option<Running>,
+    /// Keeps the look at the tools out of that list while the build waits for it.
+    covers_the_check: Option<Entity<Cover>>,
     computer: Entity<Computer>,
     follows: folder::Follows,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 impl Project {
@@ -175,9 +182,12 @@ impl Project {
             build: build::Told::default(),
             no_repository: None,
             work: None,
+            report: None,
+            covers_the_check: None,
             follows: folder::Follows::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
+                cx.observe_self(Self::report),
                 cx.subscribe(&engine, |this, _, _: &LacksTheFolder, cx| {
                     this.engine_lacks_the_folder(cx);
                 }),
@@ -240,6 +250,11 @@ impl Project {
         self.agreed.as_ref().map(|agreed| &agreed.project)
     }
 
+    /// Returns the name of the game as its package has it, once the app looked at the folder.
+    pub(crate) fn game_name(&self) -> Option<String> {
+        self.game.as_ref().map(|game| game.name.raw().clone())
+    }
+
     /// Returns the name of the game, or else of the folder.
     pub(crate) fn name(&self) -> SharedString {
         match &self.game {
@@ -290,7 +305,7 @@ impl Project {
     /// Looks at the folder again, and asks what has to be asked.
     pub(crate) fn ask_again(&self, cx: &mut Context<Self>) {
         let folder = self.root.folder().to_owned();
-        let game = self.game.as_ref().map(|game| game.name.raw().clone());
+        let game = self.game_name();
         let project = cx.entity();
         cx.defer(move |cx| opening::ask_again(folder, game, &project, cx));
     }

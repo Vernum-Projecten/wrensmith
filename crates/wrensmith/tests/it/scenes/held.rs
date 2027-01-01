@@ -10,8 +10,17 @@ use super::*;
 /// More than the connection and its queue take, so that a write would wait too.
 const MANY: u16 = 5_000;
 
-/// Shorter than any limit for an answer, and much longer than the app needs for all of this.
+/// Shorter than any limit for an answer, and much longer than the app needs for all of this. The clicks end at the
+/// latest when the view says that the engine is silent, so a slow computer only does fewer of them.
 const LIMIT: Duration = Duration::from_secs(40);
+
+/// Whether the window as it was drawn last has a card over the view.
+fn says_that_it_is_silent(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(window, |_, window, _| {
+        window.try_find("scene-card").is_some()
+    })
+    .unwrap()
+}
 
 /// The engine goes on only after all of this. Something in the app that waits for it would take
 /// until its limit.
@@ -30,6 +39,10 @@ fn nothing_in_the_app_waits_for_an_engine_that_hangs(cx: &mut TestAppContext) {
     key_down("z", window, cx);
     let began = Instant::now();
     for step in 0..MANY {
+        // From then on the clicks are for the words over the view, and the engine gets none of them.
+        if says_that_it_is_silent(window, cx) {
+            break;
+        }
         let at = inside + point(px(f32::from(step % 50)), px(0.));
         let mut person = VisualTestContext::from_window(window, cx);
         person.simulate_mouse_move(at, None, none);

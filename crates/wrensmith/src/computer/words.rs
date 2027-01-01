@@ -26,9 +26,8 @@ pub(super) fn name(part: Part) -> Text {
 pub(super) fn purpose(part: Part) -> Text {
     match part {
         Part::Rust => Text::new("computer.purpose.rust"),
-        Part::AppleTools | Part::VisualStudio | Part::CCompiler => {
-            Text::new("computer.purpose.linker")
-        }
+        Part::AppleTools | Part::VisualStudio => Text::new("computer.purpose.linker"),
+        Part::CCompiler => Text::new("computer.purpose.c_compiler"),
         Part::LinuxLibraries => Text::new("computer.purpose.linux_libraries"),
         Part::Git => Text::new("computer.purpose.git"),
         _ => Text::new("computer.purpose.unnamed"),
@@ -78,8 +77,21 @@ pub(crate) fn chosen_does_not_start(file: &Path) -> SharedString {
 
 fn unknown(why: &WhyUnknown) -> SharedString {
     match why {
-        WhyUnknown::DidNotStart(_) => Text::new("computer.unknown.did_not_start").into(),
+        WhyUnknown::DidNotStart(reason) => {
+            Text::new("computer.unknown.did_not_start_because").with(&[("reason", &shown(reason))])
+        }
+        WhyUnknown::NotStarted(Some(reason)) => {
+            Text::new("computer.unknown.not_started").with(&[("reason", &shown(reason))])
+        }
+        WhyUnknown::NotStarted(None) => Text::new("computer.unknown.did_not_start").into(),
+        WhyUnknown::CannotTell { is_held_up: true } => {
+            Text::new("computer.unknown.cannot_tell_held_up").into()
+        }
+        WhyUnknown::CannotTell { is_held_up: false } => {
+            Text::new("computer.unknown.cannot_tell").into()
+        }
         WhyUnknown::ChosenDoesNotStart(file) => chosen_does_not_start(file),
+        WhyUnknown::HeldUp => Text::new("computer.unknown.held_up").into(),
         WhyUnknown::TookTooLong => Text::new("computer.unknown.took_too_long").into(),
         WhyUnknown::GaveAnError(error) => {
             Text::new("computer.unknown.gave_an_error").with(&[("error", &shown(error))])

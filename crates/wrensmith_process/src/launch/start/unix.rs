@@ -10,7 +10,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 
 use super::hand_over::{Waiting, or_moved};
-use super::order::{IN_TERMINAL, VERSION, order};
+use super::order::{Form, order};
 use super::starter::{ANSWER, ORDER};
 use super::{Process, boxed};
 use crate::guard::BECOMES;
@@ -84,8 +84,8 @@ pub(in crate::launch) fn start(
     let mut attributes = PosixSpawnAttr::init()?;
     attributes.set_flags(PosixSpawnFlags::from_bits_retain(FLAGS))?;
     let place = app.place();
-    let version = terminal.map_or(VERSION, |_| IN_TERMINAL);
-    let arguments = [place.as_os_str(), BECOMES.as_ref(), version.as_ref()]
+    let form = Form::number(terminal.is_some());
+    let arguments = [place.as_os_str(), BECOMES.as_ref(), form.as_ref()]
         .map(|argument| CString::new(argument.as_bytes()));
     let arguments = arguments.into_iter().collect::<Result<Vec<_>, _>>()?;
     // The new process is the app until it becomes the program, so it loads as the app did.
@@ -254,11 +254,12 @@ mod tests {
                 id.get()
             )
         };
-        let started = spawn(blueprint, app, Box::new(|| {}), &known).map_err(|error| Failed {
-            is_silent: error.get_ref().and_then(|it| it.downcast_ref())
-                == Some(&crate::launch::AppProblem::Silent),
-            what: told(format!("no start: {error:?} ({error})")),
-        })?;
+        let started =
+            spawn(blueprint, app, Box::new(|| {}), &known, &|| true).map_err(|error| Failed {
+                is_silent: error.get_ref().and_then(|it| it.downcast_ref())
+                    == Some(&crate::launch::AppProblem::Silent),
+                what: told(format!("no start: {error:?} ({error})")),
+            })?;
         match started.life.wait(Duration::from_secs(60)) {
             Some(Ended::Code(0)) => Ok(()),
             ended => Err(Failed {

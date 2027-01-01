@@ -14,6 +14,7 @@
 
 mod button;
 mod notes;
+mod report;
 mod start;
 mod updater;
 mod window;
@@ -32,6 +33,7 @@ use wrensmith_update::{Asked, Keeper, Next, State, Step};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::preferences::{self, Preferences};
+use crate::work::Running;
 use crate::{process, tasks, tools};
 
 pub(crate) use button::{add as add_button, update_button};
@@ -62,6 +64,8 @@ pub(crate) struct Updating {
     shown: Option<(AnyWindowHandle, DialogId)>,
     /// Somebody saw the present state in the window.
     was_seen: bool,
+    /// Stands in the list of background work while a version is on its way.
+    report: Option<Running>,
 }
 
 /// Whether the updater is on its way.
@@ -106,7 +110,9 @@ pub(crate) fn the(cx: &mut App) -> Entity<Updating> {
         may_ask: false,
         shown: None,
         was_seen: false,
+        report: None,
     });
+    updating.update(cx, |_, cx| cx.observe_self(Updating::report).detach());
     cx.set_global(TheUpdating(updating.clone()));
     updating
 }

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Each job of the checks that uses Cargo needs this before the saved libraries, because their name holds CARGO_HOME:
+# https://github.com/Swatinem/rust-cache/blob/v2.9.3/README.md#cache-details
+name: Toolchain
+description: Installs the Rust of rust-toolchain.toml. On Windows it gives Cargo a folder on the faster disk.
+
+runs:
+  using: composite
+  steps:
+    # Cargo unpacks all libraries again in each job. That takes about 27 seconds on D: and 60 to 70 on C:, where the home folder is.
+    # Microsoft says the same for its Dev Drive: https://learn.microsoft.com/en-us/windows/dev-drive/#storing-package-cache-on-dev-drive
+    - name: A folder for Cargo
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # GitHub took this disk away once, for some weeks: https://github.com/actions/runner-images/issues/12416
+        if [ -d /d ]; then echo 'CARGO_HOME=D:\cargo' >> "$GITHUB_ENV"; fi
+    - name: Rust
+      shell: bash
+      run: rustup toolchain install

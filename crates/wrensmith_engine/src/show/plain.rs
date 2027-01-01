@@ -98,7 +98,8 @@ impl Plain {
     pub(crate) fn like(source: Option<&StandardMaterial>) -> Plain {
         let source = source.cloned().unwrap_or_default();
         let least = match source.alpha_mode {
-            AlphaMode::Opaque => 0.0,
+            // Bevy adds the light of a premultiplied one whatever its alpha is, so all of it can be seen.
+            AlphaMode::Opaque | AlphaMode::Premultiplied => 0.0,
             AlphaMode::Mask(least) => least,
             _ => NOTHING,
         };
@@ -139,6 +140,7 @@ mod tests {
             (AlphaMode::Mask(0.5), 0.6, true),
             (AlphaMode::Blend, 0.02, true),
             (AlphaMode::Add, 0.0, false),
+            (AlphaMode::Premultiplied, 0.0, true),
         ] {
             let holes = Plain::like(Some(&StandardMaterial {
                 base_color: Color::srgba(1.0, 1.0, 1.0, alpha),

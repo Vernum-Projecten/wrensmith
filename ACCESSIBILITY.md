@@ -6,8 +6,7 @@
 Everyone who wants to make a game should be able to use Wrensmith. This page says what we aim
 for, what works now and how you can report something that stands in your way.
 
-There is no release yet, so this page is about the code in this repository. It was last checked
-on 29 December 2026.
+This page is about version 0.1.0. It was last checked on 1 January 2027.
 
 ## What we aim for
 
@@ -24,11 +23,11 @@ WCAG, so we do not claim that it meets one.
 
 ## What works now
 
-The app has a main window without panels, its menus and an About window. For these parts:
+Version 0.1.0 has a list of projects, a main window with panels, menus, a command palette, settings and a 3D view. In these:
 
 - the app tells the system the role and name of its controls, through GPUI and
   [AccessKit](https://accesskit.dev);
-- automatic tests check these roles and names, the shortcuts, the contrast of the colours that we use, and that the text
+- automatic tests check names and roles in the main parts, the shortcuts, the contrast of the colours that we use, and that the text
   fits at 200 percent;
 - you choose light, dark or strong contrast, and the size, in the View menu.
 
@@ -36,13 +35,18 @@ The app has a main window without panels, its menus and an About window. For the
 
 - **Screen readers:** no person has tried the app with one yet. Our tests read what the app offers
   to the system, and cannot prove what Narrator, VoiceOver or Orca says.
-- **Settings of your system:** the app does not follow the contrast setting of Windows, macOS or
-  Linux, or the text size of Windows. Choose them in the View menu until
-  [this is built](https://github.com/Vernum-Projecten/wrensmith/issues/110).
+- **Contrast on KDE:** the app follows the contrast of macOS, Windows and GNOME. KDE tells no app which contrast it
+  has, so choose strong contrast in the View menu there.
+- **Pages of the settings:** with the arrow keys you see only the corners of the ring around the page that has the
+  focus. Enter or Space opens it, and then its row is filled. This
+  [waits for GPUI Kit](https://github.com/Vernum-Projecten/wrensmith/issues/412).
+- **A press that comes too early:** a question or a message takes no click, Enter or Space in its first half second,
+  so that a press for something else does not answer it. Nothing shows or says that a press was ignored. Press again.
+  This counts for a screen reader too.
 - **Small text:** a few labels inside components of GPUI Kit are 11 pixels at 100 percent. A larger
   interface size makes them larger too.
-- **The 3D view** is not built yet. A screen reader cannot read a picture, so the scene tree and
-  the inspector have to offer the same work in text.
+- **The 3D view** is a picture, and a screen reader cannot read it. The scene tree and the inspector have to offer the
+  same work in text, and they are planned for 0.2.0.
 
 ## Report a barrier
 

@@ -15,7 +15,7 @@ found this about Bevy 0.20.1:
 - A saved scene has no version. One type or value with an unknown name makes Bevy refuse the
   whole file. Bevy has no place for old names.
 - Nothing in Bevy says what a value is called for people, or its unit.
-- Bevy does not list 241 of its public components, and a few of those matter to people, such as the one
+- Bevy does not list 219 of its public components, and a few of those matter to people, such as the one
   that plays a sound file.
 - Between Bevy 0.19.1 and 0.20.1 our tool found 143 changes that can break a project.
   Many come from one move, such as a type with a new name.
@@ -29,6 +29,9 @@ found this about Bevy 0.20.1:
 3. **A check holds the three together.** It fails on a part without a place, a name that is gone,
    a value that is not there, and a change between two saved versions without a rule. It runs on
    each pull request that touches Bevy or the list, and it fails when the app has another Bevy.
+   The tool is built with every feature of Bevy that adds parts for a game. A feature that it does not use
+   stands with its reason in `data/bevy/features.toml`, and the check fails on one without. A game may use those as well. Until 2026-12-30
+   it used 77 of the 177 features, and nobody noticed that the ready cameras and Solari were missing.
 4. **We look ahead every week** at the Bevy that is being made. This blocks nothing. A run
    that cannot build the tool fails, so somebody hears of it.
 5. **Every change that breaks something gets a rule** in `data/bevy/moves/<version>.toml`: a new
@@ -39,6 +42,39 @@ found this about Bevy 0.20.1:
    between the old look and the new one. Values without a successor stay in the scene.
 7. **Parts that Bevy does not list** are added to the list by us when Bevy can read them. For the
    others, such as `Atmosphere`, we write the fields ourselves.
+   A part also says which features and which lines of code a game needs for it, and what a computer has to have.
+   Two programs hold that against Bevy:
+   - `check` reads the features from the source of Bevy, and what each of them asks from a graphics card. It fails
+     when a feature or `runs_on` is missing, and when nothing says why a feature is there. For a few parts the
+     source does not show it, because they are there without the feature and then do nothing. They stand in
+     `does_nothing`, with the feature.
+   - `prove` builds a program with each line of code exactly as a person gets it, so a plugin that Bevy does not have
+     stops it. Then it starts a small game for each part that a person can add, without a window. There are three
+     answers: fine, wrong, or not tried with the reason. A part is only fine when it is still there after 30 pictures,
+     the game ends by its own word, the log has no warning or error that the same game without the part does not have,
+     and something in Bevy reads the part on that thing. `tools/bevy-values/prove.toml` has what it needs for that: the
+     thing that gets each part, a value where Bevy has none for other programs, what Bevy says when nobody did what
+     `before` asks, and why a part is not tried. A reason that is no longer true fails too, and so does a part that is
+     not tried without standing in `not_tried`. Parts for rays may stay out where a graphics card cannot do it, and not
+     in the job at GitHub, whose driver can. A part with lines of code is tried without them as well, and then it
+     may not work. Before all that, it starts some games with a mistake, and it has to find each one.
+   - Each system tells Bevy what it reads, and `prove` asks for that. Bevy hides it for a system that brings parts to
+     the drawing side, and for an observer. For those `prove.toml` names the system in `read_by`, and `prove` only sees
+     that Bevy has a system with that name. `beside` names what else the thing has to have. Both come from reading the
+     source.
+
+   This cannot see everything. A person has to read the source for these: a unit, a `before` or a line of code about
+   which Bevy says nothing when it is missing, and a picture that is wrong. A system can also read a part on a thing
+   where a person still sees nothing of it, such as a colour without a shape. On 1 January 2027 we put each part of a
+   thing that needs no code on up to four other things, 508 times in all. Of those, 141 still passed, with 45 parts.
+   Many of them work anywhere or bring along what they need, such as a lamp. Others are only read there, and a person
+   sees nothing. We looked at those by hand and wrote `beside` for the ones that we found. `alone` in `prove.toml` marks the parts that nothing reads in such a game. The tool has every feature on, so
+   only `check` sees that one is missing in `needs`. What needs a graphics card that the computer lacks is not tried.
+   DLSS is never built, because of its SDK. Both programs run when the list or the version of Bevy changes, and not in
+   every pull request.
+   For a part without a start value in Bevy, the list says which values the person gives (`choose`) and what the
+   app fills in (`start`), and `check` fails when a value has neither. `prove` adds the part with what stands in
+   `start`, and with values of its own for `choose`. `app` says it when the app has to add a part in another way.
 8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
    the names it can change safely. The agent can do the rest, and the build and the pictures
    show the result.

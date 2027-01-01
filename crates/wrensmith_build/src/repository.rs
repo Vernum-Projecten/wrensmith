@@ -7,8 +7,7 @@ use wrensmith_process::{Ended, Program, Programs};
 use wrensmith_project::readable;
 use wrensmith_project::trust::TrustedProject;
 
-use crate::ask::{Answer, answer};
-use crate::computer::ask_there;
+use crate::ask::{Answer, Tools, answer};
 use crate::computer::{self, Places, State};
 
 /// What came of starting a repository.
@@ -56,7 +55,7 @@ pub fn start_repository(
     if let Some(folder) = root.ancestors().find(is_repository) {
         return Ok(Repository::AlreadyIn(readable(folder).into_owned()));
     }
-    match computer::in_the_way_of_git(programs, places) {
+    match computer::in_the_way_of_git(Tools::to_the_end(programs, places)) {
         None => {}
         Some(State::Unknown(_)) => return Err(RepositoryError::NoAnswer),
         Some(_) => return Err(RepositoryError::NoGit),
@@ -64,13 +63,15 @@ pub fn start_repository(
     if project.refuses_a_repository().is_some() {
         return Err(RepositoryError::AnotherOwner);
     }
-    match answer(programs.make_repository(project)) {
+    match answer(programs.make_repository(project), &|| true) {
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
         Answer::NotFound | Answer::NotSeen => Err(RepositoryError::NoGit),
-        Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
-            Err(RepositoryError::NoAnswer)
-        }
+        Answer::Refused(_)
+        | Answer::NotStarted(_)
+        | Answer::ChosenDoesNotStart(_)
+        | Answer::HeldUp
+        | Answer::TookTooLong => Err(RepositoryError::NoAnswer),
     }
 }
 
@@ -99,12 +100,13 @@ pub enum FilesUnknown {
 ///
 /// Returns a [`FilesUnknown`] when Git did not say it about both.
 pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>, FilesUnknown> {
-    match computer::in_the_way_of_git(programs, places) {
+    match computer::in_the_way_of_git(Tools::to_the_end(programs, places)) {
         None => {}
         Some(State::Unknown(_)) => return Err(FilesUnknown::NoAnswer),
         Some(_) => return Err(FilesUnknown::NoGit),
     }
-    let ask = |what| match ask_there(programs, places, Program::named("git"), &["var", what]) {
+    let tools = Tools::to_the_end(programs, places);
+    let ask = |what| match tools.ask(Program::named("git"), &["var", what]) {
         Answer::Said {
             ended,
             text,
@@ -118,9 +120,11 @@ pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>
             _ => Err(FilesUnknown::NoAnswer),
         },
         Answer::NotFound | Answer::NotSeen => Err(FilesUnknown::NoGit),
-        Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
-            Err(FilesUnknown::NoAnswer)
-        }
+        Answer::Refused(_)
+        | Answer::NotStarted(_)
+        | Answer::ChosenDoesNotStart(_)
+        | Answer::HeldUp
+        | Answer::TookTooLong => Err(FilesUnknown::NoAnswer),
     };
     let of_the_computer = ask("GIT_CONFIG_SYSTEM")?;
     let of_the_user = ask("GIT_CONFIG_GLOBAL")?;

@@ -1,19 +1,33 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use bevy::app::First;
 use bevy::asset::Assets;
+use bevy::camera::{Camera, OrthographicProjection, Projection};
 use bevy::color::color_difference::EuclideanDistance as _;
 use bevy::color::{Color, ColorToComponents as _, LinearRgba, Oklaba};
+use bevy::ecs::query::With;
+use bevy::ecs::world::World;
 use bevy::math::{Mat3, Vec3};
+use bevy::mesh::Mesh3d;
 use bevy::pbr::StandardMaterial;
 use bevy::pbr::wireframe::WireframeConfig;
+use bevy::render::RenderApp;
+use bevy::transform::components::Transform;
 use wrensmith_link::message::{HelperKind, Refusal, Shading, ViewChange};
 
+use super::sample::{Samples, go_on};
 use super::{AXES, Shown};
+use crate::desk;
 use crate::pace::tests::round;
 use crate::questions::change_view;
-use crate::tools::table::{Table, camera, thing};
+use crate::scene::Files;
+use crate::tools::table::{Held, Table, camera, thing};
 use crate::tools::{darker, lighter};
+use crate::view::ViewCamera;
 
 fn table() -> Table {
     Table::with(&[camera(), thing("Box", [0.0; 3], "")], &["Box"])
@@ -131,4 +145,100 @@ fn everybody_can_tell_the_axes_apart() {
             assert!(apart > 0.2, "{one:?} and {other:?}: {apart}");
         }
     }
+}
+
+/// A view at rest in which the first pictures of the tools are about to be drawn.
+fn before_the_samples() -> Table {
+    let mut table = table();
+    assert!(table.app.get_sub_app(RenderApp).is_none(), "nothing draws");
+    table.app.add_systems(First, go_on);
+    table.rest();
+    table.app.insert_resource(Samples::new());
+    table
+}
+
+fn draws_samples(table: &Table) -> bool {
+    table.app.world().resource::<Samples>().are_drawn()
+}
+
+/// Whatever Bevy asks the graphics card for while a sample is drawn counts as a part of the sample.
+#[test]
+fn nothing_new_shows_beside_a_sample() {
+    type Change = fn(&mut World);
+    let changes: [(&str, Change); 6] = [
+        ("another scene", |world| {
+            Held::new("#Thing").show(world, &desk::scene());
+        }),
+        ("the camera moves", |world| {
+            let mut eyes = world.query_filtered::<&mut Transform, With<ViewCamera>>();
+            eyes.single_mut(world).expect("a camera").translation.x += 1.0;
+        }),
+        ("another lens", |world| {
+            let mut eyes = world.query_filtered::<&mut Projection, With<ViewCamera>>();
+            let straight = OrthographicProjection::default_3d();
+            *eyes.single_mut(world).expect("a camera") = Projection::Orthographic(straight);
+        }),
+        ("a thing moves", |world| {
+            let mut boxes = world.query_filtered::<&mut Transform, With<Mesh3d>>();
+            for mut place in boxes.iter_mut(world) {
+                place.translation.x += 1.0;
+            }
+        }),
+        ("a material comes", |world| {
+            let materials = world.resource_mut::<Assets<StandardMaterial>>();
+            materials.into_inner().add(StandardMaterial::default());
+        }),
+        ("another look", |world| {
+            let shading = ViewChange::Shading(Shading::Unlit);
+            change_view(world, &[shading]).expect("it changes");
+        }),
+    ];
+    for (what, change) in changes {
+        let mut table = before_the_samples();
+        table.rounds(1);
+        assert!(draws_samples(&table), "{what}: the view rests");
+        change(table.app.world_mut());
+        table.rounds(1);
+        assert!(!draws_samples(&table), "{what}");
+        let comes_back = (0..100).any(|_| {
+            table.rounds(1);
+            draws_samples(&table)
+        });
+        assert!(comes_back, "{what}: the view rests again");
+    }
+}
+
+/// The cameras of the tools start to draw for it, and that must not stop it again.
+#[test]
+fn each_sample_comes_to_its_end() {
+    let mut table = before_the_samples();
+    table.rounds(1);
+    assert!(draws_samples(&table));
+    let world = table.app.world_mut();
+    let mut cameras = world.query_filtered::<&Camera, With<super::Helper>>();
+    let active = cameras.iter(world).filter(|camera| camera.is_active);
+    assert_eq!(active.count(), 2, "the line and the handles");
+    let seen = (0..10).filter(|_| {
+        table.rounds(1);
+        draws_samples(&table)
+    });
+    assert!((1..10).contains(&seen.count()), "it takes a few rounds");
+    table.rest();
+    assert!(!draws_samples(&table));
+}
+
+/// A mesh can be there long before the material that it names.
+#[test]
+fn a_sample_waits_for_every_file_of_the_scene() {
+    let mut table = before_the_samples();
+    let waits = Arc::new(AtomicBool::new(true));
+    let answer = Arc::clone(&waits);
+    let files = table.app.world().resource::<Files>().clone();
+    let answer = Arc::new(move || answer.load(Ordering::Relaxed));
+    files.loading().ask_whether_it_waits(answer);
+    table.rounds(3);
+    assert!(!draws_samples(&table), "a file is not there");
+    waits.store(false, Ordering::Relaxed);
+    table.rounds(1);
+    assert!(draws_samples(&table));
 }

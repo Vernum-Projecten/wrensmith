@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP, SIGTTIN, SIGTTOU};
 
-use super::order::{IN_TERMINAL, Order, READY, UNKNOWN, VERSION};
+use super::order::{AROUND, Form, HERE, Order, READY, UNKNOWN};
 
 /// The number of the file with the order.
 pub(super) const ORDER: RawFd = 3;
@@ -26,13 +26,20 @@ pub(crate) fn become_program(version: Option<OsString>) {
         return;
     };
     let version = version.unwrap_or_default();
-    let failed = if version == VERSION || version == IN_TERMINAL {
-        Order::read(order).and_then(|order| follow(order, &mut answer, version == IN_TERMINAL))
-    } else {
-        answer.write_all(&[UNKNOWN])
+    let failed = match Form::of(&version) {
+        Some(form) => wait_and_follow(form, order, &mut answer),
+        None => answer.write_all(&[UNKNOWN]),
     };
     // NOTE: an app that is gone does not need to know it.
     drop(failed);
+}
+
+fn wait_and_follow(form: Form, order: File, answer: &mut File) -> io::Result<()> {
+    if form.says_here {
+        answer.write_all(&[HERE])?;
+    }
+    // When nobody wants the program any more, this ends here.
+    follow(Order::read(order)?, answer, form)
 }
 
 /// Returns the order and the place for the answer. The program will not get them.
@@ -52,7 +59,7 @@ fn files() -> Option<(File, File)> {
     clippy::disallowed_types,
     reason = "this is the one place that starts programs"
 )]
-fn follow(order: Order, answer: &mut File, in_terminal: bool) -> io::Result<()> {
+fn follow(order: Order, answer: &mut File, form: Form) -> io::Result<()> {
     use std::os::unix::process::CommandExt as _;
     let mut command = std::process::Command::new(order.program);
     command
@@ -60,21 +67,30 @@ fn follow(order: Order, answer: &mut File, in_terminal: bool) -> io::Result<()> 
         // macOS takes some variables away from the app, and the app adds one when it loads.
         .env_clear()
         .envs(order.environment);
-    let there = std::env::set_current_dir(order.folder)
-        .and_then(|()| if in_terminal { take_terminal() } else { Ok(()) });
+    let there = std::env::set_current_dir(order.folder).and_then(|()| {
+        if form.in_terminal {
+            take_terminal()
+        } else {
+            Ok(())
+        }
+    });
     // Nobody would end the program when the app is gone. This comes as late as it can.
     if std::os::unix::process::parent_id() != order.app {
         return Ok(());
     }
     answer.write_all(&[READY])?;
-    let error = match there {
-        Ok(()) => command.exec(),
-        Err(error) => error,
+    let (error, is_around) = match there {
+        Ok(()) => (command.exec(), false),
+        Err(error) => (error, true),
     };
     let number = error
         .raw_os_error()
         .unwrap_or(rustix::io::Errno::INVAL.raw_os_error());
-    answer.write_all(&number.to_ne_bytes())
+    answer.write_all(&number.to_ne_bytes())?;
+    if is_around && form.says_here {
+        answer.write_all(&[AROUND])?;
+    }
+    Ok(())
 }
 
 /// Makes the terminal the input and output, and the one terminal of this session.
@@ -105,32 +121,74 @@ fn hear_signals_again() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::io::Read as _;
+    use std::os::fd::OwnedFd;
 
     use super::*;
+
+    /// An update can replace the file of 0.1.0 while that app runs, and it waits for no first word.
+    #[test]
+    fn only_an_app_that_asks_for_it_hears_that_the_process_is_there() {
+        use super::super::order::HERE;
+        for (number, first) in [("1", &[][..]), ("3", &[HERE][..])] {
+            let (order, mut ours) = io::pipe().expect("a pipe");
+            let (mut from, to) = io::pipe().expect("a pipe");
+            let [order, mut to] =
+                [order.into(), to.into()].map(|it: std::os::fd::OwnedFd| File::from(it));
+            // Nobody is its parent with this number, so nothing starts.
+            let written = Order {
+                app: u32::MAX,
+                folder: "/".into(),
+                program: "/no/such/program".into(),
+                arguments: Vec::new(),
+                environment: Vec::new(),
+            };
+            ours.write_all(&written.written().expect("an order"))
+                .expect("a pipe");
+            drop(ours);
+            let form = Form::of(number.as_ref()).expect("a form");
+            wait_and_follow(form, order, &mut to).expect("an answer");
+            drop(to);
+            let mut answer = Vec::new();
+            from.read_to_end(&mut answer).expect("an answer");
+            assert_eq!(answer, first, "{number}");
+        }
+    }
 
     /// The app was killed after it gave the order, so nobody would end the program.
     #[test]
     fn nothing_starts_for_an_app_that_is_gone() {
-        let order = |app| Order {
+        assert_eq!(said(u32::MAX, "/", "3"), b"");
+    }
+
+    /// The number of the system stands for the program, unless a sign behind it says something else. An older app
+    /// does not know that sign.
+    #[test]
+    fn a_number_says_whether_it_is_about_the_program() {
+        let missing = rustix::io::Errno::NOENT.raw_os_error().to_ne_bytes();
+        let parent = std::os::unix::process::parent_id();
+        let program = [&[READY], &missing[..]].concat();
+        let around = [&program[..], &[AROUND]].concat();
+        assert_eq!(said(parent, "/no/such/folder", "3"), around);
+        assert_eq!(said(parent, "/no/such/folder", "1"), program);
+        assert_eq!(said(parent, "/", "3"), program);
+    }
+
+    /// Returns what a process says with an order for a program that does not exist, so it stays itself.
+    fn said(app: u32, folder: &str, number: &str) -> Vec<u8> {
+        let order = Order {
             app,
-            folder: "/".into(),
-            // This process stays itself, because there is no such program.
+            folder: folder.into(),
             program: "/no/such/program".into(),
             arguments: Vec::new(),
             environment: Vec::new(),
         };
-        let answer = |app| {
-            let (mut from, to) = io::pipe().expect("a pipe");
-            let mut to = File::from(std::os::fd::OwnedFd::from(to));
-            follow(order(app), &mut to, false).expect("an answer");
-            drop(to);
-            let mut answer = Vec::new();
-            from.read_to_end(&mut answer).expect("an answer");
-            answer
-        };
-        assert_eq!(answer(u32::MAX), b"");
-        let missing = rustix::io::Errno::NOENT.raw_os_error().to_ne_bytes();
-        let parent = std::os::unix::process::parent_id();
-        assert_eq!(answer(parent), [&[READY], &missing[..]].concat());
+        let form = Form::of(number.as_ref()).expect("a form");
+        let (mut from, to) = io::pipe().expect("a pipe");
+        let mut to = File::from(OwnedFd::from(to));
+        follow(order, &mut to, form).expect("an answer");
+        drop(to);
+        let mut answer = Vec::new();
+        from.read_to_end(&mut answer).expect("an answer");
+        answer
     }
 }

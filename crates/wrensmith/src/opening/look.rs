@@ -72,6 +72,30 @@ pub(super) enum Answer {
     Ask(Box<Asked>),
 }
 
+impl Answer {
+    /// Returns the project for a person who does not trust it, whatever they said about it earlier.
+    pub(super) fn without_trust(self) -> Found {
+        match self {
+            Self::Trusted(found, _) => Found {
+                agreed: None,
+                ..*found
+            },
+            Self::Ask(asked) => asked.without_trust(),
+        }
+    }
+}
+
+impl Asked {
+    /// Returns the project for a person who does not trust it.
+    pub(super) fn without_trust(&self) -> Found {
+        Found {
+            root: self.question.root.clone(),
+            game: self.game.clone(),
+            agreed: None,
+        }
+    }
+}
+
 /// Takes what a question about Git needs from a project that is trusted.
 pub(super) fn about_git(found: Found) -> Option<Asked> {
     let agreed = found.agreed?;

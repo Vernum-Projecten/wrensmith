@@ -41,6 +41,8 @@ pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
 pub(crate) use problems::{Problems, tell_about_the_folder};
 pub(crate) use shown::ShownScene;
+#[cfg(test)]
+pub(crate) use source::Loader;
 
 use crate::gaze::Kept;
 use crate::select::Selected;

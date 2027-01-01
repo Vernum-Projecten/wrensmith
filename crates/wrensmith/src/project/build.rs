@@ -89,6 +89,10 @@ pub(crate) enum Why {
     Build(Failure),
     /// The app can start nothing. A message says why.
     NoPrograms,
+    /// A person stopped the look at the tools in another window.
+    NotLooked,
+    /// The computer held up its start for too long. The next try can go well.
+    HeldUp,
     /// Something else, in the words of the system.
     Other(SharedString),
 }
@@ -117,12 +121,20 @@ impl Project {
             return;
         }
         self.let_go_of_the_build();
+        self.report(cx);
         self.build = Told {
             shows_details: self.build.shows_details,
             ..Told::default()
         };
         self.stage = Stage::Checking;
+        self.report_a_build(cx);
         cx.notify();
+        // A person can have stopped the last check.
+        self.computer.update(cx, |computer, cx| {
+            if !computer.is_checked() {
+                computer.check(cx);
+            }
+        });
         self.the_computer_changed(cx);
     }
 
@@ -133,6 +145,11 @@ impl Project {
         }
         let computer = self.computer.read(cx);
         if !computer.is_checked() {
+            // Somebody stopped it on the page Setup, so no answer comes any more.
+            if !computer.is_checking() && matches!(self.stage, Stage::Checking) {
+                self.stage = Stage::NotStarted(Why::NotLooked);
+                cx.notify();
+            }
             return;
         }
         if computer.missing().is_empty() {
@@ -145,6 +162,8 @@ impl Project {
 
     fn run_cargo(&mut self, cx: &mut Context<Self>) {
         self.stage = Stage::Checking;
+        // It also begins here, when somebody installed what was missing.
+        self.report_a_build(cx);
         let programs = tools::programs(cx);
         let folder = self.root.folder().join("target");
         // NOTE: no specification governs this: our own design. Cargo can be told to build
@@ -227,6 +246,8 @@ impl Project {
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
+        // The game can start right after this, and the list tells about the build.
+        self.report(cx);
         cx.notify();
         // The task ends after this, so other work may take its place.
         self.work = None;
@@ -248,6 +269,10 @@ impl Project {
                 running.is_stopping = true;
             }
             Stage::Checking | Stage::PartsMissing => {
+                // It ends at once, and the list says that a person wanted it.
+                if let Some(report) = &self.report {
+                    report.stopping(cx);
+                }
                 self.work = None;
                 self.stage = Stage::Stopped;
             }
@@ -344,6 +369,7 @@ pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
             Why::Other(computer::chosen_does_not_start(&file))
         }
         NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
+        NotStarted::Cargo(StartError::NoAnswer(_)) => Why::HeldUp,
         NotStarted::Cargo(
             error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),
         ) => {

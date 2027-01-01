@@ -11,6 +11,8 @@
 //!    limit.
 //! 4. [`crash::CrashReports`] writes a file when our code panics.
 //!
+//! While it runs, [`look`] says how the system wants an app to look.
+//!
 //! Everything stays on the computer. Nothing here sends anything.
 //!
 //! # What may never be logged
@@ -24,6 +26,7 @@ mod clock;
 pub mod crash;
 mod home;
 pub mod logs;
+pub mod look;
 pub mod run;
 pub mod start;
 

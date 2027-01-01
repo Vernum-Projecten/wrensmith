@@ -4,17 +4,18 @@
 //! Reads the source of Bevy, for the parts that a running Bevy does not list.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use proc_macro2::TokenTree;
 use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Fields, Item, Meta, Token, Visibility};
 
+use crate::gate::Gate;
 use crate::snapshot::Source;
 
 /// The public types of one crate, and which of them are components or resources.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Crate {
     types: BTreeMap<String, Source>,
     roles: BTreeMap<String, &'static str>,
@@ -22,30 +23,73 @@ pub struct Crate {
     pub starts: BTreeMap<String, String>,
     /// The values with a name that belong to a type, such as `SunDisk` and `EARTH`.
     named: BTreeMap<(String, String), String>,
+    gates: BTreeMap<String, Gate>,
+    /// The values and choices with a gate of their own, by type and name.
+    values: BTreeMap<(String, String), Gate>,
+    seen: BTreeSet<PathBuf>,
 }
 
 impl Crate {
-    /// Reads every file of a folder.
+    /// Reads the source of a crate, from its `lib.rs` along every `mod`, and then what a macro hides.
     ///
     /// # Errors
     ///
     /// When a file cannot be read or is no Rust.
-    pub fn read_folder(&mut self, folder: &Path) -> Result<(), String> {
+    pub fn read_crate(&mut self, folder: &Path) -> Result<(), String> {
+        self.read_file(&folder.join("lib.rs"), folder, &Gate::Open)?;
+        self.read_rest(folder)
+    }
+
+    fn read_file(&mut self, file: &Path, inside: &Path, gate: &Gate) -> Result<(), String> {
+        if !self.seen.insert(file.to_owned()) {
+            return Ok(());
+        }
+        let wrong = |error: String| format!("{}: {error}", file.display());
+        let text = std::fs::read_to_string(file).map_err(|error| wrong(error.to_string()))?;
+        let it = syn::parse_file(&text).map_err(|error| wrong(error.to_string()))?;
+        if only_in_tests(&it.attrs) {
+            return Ok(());
+        }
+        let gate = gate.clone().and(Gate::of(&it.attrs));
+        self.items(it.items, inside, &gate)
+    }
+
+    /// Some modules stand in a macro, so the way along `mod` does not find them.
+    fn read_rest(&mut self, folder: &Path) -> Result<(), String> {
         let wrong = |error: std::io::Error| format!("{}: {error}", folder.display());
-        for entry in std::fs::read_dir(folder).map_err(wrong)? {
-            let path = entry.map_err(wrong)?.path();
+        let entries = std::fs::read_dir(folder).map_err(wrong)?;
+        let paths: Result<Vec<PathBuf>, _> = entries.map(|it| it.map(|it| it.path())).collect();
+        let mut paths = paths.map_err(wrong)?;
+        paths.sort();
+        for path in paths {
             let name = path.file_stem().unwrap_or_default();
             if name == "test" || name == "tests" {
                 continue;
             }
             if path.is_dir() {
-                self.read_folder(&path)?;
+                self.read_rest(&path)?;
             } else if path.extension().is_some_and(|it| it == "rs") {
-                let text = std::fs::read_to_string(&path).map_err(wrong)?;
-                self.read(&text)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                let inside = if name == "mod" {
+                    folder.to_owned()
+                } else {
+                    path.with_extension("")
+                };
+                self.read_file(&path, &inside, &Gate::Open)?;
             }
         }
+        Ok(())
+    }
+
+    /// Reads a `mod name;`, which can stand in two places.
+    fn read_module(&mut self, it: &syn::ItemMod, inside: &Path, gate: &Gate) -> Result<(), String> {
+        let name = it.ident.to_string();
+        let folder = inside.join(&name);
+        for file in [inside.join(format!("{name}.rs")), folder.join("mod.rs")] {
+            if file.is_file() {
+                return self.read_file(&file, &folder, gate);
+            }
+        }
+        // The file has another name, and `read_rest` finds it.
         Ok(())
     }
 
@@ -70,26 +114,30 @@ impl Crate {
         }
     }
 
-    fn read(&mut self, text: &str) -> syn::Result<()> {
-        self.items(syn::parse_file(text)?.items);
-        Ok(())
-    }
-
-    fn items(&mut self, items: Vec<Item>) {
+    fn items(&mut self, items: Vec<Item>, inside: &Path, around: &Gate) -> Result<(), String> {
         for item in items {
             match item {
                 Item::Mod(it) if !only_in_tests(&it.attrs) => {
-                    self.items(it.content.map(|(_, items)| items).unwrap_or_default());
+                    let gate = around.clone().and(Gate::of(&it.attrs));
+                    match it.content {
+                        Some((_, items)) => {
+                            self.items(items, &inside.join(it.ident.to_string()), &gate)?;
+                        }
+                        None => self.read_module(&it, inside, &gate)?,
+                    }
                 }
                 Item::Struct(it) if is_public(&it.vis) => {
                     let mut source = Source::default();
                     fields(&it.fields, "", true, &mut source.fields);
-                    self.add(it.ident.to_string(), &it.attrs, source);
+                    self.gate_values(&it.ident, &it.fields, "");
+                    self.add(it.ident.to_string(), &it.attrs, source, around);
                 }
                 Item::Enum(it) if is_public(&it.vis) => {
                     let mut source = Source::default();
                     for choice in &it.variants {
                         let name = choice.ident.to_string();
+                        self.gate_value(&it.ident, name.clone(), &choice.attrs);
+                        self.gate_values(&it.ident, &choice.fields, &format!("{name}."));
                         fields(
                             &choice.fields,
                             &format!("{name}."),
@@ -101,7 +149,7 @@ impl Crate {
                         }
                         source.choices.push(name);
                     }
-                    self.add(it.ident.to_string(), &it.attrs, source);
+                    self.add(it.ident.to_string(), &it.attrs, source, around);
                 }
                 Item::Impl(it) => {
                     if it.trait_.is_none() {
@@ -123,6 +171,29 @@ impl Crate {
                 _ => {}
             }
         }
+        Ok(())
+    }
+
+    fn gate_values(&mut self, of: &syn::Ident, fields: &Fields, before: &str) {
+        for (at, field) in fields.iter().enumerate() {
+            let name = field.ident.as_ref();
+            let name = name.map_or_else(|| at.to_string(), ToString::to_string);
+            self.gate_value(of, format!("{before}{name}"), &field.attrs);
+        }
+    }
+
+    fn gate_value(&mut self, of: &syn::Ident, name: String, attributes: &[Attribute]) {
+        let gate = Gate::of(attributes);
+        if gate != Gate::Open {
+            self.values.insert((of.to_string(), name), gate);
+        }
+    }
+
+    /// What the crate needs for a type, and for each of its values that needs more.
+    pub fn gates(&self, ty: &str) -> (Gate, Vec<(&String, &Gate)>) {
+        let values = self.values.iter().filter(|((of, _), _)| of == ty);
+        let values = values.map(|((_, name), gate)| (name, gate)).collect();
+        (self.gates.get(ty).cloned().unwrap_or_default(), values)
     }
 
     fn remember_names(&mut self, it: &syn::ItemImpl) {
@@ -141,7 +212,7 @@ impl Crate {
         }
     }
 
-    fn add(&mut self, name: String, attributes: &[Attribute], mut source: Source) {
+    fn add(&mut self, name: String, attributes: &[Attribute], mut source: Source, around: &Gate) {
         if only_in_tests(attributes) {
             return;
         }
@@ -160,6 +231,12 @@ impl Crate {
                 source.brings.extend(required(list));
             }
         }
+        let gate = around.clone().and(Gate::of(attributes));
+        let gate = match self.gates.remove(&name) {
+            Some(other) => other.or(gate),
+            None => gate,
+        };
+        self.gates.insert(name.clone(), gate);
         let known = self.types.entry(name).or_default();
         known.fields.extend(source.fields);
         known.brings.extend(source.brings);
@@ -275,14 +352,17 @@ fn fields(from: &Fields, before: &str, public_only: bool, out: &mut BTreeMap<Str
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::Crate;
+    use crate::gate::Gate;
 
     #[test]
     fn finds_every_way_to_write_a_component() {
         let mut found = Crate::default();
         found
-            .read(
-                "#[cfg(test)] mod test;
+            .items(
+                syn::parse_file("#[cfg(test)] mod test;
                 #[derive(Clone, ecs::Component)] #[require(Place, Shown(x), a::Name { y: 1, z: 2 }, Last)]
                 pub struct Lamp { pub power: Option<f32>, own: u8 }
                 #[cfg_attr(feature = \"x\", derive(Component, Default), reflect(A))] pub struct OneLine; #[derive(Debug)] pub struct Plain;
@@ -290,13 +370,24 @@ mod tests {
                 impl Default for Lamp { fn default() -> Self { Self::DIM } } impl Lamp { const DIM: Self = Self { power: Self::LOW }; const LOW: u8 = 1; }
                 pub struct ByHand; impl<T> Component for ByHand {}
                 #[derive(Component)] struct Own;
-                #[cfg(test)] mod tests { #[derive(Component)] pub struct InTest; }",
+                #[cfg(test)] mod tests { #[derive(Component)] pub struct InTest; }
+                #[cfg(feature = \"far\")] pub mod far { #[derive(Component)] pub struct Star { pub a: u8, #[cfg(feature = \"hot\")] pub b: u8 } }")
+                .unwrap()
+                .items,
+                Path::new(""),
+                &Gate::Open,
             )
             .unwrap();
+        let (gate, values) = found.gates("Star");
+        assert_eq!(gate, Gate::Feature("far".to_owned()));
+        assert_eq!(
+            values,
+            [(&"b".to_owned(), &Gate::Feature("hot".to_owned()))]
+        );
         found.follow_names();
         let parts: Vec<_> = found.parts().collect();
         let names: Vec<&str> = parts.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["ByHand", "Lamp", "Look", "OneLine"]);
+        assert_eq!(names, ["ByHand", "Lamp", "Look", "OneLine", "Star"]);
         let lamp = &parts[1].1;
         assert_eq!(lamp.fields.keys().collect::<Vec<_>>(), ["power"]);
         assert_eq!(lamp.fields["power"], "Option<f32>");

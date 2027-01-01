@@ -176,6 +176,7 @@ fn start_guard(setup: &Setup, app: &App) -> io::Result<Guard> {
         Box::new(|| {}),
         // It ends by itself with the app, because the app has the other end of its input.
         &|_| Ok(()),
+        &|| true,
     )?;
     let mut pipe = started
         .input

@@ -8,8 +8,8 @@ use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::{ActiveTheme, Selectable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, rems,
+    IntoElement, Overflow, ParentElement, Render, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, rems,
 };
 
 use super::list::ProjectList;
@@ -125,16 +125,19 @@ impl Home {
     fn bar(&self) -> impl IntoElement + use<> {
         let items = self.items().map(|item| {
             let go = item.go;
-            SidebarMenuItem::new(SharedString::from(item.name))
-                .id(item.id)
+            let mut row = SidebarMenuItem::new(SharedString::from(item.name));
+            // GPUI Kit 1.2.0 cuts the ring of the focus off here.
+            row.style().overflow.x = Some(Overflow::Visible);
+            row.id(item.id)
                 .icon(item.icon)
                 .active(item.is_active)
                 .on_click(move |_, window, cx| window.dispatch_action(go(), cx))
         });
         Sidebar::new("home-bar")
             .collapsible(false)
-            .w(rems(14.))
-            .child(SidebarMenu::new().children(items))
+            .w(rems(14.5))
+            // The list around it cuts as well, so the ring gets room.
+            .child(SidebarMenu::new().px_1().children(items))
     }
 
     /// The Sidebar of GPUI Kit 1.2.0 has one width in pixels for its icons, and cuts large ones.

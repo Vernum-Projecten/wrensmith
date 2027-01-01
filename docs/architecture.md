@@ -344,6 +344,10 @@ cameras, picking, reflection and Remote Protocol
 Builds, imports, exports, tests and AI tasks are jobs with a name, progress, a result
 and a way to stop. The shell shows them in one list. No job blocks the window.
 
+The list is the module `work` of the app. It starts and stops nothing itself. Whoever does the work
+keeps a `Running` as long as it goes on, tells it how far it is, and says how it ended. When that is
+dropped, such as with the window of a project, the work stands in the list as stopped.
+
 ### Tools per area
 
 Physics, controls, path finding, sound and the other areas each have one chosen
@@ -384,7 +388,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
   order from a pipe and becomes the program. The app first tells the guard and the file about the
-  process, and gives the order after that. When the app is gone by then, the pipe closes and nothing
+  process. The process says when it is there, and only then the app gives the order. When the app is gone by then, the pipe closes and nothing
   starts. So no program runs that nobody knows. The order holds the arguments and variables, because
   macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
   the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
@@ -392,7 +396,10 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
   programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
   an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
-  that it is `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before. The app never copies itself with `fork`. macOS runs code of its own in such a
+  that it is `StartError::NoAnswer`, and so is a start for which the computer has no memory, process or open file
+  left. The app then says to try again in a moment. A full computer can hold up every start, also one of `/usr/bin/true`, for 50 seconds and more (measured on
+  2027-01-01 with a guard against malware). `Programs::start_while` lets the person stop the wait before, and a program
+  that had no order by then never runs. The app never copies itself with `fork`. macOS runs code of its own in such a
   copy, and ends it when another thread was just setting up a part of the system, such as a watch on
   files.
 - **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.
@@ -475,7 +482,8 @@ settings.
   every other program ended. That happens when a person quits or restarts. When the system ends the app, the
   version waits for the next end, because the system gives only seconds.
 - **Restarting.** The window first names each game and build that a restart ends. When the new version cannot
-  take its place, the old one starts again and says so.
+  take its place, the old one starts again and says so. The app that ends writes down which projects are open,
+  and the next one opens them, with the trust that they had.
 - **No window at all.** The app counts starts that showed no window. A start while another one is still
   opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
 
@@ -729,7 +737,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, a program is in its job from the start, and the regional format of the person. Our only `unsafe` code | No |
+| `wrensmith_windows` | Our own calls to Windows: programs in the terminal hear Ctrl+C, a program is in its job from the start, the regional format of the person, and the contrast and text size of the system. Our only `unsafe` code | No |
 | `wrensmith_moment` | Days and times in the language of the app, with the region, clock and calendar of the person | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |

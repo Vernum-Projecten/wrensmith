@@ -115,7 +115,7 @@ fn usual(setting: Name) -> Option<SharedString> {
     let text = match setting {
         Name::Theme | Name::Language => Text::new("editor_settings.follow_system"),
         Name::Git | Name::Cargo | Name::Shortcuts => return None,
-        Name::Contrast => Text::new("editor_settings.off"),
+        Name::Contrast => Text::new("editor_settings.as_the_system"),
         Name::Updates => Text::new("editor_settings.on"),
         Name::Size => Text::new("editor_settings.normal"),
     };
