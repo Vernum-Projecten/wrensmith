@@ -1605,6 +1605,10 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - Finder on macOS 26.7.3 refuses the script `duplicate item "X.app" of disk "X"` with -8058, for our app and for
   another one that Apple looked at. With a path (`POSIX file`), and with a drag of the mouse, it copies both. The
   headers of the SDK do not name the number. Tried on 2027-01-01.
+- The AppImage starts on NixOS with `programs.appimage.binfmt`, in a test machine without a graphics card. Git and
+  Rust get the library path of the person, and nothing of the unpacked app. `appimage-run` of NixOS puts its own
+  folders in front of `PATH`. Building a game there was not tried. Tried on 2027-01-01.
+  <https://wiki.nixos.org/wiki/Appimage>
 - GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
