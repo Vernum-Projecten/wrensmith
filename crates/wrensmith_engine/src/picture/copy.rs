@@ -19,7 +19,7 @@ use bevy::render::texture::GpuImage;
 use wrensmith_link::message::{InputNumber, PixelSize};
 
 use super::marks::Marks;
-use super::pipelines::{Pipelines, Progress};
+use super::pipelines::{Look, Pipelines, Progress};
 use super::pool::Pool;
 use super::send::Copied;
 use crate::show::Samples;
@@ -37,7 +37,7 @@ pub(crate) struct Copier {
     shows: InputNumber,
     marks: Marks,
     last: Last,
-    /// Whether only what the tools need later is being made. The scene shows whole meanwhile.
+    /// Whether only what the tools need later is missing. The scene shows whole meanwhile.
     prepares: bool,
 }
 
@@ -118,10 +118,11 @@ pub(crate) fn look_ahead(render: &mut World) -> Outlook {
             // Nobody waits for a picture, so nothing is late.
             return copier.outlook(Progress::Complete);
         }
-        let progress = render.resource_scope(|render, mut pipelines: Mut<Pipelines>| {
+        let look = render.resource_scope(|render, mut pipelines: Mut<Pipelines>| {
             pipelines.look(render.resource::<PipelineCache>(), now)
         });
-        copier.outlook(progress)
+        copier.prepares = look.only_samples;
+        copier.outlook(look.progress)
     })
 }
 
@@ -129,8 +130,11 @@ pub(super) fn note_view(
     view: Extract<Res<View>>,
     samples: Extract<Res<Samples>>,
     mut copier: ResMut<Copier>,
+    mut pipelines: ResMut<Pipelines>,
+    cache: Res<PipelineCache>,
 ) {
-    copier.prepares = samples.are_drawn();
+    pipelines.sort(cache.pipelines().count());
+    pipelines.draw_samples(samples.are_drawn());
     copier.view = view.image();
     copier.shows = view.shows();
 }
@@ -154,9 +158,15 @@ pub(super) fn copy(
         return;
     };
     let now = Instant::now();
-    let progress = pipelines.look(&cache, now);
+    let Look {
+        progress,
+        only_samples,
+    } = pipelines.look(&cache, now);
+    copier.prepares = only_samples;
     if progress == Progress::Complete {
         pipelines.done(&cache, now);
+    } else if only_samples {
+        pipelines.scene_done();
     }
     let is_sent = (copier.prepares || progress.is_worth_sending())
         && start_copy(&mut copier, images.get(view), &device, &queue).is_some();

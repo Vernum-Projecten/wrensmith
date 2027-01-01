@@ -26,9 +26,9 @@ use bevy::render::RenderApp;
 use bevy::shape::Cuboid;
 use bevy::transform::components::Transform;
 
-use super::{Helper, Plain};
+use super::{Helper, Plain, Shown};
 use crate::pace::Redraw;
-use crate::scene::ShownScene;
+use crate::scene::{Files, ShownScene};
 use crate::select::Coming;
 use crate::view::ViewCamera;
 use crate::{select, tools};
@@ -71,8 +71,8 @@ impl Samples {
         self.now.is_some()
     }
 
-    /// Lets the scene go first. Something new in it can need programs too, and they would count as those of the
-    /// sample. The lens keeps waiting, so the sample comes back when the view rests again.
+    /// Lets the scene go first. What it needs from now on must not count as something of the sample, see
+    /// `picture/pipelines.rs`. The lens keeps waiting, so the sample comes back when the view rests again.
     const fn step_aside(&mut self) {
         self.now = None;
     }
@@ -122,6 +122,7 @@ fn go_on(
     views: Query<(Ref<Projection>, Has<Camera2d>), With<ViewCamera>>,
     coming: Coming,
     scene: Res<ShownScene>,
+    (shown, files): (Res<Shown>, Res<Files>),
     mut redraw: ResMut<Redraw>,
     mut samples: ResMut<Samples>,
 ) {
@@ -131,50 +132,84 @@ fn go_on(
     if samples.waiting.is_empty() {
         return;
     }
-    let has_news = scene.is_changed() || coming.has_any();
+    let now = Lens::of(is_flat, &lens);
+    // `Coming` knows what has a shape. The files know the rest, such as a material.
+    let has_news = scene.is_changed()
+        || shown.is_changed()
+        || samples.now.is_some_and(|drawn| drawn != now)
+        || coming.has_any()
+        || files.loading().scene_waits();
     if has_news {
         samples.step_aside();
     }
     if has_news || !redraw.rests() || lens.is_changed() {
         return;
     }
-    if samples.step(Lens::of(is_flat, &lens)) {
+    if samples.step(now) {
         redraw.ask();
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use bevy::app::{App, First};
     use bevy::world_serialization::WorldSerializationPlugin;
 
-    use super::{Lens, Samples, go_on};
+    use super::{Lens, Samples, Shown, go_on};
     use crate::desk;
     use crate::pace::Redraw;
-    use crate::scene::{add, close_all, opened};
+    use crate::scene::{Files, add, close_all, opened};
 
-    /// The app says that the view is still being prepared only while no sample is drawn.
+    /// An engine that draws nothing, in which the samples are begun whenever they can.
+    fn with_samples() -> App {
+        let mut app = desk::app();
+        app.add_plugins(WorldSerializationPlugin)
+            .init_resource::<Shown>()
+            .insert_resource(Samples {
+                waiting: [Lens::Flat, Lens::Straight, Lens::Deep].into(),
+                now: None,
+            })
+            .insert_resource(Redraw::at_rest())
+            .add_systems(First, go_on);
+        app
+    }
+
+    fn is_drawn(app: &mut App) -> bool {
+        app.update();
+        app.world().resource::<Samples>().are_drawn()
+    }
+
     #[test]
     fn a_scene_that_opens_meanwhile_goes_first() {
-        let mut app = desk::app();
-        app.add_plugins(WorldSerializationPlugin);
-        app.insert_resource(Samples {
-            waiting: [Lens::Flat, Lens::Straight, Lens::Deep].into(),
-            now: None,
-        })
-        .insert_resource(Redraw::at_rest())
-        .add_systems(First, go_on);
-        let is_drawn = |app: &mut App| {
-            app.update();
-            app.world().resource::<Samples>().are_drawn()
-        };
+        let mut app = with_samples();
         for _ in 0..2 {
             close_all(app.world_mut());
             add(app.world_mut(), opened(&desk::scene(), "#Thing"));
             assert!(!is_drawn(&mut app), "the scene is new");
-            app.insert_resource(Redraw::at_rest());
             assert!(is_drawn(&mut app), "the scene is there");
         }
+    }
+
+    /// A mesh can be there long before the material that it names.
+    #[test]
+    fn a_material_that_comes_later_goes_first_too() {
+        let mut app = with_samples();
+        add(app.world_mut(), opened(&desk::scene(), "#Thing"));
+        app.update();
+        let waits = Arc::new(AtomicBool::new(false));
+        let answer = Arc::clone(&waits);
+        let files = app.world().resource::<Files>().clone();
+        let answer = Arc::new(move || answer.load(Ordering::Relaxed));
+        files.loading().ask_whether_it_waits(answer);
+        assert!(is_drawn(&mut app), "the scene is there");
+        waits.store(true, Ordering::Relaxed);
+        assert!(!is_drawn(&mut app), "a file is not there");
+        assert!(!is_drawn(&mut app), "and it still is not");
+        waits.store(false, Ordering::Relaxed);
+        assert!(is_drawn(&mut app));
     }
 
     #[test]
