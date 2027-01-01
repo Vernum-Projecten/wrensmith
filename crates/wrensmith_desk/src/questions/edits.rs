@@ -12,7 +12,8 @@ use wrensmith_link::message::{
     SceneText, StepNumber, Text, ThingNumber, ValueInside,
 };
 use wrensmith_scene::{
-    Broken, Command, CommandError, Done, EditError, FoundValues, MissingValue, OpenScene,
+    Author, Broken, Command, CommandError, Done, EditError, FoundValues, Gesture, MissingValue,
+    OpenScene,
 };
 
 use super::words;
@@ -158,6 +159,28 @@ fn view_has_to_run(edit: usize) -> Refusal {
         line: None,
         reason: Some(trouble.into_reason()),
     }
+}
+
+/// Takes the gesture of the person back, when it still goes on.
+pub(crate) fn call_off(
+    room: &mut Room,
+    path: &PathInProject,
+    gesture: Gesture,
+) -> Result<bool, Refusal> {
+    let opened = room.scenes.get(path).ok_or(Refusal::SceneNotOpen)?;
+    let last = opened.scene.next_undo();
+    let last = last.and_then(|step| opened.scene.step(step));
+    // An agent counts its gestures itself, and can have the same number.
+    if last.is_none_or(|step| step.author != Author::Person) {
+        return Ok(false);
+    }
+    let mut is_taken_back = false;
+    travel(room, path, |scene| {
+        let done = scene.cancel(gesture)?;
+        is_taken_back = done.is_some();
+        Ok(done)
+    })?;
+    Ok(is_taken_back)
 }
 
 /// Goes back or on in the list of undo of a scene.

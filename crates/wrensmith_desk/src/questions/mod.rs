@@ -22,7 +22,7 @@ use wrensmith_link::message::{
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::file::{Look, SceneName, look};
-use wrensmith_scene::{OpenScene, StepId};
+use wrensmith_scene::{Gesture, OpenScene, StepId};
 
 use crate::ask::{Asked, DeskError, Reply};
 use crate::desk::Seat;
@@ -72,6 +72,11 @@ pub(crate) enum Wish {
         unsaved: Unsaved,
         reply: Reply<()>,
     },
+    CallOff {
+        scene: PathInProject,
+        gesture: u64,
+        reply: Reply<bool>,
+    },
     Ask(Asked),
 }
 
@@ -83,6 +88,7 @@ impl Wish {
             Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
                 reply.is_cancelled()
             }
+            Self::CallOff { reply, .. } => reply.is_cancelled(),
             Self::Ask(asked) => asked.is_cancelled(),
         }
     }
@@ -93,6 +99,7 @@ impl Wish {
             Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
                 reply.refuse(error);
             }
+            Self::CallOff { reply, .. } => reply.refuse(error),
             Self::Ask(asked) => asked.refuse(error),
         }
     }
@@ -235,7 +242,7 @@ impl Room {
         let is_early = match &next.order.wish {
             Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
-            Wish::Ask(_) => false,
+            Wish::CallOff { .. } | Wish::Ask(_) => false,
         };
         if is_early {
             self.questions.closing = Some(next);
@@ -285,6 +292,11 @@ impl Room {
                     .then_some(())
                     .ok_or(DeskError::Refused(Refusal::SceneNotOpen))
             }),
+            Wish::CallOff {
+                scene,
+                gesture,
+                reply,
+            } => answer(reply, || edits::call_off(self, &scene, Gesture(gesture))),
             Wish::Ask(asked) => self.answer_one(asked),
         }
     }
@@ -553,7 +565,8 @@ fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
         Wish::Ask(Asked::GoToStep(question, _)) => &question.scene,
         Wish::Ask(Asked::SaveScene(question, _)) => &question.scene,
         Wish::Ask(Asked::AnswerFileChange(question, _)) => &question.scene,
-        Wish::Ask(_) => return false,
+        // An agent has no gesture of the person to call off.
+        Wish::CallOff { .. } | Wish::Ask(_) => return false,
     };
     about == dragged
 }
