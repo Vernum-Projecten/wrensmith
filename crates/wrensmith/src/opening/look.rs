@@ -164,6 +164,7 @@ fn missing(folder: &Path, error: &PathError) -> Refusal {
     let project = RecentProject {
         folder: folder.into(),
         name: Foreign::default(),
+        package: Foreign::default(),
         opened: None,
     };
     match project.place() {

@@ -160,7 +160,7 @@ fn title(now: &Now) -> SharedString {
         Stage::Refused(refusal) => refusal.title(&name(now)),
         Stage::Choose { .. } => Text::new("opening.title.several").with(&[("name", &name(now))]),
         Stage::Ask(asked) => {
-            Text::new("trust.title").with(&[("name", &asked.game.title.to_string())])
+            Text::new("trust.title").with(&[("name", &asked.game.name.to_string())])
         }
         Stage::AskGit(asked) => git::title(asked),
     }

@@ -776,7 +776,7 @@ fn the_list_has_the_days_of_the_person(cx: &mut TestAppContext) {
         let root = ProjectRoot::open(&folder).unwrap();
         let then = "2020-01-05T23:30:00Z".parse().unwrap();
         RecentFile::new(&desk.folders().unwrap())
-            .opened(&root, "herd", then)
+            .opened(&root, "herd", "herd", then)
             .unwrap();
         start(&desk, cx);
         let home = wait_words(opened, cx);

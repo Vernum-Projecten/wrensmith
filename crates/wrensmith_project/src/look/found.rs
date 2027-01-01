@@ -266,7 +266,7 @@ fn game(root: &ProjectRoot, folder: &Path, member: &Member, bevy: BevyInUse) -> 
         });
     (!programs.is_empty()).then_some(Game {
         name: name.into(),
-        title: manifest.title().unwrap_or(name).into(),
+        title: manifest.title().unwrap_or_else(|| name.to_owned()).into(),
         manifest: root.resolve(folder.join(MANIFEST)).ok()?,
         programs: programs.into_iter().map(Foreign::from).collect(),
         default_program: default_program.map(Foreign::from),

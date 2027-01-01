@@ -297,7 +297,8 @@ pub(crate) fn remember(desk: &Desk, folders: &[PathBuf]) {
     for folder in folders {
         let name = folder.file_name().unwrap().to_str().unwrap();
         let root = ProjectRoot::open(folder).unwrap();
-        file.opened(&root, name, jiff::Timestamp::now()).unwrap();
+        file.opened(&root, name, name, jiff::Timestamp::now())
+            .unwrap();
     }
 }
 

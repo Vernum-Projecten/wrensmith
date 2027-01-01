@@ -270,7 +270,7 @@ fn remember(desk: &Desk, folders: &[(PathBuf, &str, i64)]) -> Made {
     let now = jiff::Timestamp::now();
     for (folder, name, minutes) in folders.iter().rev() {
         let then = now - jiff::SignedDuration::from_mins(*minutes);
-        file.opened(&ProjectRoot::open(folder)?, name, then)?;
+        file.opened(&ProjectRoot::open(folder)?, name, name, then)?;
     }
     Ok(())
 }

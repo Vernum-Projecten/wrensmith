@@ -266,7 +266,7 @@ impl NewProjectPage {
             return;
         };
         let (parent, with_instructions) = (self.parent(cx), self.wants_instructions);
-        let (title, wants_git) = (self.title(cx), self.wants_git);
+        let (title, package, wants_git) = (self.title(cx), name.to_string(), self.wants_git);
         self.is_making = true;
         cx.notify();
         let of_game = title.clone();
@@ -280,7 +280,7 @@ impl NewProjectPage {
             cx.update(|cx| match made {
                 Ok(created) => {
                     report.end(done(title.clone()), cx);
-                    opening::open_new(&created, title, wants_git, cx);
+                    opening::open_new(&created, package, title, wants_git, cx);
                 }
                 Err(error) => {
                     tracing::warn!("a project was not made");

@@ -37,7 +37,7 @@ impl Place {
     fn open(&self, name: &str, second: i64) -> Outcome {
         let project = self.project(name)?;
         let now = Timestamp::from_second(second)?;
-        self.file.opened(&project, name, now)?;
+        self.file.opened(&project, name, name, now)?;
         Ok(())
     }
 
@@ -85,7 +85,9 @@ fn one_folder_has_one_entry_however_it_is_opened() -> Outcome {
     ways.extend(other.exists().then_some(other));
     for way in ways {
         let project = ProjectRoot::open(&way)?;
-        place.file.opened(&project, "game", Timestamp::UNIX_EPOCH)?;
+        place
+            .file
+            .opened(&project, "game", "game", Timestamp::UNIX_EPOCH)?;
         assert_eq!(place.names()?, ["game"], "{}", way.display());
     }
     Ok(())
@@ -102,7 +104,9 @@ fn a_folder_that_is_reached_in_a_new_way_keeps_one_entry() -> Outcome {
     fs::create_dir_all(old.join("game"))?;
     for way in [&old, &new] {
         let project = ProjectRoot::open(way.join("game"))?;
-        place.file.opened(&project, "game", Timestamp::UNIX_EPOCH)?;
+        place
+            .file
+            .opened(&project, "game", "game", Timestamp::UNIX_EPOCH)?;
         if way == &old {
             fs::rename(&old, &new)?;
             link(&new, &old)?;
@@ -137,6 +141,7 @@ fn an_entry_that_makes_no_sense_is_left_out() -> Outcome {
     let expected = RecentProject {
         folder: Path::new("/games/dunes").into(),
         name: "dunes".into(),
+        package: "dunes".into(),
         opened: None,
     };
     assert_eq!(place.file.read()?, [expected]);
@@ -149,7 +154,9 @@ fn an_entry_that_makes_no_sense_is_left_out() -> Outcome {
     fs::write(place.stored(), "version = 9")?;
     assert!(matches!(place.file.read(), Err(ListError::Newer { .. })));
     let game = place.project("game")?;
-    let refused = place.file.opened(&game, "game", Timestamp::UNIX_EPOCH);
+    let refused = place
+        .file
+        .opened(&game, "game", "game", Timestamp::UNIX_EPOCH);
     assert!(matches!(refused, Err(ChangeError::Newer { .. })));
     Ok(())
 }
@@ -182,6 +189,7 @@ fn a_project_says_whether_it_is_there() -> Outcome {
         let project = RecentProject {
             folder: folder.into(),
             name: "".into(),
+            package: "".into(),
             opened: None,
         };
         project.place()
@@ -219,7 +227,7 @@ fn two_windows_that_write_at_once_lose_nothing() -> Outcome {
             scope.spawn(move || {
                 let file = RecentFile::new(folders);
                 for project in part {
-                    let opened = file.opened(project, "game", Timestamp::UNIX_EPOCH);
+                    let opened = file.opened(project, "game", "game", Timestamp::UNIX_EPOCH);
                     assert!(opened.is_ok(), "{opened:?}");
                 }
             });
@@ -235,7 +243,11 @@ fn a_change_waits_for_another_app() -> Outcome {
     let game = place.project("game")?;
     let app = place.around.path().join("app");
     waits_for_another_process(&app, || {
-        drop(place.file.opened(&game, "game", Timestamp::UNIX_EPOCH));
+        drop(
+            place
+                .file
+                .opened(&game, "game", "game", Timestamp::UNIX_EPOCH),
+        );
     })?;
     assert_eq!(place.names()?, ["game"]);
     Ok(())

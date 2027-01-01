@@ -180,7 +180,7 @@ pub(crate) fn open_after_restart(projects: Vec<Again>, cx: &mut App) {
     });
 }
 
-/// Returns the game that a project of the list had the last time, by the real folder of it.
+/// Returns the package of the game that a project of the list had the last time, by the real folder of it.
 fn last_game(folder: &Path, cx: &mut App) -> Option<String> {
     let projects = projects::the(cx);
     let projects::Recent::Known(entries) = projects.read(cx).recent() else {
@@ -188,15 +188,21 @@ fn last_game(folder: &Path, cx: &mut App) -> Option<String> {
     };
     let mut entries = entries.iter();
     let known = entries.find(|entry| readable(entry.project.folder.raw()) == readable(folder))?;
-    Some(known.project.name.raw().clone())
+    Some(known.project.package.raw().clone())
 }
 
 /// Opens a project that the app has just made. It asks only when something above it starts
 /// programs.
-pub(crate) fn open_new(created: &Created, name: String, wants_git: bool, cx: &mut App) {
+pub(crate) fn open_new(
+    created: &Created,
+    package: String,
+    title: String,
+    wants_git: bool,
+    cx: &mut App,
+) {
     // It is there from now on, whatever the person answers.
     let root = created.root().clone();
-    projects::the(cx).update(cx, |projects, cx| projects.opened(root, name, cx));
+    projects::the(cx).update(cx, |projects, cx| projects.opened(root, package, title, cx));
     let request = Request {
         created: Some(created.clone()),
         wants_git,
@@ -498,7 +504,7 @@ impl Opening {
                 let last = looked
                     .games
                     .iter()
-                    .position(|game| Some(game.title.raw()) == last.as_ref());
+                    .position(|game| Some(game.name.raw()) == last.as_ref());
                 if let Some(last) = last {
                     self.ask(number, looked, last, cx);
                 } else if looked.games.len() > 1 {
@@ -610,7 +616,11 @@ impl Opening {
         let into = request.as_ref().and_then(|request| request.into.clone());
         let only_git = request.as_ref().is_some_and(|request| request.only_git);
         let wants_git = request.is_some_and(|request| request.wants_git);
-        let (root, name) = (found.root.clone(), found.game.title.raw().clone());
+        let root = found.root.clone();
+        let (package, title) = (
+            found.game.name.raw().clone(),
+            found.game.title.raw().clone(),
+        );
         match into {
             Some(project) => {
                 // Fails when the window closed while the person read the question.
@@ -624,7 +634,7 @@ impl Opening {
             }
             None => open_window(found, wants_git, cx),
         }
-        projects::the(cx).update(cx, |projects, cx| projects.opened(root, name, cx));
+        projects::the(cx).update(cx, |projects, cx| projects.opened(root, package, title, cx));
         self.finish(cx);
     }
 
@@ -735,7 +745,8 @@ fn open_window(found: Found, wants_git: bool, cx: &mut App) {
     tasks::keep(task, cx);
 }
 
-/// Writes a game for a list of several: its name, and where it is.
+/// Writes a game for a list of several: its package, and where it is. A project can call its game anything, also
+/// what reads as a word of ours, so no question shows that.
 fn game_words(game: &Game) -> (SharedString, SharedString) {
     let folder = game
         .manifest
@@ -743,7 +754,7 @@ fn game_words(game: &Game) -> (SharedString, SharedString) {
         .parent()
         .unwrap_or_else(|| Path::new(""));
     (
-        game.title.to_string().into(),
+        game.name.to_string().into(),
         projects::words::folder(folder, None),
     )
 }

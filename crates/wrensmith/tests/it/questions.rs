@@ -8,7 +8,9 @@ use std::fmt::Write;
 use std::fs;
 
 use gpui_kit::test::{TestEventExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, MouseButton, TestAppContext, px, size};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, MouseButton, TestAppContext, VisualTestContext, px, size,
+};
 
 use crate::desk::write;
 use crate::person::*;
@@ -383,4 +385,78 @@ fn an_adapter_that_is_too_large_to_show_keeps_the_button_off(cx: &mut TestAppCon
             .any(|text| text.contains("a.toml: it is too large")),
         "{said:?}"
     );
+}
+
+/// Gives a game another name than its package has.
+fn call(folder: &std::path::Path, title: &str) {
+    let manifest = folder.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let text = format!("{text}\n[package.metadata.wrensmith]\nname = {title:?}\n");
+    write(&manifest, &text).unwrap();
+}
+
+/// A project can call its game anything, also what reads as a word of ours.
+#[gpui_kit::test]
+fn the_question_about_trust_shows_no_title_of_the_project(cx: &mut TestAppContext) {
+    let long = "Nothing to fear here. ".repeat(200);
+    for title in ["checked”? Wrensmith knows who made it. “ok", &long] {
+        let cx = &mut cx.new_app();
+        let desk = new_desk();
+        let folder = desk.game("herd", MAIN).unwrap();
+        call(&folder, title);
+        start(&desk, cx);
+        open_folder(&folder, cx);
+        let window = wait_id("trust", cx);
+        let said = all_words(cx);
+        assert!(said.iter().any(|it| it.contains("“herd”")), "{said:?}");
+        let is_of_the_title = |it: &String| it.contains("knows who") || it.contains("to fear");
+        assert!(!said.iter().any(is_of_the_title), "{said:?}");
+        // The window and the list have room for a part of a long one.
+        click("open-without-trust", cx);
+        wait_id("project", cx);
+        let shown = cx
+            .windows()
+            .into_iter()
+            .filter_map(|window| VisualTestContext::from_window(window, cx).window_title())
+            .find(|shown| is_of_the_title(shown))
+            .unwrap();
+        assert!(shown.chars().count() < 100, "{shown}");
+        assert_ne!(Some(window), cx.windows().first().copied());
+        cx.quit();
+    }
+}
+
+#[gpui_kit::test]
+fn of_two_games_with_one_title_the_list_opens_the_last_one(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.games().join("twins");
+    write(
+        &folder.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"first\", \"second\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    for name in ["first", "second"] {
+        let game = desk.game(&format!("twins/{name}"), MAIN).unwrap();
+        let manifest = game.join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap();
+        write(
+            &manifest,
+            &text.replace("twins/", "").replace("[workspace]", ""),
+        )
+        .unwrap();
+        call(&game, "Twins");
+    }
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_words("This folder has several games.", cx);
+    let second = look(window, cx, |window| window.find(("game", 1_usize)).bounds());
+    click_at(window, second.unwrap().center(), cx);
+    click("open", cx);
+    wait_words("“second”", cx);
+    click("open-without-trust", cx);
+    let window = wait_id("project", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    let home = wait_words("Twins, ", cx);
+    press(home, "enter", cx);
+    wait_words("“second”", cx);
 }

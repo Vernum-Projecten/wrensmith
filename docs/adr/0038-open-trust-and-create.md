@@ -237,6 +237,7 @@ folder. It left open what happens when the files change afterwards.
     all three systems. When the name of the game has no letter and no digit, the app asks for one for the
     folder. The name of the game stands in `Cargo.toml` under `[package.metadata.wrensmith]`, a table that Cargo
     leaves to other tools, and in the title of the window of the game.
+    A project can write any text there, so the question about trust shows the package and never that name.
 18. The version of Bevy stands in one place in our code. The templates and the check of an opened
     project both take it from there. A new project gets no `Cargo.lock`, so its first build takes
     the newest versions that fit. The run at night builds every template and finds one that broke.

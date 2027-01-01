@@ -202,6 +202,7 @@ mod tests {
         RecentProject {
             folder: Foreign::from(PathBuf::from(folder)),
             name: Foreign::default(),
+            package: Foreign::default(),
             opened: None,
         }
     }
