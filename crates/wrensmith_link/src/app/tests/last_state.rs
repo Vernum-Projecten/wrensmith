@@ -8,8 +8,8 @@ use wrensmith_project::trust::FolderMark;
 use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
-    AnyQuestion, CloseProject, CloseScene, InputNumber, LoadScene, OpenProject, PathInProject,
-    ProjectFolder, Question as _, UnsavedEdits,
+    AnyQuestion, CloseProject, CloseScene, ForgetScene, InputNumber, LoadScene, OpenProject,
+    PathInProject, ProjectFolder, Question as _, Refusal, ShowScene, UnsavedEdits,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -18,6 +18,17 @@ fn scene(name: &str) -> PathInProject {
 
 fn load(name: &str) -> AnyQuestion {
     LoadScene { scene: scene(name) }.into_any()
+}
+
+fn show(name: &str, more: u32) -> AnyQuestion {
+    ShowScene {
+        scene: scene(name),
+        version: 1,
+        at: 0,
+        more,
+        piece: vec![1, 2, 3].into(),
+    }
+    .into_any()
 }
 
 fn close(name: &str) -> AnyQuestion {
@@ -94,6 +105,25 @@ fn a_project_that_does_not_open_leaves_nothing_open() {
     assert_eq!((state.project(), scenes(&state)), (None, vec![]));
 }
 
+/// After a crash the project has to come back, so a question that changed nothing leaves it as it is.
+#[test]
+fn a_project_with_unsaved_edits_stays_open_when_another_is_refused() {
+    let refusal = Refusal::HasUnsavedEdits {
+        scenes: vec![scene("a")],
+    };
+    let mut state = LastState::default();
+    state.asks(1, &open("one"));
+    state.asks(2, &load("a"));
+    answered(&mut state, 1, Ended::Worked);
+    answered(&mut state, 2, Ended::Worked);
+    state.asks(3, &open("two"));
+    answered(&mut state, 3, Ended::from(&refusal));
+    assert_eq!(
+        (state.project(), scenes(&state)),
+        (Some(&folder("one")), vec!["a"])
+    );
+}
+
 #[test]
 fn closing_does_not_touch_what_was_asked_for_later() {
     let mut state = LastState::default();
@@ -158,6 +188,29 @@ fn a_scene_is_a_suspect_until_a_picture_shows_it_or_some_time_went_by() {
     assert!(state.is_fresh(3));
     state.settle(&[3]);
     assert!(suspects(&state).is_empty() && !state.is_fresh(3));
+}
+
+/// The app holds the scenes then, and the engine draws one of them.
+#[test]
+fn a_scene_in_pieces_is_a_suspect_from_its_first_piece() {
+    let mut state = LastState::default();
+    state.asks(1, &open("game"));
+    answered(&mut state, 1, Ended::Worked);
+    state.asks(2, &show("a", 1));
+    state.asks(3, &show("a", 0));
+    assert_eq!(suspects(&state), ["a"]);
+    assert!(!state.answered(2, Ended::Worked), "one more has to come");
+    assert_eq!(suspects(&state), ["a"]);
+    assert!(state.answered(3, Ended::Worked));
+    state.settle(&[3]);
+    assert_eq!((scenes(&state), suspects(&state)), (vec!["a"], vec![]));
+    state.asks(4, &show("b", 0));
+    assert_eq!(suspects(&state), ["b"]);
+    answered(&mut state, 4, Ended::Worked);
+    assert_eq!(scenes(&state), ["b"], "it takes the place of the other one");
+    state.asks(5, &ForgetScene { scene: scene("b") }.into_any());
+    answered(&mut state, 5, Ended::Worked);
+    assert_eq!(scenes(&state).len(), 0);
 }
 
 #[test]

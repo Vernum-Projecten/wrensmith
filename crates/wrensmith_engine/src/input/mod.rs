@@ -25,7 +25,7 @@ use bevy::window::{Ime, Window, WindowEvent, WindowFocused};
 use wrensmith_link::message::{Input, InputNumber};
 
 use crate::pace::Redraw;
-use crate::view;
+use crate::{tools, view};
 use keys::Pressed;
 
 pub(crate) struct InputPlugin;
@@ -78,6 +78,9 @@ pub(crate) fn give_round(world: &mut World) -> bool {
         }
         if let Some((number, input)) = waiting.0.pop_front() {
             if let Some(input) = input {
+                if is_button {
+                    tools::note_press(world, number);
+                }
                 give(world, &input);
             }
             view::note_input(world, number);

@@ -92,6 +92,18 @@ pub(crate) struct Seen {
     new: BTreeSet<ThingId>,
     linked: Vec<ThingId>,
     parts: BTreeMap<ThingId, BTreeSet<String>>,
+    touched: Touched,
+}
+
+/// The pieces of a scene that are not what they were, for a copy of it. Some can be gone by now.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Touched {
+    /// The things whose own texts were set.
+    pub(crate) things: BTreeSet<ThingId>,
+    /// The things that were put somewhere or taken away.
+    pub(crate) places: BTreeSet<ThingId>,
+    /// The lists that end in another way.
+    pub(crate) tails: BTreeSet<ListId>,
 }
 
 impl Seen {
@@ -131,8 +143,23 @@ impl Seen {
         }
     }
 
-    /// Says what all changes did together.
-    pub(crate) fn sum_up(self, tree: &Tree) -> Changes {
+    fn touch(&mut self, change: &Change) {
+        match change {
+            Change::Frame { thing, .. } | Change::Parts { thing, .. } => {
+                self.touched.things.insert(*thing);
+            }
+            Change::Link { thing, .. } | Change::Unlink { thing } => {
+                self.touched.places.insert(*thing);
+            }
+            Change::Tail { list, .. } => {
+                self.touched.tails.insert(*list);
+            }
+            Change::Mark(_) => {}
+        }
+    }
+
+    /// Says what all changes did together, for a view and for a copy.
+    pub(crate) fn sum_up(self, tree: &Tree) -> (Changes, Touched) {
         let is_here = |thing: &ThingId| tree.is_here(*thing);
         let linked = self.linked.iter().filter(|thing| is_here(thing));
         let (mut known, mut added) = (BTreeSet::new(), Vec::new());
@@ -145,7 +172,7 @@ impl Seen {
         let moved = self.unlinked.iter().copied();
         let removed = was_here.iter().copied();
         let parts = self.parts.into_iter();
-        Changes {
+        let changes = Changes {
             moved: moved
                 .filter(|thing| was_here.contains(thing) && is_here(thing))
                 .collect(),
@@ -158,13 +185,15 @@ impl Seen {
                 .collect(),
             removed: removed.filter(|thing| !is_here(thing)).collect(),
             added,
-        }
+        };
+        (changes, self.touched)
     }
 }
 
 impl Tree {
     /// Makes a change, and returns the one that takes it back.
     pub(crate) fn apply(&mut self, change: Change, seen: &mut Seen) -> Result<Change, Broken> {
+        seen.touch(&change);
         match change {
             Change::Frame { thing, frame } => self.set_frame(thing, frame),
             Change::Tail { list, tail } => {
@@ -210,7 +239,7 @@ impl Tree {
         }
     }
 
-    fn list_is_here(&self, list: ListId) -> bool {
+    pub(crate) fn list_is_here(&self, list: ListId) -> bool {
         let owner = self.lists.get(&list).and_then(|list| list.owner);
         list == self.top || owner.is_some_and(|owner| self.is_here(owner))
     }
