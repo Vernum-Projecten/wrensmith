@@ -11,8 +11,9 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, Global, IntoElement, OperatingSystem, ParentElement,
-    Render, Styled, Window, WindowId, WindowOptions, div,
+    AnyWindowHandle, App, AppContext, Bounds, Context, Global, IntoElement, OperatingSystem,
+    ParentElement, Pixels, Render, Size, Styled, Window, WindowBounds, WindowId, WindowOptions,
+    div, point,
 };
 
 use crate::language::Text;
@@ -39,9 +40,13 @@ impl Global for Singles {}
 
 /// Opens the window where it was, or brings the open one to the front. When it does not open, another
 /// window says so with the text `failed`.
+///
+/// `needs` is the room for its contents with the text size of now. A window that was smaller opens with that
+/// much. One that scrolls needs no more than its smallest size.
 pub(crate) fn open<V: Render>(
     which: Single,
     options: WindowOptions,
+    needs: Size<Pixels>,
     failed: Text,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
     cx: &mut App,
@@ -65,15 +70,18 @@ pub(crate) fn open<V: Render>(
         Single::Settings => Which::Settings,
     };
     let is_new = !places::is_known(&place, &options, cx);
-    let options = places::restore(&place, options, cx);
+    let room = if is_new {
+        window::wanted_size(&options)
+    } else {
+        needs
+    };
+    let options = at_least(room, places::restore(&place, options, cx), cx);
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-        if is_new {
-            window.on_next_frame(move |window, cx| {
-                if let Some(size) = window::grow_by_the_frame(window, cx) {
-                    places::grew(&place, size, cx);
-                }
-            });
-        }
+        window.on_next_frame(move |window, cx| {
+            if let Some(size) = window::make_room(room, window, cx) {
+                places::grew(&place, size, cx);
+            }
+        });
         let shown = Shown::Yes(window.window_handle());
         cx.global_mut::<Singles>().0.insert(which, shown);
         cx.new(|cx| build(window, cx))
@@ -87,6 +95,32 @@ pub(crate) fn open<V: Render>(
         }
     });
     tasks::keep(task, cx);
+}
+
+/// Gives the window at least this much room, and keeps on its screen what it grows by.
+fn at_least(room: Size<Pixels>, options: WindowOptions, cx: &App) -> WindowOptions {
+    let Some(place) = options.window_bounds else {
+        return options;
+    };
+    let display = options.display_id.and_then(|id| cx.find_display(id));
+    let Some(screen) = display.or_else(|| cx.primary_display()) else {
+        return options;
+    };
+    let (old, screen) = (place.get_bounds(), screen.visible_bounds());
+    let size = old.size.max(&room.min(&screen.size));
+    if size == old.size {
+        return options;
+    }
+    let last = screen.bottom_right() - point(size.width, size.height);
+    let bounds = Bounds::new(old.origin.min(&last).max(&screen.origin), size);
+    WindowOptions {
+        window_bounds: Some(match place {
+            WindowBounds::Windowed(_) => WindowBounds::Windowed(bounds),
+            WindowBounds::Maximized(_) => WindowBounds::Maximized(bounds),
+            WindowBounds::Fullscreen(_) => WindowBounds::Fullscreen(bounds),
+        }),
+        ..options
+    }
 }
 
 /// Whether this window stands beside the editor. Alone it does not keep the app running.

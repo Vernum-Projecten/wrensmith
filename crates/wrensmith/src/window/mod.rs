@@ -164,12 +164,17 @@ pub(crate) fn smallest(system: OperatingSystem, room: Size<Pixels>) -> Size<Pixe
     }
 }
 
-/// Makes a new window larger by the frame that we draw on Linux, so that what is in it keeps its room, and
-/// returns the size that it asked for.
+/// Returns the size that the options ask for.
+pub(crate) fn wanted_size(options: &WindowOptions) -> Size<Pixels> {
+    let bounds = options.window_bounds.map(|it| it.get_bounds());
+    bounds.unwrap_or_default().size
+}
+
+/// Makes a window larger when it has less than this room inside the frame that we draw on Linux, and returns
+/// the size that it asked for.
 ///
-/// Wayland says who draws the frame only after the first picture, so call it then. Do not call it for a window
-/// that opens where it was, because that size has the frame in it.
-pub(crate) fn grow_by_the_frame(window: &mut Window, cx: &App) -> Option<Size<Pixels>> {
+/// Wayland says who draws the frame only after the first picture, so call it then.
+pub(crate) fn make_room(room: Size<Pixels>, window: &mut Window, cx: &App) -> Option<Size<Pixels>> {
     let (Decorations::Client { tiling }, WindowBounds::Windowed(bounds)) =
         (window.window_decorations(), window.window_bounds())
     else {
@@ -184,9 +189,13 @@ pub(crate) fn grow_by_the_frame(window: &mut Window, cx: &App) -> Option<Size<Pi
         shadow.left + shadow.right,
         shadow.top + shadow.bottom + title_bar_height(cx),
     );
-    let wanted = bounds.size + frame;
+    let wanted = room + frame;
     let screen = window.display(cx).map(|it| it.bounds().size);
     let wanted = screen.map_or(wanted, |screen| wanted.min(&screen));
+    let wanted = wanted.max(&bounds.size);
+    if wanted == bounds.size {
+        return None;
+    }
     window.resize(wanted);
     Some(wanted)
 }

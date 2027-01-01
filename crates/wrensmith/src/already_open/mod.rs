@@ -45,9 +45,11 @@ fn open_on(
     why: AlreadyOpen,
     cx: &mut App,
 ) -> Task<Result<(), crate::StartError>> {
-    let opening = gpui_kit::open_window(options(system, cx), cx, move |window, cx| {
-        window.on_next_frame(|window, cx| {
-            window::grow_by_the_frame(window, cx);
+    let options = options(system, cx);
+    let room = window::wanted_size(&options);
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+        window.on_next_frame(move |window, cx| {
+            window::make_room(room, window, cx);
         });
         cx.new(|cx| AlreadyOpenWindow::new(system, why, window, cx))
     });

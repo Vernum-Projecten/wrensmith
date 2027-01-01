@@ -23,8 +23,8 @@ use super::remembered::QUIET;
 use super::{Before, Remembered, Which, connect, grew, restore, screens};
 use crate::menus::SYSTEM;
 use crate::process::tests::{folders, start_app};
-use crate::theme::title_bar_height;
-use crate::window::{grow_by_the_frame, smallest};
+use crate::theme::{InterfaceSize, Look, set_look, title_bar_height};
+use crate::window::{make_room, smallest};
 use crate::{About, CloseWindow, EditorSettings};
 
 fn saved(around: &Path) -> WindowPlaces {
@@ -81,7 +81,7 @@ fn a_move_is_saved_when_the_window_stands_still(cx: &mut TestAppContext) {
 fn every_window_opens_where_it_was(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let main = rect(100., 120., 1000., 700.);
-    let about = rect(300., 320., 500., 450.);
+    let about = rect(300., 320., 560., 480.);
     save(around.path(), &Which::Main, main, WindowMode::Normal, cx);
     save(around.path(), &Which::About, about, WindowMode::Normal, cx);
     let settings = rect(200., 220., 800., 600.);
@@ -125,7 +125,7 @@ fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) 
         cx.update_window(window, |_, window, cx| {
             // GPUI Kit does this by itself on Linux only.
             window.set_client_inset(px(20.));
-            grow_by_the_frame(window, cx);
+            make_room(before, window, cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -161,7 +161,7 @@ fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
     cx.simulate_window_decorations_change(about, Decorations::Client { tiling });
     let grown = cx.update_window(about, |_, window, cx| {
         window.set_client_inset(px(20.));
-        let size = grow_by_the_frame(window, cx).unwrap();
+        let size = make_room(before, window, cx).unwrap();
         grew(&Which::About, size, cx);
         size
     });
@@ -177,6 +177,50 @@ fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
     assert!(bounds(about, cx).size.height > before.height);
     cx.simulate_window_resize(about, size(px(700.), px(600.)));
     assert!(wait(cx).is_some(), "a person made it larger");
+}
+
+/// The last lines were out of sight when the text became larger after the window got its size.
+#[gpui_kit::test]
+fn about_opens_as_large_as_its_text_needs_now(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let corner = rect(1300., 600., 530., 440.);
+    save(around.path(), &Which::About, corner, WindowMode::Normal, cx);
+    let settings = rect(200., 220., 700., 500.);
+    let which = Which::Settings;
+    save(around.path(), &which, settings, WindowMode::Normal, cx);
+    let window = start_app(around.path(), cx);
+    let open = |action: &dyn gpui_kit::Action, percent, cx: &mut TestAppContext| {
+        let size = InterfaceSize::new(percent);
+        cx.update(|cx| {
+            set_look(
+                Look {
+                    size,
+                    ..Look::default()
+                },
+                cx,
+            );
+            cx.dispatch_action(action);
+        });
+        cx.run_until_parked();
+        let other = cx.windows().into_iter().find(|one| *one != window);
+        let other = other.unwrap();
+        let place = bounds(other, cx);
+        cx.dispatch_action(other, CloseWindow);
+        cx.run_until_parked();
+        place
+    };
+    assert_eq!(open(&About, 100, cx), screens::bounds(&corner));
+    let large = open(&About, 200, cx);
+    assert!(large.size.width >= px(1040.), "{large:?}");
+    assert!(large.size.height >= px(790.), "{large:?}");
+    let screen = cx.update(|cx| cx.primary_display().unwrap().visible_bounds());
+    assert!(
+        screen.contains(&large.origin) && large.bottom() <= screen.bottom(),
+        "{large:?}"
+    );
+    assert!(large.right() <= screen.right(), "{large:?}");
+    // Its pages scroll, so this is the choice of the person.
+    assert_eq!(open(&EditorSettings, 200, cx), screens::bounds(&settings));
 }
 
 #[gpui_kit::test]
