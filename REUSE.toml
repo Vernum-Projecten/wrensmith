@@ -11,11 +11,13 @@ path = [
     "crates/wrensmith_scene/tests/recovery/*.recovery",
     ".claude/settings.json",
     ".mcp.json",
+    "CHANGELOG.md",
     "Cargo.lock",
     "LICENSE-APACHE",
     "LICENSE-MIT",
     "crates/*/LICENSE-APACHE",
     "crates/*/LICENSE-MIT",
+    "changelog.d/*.md",
     "data/bevy/*.json",
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",
@@ -25,6 +27,7 @@ path = [
     "packaging/tests/*.json",
     "packaging/tests/trial-of-a-key.txt",
     "scripts/checks/file-length-allow.txt",
+    "site/pictures/*.png",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Wrensmith contributors"

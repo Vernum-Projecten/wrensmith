@@ -85,8 +85,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # The compiler for DirectX 12 lies beside the engine (ADR 0040). It comes from the source of its makers, new for each
-  # release, so nothing has to be kept or fetched.
+  # The compiler for DirectX 12 lies beside the engine (ADR 0040).
   compiler:
     name: compiler for DirectX 12
     runs-on: windows-latest
@@ -99,18 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: microsoft/DirectXShaderCompiler
-          ref: b6a4228f970e6900a4caaf54e8ba95bf0d22f939 # v1.10.2611
-          path: compiler/source
-      - name: Build
-        shell: pwsh
-        run: packaging\windows\compiler\build.ps1 "$PWD\compiler\source" "$PWD\made"
-      - name: It needs only Windows
-        shell: pwsh
-        run: packaging\windows\check-dlls.ps1 made\dxcompiler.dll
+      - uses: ./.github/actions/windows-compiler
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:

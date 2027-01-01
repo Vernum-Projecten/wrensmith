@@ -6,12 +6,13 @@
 # Start here
 
 - [What Wrensmith is](index.md)
+- [Install it](guide/install.md)
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)
 - [Settings and files](settings.md)
 - [Roadmap](roadmap.md)
-- [What is new in 0.1.0](releases/0.1.0.md)
+- [What is new](changelog.md)
 - [Compared with other engines](comparison.md)
 - [Lessons from another Bevy editor](lessons.md)
 - [All the screens](design/README.md)

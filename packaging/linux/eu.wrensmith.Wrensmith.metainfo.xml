@@ -19,6 +19,17 @@
       be undone.
     </p>
   </description>
+  <!-- site/pictures has them. An installed version keeps these addresses, so a picture keeps its name. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>Your game runs in a window of its own</caption>
+      <image type="source" width="2000" height="1125">https://wrensmith.eu/pictures/linux-game.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>All your projects in one place</caption>
+      <image type="source" width="2000" height="1125">https://wrensmith.eu/pictures/linux-projects.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">eu.wrensmith.Wrensmith.desktop</launchable>
   <url type="homepage">https://wrensmith.eu</url>
   <url type="help">https://wrensmith.eu/docs/</url>

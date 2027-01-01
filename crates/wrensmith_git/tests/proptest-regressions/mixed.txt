@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 361251a8d8b196f6ca75c9482cfccd00acce386794166e7ee8a95a4353e12e11 # shrinks to plan = Plan { kind: Rebase, steps: [Step { number: 0, word: "pick", conflicts: true, is_comment: false }, Step { number: 1, word: "squash", conflicts: false, is_comment: false }, Step { number: 2, word: "squash", conflicts: true, is_comment: false }, Step { number: 3, word: "reword", conflicts: true, is_comment: false }], renames: false, does: [(ThrowsInTheApp, true), (ResetsHard, true), (ReadsTheTree, true), (CommitsByHand, true), (Stashes, true)] }

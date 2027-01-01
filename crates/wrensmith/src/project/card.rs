@@ -26,7 +26,7 @@ use super::build::{Running, Stage, Why};
 use super::page::Page;
 use super::words::{self, Way};
 use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
-use crate::computer::{self, ShowComputer};
+use crate::computer::{self, Row, ShowComputer};
 use crate::editor_settings::EditorSettings;
 use crate::language::Text;
 use crate::pieces::{WithTip, at_start, button, button_with_icon, card, command, muted, text};
@@ -306,22 +306,56 @@ fn open_settings(cx: &App) -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(EditorSettings), cx))
 }
 
-/// While the computer is checked again, there is a moment in which nothing is missing any more.
-fn is_only_chosen(mut missing: impl ExactSizeIterator<Item = bool>) -> bool {
-    missing.len() > 0 && missing.all(|is_chosen| is_chosen)
+/// What a build waits for.
+#[derive(Debug, PartialEq, Eq)]
+enum Lack {
+    /// The last tool was just found, and the build begins when the other answers are there too.
+    Nothing,
+    /// Only a file that the person chose is gone, so nothing has to be installed.
+    Chosen,
+    /// The app did not see it, and it can be there all the same.
+    NotSeen,
+    Missing,
+}
+
+impl Lack {
+    fn of(missing: &[&Row]) -> Self {
+        if missing.is_empty() {
+            Self::Nothing
+        } else if missing.iter().all(|row| row.is_chosen_and_gone()) {
+            Self::Chosen
+        } else if computer::is_only_not_seen(missing) {
+            Self::NotSeen
+        } else {
+            Self::Missing
+        }
+    }
+
+    fn title(&self) -> Text {
+        match self {
+            Self::Nothing => Text::new("build.title.checking"),
+            Self::NotSeen => Text::new("build.title.parts_not_seen"),
+            Self::Chosen | Self::Missing => Text::new("build.title.parts_missing"),
+        }
+    }
+}
+
+/// Says in a few words what the build waits for.
+pub(super) fn title_of_what_is_missing(project: &Project, cx: &App) -> Text {
+    Lack::of(&project.computer.read(cx).missing()).title()
 }
 
 fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
-    // Nothing has to be installed when only a file that the person chose is gone.
-    let is_chosen = is_only_chosen(missing.iter().map(|row| row.is_chosen_and_gone()));
-    let what = if is_chosen {
-        Text::new("build.chosen_is_gone")
-    } else {
-        Text::new("build.parts_missing")
+    let lack = Lack::of(&missing);
+    let what = match lack {
+        Lack::Nothing => return checking(cx),
+        Lack::Chosen => Text::new("build.chosen_is_gone"),
+        Lack::NotSeen => Text::new("build.parts_not_seen"),
+        Lack::Missing => Text::new("build.parts_missing"),
     };
-    let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let doubt = project.computer.read(cx).doubt();
+    let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let mut middle = vec![text("what", what).into_any_element()];
     middle.extend(doubt.map(|words| computer::warning(words, cx)));
     middle.push(card(cx).children(rows).into_any_element());
@@ -329,13 +363,13 @@ fn parts_missing(project: &Project, cx: &App) -> Parts {
     let again = Text::new("computer.check_again");
     let again = button_with_icon("check-again", IconName::RefreshCw, again, cx)
         .on_click(move |_, _, cx| computer.update(cx, crate::computer::Computer::check));
-    let buttons = if is_chosen {
+    let buttons = if lack == Lack::Chosen {
         vec![open_settings(cx).primary(), again]
     } else {
         vec![again.primary()]
     };
     Parts {
-        title: Text::new("build.title.parts_missing"),
+        title: lack.title(),
         middle,
         buttons,
     }
@@ -534,12 +568,40 @@ fn counts(project: &Project, cx: &App) -> Option<AnyElement> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_only_chosen;
+    use wrensmith_build::computer::{Checked, Part, State, WhyUnknown};
+
+    use super::{Lack, Row};
+
+    fn row(state: State) -> Row {
+        Row {
+            part: Part::Rust,
+            found: Some(Checked {
+                part: Part::Rust,
+                state,
+                help: Vec::new(),
+            }),
+            is_checking: false,
+        }
+    }
+
+    /// While the computer is checked again, there is a moment in which nothing is missing any more.
+    #[test]
+    fn a_card_without_a_tool_on_it_says_nothing_about_a_missing_one() {
+        assert_eq!(Lack::of(&[]), Lack::Nothing);
+    }
 
     #[test]
-    fn nothing_that_is_missing_is_no_choice_of_the_person() {
-        assert!(is_only_chosen([true].into_iter()));
-        assert!(!is_only_chosen([true, false].into_iter()));
-        assert!(!is_only_chosen([].into_iter()));
+    fn one_tool_that_is_surely_missing_decides_for_the_others() {
+        let chosen = row(State::Unknown(WhyUnknown::ChosenDoesNotStart(
+            "/gone/cargo".into(),
+        )));
+        let not_seen = row(State::NotSeen(Vec::new()));
+        let missing = row(State::Missing(Vec::new()));
+        assert_eq!(Lack::of(&[&chosen]), Lack::Chosen);
+        assert_eq!(Lack::of(&[&not_seen, &not_seen]), Lack::NotSeen);
+        for other in [&chosen, &not_seen] {
+            assert_eq!(Lack::of(&[other, &missing]), Lack::Missing);
+        }
+        assert_eq!(Lack::of(&[&chosen, &not_seen]), Lack::Missing);
     }
 }

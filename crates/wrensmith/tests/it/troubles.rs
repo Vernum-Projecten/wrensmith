@@ -349,6 +349,69 @@ fn a_shell_that_fails_is_named_before_a_tool_that_is_missing(cx: &mut TestAppCon
     wait_words("look at the start files of your shell first", cx);
 }
 
+/// A person whose shell never ends its start files can really have no Rust, or have it where only the shell knows.
+/// Nobody can tell, so the app says both, from the start screen to the build.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext) {
+    // The app looks there too, and then it finds the Rust of this computer.
+    let usual = ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/bin"];
+    if let Some(folder) = usual
+        .iter()
+        .find(|it| std::path::Path::new(it).join("rustc").exists())
+    {
+        eprintln!("NOT TESTED: this computer has Rust in {folder}, so the app always sees it");
+        return;
+    }
+    let mut desk = new_desk();
+    desk.asks_the_system = true;
+    desk.script("shell", "exit 3").unwrap();
+    desk.set("PATH", desk.path("tools"));
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    wait_words("Your terminal settings are not complete here", cx);
+    wait_words("Wrensmith did not find something that a game needs", cx);
+    act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
+    wait_words("Wrensmith did not find everything", cx);
+    for words in [
+        "Not found. It can still be here",
+        "Try it in your terminal first",
+        "look at the start files of your shell first",
+        "https://sh.rustup.rs",
+    ] {
+        wait_words(words, cx);
+    }
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("Wrensmith did not find what the build needs", cx);
+    wait_work("https://sh.rustup.rs", cx);
+    wait_work("look at the start files of your shell first", cx);
+    assert!(!folder.join("target").exists());
+    let window = wait_id("project", cx);
+    // The bar below says the same as the card.
+    let said = words(window, cx).join(" ");
+    assert!(!said.contains("Something is missing"), "{said}");
+    // The person repairs the shell, which knows where Rust is, and comes back to the window.
+    let cargo = std::path::Path::new(env!("CARGO")).parent().unwrap();
+    // The folder with the tools comes first. It has the libraries of Bevy on a Linux computer without them.
+    let (tools, rest) = (desk.path("tools"), std::env::var("PATH").unwrap());
+    let knows = format!(
+        "export PATH='{}:{}:{rest}'",
+        tools.display(),
+        cargo.display()
+    );
+    desk.script(
+        "shell",
+        &format!("{knows}\nfor command; do :; done\neval \"$command\""),
+    )
+    .unwrap();
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    wait_work("The game is built", cx);
+    let said = all_words(cx).join(" ");
+    assert!(!said.contains("Your terminal settings"), "{said}");
+}
+
 #[gpui_kit::test]
 fn the_question_tells_an_unknown_bevy_and_code_from_outside(cx: &mut TestAppContext) {
     let desk = new_desk();

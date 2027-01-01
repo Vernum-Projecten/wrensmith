@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
-use gpui_kit::component::{ActiveTheme, Selectable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Selectable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
@@ -28,6 +28,8 @@ pub(crate) struct Home {
     page: Page,
     shown: Shown,
     focus: FocusHandle,
+    /// A question stands over the page, and has the keyboard until it is answered.
+    waits_for_keyboard: bool,
     _looks_again: Subscription,
 }
 
@@ -62,6 +64,7 @@ impl Home {
                 page,
                 shown: Shown::make(page, window, cx),
                 focus: cx.focus_handle(),
+                waits_for_keyboard: false,
                 _looks_again: computer::look_again_with(window, cx),
             }
         });
@@ -75,7 +78,10 @@ impl Home {
             self.shown = Shown::make(page, window, cx);
             cx.notify();
         }
-        self.focus_page(window, cx);
+        self.waits_for_keyboard = window.has_active_dialog(cx);
+        if !self.waits_for_keyboard {
+            self.focus_page(window, cx);
+        }
     }
 
     fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -164,6 +170,17 @@ impl Focusable for Home {
 
 impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.waits_for_keyboard && !window.has_active_dialog(cx) {
+            self.waits_for_keyboard = false;
+            cx.defer_in(window, |this, window, cx| {
+                // Another question can have come since then.
+                if window.has_active_dialog(cx) {
+                    this.waits_for_keyboard = true;
+                } else {
+                    this.focus_page(window, cx);
+                }
+            });
+        }
         let is_narrow = window.viewport_size().width < window.rem_size() * NARROW;
         let bar = if is_narrow {
             self.narrow_bar(cx).into_any_element()

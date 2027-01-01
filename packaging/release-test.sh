@@ -85,12 +85,15 @@ git config --global init.defaultBranch main
 git init -q --bare "$T/origin"
 git clone -q "$T/origin" "$T/clone" 2> /dev/null
 cd "$T/clone"
-mkdir -p docs/releases packaging scripts .github
+mkdir -p packaging scripts .github
 cp "$here/version.sh" "$here/source.sh" packaging/
 touch scripts/one .github/one
 printf '[workspace.package]\nversion = "0.2.0"\n' > Cargo.toml
 printf 'version = 4\n\n[[package]]\nname = "wrensmith"\nversion = "0.2.0"\n' > Cargo.lock
-printf '<!-- SPDX -->\n\n## New\n- One\n' > docs/releases/0.2.0.md
+changelog() {
+  printf '# Changelog\n\n## [0.2.0] - 2027-02-01\n\n### Added\n\n- One\n\n\n## [0.1.0] - 2027-01-01\n\n- Old\n' > CHANGELOG.md
+}
+changelog
 echo old > packaging/oldest.json
 echo old > packaging/tool
 echo old > app
@@ -105,6 +108,7 @@ ok "really" [ -z "$(git tag)" ]
 ok "without the word nothing is sent" no answers 0.2.0 no
 ok "and no tag stays here" [ -z "$(git tag)$(git ls-remote --tags origin)" ]
 ok "it shows the text" says "- One"
+ok "and not that of an older version" no says "- Old"
 ok "and the commit" says "$first"
 ok "another version than the app" no answers 0.3.0 send 0.3.0
 ok "is named" says "the app says that it is 0.2.0, and not 0.3.0"
@@ -125,14 +129,11 @@ wrong "checks of somebody else" checks '{"check_runs": [{"app": {"slug": "x"}, "
 for one in v0.2.0 v0.10.0; do
   wrong "$one is out" releases "[{\"tag_name\": \"$one\", \"draft\": false}]" "is published already"
 done
-for one in $'# 0.2.0\n## New\n- One' $'Words\n## New\n- One' $'## Changed\n- One' '## New' $'## New\n- One\n```\ncode' ''; do
-  printf '%s\n' "$one" > docs/releases/0.2.0.md
-  save text
-  ok "a text like: $one" no answers 0.2.0 send
-  ok "names the file" says "docs/releases/0.2.0.md: "
-done
-# shellcheck disable=SC2016 # These are signs of Markdown.
-printf '<!-- SPDX -->\n\n## New\n- One\n```\n# code\n```\n' > docs/releases/0.2.0.md
+printf '# Changelog\n\n## [0.1.0] - 2027-01-01\n\n- Old\n' > CHANGELOG.md
+save text
+ok "a version that the changelog lacks" no answers 0.2.0 send
+ok "is named" says "CHANGELOG.md says nothing about 0.2.0"
+changelog
 save good
 commit="$(git rev-parse HEAD)"
 # An older line, another kind of tag and a draft hold nothing back.
@@ -191,7 +192,7 @@ while read -r _ name; do echo signature > "$T/files/$name.minisig"; done < "$T/f
 
 # The draft and the release.
 ok "a draft" run draft "$T/files" v0.2.0 "$commit" 0.2.0
-ok "has our text" [ "$(head -1 "$T/notes")" = "## New" ]
+ok "has our text" [ "$(head -1 "$T/notes")" = "### Added" ]
 ok "and is made again after a stop" run draft "$T/files" v0.2.0 "$commit" 0.2.0
 touch "$T/spoil"
 ok "a file that changed on the way is heard" no run draft "$T/files" v0.2.0 "$commit" 0.2.0

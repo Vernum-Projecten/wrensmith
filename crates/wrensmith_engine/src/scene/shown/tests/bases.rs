@@ -86,7 +86,7 @@ impl Both {
     }
 
     /// Runs an edit, and gives the game the same scene.
-    fn run(&mut self, edit: Edit) -> Outcome {
+    pub(super) fn run(&mut self, edit: Edit) -> Outcome {
         assert!(run(&mut self.view, edit));
         self.rest()?;
         self.text = scene(&self.view).document().write();
@@ -259,7 +259,7 @@ CHILDREN [
     --
     #Nest Transform :\"nest.bsn\"
 ]";
-const NEST: &str = "#Egg Transform { translation: glam::Vec3 { z: 1.0 } } -- #Feather";
+pub(super) const NEST: &str = "#Egg Transform { translation: glam::Vec3 { z: 1.0 } } -- #Feather";
 /// Nothing around its things has a place.
 const BARE: &str = "CHILDREN [
     #Q Transform { translation: glam::Vec3 { x: 1.0 } } CHILDREN [ #R Transform ] -- :\"nest.bsn\"

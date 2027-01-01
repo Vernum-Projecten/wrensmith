@@ -5,9 +5,9 @@
 
 ## Can I download it?
 
-No, not yet. The first parts of the app are built, and you can start them from the source code.
-The [README](../../README.md#where-it-stands) says what works, and the [roadmap](../roadmap.md)
-what follows. There are no dates.
+Yes. [Install Wrensmith](install.md) says how, on each system, and what the system can warn about. The first
+version shows your project and its scenes. The [README](../../README.md#where-it-stands) says what works, and the
+[roadmap](../roadmap.md) what follows. There are no dates.
 
 ## What will it cost?
 

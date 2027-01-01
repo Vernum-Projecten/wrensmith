@@ -69,7 +69,7 @@ One page, for the person who is signed in, so Windows does not ask for an admini
 
 ### Install on Linux
 
-The window belongs to the desktop. We give it the name, the logo, the pictures and the licence. Requirements: Q-3.
+The window belongs to the desktop, and this is how a software store can show us. Of a `.deb` that a person downloaded, Ubuntu 24.04 and 26.04 show only what the package itself says, without our logo and pictures. Requirements: Q-3.
 
 ![The software window of a Linux desktop with the page of Wrensmith](install-linux.jpg)
 

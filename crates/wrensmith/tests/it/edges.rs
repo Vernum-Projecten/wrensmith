@@ -332,6 +332,118 @@ fn the_row_of_menus_stays_in_the_window(cx: &mut TestAppContext) {
     assert!(inside >= 3, "only {inside} menus opened inside another one");
 }
 
+/// Large text made the last menu lie under the button that minimizes the window.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn no_menu_lies_under_the_window_buttons(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = wait_words("Make your first game", cx);
+    let tiling = gpui_kit::Tiling::default();
+    cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
+    cx.update(|cx| {
+        let size = InterfaceSize::new(200);
+        set_look(
+            Look {
+                size,
+                ..wrensmith::theme::look(cx)
+            },
+            cx,
+        );
+    });
+    for width in [700., 760., 800., 840.] {
+        cx.simulate_window_resize(window, size(px(width), px(500.)));
+        cx.run_until_parked();
+        let menus = look(window, cx, |window| window.find("app-menu-bar").bounds()).unwrap();
+        let buttons = with_role(Role::Button, window, cx);
+        let (_, button) = buttons.iter().find(|(name, _)| name == "Minimize").unwrap();
+        assert!(
+            menus.right() <= button.left(),
+            "{width}: {menus:?} {button:?}"
+        );
+        assert!(menus.size.width > px(300.), "{width}: {menus:?}");
+    }
+}
+
+/// The name of the project has the room that is left, and the menus never get less because of it.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn the_name_of_the_project_stands_between_the_menus_and_the_window_buttons(
+    cx: &mut TestAppContext,
+) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    let tiling = gpui_kit::Tiling::default();
+    cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
+    read(cx);
+    in_each_size(window, cx, |at, cx| {
+        let place = |id: &'static str, cx: &mut TestAppContext| {
+            look(window, cx, move |window| window.find(id).bounds()).unwrap()
+        };
+        let (menus, name) = (place("app-menu-bar", cx), place("project-name", cx));
+        let buttons = with_role(Role::Button, window, cx);
+        let (_, button) = buttons.iter().find(|(name, _)| name == "Minimize").unwrap();
+        assert!(
+            menus.right() <= name.left() + px(0.5),
+            "{at}: {menus:?} {name:?}"
+        );
+        assert!(
+            name.right() <= button.left() + px(0.5),
+            "{at}: {name:?} {button:?}"
+        );
+        // Only the largest text in the smallest window leaves the name no room.
+        let is_gone = at.contains("200%");
+        assert!(is_gone || name.size.width > px(100.), "{at}: {name:?}");
+    });
+    if cfg!(target_os = "linux") {
+        cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Server);
+        read(cx);
+        let labels = with_role(Role::Label, window, cx);
+        assert!(labels.iter().all(|(name, _)| name != "herd"), "{labels:?}");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_very_long_name_of_a_project_ends_before_the_window_buttons(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let long = "a-game-with-a-very-long-name-".repeat(6);
+    let folder = desk.game(&long, MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    let tiling = gpui_kit::Tiling::default();
+    cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
+    read(cx);
+    in_each_size(window, cx, |at, cx| {
+        let name = look(window, cx, |window| {
+            let name = window.find("project-name");
+            (name.bounds(), name.label().map(str::to_owned))
+        });
+        let (place, label) = name.unwrap();
+        assert_eq!(
+            label.as_deref(),
+            Some(long.as_str()),
+            "{at}: a screen reader gets all of it"
+        );
+        let buttons = with_role(Role::Button, window, cx);
+        let (_, button) = buttons.iter().find(|(name, _)| name == "Minimize").unwrap();
+        assert!(
+            place.right() <= button.left() + px(0.5),
+            "{at}: {place:?} {button:?}"
+        );
+        assert!(
+            place.size.height <= button.size.height,
+            "{at}: one line, {place:?}"
+        );
+    });
+}
+
 /// A click beside the items of a menu reaches nothing that is below it.
 #[gpui_kit::test]
 fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {

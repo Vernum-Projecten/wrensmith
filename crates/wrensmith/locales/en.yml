@@ -445,6 +445,7 @@ home:
   setup: "Setup"
   # %{name} is the name of a game.
   build_stopped: "The build of %{name} stopped, because its window was closed. The finished parts are kept, so the next build goes on from there."
+  computer_does_not_see: "Wrensmith did not find something that a game needs. It can still be here. You can already look around, and make a project."
   computer_misses: "Something that a game needs is missing on this computer. You can already look around, and make a project."
 
 # The list of projects that were opened before.
@@ -889,7 +890,7 @@ project:
     refused: "Git does not work in this repository, because it belongs to someone else or is not allowed. The build works without it."
     no_answer: "Git did not say where your own settings are. Wrensmith uses no Git in this project, and asks again when you look."
   no_repository:
-    no_git: "The project has no Git repository, because Git is not installed. Everything else works. See Setup in the start screen."
+    no_git: "The project has no Git repository, because Git was not found on this computer. Everything else works. See Setup in the start screen."
     another_owner: "The project has no Git repository, because the folder belongs to another user. Everything else works."
     no_answer: "The project has no Git repository, because Git did not do it. Everything else works."
 
@@ -933,6 +934,7 @@ build:
     not_trusted: "This project is not trusted"
     checking: "Getting ready to build"
     parts_missing: "Something is missing on this computer"
+    parts_not_seen: "Wrensmith did not find what the build needs"
     first: "Building the game for the first time"
     building: "Building the game"
     built: "The game is built"
@@ -952,6 +954,7 @@ build:
   open_settings: "Open the settings"
   # The program that the person chose is gone.
   chosen_is_gone: "Choose another program, and the build starts by itself."
+  parts_not_seen: "Try it in your terminal first, and install it when it does not work there either. The build starts by itself when Wrensmith finds it."
   parts_missing: "Install this, and the build starts by itself when you come back to this window."
   first: "Bevy and everything else the game needs is built once on this computer. That takes minutes, and on a slow computer more than half an hour. Later builds take seconds."
   later: "Only what changed is built again."
@@ -1144,11 +1147,14 @@ computer:
     checking: "Looking at this computer"
     ready: "This computer is ready"
     missing: "Something is missing on this computer"
+    # The app knows not all folders of the person, so a tool that it does not find can be there.
+    not_seen: "Wrensmith did not find everything"
     unknown: "One check gave no clear answer"
   text:
     checking: "Wrensmith looks for the tools that build a game."
     ready: "Everything that a game needs is here."
     missing: "Install what is missing. Wrensmith looks again when you come back, and installs nothing by itself."
+    not_seen: "Try it in your terminal first. Install only what does not work there either. Wrensmith looks again when you come back, and installs nothing by itself."
     unknown: "You can build all the same. The build says it when something is missing."
   # The tip of the button that checks again.
   still_checking: "Wrensmith still looks."
@@ -1156,8 +1162,8 @@ computer:
   useful: "Works together with Wrensmith"
   check_again: "Check again"
   # A start file of the shell is broken, so the app does not know where the tools are.
-  doubt: "Wrensmith could not get all the settings of your shell, so a tool that is installed can count as missing. When it works in your terminal, look at the start files of your shell first, and check again."
-  doubt_on_windows: "Windows did not tell all your variables, so a tool that is installed can count as missing. When it works in your terminal, restart Wrensmith before you install anything."
+  doubt: "Wrensmith could not get all the settings of your shell, so a tool that is installed can count as missing. When it works in your terminal, look at the start files of your shell first, and check again. You can also choose Cargo and Git yourself in the editor settings, under Programs."
+  doubt_on_windows: "Windows did not tell all your variables, so a tool that is installed can count as missing. When it works in your terminal, restart Wrensmith before you install anything. You can also choose Cargo and Git yourself in the editor settings, under Programs."
   how_to_install: "How to install it"
   part:
     rust: "Rust"
@@ -1182,6 +1188,8 @@ computer:
     too_old: "Version %{found} is too old. A game needs %{needed} or newer."
     missing: "Not found"
     missing_named: "Not found: %{names}"
+    not_seen: "Not found. It can still be here, because Wrensmith does not know all your settings."
+    not_seen_named: "Not found: %{names}. It can still be here, because Wrensmith does not know all your settings."
     missing_msvc: "The C++ tools (MSVC) are missing"
     missing_sdk: "The Windows SDK is missing"
     missing_msvc_and_sdk: "The C++ tools (MSVC) and the Windows SDK are missing"
@@ -1226,3 +1234,7 @@ programs:
     end: "End them"
     still_there: "Not every program ended"
     end_yourself: "End it in the list of programs of your system, or restart the computer."
+# GPUI Kit writes this one with two capitals.
+gpui_component:
+  Input:
+    Select All: "Select all"

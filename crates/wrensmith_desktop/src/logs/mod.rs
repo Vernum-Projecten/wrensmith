@@ -3,11 +3,12 @@
 
 //! Log files with a size limit, in the logs folder.
 //!
-//! Only events of our own crates are written, because a library may log contents. The page
-//! of this crate says what our own code may never log.
+//! Events of our own crates are written. Of a library only an error is, with its place and without its words,
+//! because those may be contents. The page of this crate says what our own code may never log.
 
 mod events;
 mod files;
+mod libraries;
 #[cfg(test)]
 mod tests;
 mod worker;
@@ -104,6 +105,13 @@ impl Logs {
         let hider = HomeHider::new(folders);
         let lines = worker::Lines::new(sender, shared, hider);
         (logs, events::collect(lines, &options))
+    }
+
+    /// Lets this process hear errors of libraries that use the `log` crate.
+    ///
+    /// It is for the whole process, so a test leaves it out.
+    pub fn hear_libraries() {
+        libraries::hear();
     }
 
     /// Returns the folder with the logs, to show it to the user.

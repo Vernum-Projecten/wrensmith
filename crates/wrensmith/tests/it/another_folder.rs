@@ -15,7 +15,6 @@ use crate::desk::{Desk, write};
 use crate::person::*;
 use crate::scenes::{act_with, activate, choose, draws, open_and_trust, prepare, starts};
 
-const TITLE: &str = "Another folder is in the place of this project";
 const AWAY: &str = "The folder of this project is not there now";
 
 /// Returns the scenes that an engine was asked for, one after the other.
@@ -62,6 +61,11 @@ fn show(tab: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     act_with(window, "panel::Open", serde_json::json!({ "tab": tab }), cx);
 }
 
+/// Waits for the question itself, because the page of the game says nearly the same words.
+fn wait_question(cx: &mut TestAppContext) -> AnyWindowHandle {
+    wait_id("look-at-folder", cx)
+}
+
 fn asks(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     has("look-at-folder", window, cx)
 }
@@ -72,7 +76,7 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     let first = starts(&desk).remove(0);
     replace(&desk, &folder);
     activate(window, cx);
-    wait_words(TITLE, cx);
+    wait_question(cx);
     assert!(words(window, cx).contains(&shown(&desk, &folder)));
     // The build was over, and a look came after it.
     wait_words("nothing in the new folder was started", cx);
@@ -100,13 +104,28 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     assert_eq!(starts(&desk).len(), 2);
 }
 
+/// The question comes by itself, and the hand of the person is already on its way to something else.
+#[gpui_kit::test]
+fn a_click_beside_the_question_does_not_close_it(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    replace(&desk, &folder);
+    activate(window, cx);
+    wait_question(cx);
+    choose("second.bsn", window, cx);
+    for _ in 0..20 {
+        step(cx);
+    }
+    assert!(asks(window, cx));
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+}
+
 #[gpui_kit::test]
 fn the_engine_gets_no_scene_of_another_folder(cx: &mut TestAppContext) {
     let (desk, folder, window) = open(cx);
     // The window stays in front the whole time, so only the scene brings a look.
     replace(&desk, &folder);
     choose("second.bsn", window, cx);
-    wait_words(TITLE, cx);
+    wait_question(cx);
     assert_eq!(asked(&desk), ["assets/island.bsn"]);
     // The question has the focus on the button that looks, and that leads to the normal one.
     press(window, "enter", cx);
@@ -274,7 +293,7 @@ fn no_engine_starts_for_another_folder_that_came_during_a_look(cx: &mut TestAppC
     end_during_a_look(&desk, window, cx);
     replace(&desk, &folder);
     fs::remove_file(desk.path("silent")).unwrap();
-    wait_words(TITLE, cx);
+    wait_question(cx);
     assert_eq!(asked(&desk), ["assets/island.bsn"]);
     assert_eq!(starts(&desk).len(), 1);
 }
@@ -304,7 +323,7 @@ fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppCo
     rename(&folder, &ours);
     write(&folder.join("assets/island.bsn"), "").unwrap();
     choose("island.bsn", window, cx);
-    wait_words(TITLE, cx);
+    wait_question(cx);
     assert!(starts(&desk).is_empty(), "no engine");
     // It is the old one again, so the answer of before still counts.
     rename(&folder, &folder.with_file_name("theirs"));
@@ -327,7 +346,7 @@ fn an_engine_that_misses_the_folder_brings_the_question(cx: &mut TestAppContext)
     write(&folder.join("README.md"), "").unwrap();
     assert!(!asks(window, cx));
     write(&desk.path("programs/goes-on"), "").unwrap();
-    wait_words(TITLE, cx);
+    wait_question(cx);
     wait_so("the end of the engine", cx, |_| {
         !starts(&desk)[0].is_running()
     });
@@ -529,7 +548,7 @@ esac
     write(&folder.join("README.md"), "").unwrap();
     write(&here.join("go"), "").unwrap();
     wait_in_no_time("its end", cx, || count("ends") == 2);
-    wait_words(TITLE, cx);
+    wait_question(cx);
     wait_words(
         "A build or a game that ran can have used the new folder",
         cx,
@@ -569,7 +588,7 @@ fn a_game_that_ended_just_before_can_have_used_the_folder(cx: &mut TestAppContex
     write(&folder.join("README.md"), "").unwrap();
     write(&here.join("go"), "").unwrap();
     wait_in_no_time("its end", cx, || here.join("ends").exists());
-    wait_words(TITLE, cx);
+    wait_question(cx);
     wait_words(
         "A build or a game that ran can have used the new folder",
         cx,
@@ -613,7 +632,7 @@ fn a_build_ends_when_its_folder_is_another_one_or_away(cx: &mut TestAppContext) 
         rename(&folder, &folder.with_file_name("moved"));
         if has_another {
             write(&folder.join("README.md"), "").unwrap();
-            wait_words(TITLE, cx);
+            wait_question(cx);
             wait_words(
                 "A build or a game that ran can have used the new folder",
                 cx,

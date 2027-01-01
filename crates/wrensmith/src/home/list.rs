@@ -162,10 +162,16 @@ impl ProjectList {
 
     /// Says that a build cannot work yet, before the person chose anything.
     fn warning(&self, cx: &App) -> Option<AnyElement> {
-        if self.computer.read(cx).missing().is_empty() {
+        let missing = self.computer.read(cx).missing();
+        if missing.is_empty() {
             return None;
         }
-        let words = text("words", Text::new("home.computer_misses"));
+        let words = if computer::is_only_not_seen(&missing) {
+            Text::new("home.computer_does_not_see")
+        } else {
+            Text::new("home.computer_misses")
+        };
+        let words = text("words", words);
         let show = button("show-computer", Text::new("build.show_computer"))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowComputer), cx));
         Some(

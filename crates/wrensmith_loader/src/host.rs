@@ -18,6 +18,7 @@ use bevy::scene::ScenePatch;
 
 use crate::left_out::Notes;
 pub use crate::left_out::{LeftOut, Why};
+pub use crate::loader::server_of;
 pub use crate::place::{Nowhere, forget_old_places};
 pub use crate::relation::know_relationships;
 pub use crate::size::{Size, check_depth};

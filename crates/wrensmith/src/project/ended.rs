@@ -106,6 +106,8 @@ pub(super) fn ask(
                     .child(closes)
                     .child(look),
             )
+            // It comes by itself, and then a click that was meant for the window lies beside it.
+            .overlay_closable(false)
             // The buttons say what they do. Enter elsewhere in the dialog does nothing.
             .on_ok(|_, _, _| false)
             .on_close(give_back(before.clone()))

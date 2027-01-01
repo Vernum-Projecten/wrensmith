@@ -31,8 +31,9 @@
 ![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
 
 > [!IMPORTANT]
-> Wrensmith is being built, and there is nothing to download yet. The pictures on this
-> page are drawings of the plan. [Where it stands](#where-it-stands) says what works today.
+> Wrensmith is being built. You can [install the first version](docs/guide/install.md) for macOS, Windows and
+> Linux. Windows warns about it, because it has no signature yet. The pictures on this page are drawings of the plan,
+> and [Where it stands](#where-it-stands) says what works today.
 
 ## What it will be
 
@@ -72,7 +73,7 @@ See [all the screens](docs/design/README.md), or
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
-| 0.1.0 | Open a project and see its scenes | Being built |
+| 0.1.0 | Open a project and see its scenes | Built: the first version |
 | 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
 | 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
 | 0.12.0 to 0.15.0 | Finished games for Windows, macOS and Linux, and then for the browser, Android, iPhone and iPad | Planned |
@@ -93,16 +94,16 @@ What is in the code today:
 - The main window: panels that you can move, resize and hide, layouts that come back after a
   restart, and a command palette.
 - The scenes of a game in tabs with a live 3D view. An engine of its own, on Bevy, draws them, and
-  the window stays when that stops. You can look at a scene and not change it yet.
+  the window stays when that stops. You can move through a scene and not change it yet.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.
 - Checks on Windows, macOS and Linux for every change.
 
-You cannot move through a scene or edit it yet, and there is no AI tool in it. The
-[issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
-being worked on. To see the window for yourself, follow
-[CONTRIBUTING.md](CONTRIBUTING.md) and start the app from its code.
+You cannot edit a scene yet, and there is no AI tool in it. The
+[milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) show what is being worked on.
+To try the app, [install it](docs/guide/install.md). To start it from its code, follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Read more
 

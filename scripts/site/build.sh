@@ -21,6 +21,7 @@ done < <(cd "$root" && git ls-files --cached --others --exclude-standard 'docs/*
 [[ "$missing" -eq 0 ]] || exit 1
 
 cp -R "$root/docs" "$work/docs"
+cp "$root/CHANGELOG.md" "$work/docs/changelog.md"
 cp "$root/site/book/book.toml" "$root/site/book/wrensmith.css" "$work/"
 # Links that leave the documents go to the file on GitHub.
 while IFS= read -r file; do
@@ -39,6 +40,8 @@ cp "$root/docs/design/brand/icon.svg" "$work/theme/favicon.svg"
 mdbook build "$work" --dest-dir "$dist/docs"
 cp "$root/site/index.html" "$root/site/404.html" "$root/site/style.css" "$dist/"
 cp -R "$root/site/fonts" "$dist/"
+# The software window of a Linux desktop asks for these.
+cp -R "$root/site/pictures" "$dist/"
 cp "$root/docs/design/brand/icon.svg" "$root/docs/design/brand/social-preview.jpg" "$dist/img/"
 for name in scene several-things review-pictures code scene-2d terrain light-and-sky animation; do
   cp "$root/docs/design/$name.jpg" "$dist/img/"

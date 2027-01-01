@@ -31,7 +31,7 @@ use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::preferences::{self, Name, Preferences};
 use crate::theme::{self, Contrast, TextSizes, scaled};
-use crate::window::places::{self, Remembered, Which};
+use crate::window::places::{Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{messages, window};
@@ -69,8 +69,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
 }
 
 fn open(cx: &mut App) {
-    let options = places::restore(&Which::Settings, options(cx), cx);
     let failed = Text::new("editor_settings.failed");
+    let options = options(cx);
     single::open(Single::Settings, options, failed, SettingsWindow::new, cx);
 }
 
@@ -82,7 +82,7 @@ fn options(cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(960.), px(680.)), cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(640.), px(440.))),
+        window_min_size: Some(window::smallest(SYSTEM, size(px(640.), px(440.)))),
         ..single::options(TITLE, SYSTEM, cx)
     }
 }

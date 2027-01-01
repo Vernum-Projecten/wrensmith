@@ -47,13 +47,17 @@ mod tests {
         number(data, place) << 16 | number(data, place + 2)
     }
 
-    /// Returns the texts of a font by their numbers, as Windows and Linux read them.
-    fn names(font: &[u8]) -> Vec<(usize, String)> {
+    fn table<'a>(font: &'a [u8], tag: &[u8]) -> &'a [u8] {
         let mut tables = (0..number(font, 4)).map(|index| 12 + index * 16);
         let entry = tables
-            .find(|entry| font[*entry..].starts_with(b"name"))
+            .find(|entry| font[*entry..].starts_with(tag))
             .unwrap();
-        let table = &font[long(font, entry + 8)..][..long(font, entry + 12)];
+        &font[long(font, entry + 8)..][..long(font, entry + 12)]
+    }
+
+    /// Returns the texts of a font by their numbers, as Windows and Linux read them.
+    fn names(font: &[u8]) -> Vec<(usize, String)> {
+        let table = table(font, b"name");
         let records = (0..number(table, 2)).map(|index| 6 + index * 12);
         let wide = records.filter(|record| number(table, *record) == 3);
         wide.map(|record| {
@@ -95,6 +99,17 @@ mod tests {
             // The licence asks that the copyright stays.
             let (_, copyright) = text(0).unwrap();
             assert!(copyright.contains("Project Authors"), "{copyright}");
+        }
+    }
+
+    /// Otherwise Windows and Linux draw our normal text a pixel too tall.
+    #[test]
+    fn no_letter_is_moved_to_whole_pixels() {
+        for file in FILES {
+            // The whole program: push 1 and 1, and switch the instructions of every letter off.
+            assert_eq!(table(file, b"prep"), [0xB1, 1, 1, 0x8E]);
+            // Smooth in both directions at every size, and the two marks for whole pixels are not there.
+            assert_eq!(table(file, b"gasp"), [0, 1, 0, 1, 0xFF, 0xFF, 0, 0x0A]);
         }
     }
 

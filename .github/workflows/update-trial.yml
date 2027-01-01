@@ -96,6 +96,9 @@ jobs:
             packaging/version.sh --check "programs-$version"
             scripts/licences.sh "programs-$version/licences"
           done
+      # The package for Windows needs it, and it is the same for both versions.
+      - uses: ./.github/actions/windows-compiler
+        if: runner.os == 'Windows'
       - name: Package on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -103,6 +106,7 @@ jobs:
           packaging\windows\tools.ps1 C:\wix
           foreach ($version in (bash packaging/trial.sh versions) -split ' ') {
             bash packaging/version.sh --test $version .
+            Copy-Item made\dxcompiler.dll "programs-$version"
             packaging\windows\package.ps1 "programs-$version" "made-$version" C:\wix $version
           }
       - name: Package on macOS and Linux

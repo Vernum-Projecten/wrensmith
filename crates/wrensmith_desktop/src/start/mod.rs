@@ -28,7 +28,7 @@ use wrensmith_project::{Folders, SaveError, create_private_folder};
 use address::Address;
 pub use first::{First, Incoming};
 use message::Answer;
-pub use message::{Request, RequestError};
+pub use message::{Request, RequestError, Wish};
 use second::Asked;
 
 /// How long a second start waits for the first app. A person should not wait longer.
