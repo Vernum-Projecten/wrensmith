@@ -62,7 +62,7 @@ signal-hook.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc.workspace = true
 objc2.workspace = true
-objc2-app-kit.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSOpenPanel", "NSPanel", "NSSavePanel", "NSWindow"] }
 objc2-foundation.workspace = true
 objc2-metal.workspace = true
 

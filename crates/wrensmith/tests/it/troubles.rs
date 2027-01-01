@@ -173,7 +173,11 @@ fn a_build_that_goes_on_with_another_cargo_is_told(cx: &mut TestAppContext) {
     click_name("Put back: Cargo", window, cx);
     wait_words(words, cx);
     fs::write(folder.join("go"), "").unwrap();
-    wait_so("the end of the words", cx, |cx| !says(words, window, cx));
+    // The window has to draw itself again, because nobody touches it.
+    wait_so("the end of the words", cx, |cx| {
+        let drawn = drawn_words(window, cx);
+        !drawn.iter().any(|it| it.contains(words))
+    });
 }
 
 fn says(part: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
@@ -331,8 +335,7 @@ fn a_question_has_the_start_screen_and_not_another_project(cx: &mut TestAppConte
     let one = wait_id("project", cx);
     wait_so("one window", cx, |cx| cx.windows().len() == 1);
     act(one, "wrensmith::OpenProject", cx);
-    let second = folders[1].clone();
-    cx.simulate_path_prompt_response(move |_| Some(vec![second]));
+    choose_in_the_dialog(&folders[1], cx);
     let asks = wait_id("trust", cx);
     assert_ne!(asks, one);
     // The start screen came for the question only.

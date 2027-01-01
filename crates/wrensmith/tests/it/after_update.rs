@@ -60,8 +60,7 @@ fn open_projects(desk: &Desk, cx: &mut TestAppContext) -> Vec<Option<String>> {
 /// Opens a project without trust, from any window.
 fn open_only(folder: &Path, window: AnyWindowHandle, cx: &mut TestAppContext) -> AnyWindowHandle {
     act(window, "wrensmith::OpenProject", cx);
-    let folder = folder.to_owned();
-    cx.simulate_path_prompt_response(move |_| Some(vec![folder]));
+    choose_in_the_dialog(folder, cx);
     click("open-without-trust", cx);
     wait_id("ask-about-trust", cx)
 }

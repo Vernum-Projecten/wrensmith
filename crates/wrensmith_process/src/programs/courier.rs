@@ -59,6 +59,9 @@ impl<T: Send + 'static> Courier<T> {
     ///
     /// A newer value does not wait for the answer to an older one, so the place finds the
     /// newest value when it listens again, also when this process is gone by then.
+    ///
+    /// After a wrong answer the values still go out, and `carry` is kept until the courier is dropped.
+    /// The guard takes the end of its pipe for the end of the app, and then it ends every program.
     pub(super) fn with_answers(
         name: &str,
         mut carry: impl FnMut(T) -> io::Result<()> + Send + 'static,
@@ -169,13 +172,15 @@ impl<T> Shared<T> {
         let mut state = self
             .changed
             .wait_while(self.lock(), |state| {
-                state.waiting.is_none() && !state.closed && !state.broken
+                state.waiting.is_none() && !state.closed
             })
             .unwrap_or_else(PoisonError::into_inner);
         let number = state.given;
         let value = state.waiting.take()?;
-        // An answer can come before the value is sent in full.
-        state.underway.push_back(number);
+        // An answer can come before the value is sent in full. Nobody hears one after an error.
+        if !state.broken {
+            state.underway.push_back(number);
+        }
         Some(value)
     }
 }
@@ -257,6 +262,31 @@ mod tests {
         drop(answers);
         courier.give(3);
         assert!(!courier.wait(LONG));
+    }
+
+    /// The place can take the end of the way for the end of this process.
+    #[test]
+    fn a_wrong_answer_does_not_close_the_way_to_the_place() {
+        let (tell, told) = mpsc::channel();
+        let courier = Courier::with_answers(
+            "test",
+            move |value| tell.send(value).map_err(io::Error::other),
+            || Err(io::Error::other("something else")),
+        )
+        .expect("threads");
+        while courier.works(LONG) {
+            thread::yield_now();
+        }
+        let closed = told.recv_timeout(Duration::from_millis(100));
+        assert_eq!(closed, Err(mpsc::RecvTimeoutError::Timeout));
+        courier.give(1);
+        assert_eq!(told.recv_timeout(LONG), Ok(1));
+        assert!(!courier.wait(LONG) && !courier.works(LONG));
+        drop(courier);
+        assert_eq!(
+            told.recv_timeout(LONG),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
     }
 
     #[test]

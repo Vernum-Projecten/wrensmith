@@ -311,6 +311,32 @@ fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
     Ok(())
 }
 
+/// The guard takes the end of its input for the end of the app, and then it ends every program.
+///
+/// This one says something wrong when the list with the program waits for it, and then does its work.
+#[cfg(unix)]
+#[test]
+fn a_guard_with_a_wrong_answer_ends_nothing_while_the_app_is_there() -> Answer {
+    let app = App::new()?;
+    let mut setup = app.setup();
+    setup.app = app.guard(
+        "guard",
+        &format!(
+            "until [ -e \"$0.go-on\" ]; do sleep 0.01; done\necho wrong\nexec \"{HELPER}\" \"$@\" > /dev/null"
+        ),
+    )?;
+    let programs = wrensmith_process::Programs::open(setup)?;
+    let tool = app.program("tool", "exec sleep 1000")?;
+    let running = programs.start(app.start(tool)?)?;
+    app.program("guard.go-on", "")?;
+    assert_eq!(running.wait(Duration::from_secs(2)), None);
+    assert_eq!(
+        programs.protection(),
+        wrensmith_process::Protection::NextStart
+    );
+    Ok(())
+}
+
 /// A guard that hangs must not stop the app from starting and ending programs.
 #[cfg(unix)]
 #[test]

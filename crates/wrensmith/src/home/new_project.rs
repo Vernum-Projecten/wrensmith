@@ -18,8 +18,7 @@ use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Div, Entity, Focusable, Hsla, InteractiveElement, IntoElement,
-    ParentElement, PathPromptOptions, Render, SharedString, Styled, Subscription, Task, Window,
-    actions, div, rems,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, actions, div, rems,
 };
 use wrensmith_project::bevy;
 use wrensmith_project::create::{
@@ -35,7 +34,7 @@ use crate::pieces::{WithTip, button, button_with_icon, card, heading, muted, tex
 use crate::projects::{self, last_place, words};
 use crate::tasks;
 use crate::theme::{TextSizes, edge_of_card};
-use crate::window::reading;
+use crate::window::{chooser, reading};
 use crate::work::{Begin, End, Now, Running, Way};
 
 actions!(
@@ -304,18 +303,10 @@ impl NewProjectPage {
 
     /// Asks the system for the folder.
     fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(Text::new("opening.choose").into()),
-        });
+        let chosen = chooser::ask_for_folder(cx);
         self.asks = Some(cx.spawn_in(window, async move |this, cx| {
             // Without a dialog of the system the person can still type the folder.
-            let Ok(Ok(Some(folders))) = chosen.await else {
-                return;
-            };
-            let Some(folder) = folders.into_iter().next() else {
+            let Ok(Ok(Some(folder))) = chosen.recv().await else {
                 return;
             };
             // Fails when the person left the page.

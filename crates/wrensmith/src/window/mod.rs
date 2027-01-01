@@ -3,6 +3,7 @@
 
 //! What every window of the app has in common, and the commands that act on a window.
 
+pub(crate) mod chooser;
 mod main_window;
 mod menu_row;
 pub(crate) mod places;

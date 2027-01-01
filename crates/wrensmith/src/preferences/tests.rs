@@ -565,6 +565,29 @@ fn nothing_looks_at_the_file_while_no_window_is_in_front(cx: &mut TestAppContext
     assert!(wait_while_time_goes(cx, Brightness::Light));
 }
 
+/// The app looks every two seconds, and a change of the settings draws their window again.
+#[gpui_kit::test]
+fn a_look_that_finds_nothing_tells_nobody(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    // There is no file yet, because one that just changed is read again for some seconds.
+    let window = start_app(around.path(), cx);
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    time_goes(cx);
+    let told = Rc::new(Cell::new(0));
+    let count = Rc::clone(&told);
+    let _hears =
+        cx.update(|cx| cx.observe_global::<Preferences>(move |_| count.set(count.get() + 1)));
+    for _ in 0..10 {
+        cx.executor().advance_clock(crate::tasks::EVERY);
+        cx.run_until_parked();
+    }
+    assert_eq!(told.get(), 0);
+    write(around.path(), "interface.theme = \"light\"\n");
+    assert!(wait_while_time_goes(cx, Brightness::Light));
+    assert!(told.get() > 0, "it still looks");
+}
+
 /// A look can still be on its way when the app ends.
 #[gpui_kit::test]
 fn nothing_follows_the_file_after_the_app_is_gone(cx: &mut TestAppContext) {
