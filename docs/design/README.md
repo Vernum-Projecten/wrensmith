@@ -754,6 +754,18 @@ A busy computer or a slow disk can need more time than the look at the settings 
 
 ![A question that says that Wrensmith could not check Git here yet, with the buttons to cancel and to look again](git-late.jpg)
 
+### A folder that does not open
+
+The app looks into a folder before it opens it. When it cannot finish, it says why and what helps, and never that a game is not there. There can be too much in the folder, this computer can be too busy, or another program can have a file open for a moment. Requirements: PRJ-2, PRJ-4.
+
+![The small window in the dark and the light with three reasons: too much in the folder, a look that took too long, and a file that could not be read, each with Close and a button that helps](folder-not-opened.jpg)
+
+### The game page when a look was not finished
+
+The project is open and everything else works. The app uses no Git until it has looked at what Git would start, and "Look at Git" looks again. About the files for AI tools it only tells you, because you start the tool yourself. Requirements: PRJ-4.
+
+![The page of a game with two notes: the look at Git is not finished, with the button Look at Git, and the look at the files for AI tools is not finished](look-not-finished.jpg)
+
 ### Lines that the app adds to a project
 
 A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.

@@ -357,7 +357,7 @@ which place.
 
 - Above are the places, and below a line the panels for the bottom. The same thin line stands between Code and Git:
   you make the game in the places above it, and Git is apart from them. Without Git in the app there is no such line.
-  The chosen place has a blue field, and an open panel a grey one.
+  The chosen place and the open panels have the same grey field and a bright icon.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
   and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
   first, and the choice stays.
@@ -441,7 +441,7 @@ and Redo, which the menus and keys still have. Last the bars at both sides go. A
 the place, and its menu has all places with their names and dots, and the line above Git. "…" has the panels, the branch and the rest.
 
 **In a low window** the last places go behind a button "…" below the others, and the panels below stay. Its menu has them
-with their names, dots and the line above Git. The button has a dot when one of them has one, and a blue field when one of
+with their names, dots and the line above Git. The button has a dot when one of them has one, and a grey field when one of
 them is chosen. All eight places and five panels need 541 pixels at 100%, or 671 with names. The smallest window has 426
 on macOS, and about 398 where the menus stand in the window. When not even three places and "…" fit, such as in the
 smallest window with text at 200%, the button at the top takes the place of the bar.
@@ -834,6 +834,10 @@ look different.
   cannot reach a button that is off, so a page or a dialog says the reason too, in words of its own or
   beside the button. Clippy refuses a button that is turned off without a reason, and a field or a list
   that is turned off at all.
+- **A chosen row is blue, and a button that shows where you are is grey.** Blue is for rows in lists, trees, menus, the
+  command palette, the add window and the menu of the projects. No row has a line in front of it. Grey is for the
+  bar with the places, its open panels and the pages at the side of the start screen and of the settings. A contrast
+  theme of Windows has its own colours for both.
 - **A menu item that is off is grey,** as in every other app. When nobody can guess the reason, the
   menus leave the item out, such as an empty side. The list with every command always shows the
   command, with the reason below it.
