@@ -12,7 +12,7 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
-The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", or two bars with tools above the view.
+The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", two bars with tools above the view, or the button that brings a value back at the right of the field.
 
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
@@ -127,9 +127,9 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ### The inspector, every state
 
-A changed value has a bold name and a grey button that brings the start back. Three numbers then stand below their name. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
+A changed value has a name in the normal colour, and a button beside it that brings the start back. The room for that button is always there, so nothing moves or changes its size when a value changes, also while you type. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
 
-![The inspector in the dark and the light: as at the start, changed, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
+![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
 
 ### Every kind of value
 
@@ -724,6 +724,10 @@ A new version of the app, and what changed since yours. The green button at the 
 
 ![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
 
+A test version says so in the line below its name. It comes only when you switched that on in the settings.
+
+![Update screen for a test version: 0.3.0-rc.1, a test version of 0.3.0 that can have more faults](update-test-version.jpg)
+
 Notes that are very long end with "There is more to read about these versions on the website." and the link "All releases". While the pointer rests on a link in the notes, its tip shows the address.
 
 The button and the window show the download. You can go on working, and stop it. "Stop" stands at the start, so that a double click on "Install update" does not hit it.
@@ -798,9 +802,9 @@ A file that is not from us can mean that somebody attacks you, so the words lead
 
 ### Updates in the settings
 
-Which version you have, whether the app looks for a new one by itself, and when it last did. The tip of "Check now" says the whole day and time. Requirements: Q-7.
+Which version you have, whether the app looks for a new one by itself, and when it last did. "Also get test versions" is off until you switch it on. The tip of "Check now" says the whole day and time. Requirements: Q-7.
 
-![Updates page of the settings: the version with a button to update, a switch, and the last check with a button to check now](settings-updates.jpg)
+![Updates page of the settings: the version with a button to update, a switch for new versions, one for test versions, and the last check with a button to check now](settings-updates.jpg)
 
 ### Unfinished restore
 
