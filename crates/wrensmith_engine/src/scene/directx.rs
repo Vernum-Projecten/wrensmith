@@ -15,10 +15,10 @@ use bevy::mesh::morph::MeshMorphWeights;
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::sprite::Sprite;
 use wgpu::Backend;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use super::Problems;
-use crate::trouble::Trouble;
 
 const TEXT: &str = "This computer draws with DirectX 12, and Bevy 0.20 has a fault there. Sprites and \
                     outlines can be missing or in the wrong place, and a model that changes its shape \
@@ -70,10 +70,7 @@ mod tests {
     use wgpu::{AdapterInfo, DeviceType};
     use wrensmith_link::app::Engine;
     use wrensmith_link::engine::{FromApp, Link};
-    use wrensmith_link::message::{
-        EditScene, Event, LoadScene, Question, SceneAuthor, SceneCommand, SceneEdit, ThingNumber,
-        Undo,
-    };
+    use wrensmith_link::message::{Event, LoadScene, Question};
     use wrensmith_project::ProjectRoot;
 
     use super::*;
@@ -217,20 +214,12 @@ mod tests {
         let mut asker = Asker::opens(around.path(), &text)?;
         asker.hears(&[true]);
         asker.takes();
-        asker.ask(EditScene {
-            scene: scene(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![SceneEdit::Remove {
-                    things: vec![ThingNumber(2)],
-                }],
-                gesture: None,
-            },
-        })?;
+        // Another program takes one away, and brings it back.
+        let file = around.path().join(desk::SCENE);
+        fs::write(&file, format!("#One {SPRITE}"))?;
         asker.hears(&[false]);
         asker.takes();
-        asker.ask(Undo { scene: scene() })?;
+        fs::write(&file, &text)?;
         asker.hears(&[true]);
         Ok(())
     }

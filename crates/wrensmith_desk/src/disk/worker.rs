@@ -5,15 +5,15 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
-use std::time::Duration;
 
 use tracing::error;
-use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{PathInProject, SaveScene};
+use wrensmith_link::message::{PathInProject, SceneState};
 use wrensmith_project::{ProjectPath, SaveError};
 use wrensmith_scene::file::{Recovery, SaveSceneError, Saved, ToSave};
 
-use crate::scene::{Files, describe};
+use crate::ask::Reply;
+use crate::bell::Bell;
+use crate::read::describe;
 
 /// Something to write.
 pub(super) enum Job {
@@ -21,7 +21,7 @@ pub(super) enum Job {
         path: PathInProject,
         place: ProjectPath,
         to_save: ToSave,
-        reply: Reply<SaveScene>,
+        reply: Reply<SceneState>,
     },
     /// Keeps unsaved edits for a crash.
     Keep {
@@ -33,6 +33,9 @@ pub(super) enum Job {
     Forget { folder: PathBuf, file: String },
     /// Says that all before it is done.
     Tell(Sender<()>),
+    /// Is as slow as a busy disk.
+    #[cfg(test)]
+    Rest(std::time::Duration),
 }
 
 /// Something that was written, or not.
@@ -40,7 +43,7 @@ pub(super) enum Finished {
     Saved {
         path: PathInProject,
         result: Result<Saved, SaveSceneError>,
-        reply: Reply<SaveScene>,
+        reply: Reply<SceneState>,
     },
     Kept {
         path: PathInProject,
@@ -57,7 +60,7 @@ pub(super) struct Worker {
 
 struct Running {
     jobs: Sender<Job>,
-    /// Only the main loop takes from it. The lock lets other threads hold this.
+    /// Only the desk takes from it. The lock lets other threads hold this.
     finished: Mutex<Receiver<Finished>>,
     /// How many answers are still to come.
     open: usize,
@@ -65,9 +68,9 @@ struct Running {
 
 impl Worker {
     /// Hands over a job. Returns it when the system gives no thread for it.
-    pub(super) fn start(&mut self, job: Job, files: &Files) -> Option<Job> {
+    pub(super) fn start(&mut self, job: Job, bell: &Bell) -> Option<Job> {
         if self.running.is_none() {
-            self.running = begin(files);
+            self.running = begin(bell);
         }
         let Some(running) = &mut self.running else {
             return Some(job);
@@ -106,12 +109,12 @@ impl Worker {
         self.running.is_some()
     }
 
-    pub(super) fn wait(&mut self, files: &Files) -> Wait {
+    pub(super) fn wait(&mut self, bell: &Bell) -> Wait {
         if self.running.is_none() {
             return Wait(None);
         }
         let (tell, told) = channel();
-        self.start(Job::Tell(tell), files);
+        self.start(Job::Tell(tell), bell);
         Wait(Some(told))
     }
 
@@ -145,21 +148,16 @@ impl Wait {
             let _is_gone = told.recv();
         }
     }
-
-    pub(super) fn at_most(self, limit: Duration) {
-        if let Some(told) = self.0
-            && told.recv_timeout(limit).is_err()
-        {
-            error!("the disk is too slow for the last unsaved edits");
-        }
-    }
 }
 
-fn begin(files: &Files) -> Option<Running> {
+fn begin(bell: &Bell) -> Option<Running> {
     let (jobs, wanted) = channel::<Job>();
     let (tell, finished) = channel();
-    let files = files.clone();
+    let bell = bell.clone();
     let write = move || {
+        // After a panic the room has to hear that nothing comes any more. What is made later goes first.
+        let _rings = bell.at_the_end();
+        let tell = tell;
         for job in wanted {
             let done = match job {
                 Job::Save {
@@ -186,6 +184,11 @@ fn begin(files: &Files) -> Option<Running> {
                     }
                     continue;
                 }
+                #[cfg(test)]
+                Job::Rest(time) => {
+                    thread::sleep(time);
+                    continue;
+                }
                 Job::Tell(tell) => {
                     // Nobody may wait any more.
                     let _is_heard = tell.send(());
@@ -195,7 +198,7 @@ fn begin(files: &Files) -> Option<Running> {
             if tell.send(done).is_err() {
                 return;
             }
-            files.have_news();
+            bell.ring();
         }
     };
     let thread = thread::Builder::new().name("write".to_owned()).spawn(write);

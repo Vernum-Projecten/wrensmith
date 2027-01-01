@@ -227,6 +227,9 @@ pub enum ReasonCode {
     /// With these other scenes in it, the scene gets too large. The view leaves them out, and no game can
     /// load the scene. Its values are their paths.
     OtherSceneTooLarge,
+    /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
+    /// it, and none runs, or it gave no answer in time. The same edit can work later.
+    ViewHasToRun,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

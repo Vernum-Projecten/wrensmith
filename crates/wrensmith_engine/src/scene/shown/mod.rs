@@ -9,8 +9,10 @@
 mod base;
 mod build;
 mod left_out;
+mod lost;
 mod names;
 mod place;
+mod stand;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +27,7 @@ use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
+use bevy::transform::components::Transform;
 use tracing::error;
 use wrensmith_bsn::PartKind;
 use wrensmith_link::message::PathInProject;
@@ -39,6 +42,7 @@ use base::Base;
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
+pub(super) use stand::stand_again;
 use wrensmith_loader::host::{Size, forget_old_places, know_relationships};
 use wrensmith_loader::values::{file_path, texts_in};
 
@@ -54,6 +58,10 @@ pub(crate) struct ShownScene {
     things: HashMap<ThingId, Entity>,
     entities: EntityHashMap<ThingId>,
     names: Names,
+    /// Where the scene has each thing, in what it is in.
+    places: HashMap<ThingId, Transform>,
+    /// The thing that each one moves along with.
+    parents: HashMap<ThingId, ThingId>,
     /// The other scenes that things start from.
     bases: HashMap<ThingId, Base>,
     /// How large these are together.
@@ -222,6 +230,7 @@ pub(super) fn take(world: &mut World) {
 /// Does what [`Changes`] says, in its order.
 fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: &Changes) {
     let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let changes = &*lost::with_lost(world, &mut shown, document, changes);
     for thing in &changes.added {
         let entity = world.spawn_empty().id();
         shown.things.insert(*thing, entity);
@@ -236,7 +245,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         shown.names.follow(document, changes);
         let new = changes.added.iter().chain(&changes.moved);
         let new: Vec<ThingId> = new.copied().collect();
-        place::place(world, &shown, document, &new);
+        place::place(world, &mut shown, document, &new);
         builder.look_at_owners(&new);
         for thing in &changes.added {
             builder.make(world, &mut shown, *thing);
@@ -255,7 +264,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         }
         builder.left_out
     };
-    place::remove(world, &mut shown, &changes.removed);
+    place::remove(world, &mut shown, document, &changes.removed);
     let edited = changes.parts.iter().map(|part| &part.thing);
     let touched = changes.added.iter().chain(&changes.moved).chain(edited);
     forget_old_places(

@@ -111,6 +111,10 @@ pub struct FieldPath(Vec<Step>);
 pub struct FieldPathError;
 
 impl FieldPath {
+    pub(crate) const fn from_steps(steps: Vec<Step>) -> Self {
+        Self(steps)
+    }
+
     /// Returns the steps, from the outside to the inside.
     #[must_use]
     pub fn steps(&self) -> &[Step] {
