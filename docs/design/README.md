@@ -368,12 +368,6 @@ For a long talk. At the right stands what really changed, as Wrensmith measured 
 
 ![The Agent panel over the whole window, with the view and the changes at the right](agent-large.jpg)
 
-### Draw what you mean
-
-You draw on the picture of the game. The picture, your marks and the names of the things under them go into the prompt, and you say there what you want. Requirements: CTL-1.
-
-![Draw screen: a picture of the game with a circle, an arrow and a line, and the list of three marks](draw.jpg)
-
 ### Review
 
 The changed code, what was measured, and what was not checked. Requirements: TSK-5 to TSK-8, CTL-6.

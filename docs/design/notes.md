@@ -134,7 +134,6 @@ line when it has the focus. With strong contrast every field has an edge of more
 - **MCP server:** the title and the server buttons stay, and the rest scrolls. Without
   connections it says that a tool connects by itself when it starts in the project.
 - **A model to look at** is not in the project before "Put it in the game".
-- **Draw:** "Add a thing from the scene" is the way without a mouse.
 - **Profiler and systems:** a `Chart` has no clicks and no keyboard. Buttons go to the slow
   frame before and after, and the same numbers stand in a table.
 - **Languages:** `DataTable` has no key to change a cell. Enter opens it, Enter keeps it and
