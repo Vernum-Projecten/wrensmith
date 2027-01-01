@@ -171,8 +171,8 @@ fn every_file_that_goes_into_the_app_counts() {
                 "CLAUDE.md",
                 ".DS_Store",
             ]
-                .map(OsStr::new)
-                .contains(&&*name)
+            .map(OsStr::new)
+            .contains(&&*name)
             {
                 continue;
             }
