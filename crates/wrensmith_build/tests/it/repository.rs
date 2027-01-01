@@ -49,6 +49,32 @@ fn without_git_the_project_stays_whole() -> Answer {
     Ok(())
 }
 
+/// The licence of Xcode is one reason. The tools of Apple are there then, and Git with them.
+#[cfg(unix)]
+#[test]
+fn a_git_that_nobody_knows_about_is_not_missing() -> Answer {
+    use wrensmith_build::FilesUnknown;
+    let mut app = App::new()?;
+    let project = app.trust(&app.game("fn main() {}")?)?;
+    for (tool, text) in [
+        ("apple/git", "exit 1"),
+        ("apple/xcode-select", "echo /"),
+        ("apple/xcrun", "exit 69"),
+    ] {
+        app.script(tool, text)?;
+    }
+    app.set("PATH", app.path("apple"));
+    let mut places = Places::usual(app.path("home"));
+    places.system = wrensmith_project::System::MacOs;
+    places.apple = app.path("apple");
+    let programs = app.open()?;
+    let started = start_repository(&programs, &project, &places);
+    assert_eq!(started, Err(RepositoryError::NoAnswer));
+    let files = files_of_git(&programs, &places);
+    assert_eq!(files, Err(FilesUnknown::NoAnswer));
+    Ok(())
+}
+
 #[test]
 fn a_folder_of_somebody_else_gets_no_repository() -> Answer {
     let app = App::new()?;

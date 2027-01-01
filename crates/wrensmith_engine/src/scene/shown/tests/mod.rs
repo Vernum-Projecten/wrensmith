@@ -5,6 +5,7 @@
 
 mod bases;
 mod games;
+mod places;
 
 use std::any::TypeId;
 use std::collections::BTreeMap;

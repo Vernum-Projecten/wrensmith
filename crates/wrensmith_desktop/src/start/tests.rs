@@ -21,7 +21,7 @@ use wrensmith_project::{Build, FolderError, Folders, Surroundings, System};
 
 use super::address::Address;
 use super::message::{self, Answer, read_answer, read_request, write_request};
-use super::{First, Incoming, Request, RequestError, Start, StartError, wire};
+use super::{First, Incoming, Request, RequestError, Start, StartError, Wish, wire};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -383,6 +383,23 @@ fn an_answer_of_a_later_version_never_means_success() {
         let message = format!("{{\"version\":1,\"answer\":\"{name}\",\"process\":7}}");
         assert_eq!(read_answer(message.as_bytes()), Some((answer, 7)));
     }
+}
+
+#[test]
+fn a_wish_arrives_and_an_unknown_one_only_brings_the_app_forward() -> Outcome {
+    for (wish, name) in [
+        (Wish::NewProject, "new_project"),
+        (Wish::OpenProject, "open_project"),
+    ] {
+        let sent = write_request(&Request::begin_with(wish), SHORT)?;
+        assert!(String::from_utf8_lossy(&sent).contains(&format!("\"wish\":\"{name}\"")));
+        let (request, _) = read_request(&sent).map_err(|answer| format!("{answer:?}"))?;
+        assert_eq!(request.wish(), Some(wish));
+    }
+    let later = "{\"version\":1,\"wait_milliseconds\":1,\"open\":[],\"wish\":\"paint\",\"activation_token\":null}";
+    let (request, _) = read_request(later.as_bytes()).map_err(|answer| format!("{answer:?}"))?;
+    assert_eq!(request.wish(), Some(Wish::Unknown));
+    Ok(())
 }
 
 /// What an app of version 1 sends and understands. Never change these texts.

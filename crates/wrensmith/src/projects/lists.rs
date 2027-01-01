@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{Action, App, Context, MenuItem, OperatingSystem, SharedString};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use wrensmith_desktop::start::Wish;
 use wrensmith_project::recent::ProjectPlace;
 use wrensmith_project::{Foreign, readable};
 
@@ -28,6 +29,11 @@ const COMMANDS: u16 = 16;
 
 /// Menus show so many projects. The start screen has all of them.
 const MOST: usize = 10;
+
+/// What a person can begin with from the Dock menu and from the jump list, in this order.
+///
+/// Windows keeps the number of an item also while another version is installed, so a new one goes at the end.
+pub(crate) const WISHES: [Wish; 2] = [Wish::NewProject, Wish::OpenProject];
 
 /// Opens a project that was open before.
 #[expect(
@@ -151,10 +157,10 @@ impl Projects {
     /// Brings the menus up to date with the list.
     pub(super) fn show_lists(&mut self, cx: &mut Context<Self>) {
         let listed = listed(&self.recent);
-        if listed == self.listed {
+        if self.listed.as_ref() == Some(&listed) {
             return;
         }
-        self.listed.clone_from(&listed);
+        self.listed = Some(listed.clone());
         // The menus make their words from this entity, which is busy now.
         let projects = cx.entity();
         cx.defer(move |cx| {
@@ -165,9 +171,12 @@ impl Projects {
                     let entries = for_the_jump_list(&listed);
                     let entries = entries.into_iter().map(|one| [one].into_iter().collect());
                     let entries = entries.collect();
+                    // Windows takes no list without one of our commands. NOTE: Microsoft,
+                    // ICustomDestinationList::AddUserTasks, "one or more".
+                    //
                     // Windows says which ones the person took out of its list, and refuses a
                     // list that has them again.
-                    let removed = cx.update_jump_list(Vec::new(), entries);
+                    let removed = cx.update_jump_list(beginnings(), entries);
                     let task = cx.spawn(async move |cx| {
                         for folder in removed.await.into_iter().flatten() {
                             cx.update(|cx| {
@@ -214,11 +223,32 @@ fn show_in_dock(listed: &[Listed], cx: &App) {
 }
 
 fn for_the_dock(listed: &[Listed]) -> Vec<MenuItem> {
-    let items = listed.iter().filter_map(|one| {
+    let projects = listed.iter().filter_map(|one| {
         let words = one.text().words();
         Some(MenuItem::action(words, one.action()?))
     });
-    items.collect()
+    let mut items: Vec<_> = projects.collect();
+    if !items.is_empty() {
+        items.push(MenuItem::separator());
+    }
+    items.extend(beginnings());
+    items
+}
+
+/// Returns the items for [`WISHES`], with the words of the File menu.
+fn beginnings() -> Vec<MenuItem> {
+    let item = |wish| match wish {
+        Wish::NewProject => Some(MenuItem::action(
+            Text::new("menu.file.new_project"),
+            home::NewProject,
+        )),
+        Wish::OpenProject => Some(MenuItem::action(
+            Text::new("menu.file.open_project"),
+            opening::OpenProject,
+        )),
+        _ => None,
+    };
+    WISHES.into_iter().filter_map(item).collect()
 }
 
 /// Returns the folders for the jump list. Windows writes their names itself, so one with a sign
@@ -249,7 +279,7 @@ mod tests {
 
     use gpui_kit::{MenuItem, TestAppContext};
 
-    use super::{Listed, OpenRecent, for_the_dock, for_the_jump_list};
+    use super::{Listed, OpenRecent, WISHES, beginnings, for_the_dock, for_the_jump_list};
 
     fn listed(folder: &str, name: &'static str, is_missing: bool) -> Listed {
         Listed {
@@ -270,17 +300,35 @@ mod tests {
         let items: Vec<_> = items
             .map(|item| match item {
                 MenuItem::Action { name, action, .. } => {
-                    let action: &OpenRecent = action.as_any().downcast_ref().unwrap();
-                    (name.to_string(), action.folder.to_string())
+                    let recent = action.as_any().downcast_ref::<OpenRecent>();
+                    let what =
+                        recent.map_or_else(|| action.name().into(), |one| one.folder.clone());
+                    (name.to_string(), what.to_string())
                 }
-                _ => panic!("only projects belong there"),
+                MenuItem::Separator => (String::new(), String::new()),
+                _ => panic!("nothing else belongs there"),
             })
             .collect();
-        let expected = [("herd", "/srv/herd"), ("old (missing)", "/srv/old")];
+        let expected = [
+            ("herd", "/srv/herd"),
+            ("old (missing)", "/srv/old"),
+            ("", ""),
+            ("New project…", "wrensmith::NewProject"),
+            ("Open project…", "wrensmith::OpenProject"),
+        ];
         assert_eq!(
             items,
             expected.map(|(name, folder)| (name.into(), folder.into()))
         );
+    }
+
+    /// Windows refuses the whole list without one, and the number of an item says what it does.
+    #[gpui_kit::test]
+    fn the_jump_list_has_an_item_for_each_wish(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let items = cx.update(|_| beginnings());
+        assert_eq!(items.len(), WISHES.len());
+        assert!(!items.is_empty());
     }
 
     #[test]

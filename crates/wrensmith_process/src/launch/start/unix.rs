@@ -140,11 +140,16 @@ fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
 ///
 /// macOS sets up `FSEvents` once in a process. A copy that `fork` makes at that moment is ended
 /// by the system, so each round here needs a new process.
+///
+/// A full computer can hold up every start, also one that has nothing to do with the app: up to a minute was
+/// measured with a guard against malware. So a plain start runs beside ours, and a round in which that one was held
+/// up too says nothing about us.
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use std::cell::Cell;
     use std::path::Path;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -157,13 +162,23 @@ mod tests {
 
     const ROUNDS: usize = 10;
     const AT_ONCE: usize = 4;
+    /// A plain start takes some milliseconds. With this the computer holds up everything.
+    const HELD_UP: Duration = Duration::from_secs(5);
+    /// What a round says then.
+    const FULL: &str = "the computer held up a plain start too";
+
+    /// What came of a round without a mistake.
+    enum Round {
+        Good,
+        SaysNothing,
+    }
 
     /// Runs a round in a process of its own, and returns all that it knows when it went wrong.
     #[expect(
         clippy::disallowed_types,
         reason = "a test starts itself a second time"
     )]
-    fn round(me: &Path) -> Result<(), String> {
+    fn round(me: &Path) -> Result<Round, String> {
         let begun = Instant::now();
         let output = std::process::Command::new(me)
             .args(["--exact", "launch::start::unix::tests::one_round"])
@@ -173,7 +188,11 @@ mod tests {
             .map_err(|error| format!("the round did not start: {error}"))?;
         let said = String::from_utf8_lossy(&output.stdout);
         if output.status.success() && said.contains("1 passed") {
-            return Ok(());
+            return Ok(if said.contains(FULL) {
+                Round::SaysNothing
+            } else {
+                Round::Good
+            });
         }
         let errors = String::from_utf8_lossy(&output.stderr);
         let (status, took) = (output.status, begun.elapsed());
@@ -183,10 +202,23 @@ mod tests {
     #[test]
     fn every_program_starts_while_a_watch_on_files_begins() {
         let me = std::env::current_exe().expect("this program");
+        // On a full computer each further round would take a minute and say nothing either.
+        let rounds = || {
+            let mut failed = Vec::new();
+            for number in 0..ROUNDS {
+                match round(&me) {
+                    Ok(Round::Good) => {}
+                    Ok(Round::SaysNothing) => {
+                        eprintln!("NOT TESTED after {number} rounds: {FULL}");
+                        break;
+                    }
+                    Err(why) => failed.push(why),
+                }
+            }
+            failed
+        };
         let failed: Vec<String> = thread::scope(|scope| {
-            let rounds: Vec<_> = (0..AT_ONCE)
-                .map(|_| scope.spawn(|| (0..ROUNDS).filter_map(|_| round(&me).err()).collect()))
-                .collect();
+            let rounds: Vec<_> = (0..AT_ONCE).map(|_| scope.spawn(rounds)).collect();
             let failed = rounds.into_iter().map(thread::ScopedJoinHandle::join);
             failed
                 .flat_map(|failed: thread::Result<Vec<_>>| failed.expect("no panic"))
@@ -200,8 +232,14 @@ mod tests {
         );
     }
 
+    struct Failed {
+        /// It gave no answer in time, and nothing else went wrong.
+        is_silent: bool,
+        what: String,
+    }
+
     /// Starts a program, and says how far it came when it did not run well.
-    fn start_one(blueprint: &Blueprint, app: &App) -> Result<(), String> {
+    fn start_one(blueprint: &Blueprint, app: &App) -> Result<(), Failed> {
         let begun = Instant::now();
         // A report of the system about a crash has this number.
         let id = Cell::new(None);
@@ -216,12 +254,34 @@ mod tests {
                 id.get()
             )
         };
-        let started = spawn(blueprint, app, Box::new(|| {}), &known)
-            .map_err(|error| told(format!("no start: {error:?} ({error})")))?;
+        let started = spawn(blueprint, app, Box::new(|| {}), &known).map_err(|error| Failed {
+            is_silent: error.get_ref().and_then(|it| it.downcast_ref())
+                == Some(&crate::launch::AppProblem::Silent),
+            what: told(format!("no start: {error:?} ({error})")),
+        })?;
         match started.life.wait(Duration::from_secs(60)) {
             Some(Ended::Code(0)) => Ok(()),
-            ended => Err(told(format!("{ended:?}, now {:?}", started.life.stage()))),
+            ended => Err(Failed {
+                is_silent: false,
+                what: told(format!("{ended:?}, now {:?}", started.life.stage())),
+            }),
         }
+    }
+
+    /// Starts a program without anything of ours, again and again, and returns how long the slowest took.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "this is the start that ours is held against"
+    )]
+    fn slowest_plain_start(is_over: &AtomicBool) -> std::io::Result<Duration> {
+        let mut slowest = Duration::ZERO;
+        while !is_over.load(Ordering::Relaxed) {
+            let begun = Instant::now();
+            std::process::Command::new("/usr/bin/true").status()?;
+            slowest = slowest.max(begun.elapsed());
+            thread::sleep(Duration::from_millis(20));
+        }
+        Ok(slowest)
     }
 
     /// Starts eight programs from four threads, just after four others began to watch a folder.
@@ -240,7 +300,9 @@ mod tests {
             output: Output::Ignore,
             errors: Output::Ignore,
         };
-        let failed: Vec<String> = thread::scope(|scope| {
+        let is_over = AtomicBool::new(false);
+        let (failed, slowest) = thread::scope(|scope| {
+            let plain = scope.spawn(|| slowest_plain_start(&is_over));
             for _ in 0..AT_ONCE {
                 scope.spawn(|| {
                     let mut watcher = notify::recommended_watcher(|_change| {}).expect("a watcher");
@@ -256,10 +318,22 @@ mod tests {
                 })
                 .collect();
             let failed = starts.into_iter().map(thread::ScopedJoinHandle::join);
-            failed
+            let failed: Vec<Failed> = failed
                 .flat_map(|failed| failed.expect("no panic"))
-                .collect()
+                .collect();
+            is_over.store(true, Ordering::Relaxed);
+            let plain = plain.join().expect("no panic");
+            (failed, plain.expect("a plain start"))
         });
-        assert!(failed.is_empty(), "{}", failed.join("\n"));
+        let what: Vec<_> = failed.iter().map(|it| it.what.as_str()).collect();
+        let what = what.join("\n");
+        if !failed.is_empty() && failed.iter().all(|it| it.is_silent) && slowest > HELD_UP {
+            println!("{FULL}, for {slowest:?}\n{what}");
+            return;
+        }
+        assert!(
+            failed.is_empty(),
+            "a plain start took {slowest:?} at most\n{what}"
+        );
     }
 }

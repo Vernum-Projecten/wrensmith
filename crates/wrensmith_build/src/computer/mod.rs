@@ -19,13 +19,11 @@ mod windows;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
-use wrensmith_process::{
-    EnvironmentProblem, FindError, Folder, Program, Programs, ShellError, UserChoice,
-};
+use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
-use crate::ask::{Answer, ask};
+use crate::ask::{Answer, ask, knows_all};
 pub use help::Help;
 
 /// Something that building a game needs, or that the app works with.
@@ -75,6 +73,9 @@ pub enum State {
     },
     /// These are missing, by the name that a tool or a library has.
     Missing(Vec<String>),
+    /// These were not found, and the app does not know all the folders of the person, for example because their
+    /// shell was too slow. Most often they are missing. Show how to get them, and that they can be there.
+    NotSeen(Vec<String>),
     /// The toolchain for Rust is one that does not use this part.
     NotUsed,
     /// The check gave no answer. It can be there or not.
@@ -192,7 +193,7 @@ pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
     };
     let help = match state {
         State::Found(_) | State::NotUsed => Vec::new(),
-        State::TooOld { .. } | State::Missing(_) | State::Unknown(_) => {
+        State::TooOld { .. } | State::Missing(_) | State::NotSeen(_) | State::Unknown(_) => {
             help::for_part(part, &state, places)
         }
     };
@@ -216,6 +217,7 @@ pub(crate) fn ask_there(
 fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
+        Answer::NotSeen => State::NotSeen(vec![name.to_owned()]),
         Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
         Answer::ChosenDoesNotStart(place) => {
             State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
@@ -295,39 +297,17 @@ fn rust(programs: &Programs, places: &Places) -> State {
     }
 }
 
-/// Says whether Git can be started without a question of the system.
+/// Returns what the check has to say when Git may not be started, because it was not found or because nobody knows.
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
-pub(crate) fn may_start_git(programs: &Programs, places: &Places) -> bool {
-    in_the_way_of_git(programs, places).is_none()
-}
-
-/// Says what it means that Git was not found.
-///
-/// Only the start files of the person can say where it is. When the shell was too slow to read them, nobody
-/// knows whether Git is there.
-fn not_found(problem: Option<EnvironmentProblem>) -> State {
-    match problem {
-        Some(
-            EnvironmentProblem::NoAnswer(why)
-            | EnvironmentProblem::StartFilesLeftOut(why)
-            | EnvironmentProblem::StillTheEarlierAnswer(why),
-        ) if matches!(*why, ShellError::TooSlow(_)) => State::Unknown(WhyUnknown::TookTooLong),
-        _ => State::Missing(vec!["git".to_owned()]),
-    }
-}
-
-/// Returns what the check has to say when Git may not be started.
-fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
+pub(crate) fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
+    let missing = || State::Missing(vec!["git".to_owned()]);
     let git = match programs.find(&Program::named("git"), None) {
         Ok(git) => git,
         // Asking it says which file it is, and opens no window.
         Err(FindError::ChosenIsNoProgram(_)) => return None,
-        Err(_) => {
-            return Some(not_found(
-                programs.environment().and_then(|origin| origin.problem),
-            ));
-        }
+        Err(_) if !knows_all(programs) => return Some(State::NotSeen(vec!["git".to_owned()])),
+        Err(_) => return Some(missing()),
     };
     if places.system != System::MacOs || git.path().parent() != Some(&places.apple) {
         return None;
@@ -336,7 +316,7 @@ fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
         State::Found(_) => None,
         // The tools can be there, and then Git is too.
         unknown @ State::Unknown(_) => Some(unknown),
-        _ => Some(not_found(None)),
+        _ => Some(missing()),
     }
 }
 
@@ -404,16 +384,30 @@ fn of_the_system(path: &Path) -> Option<Program> {
 
 #[cfg(test)]
 mod tests {
-    use wrensmith_process::{EnvironmentProblem, ShellError};
+    use super::{Part, Places, State, first_version, help, whole_version};
 
-    use super::{State, WhyUnknown, first_version, not_found, whole_version};
-
+    /// Somebody whose shell never answers can really have no Rust. Without the help nobody tells them the way.
     #[test]
-    fn git_is_not_missing_when_the_shell_was_too_slow_to_name_it() {
-        let slow = std::sync::Arc::new(ShellError::TooSlow(std::time::Duration::ZERO));
-        let state = not_found(Some(EnvironmentProblem::NoAnswer(slow)));
-        assert_eq!(state, State::Unknown(WhyUnknown::TookTooLong));
-        assert!(matches!(not_found(None), State::Missing(_)));
+    fn a_tool_that_was_not_seen_has_the_help_of_a_missing_one() {
+        let mut places = Places::usual("/nowhere".into());
+        for system in [
+            wrensmith_project::System::Windows,
+            wrensmith_project::System::MacOs,
+            wrensmith_project::System::Linux,
+        ] {
+            places.system = system;
+            for part in super::parts(system) {
+                let help = |state| help::for_part(*part, &state, &places);
+                let names = || vec!["a tool".to_owned()];
+                assert_ne!(help(State::NotSeen(names())), [], "{part:?}");
+                assert_eq!(
+                    help(State::NotSeen(names())),
+                    help(State::Missing(names())),
+                    "{part:?}"
+                );
+            }
+        }
+        assert_eq!(super::parts(places.system).last(), Some(&Part::Git));
     }
 
     #[test]

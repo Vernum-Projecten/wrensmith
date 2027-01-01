@@ -571,6 +571,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`toml_edit`](https://docs.rs/toml_edit/0.25.22/toml_edit/) | 0.25.22 | MIT or Apache-2.0 | Changes a TOML file and keeps comments and order. The `toml-rs` project, which also makes the parser of Cargo | One module, `document` |
 | [`tempfile`](https://docs.rs/tempfile/3.27.0/tempfile/) | 3.27.0 | MIT or Apache-2.0 | Makes a new file beside the old one with the right permissions. Steven Allen | Some lines in `save` |
 | [`tracing`](https://docs.rs/tracing/0.1.45/tracing/) | 0.1.45 | MIT | The events for logs. The Tokio project | High, because all code calls it |
+| [`tracing-log`](https://docs.rs/tracing-log/0.2.0/tracing_log/) | 0.2.0 | MIT | Hands errors of libraries that use `log`, as GPUI does, to our log. The Tokio project | Low, one small file |
 | [`tracing-subscriber`](https://docs.rs/tracing-subscriber/0.3.24/tracing_subscriber/) | 0.3.24 | MIT | Turns events into lines. The Tokio project | One small module |
 | [`interprocess`](https://docs.rs/interprocess/2.4.11/interprocess/) | 2.4.11 | 0BSD or Apache-2.0 | Named pipes on Windows and Unix sockets, without `unsafe` in our code. One person, with six releases since October 2026 | Two files in `start` |
 | [`widestring`](https://docs.rs/widestring/1.2.1/widestring/) | 1.2.1 | MIT or Apache-2.0 | The text type that `interprocess` asks for on Windows | Goes with `interprocess` |
@@ -2103,6 +2104,17 @@ Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
 - Windows refuses a list that has an entry which the person just removed, so the app takes that
   project out of its own list too.
   <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-beginlist>
+- `App::update_jump_list` needs one command of the app at least. Without one, GPUI 0.3.0 gives Windows an
+  empty list of tasks, Windows answers "The parameter is incorrect" (0x80070057), and no project arrives.
+  Microsoft asks for "one or more". We saw it on 2027-01-01 on Windows Server 2025, and the newest source of
+  GPUI does the same. Microsoft also advises commands that never change, because they stand there when the
+  app does not run.
+  <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-addusertasks>
+- GPUI starts the app once more with `--dock-action` and the number of the command. Its
+  `App::perform_dock_menu_action` works only in an app that has its list already, so we hand our own word to
+  the app that runs.
+- Apple advises a few commands in the Dock menu that are useful without a window, beside the recent ones.
+  Read on 2027-01-01. <https://developer.apple.com/design/human-interface-guidelines/dock-menus>
 - `App::add_recent_document` is there as well. We do not use it, because it takes no name and cannot
   say that a project is missing.
 - GPUI has no such menu for Linux. The list is in the app and in File > Open recent there.
