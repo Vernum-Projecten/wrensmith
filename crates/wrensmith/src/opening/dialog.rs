@@ -222,6 +222,8 @@ fn parts(now: &Now, opening: &Entity<Opening>, cx: &App) -> Vec<AnyElement> {
             vec![
                 text("what", Text::new("opening.several")).into_any_element(),
                 RadioGroup::vertical("games")
+                    // The box around it would cut off the ring of the focus.
+                    .p_1()
                     .selected_index(Some(*chosen))
                     .children(games)
                     .on_change(move |place, _, cx| {
