@@ -207,7 +207,7 @@ value = "bevy::winit::WinitSettings::default()"
 alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 
 [part."bevy_gltf::DefaultGltfImageSampler"]
-untried = "Bevy makes it from the settings of its plugin, and nobody else can"
+value = "bevy::gltf::DefaultGltfImageSampler::new(&default())"
 
 [part."bevy_camera_controller::PanOrbitCamera"]
 value = "bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera::default()"

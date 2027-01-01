@@ -74,8 +74,11 @@ pub struct Needed {
 struct Value {
     ty: TypeId,
     name: &'static str,
-    add: Box<dyn FnOnce(&mut World, Entity)>,
+    add: Box<Add>,
 }
+
+/// Adds the part to the world, or to this thing in it.
+type Add = dyn FnOnce(&mut World, Entity);
 
 fn component<T: Component>(value: T) -> Value {
     Value {
