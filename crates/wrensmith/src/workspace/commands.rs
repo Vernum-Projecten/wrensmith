@@ -19,7 +19,7 @@ use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
-use crate::panels::documents::{self, Open};
+use crate::panels::documents::{self, Close, Open};
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
 };
@@ -456,6 +456,12 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             let workspace = workspace.clone();
             move |open: &Open, window, cx| {
                 workspace.update(cx, |it, cx| it.open_tab(&open.tab, window, cx));
+            }
+        })
+        .on_action({
+            let workspace = workspace.clone();
+            move |close: &Close, window, cx| {
+                workspace.update(cx, |it, cx| it.close(&close.tab, window, cx));
             }
         })
         .when(has(Side::Left), |this| {

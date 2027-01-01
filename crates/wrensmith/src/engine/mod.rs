@@ -250,6 +250,15 @@ impl Engine {
         }
     }
 
+    /// Returns the scene that a person waits for, from the look at the folder until the app has it.
+    pub(crate) fn opening<'a>(&'a self, cx: &'a App) -> Option<&'a PathInProject> {
+        let scenes = self.scenes.read(cx);
+        let front = self.front.as_ref().filter(|_| self.looking.is_some());
+        let scene = front.or_else(|| scenes.asked_for())?;
+        // One that is open is only shown again.
+        (!matches!(scenes.get(scene), Some(Opened::IsOpen(_)))).then_some(scene)
+    }
+
     /// Whether a view can have the engine without taking it from another one that is seen.
     pub(crate) const fn is_free(&self) -> bool {
         !self.is_seen

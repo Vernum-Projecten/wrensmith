@@ -46,7 +46,7 @@ use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
 use crate::scenes::unsaved::{self, Closes};
 use crate::work::Running;
-use crate::{home, opening, projects, tools};
+use crate::{home, opening, projects, scenes, tools};
 
 pub(crate) use build::Stage;
 pub(crate) use folder::look_again_with;
@@ -163,11 +163,13 @@ pub(crate) struct Project {
     work: Option<Task<()>>,
     /// Stands in the list of background work while the build runs.
     report: Option<Running>,
+    /// Stands in the same list while a scene takes long to open or to save.
+    scenes: scenes::report::Report,
     /// Keeps the look at the tools out of that list while the build waits for it.
     covers_the_check: Option<Entity<Cover>>,
     computer: Entity<Computer>,
     follows: folder::Follows,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Project {
@@ -184,11 +186,13 @@ impl Project {
             no_repository: None,
             work: None,
             report: None,
+            scenes: scenes::report::Report::default(),
             covers_the_check: None,
             follows: folder::Follows::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
                 cx.observe_self(Self::report),
+                cx.observe(&engine, |this, _, cx| this.report_the_scenes(cx)),
                 cx.subscribe(&engine, |this, _, _: &LacksTheFolder, cx| {
                     this.engine_lacks_the_folder(cx);
                 }),

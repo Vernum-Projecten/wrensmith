@@ -70,7 +70,7 @@ pub(crate) struct Begin {
 
 /// How far work is.
 pub(crate) struct Now {
-    /// What it does.
+    /// What it does, or no words when the title says it all.
     pub(crate) step: Words,
     /// How much is done, from 0 to 100, or nothing while nobody knows.
     pub(crate) percent: Option<f32>,

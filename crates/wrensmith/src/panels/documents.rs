@@ -36,6 +36,18 @@ pub(crate) struct Open {
     pub(crate) tab: SharedString,
 }
 
+/// Closes the tab of a file, also when another one is in front.
+#[expect(
+    clippy::unsafe_derive_deserialize,
+    reason = "GPUI derives an unsafe method, which does not depend on the values"
+)]
+#[derive(Action, Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[action(namespace = panel)]
+pub(crate) struct Close {
+    /// The name of the file, as [`name`] makes it.
+    pub(crate) tab: SharedString,
+}
+
 /// Returns the name of the tab for a file. The path has `/` between its parts.
 pub(crate) fn name(kind: &str, file: &str) -> SharedString {
     format!("{kind}{BETWEEN}{file}").into()

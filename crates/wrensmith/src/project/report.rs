@@ -3,17 +3,19 @@
 
 //! What the list of background work says about the build of a project (DSK-10).
 
+use std::mem;
 use std::rc::Rc;
 
-use gpui_kit::{App, Context, SharedString, WeakEntity};
+use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, SharedString};
 use wrensmith_build::Failure;
+use wrensmith_link::message::PathInProject;
 
 use super::build::AtWork;
 use super::{Project, Stage, card, problems, words};
 use crate::computer::Computer;
 use crate::language::Text;
 use crate::messages::{self, Act, Words};
-use crate::panels::documents::Open;
+use crate::panels::documents::{Close, Open};
 use crate::work::{Begin, End, Now, Running, Way};
 use crate::{opening, projects};
 
@@ -119,47 +121,65 @@ impl Project {
             ),
             _ => return End::Stopped,
         };
+        let open = if matches!(self.stage, Stage::Failed(Failure::Code)) {
+            problems::open()
+        } else {
+            Open { tab: "game".into() }
+        };
         End::Failed {
             title: messages::words(title),
             why,
-            way: Way::to(Text::new("work.show"), self.shows(cx)),
+            way: Way::to(Text::new("work.show"), self.shows(open, cx)),
         }
     }
 
-    /// Leads to the project, also when its window was closed since then.
-    fn shows(&self, cx: &Context<Self>) -> Act {
+    /// Leads to a part of the project, also when its window was closed since then.
+    pub(crate) fn shows(&self, open: Open, cx: &Context<Self>) -> Act {
         let project = cx.weak_entity();
         let folder = self.root.folder().to_owned();
-        let has_places = matches!(self.stage, Stage::Failed(Failure::Code));
         Rc::new(move |cx| {
-            if !show(&project, has_places, cx) {
-                opening::open_again(folder.clone(), cx);
+            let window = project
+                .upgrade()
+                .and_then(|project| window_of(&project, cx));
+            match window {
+                Some(window) => tell(window, open.clone(), true, cx),
+                None => opening::open_again(folder.clone(), cx),
             }
         })
     }
+
+    /// Brings the list up to date about the scenes.
+    pub(super) fn report_the_scenes(&mut self, cx: &mut Context<Self>) {
+        let mut scenes = mem::take(&mut self.scenes);
+        scenes.follow(self, cx);
+        self.scenes = scenes;
+    }
+
+    /// Ends the wait for a scene, as a person asked. Its tab closes, also in a window that is not in front.
+    pub(crate) fn stop_opening(&self, scene: &PathInProject, close: Close, cx: &mut Context<Self>) {
+        self.scenes.stopping(scene, cx);
+        let project = cx.entity();
+        if let Some(window) = window_of(&project, cx) {
+            tell(window, close, false, cx);
+        }
+    }
 }
 
-/// Brings the panel with the reason to the front, and says whether the project still has a window.
-fn show(project: &WeakEntity<Project>, has_places: bool, cx: &mut App) -> bool {
-    let Some(project) = project.upgrade() else {
-        return false;
-    };
-    let Some(window) = projects::the(cx).read(cx).window_of(&project) else {
-        return false;
-    };
-    let open = if has_places {
-        problems::open()
-    } else {
-        Open { tab: "game".into() }
-    };
+fn window_of(project: &Entity<Project>, cx: &mut App) -> Option<AnyWindowHandle> {
+    projects::the(cx).read(cx).window_of(project)
+}
+
+/// Gives a command to the window of a project.
+fn tell(window: AnyWindowHandle, command: impl Action, to_the_front: bool, cx: &mut App) {
     cx.defer(move |cx| {
         // Fails when the window closes at this moment.
         drop(window.update(cx, |_, window, cx| {
-            window.activate_window();
-            window.dispatch_action(Box::new(open), cx);
+            if to_the_front {
+                window.activate_window();
+            }
+            window.dispatch_action(Box::new(command), cx);
         }));
     });
-    true
 }
 
 fn why_failed(failure: Failure, errors: u64) -> Words {

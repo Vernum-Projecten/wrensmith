@@ -575,6 +575,15 @@ work:
     done: "%{name} is made"
     failed: "%{name} was not made"
     again: "New project"
+  # A scene that takes long to open or to save. %{name} is its file, such as "herd.bsn".
+  scene:
+    opening: "Opening %{name}"
+    opened: "%{name} is open"
+    not_opened: "%{name} was not opened"
+    stopped_by_person: "You stopped opening %{name}"
+    saving: "Saving %{name}"
+    saved: "%{name} is saved"
+    not_saved: "%{name} was not saved"
   update:
     title: "Getting Wrensmith %{version} ready"
     preparing: "Checking the download"

@@ -16,7 +16,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use super::{Desks, OpenScenes, Opened};
+use super::{Desks, OpenScenes, Opened, Saving};
 use crate::tools::{self, Outside};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -85,6 +85,20 @@ pub(crate) fn lose(
         assert!(start.elapsed() < LONG, "nobody notices it");
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Says how the save of a scene goes, without a disk.
+pub(crate) fn save_goes(
+    scenes: &Entity<OpenScenes>,
+    name: &str,
+    how: Saving,
+    cx: &mut TestAppContext,
+) {
+    scenes.update(cx, |scenes, cx| {
+        scenes.saving.insert(path(name), how);
+        cx.notify();
+    });
+    cx.run_until_parked();
 }
 
 #[gpui_kit::test]

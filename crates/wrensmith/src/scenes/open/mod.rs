@@ -278,6 +278,19 @@ impl OpenScenes {
         self.scenes.get(scene)
     }
 
+    /// Returns the scene that somebody asked for and that has no answer yet.
+    pub(crate) fn asked_for(&self) -> Option<&PathInProject> {
+        let asking = self.asking.as_ref().map(|asking| &asking.scene);
+        asking.or(self.wanted.as_ref())
+    }
+
+    /// Returns the scenes that the disk writes now.
+    pub(crate) fn on_their_way(&self) -> impl Iterator<Item = &PathInProject> {
+        let all = self.saving.iter();
+        let goes = all.filter(|(_, how)| matches!(how, Saving::IsOnItsWay { .. }));
+        goes.map(|(scene, _)| scene)
+    }
+
     pub(crate) fn saving(&self, scene: &PathInProject) -> Option<&Saving> {
         self.saving.get(scene)
     }
