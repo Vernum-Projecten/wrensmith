@@ -316,7 +316,7 @@ mod tests {
         engine.update(cx, |engine, cx| engine.allow(&second.project, game, cx));
         stays(cx, 120);
         // The question about Git looks too, and can know more settings of the person by then.
-        let knows_more = OwnFolders::of(&folders, None);
+        let knows_more = OwnFolders::of(&folders, Some(around.path()));
         assert_ne!(own, knows_more);
         let found = Found {
             root: look.root.clone(),
