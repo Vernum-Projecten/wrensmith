@@ -3,6 +3,7 @@
 
 //! The line in the `Cargo.toml` of a game.
 
+use semver::Version;
 use toml_edit::{InlineTable, Item, Table, TableLike, Value};
 
 use super::{CRATE, LoaderSource, REPOSITORY};
@@ -34,7 +35,8 @@ impl LoaderSource {
 
 /// Returns the new text, or nothing when the crate is there already.
 ///
-/// One from our repository gets the version of this Wrensmith. Any other is the choice of the person.
+/// One from our repository with the tag of an older version gets that of this Wrensmith, and the rest of the line
+/// stays. Any other is the choice of the person.
 pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, FileProblemKind> {
     let (mut document, style) = parse(old)?;
     let dependencies = document.entry("dependencies");
@@ -42,17 +44,20 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
     let Some(dependencies) = dependencies.as_table_like_mut() else {
         return Err(no_table());
     };
-    let key = key_in(dependencies).unwrap_or_else(|| CRATE.to_owned());
+    let key = key_of(dependencies, CRATE).unwrap_or_else(|| CRATE.to_owned());
     if let Some(known) = dependencies.get_mut(&key) {
-        let table = known.as_table_like();
-        let git = table.and_then(|table| table.get("git")?.as_str());
-        let is_ours = git == Some(REPOSITORY);
-        let is_same = table.is_some_and(|table| is_from(table, source));
-        // One with another name in the code is the choice of the person too.
-        if !is_ours || is_same || key != CRATE {
+        let old = tag_of(&key, known).and_then(version_of);
+        let (LoaderSource::Release(new), Some(old)) = (source, old) else {
             return Ok(None);
-        }
-        *known = Item::Value(source.value());
+        };
+        let table = known.as_table_like_mut().filter(|_| old < *new);
+        let Some(Item::Value(tag)) = table.and_then(|table| table.get_mut("tag")) else {
+            return Ok(None);
+        };
+        // The space and the comment around it stay.
+        let around = tag.decor().clone();
+        *tag = format!("v{new}").into();
+        *tag.decor_mut() = around;
     } else {
         dependencies.insert(CRATE, Item::Value(source.value()));
         if let Some(mut key) = dependencies.key_mut(CRATE)
@@ -73,7 +78,7 @@ pub(super) fn remove(old: &str) -> Result<Option<String>, FileProblemKind> {
     let Some(dependencies) = dependencies else {
         return Ok(None);
     };
-    let key = key_in(dependencies);
+    let key = key_of(dependencies, CRATE);
     if key.and_then(|key| dependencies.remove(&key)).is_none() {
         return Ok(None);
     }
@@ -96,31 +101,42 @@ pub(super) fn name_in_code(text: &str) -> String {
     let document = parse(text).ok().map(|(document, _)| document);
     let dependencies = document.as_ref().and_then(|document| {
         let dependencies = document.get("dependencies")?;
-        key_in(dependencies.as_table_like()?)
+        key_of(dependencies.as_table_like()?, CRATE)
     });
     dependencies.map_or_else(|| CRATE.to_owned(), |key| key.replace('-', "_"))
 }
 
-/// Finds the entry of the library, which can have another name with `package`.
-fn key_in(dependencies: &dyn TableLike) -> Option<String> {
+/// Finds the entry of a crate, which can have another name with `package`.
+pub(crate) fn key_of(dependencies: &dyn TableLike, name: &str) -> Option<String> {
     let mut entries = dependencies.iter();
     let found = entries.find(|(key, entry)| {
         let package = entry.as_table_like().and_then(|table| table.get("package"));
-        package.and_then(Item::as_str).unwrap_or(*key) == CRATE
+        package.and_then(Item::as_str).unwrap_or(*key) == name
     });
     found.map(|(key, _)| key.to_owned())
 }
 
-/// Whether an entry is from the same place, with the same version.
-fn is_from(table: &dyn TableLike, source: &LoaderSource) -> bool {
-    let tag = table.get("tag").and_then(Item::as_str);
-    match source {
-        LoaderSource::Release(version) => tag == Some(&format!("v{version}")),
-        LoaderSource::Newest => ["tag", "rev", "branch"]
-            .iter()
-            .all(|key| !table.contains_key(key)),
-        LoaderSource::Folder(_) => false,
-    }
+/// Returns the version of Wrensmith that the line names, when the person wrote it in no other way.
+pub(super) fn version(text: &str) -> Result<Option<Version>, FileProblemKind> {
+    let (document, _) = parse(text)?;
+    let dependencies = document.get("dependencies").and_then(Item::as_table_like);
+    let found = dependencies.and_then(|dependencies| {
+        let key = key_of(dependencies, CRATE)?;
+        version_of(tag_of(&key, dependencies.get(&key)?)?)
+    });
+    Ok(found)
+}
+
+/// Returns the tag of an entry from our repository. One with another name in the code is the choice of the person.
+fn tag_of<'a>(key: &str, entry: &'a Item) -> Option<&'a str> {
+    let table = entry.as_table_like().filter(|_| key == CRATE)?;
+    let is_ours = table.get("git")?.as_str() == Some(REPOSITORY);
+    table.get("tag")?.as_str().filter(|_| is_ours)
+}
+
+/// Returns the version of a tag such as `v0.1.0`.
+fn version_of(tag: &str) -> Option<Version> {
+    tag.strip_prefix('v')?.parse().ok()
 }
 
 fn document_takes_comments(text: &str) -> bool {
@@ -131,7 +147,7 @@ fn document_takes_comments(text: &str) -> bool {
     })
 }
 
-fn parse(old: &str) -> Result<(toml_edit::DocumentMut, Text), FileProblemKind> {
+pub(crate) fn parse(old: &str) -> Result<(toml_edit::DocumentMut, Text), FileProblemKind> {
     text::parse(old.as_bytes()).map_err(|reason| match reason {
         crate::BrokenReason::Syntax { line, message } => FileProblemKind::Syntax {
             line,
@@ -148,7 +164,7 @@ fn no_table() -> FileProblemKind {
     }
 }
 
-fn write(style: Text, document: &toml_edit::DocumentMut, old: &str) -> String {
+pub(crate) fn write(style: Text, document: &toml_edit::DocumentMut, old: &str) -> String {
     let mut new = String::from_utf8(style.write(document)).unwrap_or_default();
     // The writer ends the last line, also when the person did not.
     if !old.ends_with('\n') {
