@@ -147,7 +147,7 @@ pub const SNAP: Setting<Snap> = Setting::new(
     |snap| snap.write(),
 );
 
-/// What the 3D view shows beside the scene.
+/// What the 3D view shows beside the scene, and its sky.
 ///
 /// It is a habit of the person, so a project cannot set it.
 pub const SHOW: Setting<Show> = Setting::new(

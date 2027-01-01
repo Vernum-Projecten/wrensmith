@@ -14,7 +14,7 @@ use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::query::Changed;
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::system::{Commands, Query};
-use bevy::ecs::world::{DeferredWorld, World};
+use bevy::ecs::world::{DeferredWorld, EntityWorldMut, World};
 use bevy::reflect::{GetTypeRegistration, TypePath};
 
 /// A component that a file can name, for one of Bevy that it cannot.
@@ -23,6 +23,12 @@ pub(super) trait InPlaceOf: Component + Clone + GetTypeRegistration + TypePath {
 
     /// Makes the one of Bevy with the same values.
     fn real(&self, world: &mut World) -> Self::Real;
+
+    /// Finishes the thing after it got the one of Bevy.
+    fn finish(&self, _: &mut EntityWorldMut<'_>) {}
+
+    /// Takes away what [`Self::finish`] did.
+    fn leave(_: &mut EntityWorldMut<'_>) {}
 }
 
 /// Adds a part, when neither Bevy nor the game has one with this name that can be read.
@@ -45,6 +51,7 @@ pub(super) fn add<T: InPlaceOf>(app: &mut App) {
         .on_remove(|mut world: DeferredWorld<'_>, HookContext { entity, .. }| {
             if let Ok(mut entity) = world.commands().get_entity(entity) {
                 entity.try_remove::<T::Real>();
+                entity.queue_silenced(|mut thing: EntityWorldMut<'_>| T::leave(&mut thing));
             }
         });
 }
@@ -69,6 +76,7 @@ fn bring<T: InPlaceOf>(world: &mut World, entity: Entity) {
     let real = ours.real(world);
     if let Ok(mut entity) = world.get_entity_mut(entity) {
         entity.insert(real);
+        ours.finish(&mut entity);
     }
 }
 

@@ -8,7 +8,7 @@ use bevy::asset::{Assets, Handle};
 use bevy::ecs::component::Component;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::resource::Resource;
-use bevy::ecs::world::World;
+use bevy::ecs::world::{EntityWorldMut, World};
 use bevy::light::{DirectionalLight, atmosphere::ScatteringMedium};
 use bevy::math::{UVec2, Vec3};
 use bevy::reflect::Reflect;
@@ -16,6 +16,7 @@ use bevy::reflect::std_traits::ReflectDefault;
 use bevy::transform::components::GlobalTransform;
 
 use super::own::{InPlaceOf, add, in_place_of};
+use crate::place::{forget_usual_place, stand_as_usual};
 
 pub(super) fn add_to(app: &mut App) {
     add::<Atmosphere>(app);
@@ -87,6 +88,16 @@ impl InPlaceOf for Atmosphere {
             medium,
         }
     }
+
+    /// Bevy places a planet only once, and a file that is read again would lose that.
+    fn finish(&self, thing: &mut EntityWorldMut<'_>) {
+        let below = GlobalTransform::from_translation(-Vec3::Y * self.inner_radius);
+        stand_as_usual(thing, below);
+    }
+
+    fn leave(thing: &mut EntityWorldMut<'_>) {
+        forget_usual_place(thing);
+    }
 }
 
 in_place_of! {
@@ -104,6 +115,14 @@ in_place_of! {
 
 /// Twice as much needs 3 GB of the graphics card, and Bevy ends the game for the largest numbers.
 const LARGEST: u32 = 4096;
+
+impl AtmosphereEnvironmentMapLight {
+    /// Returns the one of Bevy with the same values.
+    #[must_use]
+    pub fn in_bevy(&self, world: &mut World) -> bevy::light::AtmosphereEnvironmentMapLight {
+        self.real(world)
+    }
+}
 
 in_place_of! {
     bevy::light::AtmosphereEnvironmentMapLight => |mut real: bevy::light::AtmosphereEnvironmentMapLight| {

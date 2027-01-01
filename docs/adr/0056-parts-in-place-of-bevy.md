@@ -29,7 +29,9 @@ add them without code. On 30 December 2026 the newest Bevy
 7. **The view goes without some of them**, also inside another scene. Bevy flies with one `FreeCamera` only, so one in
    the scene would stop ours. It also ends the program for `OrderIndependentTransparencySettings` on a camera with
    smooth edges, and for `AtmosphereEnvironmentMapLight` while no camera draws a sky. A camera of the scene never draws
-   in the view, so `AtmosphereSettings` stays out too. The inspector shows the values from the scene.
+   in the view, so `AtmosphereSettings` stays out too. The inspector shows the values from the scene. The camera of the
+   view takes the values of the sky and its light from the first camera of the scene that has them, so the view shows
+   the sky of the game (added on 2027-01-02, #456).
 8. **Ours puts a number right that would end the game.** The picture of the sky gets no larger than 4096, and the
    farthest zoom of a `PanCamera` is never nearer than the nearest one. The file keeps what the person wrote.
 

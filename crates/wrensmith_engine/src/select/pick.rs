@@ -17,7 +17,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::{Or, With, Without};
 use bevy::ecs::system::{In, Query, SystemParam};
-use bevy::light::{DirectionalLight, PointLight, RectLight, SpotLight};
+use bevy::light::{Atmosphere, DirectionalLight, PointLight, RectLight, SpotLight};
 use bevy::math::{Rect, Vec2, Vec3};
 use bevy::mesh::skinning::SkinnedMesh;
 use bevy::mesh::{Mesh2d, Mesh3d};
@@ -61,6 +61,9 @@ pub(crate) enum Mark {
 
 type Bare = (Entity, &'static GlobalTransform);
 
+/// What can have nothing to show. The sky is around everything.
+type IsBare = (Without<Aabb>, Without<Camera>, Without<Atmosphere>);
+
 /// The things of the scene that have a mark in the view, because nothing else shows where they are.
 #[derive(SystemParam)]
 pub(crate) struct Marks<'w, 's> {
@@ -69,7 +72,7 @@ pub(crate) struct Marks<'w, 's> {
     shown: Res<'w, Shown>,
     lights: Query<'w, 's, Marked, IsLight>,
     cameras: Query<'w, 's, Marked, (With<Camera>, Without<ViewCamera>)>,
-    others: Query<'w, 's, Bare, (Without<Aabb>, Without<Camera>)>,
+    others: Query<'w, 's, Bare, IsBare>,
     bodies: Bodies<'w, 's>,
     coming: Coming<'w, 's>,
     parents: Query<'w, 's, &'static ChildOf>,

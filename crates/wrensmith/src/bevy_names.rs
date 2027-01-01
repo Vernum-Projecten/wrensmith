@@ -127,6 +127,29 @@ pub(crate) fn part(kind: &str) -> Option<&'static PartName> {
     NAMES.part.get(kind)
 }
 
+/// Returns the features that the crates of the game need for some parts, each once.
+pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
+    let all = |of: fn(&PartName) -> &Vec<String>| {
+        let names: BTreeSet<&String> = parts.iter().flat_map(|part| of(part)).collect();
+        names.into_iter().cloned().collect()
+    };
+    let all = [
+        Wanted {
+            of: "bevy",
+            features: all(|part| &part.needs),
+            may_be_missing: false,
+        },
+        // A game without the loader gets its line in another question.
+        Wanted {
+            of: CRATE,
+            features: all(|part| &part.loader),
+            may_be_missing: true,
+        },
+    ];
+    let all = all.into_iter().filter(|one| !one.features.is_empty());
+    all.collect()
+}
+
 /// Whether a person has nothing to do with a part, or meets it in another place of the window.
 pub(crate) fn is_hidden(kind: &str) -> bool {
     // The field above the parts has the name, and the tree of the scene has the others.
@@ -169,25 +192,6 @@ impl PartName {
     /// Whether it belongs on a camera and does nothing on other things.
     pub(crate) fn is_for_camera(&self) -> bool {
         self.group == "effects" || self.on.as_deref() == Some("camera")
-    }
-
-    /// Returns the features that the crates of the game need for it.
-    pub(crate) fn wanted(&self) -> Vec<Wanted> {
-        let all = [
-            Wanted {
-                of: "bevy",
-                features: self.needs.clone(),
-                may_be_missing: false,
-            },
-            // A game without the loader gets its line in another question.
-            Wanted {
-                of: CRATE,
-                features: self.loader.clone(),
-                may_be_missing: true,
-            },
-        ];
-        let all = all.into_iter().filter(|one| !one.features.is_empty());
-        all.collect()
     }
 
     /// Says what a computer has to have, when that is more than usual.
@@ -268,7 +272,7 @@ mod tests {
         // Bevy does not list this one.
         assert_eq!(brings("bevy_ui_widgets::ListBoxMultiSelect"), [""; 0]);
         let camera = part("bevy_camera_controller::free_camera::FreeCamera").unwrap();
-        let wanted = camera.wanted();
+        let wanted = super::wanted(&[camera]);
         let of: Vec<&str> = wanted.iter().map(|one| one.of).collect();
         assert_eq!(of, ["bevy", "wrensmith_loader"]);
         assert!(wanted.iter().all(|one| one.features == ["free_camera"]));

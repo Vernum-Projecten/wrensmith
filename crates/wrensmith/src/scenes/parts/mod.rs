@@ -6,10 +6,12 @@
 //! - `list`: the groups, the search and what a part is
 //! - `manifest`: the features that the game gets with it
 //! - `question`: what a part needs beside itself, before it comes
+//! - `sky`: the whole sky in one step
 
 mod list;
 mod manifest;
 mod question;
+pub(super) mod sky;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -47,6 +49,8 @@ actions!(
 
 /// A window with less height than this, in root sizes, has little room for words.
 const LOW: f32 = 30.;
+
+const PLACE: &str = "bevy_transform::components::transform::Transform";
 
 /// The parts that make a thing a camera.
 const CAMERAS: [&str; 2] = [
@@ -120,12 +124,42 @@ struct Share {
     no_camera: u64,
 }
 
-/// A part that a person chose.
+/// What a person chose.
 #[derive(Clone)]
 struct Adding {
-    kind: &'static str,
-    part: &'static PartName,
+    what: What,
     needs: Needs,
+}
+
+#[derive(Clone)]
+enum What {
+    Part(&'static str, &'static PartName),
+    /// The edits that make the whole sky.
+    Sky(Vec<SceneEdit>),
+}
+
+impl Adding {
+    fn name(&self) -> SharedString {
+        match &self.what {
+            What::Part(_, part) => part.name.clone().into(),
+            What::Sky(_) => Text::new("add.sky").into(),
+        }
+    }
+
+    const fn kind(&self) -> &'static str {
+        match self.what {
+            What::Part(kind, _) => kind,
+            What::Sky(_) => sky::SKY,
+        }
+    }
+
+    /// Returns the selected things that get it. The sky knows its own.
+    fn getting(&self, target: &Target) -> Vec<ThingNumber> {
+        match self.what {
+            What::Part(kind, part) => target.getting(kind, part),
+            What::Sky(_) => Vec::new(),
+        }
+    }
 }
 
 /// The cameras of a scene that can get a part.
@@ -144,6 +178,16 @@ struct Camera {
 }
 
 impl Target {
+    /// What the scene gets as a thing of its own needs no other thing.
+    const fn of_scene(project: Entity<Project>, scene: PathInProject) -> Self {
+        Self {
+            project,
+            scene,
+            things: Vec::new(),
+            known: None,
+        }
+    }
+
     /// Whether nothing of it can have a part for a camera.
     fn has_no_camera(&self) -> bool {
         !self.things.iter().any(|one| is_camera(&one.parts))
@@ -319,13 +363,21 @@ fn remember(kind: &'static str, cx: &App) {
 
 /// Goes on with a part that a person chose: asks what has to be asked, or adds it.
 fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &Window, cx: &App) {
+    if kind == sky::SKY {
+        // The thing is the middle of the planet, so one that stands in the scene cannot be it.
+        let on = match target.things.as_slice() {
+            [one] if !has(one, PLACE) => Some(one.thing),
+            _ => None,
+        };
+        return sky::add_to(target, on, window, cx);
+    }
     let needs_camera = part.is_for_camera() && target.has_no_camera();
-    let needs = manifest::look(part, &target.project, cx);
+    let wanted = bevy_names::wanted(&[part]);
+    let needs = manifest::look(wanted, &target.project, cx);
     window
         .spawn(cx, async move |cx| {
             let adding = Adding {
-                kind,
-                part,
+                what: What::Part(kind, part),
                 needs: needs.await,
             };
             let asks = needs_camera
@@ -334,7 +386,7 @@ fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &
                 || part.before.is_some()
                 || part.computer().is_some();
             if !asks {
-                let things = target.getting(kind, part);
+                let things = adding.getting(&target);
                 add(adding, &target, things, cx).await;
                 return;
             }
@@ -349,8 +401,8 @@ fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &
         .detach();
 }
 
-/// Finds the cameras of the scene that do not have a part, in the order of the tree.
-async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
+/// Returns every thing of the scene, in the order of the tree.
+async fn things(target: &Target, cx: &AsyncApp) -> Vec<ThingInfo> {
     let asked = target.project.read_with(cx, |project, cx| {
         project.engine().read(cx).scenes().read(cx).ask(ReadTree {
             scene: target.scene.clone(),
@@ -360,7 +412,12 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
         Some(asked) => asked.answer().await.unwrap_or_default(),
         None => Vec::new(),
     };
-    let all = tree.into_iter().map(|one| one.info);
+    tree.into_iter().map(|one| one.info).collect()
+}
+
+/// Finds the cameras of the scene that do not have a part.
+async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
+    let all = things(target, cx).await.into_iter();
     let all = all.filter(|one| is_camera(&one.parts));
     let (have, free): (Vec<_>, Vec<_>) = all.partition(|one| has(one, kind));
     let free = free.into_iter().map(|one| Camera {
@@ -382,15 +439,25 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
             return;
         }
     }
+    let edits = match &adding.what {
+        What::Part(kind, _) => {
+            let mut edits = vec![SceneEdit::AddPart {
+                things: things.clone(),
+                part: (*kind).into(),
+            }];
+            if sky::is_for(kind) {
+                edits.extend(sky::for_new_cameras(target, &things, cx).await);
+            }
+            edits
+        }
+        What::Sky(edits) => edits.clone(),
+    };
     let edit = EditScene {
         scene: target.scene.clone(),
         command: SceneCommand {
             name: None,
             author: SceneAuthor::Person,
-            edits: vec![SceneEdit::AddPart {
-                things,
-                part: adding.kind.into(),
-            }],
+            edits,
             gesture: None,
         },
     };
@@ -402,7 +469,10 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
         None => Err(DeskError::Closed),
     };
     match answer {
-        Ok(edited) if edited.step.is_some() => cx.update(|cx| remember(adding.kind, cx)),
+        Ok(edited) if edited.step.is_some() => match &adding.what {
+            What::Part(kind, _) => cx.update(|cx| remember(kind, cx)),
+            What::Sky(_) => sky::select_first(target, cx).await,
+        },
         Ok(_) => {}
         Err(error) => cx.update(|cx| tell_not_changed(&error, cx)),
     }

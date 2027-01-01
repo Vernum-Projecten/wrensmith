@@ -7,12 +7,15 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::time::{Duration, Instant};
 
+use bevy::camera::RenderTarget;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::reflect::TypeRegistry;
-use bevy::render::RenderPlugin;
+use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
+use bevy::render::render_resource::TextureFormat;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
+use bevy::render::{RenderApp, RenderPlugin};
 use bevy::scene::{Ready, ScenePatch, ScenePatchInstance};
 use bevy::winit::WinitPlugin;
 use wrensmith_loader::BsnPlugin;
@@ -116,12 +119,18 @@ fn game_with(folder: &str, more: impl FnOnce(&mut App)) -> App {
         backends: None,
         ..default()
     };
+    game_on(card, folder, more)
+}
+
+fn game_on(card: WgpuSettings, folder: &str, more: impl FnOnce(&mut App)) -> App {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
             .build()
             .disable::<WinitPlugin>()
             .disable::<LogPlugin>()
+            // A test looks at what is drawn.
+            .disable::<PipelinedRenderingPlugin>()
             .set(AssetPlugin {
                 file_path: folder.to_owned(),
                 ..default()
@@ -298,6 +307,70 @@ fn the_code_of_a_game_wins_over_the_file() -> Result<(), Box<dyn std::error::Err
     }
     let found = [around, watched].map(|it| shown(&app, it));
     assert_eq!(found, [Some(7.0), Some(8.0)]);
+    Ok(())
+}
+
+/// Whether a camera takes its light from a sky that is drawn. Bevy keeps the type for itself.
+fn is_lit_by_the_sky(app: &App) -> bool {
+    let world = app.sub_app(RenderApp).world();
+    let mut all = world.components().iter_registered();
+    let kind = all.find(|(_, info)| {
+        info.name()
+            .to_string()
+            .ends_with("AtmosphereProbeBindGroups")
+    });
+    let archetypes = world.archetypes();
+    kind.is_some_and(|(kind, _)| {
+        archetypes
+            .iter()
+            .any(|one| one.contains(kind) && !one.is_empty())
+    })
+}
+
+/// Somebody can delete the sky in the editor while the game runs and reads the file again. A camera still asks for its
+/// light then.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn a_sky_can_go_and_come_back_while_the_game_runs() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    fs::write(
+        folder.path().join("sky.bsn"),
+        "#Sky bevy_light::atmosphere::Atmosphere",
+    )?;
+    fs::write(
+        folder.path().join("camera.bsn"),
+        "#Camera bevy_pbr::atmosphere::AtmosphereSettings bevy_light::probe::AtmosphereEnvironmentMapLight",
+    )?;
+    let mut app = game_on(default(), &folder.path().to_string_lossy(), |_| {});
+    let server = app.world().resource::<AssetServer>().clone();
+    let world = app.world_mut();
+    let picture = Image::new_target_texture(64, 64, TextureFormat::Rgba8UnormSrgb, None);
+    let picture = world.resource_mut::<Assets<Image>>().add(picture);
+    world.spawn((
+        Camera3d::default(),
+        RenderTarget::Image(picture.into()),
+        ScenePatchInstance(server.load("camera.bsn")),
+    ));
+    for _ in 0..3 {
+        let sky = app
+            .world_mut()
+            .spawn(ScenePatchInstance(server.load("sky.bsn")))
+            .id();
+        let begun = Instant::now();
+        while !is_lit_by_the_sky(&app) && begun.elapsed() < Duration::from_secs(60) {
+            app.update();
+        }
+        assert!(is_lit_by_the_sky(&app));
+        for _ in 0..20 {
+            app.update();
+        }
+        let world = app.world_mut();
+        assert!(world.get::<bevy::light::Atmosphere>(sky).is_some());
+        world.despawn(sky);
+        for _ in 0..20 {
+            app.update();
+        }
+    }
     Ok(())
 }
 

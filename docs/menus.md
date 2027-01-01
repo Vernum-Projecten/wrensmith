@@ -90,6 +90,7 @@ search field is built, and the groups with pictures come in 0.3.0.
 | Item | For | Phase |
 | --- | --- | --- |
 | Empty thing, Shape, Light, Camera | SCN-22 | 1 |
+| Sky | SCN-54 | 1, in the app |
 | Picture (2D scene) | SCN-46 | 1 |
 | Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
@@ -132,7 +133,7 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
 | Lit, Unlit, Wireframe | | SCN-14 | 1, in the app |
-| Grid, Lights, Cameras, Empty things | | SCN-14 | 1, in the app |
+| Grid, Lights, Cameras, Empty things, Sky | | SCN-14, SCN-54 | 1, in the app |
 | Collision shapes | | SCN-14, SCN-24 | 2 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |

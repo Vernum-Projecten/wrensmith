@@ -45,6 +45,7 @@ pub(super) enum Thing {
     Ring,
     Floor,
     Stairs,
+    Sky,
     Sun,
     Lamp,
     Spotlight,
@@ -52,7 +53,7 @@ pub(super) enum Thing {
 }
 
 impl Thing {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Cube,
         Self::Ball,
         Self::Capsule,
@@ -61,6 +62,7 @@ impl Thing {
         Self::Ring,
         Self::Floor,
         Self::Stairs,
+        Self::Sky,
         Self::Sun,
         Self::Lamp,
         Self::Spotlight,
@@ -77,6 +79,7 @@ impl Thing {
             Self::Ring => Text::new("add.ring"),
             Self::Floor => Text::new("add.floor"),
             Self::Stairs => Text::new("add.stairs"),
+            Self::Sky => Text::new("add.sky"),
             Self::Sun => Text::new("add.sun"),
             Self::Lamp => Text::new("add.lamp"),
             Self::Spotlight => Text::new("add.spotlight"),
@@ -86,7 +89,7 @@ impl Thing {
 
     pub(super) const fn group(self) -> Group {
         match self {
-            Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
+            Self::Sky | Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
             Self::Camera => Group::Cameras,
             _ => Group::Shapes,
         }
@@ -103,6 +106,7 @@ impl Thing {
             Self::Ring => &["Torus", "donut"],
             Self::Floor => &["Plane3d", "ground"],
             Self::Stairs => &["steps"],
+            Self::Sky => &["Atmosphere", "air"],
             Self::Sun => &["DirectionalLight", "directional light"],
             Self::Lamp => &["PointLight", "point light", "bulb"],
             Self::Spotlight => &["SpotLight", "spot light"],
@@ -120,6 +124,7 @@ impl Thing {
             Self::Ring => IconName::Torus,
             Self::Floor => IconName::Square,
             Self::Stairs => IconName::ChartNoAxesColumnIncreasing,
+            Self::Sky => IconName::CloudSun,
             Self::Sun => IconName::Sun,
             Self::Lamp => IconName::Lightbulb,
             Self::Spotlight => IconName::Spotlight,
@@ -148,6 +153,8 @@ impl Thing {
     /// draws with one.
     pub(super) fn written(self, on: Ground, has_camera: bool) -> SceneText {
         let what = match self {
+            // It is the middle of the planet, so it stands nowhere in the scene.
+            Self::Sky => return "#Sky bevy_light::atmosphere::Atmosphere".into(),
             Self::Sun => {
                 "bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }"
                     .to_owned()

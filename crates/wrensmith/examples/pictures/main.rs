@@ -104,6 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("disks") => return scenes::disks(&folder),
         Some("tree") => return scenes::tree(&folder),
         Some("add-component") => return inspector::add_component(&folder),
+        Some("sky") => return inspector::sky(&folder),
         Some("inspector") => return inspector::draw_all(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
         Some("contrast") => return contrast::draw_all(&folder),

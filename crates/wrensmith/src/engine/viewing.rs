@@ -55,12 +55,13 @@ pub(crate) struct Looks {
 }
 
 /// Returns what the view shows beside a scene, each with whether it does.
-const fn shown(show: Show) -> [(HelperKind, bool); 4] {
+const fn shown(show: Show) -> [(HelperKind, bool); 5] {
     [
         (HelperKind::Grid, show.grid),
         (HelperKind::Lights, show.lights),
         (HelperKind::Cameras, show.cameras),
         (HelperKind::Empty, show.empty),
+        (HelperKind::Sky, show.sky),
     ]
 }
 

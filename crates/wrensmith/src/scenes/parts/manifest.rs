@@ -14,7 +14,6 @@ use semver::Version;
 use wrensmith_project::features::{self, ByHand, Features, Wanted};
 use wrensmith_project::loader::{LoaderSource, TextChange, WriteProblem};
 
-use crate::bevy_names::PartName;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 use crate::project::Project;
@@ -35,9 +34,8 @@ pub(super) enum Needs {
     },
 }
 
-/// Looks what the file of the game needs for a part: features of Bevy, and those that read the part in the game.
-pub(super) fn look(part: &PartName, project: &Entity<Project>, cx: &App) -> Task<Needs> {
-    let wanted = part.wanted();
+/// Looks whether the file of the game has these features already.
+pub(super) fn look(wanted: Vec<Wanted>, project: &Entity<Project>, cx: &App) -> Task<Needs> {
     if wanted.is_empty() {
         return Task::ready(Needs::Nothing);
     }

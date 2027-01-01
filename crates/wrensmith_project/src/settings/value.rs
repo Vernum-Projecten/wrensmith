@@ -204,6 +204,8 @@ pub struct Show {
     pub cameras: bool,
     /// The marks of things without anything to show.
     pub empty: bool,
+    /// The sky of the scene.
+    pub sky: bool,
 }
 
 impl Default for Show {
@@ -213,6 +215,7 @@ impl Default for Show {
             lights: true,
             cameras: true,
             empty: true,
+            sky: true,
         }
     }
 }
@@ -225,6 +228,7 @@ impl Show {
             ("lights", self.lights),
             ("cameras", self.cameras),
             ("empty", self.empty),
+            ("sky", self.sky),
         ] {
             table.insert(name, is_on.into());
         }
@@ -243,6 +247,7 @@ pub(super) fn read_show(item: &Item) -> Result<Show, ValueProblem> {
         lights: is_on("lights"),
         cameras: is_on("cameras"),
         empty: is_on("empty"),
+        sky: is_on("sky"),
     })
 }
 

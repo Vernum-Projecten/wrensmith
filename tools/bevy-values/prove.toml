@@ -335,8 +335,6 @@ chosen = { image = "asset(world, Image::default())" }
 read_by = "extract_atmosphere"
 beside = ["GlobalTransform"]
 value = "bevy::light::Atmosphere::earth(asset(world, ScatteringMedium::default()))"
-silent = "The sky stays empty, and the log says nothing."
-ready_place = "empty"
 
 [part."bevy_light::directional_light::SunDisk"]
 read_by = "extract_lights"

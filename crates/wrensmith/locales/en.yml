@@ -1440,6 +1440,7 @@ add:
   ring: "Ring"
   floor: "Floor"
   stairs: "Stairs"
+  sky: "Sky"
   sun: "Sun"
   lamp: "Lamp"
   spotlight: "Spotlight"
@@ -1519,6 +1520,11 @@ add_component:
     library_first: "This component needs it. Use the newer library first, and then add the component."
     line_by_hand: "The app cannot read the features of %{crate} in Cargo.toml. Turn on %{features} there yourself."
     code: "Your game needs this too. Add it to your own code."
+  # The sky is one thing for the whole scene, also when a person wanted to give it to another thing.
+  sky:
+    comes: "The sky is a thing of its own for the whole scene. Each 3D camera shows it, and the sun of the scene lights it. A scene without a sun gets one."
+    is_there: "This scene has a sky already"
+    is_selected: "A scene has one sky. It is selected now, and each camera shows it."
   # The line in Cargo.toml that belongs to a component.
   manifest:
     title: "Cargo.toml stays as it is"
@@ -1564,12 +1570,13 @@ tools:
   # %{now} is "Lit", "Unlit" or "Wireframe".
   surfaces: "How the surfaces look: %{now}"
   show: "Show"
-  show_what: "What shows beside the scene"
+  show_what: "What the view shows"
   grid: "Grid"
   lights: "Lights"
   cameras: "Cameras"
   # The marks of things without anything to show.
   empty: "Empty things"
+  sky: "Sky"
   why_no_wireframe: "The graphics card of this computer cannot draw it."
   why_not_to_the_ground: "Select a thing in a 3D scene first."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."

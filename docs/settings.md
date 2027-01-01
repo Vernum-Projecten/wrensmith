@@ -63,7 +63,7 @@ a project that you download could then run anything.
 | `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `view.snap` | A table: `on` is `true` or `false`, and `centimetres`, `degrees` and `percent` are whole numbers from 1 | `{ on = false, centimetres = 50, degrees = 15, percent = 10 }` | Editor settings |
-| `view.show` | A table: `grid`, `lights`, `cameras` and `empty` are `true` or `false` | `{ grid = true, lights = true, cameras = true, empty = true }` | Editor settings |
+| `view.show` | A table: `grid`, `lights`, `cameras`, `empty` and `sky` are `true` or `false` | `{ grid = true, lights = true, cameras = true, empty = true, sky = true }` | Editor settings |
 | `view.up_is_down` | `true`, `false` | `false` | Editor settings |
 | `shortcuts` | A table, see below | The keys of the app | Editor settings |
 

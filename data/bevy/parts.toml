@@ -1257,7 +1257,6 @@ group = "light"
 use = "add"
 read = "own"
 loader = ["bevy_light"]
-before = "Give the camera \"Quality of the real sky\" too. Without it nobody sees this sky. The thing is the middle of the planet, so take its \"Transform\" away, and it stands below the scene. Or move it down by the size of the planet."
 first = [
     ["medium", "Air"],
     ["inner_radius", "Size of the planet", "m"],
