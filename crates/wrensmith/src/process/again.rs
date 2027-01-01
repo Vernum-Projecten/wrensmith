@@ -88,3 +88,29 @@ pub(crate) fn open(cx: &mut App) {
     });
     tasks::keep(task, cx);
 }
+
+#[cfg(test)]
+mod tests {
+    use wrensmith_project::{Build, Folders};
+
+    use super::{Before, path, write};
+    use crate::opening::Again;
+
+    /// A new version can stop before it has a window. The list is there for the start after it, of any version.
+    #[test]
+    fn a_start_without_a_window_keeps_the_list() {
+        let around = tempfile::tempdir().unwrap();
+        let folders = Folders::inside(around.path(), Build::Release);
+        let project = Again {
+            folder: around.path().join("herd"),
+            game: Some("herd".to_owned()),
+            is_trusted: true,
+        };
+        write(&path(&folders), &[project]).unwrap();
+        for _ in 0..2 {
+            let before = Before::read(&folders).unwrap();
+            assert_eq!(before.projects.len(), 1);
+            assert_eq!(before.projects[0].folder, around.path().join("herd"));
+        }
+    }
+}

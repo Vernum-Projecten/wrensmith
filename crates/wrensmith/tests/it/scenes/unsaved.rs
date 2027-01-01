@@ -10,6 +10,7 @@ use wrensmith_project::trust::identity;
 
 use super::kept::{keep_work, wait_without};
 use super::*;
+use crate::after_update::{begin, list};
 use crate::stand_in::{StandIn, ready};
 
 const NOT_SAVED: &str = "herd.bsn, Not saved yet";
@@ -188,6 +189,33 @@ async fn a_restart_waits_for_the_answer(cx: &mut TestAppContext) {
     wait_for_the_end_of_the_question(cx);
     assert!(restart.await.is_ok());
     assert_eq!(huts(&folder), 2);
+}
+
+/// The new version opens the scene as the answer left it.
+#[gpui_kit::test]
+fn a_restart_opens_the_scene_with_what_the_person_kept(cx: &mut TestAppContext) {
+    for (answer, left) in [("save-and-close", 2), ("close-without-saving", 1)] {
+        let cx = &mut cx.new_app();
+        let (mut desk, folder) = with_work();
+        begin(&mut desk, cx);
+        open_it(&folder, cx);
+        click("update", cx);
+        click("restart", cx);
+        wait_words("Save before Wrensmith restarts?", cx);
+        click(answer, cx);
+        wait_so("the list of the app that ends", cx, |_| {
+            list(&desk).exists()
+        });
+        let mut next = cx.new_app();
+        cx.quit();
+        let cx = &mut next;
+        begin(&mut desk, cx);
+        wait_for("the picture", cx, draws("herd.bsn"));
+        wait_without("● herd.bsn", cx);
+        wait_without(NOT_SAVED, cx);
+        assert_eq!(huts(&folder), left, "{answer}");
+        cx.quit();
+    }
 }
 
 /// The app asks about every scene, and "Save all" leaves nothing to ask.
