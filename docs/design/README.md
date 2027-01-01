@@ -12,7 +12,7 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
-The pictures around the first hour have the newest top bar. The others still show "Build the game…" where "Share the game…" now stands, no arrow beside Play, and the tree under the name "Scene".
+The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", two bars with tools above the view, or the button that brings a value back at the right of the field.
 
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
@@ -32,6 +32,10 @@ A project says when you opened it: "Opened 10 minutes ago", "Opened today at 14:
 A 3D or 2D template, a name and a folder. The name can have spaces, and the name of the folder that comes out of it stands below the field. Requirements: PRJ-1, FST-2.
 
 ![New project screen: a 3D or 2D template, the name My Game with the folder my-game below it, and the place](new-project.jpg)
+
+A name such as "?!" makes no folder. Then a field for the name of the folder comes, with the reason below it.
+
+![New project screen with the name ?!: an empty field for the name of the folder, the reason below it, and the button Create project is off](new-project-folder.jpg)
 
 ### Setup
 
@@ -103,9 +107,29 @@ The window belongs to the desktop, and this is how a software store can show us.
 
 ### Scene
 
-The tree "In this scene", 3D view, inspector, assets, and the message box on a selection. The eye on a row of the tree hides a thing only while you work, and players still see it. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
+The tree "In this scene" with the list "Scenes" behind it, 3D view, inspector, assets, and the message box on a selection. One bar above the view has the tools, the axes and the steps. The eye on a row of the tree hides a thing only while you work, and players still see it. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
 
 ![Scene screen: the tree with an eye on the chosen row, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
+
+### How large a step is
+
+The magnet says whether moving, turning and scaling go in steps. Its list switches Snap on and off and has the sizes, and choosing a size switches it on. Requirements: SCN-7.
+
+![How large a step is screen: the magnet is on, and its list has the steps for moving and for scaling](steps.jpg)
+
+![Every state in the dark and the light: Snap off, Snap on, Snap on with strong contrast, and the lists for moving and for turning](steps-states.jpg)
+
+### Search in the tree
+
+The tree shows what has these letters in its name, and what it stands in. The number beside the scene counts all its things. Requirements: SCN-12.
+
+![Search in the tree screen: three letters leave Kestrel 41 inside Creatures, and Forest sounds](tree-search.jpg)
+
+### The inspector, every state
+
+A changed value has a name in the normal colour, and a button beside it that brings the start back. The room for that button is always there, so nothing moves or changes its size when a value changes, also while you type. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
+
+![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
 
 ### Every kind of value
 
@@ -498,9 +522,17 @@ Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
 
 ### Add
 
-Groups at the left, and pictures of what you can add. Requirements: SCN-22.
+Groups at the left, and pictures of what you can add. Enter adds the chosen thing where you look. Typing turns the same window into a list. Requirements: SCN-22.
 
 ![Add screen: groups at the left, and pictures of what you can add](add.jpg)
+
+### Add something from the project
+
+The files of the project are a group of their own, with a picture of each model. The search finds them too, below the heading "From this project". Requirements: SCN-22.
+
+![The pictures of your own files: the group From this project, with models, an effect, sounds and a menu](add-project-pictures.jpg)
+
+![Add from the project screen: a typed word leaves two models and a scene](add-from-project.jpg)
 
 ### Everything you can add
 
@@ -516,9 +548,9 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ### Add while you search
 
-Typing gives one list of matches. Requirements: SCN-22.
+As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
 
-![Add while you search screen: typing gives one list of matches](add-search.jpg)
+![Add while you search screen: two letters leave shapes, a camera, files of the project and the agent](add-search.jpg)
 
 ### Create
 
@@ -528,9 +560,9 @@ What you can make in the assets, with a few words for each. Requirements: AST-1,
 
 ### Right-click menu
 
-Actions for the thing under the pointer. Requirements: SCN-23.
+Actions for the thing under the pointer, in the tree as in the 3D view. Requirements: SCN-23, SCN-43.
 
-![Right-click menu screen: actions for the thing under the pointer](right-click.jpg)
+![Right-click menu screen: the actions for a creature in the tree, from Cut to Delete](right-click.jpg)
 
 ### Several things
 
@@ -622,9 +654,21 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 
 ### Changed elsewhere
 
-Another program changed a file you are working on. Requirements: SAV-4.
+Another program changed the file of a scene, and you have work in it that is not saved. A bar above the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
 
-![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
+![Changed elsewhere screen: a bar above the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
+
+![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, the smallest window, and large text with one button and a list](changed-elsewhere-states.jpg)
+
+### Compare your work with the file
+
+"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. "Keep both" waits until everything is chosen. Requirements: SAV-4.
+
+![Compare screen: your changes beside the changes in the file, which do not touch each other](compare.jpg)
+
+![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
+
+![The same window when it is narrow, and in the smallest window, where the middle scrolls](compare-states.jpg)
 
 ### A scene whose file is gone
 
@@ -666,15 +710,23 @@ A game needs a line in two files to load your scenes. The app shows both before 
 
 ### Unsaved work
 
-Closing with changes that are not saved. Requirements: SAV-2.
+One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot and no cross. Requirements: SAV-2.
 
-![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
+![Unsaved work screen: two scenes with their folders, and buttons to close without saving, to cancel, or to save and close](unsaved.jpg)
+
+The window closes only when every scene is saved. Otherwise it stays and says why below that scene.
+
+![Every state in the dark and the light: a save failed, it saves, newer work, another program changed the file, the file is gone, the app quits, and the tabs with a dot](unsaved-states.jpg)
 
 ### Update
 
 A new version of the app, and what changed since yours. The green button at the bottom opens it, and is there only when there is a new version. Requirements: Q-7.
 
 ![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
+
+A test version says so in the line below its name. It comes only when you switched that on in the settings.
+
+![Update screen for a test version: 0.3.0-rc.1, a test version of 0.3.0 that can have more faults](update-test-version.jpg)
 
 Notes that are very long end with "There is more to read about these versions on the website." and the link "All releases". While the pointer rests on a link in the notes, its tip shows the address.
 
@@ -750,9 +802,9 @@ A file that is not from us can mean that somebody attacks you, so the words lead
 
 ### Updates in the settings
 
-Which version you have, whether the app looks for a new one by itself, and when it last did. The tip of "Check now" says the whole day and time. Requirements: Q-7.
+Which version you have, whether the app looks for a new one by itself, and when it last did. "Also get test versions" is off until you switch it on. The tip of "Check now" says the whole day and time. Requirements: Q-7.
 
-![Updates page of the settings: the version with a button to update, a switch, and the last check with a button to check now](settings-updates.jpg)
+![Updates page of the settings: the version with a button to update, a switch for new versions, one for test versions, and the last check with a button to check now](settings-updates.jpg)
 
 ### Unfinished restore
 

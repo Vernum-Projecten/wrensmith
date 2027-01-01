@@ -142,7 +142,7 @@ line when it has the focus. With strong contrast every field has an edge of more
 | --- | --- | --- |
 | Unsaved work | Save and close | Cancel |
 | Recovery | Bring my changes back | The choice comes back at the next start |
-| Changed elsewhere | Keep both | Nothing is written |
+| Compare with the file | Keep both, or the first thing to choose | Nothing is written |
 | Connect an AI tool | Add and connect | Not now |
 | The game gets ready to share | Hide | Hide, and never Stop |
 | Update | What changed | Later |
