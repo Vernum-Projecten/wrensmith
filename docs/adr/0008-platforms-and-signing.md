@@ -18,7 +18,7 @@ unsigned or little-known programs.
 | --- | --- | --- |
 | macOS, Apple Silicon | `.dmg` | Developer ID signature and notarization |
 | Linux, x86-64 | AppImage and `.deb` | Signed checksums |
-| Windows, x86-64 | Installer | Code signing from 0.2.0, with a certificate of Certum under the owner's name, [see below](#signing-for-windows) |
+| Windows, x86-64 | Installer | Code signing from 1.0.0, with a certificate of Certum under the owner's name, [see below](#signing-for-windows) |
 
 Releases are built in CI. Signing secrets live in a protected GitHub
 environment. The updater verifies a signature made with a separate key.
@@ -52,8 +52,9 @@ A person with a Retina screen still has to see whether the window is sharp there
 ## Signing for Windows
 
 The owner chose [Certum Open Source Code Signing in the Cloud](https://shop.certum.eu/open-source-code-signing-on-simplysign.html)
-on 1 January 2027, for the first year. Windows shows "Open Source Developer" and the owner's name. Nothing is signed with
-it yet. The [research](../research.md#signing-on-windows) has the other ways.
+on 1 January 2027, for the first year. Signing begins with 1.0.0, and no release before it waits for it. Windows shows
+"Open Source Developer" and the owner's name then. Nothing is signed with it yet. The
+[research](../research.md#signing-on-windows) has the other ways.
 
 1. **[jsign](https://ebourg.github.io/jsign/) 7.7 signs both programs, the compiler for DirectX 12 and the `.msi`.** It asks
    Certum's service and makes the code of the phone app itself. It also knows Microsoft Artifact Signing, so a move to

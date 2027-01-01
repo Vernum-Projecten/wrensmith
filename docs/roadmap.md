@@ -13,7 +13,7 @@ what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 | Release | What you can do with it |
 | --- | --- |
 | 0.1.0 | Open a project and see its scenes, in an app with menus, movable panels, settings and updates |
-| 0.2.0 | Build a scene by hand: place, change and undo things, and save them safely. The download for Windows has a signature |
+| 0.2.0 | Build a scene by hand: place, change and undo things, and save them safely |
 | 0.3.0 | Play your game, change its code and use your assets, also with the official examples of Bevy |
 | 0.4.0 | Never lose work, with Git and checkpoints in the app |
 | 0.5.0 | Give your own AI tool a task in the editor, and check its proof |
@@ -106,7 +106,7 @@ browser and on a phone. Two people work on one game, and no work is lost.
 
 ## Phase 4: the stable release
 
-Releases 0.17.0 and 1.0.0. Signing for Windows is planned for 0.2.0, with a test on a clean computer
+Releases 0.17.0 and 1.0.0. Signing for Windows is planned for 1.0.0, with a test on a clean computer
 (S7). A user guide and a template gallery belong to it too.
 
 **Proof:** someone outside the project goes from download to a changed, running game in under 30
