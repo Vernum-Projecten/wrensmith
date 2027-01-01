@@ -165,8 +165,10 @@ fn a_file_that_changed_is_not_written(cx: &mut TestAppContext) {
         cx,
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), other);
-    // The question shows the file as it is now, and the person can agree to that.
-    step(cx);
+    // The question shows the file as it is now, one line lower, and the person can agree to that.
+    wait_so("the new place of the line", cx, |cx| {
+        words(window, cx).join("\n").contains("Old line 8: ")
+    });
     click("change-line", cx);
     wait_id("take-library-back", cx);
     wait_gone("change-line", window, cx);
