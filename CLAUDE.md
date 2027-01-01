@@ -11,7 +11,7 @@ beside it. It is our own product with its own engine, for macOS, Windows and Lin
 - `docs/architecture.md` says how the parts fit together, and `docs/adr/` why. Read what belongs to your change.
 - `docs/engineering.md` comes before writing code, and `docs/interface.md` before a screen.
 - A crate with rules of its own has a `CLAUDE.md` in its folder. `.claude/rules/` has the rules for Rust, tests, CI and
-  the tracker.
+  the tracker, `working.md` how we work, and `decisions.md` what the owner settled.
 - `docs/roadmap.md` has the build order.
 
 ## What always holds
@@ -26,7 +26,10 @@ beside it. It is our own product with its own engine, for macOS, Windows and Lin
 - **A person and an agent use the same commands,** and the interface treats all AI vendors the same.
 - **Never add code that reads, keeps or logs an AI vendor's credentials** (ADR 0004).
 - **A game project holds only its own code.** What it needs from us is a library.
+- **No migrations and no legacy code before 1.0.0,** the first stable release.
 - **The design is the reference.** A new or changed screen goes to Claude Design and `docs/design/` on the same day.
+- **What we learn goes into this repository,** in `.claude/rules/`, and never only into the memory of a tool on one
+  computer.
 - A changed decision gets its record in `docs/adr/` in the same pull request. Facts about other products name their
   official page and the date, in `docs/research.md`.
 

@@ -32,8 +32,8 @@ Several agents work at the same time, also in the same temporary folder.
 
 ## Before you hand back
 
-- Run the checks for what you changed, and read their output. With code that is
-  the whole list in `.claude/rules/ci-cd.md`, with `cargo deny check`.
+- Run formatting, Clippy and the tests of what you changed, and read their output. Run `cargo deny check` when a
+  dependency changed. GitHub runs the whole list of `.claude/rules/ci-cd.md`.
 - Commit on your worktree branch, signed, with the `Assisted-by` line from
   `AI_POLICY.md`. Do not push, open a pull request or change an issue. The main session
   does that.

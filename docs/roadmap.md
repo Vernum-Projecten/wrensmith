@@ -8,7 +8,9 @@ works on Windows, macOS and Linux. The order puts the largest risks first, and n
 what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 
 [0.1.0](https://github.com/Vernum-Projecten/wrensmith/releases/tag/v0.1.0) came out on 1 January 2027, and you can
-[install it](guide/install.md). 0.2.0 is being built now.
+[install it](guide/install.md). 0.2.0 is being built now: first the inspector and clearer messages, then working in a
+scene by hand, then adding every part of Bevy and a sky, and last the small gaps. A test version, 0.2.0-alpha.1, comes
+after the work by hand, and the guide "Your first scene" comes with 0.2.0.
 
 | Release | What you can do with it |
 | --- | --- |
