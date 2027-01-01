@@ -176,8 +176,8 @@ impl Projects {
             match SYSTEM {
                 OperatingSystem::Mac => {
                     let items = for_the_dock(&listed);
-                    #[cfg(test)]
-                    tests::note(&items, cx);
+                    #[cfg(all(test, debug_assertions, any(target_os = "macos", windows)))]
+                    handed_over::note(&items, cx);
                     cx.set_dock_menu(items);
                 }
                 OperatingSystem::Windows => {
@@ -190,8 +190,8 @@ impl Projects {
                     // Windows says which ones the person took out of its list, and refuses a
                     // list that has them again.
                     let items = beginnings();
-                    #[cfg(test)]
-                    tests::note(&items, cx);
+                    #[cfg(all(test, debug_assertions, any(target_os = "macos", windows)))]
+                    handed_over::note(&items, cx);
                     let removed = cx.update_jump_list(items, entries);
                     let task = cx.spawn(async move |cx| {
                         for folder in removed.await.into_iter().flatten() {
@@ -285,22 +285,19 @@ pub(crate) fn last_place(recent: &Recent) -> Option<&Path> {
     there.next()?.project.folder.raw().parent()
 }
 
-#[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
+/// What the system gets for the Dock menu or the jump list. GPUI's stand-in for the system keeps neither.
+///
+/// Linux has no such list, and a release does not have the test language.
+#[cfg(all(test, debug_assertions, any(target_os = "macos", windows)))]
+mod handed_over {
+    use gpui_kit::{App, Global, MenuItem, TestAppContext};
 
-    use gpui_kit::{Action, App, Global, MenuItem, TestAppContext, VisualTestContext};
-
-    use super::{Listed, OpenRecent, WISHES, beginnings, for_the_dock, for_the_jump_list};
-    use crate::MainWindow;
-    use crate::opening::OpenProject;
-
-    /// The words that the Dock menu or the jump list got last. GPUI's stand-in for the system keeps neither.
+    /// The words that the system got last.
     struct Shown(Vec<String>);
 
     impl Global for Shown {}
 
-    /// Notes what the system gets, right before it gets it.
+    /// Notes the items right before the system gets them.
     pub(super) fn note(items: &[MenuItem], cx: &mut App) {
         let words = items.iter().filter_map(|item| match item {
             MenuItem::Action { name, .. } => Some(name.to_string()),
@@ -309,8 +306,6 @@ mod tests {
         cx.set_global(Shown(words.collect()));
     }
 
-    /// Linux has no such list, and a release does not have the test language.
-    #[cfg(all(debug_assertions, any(target_os = "macos", windows)))]
     #[gpui_kit::test]
     fn the_dock_and_the_jump_list_follow_the_language_at_once(cx: &mut TestAppContext) {
         let around = tempfile::tempdir().unwrap();
@@ -324,6 +319,17 @@ mod tests {
         assert_eq!(new.len(), 2, "{new:?}");
         assert!(new.iter().all(|words| words.starts_with('[')), "{new:?}");
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use gpui_kit::{Action, MenuItem, TestAppContext, VisualTestContext};
+
+    use super::{Listed, OpenRecent, WISHES, beginnings, for_the_dock, for_the_jump_list};
+    use crate::MainWindow;
+    use crate::opening::OpenProject;
 
     fn listed(folder: &str, name: &'static str, is_missing: bool) -> Listed {
         Listed {
