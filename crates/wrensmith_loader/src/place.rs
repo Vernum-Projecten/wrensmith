@@ -11,7 +11,7 @@ use bevy::ecs::query::With;
 use bevy::ecs::world::World;
 use bevy::transform::components::{GlobalTransform, Transform};
 
-/// Something that stands nowhere now, because a thing that it is in has no place.
+/// Something that stands nowhere now, because it or a thing that it is in has no place.
 #[derive(Component, Debug)]
 pub struct Nowhere;
 
@@ -19,18 +19,16 @@ pub struct Nowhere;
 /// are new, came into another thing, or got or lost a component.
 ///
 /// Bevy works out no place for them, so they would keep the one from before. When the way to the top has places
-/// again, it looks only at what changed, so they count as changed then.
+/// again, it looks only at what changed. So they count as changed then, with everything inside them. A model or the
+/// game can have put more there, and nobody noted that.
 pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity>) {
     let mut known: EntityHashMap<bool> = EntityHashMap::default();
     let mut lost: Vec<Entity> = Vec::new();
     for thing in changed {
         let is_lost = parent_of(world, thing)
             .is_some_and(|parent| !leads_to_the_top(world, parent, &mut known));
-        if is_lost {
+        if is_lost || world.get::<Transform>(thing).is_none() {
             lost.push(thing);
-        } else if world.get::<Transform>(thing).is_none() {
-            let children = world.get::<Children>(thing).into_iter();
-            lost.extend(children.flat_map(|children| children.iter().copied()));
         }
     }
     let mut seen = EntityHashSet::default();
@@ -40,24 +38,31 @@ pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity
         }
         if let Some(mut place) = world.get_mut::<GlobalTransform>(thing) {
             place.set_if_neq(GlobalTransform::default());
-            if world.get::<Nowhere>(thing).is_none() {
-                world.entity_mut(thing).insert(Nowhere);
-            }
+        }
+        if let Ok(mut thing) = world.get_entity_mut(thing)
+            && !thing.contains::<Nowhere>()
+        {
+            thing.insert(Nowhere);
         }
         let children = world.get::<Children>(thing).into_iter();
         lost.extend(children.flat_map(|children| children.iter().copied()));
     }
     let mut nowhere = world.query_filtered::<Entity, With<Nowhere>>();
-    let nowhere: Vec<Entity> = nowhere.iter(world).collect();
-    for thing in nowhere {
-        if leads_to_the_top(world, thing, &mut known) {
-            let mut thing = world.entity_mut(thing);
-            thing.remove::<Nowhere>();
-            // Bevy works out only the places of what changed.
-            if let Some(mut place) = thing.get_mut::<Transform>() {
-                place.set_changed();
-            }
+    let mut found: Vec<Entity> = nowhere.iter(world).collect();
+    found.retain(|thing| leads_to_the_top(world, *thing, &mut known));
+    let mut seen = EntityHashSet::default();
+    while let Some(thing) = found.pop() {
+        // What is in a thing without a place waits for that one.
+        if !seen.insert(thing) || !leads_to_the_top(world, thing, &mut known) {
+            continue;
         }
+        let mut thing = world.entity_mut(thing);
+        thing.remove::<Nowhere>();
+        if let Some(mut place) = thing.get_mut::<Transform>() {
+            place.set_changed();
+        }
+        let children = thing.get::<Children>().into_iter();
+        found.extend(children.flat_map(|children| children.iter().copied()));
     }
 }
 
