@@ -67,6 +67,7 @@ line when it has the focus. With strong contrast every field has an edge of more
   takes several values.
 - **Light and sky:** the slider of the sun runs over a large range of lux, so it is
   logarithmic. The hour is a `TimeField`.
+- **The colour of a shape:** each shape has its own, so a change never colours another one.
 - **Choose a colour:** the sliders, the code and the ready colours come from the colour picker of
   GPUI Kit. The colour field, the pipette and the numbers for red, green and blue are not in it,
   so we add those around its state. A glow brighter than white is a colour times a strength,
@@ -141,7 +142,7 @@ line when it has the focus. With strong contrast every field has an edge of more
 | Recovery | Bring my changes back | The choice comes back at the next start |
 | Changed elsewhere | Keep both | Nothing is written |
 | Connect an AI tool | Add and connect | Not now |
-| The game is being built | Hide | Hide, and never Stop |
+| The game gets ready to share | Hide | Hide, and never Stop |
 | Update | What changed | Later |
 
 "Throw away" in Git asks first, because it cannot be undone.
@@ -166,7 +167,7 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
-- The signing row of "Build the game" on Windows. Linux has none.
+- Sharing the game when it fails.
 - Strong contrast in a whole window. The colours are in the app, and the settings screen shows
   the dark one.
 - Missing files with hundreds of rows.

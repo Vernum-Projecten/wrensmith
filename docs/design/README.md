@@ -12,6 +12,8 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
+The pictures around the first hour have the newest top bar. The others still show "Build the game…" where "Share the game…" now stands, no arrow beside Play, and the tree under the name "Scene".
+
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 
@@ -27,9 +29,9 @@ A project says when you opened it: "Opened 10 minutes ago", "Opened today at 14:
 
 ### New project
 
-A 3D or 2D template, a name and a folder. Requirements: PRJ-1, FST-2.
+A 3D or 2D template, a name and a folder. The name can have spaces, and the name of the folder that comes out of it stands below the field. Requirements: PRJ-1, FST-2.
 
-![New project screen: a 3D or 2D template, a name and a folder](new-project.jpg)
+![New project screen: a 3D or 2D template, the name My Game with the folder my-game below it, and the place](new-project.jpg)
 
 ### Setup
 
@@ -39,9 +41,9 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ### Trust
 
-Decide before running someone else's code. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
+Decide before running someone else's code: cancel, open without trust, or trust and build. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
 
-![Trust screen: decide before running someone else's code](trust.jpg)
+![Trust screen: what the project can start, with buttons to cancel, to open without trust and to trust and build](trust.jpg)
 
 ### First build
 
@@ -77,9 +79,9 @@ The window belongs to the desktop, and this is how a software store can show us.
 
 ### Scene
 
-Scene tree, 3D view, inspector, assets, and the message box on a selection. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
+The tree "In this scene", 3D view, inspector, assets, and the message box on a selection. The eye on a row of the tree hides a thing only while you work, and players still see it. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
 
-![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
+![Scene screen: the tree with an eye on the chosen row, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
 
 ### Every kind of value
 
@@ -129,6 +131,18 @@ The picker beside the base colour of a material. Requirements: SCN-17, SCN-37.
 
 ![Choose a colour screen: the picker beside the base colour of a material](choose-a-colour.jpg)
 
+### The colour of a shape
+
+A simple shape has its own colour, right below "Mesh". A click opens the colour field. Requirements: SCN-17, SCN-37.
+
+![The colour of a shape screen: an orange cube is selected, with the row Colour in the inspector and the colour field open](shape-colour.jpg)
+
+### Why you cannot see something
+
+When a chosen thing cannot be seen and the app knows why, one line at the top of the inspector says it, with a button that repairs it. Without a reason there is no line. The crossed eye in the tree says "Hidden here. Players still see it". Requirements: SCN-12, SCN-37.
+
+![Why you cannot see something screen: the group Creatures is hidden, and the inspector says so, with the button Show it](why-unseen.jpg)
+
 ### Rare kinds of value
 
 Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
@@ -143,9 +157,21 @@ The built-in code editor, with the running game beside it. Requirements: COD-1 t
 
 ### Play
 
-The running game, the console and the agent's changes. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
+The running game, the console and the agent's changes. The arrow beside Play is off while the game plays. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
 
 ![Play screen: the running game, the console and the agent's changes](play.jpg)
+
+### Ways to play
+
+The tip of Play names the scene that it starts. The arrow beside it also plays the open scene, or the game in its own window. Play builds by itself. Requirements: SCN-3.
+
+![Ways to play screen: the menu beside Play, with the first scene, this scene and its own window](play-menu.jpg)
+
+### Play without a camera
+
+Play is off only when the scene that it would start has no camera. The view then says so and offers to add one. Requirements: SCN-3, SCN-22.
+
+![Play without a camera screen: Play is off, and the view says that this scene has no camera, with the button Add a camera](play-no-camera.jpg)
 
 ### Animation
 
@@ -261,17 +287,27 @@ Search the scene, assets and commands. Requirements: DSK-6.
 
 ![Find screen: search the scene, assets and commands](find.jpg)
 
-### Build game
+### Share the game
 
-Choose the system, the name and the folder. Requirements: SHP-1, SHP-2.
+Choose the system, the name and the folder. Your own system is made on this computer, and the others by your GitHub. "How to sign it" opens the guide, because signing is up to you. Requirements: SHP-1 to SHP-4, SHP-9.
 
-![Build game screen: choose the system, the name and the folder](build-game.jpg)
+![Share the game screen: this computer makes the game for macOS, and your GitHub makes it for Windows and Linux](build-game.jpg)
 
-### The game is being built
+Without GitHub you can still share the game for your own system.
 
-The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
+![Share the game screen without GitHub: the cards of Windows and Linux say to connect GitHub first](build-game-no-github.jpg)
 
-![The game is being built screen: the steps of the build, which you can hide](building.jpg)
+### The game gets ready to share
+
+The steps, which you can hide. Requirements: SHP-1, DSK-10.
+
+![The game gets ready to share screen: a bar and four steps, with buttons to stop and to hide](building.jpg)
+
+### The game is ready to share
+
+Show the folder, and read how to give it to a friend. Requirements: SHP-1, SHP-3.
+
+![The game is ready to share screen: all steps are done, with a link about giving it to a friend and the button Show the folder](build-done.jpg)
 
 ### Editor settings
 

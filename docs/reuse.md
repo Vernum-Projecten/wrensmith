@@ -32,6 +32,7 @@ holds what Bevy does not have.
 | [gentle-shell-gpui](https://github.com/Gentleman-Programming/gentle-shell-gpui) | MIT | A workspace with agents, files, Git and previews |
 | [Pomelo](https://github.com/HaiwenZhang/Pomelo-Desktop) | Apache-2.0 | A 3D view with orbit, picking and display settings in GPUI Kit. It uses a changed GPUI |
 | [Jackdaw](https://github.com/jbuehler23/jackdaw) | MIT or Apache-2.0 | How another editor for Bevy solves handles, brushes and play mode. Only for ideas ([ADR 0041](adr/0041-no-jackdaw.md)) |
+| [Renzora](https://github.com/renzora/engine) `a5f4e40c` | MIT or Apache-2.0 | How another editor made with Bevy plays a scene and shares a game. Only for ideas |
 | [GPUI Kit showcase](https://gpui-kit.com/apps/) | Varies | More apps to look at |
 
 ## Not to copy

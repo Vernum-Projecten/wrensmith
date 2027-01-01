@@ -167,7 +167,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-30 | Should | Replace the code of a system in the running game after a save. |
 | SCN-31 | Must | Say after each change whether it is live or needed a restart. |
 | SCN-32 | Should | Go back to the same place in the game after a restart. |
-| SCN-33 | Should | Show and change the resources and states of the running game, and show its systems with their order. |
+| SCN-33 | Should | Show every entity of the running game, also those that the code made, and find those with or without a component. Show and change its resources and states, and show its systems with their order. |
 | SCN-34 | Should | Make a new component from a form that writes the Rust code. |
 | SCN-35 | Should | Measure distances, and snap to the corners and surfaces of other things. |
 | SCN-36 | Should | Play as a chosen screen size, and with a controller. |

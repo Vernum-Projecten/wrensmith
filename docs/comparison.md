@@ -50,6 +50,7 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Headsets (XR) | All three | After 1.0.0, with an add-on |
 | Consoles, Apple TV and visionOS | Unreal and Unity. Godot plans consoles for 2027 | Left out. Bevy does not support them, and the makers of consoles ask for a confidential contract |
 | Visual scripting | Unreal and Unity | Left out |
+| Materials made from nodes | Not compared for the three. [Renzora](https://github.com/renzora/engine), another editor for Bevy games, has them (read on 1 January 2027) | Left out. Materials have fields and a live preview |
 | Drawing on a picture for the AI tool | None | Left out. A selected thing says exactly what you mean, and a drawing has to be guessed |
 
 ## What Wrensmith does differently
