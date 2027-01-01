@@ -171,6 +171,46 @@ pub(crate) fn button(id: impl Into<ElementId>, name: impl Into<SharedString>) ->
         )
 }
 
+/// Makes a button that copies something and then says so. It is as large as the longer of its two names, so that
+/// nothing beside it moves.
+pub(crate) fn copy_button(
+    id: &'static str,
+    (name, copied): (Text, Text),
+    is_copied: bool,
+    cx: &App,
+) -> Button {
+    let names = [(name, false), (copied, true)];
+    let names = names.map(|(name, is_done)| {
+        let words = div()
+            .min_w_0()
+            .whitespace_normal()
+            .text_normal()
+            .child(SharedString::from(name));
+        let row = h_flex()
+            .flex_row_dir(cx)
+            .col_start(1)
+            .row_start(1)
+            .min_w_0()
+            .justify_center()
+            .gap_2()
+            .children(is_done.then(|| Icon::new(IconName::Check).small().flex_shrink_0()))
+            .child(words);
+        // It keeps its room.
+        if is_done == is_copied {
+            row
+        } else {
+            row.invisible()
+        }
+    });
+    Button::new(id)
+        .accessibility_label(if is_copied { copied } else { name })
+        .h_auto()
+        .min_h(rems(2.))
+        .max_w_full()
+        .py_1()
+        .child(div().grid().grid_cols(1).min_w_0().children(names))
+}
+
 /// Puts a part at the side where a line begins, which is the right one from right to left.
 pub(crate) fn at_start(part: impl IntoElement, cx: &App) -> Div {
     h_flex().flex_row_dir(cx).w_full().min_w_0().child(part)

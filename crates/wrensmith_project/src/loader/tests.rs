@@ -450,7 +450,13 @@ fn a_line_that_the_person_wrote_in_another_way_stays() -> Outcome {
     ] {
         let room = Room::with(&with_library(&line), &[("main.rs", MAIN)])?;
         let found = library(&room.root, &room.game()?, &release())?;
-        assert_eq!(found, Library::Fits, "{line}");
+        let fits = line.contains("v0.3.0");
+        let expected = if fits {
+            Library::Fits
+        } else {
+            Library::Unknown
+        };
+        assert_eq!(found, expected, "{line}");
         if line.contains(CRATE) {
             let changes = room.propose(Wish::Add)?.changes;
             let mut files = changes.iter().map(|change| &*change.file);
@@ -470,7 +476,7 @@ fn a_library_from_a_newer_wrensmith_is_named_and_stays() -> Outcome {
     assert_eq!(library(&room.root, &room.game()?, &release())?, newer);
     // A Wrensmith that is no release has no version to compare.
     let found = library(&room.root, &room.game()?, &LoaderSource::Newest)?;
-    assert_eq!(found, Library::Fits);
+    assert_eq!(found, Library::Unknown);
     Ok(())
 }
 
@@ -501,4 +507,35 @@ fn a_change_is_shown_with_the_lines_around_it() {
         });
         assert_eq!(lines.collect::<Vec<_>>(), shown);
     }
+}
+
+/// Cargo takes only a version that the line asks for, also from a tag.
+#[test]
+fn a_version_beside_the_tag_changes_with_it() -> Outcome {
+    let with = |tag: &str, version: &str| {
+        let git = format!("git = \"{REPOSITORY}\"");
+        with_library(&format!(
+            "wrensmith_loader = {{ {git}, tag = \"{tag}\", version = \"{version}\" }}"
+        ))
+    };
+    for (old, new) in [
+        ("0.1.0", "0.3.0"),
+        ("=0.1.0", "0.3.0"),
+        ("0.1", "0.3.0"),
+        // These take the new one too.
+        ("*", "*"),
+        (">=0.1", ">=0.1"),
+    ] {
+        let manifest = with("v0.1.0", old);
+        let room = Room::with(&manifest, &[("main.rs", MAIN)])?;
+        let found = library(&room.root, &room.game()?, &release())?;
+        let Library::Older { change, .. } = found else {
+            return Err(format!("{found:?}").into());
+        };
+        assert_eq!(change.after, with("v0.3.0", new));
+        change.write(&room.root)?;
+        change.back().write(&room.root)?;
+        assert_eq!(room.read("Cargo.toml")?, manifest);
+    }
+    Ok(())
 }

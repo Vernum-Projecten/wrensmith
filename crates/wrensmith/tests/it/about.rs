@@ -112,8 +112,17 @@ fn button(cx: &mut TestAppContext, about: AnyWindowHandle, name: &str, clicks: b
 #[gpui_kit::test]
 async fn the_button_says_for_a_moment_that_it_copied(cx: &mut TestAppContext) {
     let (_, about) = open(cx).await.unwrap();
+    let places = |cx: &mut TestAppContext| {
+        cx.update_window(about, |_, window, cx| {
+            window.render_frame(cx);
+            ["check-for-updates", "copy", "close"].map(|id| window.find(id).bounds())
+        })
+        .unwrap()
+    };
+    let before = places(cx);
     button(cx, about, "Copy", true);
     button(cx, about, "Copied", false);
+    assert_eq!(places(cx), before, "nothing moves");
     // A second click starts the time anew.
     cx.executor().advance_clock(Duration::from_millis(1500));
     button(cx, about, "Copied", true);

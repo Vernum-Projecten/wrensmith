@@ -84,7 +84,15 @@ fn a_person_sees_the_line_and_agrees_and_can_take_it_back(cx: &mut TestAppContex
     ] {
         assert!(said.contains(part), "{part} is not in {said}");
     }
+    let places = |cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            ["copy-line", "not-now", "change-line"].map(|id| window.find(id).bounds())
+        })
+    };
+    let before = places(cx);
     click("copy-line", cx);
+    wait_words("Copied", cx);
+    assert_eq!(places(cx), before, "nothing moves");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     let new = line(&format!("tag = \"v{NOW}\", features = [\"models\"]"));
     assert_eq!(copied.as_deref(), Some(&*new));

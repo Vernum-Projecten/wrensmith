@@ -1010,7 +1010,10 @@ library:
     folder: "Wrensmith could not use the folder of this project, so nothing has changed."
   # Why the commands can do nothing now.
   why:
-    fits: "The library of this game needs no change."
+    fits: "This game has the library of this Wrensmith."
+    # The line names a folder, a branch or a workspace, or there is none.
+    unknown: "Cargo.toml names no version of the Wrensmith library that the app can change."
+    not_read: "Wrensmith has not read the library of this game."
     is_newer: "This game has a library from a newer Wrensmith."
     nothing_to_take_back: "No newer library came into this game since you opened it."
 

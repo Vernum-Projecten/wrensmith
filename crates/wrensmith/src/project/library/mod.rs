@@ -118,7 +118,9 @@ impl Known {
         match &self.found {
             Some(Library::Older { .. }) => None,
             Some(Library::Newer { .. }) => Some(Text::new("library.why.is_newer")),
-            _ => Some(Text::new("library.why.fits")),
+            Some(Library::Fits) => Some(Text::new("library.why.fits")),
+            Some(Library::Unknown) => Some(Text::new("library.why.unknown")),
+            None => Some(Text::new("library.why.not_read")),
         }
     }
 }

@@ -3,7 +3,7 @@
 
 //! The line in the `Cargo.toml` of a game.
 
-use semver::Version;
+use semver::{Version, VersionReq};
 use toml_edit::{InlineTable, Item, Table, TableLike, Value};
 
 use super::{CRATE, LoaderSource, REPOSITORY};
@@ -50,14 +50,16 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
         let (LoaderSource::Release(new), Some(old)) = (source, old) else {
             return Ok(None);
         };
-        let table = known.as_table_like_mut().filter(|_| old < *new);
-        let Some(Item::Value(tag)) = table.and_then(|table| table.get_mut("tag")) else {
+        let Some(table) = known.as_table_like_mut().filter(|_| old < *new) else {
             return Ok(None);
         };
-        // The space and the comment around it stay.
-        let around = tag.decor().clone();
-        *tag = format!("v{new}").into();
-        *tag.decor_mut() = around;
+        put(table, "tag", format!("v{new}"));
+        // `cargo add --tag` writes it beside the tag, and Cargo then takes no other version.
+        let wanted = table.get("version").and_then(Item::as_str);
+        let wanted = wanted.and_then(|wanted| wanted.parse::<VersionReq>().ok());
+        if wanted.is_some_and(|wanted| !wanted.matches(new)) {
+            put(table, "version", new.to_string());
+        }
     } else {
         dependencies.insert(CRATE, Item::Value(source.value()));
         if let Some(mut key) = dependencies.key_mut(CRATE)
@@ -68,6 +70,15 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
         }
     }
     Ok(Some(write(style, &document, old)))
+}
+
+/// Changes a value of an entry. The space and the comment around it stay.
+fn put(table: &mut dyn TableLike, key: &str, new: String) {
+    if let Some(Item::Value(known)) = table.get_mut(key) {
+        let around = known.decor().clone();
+        *known = new.into();
+        *known.decor_mut() = around;
+    }
 }
 
 /// Returns the new text, or nothing when the crate is not there.

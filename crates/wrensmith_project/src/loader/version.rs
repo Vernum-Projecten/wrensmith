@@ -13,8 +13,10 @@ use crate::look::read::FileProblemKind;
 /// How the library that a game names fits this Wrensmith.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Library {
-    /// It is the one of this Wrensmith, or the person wrote the line in another way, or there is none.
+    /// It is the one of this Wrensmith.
     Fits,
+    /// The game names no version that the app can compare. The person wrote the line in another way, or there is none.
+    Unknown,
     /// It is from an older Wrensmith.
     Older {
         /// The version that the game names.
@@ -45,7 +47,7 @@ pub fn library(
     source: &LoaderSource,
 ) -> Result<Library, ProposeError> {
     let (LoaderSource::Release(to), Some(Wish::Add)) = (source, Wish::of(game)) else {
-        return Ok(Library::Fits);
+        return Ok(Library::Unknown);
     };
     let file = game.manifest.relative();
     let broken = |problem| ProposeError::File {
@@ -54,7 +56,7 @@ pub fn library(
     };
     let before = read_text(root, file)?.ok_or_else(|| broken(FileProblemKind::Missing))?;
     let Some(from) = dependency::version(&before).map_err(broken)? else {
-        return Ok(Library::Fits);
+        return Ok(Library::Unknown);
     };
     if from > *to {
         return Ok(Library::Newer { from });

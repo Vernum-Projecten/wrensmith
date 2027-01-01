@@ -21,7 +21,7 @@ use super::super::Project;
 use super::Given;
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{self, WithTip, button, text};
+use crate::pieces::{self, WithTip, button, copy_button, text};
 use crate::theme::scaled;
 use crate::window::questions;
 
@@ -92,7 +92,7 @@ pub(in crate::project) fn ask(project: &Entity<Project>, window: &mut Window, cx
                     .flex_row_dir(cx)
                     .flex_wrap()
                     .justify_between()
-                    .child(copies(&given, &is_copied))
+                    .child(copies(&given, &is_copied, cx))
                     .child(
                         h_flex()
                             .flex_row_dir(cx)
@@ -122,14 +122,14 @@ fn nothing(dialog: Dialog, focus: &FocusHandle, cx: &App) -> Dialog {
         .footer(DialogFooter::new().flex_row_dir(cx).child(closes))
 }
 
-fn copies(given: &Given, is_copied: &Rc<Cell<bool>>) -> Button {
-    let name = if is_copied.get() {
-        Text::new("library.question.copied")
-    } else {
-        Text::new("library.question.copy")
-    };
+fn copies(given: &Given, is_copied: &Rc<Cell<bool>>, cx: &App) -> Button {
+    let names = (
+        Text::new("library.question.copy"),
+        Text::new("library.question.copied"),
+    );
+    let button = copy_button("copy-line", names, is_copied.get(), cx);
     let (is_copied, line) = (Rc::clone(is_copied), given.change.new_lines().join("\n"));
-    button("copy-line", name).on_click(move |_, window, cx| {
+    button.on_click(move |_, window, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(line.clone()));
         is_copied.set(true);
         window.refresh();

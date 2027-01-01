@@ -8,7 +8,6 @@ mod facts;
 
 use std::time::Duration;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::description_list::DescriptionList;
@@ -25,7 +24,7 @@ use crate::app::logo::Logo;
 use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
-use crate::pieces::{WithTip, at_start};
+use crate::pieces::{WithTip, at_start, copy_button};
 use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{Remembered, Which};
 use crate::window::single::{self, Single};
@@ -207,15 +206,11 @@ impl AboutWindow {
 
     fn footer(&self, cx: &Context<Self>) -> Div {
         // NOTE: gpui-component 1.2.0, `clipboard.rs`: `Clipboard` always looks like plain text.
-        let copy = Button::new("copy")
+        let names = (Text::new("about.copy"), Text::new("about.copied"));
+        let copy = copy_button("copy", names, self.copied.is_some(), cx)
             .described(Text::new("about.copy_tip"))
             .with_tip(Text::new("about.copy_tip"))
             .on_click(cx.listener(|this, _, _, cx| this.copy(cx)));
-        let copy = if self.copied.is_some() {
-            copy.icon(IconName::Check).label(Text::new("about.copied"))
-        } else {
-            copy.label(Text::new("about.copy"))
-        };
         h_flex()
             .flex_row_dir(cx)
             .flex_shrink_0()
