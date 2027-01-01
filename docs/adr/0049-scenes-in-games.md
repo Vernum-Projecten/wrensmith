@@ -28,8 +28,9 @@ has no date.
 5. **Everything comes through the asset server of Bevy.** The library opens no file, so a game can keep its
    files in a pack or get them from a network.
 6. **It is small.** It uses Bevy with `bevy_asset`, `bevy_scene` and `bevy_world_serialization` alone, our reader, and
-   crates that Bevy brings anyway. Every game in 2D or 3D has these three. No crate for drawing, for windows or of the
-   editor comes along. It builds with the oldest Rust that Bevy 0.20 takes.
+   crates that Bevy brings anyway. Every game in 2D or 3D has these three. Nothing comes along that opens a window or
+   draws, and nothing of the editor. The types for it come with the models: a server that has a smaller Bevy builds 166
+   crates and not 132. It builds with the oldest Rust that Bevy 0.20 takes.
 7. **Before it is on crates.io, a project gets it from our repository**, at the tag of the release that made
    the project. Cargo writes the commit into `Cargo.lock`, so a game builds the same later. Cargo downloads the
    whole repository for that once, which is about 50 MB. After it is published, the line has a version. Only
@@ -143,7 +144,8 @@ A check that no part of the editor is in a finished game therefore has to allow 
     that has `Reflect`. Otherwise it is left out.
   - A loader that only the `.meta` file beside a file names is not found, because Bevy reads that file later.
 - **A model goes with its component.** Bevy replaces the things of a model when another one comes, and forgets them when
-  the component goes, so they would stay. So the library removes them when the changed file has no model there any more.
+  the component goes, so they would stay. So the library removes them when the changed file has no model there any more,
+  and what the game put inside a part of the model goes with it.
   One that is still loading then can come after that, until the game starts again.
 - Until 0.1.0 the library asked only for the kind. Nothing loads the scene or the mesh of a glTF file as its own kind,
   so a game showed no `WorldAssetRoot("rock.gltf#Scene0")`, and Wrensmith did. A project takes the repair with a newer tag

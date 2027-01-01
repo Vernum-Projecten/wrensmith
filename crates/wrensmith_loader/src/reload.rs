@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::asset::{AssetEvent, AssetId, AssetPath, AssetServer, Assets, Handle};
+use bevy::ecs::change_detection::Mut;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::name::Name;
@@ -288,21 +289,15 @@ fn change(
 }
 
 /// Removes the things of a model. Bevy only forgets them when the component with the model goes, so this comes first.
+/// `WorldInstance` stays, because Bevy finds with it what to forget.
 fn remove_model(world: &mut World, entity: Entity) {
-    let Ok(mut entity) = world.get_entity_mut(entity) else {
+    let Some(model) = world.get::<WorldInstance>(entity).map(|model| **model) else {
         return;
     };
-    let Some(model) = entity.take::<WorldInstance>() else {
-        return;
-    };
-    let models = world.get_resource::<WorldInstanceSpawner>();
-    let things = models.map(|models| models.iter_instance_entities(*model).collect());
-    let things: Vec<Entity> = things.unwrap_or_default();
-    for thing in things {
-        // The ones inside another one go with it.
-        if let Ok(thing) = world.get_entity_mut(thing) {
-            thing.despawn();
-        }
+    if world.contains_resource::<WorldInstanceSpawner>() {
+        world.resource_scope(|world, mut models: Mut<'_, WorldInstanceSpawner>| {
+            models.despawn_instance_sync(world, &model);
+        });
     }
 }
 
