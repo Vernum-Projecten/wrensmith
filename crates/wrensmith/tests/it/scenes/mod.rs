@@ -266,6 +266,20 @@ fn an_engine_that_never_comes_is_given_up_and_told(cx: &mut TestAppContext) {
     wait_for("the picture", cx, draws("island.bsn"));
 }
 
+/// Apple's cache of shaders can end it while it opens the graphics card, see `docs/research.md`.
+#[gpui_kit::test]
+fn an_engine_that_ends_once_before_it_joined_starts_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/dies"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_so("the first engine", cx, |_| !starts(&desk).is_empty());
+    fs::remove_file(desk.path("programs/dies")).unwrap();
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert!(starts(&desk).len() > 1);
+}
+
 #[gpui_kit::test]
 fn a_mistake_in_a_scene_is_told_with_its_line(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["mistake.bsn"]);

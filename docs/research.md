@@ -2413,6 +2413,46 @@ Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an
   The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
   [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
 
+## Apple's cache of shaders
+
+Read and tried on 1 January 2027, with macOS 27.2 on an Apple M5 Pro, for [#372](https://github.com/Vernum-Projecten/wrensmith/issues/372).
+
+**What happened.** The engine ended four times while it made shaders, in Apple's code: with SIGSEGV on 31 December 2026 at 04:29 and 16:50
+(`fscache_release` in `libCoreFSCache`), and with SIGBUS on 1 January at 00:03 and 06:46 (`MTLCompilerFSCache::getElementImpl` in Metal). Our tests had started the last three. What
+started the first one is not known.
+
+**What is shown:**
+
+- **Metal keeps compiled shaders on the disk,** in the folder that `getconf DARWIN_USER_CACHE_DIR` names. A program in an `.app` has a folder with the name of its
+  bundle. All other programs of a user share `com.apple.metal`, so all our tests and development builds do.
+- **Processes change these files under each other.** The names, sizes and file numbers were watched. Files were made shorter in place, and others were replaced by new ones.
+  In the shared folder a `.data` file got shorter or was replaced 53 to 69 times in each ten minutes, while several agents worked and tested.
+- **Apple's code alone ends the same way.** A Swift program of 15 lines that only makes shaders ended with SIGBUS once in 360 starts, 12 at a time, and with SIGSEGV once in 1,440
+  starts, 24 at a time. In the second of the SIGBUS another process had made `functions.data` shorter in place, from 2.4 MB to nothing. It happened only with a cache that was
+  in use already. With an empty one there were no such ends in 1,180 starts.
+- **With two at a time it did not happen:** one of these programs made new shaders all the time, and another one started 4,413 times beside it.
+- **Our engine did not end that way** when it was started on purpose, with a cache of its own:
+
+  | Engines at once | Cache at the start | Starts | Ended by a signal |
+  | --- | --- | --- | --- |
+  | 8 | Empty | 320 | 0 |
+  | 8 | In use | 320 | 0 |
+  | 2 | Empty | 200 | 0 |
+  | 1 | Empty | 100 | 0 |
+
+**What it means, and this is a conclusion:** many processes that make shaders at once in one folder cause it. That is how our tests work. The app has its own folder, for itself
+and one engine for each open project, so a person should meet it very rarely. For two engines at once, zero in 200 starts still allows up to about 1 in 67.
+
+**What others say:** [rune#4074](https://redirect.github.com/anomalyco/rune/issues/4074) has the same place in Apple's code, with about 60 processes at once, and found no repair.
+Apple's pages say that Metal keeps shaders by itself ([WWDC20](https://developer.apple.com/videos/play/wwdc2020/10615/)). Nothing was found there about several processes. wgpu and Bevy have no
+report of it.
+
+**What we do:** the app starts an engine again that ended like this, also one that ended before it joined, and the scene opens again. Tests hold both. Other ways are not used:
+
+- Another folder for each engine needs a function of Metal that is not public, and `unsafe` code.
+- Starting engines one after the other does not help, because an engine makes shaders later too, such as for a new material.
+- A second try for our tests after such a signal could hide a fault of our own.
+
 ## Checkpoints
 
 Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
