@@ -1443,12 +1443,6 @@ changed it. SmartScreen also looks at how often a program or its maker was seen 
 | Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
 | No signature | Free | Everyone | Strong warning |
 
-**[Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview)** goes further
-than a warning (read on 31 December 2026). Where it is on, it blocks a program that Microsoft does not know and that
-has no signature, with no way to go on. It also looks at programs that did not come from the internet, so at a game
-that a person built. Whether a computer has it on stands in Settings, Windows Security, App and Browser Control. We
-did not try it.
-
 How Artifact Signing goes:
 
 1. Make a Microsoft Entra tenant and a paid Azure subscription. A free or trial one is
@@ -1471,7 +1465,8 @@ More facts of 1 January 2027:
 - A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
 - [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
   is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
-  that somebody just built. Our signature does not change that.
+  that somebody just built. Our signature does not change that. Settings, Windows Security, App and Browser Control shows
+  whether it is on. We did not try it.
 
 ## Licences of the libraries
 

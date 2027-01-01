@@ -43,8 +43,8 @@ You can install it without a window with `msiexec /i <the file> /qn`. By that yo
 
 Some computers have
 [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview) on. It blocks
-each program that it does not know and that has no signature, also one that you build yourself. So neither Wrensmith
-nor your own game starts there. Settings, Windows Security, App and Browser Control shows whether it is on. A
+each program that it does not know and that has no signature. So Wrensmith does not start there, and it can also stop
+a game that you build yourself. Settings, Windows Security, App and Browser Control shows whether it is on. A
 signature for Wrensmith [is planned](https://github.com/Vernum-Projecten/wrensmith/issues/31).
 
 ## Ubuntu and Debian
