@@ -93,6 +93,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
     scene.has_view = true;
+    scene.click("view")?;
+    scene.wait_for("move")?;
+    scene.click("move")?;
     scene.draw("scene", to)?;
     show(&mut scene, "empty.bsn")?;
     scene.wait_for("open-again")?;
