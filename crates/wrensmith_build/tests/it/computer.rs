@@ -176,6 +176,24 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     Ok(())
 }
 
+/// Such a person can really have none of them, so the way to get each stays in sight.
+#[cfg(unix)]
+#[test]
+fn a_slow_shell_hides_no_help() -> Answer {
+    let mut computer = Computer::new(System::Linux)?;
+    let programs = computer.app.open_with_a_slow_shell()?;
+    for part in [Part::Rust, Part::CCompiler, Part::Git] {
+        let checked = check(&programs, &computer.places, part);
+        match &checked.state {
+            State::NotSeen(_) => assert_ne!(checked.help, [], "{checked:?}"),
+            // The app looks in the usual folders too, and this computer has it there.
+            State::Found(_) | State::TooOld { .. } => {}
+            _ => return Err(format!("{checked:?}").into()),
+        }
+    }
+    Ok(())
+}
+
 /// Every tool of macOS opens a window for installing when the tools of Apple are missing.
 #[test]
 fn nothing_of_apple_starts_when_its_tools_are_missing() -> Answer {

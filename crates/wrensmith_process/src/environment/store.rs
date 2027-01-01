@@ -76,6 +76,18 @@ pub struct Origin {
     pub problem: Option<EnvironmentProblem>,
 }
 
+impl Origin {
+    /// Says whether programs get all that the person has set.
+    ///
+    /// Otherwise a program that is not found can be there all the same, in a folder that only the missing part
+    /// names. Never say then that it is not installed. Show how to get it as well, because it can be missing too.
+    #[must_use]
+    pub const fn is_complete(&self) -> bool {
+        // Every problem leaves something out, and a new kind of problem does so too.
+        self.problem.is_none()
+    }
+}
+
 /// Is an answer to the question for the environment.
 #[derive(Clone, Debug)]
 pub(crate) struct Answer {
@@ -421,6 +433,33 @@ mod tests {
             Source::LoginShell | Source::Registry => None,
         };
         Answer::new(environment, source, problem)
+    }
+
+    /// Each of them can hide a program, also without a shell at all and with a registry that says nothing.
+    #[test]
+    fn only_an_answer_without_a_problem_is_complete() {
+        let wrong = || std::io::Error::from(std::io::ErrorKind::TimedOut);
+        for error in [
+            ShellError::NoShell,
+            ShellError::DidNotStart(wrong()),
+            ShellError::TooSlow(Duration::ZERO),
+            ShellError::NoAnswer(Ended::Code(3)),
+            ShellError::Registry(wrong()),
+        ] {
+            let error = Arc::new(error);
+            for problem in [
+                EnvironmentProblem::NoAnswer(Arc::clone(&error)),
+                EnvironmentProblem::StartFilesLeftOut(Arc::clone(&error)),
+                EnvironmentProblem::StillTheEarlierAnswer(Arc::clone(&error)),
+            ] {
+                let origin = Origin {
+                    source: Source::TheApp,
+                    problem: Some(problem),
+                };
+                assert!(!origin.is_complete(), "{origin:?}");
+            }
+        }
+        assert!(answer("", Source::LoginShell).origin.is_complete());
     }
 
     /// As with a shell on a disk that does not answer: even its start does not return.

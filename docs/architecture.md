@@ -108,7 +108,7 @@ things with handles. The app shows scenes, and has no screens for edits or the t
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
-  on. It has an English text and a code with values, so the app can say it in another language. The log holds only our own lines, without content of the project (Q-15). `RUST_LOG` does
+  on. It has an English text and a code with values, so the app can say it in another language. The log holds our own lines, without content of the project (Q-15). Of an error in a library it has the place in the code and not its words. `RUST_LOG` does
   not change that.
 - **Ends.** Each end can be told apart:
 

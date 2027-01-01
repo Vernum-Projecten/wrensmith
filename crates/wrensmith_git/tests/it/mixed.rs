@@ -429,8 +429,19 @@ fn is_whole(game: &Game<'_>, plan: &Plan, step: &Step, book: &Book) -> Answer {
         return Err(format!("a part of {title} is gone").into());
     }
     let (author, message) = made_in(game, &own)?;
-    // A step that joins commits adds its own message behind that.
-    if message.starts_with("By hand") {
+    if begins_by_hand(&message) {
+        // A rebase removes `CHERRY_PICK_HEAD` at a conflict, so the commit belongs to the person who makes it. For a
+        // picked commit it stays, and gives the author.
+        // <https://github.com/git/git/blob/v2.56.1/sequencer.c#L529-L539>
+        let expected = match plan.kind {
+            Kind::Pick => format!("Step {at}"),
+            Kind::Rebase | Kind::Apply | Kind::Revert => "Ann".to_owned(),
+        };
+        if author != expected {
+            return Err(
+                format!("{title} was committed by hand, and has the author {author}").into(),
+            );
+        }
         return Ok(());
     }
     // It goes into the last commit before it that has one of its own.
@@ -449,6 +460,20 @@ fn is_whole(game: &Game<'_>, plan: &Plan, step: &Step, book: &Book) -> Answer {
         return Err(format!("{title} has the message {message:?}").into());
     }
     Ok(())
+}
+
+/// Says whether the person began this commit in a terminal. A step that joins commits adds its own message behind that.
+///
+/// Git puts two lines of its own before both, and takes them out with the last step that joins. They stay when that
+/// one goes into another commit, because the person threw it away and made a commit first.
+/// <https://github.com/git/git/blob/v2.56.1/sequencer.c#L2069>
+fn begins_by_hand(message: &str) -> bool {
+    let is_of_git = |line: &&str| {
+        line.is_empty()
+            || line.starts_with("# This is a combination of ")
+            || *line == "# This is the 1st commit message:"
+    };
+    message.lines().find(|line| !is_of_git(line)) == Some("By hand")
 }
 
 /// Returns the author and the message of the commit that brought this file.
@@ -541,6 +566,70 @@ fn runs(plan: &Plan) -> Answer {
         let log = game.git(&["log", "--format=%an|%s", "--name-only"]);
         format!("{error}\n{book:#?}\n{}", log.unwrap_or_default()).into()
     })
+}
+
+/// Two steps go into a commit that the person made by hand, and the person throws the second one away.
+fn joins_one_by_hand() -> Plan {
+    let step = |number, word, conflicts| Step {
+        number,
+        word,
+        conflicts,
+        is_comment: false,
+    };
+    let does = [
+        Does::ThrowsInTheApp,
+        Does::ResetsHard,
+        Does::ReadsTheTree,
+        Does::CommitsByHand,
+        Does::Stashes,
+    ];
+    Plan {
+        kind: Kind::Rebase,
+        steps: vec![
+            step(0, "pick", true),
+            step(1, "squash", false),
+            step(2, "squash", true),
+            step(3, "reword", true),
+        ],
+        renames: false,
+        does: does.map(|does| (does, true)).to_vec(),
+    }
+}
+
+#[test]
+fn a_step_that_joins_one_by_hand_can_be_thrown_away() -> Answer {
+    runs(&joins_one_by_hand())
+}
+
+/// Git alone gives a commit by hand to the person, and any other author is found.
+#[test]
+fn a_commit_by_hand_belongs_to_the_person() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let plan = joins_one_by_hand();
+    begin(&game, &plan)?;
+    solve(&game)?;
+    game.git(&["commit", "--quiet", "--message", "By hand"])?;
+    // It joins the next one, and stops at the one after that.
+    drop(game.git(&["rebase", "--continue"]));
+    game.git(&["reset", "--quiet", "--hard"])?;
+    let (author, message) = made_in(&game, "own 0")?;
+    assert_eq!(author, "Ann");
+    assert!(message.starts_with("# This is a combination of 2 commits."));
+    let mut book = Book::default();
+    book.told.insert("Step 0".to_owned());
+    for step in &plan.steps[..2] {
+        is_whole(&game, &plan, step, &book)?;
+    }
+    for wrong in ["Step 0", "Step 1", "Step 2", "Somebody"] {
+        let author = format!("--author={wrong} <wrong@example.org>");
+        game.git(&["commit", "--quiet", "--amend", "--no-edit", &author])?;
+        for step in &plan.steps[..2] {
+            let found = is_whole(&game, &plan, step, &book);
+            assert!(found.is_err(), "{wrong} is taken for the author");
+        }
+    }
+    Ok(())
 }
 
 proptest! {

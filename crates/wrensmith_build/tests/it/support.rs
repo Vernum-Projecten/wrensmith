@@ -106,6 +106,16 @@ impl App {
         Ok(Arc::new(Programs::open(setup)?))
     }
 
+    /// Opens it for a person whose shell takes too long to say where the programs are.
+    #[cfg(unix)]
+    pub(crate) fn open_with_a_slow_shell(&mut self) -> Result<Arc<Programs>, Box<dyn Error>> {
+        self.set("PATH", self.path("empty"));
+        self.set("SHELL", self.script("slow", "exec /bin/sleep 60")?);
+        let mut setup = self.setup();
+        setup.shell_limit = Duration::from_millis(300);
+        Ok(Arc::new(Programs::open(setup)?))
+    }
+
     fn setup(&self) -> Setup {
         let environment: Environment = self.variables.iter().cloned().collect();
         let helper = env!("CARGO_BIN_EXE_wrensmith_build_helper").into();

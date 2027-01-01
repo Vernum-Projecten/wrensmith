@@ -27,7 +27,9 @@ use crate::menus::Menus;
 use crate::project::Project;
 use open::Opened;
 
-pub(crate) use lists::{ForgetRecent, OpenRecent, ShowRecentFolder, is_missing, last_place};
+pub(crate) use lists::{
+    ForgetRecent, OpenRecent, ShowRecentFolder, WISHES, is_missing, last_place,
+};
 pub(crate) use recent::{Entry, Recent, Unread};
 
 /// Everything the app knows about projects as a whole.
@@ -41,7 +43,7 @@ pub(crate) struct Projects {
     open: Vec<Opened>,
     stopped_build: Option<SharedString>,
     /// What the menus show now, so that they only change when that does.
-    listed: Vec<lists::Listed>,
+    listed: Option<Vec<lists::Listed>>,
     home: Option<PathBuf>,
 }
 
@@ -85,7 +87,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
         places: places::Places::default(),
         open: Vec::new(),
         stopped_build: None,
-        listed: Vec::new(),
+        listed: None,
         home: None,
     });
     cx.set_global(TheProjects(projects.clone()));

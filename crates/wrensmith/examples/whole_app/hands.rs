@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Uses the menus on Windows with the mouse and the keys of the system.
+//! Uses the menus and the jump list on Windows with the mouse and the keys of the system.
 //!
 //! A test of GPUI gives its events to the window itself. Here they go the way of a person's: Windows decides
 //! which window gets them, and shows its own menu for a right click.
@@ -11,7 +11,7 @@ use std::process::Command;
 use crate::home::Home;
 use crate::{App, Checked, demand};
 
-/// Clicks on the project in the list with the right button, and goes to the menu bar with Alt.
+/// Opens the list of the app in the taskbar, clicks on the project with the right button, and goes to the menu bar with Alt.
 /// NOTE: Microsoft, "About Window Classes": `#32768` is the class for a menu. `MN_GETHMENU` is 0x1E1 in `WinUser.h`.
 const HANDS: &str = r##"
 $ErrorActionPreference = 'Stop'
@@ -105,8 +105,40 @@ $row = Until 'the project in the list' {
         $all | Where-Object { $_.Current.Name -like "$env:WRENSMITH_CHECK_PROJECT, *" } | Select-Object -First 1
     }
 }
-$place = $row.Current.BoundingRectangle
-[Hands]::RightClick($place.X + $place.Width / 2, $place.Y + $place.Height / 2)
+function RightClick($on) {
+    $place = $on.Current.BoundingRectangle
+    [Hands]::RightClick($place.X + $place.Width / 2, $place.Y + $place.Height / 2)
+}
+$everything = [System.Windows.Automation.Condition]::TrueCondition
+# The list has the keyboard while it is open, and no window of its own under the desktop.
+function JumpList {
+    $at = $element::FocusedElement
+    while ($at -and $at.Current.ProcessId -ne $id -and $at -ne $element::RootElement) {
+        $names = @($at.FindAll($tree::Descendants, $everything) | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+        if ($names -like 'New project*') { return $names }
+        $at = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($at)
+    }
+}
+$taskbar = New-Object System.Windows.Automation.PropertyCondition $element::ClassNameProperty, 'Shell_TrayWnd'
+$button = Until 'our button in the taskbar' {
+    $all = $element::RootElement.FindFirst($tree::Children, $taskbar).FindAll($tree::Descendants, $everything)
+    $all | Where-Object { $_.Current.AutomationId -like '*eu.wrensmith.*' } | Select-Object -First 1
+}
+# Windows reads the list when it opens, and the app writes it a moment after its start.
+$list = Until 'the project in the jump list' {
+    RightClick $button
+    Start-Sleep -Seconds 2
+    $names = @(JumpList)
+    Write-Host "the jump list now: $($names -join '|'), with the keyboard on: $(Keyboard)"
+    [Hands]::Press(0x1B)
+    Start-Sleep -Milliseconds 500
+    if ($names -contains $env:WRENSMITH_CHECK_PROJECT) { , $names }
+}
+"jump list: $($list -join '|')"
+foreach ($command in 'New project', 'Open project') {
+    if (-not ($list -like "$command*")) { throw "the jump list has no '$command'" }
+}
+RightClick $row
 $menu = Until 'the menu of Windows' { [Hands]::MenuOf($id) }
 "right click: $menu"
 [Hands]::Press(0x1B)
@@ -125,12 +157,21 @@ $item = Until 'the first item' { Keyboard | Where-Object { $_ -like "$id Control
 
 /// Needs the project in the list of the start screen.
 pub(crate) fn use_the_menus(home: &Home, project: &str) -> Checked {
-    let mut app = App::start(home, "the start before the menus")?;
+    let mut program = home.app();
+    // Windows keeps the jump list in the folder of the person, and finds it with this. The files of the app stay
+    // in the temporary folder.
+    if let Some(folder) = std::env::var_os("USERPROFILE") {
+        program.env("USERPROFILE", folder);
+    }
+    let mut app = App::start_with(program, home, "the start before the menus")?;
     let done = Command::new("powershell")
         .args(["-NoProfile", "-Command", HANDS])
         .env("WRENSMITH_CHECK_ID", app.0.id().to_string())
         .env("WRENSMITH_CHECK_PROJECT", project)
         .status()?;
-    demand(done.success(), "a person could not use the menus")?;
+    demand(
+        done.success(),
+        "a person could not use the menus or the jump list",
+    )?;
     app.end()
 }

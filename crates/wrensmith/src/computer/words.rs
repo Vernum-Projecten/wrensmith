@@ -52,6 +52,10 @@ pub(crate) fn state(found: &Checked) -> SharedString {
             Text::new("computer.state.missing_named").with(&[("names", &list(names))])
         }
         State::Missing(_) => Text::new("computer.state.missing").into(),
+        State::NotSeen(names) if found.part == Part::LinuxLibraries => {
+            Text::new("computer.state.not_seen_named").with(&[("names", &list(names))])
+        }
+        State::NotSeen(_) => Text::new("computer.state.not_seen").into(),
         State::Unknown(why) => unknown(why),
     }
 }

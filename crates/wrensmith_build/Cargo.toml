@@ -33,6 +33,7 @@ wrensmith_project.workspace = true
 windows-registry.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 tempfile.workspace = true
 
 [lints]
