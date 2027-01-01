@@ -45,19 +45,28 @@ run() {
 every_slice() {
   local wrong
   [[ $# -gt 0 ]] || fail "which jobs have slices?"
-  # A job that nobody needs is there too, as skipped. The night has more words before each name.
+  # A job that nobody needs is there too, as skipped. The night calls these checks and has jobs of its own beside them.
   wrong="$(jq -r 'if .total_count != (.jobs | length) then "there are more jobs than we see" else
-    ($ARGS.positional[] as $name | [.jobs[] | select(.name | test("(^| )" + $name + " \\("))]
-      | if length == 0 then "there is no job \($name)"
-        elif any(.conclusion != "skipped" and (.name | test(", [1-9]/[1-9]\\)$") | not)) then "\($name) has no slices" else empty end),
-    ([.jobs[] | select(.conclusion != "skipped") | . as $job
-      | .name | capture("^(?<name>.*), (?<slice>[1-9])/(?<of>[1-9])\\)$") | . + {result: $job.conclusion}]
-    | group_by(.name)[]
-    | .[0].name as $name | (.[0].of | tonumber) as $of
-    | select(map(.of) != [range($of) | $of | tostring]
-        or (map(.slice | tonumber) | sort) != [range(1; $of + 1)]
-        or any(.result != "success"))
-    | "\($name)) ran \(map("\(.slice)/\(.of) \(.result)") | join(", "))") end' --args "$@")" || fail "nobody knows which slices ran"
+    ([.jobs[] | select(.name | startswith("checks / ")) | .name |= ltrimstr("checks / ")]) as $called
+    | (if $called == [] then .jobs else $called end) as $jobs
+    | ($ARGS.positional[] as $name | [$jobs[] | select(.name | startswith($name + " ("))] as $all
+      | if $all == [] then "there is no job \($name)"
+        elif all($all[]; .conclusion == "skipped") then empty
+        else ("ubuntu-latest", "windows-latest", "macos-latest") as $system
+          | [$all[] | select(.conclusion != "skipped") | .name | capture("^[^ ]+ \\((?<system>[^,]+), (?<slice>[1-9])/(?<of>[1-9])\\)$") | select(.system == $system)]
+          | if . == [] then "\($name) did not run on \($system)"
+            elif $system == "windows-latest" and .[0].of == "1" then "\($name) has one slice on Windows" else empty end
+        end),
+      ($ARGS.positional[] as $name | $jobs[] | select((.name | startswith($name + " (")) and .conclusion != "skipped"
+        and (.name | test(", [1-9]/[1-9]\\)$") | not)) | "\(.name) has no slices"),
+      ([$jobs[] | select(.conclusion != "skipped") | . as $job
+        | .name | capture("^(?<name>.*), (?<slice>[1-9])/(?<of>[1-9])\\)$") | . + {result: $job.conclusion}]
+      | group_by(.name)[]
+      | .[0].name as $name | (.[0].of | tonumber) as $of
+      | select(map(.of) != [range($of) | $of | tostring]
+          or (map(.slice | tonumber) | sort) != [range(1; $of + 1)]
+          or any(.result != "success"))
+      | "\($name)) ran \(map("\(.slice)/\(.of) \(.result)") | join(", "))") end' --args "$@")" || fail "nobody knows which slices ran"
   [[ -z "$wrong" ]] || fail "not every slice passed: $wrong"
   echo "Every slice ran and passed"
 }
@@ -106,16 +115,25 @@ self_test() {
     if (every_slice test <<< "{\"total_count\":$count,\"jobs\":[$list]}") > /dev/null 2>&1; then now=yes; fi
     [[ "$now" = "$wanted" ]] || fail "self-test: $what gave $now"
   }
-  expect yes "every slice" "success test (a, 1/2)" "success test (a, 2/2)" "success test (b, 1/1)" "success site"
+  local others=("success test (ubuntu-latest, 1/1)" "success test (macos-latest, 1/1)" "success site")
+  local first="success test (windows-latest, 1/2)" second="success test (windows-latest, 2/2)"
+  expect yes "every slice" "${others[@]}" "$first" "$second"
   expect yes "a job that is not needed" "success site" "skipped test (\${{ matrix.os }}, \${{ matrix.slice }})"
-  expect no "a slice that failed" "success test (a, 1/2)" "failure test (a, 2/2)"
-  expect no "a slice that was left out" "success test (a, 1/2)" "skipped test (a, 2/2)"
-  expect no "a slice that is missing" "success test (a, 1/2)" "success test (b, 1/1)"
-  expect no "the same slice twice" "success test (a, 1/2)" "success test (a, 1/2)"
-  expect yes "the names at night" "success checks / test (a, 1/2)" "success checks / test (a, 2/2)"
-  expect no "a job without slices" "success test (a)"
+  expect no "a slice that failed" "${others[@]}" "$first" "failure test (windows-latest, 2/2)"
+  expect no "a slice that was left out" "${others[@]}" "$first" "skipped test (windows-latest, 2/2)"
+  expect no "a slice that is missing" "${others[@]}" "$first"
+  expect no "the same slice twice" "${others[@]}" "$first" "$first"
+  expect no "a job without slices" "${others[@]}" "$first" "$second" "success test (windows-latest)"
   expect no "no such job" "success site"
-  expect no "slices of two kinds" "success test (a, 1/2)" "success test (a, 2/3)"
+  expect no "slices of two kinds" "${others[@]}" "$first" "success test (windows-latest, 2/3)"
+  expect no "no Windows" "${others[@]}"
+  expect no "no macOS" "$first" "$second" "success test (ubuntu-latest, 1/1)"
+  expect no "macOS left out" "$first" "$second" "success test (ubuntu-latest, 1/1)" "skipped test (macos-latest, 1/1)"
+  expect no "one slice on Windows" "${others[@]}" "success test (windows-latest, 1/1)"
+  local night=("success checks / test (ubuntu-latest, 1/1)" "success checks / test (macos-latest, 1/1)"
+    "success checks / test (windows-latest, 1/2)" "success test (macos-15)" "failure test (xcode-27)")
+  expect yes "the night, with its own job of that name" "${night[@]}" "success checks / test (windows-latest, 2/2)"
+  expect no "a slice that is missing at night" "${night[@]}" "$second"
   if (every_slice test <<< '{"total_count":2,"jobs":[]}') > /dev/null 2>&1; then fail "self-test: more jobs than we see passed"; fi
   if (every_slice test <<< 'nothing') > /dev/null 2>&1; then fail "self-test: no answer passed"; fi
   echo "slices.sh: self-test passed"

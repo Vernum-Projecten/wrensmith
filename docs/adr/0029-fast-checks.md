@@ -31,8 +31,8 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    What needs no window runs in the job `system`, such as the tests of checkpoints, Git and other programs.
    The tests with real disks run one after the other, in the job `disks`. With it one run uses the 5 macOS jobs of GitHub.
    On Windows two computers share the tests of `engine`, `system`, `test` and `disks`, with the
-   [slices of nextest](https://nexte.st/docs/ci-features/partitioning/). `scripts/checks/slices.sh` compares the slices with the whole list,
-   and `conclusion` fails when a slice is missing. macOS has no slices, because one run already takes all its computers.
+   [slices of nextest](https://nexte.st/docs/ci-features/partitioning/). `scripts/checks/slices.sh` compares the slices with the whole list
+   after the tests, and `conclusion` fails when a slice or a system is missing. macOS has no slices, because one run already takes all its computers.
    The tests of the engine on Windows use our own build of DXC, which `main` saves ([ADR 0040](0040-directx-compiler.md)), and no shaders for a debugger.
 5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
    performance, and long tests with random input. A failure there opens an issue, and is
@@ -70,7 +70,9 @@ touches.
   below 20 minutes. The tests with disks fail when two run at once. Eight tests at a time in `system` in place of four saved 10 to 18 %, and twice as
   many of them became slow.
 - `WGPU_DEBUG=0` takes no check away. wgpu 30.0.2 only asks it whether to make shaders for a debugger on DirectX 12. Our release has it off too.
-- With our DXC, no pull request runs all tests with FXC. People only get that one when our file is missing or damaged, and `windows-download.yml` tests that it is taken then.
+- While our DXC is saved, no pull request runs all tests with FXC. People only get that one when our file is missing or damaged, and `windows-download.yml` tests that it is taken then.
+  A change of its version is tested with FXC in the normal checks, so `windows-compiler.yml` builds the new one for that pull request and runs all
+  tests of the engine with it. `main` does the same before it saves the file, so no other pull request uses a compiler that fails.
 - A pull request that was not joined with `main` before the merge gets the whole run on `main`.
 - GitHub's runners are free for public projects, with 5 macOS jobs at a time. If waiting for
   a runner becomes the problem, faster runners of our own are the next step. They need care,
