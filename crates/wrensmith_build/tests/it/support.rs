@@ -106,6 +106,30 @@ impl App {
         Ok(Arc::new(Programs::open(setup)?))
     }
 
+    /// Opens it, and then the file of the app is gone, as after an update.
+    #[cfg(unix)]
+    pub(crate) fn open_without_the_app(&self) -> Result<Arc<Programs>, Box<dyn Error>> {
+        let mut setup = self.setup();
+        setup.app = self.script("app", "exit 0")?;
+        let app = setup.app.clone();
+        setup.asks_the_system = false;
+        let programs = Arc::new(Programs::open(setup)?);
+        std::fs::remove_file(app)?;
+        Ok(programs)
+    }
+
+    /// Opens it on a computer that holds up every start.
+    #[cfg(unix)]
+    pub(crate) fn open_on_a_full_computer(&self) -> Result<Arc<Programs>, Box<dyn Error>> {
+        let mut setup = self.setup();
+        // Only a start hangs. The guard of the programs would stay behind after the test.
+        let hangs = "[ \"$1\" = --wrensmith-becomes-program ] && exec /bin/sleep 100";
+        setup.app = self.script("full", hangs)?;
+        setup.start_limit = Duration::from_millis(500);
+        setup.asks_the_system = false;
+        Ok(Arc::new(Programs::open(setup)?))
+    }
+
     /// Opens it for a person whose shell takes too long to say where the programs are.
     #[cfg(unix)]
     pub(crate) fn open_with_a_slow_shell(&mut self) -> Result<Arc<Programs>, Box<dyn Error>> {

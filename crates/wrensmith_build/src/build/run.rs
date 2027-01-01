@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use wrensmith_process::{Folder, Output, Program, Programs, Running, Start, Word};
+use wrensmith_process::{Folder, Output, Program, Programs, Running, Start, StartError, Word};
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
@@ -56,7 +56,11 @@ fn run(
     }
     may_start(project, game)?;
     let manifest = game.manifest.absolute();
-    let mut running = programs.start(cargo(project, game))?;
+    let started = programs.start_while(cargo(project, game), &|| !shared.must_stop());
+    let mut running = match started {
+        Err(StartError::Stopped) => return Ok(Outcome::Stopped),
+        started => started?,
+    };
     let output = running.take_output();
     let errors = running.take_errors();
     listen("messages of Cargo", output, shared, |shared, line| {

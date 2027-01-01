@@ -11,27 +11,34 @@
 //! pixels. Text of its own that is smaller comes out at 11.1 pixels. [`TextSizes`] sets it to
 //! 12 on every component that takes a style.
 
+mod chosen;
 mod colours;
 mod commands;
 mod fonts;
 mod look;
 mod palette;
+mod system;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
+use gpui_kit::component::tab::TabVariant;
 use gpui_kit::component::{ActiveTheme, Edges, TITLE_BAR_HEIGHT, Theme, ThemeMode};
 use gpui_kit::{
-    Anchor, App, Global, Hsla, Pixels, Rems, Styled, Subscription, Window, WindowAppearance, px,
-    rems,
+    Anchor, App, Context, Global, Hsla, Pixels, Rems, Styled, Subscription, Window,
+    WindowAppearance, px, rems,
 };
 
-use crate::menus::{self, SYSTEM};
-use palette::Palette;
+use wrensmith_desktop::look::{self as desktop, SystemLook};
+
+use crate::menus;
+use crate::window::has_menu_row;
+use chosen::Strength;
 
 #[cfg(test)]
 pub(crate) use commands::{Dark, Larger, Light, NormalSize, Smaller, StrongContrast};
 pub(crate) use commands::{add_items, why_not};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
+pub(crate) use system::follow;
 
 /// The normal text of the designs, in pixels at 100 percent.
 const NORMAL_TEXT: f32 = 13.;
@@ -55,18 +62,23 @@ const TOP_BAR_SPACE: f32 = 16.;
 const TOP_BAR_SPACE_WITH_BUTTONS: f32 = 24.;
 /// The bar at the bottom of the main window, in root sizes. It is 26 pixels at 100 percent.
 const BOTTOM_BAR: f32 = 1.75;
-/// The tabs of a panel, in root sizes.
+/// The tabs of a panel, in root sizes, and those with a line below the open one.
 const TAB_BAR: f32 = 2.;
+const TAB_BAR_WITH_LINE: f32 = 2.25;
 /// Between a message and the edge of the window, in pixels at 100 percent.
 const MESSAGE_MARGIN: f32 = 16.;
 
-/// The smallest and the largest scale, whatever the system adds to the choice.
-const SCALES: (f32, f32) = (0.75, 2.);
+/// The smallest and the largest scale, whatever the system adds to the choice. The most that Windows has is 2.25.
+const SCALES: (f32, f32) = (0.75, 2.25);
 
 /// The choice of the person, and what the system has.
 struct Current {
     look: Look,
     system: ThemeMode,
+    /// What GPUI does not know of the system.
+    told: SystemLook,
+    /// Whether the system said anything yet.
+    has_told: bool,
     /// The colour of a field, for which GPUI Kit has no name.
     field: Hsla,
 }
@@ -79,6 +91,8 @@ pub(crate) fn connect(cx: &mut App) {
     cx.set_global(Current {
         look: Look::default(),
         system: cx.window_appearance().into(),
+        told: SystemLook::default(),
+        has_told: false,
         field: Hsla::default(),
     });
     // NOTE: no specification governs this: our own design. A system that refuses the fonts
@@ -113,7 +127,53 @@ pub fn set_look(look: Look, cx: &mut App) {
         current.system = system.into();
     }
     apply(cx);
-    menus::add(cx, |menus| commands::mark(menus, look));
+    mark(cx);
+    // The choice before this one could hide whether the system is light or dark.
+    system::ask_again(cx);
+}
+
+fn mark(cx: &mut App) {
+    let (look, is_strong) = (look(cx), is_strong(cx));
+    menus::add(cx, |menus| commands::mark(menus, look, is_strong));
+}
+
+/// Returns which colours count for the contrast now.
+fn strength(current: &Current) -> Strength {
+    match (current.look.contrast, current.told.contrast) {
+        (Contrast::Strong, _) | (Contrast::System, desktop::Contrast::Strong) => Strength::Strong,
+        (Contrast::System, desktop::Contrast::Chosen(colours)) => Strength::Chosen(colours),
+        (Contrast::Normal, _)
+        | (Contrast::System, desktop::Contrast::Normal | desktop::Contrast::Unknown) => {
+            Strength::Normal
+        }
+    }
+}
+
+/// Whether the app has a strong contrast now, because the person or the system wants it.
+pub(crate) fn is_strong(cx: &App) -> bool {
+    strength(cx.global::<Current>()) != Strength::Normal
+}
+
+/// Whether the app has the colours of a contrast theme of Windows. Light and dark are then no choice.
+pub(crate) fn has_chosen_colours(cx: &App) -> bool {
+    matches!(strength(cx.global::<Current>()), Strength::Chosen(_))
+}
+
+/// Whether the person follows a system that does not tell its contrast, as KDE does not.
+pub(crate) fn lacks_contrast(cx: &App) -> bool {
+    let current = cx.global::<Current>();
+    current.look.contrast == Contrast::System
+        && current.has_told
+        && current.told.contrast == desktop::Contrast::Unknown
+}
+
+/// Returns how tabs look. With strong contrast their backgrounds are the same, so a line says which one is open.
+pub(crate) fn tab_variant(cx: &App) -> TabVariant {
+    if is_strong(cx) {
+        TabVariant::Underline
+    } else {
+        TabVariant::Tab
+    }
 }
 
 /// Some colours of a theme, for a small picture of it.
@@ -126,18 +186,28 @@ pub(crate) struct Sample {
 
 /// Returns colours of the light or the dark theme, with the contrast that counts now.
 pub(crate) fn sample(dark: bool, cx: &App) -> Sample {
-    let palette = Palette::of(dark, look(cx).contrast);
-    Sample {
+    chosen::with(dark, strength(cx.global::<Current>()), |palette| Sample {
         window: colours::colour(palette.window),
         panel: colours::colour(palette.panel),
         accent: colours::colour(palette.accent),
-    }
+    })
 }
 
-/// Keeps the colours light or dark as the system has them, when the person chose that.
-pub(crate) fn follow_system(window: &mut Window, cx: &mut App) -> Subscription {
+/// Keeps the look as the system has it, where the person chose that.
+///
+/// It also asks again when the window comes to the front, because not every change is told.
+pub(crate) fn follow_system<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Subscription {
     system_has(window.appearance().into(), cx);
-    window.observe_window_appearance(|window, cx| system_has(window.appearance().into(), cx))
+    let changes = cx.observe_window_appearance(window, |_, window, cx| {
+        system_has(window.appearance().into(), cx);
+        system::ask_again(cx);
+    });
+    let comes_back = cx.observe_window_activation(window, |_, window, cx| {
+        if window.is_window_active() {
+            system::ask_again(cx);
+        }
+    });
+    Subscription::join(changes, comes_back)
 }
 
 /// Takes over what the system has, unless the person chose something else.
@@ -149,30 +219,55 @@ fn system_has(mode: ThemeMode, cx: &mut App) {
     }
 }
 
+/// Takes over what GPUI does not know of the system. The app hears it by itself, and a picture says it here.
+pub fn told(mut now: SystemLook, cx: &mut App) {
+    let current = cx.global_mut::<Current>();
+    let is_first = !std::mem::replace(&mut current.has_told, true);
+    if current.look.brightness != Brightness::System {
+        // The answer is then the choice of the person and says nothing about the system.
+        now.brightness = current.told.brightness;
+    }
+    if current.told == now && !is_first {
+        return;
+    }
+    current.told = now;
+    apply(cx);
+    mark(cx);
+}
+
 fn apply(cx: &mut App) {
     let current = cx.global::<Current>();
     let look = current.look;
     let dark = match look.brightness {
-        Brightness::System => current.system.is_dark(),
+        // GPUI takes a dark Mac with more contrast for a light one.
+        Brightness::System => match current.told.brightness {
+            Some(brightness) => brightness == desktop::Brightness::Dark,
+            None => current.system.is_dark(),
+        },
         Brightness::Light => false,
         Brightness::Dark => true,
     };
-    let scale = scale(look.size, cx.text_scale_factor());
-    let palette = Palette::of(dark, look.contrast);
-    cx.global_mut::<Current>().field = colours::colour(palette.field);
-    Theme::update(cx, |theme| {
-        colours::apply(palette, theme);
-        sizes(scale, theme);
-        theme.font_family = fonts::INTERFACE.into();
-        theme.mono_font_family = fonts::CODE.into();
+    let system = match current.told.text_size {
+        Some(size) => size,
+        None => cx.text_scale_factor(),
+    };
+    let scale = scale(look.size, system);
+    let has_menu_row = has_menu_row(cx);
+    chosen::with(dark, strength(current), |palette| {
+        cx.global_mut::<Current>().field = colours::colour(palette.field);
+        Theme::update(cx, |theme| {
+            colours::apply(palette, theme);
+            sizes(scale, has_menu_row, theme);
+            theme.font_family = fonts::INTERFACE.into();
+            theme.mono_font_family = fonts::CODE.into();
+        });
     });
 }
 
 /// Returns how much larger than the designs the interface is.
 ///
-/// `system` is the text size of the desktop, which GPUI reads on Linux with Wayland only.
-/// Elsewhere it is 1. X11 puts it in the size of the whole window. Windows has a "Text size"
-/// of its own under Accessibility, which GPUI does not report, so the app does not follow it.
+/// `system` is the text size of the system. GPUI reads it on Linux with Wayland, and we read the one of Windows.
+/// On macOS it is 1, and X11 puts it in the size of the whole window.
 fn scale(size: InterfaceSize, system: f32) -> f32 {
     let (smallest, largest) = SCALES;
     (f32::from(size.percent()) / 100. * system).clamp(smallest, largest)
@@ -182,7 +277,7 @@ fn scale(size: InterfaceSize, system: f32) -> f32 {
     clippy::disallowed_methods,
     reason = "every other size of the app follows from these"
 )]
-fn sizes(scale: f32, theme: &mut Theme) {
+fn sizes(scale: f32, has_menu_row: bool, theme: &mut Theme) {
     theme.font_size = px(ROOT * scale);
     theme.mono_font_size = px(NORMAL_TEXT * scale);
     theme.radius = px(RADIUS * scale);
@@ -190,7 +285,7 @@ fn sizes(scale: f32, theme: &mut Theme) {
 
     // GPUI Kit places these below a title bar of one height, and ours grows. The width of a
     // message stays, because a wider one leaves the smallest window when a sheet is open.
-    let bar = main_bars(theme);
+    let bar = main_bars(theme, has_menu_row);
     let margin = px(MESSAGE_MARGIN * scale);
     theme.sheet.margin_top = bar;
     theme.notification.margins = Edges {
@@ -213,15 +308,15 @@ pub fn title_bar_height(cx: &App) -> Pixels {
 ///
 /// macOS puts the window buttons in it, so it is a little higher there, as in the designs.
 pub(crate) fn top_bar_height(cx: &App) -> Pixels {
-    top_bar(cx.theme())
+    top_bar(cx.theme(), has_menu_row(cx))
 }
 
 #[expect(
     clippy::disallowed_methods,
     reason = "the buttons grow with the text and the space around them stays"
 )]
-fn top_bar(theme: &Theme) -> Pixels {
-    let space = if crate::window::has_menu_row(SYSTEM) {
+fn top_bar(theme: &Theme, has_menu_row: bool) -> Pixels {
+    let space = if has_menu_row {
         TOP_BAR_SPACE
     } else {
         TOP_BAR_SPACE_WITH_BUTTONS
@@ -230,18 +325,32 @@ fn top_bar(theme: &Theme) -> Pixels {
 }
 
 /// Returns the height of everything above the panels of the main window.
-fn main_bars(theme: &Theme) -> Pixels {
-    let menus = if crate::window::has_menu_row(SYSTEM) {
+fn main_bars(theme: &Theme, has_menu_row: bool) -> Pixels {
+    let menus = if has_menu_row {
         title_bar(theme)
     } else {
         Pixels::ZERO
     };
-    menus + top_bar(theme)
+    menus + top_bar(theme, has_menu_row)
 }
 
 /// Returns the height of the tabs of a panel, as GPUI Kit draws them.
 pub(crate) fn tab_bar_height(cx: &App) -> Pixels {
-    cx.theme().font_size * TAB_BAR
+    let height = match tab_variant(cx) {
+        TabVariant::Underline => TAB_BAR_WITH_LINE,
+        _ => TAB_BAR,
+    };
+    cx.theme().font_size * height
+}
+
+/// Returns the edge of a card that a person can choose. The colour of the focus says only where the keyboard is.
+pub(crate) fn edge_of_card(is_chosen: bool, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    if is_chosen {
+        theme.slider_bar
+    } else {
+        theme.border
+    }
 }
 
 /// Returns the height of the bar at the bottom of the main window.
@@ -277,6 +386,21 @@ pub trait TextSizes: Styled + Sized {
     #[must_use]
     fn bg_field(self, cx: &App) -> Self {
         self.bg(cx.global::<Current>().field)
+    }
+
+    /// Gives a row of a list the edge that says it is chosen.
+    ///
+    /// GPUI Kit 1.2.0 draws one for tables only. With usual contrast it has the colour of the fill. In a contrast
+    /// theme of Windows the chosen row has no fill, and only the edge says it.
+    #[must_use]
+    fn edge_of_choice(self, is_chosen: bool, cx: &App) -> Self {
+        let edge = if is_chosen {
+            cx.theme().list_active_border
+        } else {
+            cx.theme().transparent
+        };
+        // Every row has it, so that nothing moves when another one is chosen.
+        self.border_1().border_color(edge)
     }
 }
 

@@ -9,16 +9,23 @@
 //! - `compare <old> <new>` lists what changed, and fails when a change has no rule.
 
 mod ask;
+mod features;
+mod gate;
 mod moves;
 mod parts;
+#[cfg(test)]
+mod shares;
 mod snapshot;
 mod source;
+#[cfg(test)]
+mod verdict;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use features::{Cargo, LeftOut};
 use moves::Moves;
-use parts::Parts;
+use parts::{About, Parts};
 use snapshot::Snapshot;
 
 fn data() -> PathBuf {
@@ -34,8 +41,8 @@ fn load(version: &str) -> Result<Snapshot, String> {
     serde_json::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn list() -> Result<Parts, String> {
-    let path = data().join("parts.toml");
+fn ours<T: serde::de::DeserializeOwned>(name: &str) -> Result<T, String> {
+    let path = data().join(name);
     toml::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
 }
 
@@ -54,16 +61,19 @@ fn written(snapshot: &Snapshot) -> Result<String, String> {
 }
 
 /// What Bevy has now, with a mark on the parts that only our list knows.
-fn ask(parts: &Parts) -> Result<Snapshot, String> {
-    let mut snapshot = ask::ask()?;
+fn ask(parts: &Parts, cargo: &Cargo) -> Result<(Snapshot, About), String> {
+    let mut snapshot = ask::ask(cargo)?;
     for (name, source) in &mut snapshot.unlisted {
         source.ours = parts.part.contains_key(name);
     }
-    Ok(snapshot)
+    let about = About {
+        abilities: ask::abilities(),
+    };
+    Ok((snapshot, about))
 }
 
 fn save() -> Result<Vec<String>, String> {
-    let snapshot = ask(&list()?)?;
+    let (snapshot, _) = ask(&ours("parts.toml")?, &Cargo::ask()?)?;
     let path = data().join(format!("{}.json", snapshot.bevy));
     std::fs::write(&path, written(&snapshot)?)
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -110,9 +120,12 @@ fn version_of_the_app() -> Result<Option<String>, String> {
 }
 
 fn check() -> Result<Vec<String>, String> {
-    let parts = list()?;
-    let snapshot = ask(&parts)?;
-    let mut problems = parts.problems(&snapshot);
+    let parts: Parts = ours("parts.toml")?;
+    let left_out: LeftOut = ours("features.toml")?;
+    let cargo = Cargo::ask()?;
+    let mut problems = cargo.problems(&left_out);
+    let (snapshot, about) = ask(&parts, &cargo)?;
+    problems.extend(parts.problems(&snapshot, &about));
     let versions = names_in(&data(), ".json")?;
     if versions.contains(&snapshot.bevy) {
         if read(&data().join(format!("{}.json", snapshot.bevy)))? != written(&snapshot)? {
@@ -140,7 +153,13 @@ fn check() -> Result<Vec<String>, String> {
             ));
         }
     }
-    println!("Bevy {}: {} parts", snapshot.bevy, parts.part.len());
+    println!(
+        "Bevy {}: {} parts, with {} of {} features",
+        snapshot.bevy,
+        parts.part.len(),
+        cargo.used.len(),
+        cargo.all().count()
+    );
     Ok(problems)
 }
 

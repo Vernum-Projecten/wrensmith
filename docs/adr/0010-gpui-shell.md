@@ -71,6 +71,20 @@ with 12 simple creatures. Windows, Linux and a large scene still have to be meas
   `inactive_frame_interval`. Wrensmith turns the limit off while a game plays.
 - After a crash of the game the window stayed, and the game ran again within 0.5 seconds.
 
+## What the app needs now
+
+Measured on 1 January 2027 on the same computer, in a release build of main 58292139 with the repair of #363. Other programs ran, with a
+load of 4 to 7. The time runs from the pointer to the drawn window, so through the app and the engine. Two rounds:
+
+| View, in pixels | Pictures a second while it moves | Middle | Slowest 5% take more than | The same while the app is busy |
+| --- | --- | --- | --- | --- |
+| 1538 by 776 | 115 and 113 | 11.0 and 11.7 ms | 16.0 and 16.1 ms | 93 and 92 a second, 11.3 and 11.1 ms |
+| 3676 by 1952 | 112 and 113 | 17.8 and 23.3 ms | 26.9 and 27.6 ms | 85 and 89 a second, 22.4 and 22.7 ms |
+
+- A view at rest makes no picture.
+- Single pictures took much longer: up to 175 ms, and up to 347 ms while the app was busy.
+- Windows and Linux have a check of their own, [#83](https://github.com/Vernum-Projecten/wrensmith/issues/83).
+
 ## What costs nothing
 
 - A question of the app that only reads a scene or the view makes no picture, and saving makes none

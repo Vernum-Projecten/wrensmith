@@ -13,7 +13,7 @@ use wrensmith_windows::{Files, Job, Request};
 
 use super::{Process, boxed, line};
 use crate::Environment;
-use crate::launch::{App, Blueprint, Input, Output, PipeWriter};
+use crate::launch::{App, Blueprint, Input, Output, PipeWriter, Refused};
 
 /// Starts a process that is in a job before it runs. The job ends with the app.
 pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &App) -> io::Result<Process> {
@@ -23,7 +23,8 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &App) -> io::Result<
         .iter()
         .map(|argument| argument.encode_wide().collect())
         .collect();
-    let (program, line) = if line::is_batch(&program) {
+    let is_batch = line::is_batch(&program);
+    let (program, line) = if is_batch {
         let shell = crate::environment::folder_of_windows(&blueprint.environment);
         // `cmd.exe` does not know the long form of a path.
         let line = line::of_batch(&wide(&readable(&blueprint.program)), &arguments)?;
@@ -57,7 +58,15 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &App) -> io::Result<
             errors,
         },
         &job,
-    )?;
+    )
+    .map_err(|error| {
+        if is_batch {
+            // This is about the shell of Windows that reads the file.
+            error
+        } else {
+            io::Error::other(Refused(error))
+        }
+    })?;
     Ok(Process {
         id: started.id(),
         input: ours,

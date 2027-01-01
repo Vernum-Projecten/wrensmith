@@ -7,7 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
+    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div, rems,
 };
 use gpui_kit::{ParentElement, prelude::FluentBuilder};
 use wrensmith_update::{State, Step};
@@ -15,7 +15,11 @@ use wrensmith_update::{State, Step};
 use super::{Updating, the, window, words};
 use crate::bars::{self, Spot};
 use crate::language::Text;
+use crate::pieces::WithTip;
 use crate::theme::TextSizes;
+
+/// A narrower window has no room for the words beside everything else in the bar.
+const NARROW: f32 = 40.;
 
 struct InTheBar {
     updating: Entity<Updating>,
@@ -37,21 +41,33 @@ pub(crate) fn add(cx: &mut App) {
 }
 
 impl Render for InTheBar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().children(update_button("update", self.updating.read(cx)))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
+        div().children(button("update", self.updating.read(cx), is_narrow))
     }
 }
 
 /// Returns the button for what is known now, or nothing when there is nothing to tell.
 pub(crate) fn update_button(id: &'static str, updating: &Updating) -> Option<Button> {
+    button(id, updating, false)
+}
+
+/// Does the same. A short one has its words in the tip.
+fn button(id: &'static str, updating: &Updating, is_short: bool) -> Option<Button> {
     let (icon, says, is_wrong) = says(updating.state())?;
     let button = Button::new(id)
         .outline()
         .small()
         .text_small()
         .icon(icon)
-        .label(says.clone())
-        .accessibility_label(says)
+        .accessibility_label(says.clone())
+        .map(|button| {
+            if is_short {
+                button.with_tip(says)
+            } else {
+                button.label(says)
+            }
+        })
         .map(|button| {
             if is_wrong {
                 button.warning()

@@ -423,6 +423,7 @@ impl Life {
             Box::new(|| {}),
             // The job holds it, and the wait below ends it soon.
             &|_| Ok(()),
+            &|| true,
         )?;
         asked.life.wait(Duration::from_secs(2));
         Ok(())
@@ -498,6 +499,7 @@ mod tests {
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
             &|_| Ok(()),
+            &|| true,
         )
         .expect("a program");
         let id = started.life.id();
@@ -558,6 +560,7 @@ mod tests {
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
             &|_| Ok(()),
+            &|| true,
         )
         .expect("a program");
         let life = &started.life;

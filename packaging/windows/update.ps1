@@ -12,6 +12,15 @@ $app = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith\wrensmith.exe'
 $project = Join-Path (Resolve-Path $Projects).Path 'played'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $Pictures = (New-Item -ItemType Directory -Force $Pictures).FullName
+Add-Type -Namespace Trial -Name Front -MemberDefinition @'
+[DllImport("user32.dll")] static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int size);
+public static string Title() {
+  var text = new System.Text.StringBuilder(256);
+  GetWindowText(GetForegroundWindow(), text, text.Capacity);
+  return text.ToString();
+}
+'@
 $keys = New-Object -ComObject WScript.Shell
 function Save-Screen([string] $Name) {
   try {
@@ -86,11 +95,12 @@ for ($i = 0; $i -lt 60 -and (Get-Version) -ne "wrensmith $Version"; $i++) { Star
 $now = Get-Version
 Write-Host "after: $now"
 if ($now -ne "wrensmith $Version") { Stop-Here "the app is still $now" }
-Start-Sleep 10
-$running = Wait-App
-Start-Sleep 10
+# Nobody helps it to the front.
+for ($i = 0; $i -lt 90 -and [Trial.Front]::Title() -ne 'played - Wrensmith'; $i++) { Start-Sleep 1 }
 Save-Screen after
+$front = [Trial.Front]::Title()
+if ($front -ne 'played - Wrensmith') { throw "in front is `"$front`", and not the project of before" }
 if ((Get-FileHash $settings).Hash -ne $had.Hash) { throw 'the settings are others' }
 if (-not (Test-Listed)) { throw 'the project is not in the list any more' }
 if (Compare-Object $before @(Get-Files)) { throw 'a file of the project changed' }
-Write-Host "the real app became $Version, with its settings and the project"
+Write-Host "the real app became $Version, with its settings, and the project is open again"

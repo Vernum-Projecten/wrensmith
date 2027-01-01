@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use wrensmith_build::computer::{Checked, Part, State, WhyUnknown};
 
-use super::note;
+use super::{note, state};
 
 /// The jobs that start the installed app read these lines.
 #[test]
@@ -57,4 +57,34 @@ fn the_log_names_a_tool_and_its_version_and_no_path() {
             "INFO a tool gave no answer part=Git",
         ]
     );
+}
+
+/// "It is here" and "install it again" stand only where somebody knows that.
+#[test]
+fn only_a_tool_that_was_seen_is_called_here() {
+    let words = |why| {
+        let found = Checked {
+            part: Part::AppleTools,
+            state: State::Unknown(why),
+            help: Vec::new(),
+        };
+        state(&found).to_string()
+    };
+    let refused = words(WhyUnknown::DidNotStart("no permission".into()));
+    assert!(refused.contains("It is here") && refused.contains("no permission"));
+    assert!(refused.contains("install it again"), "{refused}");
+    let held_up = words(WhyUnknown::HeldUp);
+    assert!(held_up.contains("It is here") && !held_up.contains("install"));
+    for why in [
+        WhyUnknown::NotStarted(None),
+        WhyUnknown::NotStarted(Some("the app was moved".into())),
+        WhyUnknown::CannotTell { is_held_up: true },
+        WhyUnknown::CannotTell { is_held_up: false },
+    ] {
+        let said = words(why);
+        assert!(
+            !said.contains("It is here") && !said.contains("install"),
+            "{said}"
+        );
+    }
 }

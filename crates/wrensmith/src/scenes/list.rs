@@ -9,7 +9,8 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, ThemeStyled, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
@@ -197,7 +198,7 @@ impl Focusable for SceneList {
 }
 
 impl Render for SceneList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = v_flex().size_full().min_h_0().bg(cx.theme().sidebar);
         let Some(found) = &self.found else {
             return panel.track_focus(&self.focus).child(
@@ -238,13 +239,22 @@ impl Render for SceneList {
                 .children(incomplete)
                 .child(nothing);
         }
-        panel.children(incomplete).child(
-            div().id("scenes").test_support().flex_1().min_h_0().child(
-                List::new(&self.list)
-                    .search_placeholder(Text::new("scenes.search"))
-                    .size_full(),
-            ),
-        )
+        // The search field of the list has no edge of its own, and the arrow keys choose a row from there. So the
+        // ring goes around both.
+        let has_focus = self.list.focus_handle(cx).is_focused(window);
+        let list = List::new(&self.list)
+            .search_placeholder(Text::new("scenes.search"))
+            .size_full();
+        let list = div()
+            .id("scenes")
+            .test_support()
+            .size_full()
+            .rounded(cx.theme().radius)
+            .when(has_focus, |this| this.focus_ring_style(window, cx))
+            .child(list);
+        panel
+            .children(incomplete)
+            .child(div().flex_1().min_h_0().p_1().child(list))
     }
 }
 
@@ -359,28 +369,30 @@ impl ListDelegate for Rows {
         });
         let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
         Some(
-            ListItem::new(SharedString::from(scene.as_str().to_owned())).child(
-                h_flex()
-                    .flex_row_dir(cx)
-                    .w_full()
-                    .items_start()
-                    .gap_2()
-                    .child(
-                        Icon::new(IconName::Clapperboard)
-                            .small()
-                            .mt(rems(0.125))
-                            .flex_shrink_0(),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .text_normal()
-                            .child(text("name", name(scene)))
-                            .children(folder)
-                            .children(work),
-                    ),
-            ),
+            ListItem::new(SharedString::from(scene.as_str().to_owned()))
+                .edge_of_choice(self.selected == Some(index), cx)
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .w_full()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            Icon::new(IconName::Clapperboard)
+                                .small()
+                                .mt(rems(0.125))
+                                .flex_shrink_0(),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .text_normal()
+                                .child(text("name", name(scene)))
+                                .children(folder)
+                                .children(work),
+                        ),
+                ),
         )
     }
 
@@ -415,13 +427,42 @@ impl ListDelegate for Rows {
 mod tests {
     use std::fs;
 
-    use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
+    use gpui_kit::{AppContext, SharedString, TestAppContext, VisualTestContext};
     use wrensmith_project::ProjectRoot;
 
-    use super::SceneList;
+    use super::{Found, SceneList};
+    use crate::language::Text;
+    use crate::messages::tests::nodes;
     use crate::process::tests::start_app;
     use crate::project::Project;
     use crate::tasks::EVERY;
+
+    #[gpui_kit::test]
+    fn a_look_that_went_well_takes_the_message_away(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        start_app(around.path(), cx);
+        let root = ProjectRoot::open(around.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let window = cx.add_window(|window, cx| SceneList::new(project, window, cx));
+        for is_cut_off in [true, false] {
+            let found = Found {
+                scenes: Vec::new(),
+                is_incomplete: is_cut_off,
+                is_cut_off,
+            };
+            window
+                .update(cx, |list, window, cx| {
+                    // Only what the test says arrives.
+                    list.listens = None;
+                    list.take(found, window, cx);
+                })
+                .unwrap();
+            cx.run_until_parked();
+            let words = format!("{:?}", nodes(window.into(), cx));
+            let message: SharedString = Text::new("scenes.incomplete").into();
+            assert_eq!(words.contains(message.as_ref()), is_cut_off, "{words}");
+        }
+    }
 
     #[gpui_kit::test]
     fn no_timer_runs_while_the_window_is_not_in_front(cx: &mut TestAppContext) {

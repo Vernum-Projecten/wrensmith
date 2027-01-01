@@ -82,5 +82,9 @@ touches.
   So one set for all jobs has to stay below that.
 - On 31 December 2026 the caches were over the 10 GB, so each new one pushed out another. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB
   with each library once. Each set also has the same 240 MB of crates that Cargo downloaded. The mirror of Ubuntu has 99 MB, and the night removes the one before.
+- `rust-cache` does not save the unpacked libraries, so Cargo unpacks them in each job. On Windows that took 60 to 70 seconds on `C:`, where the home folder
+  is, and 27 on `D:`, measured on one computer on 31 December 2026. So Cargo has its folder on `D:` there (`.github/actions/toolchain`).
+  [Microsoft](https://learn.microsoft.com/en-us/windows/dev-drive/#storing-package-cache-on-dev-drive) says the same for its Dev Drive, and GitHub
+  [wants to give `D:` that kind of disk](https://github.com/actions/runner-images/issues/15315). It is a disk of the computer, and is gone after the job.
 - `rust-cache` 2.9.3 keeps every build of a library that is still in use, and one set went from 5.5 to 7.1 GB in a day, by new
   libraries and by old builds together. So we take the old ones away ourselves. The number in `CACHE` in `ci.yml` starts all sets again, at the price of one slow run on `main`.

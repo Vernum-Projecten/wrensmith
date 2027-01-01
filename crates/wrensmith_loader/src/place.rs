@@ -3,17 +3,55 @@
 
 //! Places in the world that Bevy does not work out any more.
 
+use std::any::TypeId;
+
 use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
-use bevy::ecs::world::World;
+use bevy::ecs::world::{EntityWorldMut, World};
 use bevy::transform::components::{GlobalTransform, Transform};
 
 /// Something that stands nowhere now, because it or a thing that it is in has no place.
 #[derive(Component, Debug)]
 pub struct Nowhere;
+
+/// The place in the world that the file of a thing says. Bevy keeps it while it works out no other one.
+#[derive(Component, Debug)]
+struct Written(GlobalTransform);
+
+/// Notes the place in the world that a thing got from its file, when it just got one. Call it after each component.
+pub fn note_written_place(world: &mut World, thing: Entity, kind: TypeId) {
+    if kind == TypeId::of::<GlobalTransform>()
+        && let Ok(mut thing) = world.get_entity_mut(thing)
+        && let Some(place) = thing.get::<GlobalTransform>().copied()
+    {
+        thing.insert(Written(place));
+        // With a `Transform` Bevy works it out, and it looks only at what changed.
+        if let Some(mut place) = thing.get_mut::<Transform>() {
+            place.set_changed();
+        }
+    }
+}
+
+/// Forgets what [`note_written_place`] noted, when that component went.
+pub(crate) fn forget_written_place(world: &mut World, thing: Entity, kind: TypeId) {
+    if kind == TypeId::of::<GlobalTransform>()
+        && let Ok(mut thing) = world.get_entity_mut(thing)
+    {
+        thing.remove::<Written>();
+    }
+}
+
+/// Takes the place of a thing away, which its file does not have. What the file says itself about the world stays.
+pub fn remove_place(thing: &mut EntityWorldMut<'_>) {
+    let written = thing.get::<Written>().map(|written| written.0);
+    thing.remove_with_requires::<Transform>();
+    if let Some(place) = written {
+        thing.insert(place);
+    }
+}
 
 /// Puts things where a new start has them when something that they are in has no place. `changed` are those that
 /// are new, came into another thing, or got or lost a component.
@@ -36,8 +74,9 @@ pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity
         if !seen.insert(thing) {
             continue;
         }
+        let written = world.get::<Written>(thing).map(|written| written.0);
         if let Some(mut place) = world.get_mut::<GlobalTransform>(thing) {
-            place.set_if_neq(GlobalTransform::default());
+            place.set_if_neq(written.unwrap_or_default());
         }
         if let Ok(mut thing) = world.get_entity_mut(thing)
             && !thing.contains::<Nowhere>()

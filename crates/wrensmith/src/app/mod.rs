@@ -25,7 +25,7 @@ use crate::updates::ThisStart;
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
     language, messages, moments, opening, palette, preferences, project, projects, scenes, tasks,
-    theme, tools, updates, window,
+    theme, tools, updates, window, work,
 };
 
 pub use icons::Icons;
@@ -62,6 +62,7 @@ pub fn run() {
             begun.hear_folders(&application);
             application.run(move |cx| {
                 start(cx);
+                theme::follow(cx);
                 add_panels(cx);
                 if let Some(folders) = &folders {
                     connect_tools(folders, Outside::usual(folders), cx);
@@ -200,6 +201,7 @@ pub fn start(cx: &mut App) {
     gpui_kit::init(cx);
     moments::connect(cx);
     theme::connect(cx);
+    window::connect(cx);
     about::connect(cx);
     editor_settings::connect(cx);
     commands::connect(cx);
@@ -209,6 +211,7 @@ pub fn start(cx: &mut App) {
     opening::connect(cx);
     computer::connect(cx);
     updates::connect(cx);
+    work::connect(cx);
     menus::add(cx, add_items);
     cx.on_window_closed(|cx, _| {
         // The windows beside the editor alone do not keep the app running.
@@ -228,6 +231,7 @@ fn add_panels(cx: &mut App) {
     project::add_panels(cx);
     scenes::add_panels(cx);
     updates::add_button(cx);
+    work::add_button(cx);
 }
 
 /// Adds the items of every feature that the app has from the start.
@@ -251,6 +255,7 @@ pub fn add_items(menus: &mut Menus) {
     scenes::add::add_items(menus);
     computer::add_items(menus);
     updates::add_items(menus);
+    work::add_items(menus);
 }
 
 /// Whether a command that this system does not have is there on macOS.

@@ -381,6 +381,18 @@ pub(crate) fn type_keys(cx: &mut HeadlessAppContext, window: AnyWindowHandle, ke
     cx.run_until_parked();
 }
 
+/// Prints how long something took, from many times.
+#[expect(clippy::print_stdout, reason = "the numbers are the result")]
+pub(crate) fn report(name: &str, mut times: Vec<Duration>) {
+    times.sort_unstable();
+    let at = |part: usize| times.iter().rev().nth(times.len().div_ceil(part)).copied();
+    let (half, most, last) = (at(2), at(100), times.last());
+    println!(
+        "{name}: half {half:?}, 99% {most:?}, slowest {last:?}, {} frames",
+        times.len()
+    );
+}
+
 /// Times the work of the app for one frame, without the graphics card.
 ///
 /// Run it with `--release`, because nobody uses a debug build.
@@ -391,15 +403,6 @@ pub(crate) fn measure() -> Made {
     use gpui_kit::test::{TestEventExt, TestWindowExt};
     let (mut cx, window) = open(fill)?;
     resize(&mut cx, window, size(px(1440.), px(900.)))?;
-    let report = |name: &str, mut times: Vec<Duration>| {
-        times.sort_unstable();
-        let at = |part: usize| times.iter().rev().nth(times.len().div_ceil(part)).copied();
-        let (half, most, last) = (at(2), at(100), times.last());
-        println!(
-            "{name}: half {half:?}, 99% {most:?}, slowest {last:?}, {} frames",
-            times.len()
-        );
-    };
 
     let frames = drawn();
     let mut times = Vec::new();

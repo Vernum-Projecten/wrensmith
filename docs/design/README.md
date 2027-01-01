@@ -39,6 +39,24 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ![Setup screen: what is installed and what is missing](setup.jpg)
 
+### Setup that waits for a slow tool
+
+When a tool gives no answer for 3 seconds, a line at the bottom says which ones are still waited for, and "Stop looking" takes the place of "Check again". While the shell did not say yet where the tools are, the line names the shell. Requirements: PRJ-3.
+
+![Setup screen that waits: the tools from Apple have no answer yet, with a line that says so and a button to stop looking](setup-waits.jpg)
+
+### Setup after the looking was stopped
+
+What was found stays, and a tool without an answer says "Not checked". A build that waited in another window says that the look was stopped. Requirements: PRJ-3.
+
+![Setup screen after a stop: what was found, and tools from Apple that were not checked](setup-stopped.jpg)
+
+### When a tool is not clear
+
+"It is here" stands only where somebody saw the tool. When another program knows it, such as `xcode-select` of Apple, and that one gave no answer, the app says that it could not find out, and the way to get the tool stays. Requirements: PRJ-3, FST-3.
+
+![Words of Setup when the app could not find out about a tool, when the shell takes long, and the card of a build after the look was stopped](setup-unclear.jpg)
+
 ### Trust
 
 Decide before running someone else's code: cancel, open without trust, or trust and build. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
@@ -50,6 +68,12 @@ Decide before running someone else's code: cancel, open without trust, or trust 
 Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
+
+### A build that waits for a slow tool
+
+The card has the same line as Setup, above "Stop the build". Requirements: FST-3, PRJ-3.
+
+![Build screen that waits: the card says which tool has no answer yet, with a button to stop the build](build-waits.jpg)
 
 ### Not clear whether the game is built
 
@@ -103,9 +127,16 @@ Background, light from everywhere, sound, time and values of the game that belon
 
 ### Add a component
 
-All 174 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
+All 189 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
 
-![Add a component screen: all 174 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+![Add a component screen: all 189 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+
+### A component that needs more
+
+The question before a part that needs a feature of Bevy, a line in the code and another graphics card. It is
+screen 3.15. Requirements: SCN-8, SCN-53.
+
+![A component that needs more screen: the question before a part that needs a feature of Bevy, a line in the code and another graphics card](add-a-component-needs-more.jpg)
 
 ### Find a component
 
@@ -317,9 +348,31 @@ Show the folder, and read how to give it to a friend. Requirements: SHP-1, SHP-3
 
 ### Editor settings
 
-Theme, strong contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
+Theme, contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Editor settings screen: theme, strong contrast, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, contrast, text size, language and privacy](settings.jpg)
+
+### Strong contrast
+
+The project window with strong contrast, dark and light. The open tab has a line below it. Requirements: Q-18.
+
+![Project window with strong contrast on black](strong-contrast-dark.jpg)
+
+![Project window with strong contrast on white](strong-contrast-light.jpg)
+
+### A contrast theme of Windows
+
+The app uses the eight colours that the person chose in Windows, here those of "Aquatic". Light and dark are no choice then, and the settings say so. Requirements: Q-18.
+
+![Project window in the contrast theme Aquatic of Windows](contrast-theme-windows.jpg)
+
+![Editor settings in a contrast theme of Windows, with the themes switched off](settings-contrast-theme.jpg)
+
+### A desktop that does not tell its contrast
+
+KDE tells no app which contrast it has, so the settings say that the person can choose it here. Requirements: Q-18.
+
+![Editor settings on a desktop that does not tell its contrast](settings-contrast-unknown.jpg)
 
 ### Settings that you changed
 
@@ -517,6 +570,30 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 
 ![Activity screen: background work and messages](activity.jpg)
 
+#### Background work, every state
+
+The list is the same in every window, so each line of a build names its project. Work that stops says "Stopping…" and has no button any more. What ended has the reason and one button that helps.
+
+![The list with two builds and an update that run, and with a failed, a stopped and a finished build below them](work-states.jpg)
+
+#### Background work in light
+
+![The same list in the light look](work-light.jpg)
+
+#### Background work with nothing in it yet
+
+![The list while nothing runs: what comes here, in one sentence](work-empty.jpg)
+
+#### Background work that failed and was not seen yet
+
+The button at the bottom left says it until somebody opens the list.
+
+![The status bar says that one failed, and the list is closed](work-failed.jpg)
+
+#### Background work with text at 200%
+
+![The list in a small window with large text: it scrolls, and the heading stays](work-large.jpg)
+
 ## When something is different
 
 ### Empty project
@@ -574,6 +651,12 @@ The trust can end for other reasons, for example because the project starts othe
 You trusted the project before, and since then the settings of its repository name other programs. The app uses no Git there until you agree, and everything else works. A setting that leads out of the repository says that the app does not show what can start from there. Requirements: PRJ-4.
 
 ![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
+
+### The look at Git did not finish in time
+
+A busy computer or a slow disk can need more time than the look at the settings of Git has. Nothing is broken then, so the app names no file and asks for no repair. It uses no Git in the project until a look has finished, and you can look again. Requirements: PRJ-4.
+
+![A question that says that Wrensmith could not check Git here yet, with the buttons to cancel and to look again](git-late.jpg)
 
 ### Lines that the app adds to a project
 

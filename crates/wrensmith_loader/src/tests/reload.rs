@@ -457,6 +457,29 @@ fn a_place_that_goes_and_comes_back_moves_what_is_in_it() -> Answer {
     Ok(())
 }
 
+/// Bevy works the place in the world out again only when the `Transform` beside it changed.
+#[test]
+fn a_place_in_the_world_that_the_file_changes_gives_way_to_the_transform() -> Answer {
+    let text = |transform: &str, x: u8| {
+        format!(
+            "#Top {transform} bevy_transform::components::global_transform::GlobalTransform(
+                glam::Affine3A {{ translation: glam::Vec3A {{ x: {x}.0 }} }})"
+        )
+    };
+    let transform = "PLACE { translation: glam::Vec3 { x: 4.0 } }";
+    for (transform, stands) in [(transform, [4.0, 4.0]), ("", [3.0, 5.0])] {
+        let mut game = Game::new(&[("a.bsn", &scene(&text(transform, 3)))])?;
+        let top = game.spawn("a.bsn")?;
+        for (x, stands) in [3, 5].into_iter().zip(stands) {
+            save(&mut game, top, &text(transform, x))?;
+            (0..3).for_each(|_| game.app.update());
+            let place = game.get::<GlobalTransform>(top).ok_or("a place")?;
+            assert_eq!(place.translation().x, stands, "{transform} {x}");
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
 #[reflect(Component, Default)]
 #[require(House, Transform)]

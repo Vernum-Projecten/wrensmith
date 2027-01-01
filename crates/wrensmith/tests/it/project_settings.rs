@@ -152,7 +152,7 @@ fn a_trusted_project_with_a_theme_changes_nothing(cx: &mut TestAppContext) {
         come_forward(window, cx);
         let look = look_now(cx);
         assert_eq!(look.brightness, Brightness::System);
-        assert_eq!(look.contrast, Contrast::Normal);
+        assert_eq!(look.contrast, Contrast::System);
     }
     let shared = fs::read_to_string(night.join("wrensmith.toml")).unwrap();
     assert_eq!(shared, DARK);

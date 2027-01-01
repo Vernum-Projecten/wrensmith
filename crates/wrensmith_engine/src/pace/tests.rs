@@ -39,7 +39,7 @@ use bevy::window::{PrimaryWindow, Window};
 use bevy::world_serialization::DynamicWorldRoot;
 use wrensmith_link::message::{Input, InputNumber};
 
-use super::Redraw;
+use super::decide;
 use super::redraw::is_worked_out;
 use crate::input;
 use crate::picture::Outlook;
@@ -52,6 +52,7 @@ pub(super) const READY: Outlook = Outlook {
     can_send: true,
     is_whole: true,
     is_late: false,
+    lacks_tools: false,
     has_all: true,
 };
 
@@ -86,7 +87,7 @@ pub(crate) fn settle(app: &mut App) {
 pub(crate) fn round(app: &mut App) -> bool {
     app.main_mut().run_default_schedule();
     let world = app.world_mut();
-    let draws = world.resource_mut::<Redraw>().decide(READY);
+    let draws = decide(world, READY);
     if draws {
         world.clear_trackers();
     }

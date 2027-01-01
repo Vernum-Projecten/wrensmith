@@ -71,13 +71,18 @@ fn needs_dialog<'a>(opening: &Entity<Opening>, number: u64, cx: &'a App) -> Opti
 }
 
 fn open_in(window: AnyWindowHandle, opening: &Entity<Opening>, number: u64, cx: &mut App) {
-    // While the window came, another call opened the dialog, or the person left.
-    if needs_dialog(opening, number, cx).is_none() {
+    // While the window came, another call opened the dialog, or the person cancelled.
+    let Some(now) = needs_dialog(opening, number, cx) else {
         return;
-    }
+    };
+    let is_in_another_app = now.began_in_front && cx.active_window().is_none();
     let this = opening.clone();
     let shown = window.update(cx, |_, window, cx| {
-        window.activate_window();
+        if is_in_another_app {
+            window.request_attention();
+        } else {
+            window.activate_window();
+        }
         let before = window.focused(cx);
         let body = cx.new(|cx| Body {
             _changes: cx.observe(&this, |_, _, cx| cx.notify()),
@@ -157,7 +162,7 @@ fn title(now: &Now) -> SharedString {
         Stage::Ask(asked) => {
             Text::new("trust.title").with(&[("name", &asked.game.name.to_string())])
         }
-        Stage::AskGit(_) => Text::new("trust.git.title").into(),
+        Stage::AskGit(asked) => git::title(asked),
     }
 }
 
@@ -222,6 +227,8 @@ fn parts(now: &Now, opening: &Entity<Opening>, cx: &App) -> Vec<AnyElement> {
             vec![
                 text("what", Text::new("opening.several")).into_any_element(),
                 RadioGroup::vertical("games")
+                    // The box around it would cut off the ring of the focus.
+                    .p_1()
                     .selected_index(Some(*chosen))
                     .children(games)
                     .on_change(move |place, _, cx| {

@@ -14,12 +14,13 @@ mod tests;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::{ActiveTheme, IndexPath, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
@@ -54,8 +55,9 @@ pub(crate) fn add_items(menus: &mut Menus) {
 const ROW_ABOVE: f32 = 0.375;
 /// The same at its sides.
 const ROW_BESIDE: f32 = 0.5;
-/// The mark behind a command that is on, with the space before it.
-const CHECK: f32 = 1.25;
+/// The room at the end of a row for the scroll bar. GPUI Kit 1.2.0 lays the bar over the rows, and has no setting
+/// for it.
+const BAR: f32 = 1.;
 
 /// One command.
 struct Entry {
@@ -228,57 +230,65 @@ impl Palette {
         };
         let selected = Rc::clone(&self.selected);
         // A row that GPUI Kit calls disabled is out of reach for the arrow keys.
-        let item = CommandItem::new()
-            .label(label)
-            .checked(is_checked)
-            .child(move |_, cx| {
-                h_flex()
-                    .flex_row_dir(cx)
-                    .relative()
-                    .w_full()
-                    .gap_2()
-                    .text_normal()
-                    .when(!is_available, |this| {
-                        this.text_color(cx.theme().muted_foreground)
-                    })
-                    // GPUI Kit draws the chosen row in the grey of a menu. This lies over that
-                    // row, up to its edges.
-                    .when(selected.get() == index, |this| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .top(-rems(ROW_ABOVE))
-                                .bottom(-rems(ROW_ABOVE))
-                                .inset_s(-rems(ROW_BESIDE), cx)
-                                .inset_e(
-                                    -rems(ROW_BESIDE + if is_checked { CHECK } else { 0. }),
-                                    cx,
-                                )
-                                .rounded(cx.theme().radius)
-                                .bg(cx.theme().list_active),
-                        )
-                    })
-                    .child(
+        let item = CommandItem::new().label(label).child(move |_, cx| {
+            h_flex()
+                .flex_row_dir(cx)
+                .relative()
+                .w_full()
+                .pe(rems(BAR), cx)
+                .gap_2()
+                .text_normal()
+                .when(!is_available, |this| {
+                    this.text_color(cx.theme().muted_foreground)
+                })
+                // GPUI Kit draws the chosen row in the grey of a menu, also below the scroll bar. This lies
+                // over that row, up to its edges.
+                .when(selected.get() == index, |this| {
+                    this.child(
                         div()
-                            .flex()
-                            .flex_row_dir(cx)
-                            .flex_wrap()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_x_2()
-                            .child(name.clone())
+                            .absolute()
+                            .top(-rems(ROW_ABOVE))
+                            .bottom(-rems(ROW_ABOVE))
+                            .inset_s(-rems(ROW_BESIDE), cx)
+                            .inset_e(-rems(ROW_BESIDE), cx)
+                            .bg(cx.theme().popover)
                             .child(
                                 div()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(place.clone()),
-                            )
-                            .children(why_not.map(|reason| {
-                                let reason = SharedString::from(reason);
-                                div().w_full().min_w_0().text_small().child(reason)
-                            })),
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .inset_s(rems(0.), cx)
+                                    .inset_e(rems(BAR), cx)
+                                    .rounded(cx.theme().radius)
+                                    .bg(cx.theme().list_active)
+                                    .edge_of_choice(true, cx),
+                            ),
                     )
-                    .children(keys.clone().map(|keys| div().flex_shrink_0().child(keys)))
-            });
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_row_dir(cx)
+                        .flex_wrap()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_x_2()
+                        .child(name.clone())
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(place.clone()),
+                        )
+                        .children(why_not.map(|reason| {
+                            let reason = SharedString::from(reason);
+                            div().w_full().min_w_0().text_small().child(reason)
+                        })),
+                )
+                .children(keys.clone().map(|keys| div().flex_shrink_0().child(keys)))
+                .when(is_checked, |this| {
+                    this.child(Icon::new(IconName::Check).xsmall().flex_shrink_0())
+                })
+        });
         Some(item)
     }
 }

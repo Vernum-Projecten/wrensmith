@@ -18,7 +18,7 @@ pub(crate) mod words;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{App, AppContext, Entity, Global, SharedString, Window};
+use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, Global, SharedString, Window};
 use wrensmith_project::Folders;
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::trust::TrustFile;
@@ -41,6 +41,8 @@ pub(crate) struct Projects {
     read_after: u64,
     places: places::Places,
     open: Vec<Opened>,
+    /// The window of a project that was in front last.
+    used_last: Option<AnyWindowHandle>,
     stopped_build: Option<SharedString>,
     /// What the menus show now, so that they only change when that does.
     listed: Option<Vec<lists::Listed>>,
@@ -86,6 +88,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
         read_after: 0,
         places: places::Places::default(),
         open: Vec::new(),
+        used_last: None,
         stopped_build: None,
         listed: None,
         home: None,

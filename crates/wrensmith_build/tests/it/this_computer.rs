@@ -19,7 +19,7 @@ fn a_computer_that_builds_this_test_has_what_it_needs() -> Answer {
         if *part == Part::LinuxLibraries {
             continue;
         }
-        let checked = check(&programs, &places, *part);
+        let checked = check(&programs, &places, *part, &|| true).ok_or("nothing")?;
         assert!(
             matches!(checked.state, State::Found(Some(_))),
             "{checked:?}"

@@ -68,6 +68,7 @@ flowchart TB
   APP --> LSP
   APP --> DESK
   DESK --> PRJ
+  DESK --> CON
   APP --> UPD
   UPD --> PROC
   UPD --> PRJ
@@ -154,8 +155,8 @@ flowchart TB
 - `wrensmith_ui_open` opens a web page or a folder outside of the app, for the shell and the terminal. It is the
   one place that calls `open_url` and `reveal_path` of GPUI, which start a program on Linux. A lint in
   `clippy.toml` checks it.
-- `wrensmith_windows` holds the calls to Windows that no library has, and is the only crate with `unsafe`
-  code. Only `wrensmith_process` and `wrensmith_moment` use it
+- `wrensmith_windows` holds our own calls to Windows, and is the only crate with `unsafe` code. Only
+  `wrensmith_process`, `wrensmith_moment` and `wrensmith_desktop` use it
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 - `wrensmith_moment` writes a day and a time as the person knows them, and nothing else in the app does
   ([ADR 0051](adr/0051-days-and-times.md)). It has no texts: the app puts the words around it.

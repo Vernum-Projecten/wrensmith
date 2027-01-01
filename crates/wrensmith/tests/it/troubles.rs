@@ -349,6 +349,22 @@ fn a_shell_that_fails_is_named_before_a_tool_that_is_missing(cx: &mut TestAppCon
     wait_words("look at the start files of your shell first", cx);
 }
 
+/// The start files of a shell say where the tools are, and the app waits for them first.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_slow_shell_is_not_called_a_busy_computer(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    desk.asks_the_system = true;
+    desk.script("shell", "exec /bin/sleep 100").unwrap();
+    start(&desk, cx);
+    act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
+    let setup = wait_words("Still waiting for your shell", cx);
+    let said = words(setup, cx).join(" ");
+    assert!(!said.contains("virus scanner"), "{said}");
+    click("stop-checking", cx);
+    wait_words("Wrensmith stopped looking", cx);
+}
+
 /// A person whose shell never ends its start files can really have no Rust, or have it where only the shell knows.
 /// Nobody can tell, so the app says both, from the start screen to the build.
 #[cfg(unix)]

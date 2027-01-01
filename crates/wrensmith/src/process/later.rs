@@ -21,13 +21,29 @@ use crate::tasks;
 )]
 pub(super) fn allow_to_come_forward(process: u32) {
     #[cfg(windows)]
-    // NOTE: Microsoft, AllowSetForegroundWindow; when it is refused, the taskbar button of the
-    // first app blinks instead, and no log is open yet.
-    match winsafe::AllowSetForegroundWindow(Some(process)) {
-        Ok(()) | Err(_) => {}
-    }
+    allow(Some(process));
     #[cfg(not(windows))]
     let _: u32 = process;
+}
+
+/// Lets the app that starts after this one come to the front. Nobody knows its number yet, so it holds for the
+/// next program that asks.
+#[cfg_attr(
+    not(windows),
+    expect(clippy::missing_const_for_fn, reason = "it does something on Windows")
+)]
+pub(super) fn allow_the_next_one_to_come_forward() {
+    #[cfg(windows)]
+    allow(None);
+}
+
+#[cfg(windows)]
+fn allow(process: Option<u32>) {
+    // NOTE: Microsoft, AllowSetForegroundWindow; when it is refused, the taskbar button of the
+    // other app blinks instead, and no log is open at a second start.
+    match winsafe::AllowSetForegroundWindow(process) {
+        Ok(()) | Err(_) => {}
+    }
 }
 
 /// Takes the requests of later starts, one after the other, on the interface thread.

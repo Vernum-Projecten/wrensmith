@@ -53,7 +53,8 @@ pub(super) fn environment(programs: &Arc<Programs>, cx: &mut App) {
     let programs = Arc::clone(programs);
     let origin = {
         let programs = Arc::clone(&programs);
-        cx.background_spawn(async move { programs.wait_for_environment() })
+        // The shell can take many seconds, and GPUI has few threads for everything else.
+        tasks::on_own_thread("environment", move || programs.wait_for_environment(), cx)
     };
     let late = tell_when_late(cx);
     let task = cx.spawn(async move |cx| {

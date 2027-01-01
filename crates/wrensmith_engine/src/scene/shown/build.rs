@@ -131,7 +131,7 @@ impl<'a> Builder<'a> {
             && let Ok(mut entity) = world.get_entity_mut(entity)
         {
             // A game gave it this one, and a component that comes now would find it in place of its own.
-            entity.remove_with_requires::<Transform>();
+            host::remove_place(&mut entity);
         }
         let mut gone = kinds.clone();
         for (kind, parts) in self.components(world, shown, &view, wanted) {
@@ -287,6 +287,8 @@ impl<'a> Builder<'a> {
             && let Ok(mut entity) = world.get_entity_mut(*entity)
         {
             component.insert(&mut entity, &*made, self.registry);
+            let entity = entity.id();
+            host::note_written_place(world, entity, kind.type_id());
         }
         true
     }

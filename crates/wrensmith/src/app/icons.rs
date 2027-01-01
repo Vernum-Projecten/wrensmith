@@ -25,6 +25,7 @@ icon_assets!(
         House,
         Keyboard,
         Lightbulb,
+        Loader,
         MousePointer2,
         Move,
         MoveDiagonal,

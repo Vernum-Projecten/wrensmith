@@ -70,8 +70,7 @@ jobs:
           cache: true
       # No saved libraries: the night also shows that a build from nothing works, and the
       # room for them belongs to the pull requests.
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - name: Build the app as people get it
         run: cargo build --release --locked --workspace
       - name: Show the message after two starts without a window
@@ -119,8 +118,7 @@ jobs:
           lists: app display driver fonts git
           cache: true
       # No saved libraries: the room for them belongs to the pull requests.
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
@@ -195,8 +193,7 @@ jobs:
         with:
           lists: bevy display driver game
           cache: true
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
@@ -229,8 +226,7 @@ jobs:
         with:
           persist-credentials: false
       # No saved libraries: the room for them belongs to the pull requests.
-      - name: Toolchain
-        run: rustup toolchain install
+      - uses: ./.github/actions/toolchain
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154

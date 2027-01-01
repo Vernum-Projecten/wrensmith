@@ -48,6 +48,18 @@ pub(super) fn long_amount(amount: Amount) -> SharedString {
     }
 }
 
+/// Says how much of a download is there, in the list of background work.
+pub(super) fn done_of(amount: Amount) -> SharedString {
+    let done = megabytes(amount.done);
+    match amount.total {
+        Some(total) => {
+            let total = megabytes(total);
+            Text::new("work.update.of").with(&[("done", &done), ("total", &total)])
+        }
+        None => Text::new("work.update.so_far").with(&[("done", &done)]),
+    }
+}
+
 /// Says below the heading which version a person has, and how large the new one is when the app gets it.
 pub(super) fn about(offer: &Offer, has_download: bool) -> SharedString {
     match offer.size.filter(|_| has_download) {

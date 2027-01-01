@@ -162,6 +162,26 @@ fn each_answer_does_what_it_says(cx: &mut TestAppContext) {
     wait_words("It is installed when you quit Wrensmith.", cx);
 }
 
+/// The update gets ready by itself, and then "Restart" stands where another button was.
+#[gpui_kit::test]
+fn a_click_for_another_button_restarts_nothing(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(preparing()), cx);
+    click("update", cx);
+    let window = wait_id(WINDOW, cx);
+    read(cx);
+    updater.becomes(&ready());
+    cx.run_until_parked();
+    let restart = look(window, cx, |window| {
+        window.find("restart").bounds().center()
+    });
+    let restart = restart.unwrap();
+    click_at(window, restart, cx);
+    assert_eq!(updater.wanted(), NOTHING);
+    read(cx);
+    click_at(window, restart, cx);
+    assert_eq!(updater.wanted(), ["install and start"]);
+}
+
 /// A focus that disappears with its button would leave the keyboard without the window.
 #[gpui_kit::test]
 fn the_keyboard_can_do_all_of_it(cx: &mut TestAppContext) {

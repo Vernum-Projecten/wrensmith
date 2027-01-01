@@ -21,7 +21,9 @@ use crate::messages::tests::live_words;
 use crate::panels::tests::add_all;
 use crate::panels::{NextTab, Toggle};
 use crate::process::tests::start_in_front;
-use crate::theme::{Contrast, look};
+use crate::theme::tests::THEMES_OF_WINDOWS;
+use crate::theme::{Contrast, look, told};
+use wrensmith_desktop::look::{self as desktop, SystemLook};
 
 fn start(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     start_in_front(around, add_all, cx)
@@ -156,8 +158,24 @@ fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
 /// GPUI Kit draws the chosen row in grey, and ours has the blue of every other list.
 #[gpui_kit::test]
 fn the_blue_follows_the_arrow_keys(cx: &mut TestAppContext) {
+    follow_the_arrow_keys(desktop::Contrast::Normal, cx);
+}
+
+/// The chosen row has no fill there, so only its edge says which command runs.
+#[gpui_kit::test]
+fn the_edge_follows_the_arrow_keys_in_a_contrast_theme(cx: &mut TestAppContext) {
+    let (_, colours) = THEMES_OF_WINDOWS[8];
+    follow_the_arrow_keys(desktop::Contrast::Chosen(colours), cx);
+}
+
+fn follow_the_arrow_keys(contrast: desktop::Contrast, cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
+    let system = SystemLook {
+        contrast,
+        ..SystemLook::default()
+    };
+    cx.update(|cx| told(system, cx));
     open(window, cx);
     let (mut has_mark, mut last) = (false, None);
     // Far enough down for a command that is on, which has a mark at its end.
@@ -177,7 +195,13 @@ fn the_blue_follows_the_arrow_keys(cx: &mut TestAppContext) {
                 assert_ne!(name, last, "{key}");
                 last.clone_from(&name);
                 let quads = window.painted_quads().into_iter();
-                let blue = quads.filter(|quad| quad.background == cx.theme().list_active.into());
+                let blue = quads.filter(|quad| match contrast {
+                    desktop::Contrast::Chosen(_) => {
+                        quad.border_color == cx.theme().list_active_border
+                            && quad.border_widths.top.as_f32() > 0.
+                    }
+                    _ => quad.background == cx.theme().list_active.into(),
+                });
                 // GPUI can draw one of them in several pieces.
                 let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
                 blue.dedup();
@@ -187,9 +211,10 @@ fn the_blue_follows_the_arrow_keys(cx: &mut TestAppContext) {
                 let scale = window.scale_factor();
                 let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
                 let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
+                let bar = window.rem_size() * super::BAR;
                 let is_right = [
                     (seen.left(), row.left()),
-                    (seen.right(), row.right()),
+                    (seen.right(), row.right() - bar),
                     (seen.top(), row.top()),
                     (seen.bottom(), row.bottom()),
                 ];

@@ -283,7 +283,18 @@ fn too_many_files_beside_the_hooks_are_named(cx: &mut TestAppContext) {
     click("trust", cx);
     wait_work("The game is built", cx);
     click("look-at-git", cx);
-    wait_words("There are more than 100 files in this folder for hooks", cx);
+    let many = "There are more than 100 files in this folder for hooks";
+    wait_so("the folder for hooks", cx, |cx| {
+        let words = all_words(cx);
+        // A computer with much to do can need more time than the look has.
+        if words
+            .iter()
+            .any(|words| words.contains("did not finish its look"))
+        {
+            click("look-again", cx);
+        }
+        words.iter().any(|words| words.contains(many))
+    });
 }
 
 /// Enter that no button hears agrees to nothing.

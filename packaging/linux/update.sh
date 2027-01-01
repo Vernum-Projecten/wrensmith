@@ -32,6 +32,7 @@ wait_for_window() {
   done
   fail "the app has no window after a minute"
 }
+in_front() { xdotool getactivewindow getwindowname 2> /dev/null || true; }
 files() { (cd "$project" && find . -type f -exec sha256sum {} + | sort -k 2); }
 
 old="$("$app" --version)"
@@ -74,10 +75,11 @@ now="$("$app" --version)"
 echo "after: $now"
 [[ "$now" = "wrensmith $version" ]] || fail "the app is still $now"
 sleep 10
-wait_for_window
-sleep 10
+# Nobody helps it to the front.
+for _ in $(seq 60); do [[ "$(in_front)" = "played - Wrensmith" ]] && break; sleep 1; done
 picture after
+[[ "$(in_front)" = "played - Wrensmith" ]] || fail "in front is \"$(in_front)\", and not the project of before"
 cmp "$settings" "$pictures/settings-before.toml" || fail "the settings are others"
 grep -qF "$project" "$recent" || fail "the project is not in the list any more"
 files | diff "$pictures/files-before.txt" - || fail "a file of the project changed"
-echo "the real app became $version, with its settings and the project"
+echo "the real app became $version, with its settings, and the project is open again"

@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 pub struct Snapshot {
     /// The version, such as `0.20.1`.
     pub bevy: String,
+    /// The features of Bevy, each with all that it switches on, also itself.
+    #[serde(default)]
+    pub features: BTreeMap<String, BTreeSet<String>>,
     /// The types that programs can read, by their full name.
     pub types: BTreeMap<String, Kind>,
     /// Components and resources that Bevy does not list, as `crate::Name`.
@@ -38,6 +41,12 @@ pub struct Source {
     /// The short names of what it brings along.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub brings: BTreeSet<String>,
+    /// The features of Bevy that a project needs for it. Nothing means that it is always there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
+    /// The values and choices that need other features.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub value_needs: BTreeMap<String, Vec<String>>,
 }
 
 /// One type.
@@ -63,6 +72,12 @@ pub struct Kind {
     /// Whether a change replaces the whole component.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed: bool,
+    /// The features of Bevy that a project needs for it. Nothing means that it is always there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
+    /// The values and choices that need other features.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub value_needs: BTreeMap<String, Vec<String>>,
 }
 
 /// One field.

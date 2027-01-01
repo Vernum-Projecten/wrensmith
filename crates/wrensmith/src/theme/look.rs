@@ -8,7 +8,7 @@
 pub struct Look {
     /// Light, dark, or as the system has it.
     pub brightness: Brightness,
-    /// The normal colours, or those with a strong contrast.
+    /// The normal colours, those with a strong contrast, or as the system has it.
     pub contrast: Contrast,
     /// The size of the whole interface.
     pub size: InterfaceSize,
@@ -27,12 +27,12 @@ pub enum Brightness {
 }
 
 /// How far the colours of text and edges are from what is behind them.
-///
-/// GPUI does not tell which contrast the system asks for, so the person chooses it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Contrast {
-    /// Text has a contrast of at least 4.5 to 1.
+    /// As the system has it, and changes with it.
     #[default]
+    System,
+    /// Text has a contrast of at least 4.5 to 1.
     Normal,
     /// Text has a contrast of at least 7 to 1, and every edge is clearly visible.
     Strong,

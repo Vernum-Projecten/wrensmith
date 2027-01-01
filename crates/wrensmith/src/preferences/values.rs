@@ -295,9 +295,9 @@ impl Values {
                 Theme::Dark => Brightness::Dark,
             },
             contrast: match self.contrast {
+                Contrast::System => theme::Contrast::System,
+                Contrast::Normal => theme::Contrast::Normal,
                 Contrast::Strong => theme::Contrast::Strong,
-                // TODO(#110): "system" comes here.
-                _ => theme::Contrast::Normal,
             },
             size: InterfaceSize::new(self.size.percent()),
         }
@@ -316,6 +316,7 @@ pub(super) fn changes(old: Look, new: Look) -> Vec<Edit> {
     }
     if old.contrast != new.contrast {
         edits.push(Edit::Contrast(match new.contrast {
+            theme::Contrast::System => Contrast::System,
             theme::Contrast::Normal => Contrast::Normal,
             theme::Contrast::Strong => Contrast::Strong,
         }));
@@ -348,7 +349,7 @@ mod tests {
             TextSize::LARGEST.percent()
         );
         for theme in [Theme::System, Theme::Light, Theme::Dark] {
-            for contrast in [Contrast::Normal, Contrast::Strong] {
+            for contrast in [Contrast::System, Contrast::Normal, Contrast::Strong] {
                 for percent in 75..=200 {
                     let mut wanted = Values::of(&Settings::default());
                     for edit in [

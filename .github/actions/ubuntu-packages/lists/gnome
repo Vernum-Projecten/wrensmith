@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The desktop of Ubuntu, as far as its launcher and its dock need it.
+dbus
+gnome-shell
+gnome-shell-extension-ubuntu-dock
+librsvg2-common
+ubuntu-session
+yaru-theme-gnome-shell
+yaru-theme-icon

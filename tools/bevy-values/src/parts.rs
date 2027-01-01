@@ -9,6 +9,16 @@ use serde::Deserialize;
 
 use crate::snapshot::Snapshot;
 
+/// The ways of `wgpu` to talk to a graphics card.
+const WAYS: [&str; 3] = ["dx12", "metal", "vulkan"];
+/// The makers of graphics cards that the app can tell apart.
+const MAKERS: [&str; 4] = ["amd", "apple", "intel", "nvidia"];
+
+/// Says whether a person can read something there.
+fn is_text(text: &str) -> bool {
+    text.trim().ends_with('.')
+}
+
 /// The whole list.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,6 +29,59 @@ pub struct Parts {
     pub part: BTreeMap<String, Part>,
     /// What Bevy keeps for itself.
     pub inside_bevy: BTreeSet<String>,
+    /// What people could use and the app does not offer, with the reason.
+    pub not_offered: Vec<NotOffered>,
+    /// What a computer has to have for some parts, by the word in `runs_on`.
+    pub computer: BTreeMap<String, Computer>,
+    /// Parts that are there without a feature, and do nothing then.
+    pub does_nothing: Vec<DoesNothing>,
+}
+
+/// Parts whose source does not say that they need a feature.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DoesNothing {
+    /// The feature.
+    pub without: String,
+    /// The names in Bevy.
+    pub parts: BTreeSet<String>,
+}
+
+/// Parts that are not offered.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotOffered {
+    /// The reason that a person reads.
+    pub because: String,
+    /// The names in Bevy.
+    pub parts: BTreeSet<String>,
+}
+
+/// What a computer has to have.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Computer {
+    /// Each part that needs one of these features of Bevy runs on such a computer only.
+    pub features: BTreeSet<String>,
+    /// What a person reads when it is missing.
+    pub say: String,
+    /// What the graphics card has to offer, with the names of `wgpu`.
+    #[serde(default)]
+    pub abilities: BTreeSet<String>,
+    /// The ways to talk to the card that work. Nothing means each of them.
+    #[serde(default)]
+    pub ways: BTreeSet<String>,
+    /// The makers of the card. Nothing means each of them.
+    #[serde(default)]
+    pub makers: BTreeSet<String>,
+    /// Words in the name of the card, and one of them has to be there. Nothing means each name.
+    #[serde(default)]
+    #[expect(dead_code, reason = "the app reads it, and it is no fact of Bevy")]
+    pub names: BTreeSet<String>,
+    /// The drivers that work, as Vulkan names them. Nothing means each of them.
+    #[serde(default)]
+    #[expect(dead_code, reason = "the app reads it, and it is no fact of Bevy")]
+    pub drivers: BTreeSet<String>,
 }
 
 /// One component or resource.
@@ -38,6 +101,28 @@ pub struct Part {
     /// What adds it, when no other part in Bevy brings it along.
     #[serde(default)]
     pub by: Option<String>,
+    /// The features of Bevy that a project has to have, beside those that a new project has.
+    #[serde(default)]
+    pub needs: Vec<String>,
+    /// The lines that a game has to have as well. The program `prove` builds and runs them.
+    #[serde(default)]
+    #[expect(dead_code, reason = "`build.rs` reads it for `prove`")]
+    pub code: Vec<String>,
+    /// A key of `computer`.
+    #[serde(default)]
+    pub runs_on: Option<String>,
+    /// What a person has to do before, and the app cannot.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// What the app has to do in another way than for other parts.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// The values that a person has to give before it is added.
+    #[serde(default)]
+    pub choose: Vec<String>,
+    /// What the other values get then: path and value, as Bevy writes it.
+    #[serde(default)]
+    pub start: Vec<(String, String)>,
     /// The values that show first: path, our name and the unit.
     #[serde(default)]
     pub first: Vec<Vec<String>>,
@@ -68,12 +153,14 @@ pub enum Read {
     WeList,
     /// Bevy cannot read it, so we write its fields ourselves.
     Own,
+    /// Bevy lists it when it is built with a feature that our tool cannot build.
+    NotBuilt,
 }
 
 impl Parts {
     /// Says what is missing, unknown or written wrong.
     #[must_use]
-    pub fn problems(&self, bevy: &Snapshot) -> Vec<String> {
+    pub fn problems(&self, bevy: &Snapshot, about: &About) -> Vec<String> {
         let mut out = Vec::new();
         let shown = |role: &str| role == "component" || role == "resource";
         let in_bevy = bevy
@@ -83,15 +170,33 @@ impl Parts {
             .map(|(name, _)| name)
             .chain(bevy.unlisted.keys());
         let known: BTreeSet<&String> = in_bevy.collect();
-        let ours: BTreeSet<&String> = self.part.keys().chain(&self.inside_bevy).collect();
+        let not_offered = || self.not_offered.iter().flat_map(|it| &it.parts);
+        let ours = self.part.keys().chain(&self.inside_bevy);
+        let ours: BTreeSet<&String> = ours.chain(not_offered()).collect();
         for name in known.difference(&ours) {
             out.push(format!("new in Bevy, not in our list: {name}"));
         }
         for name in ours.difference(&known) {
             out.push(format!("in our list, not in Bevy: {name}"));
         }
-        for name in self.part.keys().filter(|it| self.inside_bevy.contains(*it)) {
+        let mut seen = BTreeSet::new();
+        let all = self.part.keys().chain(&self.inside_bevy);
+        for name in all.chain(not_offered()).filter(|it| !seen.insert(*it)) {
             out.push(format!("twice in our list: {name}"));
+        }
+        for left in self.not_offered.iter().filter(|it| !is_text(&it.because)) {
+            out.push(format!("no reason, not offered: {:?}", left.parts));
+        }
+        self.computers(about, &mut out);
+        for (without, ty) in self
+            .does_nothing
+            .iter()
+            .flat_map(|it| it.parts.iter().map(|ty| (&it.without, ty)))
+            .filter(|(_, ty)| !self.part.contains_key(*ty))
+        {
+            out.push(format!(
+                "does nothing without {without}, not in our list: {ty}"
+            ));
         }
         let groups: BTreeSet<&str> = self.groups.iter().map(|(key, _)| key.as_str()).collect();
         let mut names = BTreeMap::new();
@@ -116,6 +221,15 @@ impl Parts {
                     "nothing brings it along, say `by` what adds it: {ty}"
                 ));
             }
+            if part.before.as_deref().is_some_and(|it| !is_text(it)) {
+                out.push(format!("`before` says nothing: {ty}"));
+            }
+            self.features(ty, part, bevy, &mut out);
+            self.runs_on(ty, part, &mut out);
+            given_values(ty, part, bevy, &mut out);
+            if part.app.as_deref().is_some_and(|it| it.trim().is_empty()) {
+                out.push(format!("`app` says nothing: {ty}"));
+            }
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(
@@ -130,5 +244,218 @@ impl Parts {
             }
         }
         out
+    }
+
+    /// Holds the features that we name against those that the source asks for.
+    fn features(&self, ty: &str, part: &Part, bevy: &Snapshot, out: &mut Vec<String>) {
+        let on = |name: &str| bevy.features.get(name).into_iter().flatten();
+        let mut known: BTreeSet<&String> = on("default").collect();
+        for (at, name) in part.needs.iter().enumerate() {
+            let mut others = part.needs.iter().enumerate().filter(|(it, _)| *it != at);
+            if !bevy.features.contains_key(name) {
+                out.push(format!("no feature {name}: {ty}"));
+            } else if known.contains(name) || others.any(|(_, it)| on(it).any(|it| it == name)) {
+                out.push(format!("a project has the feature {name} already: {ty}"));
+            }
+        }
+        let new_ones = known.clone();
+        known.extend(part.needs.iter().flat_map(|it| on(it)));
+        let listed = bevy.types.get(ty).map(|it| &it.needs);
+        let needs = listed.or_else(|| bevy.unlisted.get(ty).map(|it| &it.needs));
+        let needs: Vec<&String> = needs.into_iter().flatten().collect();
+        let silent = self.does_nothing.iter();
+        let silent = silent.filter(|it| it.parts.contains(ty));
+        let silent: BTreeSet<&String> = silent.map(|it| &it.without).collect();
+        for name in needs
+            .iter()
+            .chain(&silent)
+            .filter(|it| !known.contains(*it))
+        {
+            out.push(format!("needs the feature {name}: {ty}"));
+        }
+        for name in part.needs.iter().filter(|it| !silent.contains(it)) {
+            let brings = |it: &&String| !new_ones.contains(it) && needs.contains(it);
+            if !on(name).any(|it| brings(&it)) {
+                out.push(format!(
+                    "nothing says why it needs the feature {name}: {ty}"
+                ));
+            }
+        }
+    }
+
+    /// Holds the computer that we name against the features.
+    fn runs_on(&self, ty: &str, part: &Part, out: &mut Vec<String>) {
+        if let Some(word) = part.runs_on.as_ref()
+            && !self.computer.contains_key(word)
+        {
+            out.push(format!("no computer {word}: {ty}"));
+        }
+        for (word, computer) in &self.computer {
+            let needs_it = part.needs.iter().any(|it| computer.features.contains(it));
+            if needs_it && part.runs_on.as_ref() != Some(word) {
+                out.push(format!("runs only on the computer {word}: {ty}"));
+            }
+        }
+    }
+
+    /// Holds what we say about a computer against what Bevy asks from it.
+    fn computers(&self, about: &About, out: &mut Vec<String>) {
+        for (word, computer) in &self.computer {
+            let asked = about.abilities.get(word.as_str());
+            if asked.unwrap_or(&BTreeSet::new()) != &computer.abilities {
+                out.push(format!(
+                    "Bevy asks for other abilities: computer {word}, {asked:?}"
+                ));
+            }
+            if !is_text(&computer.say) {
+                out.push(format!("`say` says nothing: computer {word}"));
+            }
+            let unknown = |given: &BTreeSet<String>, known: &[&str]| {
+                let mut wrong = given.iter().filter(|it| !known.contains(&it.as_str()));
+                wrong.next().cloned()
+            };
+            let wrong = unknown(&computer.ways, &WAYS).or(unknown(&computer.makers, &MAKERS));
+            if let Some(wrong) = wrong {
+                out.push(format!("the app does not know {wrong}: computer {word}"));
+            }
+            let mut parts = self.part.values();
+            if !parts.any(|it| it.runs_on.as_ref() == Some(word)) {
+                out.push(format!("no part runs on it: computer {word}"));
+            }
+        }
+        for word in about
+            .abilities
+            .keys()
+            .filter(|it| !self.computer.contains_key(**it))
+        {
+            out.push(format!("Bevy asks for abilities, and we do not: {word}"));
+        }
+    }
+}
+
+/// Holds the values that a person or the app gives against a part without a start value.
+fn given_values(ty: &str, part: &Part, bevy: &Snapshot, out: &mut Vec<String>) {
+    // Every value, and those that Bevy has no start for.
+    let (fields, open): (BTreeSet<&String>, BTreeSet<&String>) =
+        match (bevy.types.get(ty), bevy.unlisted.get(ty)) {
+            (Some(kind), _) => {
+                let open = kind.fields.iter().filter(|(_, it)| it.start.is_none());
+                let open = open.filter(|_| kind.start.is_none());
+                let open = open.map(|(path, _)| path).collect();
+                (kind.fields.keys().collect(), open)
+            }
+            (None, Some(source)) => {
+                let open = source.fields.keys().filter(|_| source.start.is_none());
+                (source.fields.keys().collect(), open.collect())
+            }
+            (None, None) => return,
+        };
+    let paths = part.start.iter().map(|(path, _)| path);
+    let given: BTreeSet<&String> = part.choose.iter().chain(paths).collect();
+    for path in given.difference(&fields) {
+        out.push(format!("no value {path} to give: {ty}"));
+    }
+    if matches!(part.place, Place::Add | Place::Scene) {
+        for path in open.difference(&given) {
+            out.push(format!("nobody gives the value {path}: {ty}"));
+        }
+    }
+}
+
+/// What we know about Bevy beside its types.
+pub struct About {
+    /// What the graphics card has to offer, by the key of `computer`.
+    pub abilities: BTreeMap<&'static str, BTreeSet<String>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{About, Parts};
+    use crate::snapshot::Snapshot;
+
+    /// What is wrong with a lamp that is written like this.
+    fn wrong(lines: &str) -> Vec<String> {
+        wrong_with("", lines)
+    }
+
+    /// The same, for a lamp of which Bevy says this too.
+    fn wrong_with(says: &str, lines: &str) -> Vec<String> {
+        let bevy = r#"{"bevy": "1", "unlisted": {},
+                "features": {"default": ["default", "look"], "look": ["look"],
+                             "rays": ["glow", "rays"], "glow": ["glow"]},
+                "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
+        let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
+        let parts: Parts = toml::from_str(&format!(
+            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nnot_offered = []\ndoes_nothing = []\n\
+             [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
+             [part.\"a::Lamp\"]\nname = \"Lamp\"\ngroup = \"light\"\nuse = \"add\"\n{lines}"
+        ))
+        .unwrap();
+        let about = About {
+            abilities: [("rays", ["RAYS".to_owned()].into())].into(),
+        };
+        parts.problems(&bevy, &about)
+    }
+
+    #[test]
+    fn a_text_for_a_person_says_something() {
+        let right = "runs_on = \"rays\"\nneeds = [\"rays\"]\n";
+        let nothing = wrong(&format!("{right}before = \" \""));
+        assert_eq!(nothing, ["`before` says nothing: a::Lamp"]);
+    }
+
+    /// Bevy has no start value for the lamp, so somebody has to give each value.
+    #[test]
+    fn a_part_without_a_start_value_says_who_gives_its_values() {
+        let right = "runs_on = \"rays\"\nneeds = [\"rays\"]\n";
+        let part = |lines: &str| {
+            wrong_with(
+                r#""fields": {"glow": {"type": "f32"}},"#,
+                &format!("{right}{lines}"),
+            )
+        };
+        assert_eq!(part(""), ["nobody gives the value glow: a::Lamp"]);
+        assert_eq!(part("choose = [\"glow\"]"), [""; 0]);
+        assert_eq!(part("start = [[\"glow\", \"1.0\"]]"), [""; 0]);
+        assert_eq!(
+            part("choose = [\"glow\", \"blue\"]"),
+            ["no value blue to give: a::Lamp"]
+        );
+    }
+
+    #[test]
+    fn a_part_names_its_features_and_its_computer() {
+        let right = "runs_on = \"rays\"\n";
+        let with = |needs: &str| wrong(&format!("{right}needs = {needs}"));
+        assert_eq!(with(r#"["rays"]"#), [""; 0]);
+        assert_eq!(wrong(right), ["needs the feature rays: a::Lamp"]);
+        let twice = "a project has the feature glow already: a::Lamp";
+        assert_eq!(
+            with(r#"["rays", "glow"]"#),
+            [twice, "nothing says why it needs the feature glow: a::Lamp"]
+        );
+        let default = "a project has the feature look already: a::Lamp";
+        assert_eq!(
+            with(r#"["rays", "look"]"#),
+            [
+                default,
+                "nothing says why it needs the feature look: a::Lamp"
+            ]
+        );
+        assert_eq!(
+            with(r#"["rays", "none"]"#),
+            [
+                "no feature none: a::Lamp",
+                "nothing says why it needs the feature none: a::Lamp"
+            ]
+        );
+        assert_eq!(
+            wrong("needs = [\"rays\"]\nruns_on = \"sun\""),
+            [
+                "no part runs on it: computer rays",
+                "no computer sun: a::Lamp",
+                "runs only on the computer rays: a::Lamp"
+            ]
+        );
     }
 }

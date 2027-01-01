@@ -37,7 +37,7 @@ jobs:
         id: ask
         run: |
           set -euo pipefail
-          packages="$(.github/actions/ubuntu-packages/packages.sh read "app bevy desktop disks display driver fonts game git")"
+          packages="$(.github/actions/ubuntu-packages/packages.sh read "app bevy desktop disks display driver fonts game git parts")"
           xargs .github/actions/ubuntu-packages/packages.sh mirror /var/tmp/ubuntu-packages <<< "$packages"
           echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

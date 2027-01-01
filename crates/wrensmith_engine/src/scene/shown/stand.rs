@@ -10,6 +10,7 @@ use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::world::World;
 use bevy::transform::components::Transform;
 use wrensmith_link::message::PathInProject;
+use wrensmith_loader::host::remove_place;
 use wrensmith_scene::{Changes, Document, ThingId};
 
 use super::{ShownScene, follow, place};
@@ -96,7 +97,7 @@ pub(in crate::scene) fn stand_again(
                     entity.insert(place);
                 }
                 (None, Some(_)) => {
-                    entity.remove_with_requires::<Transform>();
+                    remove_place(&mut entity);
                 }
                 (None, None) => {}
             }

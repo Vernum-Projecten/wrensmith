@@ -15,12 +15,14 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, Icon, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
+    Action, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
 };
 use jiff::Timestamp;
 use wrensmith_project::recent::ProjectPlace;
@@ -293,19 +295,28 @@ impl Render for ProjectList {
         let recent = self.projects.read(cx).recent();
         let has_list = self.has_list(cx);
         let body = match recent {
-            Recent::Known(_) if has_list => card(cx)
-                .id("projects")
-                .test_support()
-                .flex_1()
-                // With large text the page scrolls before the list gets too small to use.
-                .min_h(rems(12.))
-                .overflow_hidden()
-                .child(
-                    List::new(&self.list)
-                        .search_placeholder(Text::new("projects.search"))
-                        .size_full(),
-                )
-                .into_any_element(),
+            Recent::Known(_) if has_list => {
+                let list = List::new(&self.list)
+                    .search_placeholder(Text::new("projects.search"))
+                    .size_full();
+                let has_focus = self.list.focus_handle(cx).is_focused(window);
+                div()
+                    .flex_1()
+                    // With large text the page scrolls before the list gets too small to use.
+                    .min_h(rems(12.))
+                    .rounded(cx.theme().radius_lg)
+                    // The search field has no edge of its own, and the arrow keys choose a row from there.
+                    .when(has_focus, |this| this.focus_ring_style(window, cx))
+                    .child(
+                        card(cx)
+                            .id("projects")
+                            .test_support()
+                            .h_full()
+                            .overflow_hidden()
+                            .child(list),
+                    )
+                    .into_any_element()
+            }
             Recent::Known(_) => nothing(
                 Text::new("projects.none.title"),
                 Text::new("projects.none.text"),
@@ -485,6 +496,7 @@ impl ListDelegate for Rows {
             ))
             .px_4()
             .py_3()
+            .edge_of_choice(is_selected, cx)
             .when_some(folder, |this, folder| {
                 this.on_mouse_down(MouseButton::Right, move |event, window, cx| {
                     open_menu(&folder, event.position, window, cx);

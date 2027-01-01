@@ -47,6 +47,9 @@ fn thing(depth: u32) -> BoxedStrategy<String> {
         "wrensmith_loader::tests::random::Needs { by: Some(#A) }",
         "PLACE",
         "PLACE { translation: glam::Vec3 { x: 4.0 } }",
+        "bevy_transform::components::global_transform::GlobalTransform(glam::Affine3A {
+            translation: glam::Vec3A { x: 3.0 }
+        })",
         ":\"other.bsn\"",
         ":\"several.bsn\"",
         "#A",

@@ -32,6 +32,7 @@ use tracing::error;
 
 use crate::flat::{Flat, FlatComponent, FlatValue};
 use crate::left_out::Notes;
+use crate::place::note_written_place;
 use crate::relation::{Relation, know_relationships};
 use crate::required::{Given, given, insert_with, of_code};
 
@@ -287,6 +288,7 @@ fn put(
         return;
     }
     insert_with(world, registry, entity, kind, value);
+    note_written_place(world, entity, component.kind);
 }
 
 /// Whether a component says which thing belongs to which. Call [`know_relationships`] before.

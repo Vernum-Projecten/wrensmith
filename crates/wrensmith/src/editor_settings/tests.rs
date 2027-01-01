@@ -17,14 +17,16 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext,
     VisualTestContext, Window, px,
 };
+use wrensmith_desktop::look::{ChosenColours, Contrast as SystemContrast, SystemLook};
 
 use super::EditorSettings;
 use crate::about::About;
 use crate::messages::Topic;
-use crate::messages::tests::{click, file_shown, has, open_topics, watch_file_manager};
+use crate::messages::tests::{click, file_shown, has, nodes, open_topics, watch_file_manager};
+use crate::preferences::{self, Edit, Name};
 use crate::process::tests::start_app;
-use crate::theme::{Brightness, Contrast, Look, look};
-use crate::window::CloseWindow;
+use crate::theme::{self, Brightness, Contrast, Look, look};
+use crate::window::{CloseWindow, questions};
 
 pub(super) fn write(around: &Path, text: &str) {
     fs::create_dir_all(around.join("settings")).unwrap();
@@ -65,6 +67,7 @@ pub(super) fn see<R>(
 
 pub(super) fn press(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
     for key in keys {
+        questions::tests::read(window, cx);
         see(window, cx, |window, cx| window.press(key, cx));
     }
 }
@@ -82,6 +85,7 @@ fn click_at(place: Point<Pixels>, window: &mut Window, cx: &mut App) {
 }
 
 pub(super) fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    questions::tests::read(window, cx);
     see(window, cx, |window, cx| {
         let place = window.find_by_label(name).bounds().center();
         click_at(place, window, cx);
@@ -179,15 +183,21 @@ fn a_theme_counts_at_once_says_who_chose_it_and_goes_back(cx: &mut TestAppContex
     assert!(!has("source", settings, cx));
 }
 
-/// The switch of the contrast leaves light and dark as they are.
+/// The contrast leaves light and dark as they are.
 #[gpui_kit::test]
 fn strong_contrast_goes_with_the_theme(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     write(around.path(), "interface.theme = \"dark\"\n");
     start_app(around.path(), cx);
     let settings = open(cx);
-    for contrast in [Contrast::Strong, Contrast::Normal] {
-        click("strong-contrast", settings, cx);
+    // The list begins at what counts now, and that is the system at first.
+    for (keys, contrast) in [
+        (&["down", "down", "enter"][..], Contrast::Strong),
+        (&["up", "enter"], Contrast::Normal),
+        (&["up", "enter"], Contrast::System),
+    ] {
+        see(settings, cx, |window, cx| window.click("contrasts", cx));
+        press(keys, settings, cx);
         let look = look_now(cx);
         assert_eq!(
             (look.brightness, look.contrast),
@@ -367,7 +377,7 @@ fn everything_works_with_the_keyboard(cx: &mut TestAppContext) {
     let ids = [
         "theme-system",
         "put-back",
-        "strong-contrast",
+        "contrasts",
         "sizes",
         "languages",
     ];
@@ -389,7 +399,7 @@ fn everything_works_with_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(reached, ids);
     press(&["shift-tab", "shift-tab", "shift-tab"], settings, cx);
     press(&["enter"], settings, cx);
-    assert_eq!(look_now(cx).contrast, Contrast::Normal);
+    assert_eq!(look_now(cx).contrast, Contrast::System);
     press(&["escape"], settings, cx);
     assert!(
         !cx.windows().contains(&settings),
@@ -411,4 +421,57 @@ fn another_language_changes_the_window_itself(cx: &mut TestAppContext) {
         let name = window.find("languages").label().unwrap().to_string();
         assert!(name.starts_with('['), "{name}");
     });
+}
+
+/// Windows decides about light and dark then, and a desktop that tells nothing needs the person.
+#[gpui_kit::test]
+fn the_page_says_who_decides_about_the_contrast(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    let colours = ChosenColours {
+        background: [32, 32, 32],
+        text: [255, 255, 255],
+        link: [117, 233, 252],
+        disabled: [166, 166, 166],
+        selection: [142, 227, 240],
+        selected_text: [38, 59, 80],
+        button: [32, 32, 32],
+        button_text: [255, 255, 255],
+    };
+    for (contrast, words, themes_are_off) in [
+        (
+            SystemContrast::Normal,
+            "Goes with light and with dark",
+            false,
+        ),
+        (
+            SystemContrast::Chosen(colours),
+            "Windows has a contrast theme on, and the app uses its colours.",
+            true,
+        ),
+        (
+            SystemContrast::Unknown,
+            "This desktop does not tell apps which contrast you chose. You can choose Strong here.",
+            false,
+        ),
+    ] {
+        let look = SystemLook {
+            contrast,
+            ..SystemLook::default()
+        };
+        cx.update(|cx| theme::told(look, cx));
+        cx.run_until_parked();
+        let seen = format!("{:?}", nodes(settings, cx));
+        assert!(seen.contains(words), "{seen}");
+        let is_off =
+            seen.contains("These do nothing now, because Windows has a contrast theme on.");
+        assert_eq!(is_off, themes_are_off);
+        // A click on another theme does nothing then.
+        click("theme-dark", settings, cx);
+        let is_dark = look_now(cx).brightness == Brightness::Dark;
+        assert_eq!(is_dark, !themes_are_off);
+        cx.update(|cx| preferences::change(Edit::PutBack(Name::Theme), cx));
+        cx.run_until_parked();
+    }
 }

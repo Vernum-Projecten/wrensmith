@@ -7,12 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
-use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::component::{ActiveTheme, WindowExt};
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels, Point,
-    TestAppContext, VisualTestContext, Window,
+    Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
 };
 use wrensmith::Outside;
+use wrensmith::theme::told;
+use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, readable};
 
@@ -216,11 +219,8 @@ fn work_in(window: AnyWindowHandle, cx: &mut TestAppContext) {
 /// Clicks the first thing with this id in the window that has it.
 pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let window = wait_id(id, cx);
-    if look(window, cx, |window| !window.find_all("buttons").is_empty()) == Some(true) {
-        // A person reads first.
-        read(cx);
-    }
     work_in(window, cx);
+    read_what_is_new(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let place = window.find_all(id)[0].bounds().center();
@@ -243,6 +243,9 @@ pub(crate) fn keys(mac: &'static str, others: &'static str) -> &'static str {
 
 pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
     work_in(window, cx);
+    if matches!(key, "enter" | "space") {
+        read_what_is_new(window, cx);
+    }
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press(key, cx);
@@ -298,6 +301,20 @@ pub(crate) fn remember(desk: &Desk, folders: &[PathBuf]) {
     }
 }
 
+/// Reads a question or a message first, as a person does. The app takes no press before that.
+fn read_what_is_new(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let asks = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.has_active_dialog(cx) || !window.find_all("message").is_empty()
+    });
+    if asks.unwrap() {
+        // The first press in a window that is not in front is for the window.
+        cx.update_window(window, |_, window, _| window.activate_window())
+            .unwrap();
+        read(cx);
+    }
+}
+
 /// Lets a second go by, in which a person reads.
 pub(crate) fn read(cx: &mut TestAppContext) {
     step(cx);
@@ -333,4 +350,52 @@ pub(crate) fn repository(folder: &Path, settings: &str) {
     for name in ["objects", "refs"] {
         fs::create_dir_all(folder.join(".git").join(name)).unwrap();
     }
+}
+
+/// Turns on a contrast theme of Windows in which no colour can stand in for another one.
+pub(crate) fn use_contrast_theme(cx: &mut TestAppContext) {
+    let colours = ChosenColours {
+        background: [0; 3],
+        text: [255; 3],
+        link: [112, 235, 222],
+        disabled: [166; 3],
+        selection: [255, 215, 0],
+        selected_text: [32, 0, 64],
+        button: [255; 3],
+        button_text: [0; 3],
+    };
+    let look = SystemLook {
+        contrast: Contrast::Chosen(colours),
+        ..SystemLook::default()
+    };
+    cx.update(|cx| told(look, cx));
+    cx.run_until_parked();
+}
+
+/// Fails when the chosen row of a list does not have an edge, or another one has it.
+pub(crate) fn assert_edge_of_choice(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let rows = window.find_all_by_role(Role::ListItem);
+        let (scale, colour) = (window.scale_factor(), cx.theme().list_active_border);
+        let edges = window.painted_quads().into_iter();
+        // GPUI draws an edge with square corners as strips that are filled with its colour.
+        let edges = edges.filter(|quad| {
+            quad.border_color == colour
+                && (quad.border_widths.top.as_f32() > 0. || quad.background == colour.into())
+        });
+        let edges: Vec<_> = edges.map(|quad| quad.bounds).collect();
+        let is_near = |edge: ScaledPixels, row: Pixels| {
+            (edge.as_f32() - f32::from(row) * scale).abs() <= scale
+        };
+        for row in &rows {
+            let at = row.bounds();
+            let has_edge = edges
+                .iter()
+                .any(|edge| is_near(edge.top(), at.top()) && is_near(edge.bottom(), at.bottom()));
+            assert_eq!(Some(has_edge), row.selected(), "{:?}", row.label());
+        }
+        assert!(rows.iter().any(|row| row.selected() == Some(true)));
+    })
+    .unwrap();
 }

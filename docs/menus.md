@@ -229,7 +229,7 @@ has "Start using Git…".
 | Item | For | Phase |
 | --- | --- | --- |
 | Minimise, Zoom (Maximise on Windows and Linux), Full screen | DSK-1 | 1 |
-| Background work | DSK-10 | 1 |
+| Background work | DSK-10 | 1, in the app |
 | The open windows | DSK-9 | Later |
 
 ## Help

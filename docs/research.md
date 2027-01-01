@@ -254,6 +254,22 @@ shadows.
 - From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
   empty picture, 254 ms until 400 cubes.
 
+**Again on 1 January 2027**, in a release build of main 58292139 with the repair of #363, with a load of 6 to 7:
+
+| | 400, 1280 by 800 | 5000, 1280 by 800 | 400, 3200 by 2000 | 5000, 3200 by 2000 |
+| --- | --- | --- | --- | --- |
+| From an input to its picture in the app, the middle one | 11.7 ms | 12.1 ms | 13.6 ms | 13.6 ms |
+| The same, for the slowest 5% | 14.7 ms | 15.1 ms | 23.0 ms | 21.9 ms |
+| Processor in a still view, of one core | 0.4% | 0.6% | 0.4% | 0.6% |
+| Processor at 54 inputs and pictures a second | 45% | 46% | 59% | 57% |
+| Memory | 135 MB | 175 MB | 165 MB | 200 MB |
+
+- The middle one takes longer than on 30 December in the small views. Why is not known. The load then was not written down, and
+  much changed in between.
+- While the view turns around 5000 cubes at 2560 by 1600 it makes 96 pictures a second, and 100 with all of them selected.
+- From the start of the process, the middle of ten: 23 ms until the engine is in, 152 ms until an empty picture, 188 ms until 400 cubes.
+  The slowest of the ten took 3.7 seconds.
+
 **Edits of a scene with 100,000 flat pictures**, 14 MB of text, in a view of 640 by 400. Measured on 30
 December 2026 on the same computer with much other work, by `large::edits_of_a_large_scene`. "Answer" is
 what the app waits for over the link. The next picture has all of the edit.
@@ -910,6 +926,14 @@ window and prints every registered type.
 - 10 of the 271 cannot be changed in place, such as `ChildOf`. A change replaces them.
 - `Camera3d` brings 20 components along and `Camera2d` 17. Two of the 20 and one of the 17 are not readable.
 - `StandardMaterial` has 41 values and is no component. It is an asset.
+- Asked again on 31 December 2026, with 150 of the 177 features of Bevy in place of 77: 363 readable
+  components and 49 resources. 219 public components and 302 public resources are not in the list of Bevy. The
+  27 features that are left out have a reason in `data/bevy/features.toml`.
+- `bevy_feathers` says about itself that it is for "building editors and inspectors", and that it is
+  "deliberately not intended for" the interface of a game. Its controls are made with `spawn_scene`, and
+  not as components that a person adds. <https://docs.rs/bevy_feathers/0.20.1/bevy_feathers/>
+- `dlss` cannot be built without the SDK of NVIDIA. It works with an RTX card and Vulkan on Windows and Linux,
+  and Bevy stops at the start when no `DlssProjectId` is there. Read in `bevy_anti_alias`, `dlss/mod.rs`.
 - `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
   their parts cannot be read by reflection.
 - A `.bsn` file has no form for a list of values, and 15 of the 271 hold one. On `main` at
@@ -938,7 +962,7 @@ Read on 29 December 2026, for [ADR 0036](adr/0036-follow-bevy.md). The compariso
 - `registry.schema` of the Bevy Remote Protocol lists types and values, without start values and
   texts. The version being made adds start values.
 - `#[reflect(@...)]` can carry a unit or a name. No component of Bevy uses it.
-- 241 public components and 287 public resources are not in the list of Bevy. 31 of them are in
+- Some public components and resources that are not in the list of Bevy are in
   ours, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`. We read some as they
   are and write the fields of the others.
 - From 0.19.1 to 0.20.1: 143 changes that can break a project. 22 types and 13 choices are gone or
@@ -1794,16 +1818,15 @@ Read on 2026-12-29 in the source of `gpui` 0.3.0, its `gpui_platform_*` crates a
 - **Light or dark:** GPUI reads it on all three systems. On Linux it comes from the desktop
   portal, a moment after the start.
 - **Strong contrast:** GPUI reads it on no system. `WindowAppearance` knows light, dark and
-  the two vibrant forms of macOS. On Windows GPUI looks only whether the text colour of the
-  system is light. On Linux it does not ask the portal for `contrast`.
-- **macOS with "Increase contrast":** the system has two more appearances for it. GPUI takes
+  the two vibrant forms of macOS. [ADR 0055](adr/0055-look-of-the-system.md) has what we do.
+- **macOS with "Increase contrast":** the system has more appearances for it. GPUI takes
   every name that it does not know as light. Whether a dark Mac with this setting shows a light
   app is not tried.
-- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. We
-  multiply our size by it, up to 200 percent. X11 puts it in the size of the whole window.
-  Windows has a "Text size" under Accessibility, apart from the size of the screen. GPUI does
-  not report it, so the app does not follow it.
-  <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor>
+- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. X11 puts it in the
+  size of the whole window. Windows has a "Text size" under Accessibility, apart from the size of the screen,
+  and GPUI does not report it.
+- **Motion:** GPUI Kit reads it on all three systems, and follows changes on Linux only. On macOS and Windows
+  `apply_system_reduce_motion` has to be called again (`gpui-base`, `reduce_motion.rs`).
 - **Title bars on Windows:** GPUI colours them as the system is, and `set_window_appearance`
   does something on macOS only. So every window of ours on Windows draws its own title bar.
 - **Sizes in GPUI Kit:** `Theme::font_size` is the root size. `text_sm` is 0.875 of it and
@@ -1931,6 +1954,36 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.
+
+
+### Contrast, text size and motion of each system
+
+Read on 2026-12-31, and tried on computers of GitHub with Windows Server 2025, Ubuntu 24.04 and Ubuntu 26.04.
+
+- **Windows:** [`AccessibilitySettings.HighContrast`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.accessibilitysettings)
+  works in a desktop app, and its event gives "Element not found". `UISettings.ColorValuesChanged` comes within half
+  a second when a contrast theme goes on or off.
+  [`TextScaleFactor`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor)
+  goes from 1 to 2.25. One look takes 0.2 to 0.5 ms.
+- **The colours of a contrast theme** come from
+  [`UISettings.UIElementColor`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.uielementcolor).
+  The page of [`GetSysColor`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolor) names
+  the eight that count in Windows 10 and 11, and Microsoft says
+  [which ones belong together](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/high-contrast-themes).
+  That page shows the themes as pictures without numbers. Their files in `C:\Windows\Resources\Ease of Access Themes`
+  have the colours. A test holds those of Windows Server 2025 and 2022, read on 2027-01-01. "Aquatic" is
+  `hcblack.theme`, with `#202020` behind `#ffffff` and the selection `#8ee3f0` with `#263b50`.
+- **The [portal for settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)**
+  has `contrast` and `reduced-motion` in `org.freedesktop.appearance`. What answers depends on the desktop:
+
+  | | `contrast` | `reduced-motion` |
+  | --- | --- | --- |
+  | GNOME 46, on Ubuntu 24.04 | Yes | No, and `enable-animations` of GNOME comes through |
+  | GNOME 50, on Ubuntu 26.04 | Yes | Yes |
+  | Portal of GTK 1.15.1, on Ubuntu 24.04 | No, and `high-contrast` of GNOME comes through | No, as above |
+  | Portal of GTK 1.15.3, on Ubuntu 26.04 | Yes | No, as above |
+  | KDE 5.27, on Ubuntu 24.04 | No | No |
+  | KDE 6.6, on Ubuntu 26.04 | No, also not in 6.7 | Yes |
 
 ## Opening, making and building a project
 
@@ -2357,9 +2410,51 @@ Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an
   | 400 things, 100 lamps | 16.7 and 21.9 ms | 73 and 67% |
   | 400 things, 1,000 lamps close together | 35.9 and 40.0 ms | 86 and 97% |
 
+- **On a quieter computer** (a load of 4 to 7), two rounds of each: 400 things with 100 lamps took 13.5 and 14.1 ms before and after, and
+  with 1,000 lamps 28.6 and 28.7 ms.
 - **When it can come back:** when Bevy keeps the measured depth in a round without a picture. The test in `lamps.rs` shows whether it does.
   The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
   [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
+
+## Apple's cache of shaders
+
+Read and tried on 1 January 2027, with macOS 27.2 on an Apple M5 Pro, for [#372](https://github.com/Vernum-Projecten/wrensmith/issues/372).
+
+**What happened.** The engine ended four times while it made shaders, in Apple's code: with SIGSEGV on 31 December 2026 at 04:29 and 16:50
+(`fscache_release` in `libCoreFSCache`), and with SIGBUS on 1 January at 00:03 and 06:46 (`MTLCompilerFSCache::getElementImpl` in Metal). Our tests had started the last three. What
+started the first one is not known.
+
+**What is shown:**
+
+- **Metal keeps compiled shaders on the disk,** in the folder that `getconf DARWIN_USER_CACHE_DIR` names. A program in an `.app` has a folder with the name of its
+  bundle. All other programs of a user share `com.apple.metal`, so all our tests and development builds do.
+- **Processes change these files under each other.** The names, sizes and file numbers were watched. Files were made shorter in place, and others were replaced by new ones.
+  In the shared folder a `.data` file got shorter or was replaced 53 to 69 times in each ten minutes, while several agents worked and tested.
+- **Apple's code alone ends the same way.** A Swift program of 15 lines that only makes shaders ended with SIGBUS once in 360 starts, 12 at a time, and with SIGSEGV once in 1,440
+  starts, 24 at a time. In the second of the SIGBUS another process had made `functions.data` shorter in place, from 2.4 MB to nothing. It happened only with a cache that was
+  in use already. With an empty one there were no such ends in 1,180 starts.
+- **With two at a time it did not happen:** one of these programs made new shaders all the time, and another one started 4,413 times beside it.
+- **Our engine did not end that way** when it was started on purpose, with a cache of its own:
+
+  | Engines at once | Cache at the start | Starts | Ended by a signal |
+  | --- | --- | --- | --- |
+  | 8 | Empty | 320 | 0 |
+  | 8 | In use | 320 | 0 |
+  | 2 | Empty | 200 | 0 |
+  | 1 | Empty | 100 | 0 |
+
+**What it means, and this is a conclusion:** many processes that make shaders at once in one folder cause it. That is how our tests work. The app has its own folder, for itself
+and one engine for each open project, so a person should meet it very rarely. For two engines at once, zero in 200 starts still allows up to about 1 in 67.
+
+**What others say:** [rune#4074](https://redirect.github.com/anomalyco/rune/issues/4074) has the same place in Apple's code, with about 60 processes at once, and found no repair.
+Apple's pages say that Metal keeps shaders by itself ([WWDC20](https://developer.apple.com/videos/play/wwdc2020/10615/)). Nothing was found there about several processes. wgpu and Bevy have no
+report of it.
+
+**What we do:** the app starts an engine again that ended like this, also one that ended before it joined, and the scene opens again. Tests hold both. Other ways are not used:
+
+- Another folder for each engine needs a function of Metal that is not public, and `unsafe` code.
+- Starting engines one after the other does not help, because an engine makes shaders later too, such as for a new material.
+- A second try for our tests after such a signal could hide a fault of our own.
 
 ## Checkpoints
 

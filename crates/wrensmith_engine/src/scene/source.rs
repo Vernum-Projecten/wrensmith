@@ -6,6 +6,10 @@
 //! Bevy gives the same handle for the same path as long as anybody holds it, also a thread that
 //! still reads the file. A file of the next project with the same name would then be the old one. So
 //! each project that opens has an asset source of its own, and none of its paths was there before.
+//!
+//! NOTE: Bevy 0.20.1 loads what a world of Bevy (`.scn`, `.scn.ron`) names, and what a shader imports, from the source
+//! without a name, also when the file itself came from another one. All projects share that source, so the model of the
+//! project before could come back. `refused.rs` keeps such worlds out, and no component of Bevy takes a shader.
 
 use std::path::Path;
 
@@ -36,13 +40,13 @@ fn name_of(turn: usize) -> String {
 
 /// Lets Bevy load what a scene names, from the project that is open.
 #[derive(Clone)]
-pub(super) struct Loader {
+pub(crate) struct Loader {
     server: AssetServer,
     files: Files,
 }
 
 impl Loader {
-    pub(super) fn of(world: &World) -> Self {
+    pub(crate) fn of(world: &World) -> Self {
         Self {
             server: world.resource::<AssetServer>().clone(),
             files: world.resource::<Files>().clone(),
@@ -50,7 +54,7 @@ impl Loader {
     }
 
     /// Returns where the paths in a scene lead now.
-    pub(super) fn now(&self) -> values::Files {
+    pub(crate) fn now(&self) -> values::Files {
         let source = AssetSourceId::from(name_of(self.files.turn()));
         values::Files::in_source(self.server.clone(), source)
     }

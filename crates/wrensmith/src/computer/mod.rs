@@ -7,23 +7,32 @@
 //! missing it also looks when a window comes to the front, because the person can have installed
 //! it. The app installs nothing itself.
 //!
+//! - `report`: what the list of background work says about a check that takes long
 //! - `view`: the page, and the same rows for a project that cannot be built
 //! - `words`: how the app names a part and what is wrong with it
 
+mod report;
 #[cfg(test)]
 mod tests;
 mod view;
 mod words;
 
-use gpui_kit::{App, AppContext, Context, Entity, Global, Subscription, Task, Window, actions};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use gpui_kit::{
+    App, AppContext, Context, Entity, Global, SharedString, Subscription, Task, Window, actions,
+};
 use wrensmith_build::computer::{Checked, Part, State, WhyUnknown, check, parts};
 use wrensmith_project::System;
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::messages::{self, Topic};
-use crate::{home, tools};
+use crate::work::{LATE, Running};
+use crate::{home, tasks, tools};
 
+pub(crate) use report::Cover;
 pub(crate) use view::{Page, rows, warning};
 pub(crate) use words::{chosen_does_not_start, state};
 
@@ -40,10 +49,44 @@ actions!(
 /// What the app knows about the tools of this computer.
 pub(crate) struct Computer {
     parts: Vec<Row>,
-    /// The parts whose answer did not come yet. A check that is over leaves this empty.
-    checks: Option<Task<()>>,
+    /// The check that runs now.
+    checks: Option<Checks>,
+    /// Whether a person stopped the last check, so that the next build looks again.
+    was_stopped: bool,
+    /// Stands in the list of background work when the check takes long.
+    report: Option<Running>,
+    /// So many builds wait for the check, and each of them has a line that says so.
+    covers: usize,
     /// Whether the app has all the variables that a terminal of the person has.
     knows_all: bool,
+}
+
+/// What a check waits for.
+enum WaitsFor {
+    /// The shell of the person, or the registry on Windows. It says where the tools are.
+    TheEnvironment,
+    TheTools,
+}
+
+/// A wait, and whether it takes longer than usual.
+struct Waiting {
+    waits_for: WaitsFor,
+    is_late: bool,
+    /// Sets `is_late` after a while.
+    _clock: Task<()>,
+}
+
+/// A check of all parts. Dropping it ends the tools that did not answer yet.
+struct Checks {
+    _work: Task<()>,
+    waiting: Waiting,
+    goes_on: Arc<AtomicBool>,
+}
+
+impl Drop for Checks {
+    fn drop(&mut self) {
+        self.goes_on.store(false, Ordering::Release);
+    }
 }
 
 /// One part of the list.
@@ -101,8 +144,12 @@ pub(crate) fn the(cx: &mut App) -> Entity<Computer> {
             })
             .collect(),
         checks: None,
+        was_stopped: false,
+        report: None,
+        covers: 0,
         knows_all: true,
     });
+    computer.update(cx, |_, cx| cx.observe_self(Computer::report).detach());
     cx.set_global(TheComputer(computer.clone()));
     computer
 }
@@ -142,21 +189,24 @@ impl Computer {
             cx.notify();
             return;
         };
+        self.was_stopped = false;
         let is_first = self.parts.iter().all(|row| row.found.is_none());
+        let goes_on = Arc::new(AtomicBool::new(true));
+        let listens = Arc::clone(&goes_on);
         for row in &mut self.parts {
             row.is_checking = true;
         }
         let wanted: Vec<_> = self.parts.iter().map(|row| row.part).collect();
         let programs = tools::programs(cx);
-        self.checks = Some(cx.spawn(async move |this, cx| {
+        let work = cx.spawn(async move |this, cx| {
             let programs = programs.await;
-            if let Some(programs) = programs.as_ref().filter(|_| !is_first) {
+            if let Some(programs) = programs.clone() {
                 // Someone installed a tool, and then the shell knows where it is.
-                if let Err(error) = programs.refresh() {
+                if !is_first && let Err(error) = programs.refresh() {
                     tracing::warn!(%error, "the environment was not asked again");
                 }
-                let programs = programs.clone();
-                let asked = cx.background_spawn(async move { programs.wait_for_environment() });
+                let ask = move || programs.wait_for_environment();
+                let asked = cx.update(|cx| tasks::on_own_thread("environment", ask, cx));
                 let is_complete = asked.await.is_complete();
                 // Fails when the app ends.
                 drop(this.update(cx, |this, cx| {
@@ -167,19 +217,34 @@ impl Computer {
                     }
                 }));
             }
+            // Fails when the app ends.
+            drop(this.update(cx, |this, cx| {
+                let waiting = Self::begin_to_wait(WaitsFor::TheTools, cx);
+                if let Some(checks) = &mut this.checks {
+                    checks.waiting = waiting;
+                    cx.notify();
+                }
+            }));
             let checks: Vec<_> = wanted
                 .into_iter()
                 .map(|part| {
                     let (programs, places) = (programs.clone(), places.clone());
-                    let answer = cx.background_spawn(async move {
+                    let listens = Arc::clone(&listens);
+                    let goes_on = move || listens.load(Ordering::Acquire);
+                    let look = move || {
                         programs.map_or_else(
-                            || not_startable(part),
-                            |programs| check(&programs, &places, part),
+                            || Some(not_startable(part)),
+                            |programs| check(&programs, &places, part, &goes_on),
                         )
-                    });
+                    };
+                    // A tool can take a minute, and GPUI has few threads for everything else.
+                    let answer = cx.update(|cx| tasks::on_own_thread("check", look, cx));
                     let this = this.clone();
                     cx.spawn(async move |cx| {
-                        let found = answer.await;
+                        // Nobody waits for one that was stopped.
+                        let Some(found) = answer.await else {
+                            return;
+                        };
                         // Fails when the app ends.
                         drop(this.update(cx, |this, cx| this.answer(found, cx)));
                     })
@@ -193,8 +258,65 @@ impl Computer {
                 this.checks = None;
                 cx.notify();
             }));
-        }));
+        });
+        self.checks = Some(Checks {
+            _work: work,
+            waiting: Self::begin_to_wait(WaitsFor::TheEnvironment, cx),
+            goes_on,
+        });
         cx.notify();
+    }
+
+    fn begin_to_wait(waits_for: WaitsFor, cx: &Context<Self>) -> Waiting {
+        let clock = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LATE).await;
+            // Fails when the app ends.
+            drop(this.update(cx, |this, cx| {
+                if let Some(checks) = &mut this.checks {
+                    checks.waiting.is_late = true;
+                    cx.notify();
+                }
+            }));
+        });
+        Waiting {
+            waits_for,
+            is_late: false,
+            _clock: clock,
+        }
+    }
+
+    /// Stops the check, because the person does not want to wait. What it found already stays.
+    pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
+        if self.checks.take().is_none() {
+            return;
+        }
+        self.was_stopped = true;
+        for row in &mut self.parts {
+            row.is_checking = false;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn is_checking(&self) -> bool {
+        self.checks.is_some()
+    }
+
+    /// Says what the check waits for, once that takes long.
+    pub(crate) fn waits_for(&self) -> Option<SharedString> {
+        let waiting = self.checks.as_ref().map(|checks| &checks.waiting);
+        let waiting = waiting.filter(|waiting| waiting.is_late)?;
+        if matches!(waiting.waits_for, WaitsFor::TheEnvironment) {
+            return Some(if cfg!(windows) {
+                Text::new("computer.waits_for_windows").into()
+            } else {
+                Text::new("computer.waits_for_the_shell").into()
+            });
+        }
+        let rows = self.parts.iter().filter(|row| row.is_checking);
+        let names: Vec<String> = rows
+            .map(|row| SharedString::from(words::name(row.part)).to_string())
+            .collect();
+        Some(Text::new("computer.waits_for").with(&[("names", &names.join(", "))]))
     }
 
     fn answer(&mut self, found: Checked, cx: &mut Context<Self>) {
@@ -234,9 +356,16 @@ impl Computer {
         &self.parts
     }
 
-    /// Whether every part has an answer, and no check runs.
+    /// Whether a person stopped the last check.
+    pub(crate) fn was_stopped(&self) -> bool {
+        self.was_stopped
+    }
+
+    /// Whether every part has an answer of the last check, and none runs.
     pub(crate) fn is_checked(&self) -> bool {
-        self.checks.is_none() && self.parts.iter().all(|row| row.found.is_some())
+        self.checks.is_none()
+            && !self.was_stopped
+            && self.parts.iter().all(|row| row.found.is_some())
     }
 
     /// Returns what a build cannot go on without. The build would not find it either. A part that gave no
@@ -316,7 +445,7 @@ impl Row {
 fn not_startable(part: Part) -> Checked {
     Checked {
         part,
-        state: State::Unknown(WhyUnknown::DidNotStart(None)),
+        state: State::Unknown(WhyUnknown::NotStarted(None)),
         help: Vec::new(),
     }
 }

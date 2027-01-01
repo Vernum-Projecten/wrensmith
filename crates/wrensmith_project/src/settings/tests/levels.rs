@@ -250,7 +250,7 @@ fn a_project_changes_no_setting_of_the_person() {
         setup.write(level, text);
         let settings = setup.files.read(Some(&setup.project));
         assert_eq!(settings.get(&THEME), Theme::Light);
-        assert_eq!(settings.get(&CONTRAST), Contrast::Normal);
+        assert_eq!(settings.get(&CONTRAST), Contrast::System);
         assert_eq!(settings.get(&TEXT_SIZE), TextSize::NORMAL);
         assert_eq!(settings.get(&LANGUAGE), Language::System);
         assert!(settings.get(&CHECK_FOR_UPDATES));

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString};
 use wrensmith_project::Foreign;
-use wrensmith_project::trust::{GitRefuses, GitTrust, Owner};
+use wrensmith_project::trust::{GitRefuses, GitTrust, Owner, ProgramSetting, SettingKind};
 
 use super::look::Asked;
 use super::question::{Row, setting, sorted};
@@ -26,6 +26,30 @@ pub(super) fn can_be_allowed(asked: &Asked) -> bool {
     matches!(&asked.trusted, Some((_, Git::Known(GitTrust::Changed))))
 }
 
+/// Whether the time for the look was all that was missing. No file is broken then, so none is named.
+fn is_only_late(asked: &Asked) -> bool {
+    let question = &*asked.question;
+    let settings = question.git_settings.iter();
+    let mut unknown = settings.filter(|setting| setting.kind.is_unknown());
+    asked.git_is_known
+        && question.git_refuses.is_none()
+        && !can_be_allowed(asked)
+        && unknown.next().is_some_and(is_late)
+        && unknown.all(is_late)
+}
+
+fn is_late(setting: &ProgramSetting) -> bool {
+    setting.kind == SettingKind::NotReached
+}
+
+pub(super) fn title(asked: &Asked) -> SharedString {
+    if is_only_late(asked) {
+        Text::new("trust.git.late_title").into()
+    } else {
+        Text::new("trust.git.title").into()
+    }
+}
+
 pub(super) fn parts(
     asked: &Asked,
     pages: usize,
@@ -39,6 +63,9 @@ pub(super) fn parts(
     if let Some(why) = &question.git_refuses {
         return refuses(why, cx);
     }
+    if is_only_late(asked) {
+        return vec![text("what", Text::new("trust.git.late")).into_any_element()];
+    }
     let is_unreadable = !can_be_allowed(asked);
     let what = if is_unreadable {
         Text::new("trust.git.unreadable")
@@ -48,7 +75,7 @@ pub(super) fn parts(
     let settings = question.git_settings.iter();
     // When a file stops everything, only that one helps the person.
     let settings: Vec<_> = settings
-        .filter(|setting| !is_unreadable || setting.kind.is_unknown())
+        .filter(|setting| !is_unreadable || setting.kind.is_unknown() && !is_late(setting))
         .collect();
     let settings = sorted(settings).into_iter().map(setting).collect();
     let list = details::draw(settings, Row::GitAlone, pages, opening, cx);

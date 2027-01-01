@@ -38,16 +38,18 @@ pub(crate) struct Look {
 impl Look {
     /// Looks now, and tells what it finds each time when that is different.
     ///
-    /// `find` gets what the last look found.
+    /// `find` gets what the last look found. `is_cut_off` says whether a look stopped before its end, because it
+    /// took too long.
     pub(crate) fn begin<T: Clone + PartialEq + Send + 'static>(
         name: &str,
         find: impl FnMut(Option<&T>) -> T + Send + 'static,
+        is_cut_off: fn(&T) -> bool,
         cx: &App,
     ) -> (Self, Receiver<T>) {
         let (asks, asked) = async_channel::bounded(1);
         let (tells, found) = async_channel::bounded(1);
         let (wakes, woken) = mpsc::sync_channel(1);
-        let work = move || run(find, &asked, &woken, &tells, pause);
+        let work = move || run(find, is_cut_off, &asked, &woken, &tells, pause);
         let look = Self {
             asks,
             wakes,
@@ -74,23 +76,37 @@ impl Look {
     }
 }
 
-/// Returns how long to wait after a look that took this long.
-fn pause(took: Duration) -> Duration {
-    took.saturating_mul(REST).min(LONGEST_REST)
+/// Returns how long to wait after a look that took this long, when so many in a row were cut off.
+///
+/// A computer that was only busy answers soon, so the first pause is short. Each next one is twice as long, until a
+/// disk that stays slow has as much rest as after any other look.
+fn pause(took: Duration, cut_off: u32) -> Duration {
+    let rest = took.saturating_mul(REST).min(LONGEST_REST);
+    match cut_off.checked_sub(1) {
+        Some(before) => EVERY.saturating_mul(2_u32.saturating_pow(before)).min(rest),
+        None => rest,
+    }
 }
 
 fn run<T: Clone + PartialEq>(
     mut find: impl FnMut(Option<&T>) -> T,
+    is_cut_off: fn(&T) -> bool,
     asked: &Receiver<()>,
     woken: &mpsc::Receiver<()>,
     tells: &Sender<T>,
-    pause: fn(Duration) -> Duration,
+    pause: impl Fn(Duration, u32) -> Duration,
 ) {
     let mut last = None;
+    let mut cut_off: u32 = 0;
     while asked.recv_blocking().is_ok() {
         let start = Instant::now();
         let found = find(last.as_ref());
         let took = start.elapsed();
+        cut_off = if is_cut_off(&found) {
+            cut_off.saturating_add(1)
+        } else {
+            0
+        };
         if last.as_ref() != Some(&found) {
             last = Some(found.clone());
             if tells.send_blocking(found).is_err() {
@@ -98,7 +114,7 @@ fn run<T: Clone + PartialEq>(
             }
         }
         // It ends early when somebody comes back, and when nobody looks any more.
-        match woken.recv_timeout(pause(took)) {
+        match woken.recv_timeout(pause(took, cut_off)) {
             Ok(()) | Err(_) => {}
         }
     }
@@ -110,7 +126,7 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::run;
+    use super::{pause, run};
 
     #[test]
     fn only_a_difference_is_told_and_each_look_knows_the_last_one() {
@@ -128,7 +144,16 @@ mod tests {
             }
         };
         thread::scope(|scope| {
-            scope.spawn(move || run(find, &asked, &woken, &tells, |_| Duration::ZERO));
+            scope.spawn(move || {
+                run(
+                    find,
+                    |_| false,
+                    &asked,
+                    &woken,
+                    &tells,
+                    |_, _| Duration::ZERO,
+                );
+            });
             for _ in 0..4 {
                 asks.send_blocking(()).unwrap();
             }
@@ -136,6 +161,40 @@ mod tests {
         });
         let all: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
         assert_eq!(all, [("a", 0), ("b", 1), ("a", 2)]);
+    }
+
+    #[test]
+    fn a_look_that_was_cut_off_comes_again_soon_and_a_slow_disk_gets_its_rest() {
+        const LIMIT: Duration = Duration::from_secs(10);
+        let (asks, asked) = async_channel::bounded(1);
+        let (tells, told) = async_channel::bounded(8);
+        let (_wakes, woken) = mpsc::sync_channel(1);
+        let (notes, pauses) = mpsc::channel();
+        // Slow for seven looks, then fine, and slow once more.
+        let mut disk = [true, true, true, true, true, true, true, false, true].into_iter();
+        let looks = disk.len();
+        let find = move |_: Option<&bool>| disk.next().unwrap();
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                let note = |_, cut_off| {
+                    notes.send(pause(LIMIT, cut_off).as_secs()).unwrap();
+                    Duration::ZERO
+                };
+                run(find, |is_slow| *is_slow, &asked, &woken, &tells, note);
+            });
+            for _ in 0..looks {
+                asks.send_blocking(()).unwrap();
+            }
+            drop(asks);
+        });
+        let pauses: Vec<_> = pauses.try_iter().collect();
+        assert_eq!(pauses, [2, 4, 8, 16, 32, 50, 50, 50, 2]);
+        // What is right again is told at once.
+        let all: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
+        assert_eq!(all, [true, false, true]);
+        // One that was cut off early, because there was too much, never waits longer than any other.
+        let quick = Duration::from_millis(100);
+        assert_eq!(pause(quick, 1), pause(quick, 0));
     }
 
     #[test]
@@ -147,7 +206,7 @@ mod tests {
         let start = Instant::now();
         thread::scope(|scope| {
             let find = |last: Option<&u32>| last.map_or(0, |last| last + 1);
-            scope.spawn(move || run(find, &asked, &woken, &tells, |_| PAUSE));
+            scope.spawn(move || run(find, |_| false, &asked, &woken, &tells, |_, _| PAUSE));
             asks.send_blocking(()).unwrap();
             assert_eq!(told.recv_blocking(), Ok(0));
             asks.send_blocking(()).unwrap();
