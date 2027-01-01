@@ -23,13 +23,15 @@ pub(crate) struct Remembered {
     which: Which,
     /// Position and size of the window when it last filled no screen.
     normal: Option<Rect>,
-    latest: Option<WindowPlace>,
+    pub(super) latest: Option<WindowPlace>,
     /// What this window saved.
     saved: Option<WindowPlace>,
     /// How we asked for it. The system can make an ordinary window first, and enlarge it later.
     asked: WindowMode,
     /// Where it opened, as we asked and as the system made it. Empty after the first move.
     opened: Vec<WindowPlace>,
+    /// The size that the app asked for after that, until the window has it.
+    grown: Option<Size<Pixels>>,
     /// Waits until the window stands still.
     quiet: Option<Task<()>>,
     _moves: Subscription,
@@ -53,6 +55,7 @@ impl Remembered {
                     .as_ref()
                     .map_or(WindowMode::Normal, |place| place.mode),
                 opened: Vec::new(),
+                grown: None,
                 quiet: None,
                 _moves: cx.observe_window_bounds(window, Self::moved),
             };
@@ -68,20 +71,23 @@ impl Remembered {
         Some(this)
     }
 
-    /// Counts a size that the app gave this window as one that it opened with.
+    /// Counts a size that the app gives this window as one that it opened with.
     pub(super) fn grew(&mut self, which: &Which, size: Size<Pixels>) {
-        if self.which != *which {
-            return;
+        if self.which == *which {
+            self.grown = Some(size);
         }
-        let larger = self.opened.iter().filter_map(|place| {
-            let (x, y) = (place.bounds.x(), place.bounds.y());
-            Some(WindowPlace {
-                bounds: Rect::new(x, y, size.width.into(), size.height.into())?,
-                ..place.clone()
-            })
-        });
-        let larger: Vec<_> = larger.collect();
-        self.opened.extend(larger);
+    }
+
+    /// Notices the first place with the size that the app gave. The system can move the window for that size,
+    /// so the position says nothing.
+    fn has_grown(&mut self, place: &WindowPlace) {
+        let is_it = |size: &mut Size<Pixels>| {
+            is_near(place.bounds.width(), size.width.into())
+                && is_near(place.bounds.height(), size.height.into())
+        };
+        if self.grown.take_if(is_it).is_some() {
+            self.opened.push(place.clone());
+        }
     }
 
     /// Runs for every small step of a move, so it writes nothing.
@@ -123,8 +129,9 @@ impl Remembered {
             return;
         }
         if let Some(place) = self.latest.clone() {
+            self.has_grown(&place);
             // Coming to the front reports the place too.
-            if self.opened.iter().any(|opened| is_same(opened, &place)) {
+            if self.opened.contains(&place) {
                 return;
             }
             self.opened.clear();
@@ -167,17 +174,9 @@ impl Remembered {
     }
 }
 
-/// Whether two places differ by no more than a system rounds a size to whole pixels.
-fn is_same(one: &WindowPlace, other: &WindowPlace) -> bool {
-    let sides = |place: &WindowPlace| {
-        let it = &place.bounds;
-        [it.x(), it.y(), it.width(), it.height()]
-    };
-    let near = |(a, b): (f32, f32)| (a - b).abs() <= 1.;
-    one.mode == other.mode
-        && one.screen_id == other.screen_id
-        && one.screen_bounds == other.screen_bounds
-        && sides(one).into_iter().zip(sides(other)).all(near)
+/// Whether two sides differ by no more than a system rounds them to whole pixels.
+fn is_near(one: f32, other: f32) -> bool {
+    (one - other).abs() <= 1.
 }
 
 /// Returns the size that makes the same window again.

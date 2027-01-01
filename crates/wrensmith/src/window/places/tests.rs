@@ -12,8 +12,8 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Context, Decorations, Entity, IntoElement, Render, TestAppContext,
-    Tiling, Window, WindowBounds, WindowOptions, div, point, px, size,
+    AnyWindowHandle, AppContext, Context, Decorations, Entity, IntoElement, Pixels, Render, Size,
+    TestAppContext, Tiling, Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 use wrensmith_project::window_place::{
     Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
@@ -148,9 +148,12 @@ fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) 
     assert_eq!(grows_by(Decorations::Server, cx), size(px(0.), px(0.)));
 }
 
-/// About opens as large as its text needs, until a person gives it another size.
-#[gpui_kit::test]
-fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
+/// Opens About, lets it grow by its frame, and says what is saved after `report` and after a person made it
+/// larger.
+fn saved_after_growing(
+    report: impl FnOnce(AnyWindowHandle, Size<Pixels>, &mut TestAppContext),
+    cx: &mut TestAppContext,
+) -> [Option<WindowPlace>; 2] {
     let around = tempfile::tempdir().unwrap();
     let window = start_app(around.path(), cx);
     cx.update(|cx| cx.dispatch_action(&About));
@@ -165,18 +168,51 @@ fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
         grew(&Which::About, size, cx);
         size
     });
+    let grown = grown.unwrap();
+    assert!(grown.height > before.height);
     // A real system reports the new size, and the window of the test does not.
-    cx.simulate_window_resize(about, grown.unwrap());
+    report(about, grown, cx);
     let wait = |cx: &mut TestAppContext| {
         cx.run_until_parked();
         cx.executor().advance_clock(QUIET * 2);
         cx.run_until_parked();
         saved(around.path()).get(WindowOwner::About).cloned()
     };
-    assert_eq!(wait(cx), None);
-    assert!(bounds(about, cx).size.height > before.height);
+    let first = wait(cx);
     cx.simulate_window_resize(about, size(px(700.), px(600.)));
-    assert!(wait(cx).is_some(), "a person made it larger");
+    [first, wait(cx)]
+}
+
+/// About opens as large as its text needs, until a person gives it another size.
+#[gpui_kit::test]
+fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
+    let report = |about, size, cx: &mut TestAppContext| cx.simulate_window_resize(about, size);
+    let [grown, by_hand] = saved_after_growing(report, cx);
+    assert_eq!(grown, None);
+    assert!(by_hand.is_some(), "a person made it larger");
+}
+
+#[gpui_kit::test]
+fn a_window_that_the_system_moves_while_it_grows_is_not_saved(cx: &mut TestAppContext) {
+    let report = |_, size: Size<Pixels>, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let screen = screens::all(cx).remove(0);
+            let open = cx.global::<super::Places>().open.clone();
+            let about = open.last().unwrap().upgrade().unwrap();
+            about.update(cx, |about, cx| {
+                about.latest = Some(WindowPlace {
+                    bounds: rect(10., 20., size.width.into(), size.height.into()),
+                    mode: WindowMode::Normal,
+                    screen_id: screen.id,
+                    screen_bounds: screen.bounds,
+                });
+                about.save_now(cx);
+            });
+        });
+    };
+    let [grown, by_hand] = saved_after_growing(report, cx);
+    assert_eq!(grown, None);
+    assert!(by_hand.is_some(), "a person made it larger");
 }
 
 /// The last lines were out of sight when the text became larger after the window got its size.
