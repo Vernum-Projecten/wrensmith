@@ -63,7 +63,7 @@ pub(crate) fn add_panels(cx: &mut App) {
 }
 
 /// Returns the name of a scene for the screen, without its folders.
-fn name(scene: &PathInProject) -> String {
+pub(crate) fn name(scene: &PathInProject) -> String {
     let path = scene.as_str();
     Foreign::<String>::from(path.rsplit('/').next().unwrap_or(path)).to_string()
 }

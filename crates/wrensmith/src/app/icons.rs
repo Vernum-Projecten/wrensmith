@@ -24,6 +24,7 @@ icon_assets!(
         GitBranch,
         Globe,
         House,
+        Image,
         Keyboard,
         Lightbulb,
         Loader,
@@ -38,9 +39,11 @@ icon_assets!(
         SlidersHorizontal,
         Spotlight,
         SquareTerminal,
+        Sun,
         Terminal,
         Torus,
         Video,
+        Volume2,
         Wrench,
     ]
 );

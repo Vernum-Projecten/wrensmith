@@ -216,7 +216,6 @@ impl Engine {
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.
-    #[expect(dead_code, reason = "the list of things in a scene needs it (#94)")]
     pub(crate) fn select(
         &mut self,
         scene: &PathInProject,

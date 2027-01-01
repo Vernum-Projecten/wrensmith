@@ -24,8 +24,8 @@ use crate::process::{self, AlreadyOpen, Beginning};
 use crate::updates::ThisStart;
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
-    language, messages, moments, opening, palette, preferences, project, projects, scenes, tasks,
-    theme, tools, updates, window, work,
+    language, messages, moments, opening, palette, preferences, project, projects, scene_tree,
+    scenes, tasks, theme, tools, updates, window, work,
 };
 
 pub use icons::Icons;
@@ -230,6 +230,7 @@ pub fn start(cx: &mut App) {
 fn add_panels(cx: &mut App) {
     project::add_panels(cx);
     scenes::add_panels(cx);
+    scene_tree::add_panels(cx);
     updates::add_button(cx);
     work::add_button(cx);
 }
@@ -239,6 +240,7 @@ pub fn add_items(menus: &mut Menus) {
     commands::add_items(menus);
     edit::add_items(menus);
     scenes::tools::add_items(menus);
+    scene_tree::commands::add_items(menus);
     theme::add_items(menus);
     window::add_items(menus);
     help::add_items(menus);

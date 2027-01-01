@@ -1,0 +1,320 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The panel with every thing of the scene in front, as a tree.
+//!
+//! The desk has the scene, and the engine of the window has what is chosen. Both are read here again when they change,
+//! and the `Tree` of GPUI Kit draws the rows that are seen.
+//!
+//! - `rows`: the things in their order, and what each one shows
+//! - `row`: one row, and carrying it to another place
+//! - `commands`: renaming, deleting and moving
+
+pub(crate) mod commands;
+mod row;
+mod rows;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use gpui_kit::base::TestSupportExt;
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
+use gpui_kit::component::{ActiveTheme, SelectionChange, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, ScrollStrategy, SharedString, Styled, Subscription, Task, Window, div,
+};
+use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
+
+use crate::engine::Engine;
+use crate::language::Text;
+use crate::panels::{self, PanelKind, Side};
+use crate::pieces::muted;
+use crate::project::Project;
+use crate::scenes::name;
+use crate::scenes::open::{OpenScenes, Opened};
+use commands::{Delete, KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Rename, Renaming};
+use row::Drop;
+use rows::{Rows, SCENE};
+
+pub(crate) fn add_panels(cx: &mut App) {
+    let title = Text::new("panel.scene");
+    let build = |project: Entity<Project>, _: &mut Window, cx: &mut Context<SceneTree>| {
+        SceneTree::new(&project, cx)
+    };
+    panels::add(
+        PanelKind::of_project("scene", title, Side::Left, 30, build),
+        cx,
+    );
+}
+
+struct SceneTree {
+    engine: Entity<Engine>,
+    scenes: Entity<OpenScenes>,
+    /// The scene that the rows are about. It stays while its tab is only covered.
+    scene: Option<PathInProject>,
+    /// The revision of the scene that was asked for last.
+    revision: Option<u64>,
+    rows: Rows,
+    /// The things that are chosen, the newest last.
+    chosen: Vec<ThingNumber>,
+    /// Whether the row of the scene itself is chosen. It is no thing, so then none is.
+    is_scene_chosen: bool,
+    /// The rows that are open, by their id, for each scene that was seen.
+    open: BTreeMap<Option<PathInProject>, BTreeSet<SharedString>>,
+    tree: Entity<TreeState>,
+    renaming: Option<Renaming>,
+    /// Where the things go that a person carries.
+    drop: Option<Drop>,
+    /// Why the last change did not work.
+    refused: Option<SharedString>,
+    reading: Option<Task<()>>,
+    _changes: [Subscription; 4],
+}
+
+impl SceneTree {
+    fn new(project: &Entity<Project>, cx: &mut Context<Self>) -> Self {
+        let engine = project.read(cx).engine().clone();
+        let scenes = engine.read(cx).scenes().clone();
+        let tree = cx.new(|cx| TreeState::new(cx).multiple(true));
+        let chosen = tree.read(cx).selection_events().clone();
+        let mut this = Self {
+            _changes: [
+                cx.observe(&engine, |this, _, cx| this.look(cx)),
+                cx.observe(&scenes, |this, _, cx| this.look(cx)),
+                cx.subscribe(&tree, |this, _, event, _| match event {
+                    TreeEvent::Expanded(id) => {
+                        this.open_rows().insert(id.clone());
+                    }
+                    TreeEvent::Collapsed(id) => {
+                        this.open_rows().remove(id);
+                    }
+                }),
+                cx.subscribe(&chosen, |this, _, _: &SelectionChange, cx| {
+                    this.hear_of_the_rows(cx);
+                }),
+            ],
+            engine,
+            scenes,
+            scene: None,
+            revision: None,
+            rows: Rows::default(),
+            chosen: Vec::new(),
+            is_scene_chosen: false,
+            open: BTreeMap::new(),
+            tree,
+            renaming: None,
+            drop: None,
+            refused: None,
+            reading: None,
+        };
+        this.look(cx);
+        this
+    }
+
+    /// Takes over what is new about the scene in front and about what is chosen.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let engine = self.engine.read(cx);
+        let scenes = self.scenes.read(cx);
+        let revision = |scene: &PathInProject| match scenes.get(scene) {
+            Some(Opened::IsOpen(state)) => Some(state.revision),
+            _ => None,
+        };
+        let scene = engine.scene_in_view().or(self.scene.as_ref());
+        let scene = scene.filter(|scene| revision(scene).is_some()).cloned();
+        let now = scene.as_ref().and_then(revision);
+        if self.scene != scene {
+            self.scene = scene;
+            (self.rows, self.revision, self.refused) = (Rows::default(), None, None);
+            (self.renaming, self.reading, self.chosen) = (None, None, Vec::new());
+            self.fill(cx);
+        }
+        if self.revision != now {
+            self.revision = now;
+            self.read(cx);
+        }
+        self.hear_of_the_choice(cx);
+    }
+
+    fn read(&mut self, cx: &Context<Self>) {
+        let Some(scene) = self.scene.clone() else {
+            return;
+        };
+        let things = self.scenes.read(cx).ask(ReadTree { scene });
+        self.reading = things.map(|things| {
+            cx.spawn(async move |this, cx| {
+                let Ok(things) = things.answer().await else {
+                    return;
+                };
+                let rows = Rows::new(things);
+                // Fails when the panel closed in the meantime.
+                drop(this.update(cx, |this, cx| this.take(rows, cx)));
+            })
+        });
+    }
+
+    fn take(&mut self, rows: Rows, cx: &mut Context<Self>) {
+        if self.rows == rows {
+            return;
+        }
+        self.rows = rows;
+        let is_gone = |it: &Renaming| !self.rows.has(it.thing);
+        if self.renaming.as_ref().is_some_and(is_gone) {
+            self.renaming = None;
+        }
+        self.fill(cx);
+    }
+
+    fn open_rows(&mut self) -> &mut BTreeSet<SharedString> {
+        let open = self.open.entry(self.scene.clone());
+        open.or_insert_with(|| BTreeSet::from([SCENE.into()]))
+    }
+
+    /// Gives the rows to GPUI Kit, and chooses the same ones again.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        let items = self.scene.clone().map(|scene| {
+            let open = self.open_rows().clone();
+            self.rows.items(name(&scene).into(), &open)
+        });
+        let ids: Vec<_> = self.chosen.iter().map(|thing| rows::id(*thing)).collect();
+        let is_scene_chosen = self.is_scene_chosen && ids.is_empty();
+        self.tree.update(cx, |tree, cx| {
+            tree.set_items(items.into_iter().collect::<Vec<_>>(), cx);
+            let mut places: Vec<_> = ids.iter().filter_map(|id| tree.index_of(id)).collect();
+            if is_scene_chosen {
+                places.push(0);
+            }
+            tree.set_selected_indices(places, cx);
+        });
+        cx.notify();
+    }
+
+    /// Takes over what somebody chose in the 3D view, and shows its row.
+    fn hear_of_the_choice(&mut self, cx: &mut Context<Self>) {
+        let Some(scene) = &self.scene else {
+            return;
+        };
+        let chosen = self.engine.read(cx).selected(scene);
+        if chosen == self.chosen {
+            return;
+        }
+        self.chosen = chosen.to_vec();
+        if let Some(last) = self.chosen.last().copied() {
+            let around: Vec<_> = self.rows.around(last).map(rows::id).collect();
+            self.open_rows().insert(SCENE.into());
+            self.open_rows().extend(around);
+            self.fill(cx);
+            self.tree.update(cx, |tree, _| {
+                if let Some(place) = tree.index_of(&rows::id(last)) {
+                    tree.scroll_to_item(place, ScrollStrategy::Nearest);
+                }
+            });
+        } else {
+            self.fill(cx);
+        }
+    }
+
+    /// Takes over what a person chose in the rows.
+    fn hear_of_the_rows(&mut self, cx: &mut Context<Self>) {
+        let tree = self.tree.read(cx);
+        let id = |place| Some(tree.entry(place)?.item().id.clone());
+        let mut places = tree.selected_indices();
+        // The one that the keys go on from counts as the newest.
+        if let Some(last) = tree.selected_index()
+            && let Some(at) = places.iter().position(|place| *place == last)
+        {
+            places.remove(at);
+            places.push(last);
+        }
+        let ids: Vec<_> = places.into_iter().filter_map(id).collect();
+        let is_seen = |thing: &&ThingNumber| tree.index_of(&rows::id(**thing)).is_some();
+        let before: BTreeSet<_> = self.chosen.iter().filter(is_seen).copied().collect();
+        let chosen: Vec<_> = ids.iter().filter_map(|id| rows::thing(id)).collect();
+        self.is_scene_chosen = ids.iter().any(|id| id == SCENE);
+        // New rows say so too, and then nothing else is chosen.
+        if before != chosen.iter().copied().collect() {
+            self.tell(chosen, cx);
+        }
+        cx.notify();
+    }
+
+    /// Chooses these things and nothing else.
+    fn choose(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
+        self.tell(things, cx);
+        self.fill(cx);
+    }
+
+    fn tell(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
+        self.chosen.clone_from(&things);
+        if let Some(scene) = &self.scene {
+            self.engine
+                .update(cx, |engine, cx| engine.select(scene, things, cx));
+        }
+    }
+}
+
+impl Focusable for SceneTree {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.tree.focus_handle(cx)
+    }
+}
+
+impl Render for SceneTree {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity();
+        let panel = v_flex()
+            .size_full()
+            .min_h_0()
+            .bg(cx.theme().sidebar)
+            .key_context(KEY_CONTEXT);
+        if self.scene.is_none() {
+            return panel
+                .track_focus(&self.tree.focus_handle(cx))
+                .p_3()
+                .child(muted("no-scene", Text::new("scene_tree.no_scene"), cx));
+        }
+        let rows = tree(&self.tree, {
+            let this = this.clone();
+            move |_, entry, is_chosen, _, cx| row::row(&this, entry, is_chosen, cx)
+        })
+        .context_menu({
+            let this = this.clone();
+            move |_, entry, menu, _, cx| {
+                if rows::thing(&entry.item().id).is_none() {
+                    return menu;
+                }
+                menu.action_context(this.focus_handle(cx))
+                    .menu(Text::new("scene_tree.rename"), Box::new(Rename))
+                    .menu(Text::new("scene_tree.delete"), Box::new(Delete))
+            }
+        });
+        let refused = self.refused.clone().map(|why| {
+            div()
+                .id("scene-tree-refused")
+                .test_support()
+                .p_2()
+                .border_t_1()
+                .border_color(cx.theme().warning)
+                .child(LiveRegion::new("why", why).assertive())
+        });
+        panel
+            .when(!self.chosen.is_empty(), |panel| {
+                let rename = commands::hears(&this, Self::begin_to_rename);
+                let delete = commands::hears(&this, |this, _, cx| this.delete(cx));
+                let up = commands::hears(&this, |this, _, cx| this.move_up(cx));
+                let down = commands::hears(&this, |this, _, cx| this.move_down(cx));
+                let inside = commands::hears(&this, |this, _, cx| this.move_in(cx));
+                let out = commands::hears(&this, |this, _, cx| this.move_out(cx));
+                panel
+                    .on_action(move |_: &Rename, window, cx| rename(window, cx))
+                    .on_action(move |_: &Delete, window, cx| delete(window, cx))
+                    .on_action(move |_: &MoveUp, window, cx| up(window, cx))
+                    .on_action(move |_: &MoveDown, window, cx| down(window, cx))
+                    .on_action(move |_: &MoveIn, window, cx| inside(window, cx))
+                    .on_action(move |_: &MoveOut, window, cx| out(window, cx))
+            })
+            .child(div().flex_1().min_h_0().child(rows))
+            .children(refused)
+    }
+}

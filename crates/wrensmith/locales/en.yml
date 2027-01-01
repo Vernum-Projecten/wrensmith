@@ -96,6 +96,7 @@ panel:
   scenes: "Scenes"
   # The tab of a file with work that is not saved. The dot stands before its name.
   unsaved: "● %{name}"
+  scene: "Scene"
   game: "Game"
   problems: "Problems"
   next: "Go to the next panel"
@@ -1168,6 +1169,19 @@ reason:
   and_more:
     one: "%{names} and %{count} more"
     other: "%{names} and %{count} more"
+
+# The panel with the things of the scene in front.
+scene_tree:
+  no_scene: "Open a scene to see what is in it."
+  # A thing without a name that says nothing about itself.
+  no_name: "Thing"
+  rename: "Rename"
+  delete: "Delete"
+  move_up: "Move up in the scene"
+  move_down: "Move down in the scene"
+  move_in: "Move into the thing above"
+  move_out: "Move out of the thing around it"
+  not_changed: "The scene did not change. Try again."
 
 # The list of the scenes of a game.
 scenes:

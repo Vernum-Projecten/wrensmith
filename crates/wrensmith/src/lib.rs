@@ -26,6 +26,7 @@ mod project;
 mod projects;
 mod recovery;
 mod saving;
+mod scene_tree;
 mod scenes;
 mod tasks;
 pub mod theme;

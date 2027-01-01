@@ -1,0 +1,261 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The things of a scene in the order of its tree, and what each one shows.
+
+use std::collections::{BTreeSet, HashMap};
+
+use gpui_kit::SharedString;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::tree::TreeItem;
+use wrensmith_link::message::{SceneText, ThingInTree, ThingNumber};
+use wrensmith_project::Foreign;
+
+use crate::language::Text;
+
+/// The row of the scene itself.
+pub(super) const SCENE: &str = "scene";
+
+/// Parts that nearly every thing has, so they do not say what it is.
+const COMMON: [&str; 3] = ["Transform", "Visibility", "Children"];
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Rows {
+    all: Vec<ThingInTree>,
+    places: HashMap<ThingNumber, usize>,
+}
+
+impl Rows {
+    pub(super) fn new(all: Vec<ThingInTree>) -> Self {
+        let places = all.iter().enumerate();
+        let places = places.map(|(at, row)| (row.info.thing, at)).collect();
+        Self { all, places }
+    }
+
+    pub(super) const fn count(&self) -> usize {
+        self.all.len()
+    }
+
+    pub(super) fn has(&self, thing: ThingNumber) -> bool {
+        self.places.contains_key(&thing)
+    }
+
+    fn get(&self, thing: ThingNumber) -> Option<(usize, &ThingInTree)> {
+        let at = *self.places.get(&thing)?;
+        Some((at, self.all.get(at)?))
+    }
+
+    /// Returns what a thing is in, from the inside to the outside.
+    pub(super) fn around(&self, thing: ThingNumber) -> impl Iterator<Item = ThingNumber> {
+        let found = self.get(thing);
+        let mut depth = found.map_or(0, |(_, row)| row.depth);
+        let before = self.all.get(..found.map_or(0, |(at, _)| at));
+        let before = before.unwrap_or_default().iter().rev();
+        before
+            .filter(move |row| {
+                let is_around = row.depth < depth;
+                depth = depth.min(row.depth);
+                is_around
+            })
+            .map(|row| row.info.thing)
+    }
+
+    /// Returns the things beside this one in the same list: the one before it and the one behind it.
+    pub(super) fn beside(&self, thing: ThingNumber) -> [Option<ThingNumber>; 2] {
+        let Some((at, row)) = self.get(thing) else {
+            return [None, None];
+        };
+        let (before, behind) = self.all.split_at(at);
+        let depth = row.depth;
+        [
+            first(before.iter().rev(), depth),
+            first(behind.iter().skip(1), depth),
+        ]
+    }
+
+    /// Returns these things in the order of the tree, without those that are in another one of them.
+    pub(super) fn outer(&self, things: &[ThingNumber]) -> Vec<ThingNumber> {
+        let things = things.iter().copied().filter(|thing| self.has(*thing));
+        let all: BTreeSet<ThingNumber> = things.collect();
+        let is_inside = |thing| self.around(thing).any(|around| all.contains(&around));
+        let outer = all.iter().copied().filter(|thing| !is_inside(*thing));
+        let mut outer: Vec<_> = outer.collect();
+        outer.sort_by_key(|thing| self.places.get(thing).copied());
+        outer
+    }
+
+    /// Returns what a thing is called, or what it is when it has no name.
+    pub(super) fn name(&self, thing: ThingNumber) -> SharedString {
+        let found = self.get(thing);
+        found.map_or_else(SharedString::default, |(_, row)| name(row))
+    }
+
+    /// Returns the name in the file, for a person who changes it.
+    pub(super) fn own_name(&self, thing: ThingNumber) -> Option<&str> {
+        Some(self.get(thing)?.1.info.name.as_ref()?.as_str())
+    }
+
+    pub(super) fn look(&self, thing: ThingNumber) -> Look {
+        self.get(thing).map_or(Look::Thing, |(_, row)| look(row))
+    }
+
+    /// Makes the rows for GPUI Kit, with the scene around them.
+    pub(super) fn items(&self, scene: SharedString, open: &BTreeSet<SharedString>) -> TreeItem {
+        let root = TreeItem::new(SCENE, scene).folder(true);
+        let mut waiting = vec![(None, root.expanded(open.contains(SCENE)))];
+        for row in &self.all {
+            close(&mut waiting, Some(row.depth));
+            let id = id(row.info.thing);
+            let is_open = open.contains(&id);
+            let item = TreeItem::new(id, name(row)).expanded(is_open);
+            waiting.push((Some(row.depth), item));
+        }
+        close(&mut waiting, None);
+        let root = waiting.pop();
+        root.map_or_else(|| TreeItem::new(SCENE, ""), |(_, root)| root)
+    }
+}
+
+/// Returns the first thing at this depth, when nothing further out comes before it.
+fn first<'a>(mut rows: impl Iterator<Item = &'a ThingInTree>, depth: u32) -> Option<ThingNumber> {
+    let next = rows.find(|other| other.depth <= depth)?;
+    (next.depth == depth).then_some(next.info.thing)
+}
+
+/// Puts each item that is over into the one around it. Without a depth only the first one stays.
+fn close(waiting: &mut Vec<(Option<u32>, TreeItem)>, depth: Option<u32>) {
+    while waiting.len() > 1
+        && let Some((_, item)) = waiting.pop_if(|(other, _)| depth.is_none() || *other >= depth)
+    {
+        if let Some((_, around)) = waiting.last_mut() {
+            around.children.push(item);
+        }
+    }
+}
+
+pub(super) fn id(thing: ThingNumber) -> SharedString {
+    thing.0.to_string().into()
+}
+
+pub(super) fn thing(id: &str) -> Option<ThingNumber> {
+    id.parse().ok().map(ThingNumber)
+}
+
+/// Returns the names of the types of a thing, without the modules that they are in.
+fn kinds(row: &ThingInTree) -> impl Iterator<Item = &str> {
+    let keys = row.info.parts.iter().map(SceneText::as_str);
+    let keys = keys.filter(|key| !key.starts_with('#'));
+    keys.map(|key| {
+        let key = key.split('<').next().unwrap_or(key);
+        key.rsplit("::").next().unwrap_or(key)
+    })
+}
+
+fn name(row: &ThingInTree) -> SharedString {
+    let own = row.info.name.as_ref().map(SceneText::as_str);
+    let says = own.or_else(|| kinds(row).find(|kind| !COMMON.contains(kind)));
+    says.map_or_else(
+        || Text::new("scene_tree.no_name").into(),
+        |says| Foreign::<String>::from(says).to_string().into(),
+    )
+}
+
+/// The sign before a name, by what the thing is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Look {
+    Camera,
+    Light,
+    Sound,
+    Picture,
+    Thing,
+}
+
+impl Look {
+    pub(super) const fn icon(self) -> IconName {
+        match self {
+            Self::Camera => IconName::Video,
+            Self::Light => IconName::Sun,
+            Self::Sound => IconName::Volume2,
+            Self::Picture => IconName::Image,
+            Self::Thing => IconName::Box,
+        }
+    }
+}
+
+fn look(row: &ThingInTree) -> Look {
+    let looks = kinds(row).find_map(|kind| match kind {
+        "Camera" | "Camera2d" | "Camera3d" => Some(Look::Camera),
+        "PointLight" | "SpotLight" | "DirectionalLight" | "RectLight" => Some(Look::Light),
+        "AudioPlayer" => Some(Look::Sound),
+        "Sprite" => Some(Look::Picture),
+        _ => None,
+    });
+    looks.unwrap_or(Look::Thing)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use gpui_kit::component::tree::TreeItem;
+    use wrensmith_link::message::{ThingInTree, ThingInfo, ThingNumber};
+
+    use super::{Look, Rows, SCENE, id};
+
+    fn row(number: u64, depth: u32, name: Option<&str>, parts: &[&str]) -> ThingInTree {
+        let info = ThingInfo {
+            thing: ThingNumber(number),
+            name: name.map(Into::into),
+            parts: parts.iter().map(|part| (*part).into()).collect(),
+            lists: Vec::new(),
+        };
+        ThingInTree { depth, info }
+    }
+
+    /// A house with a door that has a handle, and a window. Then the sun.
+    fn rows() -> Rows {
+        Rows::new(vec![
+            row(1, 0, Some("House"), &[]),
+            row(2, 1, Some("Door"), &[]),
+            row(3, 2, None, &["#", "bevy_sprite::sprite::Sprite"]),
+            row(4, 1, Some("Window"), &[]),
+            row(5, 0, None, &["bevy_light::DirectionalLight"]),
+        ])
+    }
+
+    fn things(numbers: &[u64]) -> Vec<ThingNumber> {
+        numbers.iter().copied().map(ThingNumber).collect()
+    }
+
+    #[test]
+    fn each_thing_knows_what_is_around_and_beside_it() {
+        let rows = rows();
+        let around: Vec<_> = rows.around(ThingNumber(3)).collect();
+        assert_eq!(around, things(&[2, 1]));
+        assert_eq!(rows.beside(ThingNumber(4)), [Some(ThingNumber(2)), None]);
+        assert_eq!(rows.beside(ThingNumber(1)), [None, Some(ThingNumber(5))]);
+        assert_eq!(rows.beside(ThingNumber(3)), [None, None]);
+        assert_eq!(rows.outer(&things(&[5, 3, 2, 9])), things(&[2, 5]));
+    }
+
+    #[test]
+    fn a_row_says_what_a_thing_without_a_name_is() {
+        let rows = rows();
+        assert_eq!(rows.name(ThingNumber(5)), "DirectionalLight");
+        assert_eq!(rows.look(ThingNumber(5)), Look::Light);
+        assert_eq!(rows.look(ThingNumber(3)), Look::Picture);
+        assert_eq!(rows.look(ThingNumber(1)), Look::Thing);
+    }
+
+    #[test]
+    fn the_rows_keep_the_shape_of_the_scene() {
+        fn write(item: &TreeItem) -> String {
+            let inside: Vec<_> = item.children.iter().map(write).collect();
+            let sign = if item.is_expanded() { "+" } else { "" };
+            format!("{sign}{}({})", item.id, inside.join(" "))
+        }
+        let open = BTreeSet::from([SCENE.into(), id(ThingNumber(2))]);
+        let root = rows().items("Island".into(), &open);
+        assert_eq!(write(&root), "+scene(1(+2(3()) 4()) 5())");
+    }
+}
