@@ -655,20 +655,23 @@ mod bar {
             if !seen.contains(&inside.name.to_string()) {
                 continue;
             }
-            let enabled = inside
-                .items
-                .iter()
-                .filter(|item| matches!(item, OwnedMenuItem::Action { disabled, .. } if !disabled))
-                .count();
-            // All of it is grey, such as the steps of the handles without a scene.
-            if enabled == 0 {
-                continue;
-            }
             while chosen(window, cx).as_deref() != Some(&*inside.name) {
                 press(window, "down", cx);
             }
             press(window, "right", cx);
+            let depth = before.iter().map(|row| row.depth).max().unwrap();
+            let rows = shown(window, cx).into_iter();
+            let rows: Vec<_> = rows.filter(|row| row.depth > depth).collect();
+            assert_eq!(rows.len(), inside.items.len(), "{}", inside.name);
+            let enabled = rows.iter().filter(|row| !row.is_grey).count();
             let first = chosen(window, cx).unwrap();
+            // All of it is grey, such as the steps of the handles without a scene. Then the keys choose nothing in it.
+            if enabled == 0 {
+                assert_eq!(first, *inside.name);
+                press(window, "left", cx);
+                assert_eq!(chosen(window, cx).as_deref(), Some(&*inside.name));
+                continue;
+            }
             assert_ne!(first, *inside.name, "the keyboard is inside it");
             let seen = walk(window, cx);
             assert_eq!(seen.len(), enabled, "{}: {seen:?}", inside.name);
