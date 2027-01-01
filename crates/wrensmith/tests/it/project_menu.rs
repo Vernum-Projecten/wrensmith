@@ -173,10 +173,16 @@ fn nothing_moves_when_a_folder_is_gone_and_the_menu_closes_without_the_focus(
     // GPUI tells about the focus only in the window that is in front.
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
+    open_menu(window, cx);
+    wait_so("all projects", cx, |cx| {
+        rows(window, cx).len() == games.len()
+    });
+    let before = rows(window, cx);
+    press(window, "escape", cx);
+    assert!(!is_open(window, cx));
+    // The disk answers sooner or later, so the places from before are those with the folder.
     fs::remove_dir_all(&games[1]).unwrap();
     open_menu(window, cx);
-    assert!(!says("The folder is gone", window, cx));
-    let before = rows(window, cx);
     wait_so("the folder that is gone", cx, |cx| {
         says("The folder is gone", window, cx)
     });
