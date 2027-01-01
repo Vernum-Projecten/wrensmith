@@ -53,7 +53,8 @@ fn in_each_size(
 ) {
     cx.simulate_window_scale_factor_change(window, 1.5);
     for (width, height, text) in [(800., 500., 100), (800., 500., 200), (1440., 900., 150)] {
-        size_text(text, desk, window, cx);
+        // The first window is one of the app, and the one to check can be of the test.
+        size_text(text, desk, cx.windows()[0], cx);
         cx.simulate_window_resize(window, size(px(width), px(height)));
         read(cx);
         assert_eq!(look(window, cx, Window::scale_factor), Some(1.5));
