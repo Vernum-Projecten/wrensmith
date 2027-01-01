@@ -23,6 +23,7 @@ keys() {
 # Everything else stays as it is, so the count of the changed lines has to be right.
 source_here() {
   local setup=crates/wrensmith_update/src/setup.rs updater=crates/wrensmith/src/updates/updater.rs lines
+  local found=crates/wrensmith_update/src/place/macos.rs
   [[ -n "${GITHUB_ACTIONS:-}" ]] || fail "it changes the source here, so only a workflow may start it"
   cd "$here/.."
   # shellcheck disable=SC2016 # These are the variables of Perl.
@@ -31,11 +32,12 @@ source_here() {
     if (/fn of_packages/) { $key = $ENV{PACKAGES} }
     if (/fn of_versions/) { $key = $ENV{VERSIONS} }
     s/only\("RW[^"]*"\)/only("$key")/ if $key;' "$setup"
-  # The app of the trial has no certificate of ours, so it cannot ask macOS for our team.
+  # The app of the trial has no certificate of ours, so neither the installed app nor the new one can be of our team.
   perl -pi -e 's/team: Some\(TEAM\.to_owned\(\)\)/team: None/; s/State, TEAM, TRIAL/State, TRIAL/' "$updater"
-  git diff --unified=0 -- "$setup" "$updater"
-  lines="$(git diff --numstat -- "$setup" "$updater" | awk '{ n += $1 } END { print n + 0 }')"
-  [[ "$lines" = 5 ]] || fail "$lines lines changed, and not the address, the two keys and the team"
+  perl -pi -e 's/if is_ours\(team\.as_deref\(\), ours\)/if team.is_none() || is_ours(team.as_deref(), ours)/' "$found"
+  git diff --unified=0 -- "$setup" "$updater" "$found"
+  lines="$(git diff --numstat -- "$setup" "$updater" "$found" | awk '{ n += $1 } END { print n + 0 }')"
+  [[ "$lines" = 6 ]] || fail "$lines lines changed, and not the address, the two keys and the team of both apps"
 }
 
 website() {
