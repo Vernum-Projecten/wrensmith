@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use wrensmith_link::app::{Door, MeetError, News};
 use wrensmith_link::engine::Abilities;
-use wrensmith_link::message::Leaving;
+use wrensmith_link::message::{Leaving, ReadView};
 use wrensmith_project::{Build, Folders};
 
 use crate::ENGINE;
@@ -141,9 +141,6 @@ fn an_engine_that_rests_still_answers() -> Outcome {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(
-        running.try_load("assets/a.bsn").is_err(),
-        "no project is open"
-    );
+    running.ask(ReadView {})?;
     Ok(())
 }

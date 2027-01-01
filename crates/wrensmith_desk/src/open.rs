@@ -5,9 +5,10 @@
 
 use wrensmith_link::message::{
     PathInProject, SceneChanges, SceneFile, SceneState, SceneText, StepNumber, ThingNumber,
-    ThingParts,
+    ThingParts, UnixMillis,
 };
 use wrensmith_project::ProjectPath;
+use wrensmith_scene::file::SceneName;
 use wrensmith_scene::{Changes, OpenScene, StepId, ThingId};
 
 use crate::project::UnsavedScene;
@@ -32,8 +33,12 @@ pub(crate) struct Opened {
     pub(crate) number: u64,
     /// What was seen at its file.
     pub(crate) file: SceneFile,
+    /// What its unsaved edits are kept under.
+    pub(crate) kept_as: SceneName,
     /// Whether its unsaved edits are from before a crash.
     pub(crate) came_back: bool,
+    /// When its file was written last.
+    pub(crate) saved_at: Option<UnixMillis>,
 }
 
 impl Opened {
@@ -56,6 +61,7 @@ impl Opened {
         state.redo = self.scene.next_redo().map(number);
         state.file = self.file;
         state.came_back = self.came_back;
+        state.saved_at = self.saved_at;
         state
     }
 }

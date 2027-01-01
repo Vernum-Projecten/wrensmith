@@ -26,6 +26,7 @@ use wrensmith::theme::{
 
 use crate::drawn::Drawn;
 use crate::gallery::{self, Gallery};
+use crate::person::keys;
 
 const NORMAL: f32 = 13.;
 const SMALLEST: f32 = 12.;
@@ -61,15 +62,6 @@ fn press(keys: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 
 fn percent(cx: &mut TestAppContext) -> u16 {
     cx.update(|cx| look(cx).size.percent())
-}
-
-/// Returns the keys of this system for a shortcut.
-fn keys(mac: &'static str, others: &'static str) -> &'static str {
-    if cfg!(target_os = "macos") {
-        mac
-    } else {
-        others
-    }
 }
 
 /// Returns the checked and the disabled items of the View menu.

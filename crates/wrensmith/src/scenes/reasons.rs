@@ -83,6 +83,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NotUtf8 => Text::new("reason.not_utf8"),
         ReasonCode::SceneTooDeep => Text::new("reason.scene_too_deep"),
         ReasonCode::SceneTooLarge => Text::new("reason.scene_too_large"),
+        ReasonCode::TooManyValues => Text::new("reason.too_many_values"),
         ReasonCode::WrongSign => Text::new("reason.wrong_sign"),
         ReasonCode::EndsTooEarly => Text::new("reason.ends_too_early"),
         ReasonCode::SceneBroken => Text::new("reason.scene_broken"),
@@ -111,6 +112,10 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ShaderRefused => Text::new("reason.shader_refused"),
         ReasonCode::GraphicsNotOpened => Text::new("reason.graphics_not_opened"),
         ReasonCode::SystemRefused => Text::new("reason.system_refused"),
+        ReasonCode::DiskFull => Text::new("reason.disk_full"),
+        ReasonCode::MayNotWrite => Text::new("reason.may_not_write"),
+        ReasonCode::NotWritten => Text::new("reason.not_written"),
+        ReasonCode::WorkOfUnknownProject => Text::new("reason.work_of_unknown_project"),
         _ => return None,
     })
 }

@@ -18,11 +18,11 @@ use std::time::Instant;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
-    SceneEdited, SceneFile,
+    SceneEdited, SceneFile, UnixMillis,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
-use wrensmith_scene::file::{Look, look};
-use wrensmith_scene::{OpenScene, StepId};
+use wrensmith_scene::file::{Look, SceneName, look};
+use wrensmith_scene::{Gesture, OpenScene, StepId};
 
 use crate::ask::{Asked, DeskError, Reply};
 use crate::desk::Seat;
@@ -72,6 +72,11 @@ pub(crate) enum Wish {
         unsaved: Unsaved,
         reply: Reply<()>,
     },
+    CallOff {
+        scene: PathInProject,
+        gesture: u64,
+        reply: Reply<bool>,
+    },
     Ask(Asked),
 }
 
@@ -83,6 +88,7 @@ impl Wish {
             Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
                 reply.is_cancelled()
             }
+            Self::CallOff { reply, .. } => reply.is_cancelled(),
             Self::Ask(asked) => asked.is_cancelled(),
         }
     }
@@ -93,6 +99,7 @@ impl Wish {
             Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
                 reply.refuse(error);
             }
+            Self::CallOff { reply, .. } => reply.refuse(error),
             Self::Ask(asked) => asked.refuse(error),
         }
     }
@@ -147,8 +154,12 @@ enum Answering {
 struct ReadScene {
     place: ProjectPath,
     scene: OpenScene,
+    /// What its unsaved edits are kept under.
+    kept_as: SceneName,
     came: Came,
-    trouble: Option<Trouble>,
+    troubles: Vec<Trouble>,
+    /// When the file was written last.
+    saved_at: Option<UnixMillis>,
 }
 
 impl Room {
@@ -231,7 +242,7 @@ impl Room {
         let is_early = match &next.order.wish {
             Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
-            Wish::Ask(_) => false,
+            Wish::CallOff { .. } | Wish::Ask(_) => false,
         };
         if is_early {
             self.questions.closing = Some(next);
@@ -281,6 +292,11 @@ impl Room {
                     .then_some(())
                     .ok_or(DeskError::Refused(Refusal::SceneNotOpen))
             }),
+            Wish::CallOff {
+                scene,
+                gesture,
+                reply,
+            } => answer(reply, || edits::call_off(self, &scene, Gesture(gesture))),
             Wish::Ask(asked) => self.answer_one(asked),
         }
     }
@@ -424,8 +440,12 @@ impl Room {
     fn forget_work(&mut self, scene: &PathInProject) -> Result<Done, Refusal> {
         let project = self.folder().ok_or(Refusal::NoProject)?;
         let place = read::find(scene, project)?;
-        let open = self.scenes.at(&place).map(|opened| &opened.path);
-        self.disk.forget(disk::name_of(&place), open);
+        let open = self.scenes.at(&place);
+        let name = open.map_or_else(
+            || disk::name_of(&place, project),
+            |opened| opened.kept_as.clone(),
+        );
+        self.disk.forget(name, open.map(|opened| &opened.path));
         Ok(Done::new())
     }
 
@@ -445,14 +465,19 @@ impl Room {
         let read = move || {
             writes.until_done();
             let place = read::find(&path, &project)?;
-            let work = folder.map(|folder| disk::look_for_work(&folder, &place));
-            let (back, came, trouble) = work.unwrap_or_default();
+            let kept_as = disk::name_of(&place, &project);
+            let work = folder.map(|folder| disk::look_for_work(&folder, &place, &kept_as));
+            let (back, came, troubles) = work.unwrap_or_default();
+            // Asked before the file is read: when another program writes now, the watch finds both.
+            let saved_at = disk::saved_at(&place);
             let scene = back.map_or_else(|| read::read(&place), Ok)?;
             Ok(ReadScene {
                 place,
                 scene,
+                kept_as,
                 came,
-                trouble,
+                troubles,
+                saved_at,
             })
         };
         let reading = Reading::start(question, reply, &self.bell, read);
@@ -471,13 +496,15 @@ impl Room {
             path: path.clone(),
             number,
             place: read.place,
+            kept_as: read.kept_as,
             came_back: read.came == Came::Back && read.scene.has_unsaved_edits(),
             scene: read.scene,
             file: SceneFile::Known,
+            saved_at: read.saved_at,
         });
         self.view.show(path);
         self.tell_changes(path, SceneChanges::everything());
-        if let Some(trouble) = read.trouble {
+        for trouble in read.troubles {
             self.tell_problem(path, trouble);
         }
         reply.give(self.loaded(path));
@@ -538,7 +565,8 @@ fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
         Wish::Ask(Asked::GoToStep(question, _)) => &question.scene,
         Wish::Ask(Asked::SaveScene(question, _)) => &question.scene,
         Wish::Ask(Asked::AnswerFileChange(question, _)) => &question.scene,
-        Wish::Ask(_) => return false,
+        // An agent has no gesture of the person to call off.
+        Wish::CallOff { .. } | Wish::Ask(_) => return false,
     };
     about == dragged
 }

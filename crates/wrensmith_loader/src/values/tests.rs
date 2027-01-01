@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::num::NonZeroU8;
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
@@ -35,6 +36,7 @@ struct Every {
     file: PathBuf,
     some: Option<u32>,
     odd: NonZeroU8,
+    time: Duration,
     range: Range<f32>,
     span: RangeInclusive<u32>,
     pair: (f32, u8),
@@ -60,6 +62,7 @@ impl Default for Every {
             file: "d".into(),
             some: None,
             odd: NonZeroU8::MIN,
+            time: Duration::from_secs(9),
             range: 0.0..1.0,
             span: 1..=2,
             pair: (1.5, 2),
@@ -291,6 +294,81 @@ fn a_component_that_does_not_fit_at_all_is_not_there() {
     for part in ["", "{ size: 1.0 }", "{ size: 1.0, count: 'a' }", "(1.0, 2)"] {
         let (made, misfits) = strict(part);
         assert_eq!((made, misfits.len()), (None, 1), "{part}");
+    }
+}
+
+/// Nothing here knows these types. Each one writes itself, as a text or as a number.
+#[test]
+fn a_type_that_is_one_value_writes_itself() {
+    let app = app();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let first = Every {
+        odd: NonZeroU8::MAX,
+        name: "1".into(),
+        file: "a \"b\".png".into(),
+        ..Every::default()
+    };
+    let odd = write(&registry, &files(&app), &first.odd).expect("it can be written");
+    let name = write(&registry, &files(&app), &first.name).expect("it can be written");
+    let file = write(&registry, &files(&app), &first.file).expect("it can be written");
+    assert_eq!((&*odd, &*name), ("255", "\"1\""));
+    let again = every(&app, &format!("odd: {odd}, name: {name}, file: {file}"));
+    assert_eq!(again, first);
+}
+
+/// The number of a thing means something in one run only, and `Entity` can write itself as one.
+#[test]
+fn a_thing_is_never_written_as_a_number() {
+    #[derive(Default, Reflect)]
+    #[reflect(Default)]
+    struct Deep {
+        to: Vec<Entity>,
+        pair: (u8, Option<Entity>),
+    }
+    let mut app = app();
+    app.register_type::<Deep>().register_type::<Entity>();
+    let thing = app.world_mut().spawn_empty().id();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let files = files(&app);
+    assert_eq!(write(&registry, &files, &thing), None);
+    assert_eq!(write(&registry, &files, &Entity::PLACEHOLDER), None);
+    assert_eq!(write(&registry, &files, &(1_u8, Some(thing))), None);
+    let every = Every {
+        thing: Some(thing),
+        ..Every::default()
+    };
+    assert_eq!(write(&registry, &files, &every), None);
+    let deep = Deep {
+        to: vec![thing],
+        pair: (1, Some(thing)),
+    };
+    assert_eq!(write(&registry, &files, &deep.pair), None);
+    assert_eq!(write(&registry, &files, &deep), None);
+}
+
+/// Bevy offers the seconds of a length of time only to its reader.
+#[test]
+fn a_length_of_time_reads_and_writes() {
+    let app = app();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    for time in [
+        Duration::ZERO,
+        Duration::from_millis(1500),
+        Duration::MAX,
+        Duration::from_nanos(1),
+    ] {
+        let text = write(&registry, &files(&app), &time).expect("it can be written");
+        assert_eq!(every(&app, &format!("time: {text}")).time, time, "{text}");
+    }
+    for wrong in [
+        "core::time::Duration { secs: 1 }",
+        "core::time::Duration { secs: -1, nanos: 0 }",
+        "core::time::Duration { secs: 1, nanos: \"a\" }",
+        "core::time::Duration(1)",
+        "1.5",
+    ] {
+        let misfit = misfit(&app, &format!("time: {wrong}"));
+        assert!(misfit.contains("time"), "{misfit}");
     }
 }
 

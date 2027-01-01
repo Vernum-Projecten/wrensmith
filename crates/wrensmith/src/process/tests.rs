@@ -10,9 +10,11 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, App, AppContext, Role, TestAppContext};
+use wrensmith_desk::kept_scenes;
 use wrensmith_desktop::start::{self, Request, Start, Wish};
 use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::{Build, Folders, ProjectRoot};
+use wrensmith_scene::file::Recovery;
 
 use super::end::{fail, quit};
 use super::{AlreadyOpen, Beginning, begin, begin_when};
@@ -20,6 +22,9 @@ use crate::MainWindow;
 use crate::messages::Topic;
 use crate::messages::tests::{click, open_topics, words_of};
 use crate::panels;
+use crate::scenes::open::OpenScenes;
+use crate::scenes::open::tests::{game, load, lose, path, wait_for_the_desks};
+use crate::tools::{self, Outside};
 
 /// How long a test waits for another thread.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -590,4 +595,64 @@ fn a_start_with_a_known_workspace_does_not_ask_for_the_game_again(cx: &mut TestA
     // This app can start nothing, so it gets as far as that, and past the question.
     let title = asks_about(window, cx);
     assert_eq!(title, "The project cannot be opened");
+}
+
+/// Tells the app where its own folders are, as `run` does before the first window.
+fn connect_tools(around: &Path, cx: &mut TestAppContext) {
+    let folders = folders(around);
+    let outside = Outside::usual(&folders).unwrap();
+    cx.update(|cx| tools::connect(&folders, outside, cx));
+}
+
+/// The app has the last copy of a scene then, and the disk is asked right at the end.
+#[gpui_kit::test]
+fn the_end_of_the_app_waits_until_unsaved_scenes_are_kept(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    connect_tools(around.path(), cx);
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    lose(&scenes, &folder, "a.bsn", cx);
+    cx.quit();
+    let recovery = Recovery::folder(&folders(around.path()));
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let kept = kept_scenes(&recovery, &root).unwrap();
+    let kept: Vec<_> = kept.into_iter().map(|kept| kept.scene).collect();
+    assert_eq!(kept, [path("a.bsn")]);
+    assert_eq!(markers(around.path()), 0);
+}
+
+/// The project closes first, and its desk is long gone when the app ends.
+#[gpui_kit::test]
+fn a_scene_that_could_not_be_kept_is_told_at_the_next_start(cx: &mut TestAppContext) {
+    for closes_before in [false, true] {
+        let around = tempfile::tempdir().unwrap();
+        let mut app = cx.new_app();
+        loses_a_scene(around.path(), closes_before, &mut app);
+        let mut next = cx.new_app();
+        let window = start_app(around.path(), &mut next);
+        let told = words_of(window, &mut next);
+        assert_eq!(told[0], "Some of your last changes were not kept");
+        assert!(told[1].ends_with("before it ended: a.bsn."), "{told:?}");
+        click("close-message", window, &mut next);
+        next.quit();
+        assert_eq!(markers(around.path()), 0);
+    }
+}
+
+fn loses_a_scene(around: &Path, closes_before: bool, cx: &mut TestAppContext) {
+    start_app(around, cx);
+    connect_tools(around, cx);
+    // Nothing can be written where a file has the name of the folder.
+    std::fs::write(Recovery::folder(&folders(around)), "").unwrap();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    lose(&scenes, &folder, "a.bsn", cx);
+    if closes_before {
+        scenes.update(cx, OpenScenes::let_go);
+        wait_for_the_desks(cx);
+    }
+    cx.quit();
 }

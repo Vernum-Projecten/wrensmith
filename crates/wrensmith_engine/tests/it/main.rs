@@ -13,6 +13,7 @@
     reason = "a test uses `?` for its setup and an assertion for its answer"
 )]
 
+mod adding;
 mod app_side;
 mod desk;
 mod drag_speed;

@@ -64,21 +64,18 @@ fn warn(problems: &mut Problems, backend: Backend, is_hit: bool) {
 mod tests {
     use std::fs;
     use std::path::Path;
-    use std::thread;
     use std::time::Instant;
 
     use wgpu::{AdapterInfo, DeviceType};
-    use wrensmith_link::app::Engine;
-    use wrensmith_link::engine::{FromApp, Link};
-    use wrensmith_link::message::{Event, LoadScene, Question};
+    use wrensmith_link::message::Event;
     use wrensmith_project::ProjectRoot;
+    use wrensmith_scene::{Author, Command, Done, Edit, OpenScene};
 
     use super::*;
-    use crate::desk::{self, LONG, Outcome, both_sides, scene};
-    use crate::disk;
+    use crate::desk::{LONG, Outcome, scene};
     use crate::pace::tests::{engine, round};
-    use crate::questions::{self, Questions};
     use crate::scene::Files;
+    use crate::tools::table::Held;
 
     /// A triangle that one morph target bends.
     const MODEL: &str = r#"{
@@ -143,17 +140,15 @@ mod tests {
         assert_eq!(told(&problems), [false, true]);
     }
 
-    /// An engine that takes its card for one with DirectX 12, and the app that asks it.
-    struct Asker {
+    /// An engine that takes its card for one with DirectX 12, and the scene that the app holds.
+    struct Drawing {
         app: App,
-        editor: Engine,
-        link: Link,
+        held: Held,
     }
 
-    impl Asker {
-        fn opens(around: &Path, text: &str) -> Outcome<Self> {
+    impl Drawing {
+        fn of(around: &Path, text: &str) -> Outcome<Self> {
             fs::create_dir_all(around.join("assets"))?;
-            fs::write(around.join(desk::SCENE), text)?;
             fs::write(around.join("assets/bends.gltf"), MODEL)?;
             let mut app = engine();
             let card = AdapterInfo::new(DeviceType::DiscreteGpu, Backend::Dx12);
@@ -161,49 +156,29 @@ mod tests {
             app.world()
                 .resource::<Files>()
                 .open(ProjectRoot::open(around)?);
-            let (editor, link) = both_sides(around)?;
-            let mut asker = Self { app, editor, link };
-            asker.ask(LoadScene { scene: scene() })?;
-            Ok(asker)
+            let held = Held::new(text);
+            held.show(app.world_mut(), &scene());
+            Ok(Self { app, held })
         }
 
-        fn ask<Q: Question>(&mut self, question: Q) -> Outcome {
-            let answer = self.editor.ask(question, LONG);
-            let answer = thread::spawn(move || answer.wait().map(drop));
-            while !answer.is_finished() {
-                if let Some(FromApp::Asked(asked)) =
-                    self.link.next_within(std::time::Duration::from_millis(1))
-                {
-                    self.app.world_mut().resource_mut::<Questions>().add(asked);
-                }
-                self.round();
-            }
-            Ok(answer.join().map_err(|_panic| "a panic")??)
+        fn change(&mut self, go: impl FnOnce(&mut OpenScene) -> Option<Done>) {
+            let world = self.app.world_mut();
+            let done = self.held.change(world, &scene(), go);
+            assert!(done.is_some(), "nothing changed");
         }
 
-        fn round(&mut self) {
-            disk::work(self.app.world_mut());
-            questions::work(self.app.world_mut());
-            round(&mut self.app);
-        }
-
-        /// Works until the app would have heard this, and nothing else about DirectX 12.
+        /// Works until the app would have heard this, and nothing else about DirectX 12. Then it takes that.
         fn hears(&mut self, expected: &[bool]) {
             let start = Instant::now();
             loop {
-                let told = told(self.app.world().resource::<Problems>());
+                let mut problems = self.app.world_mut().resource_mut::<Problems>();
+                let told = told(&problems);
                 if told == expected {
-                    return;
+                    return problems.forget_waiting();
                 }
                 assert!(start.elapsed() < LONG, "{told:?} and not {expected:?}");
-                self.round();
+                round(&mut self.app);
             }
-        }
-
-        /// As if the app took what it was told.
-        fn takes(&mut self) {
-            let mut problems = self.app.world_mut().resource_mut::<Problems>();
-            problems.forget_waiting();
         }
     }
 
@@ -211,16 +186,16 @@ mod tests {
     fn a_scene_hears_it_as_long_as_it_has_a_second_sprite() -> Outcome {
         let around = tempfile::tempdir()?;
         let text = format!("#One {SPRITE} -- #Two {SPRITE}");
-        let mut asker = Asker::opens(around.path(), &text)?;
-        asker.hears(&[true]);
-        asker.takes();
-        // Another program takes one away, and brings it back.
-        let file = around.path().join(desk::SCENE);
-        fs::write(&file, format!("#One {SPRITE}"))?;
-        asker.hears(&[false]);
-        asker.takes();
-        fs::write(&file, &text)?;
-        asker.hears(&[true]);
+        let mut drawing = Drawing::of(around.path(), &text)?;
+        drawing.hears(&[true]);
+        drawing.change(|scene| {
+            let things = vec![*scene.document().all_things().last()?];
+            let command = Command::new(Author::Person, vec![Edit::Remove { things }]);
+            scene.run(&command).ok()
+        });
+        drawing.hears(&[false]);
+        drawing.change(|scene| scene.undo().ok()?);
+        drawing.hears(&[true]);
         Ok(())
     }
 
@@ -229,8 +204,8 @@ mod tests {
     fn a_scene_with_a_model_that_changes_its_shape_hears_it() -> Outcome {
         let around = tempfile::tempdir()?;
         let model = "bevy_world_serialization::components::WorldAssetRoot(\"bends.gltf#Scene0\")";
-        let mut asker = Asker::opens(around.path(), &format!("#Bends {model}"))?;
-        asker.hears(&[true]);
+        let mut drawing = Drawing::of(around.path(), &format!("#Bends {model}"))?;
+        drawing.hears(&[true]);
         Ok(())
     }
 }

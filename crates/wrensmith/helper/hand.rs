@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The tools of the engine that stands in. Each click selects the first thing of the scene. Each drag and each step with one of them changes the first thing of the scene, and
+//! [`Hand::place`] says how.
+
+use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
+use wrensmith_link::message::{
+    Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
+    PathInProject, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
+};
+
+/// The thing that each click selects.
+const FIRST: ThingNumber = ThingNumber(1);
+
+#[derive(Default)]
+pub(crate) struct Hand {
+    scene: Option<PathInProject>,
+    state: ViewState,
+    press: InputNumber,
+    is_held: bool,
+    is_called_off: bool,
+    /// How often the pointer moved since the press, and how much of that the app knows.
+    moves: u8,
+    told: u8,
+    /// How many steps the app asked for.
+    steps: u8,
+    asked: Option<(InputNumber, Reply<FollowDrag>)>,
+}
+
+impl Hand {
+    /// Takes a scene into the view.
+    pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
+        self.scene = Some(scene.clone());
+        self.state.is_flat = scene.as_str().contains("flat");
+        self.tell(Some(scene.clone()), link)
+    }
+
+    fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {
+        let state = self.state;
+        link.tell(Event::ViewChanged { scene, state })
+    }
+
+    /// Listens to everything that the app says, and returns what is not only for the tools.
+    pub(crate) fn hear(
+        &mut self,
+        message: FromApp,
+        link: &Link,
+    ) -> Result<Option<FromApp>, NotSent> {
+        match message {
+            FromApp::Asked(Asked::ChangeView(question, reply)) => {
+                for change in &question.changes {
+                    if let ViewChange::Tool(tool) = change {
+                        self.state.tool = *tool;
+                    }
+                }
+                self.tell(None, link)?;
+                reply.give(self.state);
+            }
+            FromApp::Asked(Asked::FindPlaces(question, reply)) => {
+                self.steps = self.steps.saturating_add(1);
+                let mut found = FoundPlaces::default();
+                found.places.push(self.after_a_step(question.by));
+                reply.give(found);
+            }
+            FromApp::Asked(Asked::FollowDrag(question, reply)) => {
+                self.asked = Some((question.press, reply));
+                self.answer();
+            }
+            FromApp::Input { number, input } => {
+                self.take(number, &input);
+                if matches!(
+                    input,
+                    Input::Button {
+                        button: Button::Left,
+                        down: true
+                    }
+                ) && let Some(scene) = self.scene.clone()
+                {
+                    let selection = Selection::new(vec![FIRST]);
+                    link.tell(Event::SelectionChanged { scene, selection })?;
+                }
+                return Ok(Some(FromApp::Input { number, input }));
+            }
+            other => return Ok(Some(other)),
+        }
+        Ok(None)
+    }
+
+    fn take(&mut self, number: InputNumber, input: &Input) {
+        match input {
+            Input::Button {
+                button: Button::Left,
+                down,
+            } => {
+                self.is_held = *down;
+                if *down {
+                    self.press = number;
+                    self.is_called_off = false;
+                    (self.moves, self.told) = (0, 0);
+                }
+            }
+            Input::PointerMoved { .. } if self.is_held => self.moves = self.moves.saturating_add(1),
+            Input::Key {
+                key, down: true, ..
+            } if Key::of("escape").as_ref() == Some(key) => self.is_called_off = true,
+            Input::AllReleased {} => self.is_held = false,
+            _ => {}
+        }
+        self.answer();
+    }
+
+    /// Answers when something is new.
+    fn answer(&mut self) {
+        let Some((press, reply)) = self.asked.take() else {
+            return;
+        };
+        let places = vec![self.place()];
+        let has_handles = self.state.tool != HandleTool::Select;
+        if press != self.press || self.is_called_off || !has_handles {
+            reply.give(Dragged::Nothing {});
+        } else if !self.is_held {
+            reply.give(if self.moves > 0 {
+                Dragged::LetGo { places }
+            } else {
+                Dragged::Nothing {}
+            });
+        } else if self.moves > self.told {
+            self.told = self.moves;
+            reply.give(Dragged::To { places });
+        } else {
+            self.asked = Some((press, reply));
+        }
+    }
+
+    /// Goes to another place with each step, and never to one where a drag ends.
+    fn after_a_step(&self, by: ThingMove) -> ThingAt {
+        let far = 10.0 + f32::from(self.steps);
+        ThingAt {
+            thing: FIRST,
+            translation: matches!(by, ThingMove::Move(_)).then_some([far, 0.0, 0.0]),
+            rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
+            scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),
+        }
+    }
+
+    /// Moves 5 along X, turns half around Y, or makes it twice as high.
+    fn place(&self) -> ThingAt {
+        let tool = self.state.tool;
+        ThingAt {
+            thing: FIRST,
+            translation: (tool == HandleTool::Move).then_some([5.0, 0.0, 0.0]),
+            rotation: (tool == HandleTool::Turn).then_some([0.0, 1.0, 0.0, 0.0]),
+            scale: (tool == HandleTool::Scale).then_some([1.0, 2.0, 1.0]),
+        }
+    }
+}

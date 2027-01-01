@@ -27,6 +27,7 @@ pub use crate::build::is_relationship;
 use crate::build::{point, spawn};
 use crate::flat::Flat;
 use crate::reload::flat_of;
+use crate::values::Files;
 
 /// A scene from a file, with the scenes in it.
 #[derive(Clone)]
@@ -107,18 +108,20 @@ impl LoadedScene {
         components.map(|component| component.kind)
     }
 
-    /// Makes a component of the first thing. It can point to what is inside.
+    /// Makes a component of the first thing. It can point to what is inside. `files` loads what it names.
     #[must_use]
     pub fn component(
         &self,
         kind: TypeId,
         registry: &TypeRegistry,
         inside: &Inside,
+        files: &Files,
     ) -> Option<Box<dyn PartialReflect>> {
         let components = &self.0.things.first()?.components;
         let component = components.iter().find(|component| component.kind == kind)?;
         let find = |at: usize| inside.entities.get(at).copied().flatten();
         let mut told_already = Notes::default();
-        self.0.make(registry, component, &find, &mut told_already)
+        self.0
+            .make(registry, component, files, &find, &mut told_already)
     }
 }

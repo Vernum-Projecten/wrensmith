@@ -115,11 +115,6 @@ impl<A> Pending<A> {
         self.answer.take_waiting().unwrap_or(Err(AskError::Gone))
     }
 
-    /// Returns the number of the question, when it was sent.
-    pub(super) fn number(&self) -> Option<u64> {
-        self.question.as_ref().map(|(number, _)| *number)
-    }
-
     /// Lets the engine go on, and forgets the answer.
     pub fn let_go(mut self) {
         self.question = None;

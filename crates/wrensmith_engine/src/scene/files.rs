@@ -337,10 +337,14 @@ fn is_hidden_or_settings(path: &Path) -> bool {
 mod tests {
     use std::collections::BTreeSet;
     use std::error::Error;
-    use std::fs;
     use std::path::Path;
+    use std::{fs, io};
 
-    use wrensmith_project::ProjectRoot;
+    use bevy::asset::io::{AssetReader, AssetReaderError, Reader as _};
+    use bevy::tasks::block_on;
+    use wrensmith_link::message::ProjectFolder;
+    use wrensmith_project::trust::FolderMark;
+    use wrensmith_project::{ProjectRoot, WrongFolder, move_folder};
 
     use super::Files;
 
@@ -362,6 +366,67 @@ mod tests {
         assert_eq!(read.beside, names("assets/models/a.bin"));
         let own = u64::try_from(read.bytes.len())?;
         assert_eq!(read.size, own + 2 * 1000);
+        Ok(())
+    }
+
+    /// A scene is open, and its folder is moved away. What stands in its place then has the same names, and nobody
+    /// trusted it.
+    #[test]
+    fn nothing_is_read_from_a_folder_in_the_place_of_the_trusted_one() -> Result<(), Box<dyn Error>>
+    {
+        const MODEL: &str = r#"{"asset": {"version": "2.0"},
+            "buffers": [{"uri": "a.bin", "byteLength": 4}]}"#;
+        const NAMES: [&str; 5] = ["a.png", "a.png.meta", "a.gltf", "a.bin", "b.bsn"];
+        let around = tempfile::tempdir()?;
+        let game = around.path().join("game");
+        let fill = |content: &str| -> io::Result<()> {
+            fs::create_dir_all(game.join("assets"))?;
+            for name in NAMES {
+                let content = if name == "a.gltf" { MODEL } else { content };
+                fs::write(game.join("assets").join(name), content)?;
+            }
+            Ok(())
+        };
+        fill("ours")?;
+        let root = ProjectRoot::open(&game)?;
+        let mark = FolderMark::of(root.folder(), false).ok_or("a folder without a mark")?;
+        let files = Files::default();
+        files.open(ProjectFolder::new(root.folder(), mark)?.open()?);
+        let read = |name: &str| -> Result<Vec<u8>, AssetReaderError> {
+            block_on(async {
+                let mut bytes = Vec::new();
+                let mut reader = AssetReader::read(&files, Path::new(name)).await?;
+                reader.read_to_end(&mut bytes).await?;
+                Ok(bytes)
+            })
+        };
+        let meta = || block_on(files.read_meta_bytes(Path::new("a.png")));
+        let names = || block_on(files.read_directory(Path::new(""))).is_ok();
+        let found = || files.project().map(|project| project.take_seen());
+        assert_eq!(read("a.png")?, b"ours");
+        assert_eq!(meta()?, b"ours");
+        assert!(names() && found() == Some(Vec::new()));
+
+        let ours = around.path().join("ours");
+        for (wrong, fills) in [(WrongFolder::Away, false), (WrongFolder::Another, true)] {
+            if fills {
+                fill("theirs")?;
+            } else {
+                move_folder(&game, &ours)?;
+            }
+            for name in NAMES {
+                let answer = read(name);
+                assert!(answer.is_err(), "{wrong:?}: {name} is read: {answer:?}");
+            }
+            assert!(meta().is_err() && !names(), "{wrong:?}");
+            let is_folder = block_on(AssetReader::is_directory(&files, Path::new("")));
+            assert!(!is_folder.unwrap_or(false), "{wrong:?}");
+            // The app hears once what stands there, and not only that files are missing.
+            assert_eq!(found(), Some(vec![wrong]));
+        }
+        move_folder(&game, &around.path().join("theirs"))?;
+        move_folder(&ours, &game)?;
+        assert_eq!(read("a.png")?, b"ours", "the trusted folder is back");
         Ok(())
     }
 }

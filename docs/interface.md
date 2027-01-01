@@ -155,8 +155,36 @@ While there is no picture, a card in the tab says why:
 | The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
-The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
-that a key, a menu or an agent can do the same.
+When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
+again". When that fails, the reason stands there. When the file comes back with a mistake in it, the bar says that the app
+still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
+closed, and the bar at the bottom names it. All of it goes when the file is back.
+
+Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
+view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
+fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
+nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
+writes the scene. A file that is no scene any more has that button too.
+
+The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
+below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
+that work.
+
+A bar over the picture has the tools, in the corner where a line begins: Select, Move, Turn and Scale.
+`Q`, `W`, `E` and `R` choose them while the view has the focus, and the command palette has them too. While a
+button of the mouse is down, the same keys fly the camera. With Select a click only selects. The others show
+handles at what is selected. The engine has the last word about the tool, and a new engine gets the same one. A
+flat scene has no handles, so it has no bar.
+
+The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse, on the axes of the world: half a
+metre, 15 degrees or a tenth of the size for each press, and each press is one step of undo. Left and right are the X
+axis, up and down the Z axis, and the page keys the Y axis. Scaling follows the axes of the thing.
+
+A drag of a handle goes on outside the window. It is one step of undo, and nothing of it is in the scene before
+the person lets go. `Escape` and undo both take a drag back while it goes on.
+
+The mouse in the 3D view does this. Each action is also a message, so that a key, a menu or an agent can do the
+same.
 
 | Mouse | What it does |
 | --- | --- |
@@ -264,6 +292,9 @@ bottom.
   and a tool for tiles takes the place of terrain.
 - **The add window** has groups at the left and pictures at the right. It keeps its size,
   however much there is to add. Typing turns it into one list of matches.
+  Today it is that list, with a heading for each group: eight shapes, three lights and a camera for a scene in 3D. Enter
+  puts the thing where the middle of the view meets the ground, and selects it. The groups with pictures come with the
+  things from the project.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a

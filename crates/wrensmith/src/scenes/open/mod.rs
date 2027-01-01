@@ -1,0 +1,756 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The scenes that are open in a window. They live in the app, so an engine that ends takes none of
+//! them along (ADR 0048).
+//!
+//! The desk reads and watches the files on threads of its own, and nothing here waits for it.
+
+#[cfg(test)]
+pub(crate) mod tests;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use async_channel::Receiver;
+use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
+use wrensmith_desk::{
+    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, Project, ProjectNews, Unsaved,
+    kept_scenes,
+};
+use wrensmith_desktop::run::LostWork;
+use wrensmith_link::app::{AskError, Engine as Link};
+use wrensmith_link::message::{
+    AnswerFileChange, Event, FileAnswer, InputNumber, LoadScene, LookAtScene, PathInProject,
+    ProjectFolder, Redo, Refusal, SaveScene, SceneFile, SceneState, Undo,
+};
+use wrensmith_project::ProjectRoot;
+use wrensmith_scene::file::Recovery;
+
+use crate::{tasks, tools};
+
+/// How long the disk may take for a scene.
+const ANSWERS: Duration = Duration::from_secs(120);
+
+/// What became of a scene.
+#[derive(Debug)]
+pub(crate) enum Opened {
+    /// It is on its way from the disk.
+    Opens,
+    IsOpen(SceneState),
+    Refused(Refusal),
+    /// The disk gives no answer.
+    TookTooLong,
+}
+
+/// Why a scene was not saved.
+#[derive(Debug)]
+pub(crate) enum NotSaved {
+    Said(DeskError),
+    /// The disk gives no answer.
+    TookTooLong,
+}
+
+/// A save that a person asked for.
+pub(crate) enum Saving {
+    IsOnItsWay { _task: Task<()> },
+    Failed(NotSaved),
+    Worked,
+}
+
+/// What the scenes tell the engine of their window.
+pub(crate) enum Heard {
+    /// A scene is open, and it is the one that the desk would give an engine.
+    InFront(PathInProject),
+    /// The engine has this scene in its view.
+    InView(PathInProject),
+    /// The engine did not take this scene.
+    NotInView {
+        scene: PathInProject,
+        error: AskError,
+    },
+    /// Something is wrong with a scene, or not any more.
+    Problem(Event),
+    /// The folder is not there, or is another one.
+    LacksTheFolder,
+}
+
+impl EventEmitter<Heard> for OpenScenes {}
+
+/// The open scenes of one project.
+#[derive(Default)]
+pub(crate) struct OpenScenes {
+    // The tasks hold the desk too. They go first, so that the last one of it goes in `let_go`.
+    opening: Option<Task<()>>,
+    asking: Option<Asking>,
+    hears: Option<Task<()>>,
+    held: Option<Held>,
+    scenes: BTreeMap<PathInProject, Opened>,
+    /// How the last save of each scene goes, for its tab.
+    saving: BTreeMap<PathInProject, Saving>,
+    /// Where things are while a person drags them. No scene has that yet.
+    dragged: Option<DragView>,
+    /// How many gestures of a person the app counted.
+    gestures: u64,
+    /// The scenes whose tab is gone. Such a one closes as soon as the disk has it.
+    left: BTreeSet<PathInProject>,
+    /// The scenes with unsaved edits that an earlier desk left.
+    kept: Vec<Kept>,
+    /// The scenes that were open since the last look began. The desk says how those stand.
+    told: BTreeSet<PathInProject>,
+    looks: Option<Task<()>>,
+    /// The scene that the desk has in front.
+    front: Option<PathInProject>,
+    /// The scene that is asked for as soon as the project is open.
+    wanted: Option<PathInProject>,
+}
+
+/// The scenes of every window, and the desks that closed and still write what nobody saved.
+#[derive(Default)]
+struct Desks {
+    scenes: Vec<WeakEntity<OpenScenes>>,
+    writes: Vec<Writes>,
+}
+
+impl Global for Desks {}
+
+impl Desks {
+    fn writes(cx: &mut App) -> Vec<Writes> {
+        let all = &mut cx.default_global::<Self>().writes;
+        // One that lost work stays until the app ends, because only the end notes that.
+        all.retain(|writes| !writes.ends.is_closed() || !writes.lost().is_empty());
+        all.clone()
+    }
+}
+
+/// What a desk still writes after it closed.
+#[derive(Clone)]
+struct Writes {
+    folder: PathBuf,
+    closing: Arc<Closing>,
+    /// The scenes that could not be written, as soon as the desk said it.
+    missing: Arc<OnceLock<Vec<PathInProject>>>,
+    /// Nobody sends anything. The end of the channel is the sign.
+    ends: Receiver<()>,
+}
+
+impl Writes {
+    async fn done(&self) {
+        while self.ends.recv().await.is_ok() {}
+    }
+
+    /// Returns the scenes whose work is not on the disk until now.
+    fn lost(&self) -> Vec<LostWork> {
+        let (scenes, is_sure) = match self.missing.get() {
+            Some(missing) => (missing.clone(), true),
+            // The disk can still take these.
+            None => (self.closing.left(), false),
+        };
+        let scenes = scenes.into_iter();
+        let lost = scenes.map(|scene| {
+            let file = self.folder.join(scene.as_str());
+            LostWork {
+                file: file.display().to_string(),
+                is_sure,
+            }
+        });
+        lost.collect()
+    }
+}
+
+/// Waits until no desk writes for this folder any more.
+async fn until_written(all: Vec<Writes>, folder: &Path) {
+    for writes in all.iter().filter(|writes| writes.folder == folder) {
+        writes.done().await;
+    }
+}
+
+/// What the desks of all windows write while the app ends.
+pub(crate) struct LastWrites(Vec<Writes>);
+
+/// Closes every desk, because the app ends.
+pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
+    let scenes = cx.default_global::<Desks>().scenes.clone();
+    for scenes in scenes {
+        // Fails when that window is gone, and its desk closes already.
+        drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
+    }
+    LastWrites(Desks::writes(cx))
+}
+
+impl LastWrites {
+    pub(crate) async fn done(&self) {
+        for writes in &self.0 {
+            writes.done().await;
+        }
+    }
+
+    /// Returns the files of the scenes whose work is not written down until now, each one once.
+    pub(crate) fn lost(&self) -> Vec<LostWork> {
+        let mut files = BTreeMap::new();
+        for lost in self.0.iter().flat_map(Writes::lost) {
+            *files.entry(lost.file).or_default() |= lost.is_sure;
+        }
+        let files = files.into_iter();
+        files
+            .map(|(file, is_sure)| LostWork { file, is_sure })
+            .collect()
+    }
+}
+
+/// A desk with its project.
+struct Held {
+    folder: ProjectFolder,
+    desk: Desk,
+    /// Nothing while the project opens.
+    project: Option<Project>,
+}
+
+/// A scene that the desk reads.
+struct Asking {
+    scene: PathInProject,
+    _task: Task<()>,
+}
+
+impl OpenScenes {
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        cx.on_release(Self::write_and_close).detach();
+        let own = cx.weak_entity();
+        let windows = &mut cx.default_global::<Desks>().scenes;
+        windows.retain(|scenes| scenes.upgrade().is_some());
+        windows.push(own);
+        Self::default()
+    }
+
+    /// Whether an engine would get this scene now.
+    pub(crate) fn is_in_front(&self, scene: &PathInProject) -> bool {
+        self.front.as_ref() == Some(scene)
+    }
+
+    /// Returns what became of a scene, once somebody wanted it.
+    pub(crate) fn get(&self, scene: &PathInProject) -> Option<&Opened> {
+        self.scenes.get(scene)
+    }
+
+    pub(crate) fn saving(&self, scene: &PathInProject) -> Option<&Saving> {
+        self.saving.get(scene)
+    }
+
+    /// Returns how every open scene stands, also those without a tab.
+    pub(crate) fn all_open(&self) -> impl Iterator<Item = (&PathInProject, &SceneState)> {
+        self.scenes
+            .iter()
+            .filter_map(|(scene, opened)| match opened {
+                Opened::IsOpen(state) => Some((scene, state)),
+                _ => None,
+            })
+    }
+
+    /// Returns the scenes that did not open yet and have unsaved edits from an earlier time.
+    pub(crate) fn kept(&self) -> impl Iterator<Item = &Kept> {
+        self.kept.iter()
+    }
+
+    /// Looks for the unsaved edits that an earlier desk left for this folder.
+    pub(crate) fn look_for_kept(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        self.kept.clear();
+        self.told = self.all_open().map(|(scene, _)| scene.clone()).collect();
+        let Some(recovery) = tools::folders(cx).map(|folders| Recovery::folder(&folders)) else {
+            return;
+        };
+        let writes = Desks::writes(cx);
+        let look = move || {
+            let game = ProjectRoot::open(&folder).ok()?;
+            for writes in writes
+                .iter()
+                .filter(|writes| writes.folder == game.folder())
+            {
+                while writes.ends.recv_blocking().is_ok() {}
+            }
+            kept_scenes(&recovery, &game)
+                .inspect_err(|error| tracing::warn!(%error, "nobody knows which edits were kept"))
+                .ok()
+        };
+        let look = tasks::on_own_thread("the kept scenes", look, cx);
+        self.looks = Some(cx.spawn(async move |this, cx| {
+            let Some(kept) = look.await else { return };
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.kept = kept;
+                this.kept.retain(|kept| !this.told.contains(&kept.scene));
+                cx.notify();
+            }));
+        }));
+        cx.notify();
+    }
+
+    /// Returns a scene that only the app still has, the one in front before the others.
+    pub(crate) fn not_on_the_disk(&self) -> Option<&PathInProject> {
+        let gone = || {
+            self.all_open()
+                .filter(|(_, state)| state.file == SceneFile::Gone)
+        };
+        let front = gone().find(|(scene, _)| self.is_in_front(scene));
+        front.or_else(|| gone().next()).map(|(scene, _)| scene)
+    }
+
+    /// Opens a scene of this folder and puts it in front. One that is open already is not read again.
+    ///
+    /// Look at the folder right before. Another folder than the last one gets a desk of its own.
+    pub(crate) fn load(
+        &mut self,
+        folder: ProjectFolder,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) {
+        if self.held.as_ref().is_some_and(|held| held.folder != folder) {
+            self.let_go(cx);
+            self.look_for_kept(folder.path().to_owned(), cx);
+        }
+        if self.asking.as_ref().is_some_and(|it| it.scene == *scene) {
+            return;
+        }
+        self.left.remove(scene);
+        // The question about another scene is taken back.
+        self.asking = None;
+        // What was wrong with it stands until there is another answer.
+        if matches!(self.scenes.get(scene), None | Some(Opened::TookTooLong)) {
+            self.scenes.insert(scene.clone(), Opened::Opens);
+        }
+        self.wanted = Some(scene.clone());
+        match &self.held {
+            Some(held) if held.project.is_some() => self.ask_for_the_wanted(cx),
+            Some(_) => {}
+            None => self.open(folder, cx),
+        }
+        cx.notify();
+    }
+
+    fn open(&mut self, folder: ProjectFolder, cx: &mut Context<Self>) {
+        let recovery = tools::folders(cx).map(|folders| Recovery::folder(&folders));
+        let desk = match Desk::open(recovery) {
+            Ok(desk) => desk,
+            Err(error) => {
+                tracing::error!(%error, "the system gives no thread for the scenes");
+                self.wanted_did_not_open(Opened::Refused(Refusal::NotAnswered), cx);
+                return;
+            }
+        };
+        self.held = Some(Held {
+            folder: folder.clone(),
+            desk: desk.clone(),
+            project: None,
+        });
+        let writes = Desks::writes(cx);
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            let clock = cx.background_executor().clone();
+            let opens = async move {
+                until_written(writes, folder.path()).await;
+                desk.open_project(folder, Unsaved::Keep).answer().await
+            };
+            let opened = opens.with_timeout(ANSWERS, &clock).await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| match opened {
+                Ok(Ok((project, news))) => this.opened(project, news, cx),
+                Ok(Err(error)) => {
+                    let wanted = this.wanted.take();
+                    this.let_go(cx);
+                    if let Some(scene) = wanted {
+                        this.refused(scene, error, cx);
+                    }
+                }
+                Err(_timeout) => {
+                    let wanted = this.wanted.take();
+                    this.let_go(cx);
+                    this.wanted = wanted;
+                    this.wanted_did_not_open(Opened::TookTooLong, cx);
+                }
+            }));
+        }));
+    }
+
+    fn opened(&mut self, project: Project, news: ProjectNews, cx: &mut Context<Self>) {
+        let Some(held) = &mut self.held else {
+            return;
+        };
+        held.project = Some(project);
+        self.hears = Some(cx.spawn(async move |this, cx| {
+            while let Some(new) = news.next().await {
+                let goes_on = this.update(cx, |this, cx| {
+                    if matches!(new, News::Dragged | News::DragOver) {
+                        // Only after a look the desk says that there is more.
+                        let now = news.dragged();
+                        // Every click is a drag for the desk, and mostly one that moved nothing.
+                        if this.dragged != now {
+                            this.dragged = now;
+                            cx.notify();
+                        }
+                    } else {
+                        this.hear(new, cx);
+                    }
+                });
+                if goes_on.is_err() {
+                    return;
+                }
+            }
+        }));
+        self.ask_for_the_wanted(cx);
+    }
+
+    /// Asks for the scene that somebody wants.
+    fn ask_for_the_wanted(&mut self, cx: &mut Context<Self>) {
+        let project = self.held.as_ref().and_then(|held| held.project.clone());
+        let (Some(project), Some(scene)) = (project, self.wanted.take()) else {
+            return;
+        };
+        let question = LoadScene {
+            scene: scene.clone(),
+        };
+        // One whose tab closed can still be open, and then the news says nothing about it.
+        let look = LookAtScene {
+            scene: scene.clone(),
+        };
+        let path = scene.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let clock = cx.background_executor().clone();
+            let answer = async move {
+                project.ask(question).answer().await?;
+                project.ask(look).answer().await
+            };
+            let answer = answer.with_timeout(ANSWERS, &clock).await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.asking = None;
+                match answer {
+                    Ok(Ok(state)) => {
+                        // From now on the desk says what is not saved.
+                        this.kept.retain(|kept| kept.scene != path);
+                        this.told.insert(path.clone());
+                        this.scenes.insert(path.clone(), Opened::IsOpen(state));
+                        this.front = Some(path.clone());
+                        cx.emit(Heard::InFront(path));
+                        cx.notify();
+                    }
+                    Ok(Err(error)) => this.refused(path, error, cx),
+                    Err(_timeout) => this.did_not_open(path, Opened::TookTooLong, cx),
+                }
+            }));
+        });
+        self.asking = Some(Asking { scene, _task: task });
+    }
+
+    fn refused(&mut self, scene: PathInProject, error: DeskError, cx: &mut Context<Self>) {
+        match error {
+            DeskError::Refused(Refusal::FolderAway | Refusal::NotTheTrustedFolder) => {
+                cx.emit(Heard::LacksTheFolder);
+            }
+            DeskError::Refused(why) => self.did_not_open(scene, Opened::Refused(why), cx),
+            error => {
+                tracing::error!(%error, "a scene did not open");
+                self.did_not_open(scene, Opened::Refused(Refusal::NotAnswered), cx);
+            }
+        }
+    }
+
+    fn did_not_open(&mut self, scene: PathInProject, how: Opened, cx: &mut Context<Self>) {
+        self.scenes.insert(scene, how);
+        cx.notify();
+    }
+
+    fn wanted_did_not_open(&mut self, how: Opened, cx: &mut Context<Self>) {
+        if let Some(scene) = self.wanted.take() {
+            self.did_not_open(scene, how, cx);
+        }
+    }
+
+    fn hear(&mut self, news: News, cx: &mut Context<Self>) {
+        match news {
+            News::Event(Event::SceneChanged { scene, state, .. }) => {
+                // One that closed can still be told about.
+                if let Some(opened) = self.scenes.get_mut(&scene) {
+                    *opened = Opened::IsOpen(state);
+                    self.forget_the_save(&scene, &state);
+                    cx.notify();
+                    if !state.is_unsaved && self.left.contains(&scene) {
+                        self.close(&scene, cx);
+                    }
+                }
+            }
+            News::Event(Event::FolderMissing { .. }) => cx.emit(Heard::LacksTheFolder),
+            News::Event(event) => cx.emit(Heard::Problem(event)),
+            // Whether something stands in it is in how it stands.
+            News::InView { scene, .. } => cx.emit(Heard::InView(scene)),
+            News::NotInView { scene, error } => cx.emit(Heard::NotInView { scene, error }),
+            _ => {}
+        }
+    }
+
+    /// Gives the scene in front to an engine, or to none.
+    pub(crate) fn draw_with(&self, engine: Option<Arc<Link>>) {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        if let Some(project) = project {
+            project.draw_with(engine);
+        }
+    }
+
+    /// Forgets that a scene did not open, so that it can open now.
+    pub(crate) fn forget_failure(&mut self, scene: &PathInProject) {
+        if !matches!(self.scenes.get(scene), Some(Opened::IsOpen(_))) {
+            self.scenes.remove(scene);
+        }
+    }
+
+    /// Writes a scene to its file, also when that is gone. Without an answer of the disk it says so, and the save
+    /// can still come. Dropping the task changes nothing about the save.
+    pub(crate) fn save(
+        &self,
+        scene: &PathInProject,
+        cx: &Context<Self>,
+    ) -> Task<Result<SceneState, NotSaved>> {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        let Some(project) = project else {
+            return Task::ready(Err(NotSaved::Said(DeskError::OtherProject)));
+        };
+        let saved = project.ask(SaveScene {
+            scene: scene.clone(),
+        });
+        let clock = cx.background_executor().clone();
+        let scene = scene.clone();
+        cx.spawn(async move |this, cx| {
+            let saved = saved.answer().with_timeout(ANSWERS, &clock).await;
+            let state = saved
+                .map_err(|_timeout| NotSaved::TookTooLong)?
+                .map_err(NotSaved::Said)?;
+            // The news can come later than this answer. It fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                if let Some(opened) = this.scenes.get_mut(&scene) {
+                    *opened = Opened::IsOpen(state);
+                    cx.notify();
+                }
+            }));
+            Ok(state)
+        })
+    }
+
+    /// Returns the number of a new gesture. All edits with one number are one step of undo.
+    pub(crate) const fn new_gesture(&mut self) -> u64 {
+        self.gestures = self.gestures.wrapping_add(1);
+        self.gestures
+    }
+
+    /// Returns where things are while a person drags them in this scene.
+    pub(crate) fn dragged(&self, scene: &PathInProject) -> Option<&DragView> {
+        self.dragged.as_ref().filter(|drag| drag.scene == *scene)
+    }
+
+    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already.
+    pub(crate) fn drag_begins(&self, press: InputNumber) {
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.drag_begins(press, false);
+        }
+    }
+
+    /// Says that the person let go, after the engine heard it.
+    pub(crate) fn drag_ends(&self, press: InputNumber) {
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.let_go(press);
+        }
+    }
+
+    /// Saves a scene as [`Self::save`] does, and keeps how that goes for its tab.
+    pub(crate) fn save_shown(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if matches!(self.saving.get(scene), Some(Saving::IsOnItsWay { .. })) {
+            return;
+        }
+        let saved = self.save(scene, cx);
+        let path = scene.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                let how = saved.map_or_else(Saving::Failed, |_state| Saving::Worked);
+                this.saving.insert(path, how);
+                cx.notify();
+            }));
+        });
+        let saving = Saving::IsOnItsWay { _task: task };
+        self.saving.insert(scene.clone(), saving);
+        cx.notify();
+    }
+
+    /// Writes a scene over what another program made of its file.
+    pub(crate) fn save_over(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        // The desk answers in the order of the questions.
+        self.answer(scene, FileAnswer::KeepScene, cx);
+        self.save_shown(scene, cx);
+    }
+
+    /// Takes what another program made of the file. That is a step, so undo brings the scene back.
+    pub(crate) fn take_file(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        self.answer(scene, FileAnswer::TakeFile, cx);
+    }
+
+    pub(crate) fn undo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        let scene = scene.clone();
+        self.change(Undo { scene }, cx);
+    }
+
+    pub(crate) fn redo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        let scene = scene.clone();
+        self.change(Redo { scene }, cx);
+    }
+
+    fn answer(&self, scene: &PathInProject, answer: FileAnswer, cx: &Context<Self>) {
+        let scene = scene.clone();
+        self.change(AnswerFileChange { scene, answer }, cx);
+    }
+
+    /// Asks the desk something, or nothing while no project is open. Hold the answer until it is there, because
+    /// dropping it can take the question back.
+    pub(crate) fn ask<Q: Ask>(&self, question: Q) -> Option<Pending<Q::Answer>> {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        project.map(|project| project.ask(question))
+    }
+
+    /// Asks the desk for a change. Its news says how the scene stands then.
+    pub(crate) fn change<Q: Ask>(&self, question: Q, cx: &Context<Self>)
+    where
+        Q::Answer: 'static,
+    {
+        let Some(changed) = self.ask(question) else {
+            return;
+        };
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(error) = changed.answer().await {
+                    tracing::warn!(%error, "a scene did not change");
+                }
+            })
+            .detach();
+    }
+
+    /// Forgets how the last save went when that does not count any more.
+    fn forget_the_save(&mut self, scene: &PathInProject, state: &SceneState) {
+        let has_work = state.is_unsaved || state.file == SceneFile::Gone;
+        let is_over = match self.saving.get(scene) {
+            Some(Saving::Failed(_)) => !has_work,
+            Some(Saving::Worked) => has_work,
+            Some(Saving::IsOnItsWay { .. }) | None => false,
+        };
+        if is_over {
+            self.saving.remove(scene);
+        }
+    }
+
+    /// Closes a scene whose tab is gone. One that is not on the disk as it is stays open, because nobody else has
+    /// it, and opens with it the next time.
+    pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.asking.as_ref().is_some_and(|it| it.scene == *scene) {
+            self.asking = None;
+        }
+        self.wanted.take_if(|wanted| wanted == scene);
+        self.front.take_if(|front| front == scene);
+        self.saving.remove(scene);
+        // The desk has the last word, and until then one with work stays in the list.
+        if !matches!(self.scenes.get(scene), Some(Opened::IsOpen(state)) if state.is_unsaved) {
+            self.scenes.remove(scene);
+        }
+        cx.notify();
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        let Some(project) = project else {
+            return;
+        };
+        self.left.insert(scene.clone());
+        // The desk answers in the order of the questions, so the scene can open again right behind this.
+        let closing = project.close_scene(scene.clone(), Unsaved::Keep);
+        let state = project.ask(LookAtScene {
+            scene: scene.clone(),
+        });
+        let scene = scene.clone();
+        cx.spawn(async move |this, cx| {
+            let closed = closing.answer().await;
+            let state = state.answer().await.ok();
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| this.closed(scene, closed, state, cx)));
+        })
+        .detach();
+    }
+
+    /// Takes what the desk says about a scene whose tab is gone.
+    fn closed(
+        &mut self,
+        scene: PathInProject,
+        closed: Result<(), DeskError>,
+        state: Option<SceneState>,
+        cx: &mut Context<Self>,
+    ) {
+        // Somebody opened it again.
+        if !self.left.contains(&scene) {
+            return;
+        }
+        match (closed, state) {
+            (Err(DeskError::UnsavedEdits(_)), Some(state)) => {
+                self.scenes.insert(scene, Opened::IsOpen(state));
+            }
+            (closed, _) => {
+                if let Err(error) = closed {
+                    tracing::warn!(%error, "a scene did not close");
+                }
+                self.scenes.remove(&scene);
+                self.left.remove(&scene);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Closes everything. What nobody saved is kept for the next time, and the list goes on to name it.
+    pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
+        let folder = self.held.as_ref().map(|held| held.folder.path().to_owned());
+        self.write_and_close(cx);
+        self.scenes.clear();
+        self.saving.clear();
+        self.left.clear();
+        if let Some(folder) = folder {
+            self.look_for_kept(folder, cx);
+        }
+        cx.notify();
+    }
+
+    fn write_and_close(&mut self, cx: &mut App) {
+        (self.wanted, self.front) = (None, None);
+        (self.opening, self.asking, self.hears) = (None, None, None);
+        self.dragged = None;
+        let Some(held) = self.held.take() else {
+            return;
+        };
+        let (until_then, ends) = async_channel::bounded::<()>(1);
+        let writes = Writes {
+            folder: held.folder.path().to_owned(),
+            closing: Arc::new(held.desk.close()),
+            missing: Arc::default(),
+            ends,
+        };
+        cx.default_global::<Desks>().writes.push(writes.clone());
+        // The background threads of GPUI can all be busy when the app ends.
+        let work = move || {
+            match writes.closing.wait() {
+                Ok(missing) => {
+                    if !missing.is_empty() {
+                        tracing::error!(count = missing.len(), "edits were not kept");
+                    }
+                    let missing = missing.into_iter().map(|one| one.scene).collect();
+                    // Nobody else says it.
+                    drop(writes.missing.set(missing));
+                }
+                Err(error) => tracing::warn!(%error, "the scenes closed in another way"),
+            }
+            // The last one of the desk waits for its thread, so it never goes in the window.
+            drop(held);
+            drop(until_then);
+        };
+        let work = tasks::on_own_thread("the last edits", work, cx);
+        tasks::keep(work, cx);
+    }
+}

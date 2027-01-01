@@ -912,6 +912,11 @@ window and prints every registered type.
 - `StandardMaterial` has 41 values and is no component. It is an asset.
 - `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
   their parts cannot be read by reflection.
+- A `.bsn` file has no form for a list of values, and 15 of the 271 hold one. On `main` at
+  [`dcba42879`](https://github.com/bevyengine/bevy/blob/dcba42879860faf8513a4b53c1cc2b8b04567c04/crates/bevy_bsn/src/types.rs)
+  a value is a number, yes or no, a text or a type with its values (read on 1 January 2027).
+- The help texts (`reflect_documentation`) make a release build of our engine 0.6 MB larger: 83,920,464 and
+  84,515,504 bytes, measured on macOS on 1 January 2027.
 - From the source: `Atmosphere`, `SunDisk` and `EditableText` have no reflection.
 - `DynamicWorld` can hold resources (`bevy_world_serialization`, `dynamic_world.rs`). Whether a
   `.bsn` file can was not checked.
@@ -2504,21 +2509,28 @@ Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b
 - The macro takes commas and round brackets around things, and warns that they go. We refuse both and
   say so.
 
-How long a scene takes, with 100,000 things in 15 MB, on a MacBook with an M5 Pro that was busy with other
-builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
+How long a scene takes, with 100,000 things in 15 MB, on 31 December 2026 on a MacBook with an M5 Pro that was
+busy with other builds. The example that measured it is gone.
 
 | What | Time |
 | --- | --- |
-| Open, or read by `wrensmith_bsn` alone | 0.13 s |
-| Write as text | 9 ms |
+| Open, or read by `wrensmith_bsn` alone | 0.14 s |
+| Write as text | 12 ms |
 | Set one value, the first time | 0.1 ms |
-| A step of a drag, of 1,000 | 5 microseconds, 73 at most |
-| Set a value of all things, and undo | 0.43 s, 0.06 s |
-| Rename or duplicate one thing | 68 ms, 49 ms |
-| Move half of the things | 0.24 s |
-| Remove all things, and undo | 0.11 s, 0.05 s |
-| Read the file again with one new thing | 0.43 s |
-| Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
+| A step of a drag, of 1,000 | 4 microseconds, 29 at most |
+| Set a value of all things, and undo | 0.46 s, 0.06 s |
+| Duplicate one thing, which counts all names once | 38 ms |
+| Rename one thing after that | 0.03 ms |
+| 100 new names in one command, which counts all names once | 40 ms |
+| Add 100 things, or duplicate 200, after that | 0.3 ms, 10 ms |
+| Paste 10,000 things with one name into an empty scene | 33 ms |
+| Duplicate 10,001 things | 47 ms |
+| Move half of the things | 0.31 s |
+| Remove all things, and undo | 0.09 s, 0.05 s |
+| Read the file again with one new thing | 0.40 s |
+| Make recovery data after the last removal, and open it | 0.03 s, 0.26 s |
+
+Before the names were counted, 8,000 duplicates took 44 s, and 200 of them in this scene 6.6 s.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 

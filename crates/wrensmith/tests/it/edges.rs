@@ -24,6 +24,7 @@ use crate::person::{
     MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
     wait_words, wait_work, words,
 };
+use crate::scenes::HUT;
 
 /// The keys of the list with every command.
 const PALETTE: &str = if cfg!(target_os = "macos") {
@@ -228,7 +229,7 @@ fn what_opens_over_the_start_screen_stays_in_the_window(cx: &mut TestAppContext)
 fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     let desk = new_desk();
     let folder = desk.game("herd", MAIN).unwrap();
-    write(&folder.join("assets/island.bsn"), "").unwrap();
+    write(&folder.join("assets/island.bsn"), HUT).unwrap();
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);

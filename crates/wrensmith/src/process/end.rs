@@ -19,6 +19,7 @@ use wrensmith_desktop::start::First;
 use wrensmith_update::Next;
 
 use super::parts;
+use crate::scenes::open::write_the_rest;
 use crate::window::places;
 use crate::{layouts, preferences, tasks, tools, updates};
 
@@ -68,6 +69,7 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
         return None;
     }
     let Kept { first, run, logs } = cx.remove_global::<Kept>();
+    let scenes = write_the_rest(cx);
     let last = [
         preferences::save_the_rest(cx),
         places::save_the_rest(cx),
@@ -87,6 +89,7 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
             for work in last {
                 work.await;
             }
+            scenes.done().await;
         });
     if saved.is_err() {
         tracing::warn!("the last work was not finished in time");
@@ -100,11 +103,18 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
         Ending::Failed => None,
     };
     let starts = next.and_then(|next| updates::put_in_place(next, cx));
+    let gone_work = scenes.lost();
+    if let Some(run) = run.as_ref().filter(|_| !gone_work.is_empty())
+        && let Err(error) = run.note_lost_work(&gone_work)
+    {
+        tracing::warn!(%error, "the next start cannot name the scenes with lost work");
+    }
     let noted = match run {
         Some(run) if ending == Ending::Failed => {
             run.fail();
             Ok(())
         }
+        Some(run) if !gone_work.is_empty() => run.end_with_lost_work(),
         Some(run) if parts::has_untold(cx) => run.end_with_problem(),
         Some(run) => run.end(),
         None => Ok(()),

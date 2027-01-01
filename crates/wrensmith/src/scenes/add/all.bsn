@@ -1,0 +1,23 @@
+#Cube bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh0/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -2.25, y: 0.5, z: -1.5 } }
+--
+#Ball bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh1/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -0.75, y: 0.5, z: -1.5 } }
+--
+#Capsule bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh2/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.75, y: 0.5, z: -1.5 } }
+--
+#Cylinder bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh3/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.25, y: 0.5, z: -1.5 } }
+--
+#Cone bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh4/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -2.25, y: 0.5, z: 0.0 } }
+--
+#Ring bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh5/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -0.75, y: 0.125, z: 0.0 } }
+--
+#Floor bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh6/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.75, y: 0.0, z: 0.0 } }
+--
+#Stairs bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh7/Primitive0") bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std") bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.25, y: 0.5, z: 0.0 } }
+--
+#Sun bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true } bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -2.25, y: 3.0, z: 1.5 }, rotation: glam::Quat { x: -0.43046, y: 0.22414, z: 0.11208, w: 0.86719 } }
+--
+#Lamp bevy_light::point_light::PointLight bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -0.75, y: 2.0, z: 1.5 } }
+--
+#Spotlight bevy_light::spot_light::SpotLight bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.75, y: 3.0, z: 1.5 }, rotation: glam::Quat { x: -0.70710677, y: 0.0, z: 0.0, w: 0.70710677 } }
+--
+#Camera bevy_camera::components::Camera3d bevy_camera::camera::Camera { is_active: false } bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.25, y: 1.5, z: 1.5 } }

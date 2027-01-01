@@ -23,6 +23,8 @@ pub struct Limits {
     pub depth: usize,
     /// The most things and parts together.
     pub parts: usize,
+    /// The most values in one part, also those inside others. A value takes much more memory than its text.
+    pub values: usize,
 }
 
 impl Default for Limits {
@@ -31,6 +33,7 @@ impl Default for Limits {
             bytes: 16 << 20,
             depth: 256,
             parts: 1_000_000,
+            values: 1_000_000,
         }
     }
 }
@@ -154,6 +157,8 @@ struct Reader<'t> {
     /// The deepest brackets since the last part began.
     deepest: usize,
     parts: usize,
+    /// The values since the last part began.
+    values: usize,
 }
 
 impl<'t> Reader<'t> {
@@ -169,6 +174,7 @@ impl<'t> Reader<'t> {
             depth: 0,
             deepest: 0,
             parts: 0,
+            values: 0,
         })
     }
 
@@ -247,6 +253,14 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
+    fn count_value(&mut self) -> Result<(), Mistake> {
+        self.values = self.values.saturating_add(1);
+        if self.values > self.limits.values {
+            return Err(self.refuse(MistakeKind::TooManyValues));
+        }
+        Ok(())
+    }
+
     /// Reads all things of the file, with those in their lists.
     fn things(&mut self, sink: &mut impl Sink<'t>) -> Result<(), Mistake> {
         let (mut open_lists, mut in_thing) = (0_usize, false);
@@ -288,7 +302,7 @@ impl<'t> Reader<'t> {
                 }
                 _ => {
                     self.count_part()?;
-                    self.deepest = self.depth;
+                    (self.deepest, self.values) = (self.depth, 0);
                     match self.part()? {
                         Entry::Part(part) => sink.part(part),
                         Entry::List(related) => {

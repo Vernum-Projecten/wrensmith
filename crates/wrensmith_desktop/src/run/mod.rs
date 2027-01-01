@@ -12,7 +12,7 @@ mod files;
 mod id;
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -28,6 +28,19 @@ const RUNNING: &str = "running";
 /// The end of the name of a marker that a run left on purpose: it came to its end, and a part
 /// of it had stopped before.
 const PROBLEM: &str = "problem";
+
+/// The end of the name of a marker that a run left on purpose: it came to its end, and could not write all the work
+/// of the person down.
+const LOST_WORK: &str = "lost-work";
+
+/// How the line of a file begins whose work the disk refused.
+const SURE: char = '-';
+
+/// How the line of a file begins whose work the disk did not answer for.
+const UNSURE: char = '?';
+
+/// The most bytes of a marker that are read.
+const LARGEST: u64 = 1 << 16;
 
 /// The end of the name of a marker that has no lock yet.
 const STARTING: &str = "starting";
@@ -53,8 +66,8 @@ pub struct Run {
     marker: PathBuf,
     logs: PathBuf,
     failed: AtomicBool,
-    /// Holds the lock.
-    _file: File,
+    /// Holds the lock. It is empty until work is lost.
+    file: File,
 }
 
 impl Run {
@@ -75,7 +88,7 @@ impl Run {
             marker,
             logs: folders.logs().to_owned(),
             failed: AtomicBool::new(false),
-            _file: file,
+            file,
         })
     }
 
@@ -120,6 +133,33 @@ impl Run {
         fs::rename(&self.marker, self.marker.with_extension(PROBLEM))
     }
 
+    /// Notes which files have work of the user that was not written down. The next start finds them in a
+    /// [`BadEnd`]. Call it before the run ends in any way.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the marker cannot be written, such as on a full disk. [`Run::end_with_lost_work`] still
+    /// tells that something is lost then.
+    pub fn note_lost_work(&self, files: &[LostWork]) -> io::Result<()> {
+        let mut text = String::new();
+        for lost in files {
+            text.push(if lost.is_sure { SURE } else { UNSURE });
+            // One line for each, also when a name has a line break in it.
+            text.push_str(&lost.file.replace(char::is_control, " "));
+            text.push('\n');
+        }
+        (&self.file).write_all(text.as_bytes())
+    }
+
+    /// Notes that this run comes to its end, and that work of the user is lost. Call it in place of [`Run::end`].
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`Run::end_with_problem`].
+    pub fn end_with_lost_work(&self) -> io::Result<()> {
+        fs::rename(&self.marker, self.marker.with_extension(LOST_WORK))
+    }
+
     /// Finds the runs that ended badly and were not [dismissed](BadEnd::dismiss), the newest
     /// first.
     ///
@@ -143,6 +183,11 @@ impl Run {
             } else if has_end(PROBLEM) {
                 let mut end = BadEnd::new(id, marker, &self.logs);
                 end.came_to_its_end = true;
+                ends.push(end);
+            } else if has_end(LOST_WORK) {
+                let mut end = BadEnd::new(id, marker, &self.logs);
+                end.came_to_its_end = true;
+                end.lost_work.get_or_insert_default();
                 ends.push(end);
             }
         }
@@ -179,6 +224,26 @@ fn lock_marker(folder: &Path, id: &RunId, marker: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Reads the names that [`Run::note_lost_work`] wrote.
+fn files_in(marker: &Path) -> Vec<LostWork> {
+    let mut bytes = Vec::new();
+    let read = File::open(marker).and_then(|file| file.take(LARGEST).read_to_end(&mut bytes));
+    if read.is_err() {
+        // NOTE: our own design; the bad end itself is still worth telling.
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let lines = text.lines().filter_map(|line| {
+        let (file, is_sure) = match line.strip_prefix(SURE) {
+            Some(file) => (file, true),
+            None => (line.strip_prefix(UNSURE)?, false),
+        };
+        let file = file.to_owned();
+        Some(LostWork { file, is_sure })
+    });
+    lines.collect()
+}
+
 /// Whether nobody holds the marker any more.
 fn is_abandoned(marker: &Path) -> bool {
     let Ok(file) = OpenOptions::new().write(true).open(marker) else {
@@ -191,6 +256,16 @@ fn is_abandoned(marker: &Path) -> bool {
     }
 }
 
+/// A file with work of the user that a run did not write down.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LostWork {
+    /// The file as the app named it. After a start it comes from a file, so make it safe before it is shown.
+    pub file: String,
+    /// Whether the disk refused the work. Otherwise the run ended before the disk said anything, and the work can be
+    /// there.
+    pub is_sure: bool,
+}
+
 /// An earlier run that did not end well.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BadEnd {
@@ -199,16 +274,19 @@ pub struct BadEnd {
     reports: Vec<PathBuf>,
     logs: Vec<PathBuf>,
     came_to_its_end: bool,
+    lost_work: Option<Vec<LostWork>>,
 }
 
 impl BadEnd {
     fn new(id: RunId, marker: PathBuf, logs: &Path) -> Self {
+        let lost = files_in(&marker);
         let mut end = Self {
             id,
             marker,
             reports: Vec::new(),
             logs: Vec::new(),
             came_to_its_end: false,
+            lost_work: (!lost.is_empty()).then_some(lost),
         };
         // NOTE: our own design; without a readable folder there is nothing to offer, and the
         // bad end itself is still worth telling.
@@ -234,6 +312,13 @@ impl BadEnd {
     #[must_use]
     pub const fn came_to_its_end(&self) -> bool {
         self.came_to_its_end
+    }
+
+    /// Returns the files with work that was not written down, when there was such work. The list is empty when nobody
+    /// knows which files.
+    #[must_use]
+    pub fn lost_work(&self) -> Option<&[LostWork]> {
+        self.lost_work.as_deref()
     }
 
     /// Returns the crash reports. There is none when the process was killed or crashed

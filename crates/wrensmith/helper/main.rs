@@ -5,10 +5,12 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes its run and the number of its process in the file `starts` beside it, see [`begin_run`], and each
-//! size of the view in `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
-//! `end_as_wanted`.
+//! `end_as_wanted`. A scene with `flat` in its name has no handles.
+
+mod hand;
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -20,10 +22,12 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject, PathInProject,
-    PixelSize, Reason, ReasonCode, Refusal, Text,
+    Asked, CameraStand, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject,
+    PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, SelectWhat, Selection, Text,
+    ViewState,
 };
-use wrensmith_project::ProjectRoot;
+
+use hand::Hand;
 
 /// Longer than any test. It ends a process that a test forgot.
 const LONG: Duration = Duration::from_secs(180);
@@ -35,14 +39,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let program = env::current_exe()?;
     let (run, _running) = begin_run(&program)?;
-    let starts = program.with_file_name("starts");
-    let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
-    // In one piece, because a test can read it at any moment.
-    starts.write_all(format!("{run} {}\n", process::id()).as_bytes())?;
-    let list = |name| {
-        let file = program.with_file_name(name);
-        OpenOptions::new().create(true).append(true).open(file)
-    };
+    add_line(&program, "starts", &format!("{run} {}", process::id()))?;
+    let list = |name| open_list(&program, name);
     let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
@@ -50,36 +48,37 @@ fn main() -> Result<(), Box<dyn Error>> {
     let link = join(&program)?;
     // Only the first engine never finds the folder.
     let lacks = !program.with_file_name("lacked").exists();
-    let mut project = None;
     // These get no answer.
     let mut open = Vec::new();
-    let mut unreadable = 0;
+    // The first input over each scene is that everything went up.
+    let (mut without, mut shown) = (0, None);
     let mut fading = None;
+    let mut hand = Hand::default();
     while let Some(message) = link.next_within(LONG) {
+        let Some(message) = hand.hear(message, &link)? else {
+            continue;
+        };
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
                 let Some(reply) = may_open(&link, reply, &program)? else {
                     crash();
                 };
                 end_as_wanted(&link, &program, Moment::Project)?;
-                project = Some(question.folder.open()?);
+                question.folder.open()?;
                 reply.give(Done::new());
             }
-            FromApp::Asked(Asked::LoadScene(question, reply)) => {
+            FromApp::Asked(Asked::ShowScene(piece, reply)) if piece.more > 0 => {
+                reply.give(Loaded::new(false));
+            }
+            FromApp::Asked(Asked::ShowScene(question, reply)) => {
+                shown = Some(question.scene.clone());
                 let scene = question.scene.as_str();
                 writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, Moment::Scene)?;
-                if scene.contains("slow") {
-                    File::create(program.with_file_name("asked"))?;
-                    wait(&program.with_file_name("goes-on"));
-                }
                 crash_because_of(scene, &program)?;
                 if scene.contains("waits") {
                     open.push(reply);
                     continue;
-                }
-                if scene.contains("prepares") {
-                    link.tell(Event::Preparing { goes_on: true })?;
                 }
                 if scene.contains("lacks") && lacks {
                     File::create(program.with_file_name("lacked"))?;
@@ -96,22 +95,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                 for problem in problems(&question.scene) {
                     link.tell(problem)?;
                 }
+                hand.show(&question.scene, &link)?;
                 if scene.contains("fading") {
                     fading = Some(question.scene.clone());
                 }
-                match load(project.as_ref(), question.scene.as_str()) {
-                    Ok(is_empty) => reply.give(Loaded::new(is_empty)),
-                    Err(why) => {
-                        reply.refuse(why);
-                        writeln!(list("refused")?, "{run}")?;
-                        unreadable += 1;
-                        if unreadable == 2 {
-                            end_as_wanted(&link, &program, Moment::SecondMistake)?;
-                        }
-                    }
+                reply.give(Loaded::new(false));
+            }
+            FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
+            FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
+            FromApp::Asked(Asked::Select(question, reply)) => {
+                add_line(&program, "selected", &format!("{:?}", question.what))?;
+                if let SelectWhat::Things(things) = question.what {
+                    reply.give(Selection::new(things));
                 }
             }
-            FromApp::Asked(Asked::CloseScene(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::End(_, reply)) => {
                 reply.give(Done::new());
                 break;
@@ -126,6 +123,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
+                if shown.is_none() && matches!(input, Input::AllReleased {}) {
+                    without += 1;
+                    add_line(&program, "without", &run.to_string())?;
+                }
+                if without == 2 {
+                    end_as_wanted(&link, &program, Moment::NoScene)?;
+                }
                 hear_key(&input, &link, &program, fading.as_ref())?;
             }
             FromApp::Gone(_) => break,
@@ -133,6 +137,32 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Opens a file beside the program, to write at its end.
+fn open_list(program: &Path, name: &str) -> io::Result<File> {
+    let file = program.with_file_name(name);
+    OpenOptions::new().create(true).append(true).open(file)
+}
+
+/// Writes a line in one piece, because a test can read it at any moment.
+fn add_line(program: &Path, name: &str, line: &str) -> io::Result<()> {
+    open_list(program, name)?.write_all(format!("{line}\n").as_bytes())
+}
+
+/// Looks at the ground at 3, 0, 0. The name `ponders` keeps the answer until the test lets it go on.
+fn view(scene: Option<&PathInProject>, program: &Path) -> ViewState {
+    if scene.is_some_and(|scene| scene.as_str().contains("ponders")) {
+        wait(&program.with_file_name("goes-on"));
+    }
+    let mut state = ViewState::default();
+    state.is_flat = scene.is_some_and(|scene| scene.as_str().contains("flat"));
+    let place = |x, y, z| Position::new(x, y, z).unwrap_or_default();
+    state.camera = CameraStand {
+        at: place(3., 4., 4.),
+        target: place(3., 2., 2.),
+    };
+    state
 }
 
 /// Takes the next number in the folder `runs`, which no other engine there gets. The system gives the number of
@@ -155,8 +185,7 @@ fn begin_run(program: &Path) -> io::Result<(usize, File)> {
     }
 }
 
-/// Hands the question back, or refuses the project when the test lets it go on. The answer about the scene
-/// and some news go before that.
+/// Hands the question back, or refuses the project when the test lets it go on. Some news go before that.
 fn may_open(
     link: &Link,
     reply: Reply<OpenProject>,
@@ -165,12 +194,7 @@ fn may_open(
     if wanted(program)?.as_deref() != Some("refuses") {
         return Ok(Some(reply));
     }
-    while let Some(message) = link.next_within(LONG) {
-        if let FromApp::Asked(Asked::LoadScene(_, scene)) = message {
-            scene.refuse(Refusal::SceneNotFound);
-            break;
-        }
-    }
+    File::create(program.with_file_name("asked"))?;
     wait(&program.with_file_name("goes-on"));
     link.tell(Event::Preparing { goes_on: true })?;
     reply.refuse(Refusal::ProjectNotReadable {
@@ -258,8 +282,13 @@ fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
     crash()
 }
 
-/// Crashes with some scenes: until a test repairs it, or the first time only.
+/// Waits with a slow scene until the test lets it go on. Crashes with some others: until a test repairs it, or the
+/// first time only.
 fn crash_because_of(scene: &str, program: &Path) -> io::Result<()> {
+    if scene.contains("slow") {
+        File::create(program.with_file_name("asked"))?;
+        wait(&program.with_file_name("goes-on"));
+    }
     if scene.contains("crash") && !program.with_file_name("repaired").exists() {
         crash();
     }
@@ -295,13 +324,13 @@ enum Moment {
     Scene,
     /// The key x goes down.
     Key,
-    /// It said a second time that it cannot read a scene, so nothing is in the view.
-    SecondMistake,
+    /// The app wanted a scene a second time and has none for it, so nothing is in the view.
+    NoScene,
 }
 
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
 /// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
-/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project,
+/// and `later` when the key x goes down or when there is no scene for the second time. `away` gives no reason and opens no project,
 /// `held` does so when the test lets it go on, and `refuses` says before that the project cannot be opened.
 fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
     let word = wanted(program)?;
@@ -316,7 +345,7 @@ fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn
         (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
         (Moment::Project, Some("early"))
         | (Moment::Scene, Some("shader"))
-        | (Moment::Key | Moment::SecondMistake, Some("later")) => ReasonCode::ShaderRefused,
+        | (Moment::Key | Moment::NoScene, Some("later")) => ReasonCode::ShaderRefused,
         _ => return Ok(()),
     };
     let why = Event::Problem {
@@ -393,13 +422,15 @@ fn odd(scene: &PathInProject) -> Vec<Event> {
     ]
 }
 
-/// Returns what is wrong with a scene, by its name.
+/// Returns what the engine says about a scene, by its name.
 fn problems(scene: &PathInProject) -> Vec<Event> {
     let name = scene.as_str();
     if name.contains("odd") {
         odd(scene)
     } else if name.contains("fading") {
         vec![wrong(scene)]
+    } else if name.contains("prepares") {
+        vec![Event::Preparing { goes_on: true }]
     } else {
         Vec::new()
     }
@@ -413,25 +444,6 @@ fn wrong(scene: &PathInProject) -> Event {
         text: Text::shortened("It is drawn wrong."),
         reason: Some(Reason::new(ReasonCode::WrongWithDirectX12)),
     }
-}
-
-/// Says whether nothing stands in the scene.
-fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<bool, Refusal> {
-    let project = project.ok_or(Refusal::NoProject)?;
-    let file = project
-        .resolve(scene)
-        .map_err(|_leads_out| Refusal::SceneNotFound)?;
-    if !file.absolute().is_file() {
-        return Err(Refusal::SceneNotFound);
-    }
-    if scene.contains("mistake") {
-        return Err(Refusal::SceneNotReadable {
-            problem: Text::shortened("a bracket is missing"),
-            line: Some(3),
-            reason: None,
-        });
-    }
-    Ok(scene.contains("empty"))
 }
 
 fn drawing(size: PixelSize, input: InputNumber) -> Result<Drawing, Box<dyn Error>> {

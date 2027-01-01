@@ -12,7 +12,7 @@ use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, MoveThings, ReasonCode, Refusal, SceneEdited, Text, ThingAt,
 };
-use wrensmith_scene::{Command, CommandError};
+use wrensmith_scene::{Command, CommandError, Gesture};
 
 use super::edits::answer;
 use super::words;
@@ -129,7 +129,12 @@ fn move_to(
     let author = words::author(&question.author).ok_or(Refusal::NotUnderstood)?;
     let done = room.edit(&question.scene, |opened| {
         let edits = drag::edits(opened.scene.document(), places);
-        let done = opened.scene.run(&Command::new(author, edits))?;
+        let command = Command::new(author, edits);
+        let command = match question.gesture {
+            Some(gesture) => command.during(Gesture(gesture)),
+            None => command,
+        };
+        let done = opened.scene.run(&command)?;
         Ok::<_, CommandError>((answer(&opened.scene, &done), done))
     });
     let done = done.ok_or(Refusal::SceneNotOpen)?;

@@ -7,7 +7,7 @@ use proptest::prelude::{any, prop, proptest};
 
 use super::{Abilities, Invitation, InvitationError, Protocols, Token, WhyNot, same_line};
 use crate::channel::Address;
-use crate::message::{LoadScene, OpenProject};
+use crate::message::{ForgetScene, OpenProject};
 use crate::wire::{read_body, write_body};
 
 fn invitation() -> Invitation {
@@ -95,8 +95,8 @@ fn a_token_is_only_itself() {
 
 #[test]
 fn an_engine_says_what_it_cannot_do() {
-    let abilities = Abilities::all().without::<LoadScene>();
-    assert!(!abilities.has::<LoadScene>());
+    let abilities = Abilities::all().without::<ForgetScene>();
+    assert!(!abilities.has::<ForgetScene>());
     assert!(abilities.has::<OpenProject>());
 }
 

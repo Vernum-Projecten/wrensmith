@@ -9,7 +9,7 @@
 use wrensmith_bsn::NotYet::{self, *};
 use wrensmith_bsn::{Limits, MistakeKind, not_yet, read};
 
-use crate::judge::bevy_reads;
+use crate::judge::{bevy_reads, compare};
 
 /// We read these, and Bevy does not yet.
 const ONLY_OURS: &[(&str, NotYet)] = &[
@@ -46,6 +46,27 @@ fn what_only_we_read_is_named() {
         let found = not_yet(text, Limits::default()).unwrap();
         assert_eq!(found.keys().collect::<Vec<_>>(), [what], "{text}");
         assert_eq!(bevy_reads(text), None, "Bevy reads {text} now");
+    }
+}
+
+/// The macro takes these out of a text as Rust does, and a file with them says something else.
+#[test]
+fn an_escape_of_rust_alone_is_named() {
+    for text in [
+        r#"A("\u{e9}")"#,
+        r#"A("\'")"#,
+        "A(\"one \\\n     two\")",
+        "A(\"one \\\r\n     two\")",
+    ] {
+        let found = not_yet(text, Limits::default()).unwrap();
+        assert_eq!(found.keys().collect::<Vec<_>>(), [&RustEscape], "{text}");
+        compare(text).unwrap();
+        assert!(bevy_reads(text).is_some(), "Bevy refuses {text} now");
+    }
+    // Rust and the file reader agree about these, and Rust refuses the last two.
+    for text in [r#"A("\n \" \\ \x41 \\u{e9}")"#, r#"A("\u \q")"#] {
+        let found = not_yet(text, Limits::default()).unwrap();
+        assert_eq!(found.len(), 0, "{text}");
     }
 }
 

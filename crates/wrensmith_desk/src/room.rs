@@ -178,17 +178,22 @@ impl Room {
             let before = self.drag.as_ref().map(Drag::number);
             self.work_on_drag();
             let has_ended = before.is_some() && before != self.drag.as_ref().map(Drag::number);
-            let front = self.scenes.front();
-            let front = front.map(|opened| opened.scene.document());
-            for news in self.view.work(front, &self.waker) {
-                self.tell(news);
-            }
+            self.tell_the_view();
             if !self.ask_about_drag() && !has_ended {
                 break;
             }
         }
         self.watch_the_files();
         self.tell_the_app();
+    }
+
+    /// Gives the engine what is new. Whoever hears of a change can then ask the engine about it.
+    pub(crate) fn tell_the_view(&mut self) {
+        let front = self.scenes.front();
+        let front = front.map(|opened| opened.scene.document());
+        for news in self.view.work(front, &self.waker) {
+            self.tell(news);
+        }
     }
 
     /// Returns how long the desk may rest when nobody rings.

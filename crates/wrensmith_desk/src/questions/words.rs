@@ -5,6 +5,7 @@
 //!
 //! An agent can be of another version, and the scene is not. So each has its own.
 
+use wrensmith_bsn::MistakeKind;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,
@@ -209,6 +210,9 @@ fn explain(error: &EditError) -> Trouble {
         EditError::PartIsThere(thing) => of_thing(ReasonCode::PartIsThere, thing),
         EditError::NameIsTaken(thing) => of_thing(ReasonCode::NameIsTaken, thing),
         EditError::NameIsNeeded(thing) => of_thing(ReasonCode::NameIsNeeded, thing),
+        EditError::Text(mistake) if mistake.kind == MistakeKind::TooManyValues => {
+            explain_mistake(mistake)
+        }
         EditError::Text(mistake) => {
             let text = format!("{} {}", sentence(error), explain_mistake(mistake).text);
             Trouble::new(ReasonCode::TextRefused, text).with(&mistake.sign)

@@ -61,9 +61,9 @@ fn drags_of_many_things() -> Outcome {
         };
         engine.ask(question, LONG).wait()
     };
-    // The list, the camera and the sun of the scene come before the cubes.
+    // The camera and the sun of the scene come before the cubes.
     let all = select(SelectWhat::All)?.things;
-    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 4).collect();
+    let cubes: Vec<ThingNumber> = all.into_iter().filter(|thing| thing.0 > 2).collect();
     println!("{THINGS} things, 2560 by 1600, the middle one of the times");
     for count in [1, 1000, THINGS] {
         // From the middle, so that the handles are in the view.
@@ -99,6 +99,8 @@ fn drag(app: &App, drawing: &Drawing) -> Outcome {
     app.opened.drag_begins(press, false);
     let (mut sent, mut times) = (VecDeque::new(), Vec::new());
     let (mut pictures, mut number) = (0.0_f64, 0.0_f32);
+    // The pictures that show no newer place of the pointer than the one before.
+    let (mut again, mut newest) = (0.0_f64, None);
     let began = Instant::now();
     let mut next = began;
     while began.elapsed() < DRAG {
@@ -112,6 +114,10 @@ fn drag(app: &App, drawing: &Drawing) -> Outcome {
         }
         if let Some(picture) = engine.picture() {
             pictures += 1.0;
+            if newest == Some(picture.input()) {
+                again += 1.0;
+            }
+            newest = Some(picture.input());
             while let Some((_, at)) = sent.pop_front_if(|(input, _)| *input <= picture.input()) {
                 times.push(at.elapsed());
             }
@@ -132,6 +138,9 @@ fn drag(app: &App, drawing: &Drawing) -> Outcome {
     let undo = Instant::now();
     app.undo()?;
     println!("  pictures a second   {:.0}", pictures / took);
+    println!(
+        "  without a new place {again:.0} of {pictures:.0}, for {number:.0} places of the pointer"
+    );
     println!("  pointer to picture  {}", spread(&mut times));
     println!("  release to edit     {edited:.1?}");
     println!("  undo                {:.1?}", undo.elapsed());

@@ -11,7 +11,8 @@ use super::{
 use crate::app::AskError;
 use crate::app::waits::Task;
 use crate::message::{
-    CloseProject, Done, Event, Leaving, LoadScene, PathInProject, Reason, ReasonCode, Refusal, Text,
+    CloseProject, Done, Event, Leaving, Loaded, PathInProject, Reason, ReasonCode, Refusal,
+    ShowScene, Text,
 };
 use crate::queue::Next;
 use crate::wire::{LARGEST_MESSAGE, Reader, Rubbish};
@@ -198,9 +199,16 @@ fn the_scene_that_the_engine_blames_is_the_only_suspect() -> Outcome {
     let (app, engine) = meet(NO_PULSE)?;
     let scene = |name: &str| PathInProject::try_from(name.to_owned());
     for name in ["a.bsn", "b.bsn"] {
-        let scene = scene(name)?;
-        let answer = app.ask(LoadScene { scene }, LONG);
-        engine.say(Kind::Answer, engine.hear(Kind::Question)?, &Done::new())?;
+        let piece = ShowScene {
+            scene: scene(name)?,
+            version: 1,
+            at: 0,
+            more: 0,
+            piece: Vec::new().into(),
+        };
+        let answer = app.ask(piece, LONG);
+        let number = engine.hear(Kind::Question)?;
+        engine.say(Kind::Answer, number, &Loaded::new(false))?;
         answer.wait()?;
     }
     let problem = |file, code| {

@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Save, undo and redo for the scene in the view: in the menus, by key and in the bar at the top.
+//!
+//! The whole window hears them. A text that has the focus takes undo and redo for itself first.
+
+use std::cell::Cell;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Redo, Undo};
+use gpui_kit::component::{Sizable, h_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    Action, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    Subscription, Window, actions, div, rems,
+};
+use wrensmith_link::message::{PathInProject, SceneFile};
+
+use super::open::{OpenScenes, Opened};
+use crate::bars::{self, Spot};
+use crate::language::Text;
+use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
+use crate::pieces::WithTip;
+use crate::project::Project;
+use crate::projects;
+
+actions!(
+    scene,
+    [
+        /// Writes the scene in the view to its file.
+        Save,
+    ]
+);
+
+/// A narrower window has no room for the buttons, and the menus have them too.
+const NARROW: f32 = 64.;
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    menus.item_with_keys(
+        Place(MenuName::File, 60, 10),
+        Text::new("scene.save"),
+        Save,
+        "mod-s",
+    );
+}
+
+/// What the commands can do with the scene in the view.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Can {
+    save: bool,
+    undo: bool,
+    redo: bool,
+}
+
+impl Can {
+    /// Returns nothing while no open scene is in the view.
+    fn of(project: &Entity<Project>, cx: &App) -> Option<Self> {
+        let engine = project.read(cx).engine().read(cx);
+        let (scenes, scene) = (engine.scenes().read(cx), engine.scene_in_view()?);
+        match scenes.get(scene)? {
+            Opened::IsOpen(state) => Some(Self {
+                save: state.is_unsaved || state.file == SceneFile::Gone,
+                // Undo takes a drag back too, and the first one of a scene is no step yet.
+                undo: state.undo.is_some() || scenes.dragged(scene).is_some(),
+                redo: state.redo.is_some(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Whether an open scene is in the view.
+pub(super) fn has_scene(project: &Entity<Project>, cx: &App) -> bool {
+    Can::of(project, cx).is_some()
+}
+
+/// Says why a command can do nothing now.
+pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) -> Option<Text> {
+    if !action.partial_eq(&Save) {
+        return None;
+    }
+    match Can::of(project, cx) {
+        None => Some(Text::new("scene.no_scene")),
+        Some(can) => (!can.save).then(|| Text::new("scene.all_saved")),
+    }
+}
+
+/// Draws a view again when the commands can do something else than before.
+pub(crate) fn follow<V: 'static>(
+    project: &Entity<Project>,
+    cx: &mut Context<V>,
+) -> [Subscription; 2] {
+    let engine = project.read(cx).engine().clone();
+    let scenes = engine.read(cx).scenes().clone();
+    let look = || {
+        let last = Cell::new(Can::of(project, cx));
+        let project = project.clone();
+        move |cx: &mut Context<V>| {
+            let now = Can::of(&project, cx);
+            if last.replace(now) != now {
+                cx.notify();
+            }
+        }
+    };
+    let (of_engine, of_scenes) = (look(), look());
+    [
+        cx.observe(&engine, move |_, _, cx| of_engine(cx)),
+        cx.observe(&scenes, move |_, _, cx| of_scenes(cx)),
+    ]
+}
+
+/// Does something with the scene in the view.
+fn act(
+    project: &Entity<Project>,
+    what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>),
+) -> impl Fn(&mut App) + 'static {
+    let project = project.clone();
+    move |cx| {
+        let engine = project.read(cx).engine().read(cx);
+        let Some(scene) = engine.scene_in_view().cloned() else {
+            return;
+        };
+        let scenes = engine.scenes().clone();
+        scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
+    }
+}
+
+/// Whether a text has the focus.
+///
+/// NOTE: gpui-base 1.2.0, `InputBaseState::undo`: a text without a step hands undo on to the window.
+fn is_in_text(window: &Window) -> bool {
+    window.context_stack().iter().any(|it| it.contains("Input"))
+}
+
+/// Lets a window hear the commands. One that would do nothing has no handler, so the menus show it grey.
+pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
+    element: E,
+    project: &Entity<Project>,
+    cx: &App,
+) -> E {
+    let Some(can) = Can::of(project, cx) else {
+        return element;
+    };
+    let save = act(project, OpenScenes::save_shown);
+    let undo = act(project, OpenScenes::undo);
+    let redo = act(project, OpenScenes::redo);
+    element
+        .when(can.save, |it| it.on_action(move |_: &Save, _, cx| save(cx)))
+        .when(can.undo, |it| {
+            it.on_action(move |_: &Undo, window, cx| {
+                if !is_in_text(window) {
+                    undo(cx);
+                }
+            })
+        })
+        .when(can.redo, |it| {
+            it.on_action(move |_: &Redo, window, cx| {
+                if !is_in_text(window) {
+                    redo(cx);
+                }
+            })
+        })
+}
+
+/// The buttons in the bar at the top. They are about the scene, also while a text has the focus.
+struct EditBar {
+    /// Nothing in the start screen.
+    project: Option<Entity<Project>>,
+    _changes: Option<[Subscription; 2]>,
+}
+
+pub(super) fn add(cx: &mut App) {
+    bars::add(
+        Spot::Edit,
+        |window, cx: &mut Context<EditBar>| {
+            let project = projects::of_window(window, cx);
+            let changes = project.as_ref().map(|project| follow(project, cx));
+            EditBar {
+                project,
+                _changes: changes,
+            }
+        },
+        cx,
+    );
+}
+
+impl Render for EditBar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
+        let project = self.project.as_ref().filter(|_| !is_narrow);
+        // Without a scene there is nothing to save, and a bar shows only what works.
+        let Some((project, can)) = project.and_then(|it| Some((it, Can::of(it, cx)?))) else {
+            return div().into_any_element();
+        };
+        let button = |id, icon, name: Text, keys: &dyn Action, off: Option<Text>| {
+            let button = Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .accessibility_label(name);
+            match off {
+                None => button.with_tip_and_keys(name, keys, WINDOW_CONTEXT),
+                Some(_) => button.off_because(off),
+            }
+        };
+        let save = act(project, OpenScenes::save_shown);
+        let undo = act(project, OpenScenes::undo);
+        let redo = act(project, OpenScenes::redo);
+        let off = |can: bool, why| (!can).then_some(why);
+        h_flex()
+            .flex_row_dir(cx)
+            .child(
+                button(
+                    "bar-save",
+                    IconName::Save,
+                    Text::new("scene.save"),
+                    &Save,
+                    off(can.save, Text::new("scene.all_saved")),
+                )
+                .on_click(move |_, _, cx| save(cx)),
+            )
+            .child(
+                button(
+                    "bar-undo",
+                    IconName::Undo2,
+                    Text::new("menu.edit.undo"),
+                    &Undo,
+                    off(can.undo, Text::new("scene.no_undo")),
+                )
+                .on_click(move |_, _, cx| undo(cx)),
+            )
+            .child(
+                button(
+                    "bar-redo",
+                    IconName::Redo2,
+                    Text::new("menu.edit.redo"),
+                    &Redo,
+                    off(can.redo, Text::new("scene.no_redo")),
+                )
+                .on_click(move |_, _, cx| redo(cx)),
+            )
+            .into_any_element()
+    }
+}

@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use crate::read::read_notes;
 use crate::{Limits, Mistake, Sink};
 
-/// Something that the reader of Bevy 0.21 refuses, as it was merged on 15 October 2026.
+/// Something that the reader of Bevy 0.21 refuses or reads in another way than the macro, as it was merged on
+/// 15 October 2026.
 ///
 /// The macro `bsn!` of Bevy 0.20.1 has all of it, except where a repair is named.
 /// <https://github.com/bevyengine/bevy/pull/26043>
@@ -50,6 +51,9 @@ pub enum NotYet {
     /// `\x` before a letter outside of ASCII, which ends the program. Repair:
     /// <https://github.com/bevyengine/bevy/pull/27279>.
     HexEscape,
+    /// `\u{e9}`, `\'` or a `\` at the end of a line in a text. The macro reads them as Rust does. The file reader
+    /// takes them letter for letter, and so do we.
+    RustEscape,
     /// A `--` at the top, for a second thing. Bevy reads the first, and says nothing about the others. An
     /// error comes with <https://github.com/bevyengine/bevy/pull/27280>. The macro `bsn_list!`
     /// takes several.
@@ -92,7 +96,7 @@ struct Nothing;
 
 impl Sink<'_> for Nothing {}
 
-/// Finds what the reader of Bevy 0.21 would refuse in a scene. Only the editor needs this.
+/// Finds what the reader of Bevy 0.21 would refuse in a scene, or read in another way than the macro. Only the editor needs this.
 ///
 /// # Errors
 ///

@@ -167,7 +167,6 @@ Added on 2026-12-30 with saving.
   the name by which it is open (`OpenAs`). Two would go over the edits of each other.
 - **Closing never loses an edit by itself.** Closing a scene, closing the project and opening another one wait for
   the saves on their way. When a scene has unsaved edits then, nothing closes, and the answer names the
-  scenes (`HasUnsavedEdits`). The app asks the person, and sends the question again with
-  `UnsavedEdits::ThrowAway`. The engine cannot know whether the app heard already of a save that failed or of
-  an edit of an agent, so no order of messages may decide this.
+  scenes. The app asks the person, and hands these scenes back with `Unsaved::ThrowAway`. An edit that came in between
+  keeps them open, so no order of messages decides this.
 - **A newer Wrensmith wrote them:** they stay untouched, the scene comes from its file, and the user hears it.

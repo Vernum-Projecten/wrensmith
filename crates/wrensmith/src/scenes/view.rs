@@ -6,22 +6,25 @@
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt;
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
-    ScaledPixels, Size, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
-    point,
+    ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
+    canvas, div, point,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
 use super::inputs::{self, Held};
-use super::name;
+use super::{name, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::Document;
 use crate::project::Project;
+
+/// Where the keys of the view count. A text field over it keeps its own.
+pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
 
 /// The tab of one scene.
 pub(super) struct SceneView {
@@ -34,6 +37,8 @@ pub(super) struct SceneView {
     /// The picture on the screen. It stays while the engine starts again.
     picture: Option<Arc<RenderImage>>,
     pub(super) held: Held,
+    /// Where the words about the file are, when they need more room than there is.
+    pub(super) words: ScrollHandle,
     _changes: Vec<Subscription>,
 }
 
@@ -46,6 +51,7 @@ impl SceneView {
     ) -> Self {
         let engine = project.read(cx).engine().clone();
         let screen = engine.read(cx).screen().clone();
+        let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
         Self {
@@ -59,6 +65,7 @@ impl SceneView {
                 cx.observe_in(&screen, window, |this, _, window, cx| {
                     this.take_picture(window, cx);
                 }),
+                cx.observe(&scenes, |_, _, cx| cx.notify()),
                 // The project can be trusted while this tab is open.
                 cx.observe(&project, |_, _, cx| cx.notify()),
                 cx.observe_window_visibility(window, |this, _, window, cx| {
@@ -69,9 +76,11 @@ impl SceneView {
                 cx.on_focus_in(&focus, window, |_, window, cx| {
                     cx.defer_in(window, Self::tell);
                 }),
-                cx.on_focus_out(&focus, window, |this, _, window, cx| {
-                    this.tell_focus(window, cx);
+                // The buttons over the picture are in the same part, and their keys are not for the engine.
+                cx.on_focus(&focus, window, |_, window, cx| {
+                    cx.defer_in(window, Self::tell_focus);
                 }),
+                cx.on_blur(&focus, window, Self::tell_focus),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
@@ -85,6 +94,7 @@ impl SceneView {
             is_in_front: false,
             picture: None,
             held: Held::default(),
+            words: ScrollHandle::default(),
         }
     }
 
@@ -127,7 +137,7 @@ impl SceneView {
     pub(super) fn is_live(&self, cx: &App) -> bool {
         let engine = self.engine.read(cx);
         self.picture.is_some()
-            && matches!(engine.status(&self.scene), Status::IsOpen { .. })
+            && matches!(engine.status(&self.scene, cx), Status::IsOpen { .. })
             && engine.screen().read(cx).shows(&self.scene)
     }
 }
@@ -173,8 +183,12 @@ impl Render for SceneView {
                 }
             },
         );
+        let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
+        let has_selection = !self.engine.read(cx).selected(&self.scene).is_empty();
         let card = self.card(window, cx);
-        div()
+        let file = self.about_the_file(cx);
+        let view = div()
+            .key_context("SceneView")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
@@ -194,7 +208,25 @@ impl Render for SceneView {
                     // An old picture is no scene that a person can work in.
                     .when(!is_live, |view| view.opacity(0.35)),
             )
-            .children(card)
+            .children(card);
+        // The bar is beside the view for the keyboard, so the engine hears no key that is for a button.
+        let view = div()
+            .flex_1()
+            .w_full()
+            .min_h_0()
+            .relative()
+            .map(|view| match tool {
+                Some(tool) => tools::handle(view, tool, has_selection, cx),
+                None => view,
+            })
+            .child(view)
+            .children(tool.map(|tool| tools::bar(tool, cx)));
+        v_flex()
+            .relative()
+            .size_full()
+            .child(self.save_news(cx))
+            .children(file)
+            .child(view)
     }
 }
 

@@ -12,7 +12,7 @@ use gpui_kit::{
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels,
     ScrollDelta, ScrollEvent, Window,
 };
-use wrensmith_link::message::{Button, Input, Key, Modifiers, Point, Scroll};
+use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
 use super::view::SceneView;
 
@@ -22,6 +22,10 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
+    /// The steps of the key that is down, which are one step of undo.
+    pub(super) gesture: Option<u64>,
+    /// The press of the left button that is down.
+    drag: Option<InputNumber>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
@@ -29,9 +33,17 @@ pub(super) struct Held {
     has_platform: bool,
 }
 
+impl Held {
+    /// Whether the engine hears the keys now, such as for a flight. One that is still down when the button goes up
+    /// belongs to the engine until it goes up too.
+    pub(super) const fn is_busy(&self) -> bool {
+        !self.buttons.is_empty() || !self.keys.is_empty()
+    }
+}
+
 impl SceneView {
-    fn give(&self, input: Input, cx: &Context<Self>) {
-        self.engine.read(cx).input(&self.scene, input);
+    fn give(&self, input: Input, cx: &Context<Self>) -> Option<InputNumber> {
+        self.engine.read(cx).input(&self.scene, input)
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
@@ -64,7 +76,20 @@ impl SceneView {
             MouseButton::Navigate(NavigationDirection::Back) => Button::Back,
             MouseButton::Navigate(NavigationDirection::Forward) => Button::Forward,
         };
-        self.give(Input::Button { button, down }, cx);
+        let number = self.give(Input::Button { button, down }, cx);
+        if button != Button::Left {
+            return;
+        }
+        // The desk makes one edit of a whole drag.
+        let scenes = self.engine.read(cx).scenes().read(cx);
+        if down {
+            self.held.drag = number;
+            if let Some(press) = number {
+                scenes.drag_begins(press);
+            }
+        } else if let Some(press) = self.held.drag.take() {
+            scenes.drag_ends(press);
+        }
     }
 
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -92,6 +117,7 @@ impl SceneView {
     }
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
+        self.held.gesture = None;
         if let Some(key) = Key::of(&event.keystroke.key) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
@@ -141,8 +167,8 @@ impl SceneView {
     }
 
     /// Tells the engine whether the keyboard belongs to this view, when that is new.
-    pub(super) fn tell_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let has = window.is_window_active() && self.focus.contains_focused(window, cx);
+    pub(super) fn tell_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has = window.is_window_active() && self.focus.is_focused(window);
         let down = modifiers(window.modifiers());
         let scene = &self.scene;
         let is_new = self.engine.update(cx, |engine, _| {
@@ -155,6 +181,7 @@ impl SceneView {
         if is_new {
             // Without the focus no key is down for the engine.
             self.held.keys.clear();
+            self.held.gesture = None;
         }
     }
 

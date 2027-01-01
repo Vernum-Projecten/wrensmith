@@ -7,7 +7,9 @@ use std::fs;
 
 use tempfile::tempdir;
 use wrensmith_project::ProjectRoot;
-use wrensmith_scene::file::{Fingerprint, Look, ReadError, Recovery, SaveSceneError, look, read};
+use wrensmith_scene::file::{
+    Fingerprint, Look, ReadError, Recovery, SaveSceneError, SceneName, look, read,
+};
 use wrensmith_scene::{OpenScene, ReadAgainError};
 
 use crate::{Outcome, named, run, set};
@@ -169,7 +171,8 @@ fn a_file_that_comes_back_is_taken_when_nobody_edited_the_scene() -> Outcome {
     // It can go again before somebody looks.
     scene.file_is_gone();
     // A crash in between changes nothing.
-    let mut back = Recovery::open(Recovery::of(&scene, "a.bsn").bytes())?.scene;
+    let mut back =
+        Recovery::open(Recovery::of(&scene, &SceneName::new("a.bsn", None)).bytes())?.scene;
     for scene in [&mut scene, &mut back] {
         scene.read_again(new)?;
         assert_eq!(scene.document().write(), new);
@@ -219,7 +222,7 @@ fn a_scene_that_comes_back_knows_its_saves() -> Outcome {
     run(&mut scene, set(a, "Size", "0", "2"))?;
     let save = scene.to_save();
     run(&mut scene, set(a, "Size", "0", "3"))?;
-    let back = Recovery::open(Recovery::of(&scene, "a.bsn").bytes())?.scene;
+    let back = Recovery::open(Recovery::of(&scene, &SceneName::new("a.bsn", None)).bytes())?.scene;
     assert!(back.has_unsaved_edits());
     for text in ["#A Size(1)\n", save.text()] {
         fs::write(path.absolute(), text)?;
@@ -236,8 +239,11 @@ fn damaged_edits_are_put_aside() -> Outcome {
     let scene = OpenScene::from_file(SCENE)?;
     let mut places = Vec::new();
     for _ in 0..3 {
-        Recovery::of(&scene, "/a/Door.bsn").save(folder.path())?;
-        places.push(Recovery::put_aside(folder.path(), "/a/Door.bsn")?);
+        Recovery::of(&scene, &SceneName::new("/a/Door.bsn", None)).save(folder.path())?;
+        places.push(Recovery::put_aside(
+            folder.path(),
+            &SceneName::new("/a/Door.bsn", None),
+        )?);
     }
     assert_eq!(Recovery::left_behind(folder.path())?.len(), 0);
     places.dedup();
@@ -245,7 +251,7 @@ fn damaged_edits_are_put_aside() -> Outcome {
     for place in places {
         assert!(Recovery::read(&place).is_ok(), "{}", place.display());
     }
-    assert!(Recovery::put_aside(folder.path(), "/a/Door.bsn").is_err());
+    assert!(Recovery::put_aside(folder.path(), &SceneName::new("/a/Door.bsn", None)).is_err());
     Ok(())
 }
 

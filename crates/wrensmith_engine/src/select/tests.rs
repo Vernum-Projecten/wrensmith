@@ -25,7 +25,7 @@ use wrensmith_link::message::{
     Button, CameraMove, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat,
     ViewChange, ViewSide,
 };
-use wrensmith_scene::{Author, Command};
+use wrensmith_scene::Edit;
 
 use super::{Bodies, COLOUR, EDGE, Marks, Twin};
 use crate::pace::tests::round;
@@ -167,23 +167,12 @@ fn a_lamp_is_found_by_its_mark() {
     assert!(table.selected().is_empty(), "its mark is hidden");
 }
 
-/// The app can take it away, or another program in a file that the engine reads itself.
 #[test]
 fn what_is_gone_is_not_selected_any_more() {
-    let edit = |table: &Table| wrensmith_scene::Edit::Remove {
-        things: vec![table.thing("Front")],
-    };
-    let mut held = Table::held(&things(), &[]);
-    held.select(&["Front", "Side"]);
-    held.edits(vec![edit(&held)]);
-    assert_eq!(held.selected(), ["Side"]);
-
     let mut table = table();
     table.select(&["Front", "Side"]);
-    let command = Command::new(Author::Person, vec![edit(&table)]);
-    scene::edit(table.app.world_mut(), &table.path, |scene| {
-        scene.run(&command).expect("an edit").changes
-    });
+    let things = vec![table.thing("Front")];
+    table.edits(vec![Edit::Remove { things }]);
     assert_eq!(table.selected(), ["Side"]);
 }
 
@@ -241,23 +230,20 @@ fn everything_without_a_body_has_a_mark_also_after_opening_again() {
     let other = other.expect("a path");
     let everything = [Vec2::splat(2.0), SIZE - 2.0];
     let open = |table: &mut Table| {
-        scene::add(table.app.world_mut(), scene::opened(&path, &signs()));
-        table.rounds(4);
+        table.show(&path, &signs());
     };
     open(&mut table);
     for how in 0..3 {
         match how {
             0 => {}
             1 => {
-                scene::close(table.app.world_mut(), &path).expect("it was open");
+                scene::forget(table.app.world_mut(), &path);
                 table.rounds(2);
                 open(&mut table);
             }
             _ => {
-                scene::add(table.app.world_mut(), scene::opened(&other, "#Nothing"));
-                table.rounds(4);
-                assert!(scene::show_open(table.app.world_mut(), &path));
-                table.rounds(4);
+                table.show(&other, "#Nothing");
+                open(&mut table);
             }
         }
         // Nothing hidden is found, neither by a box nor by a click.
@@ -533,7 +519,7 @@ fn a_closed_scene_leaves_no_picture_behind() {
     let has_picture = |table: &Table| table.app.world().resource::<Assets<Image>>().contains(id);
     assert!(has_picture(&table));
     let path = table.path.clone();
-    scene::close(table.app.world_mut(), &path).expect("it was open");
+    scene::forget(table.app.world_mut(), &path);
     table.rest();
     assert!(!has_picture(&table));
 }

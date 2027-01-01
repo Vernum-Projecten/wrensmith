@@ -9,6 +9,8 @@ mod edits;
 mod engine;
 mod files;
 mod folder;
+mod gestures;
+mod reading;
 mod turns;
 mod view;
 

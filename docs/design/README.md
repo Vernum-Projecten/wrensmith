@@ -197,6 +197,12 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### The 3D view stopped, and the scene was refused
+
+One card says both. What you can do something about first stands first, and its button also opens the scene again. Requirements: Q-12.
+
+![A card in the place of the picture: the 3D view does not run, with a button to start it again, and below a line the scene that cannot be opened, with the mistake in its file](view-and-scene.jpg)
+
 ### The folder of the project is away
 
 The folder was moved, or its disk is not connected. The app asks nothing and opens the scene when the folder is back. Requirements: PRJ-4.
@@ -542,6 +548,14 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 Another program changed a file you are working on. Requirements: SAV-4.
 
 ![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
+
+### A scene whose file is gone
+
+Another program moved or deleted the file of an open scene. The app has the last copy, keeps the picture, and writes the file again when you want that. Requirements: SAV-2, SAV-4.
+
+![A bar above the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
+
+![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
 ### Another folder in the place of a project
 

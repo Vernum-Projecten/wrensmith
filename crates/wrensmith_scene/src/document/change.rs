@@ -194,6 +194,13 @@ impl Tree {
     /// Makes a change, and returns the one that takes it back.
     pub(crate) fn apply(&mut self, change: Change, seen: &mut Seen) -> Result<Change, Broken> {
         seen.touch(&change);
+        self.names_go(&change);
+        let back = self.make(change, seen)?;
+        self.names_come(&back);
+        Ok(back)
+    }
+
+    fn make(&mut self, change: Change, seen: &mut Seen) -> Result<Change, Broken> {
         match change {
             Change::Frame { thing, frame } => self.set_frame(thing, frame),
             Change::Tail { list, tail } => {

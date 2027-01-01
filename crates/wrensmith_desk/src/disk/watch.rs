@@ -13,7 +13,7 @@ use std::thread::{self, Thread};
 use std::time::{Duration, SystemTime};
 
 use tracing::error;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{PathInProject, UnixMillis};
 use wrensmith_project::ProjectPath;
 use wrensmith_scene::file::{Known, Look, ReadError, look};
 
@@ -32,6 +32,8 @@ pub(super) struct Seen {
     /// What the scene knew of its file then.
     pub(super) known: Known,
     pub(super) look: Result<Look, ReadError>,
+    /// When the file was written last.
+    pub(super) saved_at: Option<UnixMillis>,
 }
 
 /// The thread that looks. It rests while no scene is open.
@@ -78,6 +80,13 @@ impl State {
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::Gone,
             Err(_) => Self::Unknown,
+        }
+    }
+
+    fn saved_at(self) -> Option<UnixMillis> {
+        match self {
+            Self::There { changed, .. } => changed.and_then(UnixMillis::of),
+            Self::Gone | Self::Unknown => None,
         }
     }
 }
@@ -164,13 +173,14 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, bell: &Bell) {
         let to_look = round(&list);
         let is_empty = to_look.is_none();
         drop(list);
-        for (path, number, place, known) in to_look.into_iter().flatten() {
+        for (path, number, place, known, saved_at) in to_look.into_iter().flatten() {
             let look = look(&place, &known);
             let seen = Seen {
                 path,
                 number,
                 known,
                 look,
+                saved_at,
             };
             if tell.send(seen).is_err() {
                 return;
@@ -185,7 +195,7 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, bell: &Bell) {
     }
 }
 
-type ToLook = Vec<(PathInProject, u64, ProjectPath, Known)>;
+type ToLook = Vec<(PathInProject, u64, ProjectPath, Known, Option<UnixMillis>)>;
 
 /// Asks the system about each file, and returns the ones to read. Returns nothing when there are no
 /// files.
@@ -213,7 +223,8 @@ fn round(watched: &Mutex<Vec<Watched>>) -> Option<ToLook> {
         if is_still && file.looked != Some(state) {
             // Nobody knows when an unknown one changes, so it is asked for again each time.
             file.looked = (state != State::Unknown).then_some(state);
-            to_look.push((file.path.clone(), number, place, file.known.clone()));
+            let known = file.known.clone();
+            to_look.push((file.path.clone(), number, place, known, state.saved_at()));
         }
     }
     Some(to_look)

@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Adding something to the scene in the view.
+
+use super::kept::wait_without;
+use super::*;
+
+fn open_add(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
+    wait_id("add", cx);
+}
+
+#[gpui_kit::test]
+fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    let scene = folder.join("assets/herd.bsn");
+    let text = || fs::read_to_string(&scene).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    open_add(window, cx);
+    wait_words("Spotlight", cx);
+    for key in ["c", "u", "b", "enter"] {
+        press(window, key, cx);
+    }
+    wait_words("herd.bsn, Not saved yet", cx);
+    wait_so("the selection", cx, |_| {
+        fs::read_to_string(desk.path("programs/selected")).is_ok_and(|it| it.contains("Things"))
+    });
+    assert!(folder.join("assets/models/shapes.gltf").is_file());
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    assert!(text().contains("#Cube") && text().contains("x: 3.0, y: 0.5, z: 0.0"));
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    assert_eq!(text(), HUT);
+}
+
+/// The view takes its time, and the person presses again meanwhile.
+#[gpui_kit::test]
+fn two_presses_open_one_list(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["ponders.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("ponders.bsn", window, cx);
+    wait_for("the picture", cx, draws("ponders.bsn"));
+    for _ in 0..2 {
+        press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
+    }
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    wait_id("add", cx);
+    press(window, "escape", cx);
+    wait_so("the end of the list", cx, |cx| {
+        look(window, cx, |window| window.find_all("add").is_empty()) == Some(true)
+    });
+    // It opens again afterwards.
+    open_add(window, cx);
+}
+
+#[gpui_kit::test]
+fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["flat.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("flat.bsn", window, cx);
+    wait_for("the picture", cx, draws("flat.bsn"));
+    open_add(window, cx);
+    wait_words("and this one is in 2D", cx);
+    press(window, "enter", cx);
+    press(window, "escape", cx);
+    assert!(!folder.join("assets/models").exists());
+}

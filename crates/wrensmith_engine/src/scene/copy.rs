@@ -8,13 +8,13 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use tracing::warn;
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, Refusal, SceneText,
-    ShowScene, ValueInside,
+    ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, ReadValues, Refusal,
+    SceneText, ShowScene, ThingValues, ValueInside,
 };
-use wrensmith_scene::{Document, FieldPath, Handover, ThingId, Types as _};
+use wrensmith_scene::{Document, Handover, MissingValue, ThingId, Types as _};
 
 use super::types::KnownTypes;
-use super::{Files, Scenes, ShownScene, shown};
+use super::{Files, ShownScene, shown};
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
@@ -23,7 +23,7 @@ use crate::tools;
 /// The most values that one question may have.
 const MOST_VALUES: usize = 10_000;
 
-/// The scene in the view, when the app holds it.
+/// The scene in the view. The app holds it and all the others.
 #[derive(Debug, Default, Resource)]
 pub(crate) struct SceneCopy {
     now: Option<Following>,
@@ -65,10 +65,9 @@ impl SceneCopy {
     }
 }
 
-/// Returns the scene in the view, whoever holds it.
+/// Returns the scene in the view.
 pub(crate) fn in_view(world: &World) -> Option<&PathInProject> {
-    let copy = world.resource::<SceneCopy>().shown();
-    copy.or_else(|| world.resource::<Scenes>().shown())
+    world.resource::<SceneCopy>().shown()
 }
 
 /// Finds a scene for a question about it.
@@ -76,17 +75,10 @@ pub(crate) fn document_of<'w>(
     world: &'w World,
     scene: &PathInProject,
 ) -> Result<&'w Document, Refusal> {
-    match &world.resource::<SceneCopy>().now {
-        Some(now) if now.path == *scene => Ok(&now.document),
-        // The app has it, and only the one in front is here.
-        Some(_) => Err(Refusal::NotInView),
-        None => {
-            let opened = world.resource::<Scenes>().get(scene);
-            opened
-                .map(|opened| opened.scene.document())
-                .ok_or(Refusal::SceneNotOpen)
-        }
-    }
+    let now = world.resource::<SceneCopy>().now.as_ref();
+    // The app has the others, and only the one in front is here.
+    let now = now.filter(|now| now.path == *scene);
+    now.map(|now| &now.document).ok_or(Refusal::NotInView)
 }
 
 /// Whether the scene in the view is a copy of the one in the app, in this version.
@@ -102,6 +94,16 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[Thing
         let now = copy.now.as_ref().filter(|now| now.path == *scene);
         if let Some(now) = now {
             shown::stand_again(world, &now.path, &now.document, things);
+            world.resource_mut::<Redraw>().ask();
+        }
+    });
+}
+
+/// Makes some things of the scene in the view again, because a file that they need was read.
+pub(super) fn make_again(world: &mut World, things: &[ThingId]) {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        if let Some(now) = &copy.now {
+            shown::make_again(world, &now.path, &now.document, things);
             world.resource_mut::<Redraw>().ask();
         }
     });
@@ -183,6 +185,22 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
     })
 }
 
+/// Reads every value of a thing in the view.
+pub(crate) fn read_values(
+    world: &mut World,
+    question: &ReadValues,
+) -> Result<ThingValues, Refusal> {
+    if !has_version(world, &question.scene, question.version) {
+        return Err(Refusal::OtherVersion);
+    }
+    shown::look(world, |world, copy: &SceneCopy| {
+        let document = copy.now.as_ref().map(|now| &now.document);
+        let thing = ThingId::from_number(question.thing.0);
+        let values = document.and_then(|document| shown::values_of(world, document, thing));
+        values.ok_or(Refusal::NoSuchThing)
+    })
+}
+
 /// Forgets a scene that closed.
 pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
     if world.resource::<SceneCopy>().shown() == Some(scene) {
@@ -197,8 +215,16 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
     world.resource_mut::<Kept>().close(scene);
 }
 
-/// Empties the view when a copy is in it.
-pub(crate) fn hide(world: &mut World) {
+/// Forgets every scene, because their project closed.
+pub(crate) fn forget_all(world: &mut World) {
+    tools::let_go(world);
+    hide(world);
+    *world.resource_mut::<Selected>() = Selected::default();
+    *world.resource_mut::<Kept>() = Kept::default();
+}
+
+/// Empties the view.
+fn hide(world: &mut World) {
     let mut copy = world.resource_mut::<SceneCopy>();
     copy.coming = None;
     let was_shown = copy.now.take().is_some();
@@ -208,20 +234,24 @@ pub(crate) fn hide(world: &mut World) {
     }
 }
 
-/// Writes values whole, with what the types of Bevy and of the game know.
+/// Writes values as a file needs them, with what the types of Bevy and of the game know.
 pub(crate) fn complete(world: &World, question: &CompleteValues) -> CompletedValues {
-    let types = KnownTypes::of(world);
+    let types = KnownTypes::of(world, question.scene.as_ref());
     let values = question.values.iter().take(MOST_VALUES);
     let mut completed = CompletedValues::default();
     completed.values = values.map(|value| complete_one(&types, value)).collect();
     completed
 }
 
-fn complete_one(types: &KnownTypes, value: &ValueInside) -> Option<SceneText> {
-    let field: FieldPath = value.field.as_str().parse().ok()?;
-    let outer = usize::try_from(value.outer).ok()?;
-    let (way, inside) = field.steps().split_at_checked(outer)?;
-    let parts: Vec<&str> = value.parts.iter().map(SceneText::as_str).collect();
-    let whole = types.whole_value(&parts, way, inside, value.value.as_str())?;
-    Some(whole.into())
+fn complete_one(types: &KnownTypes<'_>, value: &ValueInside) -> Option<SceneText> {
+    let parts = value.parts.iter().map(|part| part.as_str().to_owned());
+    let missing = MissingValue {
+        thing: value.thing.map(|thing| ThingId::from_number(thing.0)),
+        part: value.part.as_str().to_owned(),
+        parts: parts.collect(),
+        field: value.field.as_str().parse().ok()?,
+        outer: usize::try_from(value.outer).ok()?,
+        value: value.value.as_str().to_owned(),
+    };
+    Some(types.whole_value(&missing)?.into())
 }

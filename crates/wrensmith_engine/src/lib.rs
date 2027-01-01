@@ -45,7 +45,6 @@
 
 #[cfg(test)]
 mod desk;
-mod disk;
 mod gaze;
 mod input;
 mod pace;
@@ -56,6 +55,7 @@ mod select;
 mod show;
 mod start;
 mod tools;
+mod values;
 mod view;
 
 pub use start::{BEVY, run};

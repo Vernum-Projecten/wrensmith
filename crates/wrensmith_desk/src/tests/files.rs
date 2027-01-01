@@ -3,20 +3,23 @@
 
 //! Saving, changes from outside and what is kept for a crash (SAV-2 to SAV-5, SAV-7).
 
+use std::error::Error;
 use std::fs;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_link::message::{
     AnswerFileChange, EditScene, FileAnswer, ForgetWork, LoadScene, PathInProject, ReasonCode,
     Redo, Refusal, SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo,
+    UnixMillis,
 };
-use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{Known, Recovery, SaveSceneError};
+use wrensmith_project::{ProjectRoot, move_folder};
+use wrensmith_scene::file::{Known, Recovery, SaveSceneError, SceneName};
+use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
-use super::{App, Outcome, Place, scene, wait};
+use super::{App, Outcome, Place, SCENE, scene, wait};
 use crate::room::Room;
-use crate::{DeskError, Unsaved};
+use crate::{DeskError, Kept, Unsaved, kept_scenes};
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
 
@@ -179,6 +182,134 @@ fn a_file_that_is_gone_is_made_again() -> Outcome {
         "{}",
         problem.as_str()
     );
+    Ok(())
+}
+
+fn names(kept: Vec<Kept>) -> Vec<PathInProject> {
+    kept.into_iter().map(|kept| kept.scene).collect()
+}
+
+/// The work of one game must not get into another one, and the old folder can come back.
+#[test]
+fn another_project_in_the_same_place_gets_no_edits_of_the_old_one() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let game = place.folder.path().join("game");
+    let listed =
+        || Ok::<_, Box<dyn Error>>(kept_scenes(&place.work(), &ProjectRoot::open(&game)?)?);
+    let app = place.start()?;
+    size(&app, "2")?;
+    drop(app.desk.close().wait()?);
+    drop(app);
+    let ours = game.with_file_name("ours");
+    move_folder(&game, &ours)?;
+    fs::create_dir_all(game.join("assets"))?;
+    place.write(door(7))?;
+    assert_eq!(listed()?, []);
+    let app = place.start()?;
+    assert_eq!(app.text(), door(7));
+    assert!(!app.state()?.came_back);
+    size(&app, "8")?;
+    app.ask(SaveScene { scene: scene() })?;
+    app.ask(ForgetWork { scene: scene() })?;
+    drop(app.desk.close().wait()?);
+    drop(app);
+
+    move_folder(&game, &game.with_file_name("other"))?;
+    move_folder(&ours, &game)?;
+    assert_eq!(names(listed()?), [scene()]);
+    assert!(
+        !listed()?
+            .iter()
+            .any(|kept| kept.is_perhaps_of_another_project)
+    );
+    let app = place.start()?;
+    assert_eq!(app.text(), door(2));
+    assert!(app.state()?.came_back);
+    assert_eq!(app.problems().len(), 0);
+    Ok(())
+}
+
+/// As on a disk with FAT, which says too little about its folders.
+#[test]
+fn edits_of_a_project_that_nobody_knows_are_told_as_such() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let game = ProjectRoot::open(place.folder.path().join("game"))?;
+    let file = game.resolve(SCENE)?.absolute().display().to_string();
+    let mut kept = OpenScene::from_file(TEXT)?;
+    let things = vec![kept.document().all_things()[0]];
+    let edit = Edit::Duplicate { things };
+    kept.run(&Command::new(Author::Person, vec![edit]))?;
+    let kept_as = SceneName::new(file, None);
+    Recovery::of(&kept, &kept_as).save(&place.work())?;
+    let listed = || kept_scenes(&place.work(), &game);
+    assert_eq!(names(listed()?), [scene()]);
+    assert!(
+        listed()?
+            .iter()
+            .all(|kept| kept.is_perhaps_of_another_project)
+    );
+    let app = place.start()?;
+    assert_eq!(app.text(), kept.document().write());
+    let told = app.problems();
+    assert!(
+        told.iter().any(|text| text.contains("nobody knows")),
+        "{told:?}"
+    );
+    app.ask(SaveScene { scene: scene() })?;
+    app.wait_for_kept(&place, 0)?;
+    app.crash();
+
+    // A scene that ends the engine each time opens without them.
+    Recovery::of(&kept, &kept_as).save(&place.work())?;
+    let app = place.start_empty()?;
+    app.ask(ForgetWork { scene: scene() })?;
+    app.wait_for_kept(&place, 0)?;
+    Ok(())
+}
+
+/// A scene without a tab would look lost after the next start.
+#[test]
+fn the_scenes_with_kept_edits_are_listed_until_they_are_saved() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let game = || ProjectRoot::open(place.folder.path().join("game"));
+    let kept = || Ok::<_, Box<dyn Error>>(names(kept_scenes(&place.work(), &game()?)?));
+    assert!(kept()?.is_empty(), "there is no such folder yet");
+    let app = place.start()?;
+    size(&app, "2")?;
+    app.wait_for_kept(&place, 1)?;
+    app.crash();
+    assert_eq!(kept()?, [scene()], "the file has older contents");
+    fs::remove_file(place.file())?;
+    assert_eq!(kept()?, [scene()], "the file is gone");
+    fs::write(place.work().join("other.recovery"), "damaged")?;
+    assert_eq!(kept()?, [scene()]);
+    let other = ProjectRoot::open(place.work())?;
+    let none: [PathInProject; 0] = [];
+    assert_eq!(names(kept_scenes(&place.work(), &other)?), none);
+
+    let app = place.start()?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.text(), door(2));
+    app.ask(SaveScene { scene: scene() })?;
+    wait("the end of the kept edits", || Ok(kept()?.is_empty()))?;
+    assert_eq!(place.read()?, door(2));
+    Ok(())
+}
+
+/// Nobody edited it, and the app still has the last copy.
+#[test]
+fn a_scene_whose_file_is_gone_is_kept_without_an_edit() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    fs::remove_file(place.file())?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    let missing = app.desk.close().wait()?;
+    assert_eq!(missing.len(), 0, "{missing:?}");
+    let game = ProjectRoot::open(place.folder.path().join("game"))?;
+    assert_eq!(names(kept_scenes(&place.work(), &game)?), [scene()]);
+    let app = place.start()?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.text(), TEXT);
     Ok(())
 }
 
@@ -386,6 +517,59 @@ fn a_file_that_goes_and_comes_back_asks_nobody() -> Outcome {
     Ok(())
 }
 
+/// Gives the file of the scene another time, as a program does that unpacks or copies it.
+fn touch(place: &Place, time: SystemTime) -> Outcome<Option<UnixMillis>> {
+    let file = fs::File::options().write(true).open(place.file())?;
+    file.set_modified(time)?;
+    written(place)
+}
+
+/// Asks the system when the file of the scene was written.
+fn written(place: &Place) -> Outcome<Option<UnixMillis>> {
+    Ok(UnixMillis::of(fs::metadata(place.file())?.modified()?))
+}
+
+#[test]
+fn a_scene_says_when_its_file_was_written() -> Outcome {
+    const DAY: Duration = Duration::from_hours(24);
+    let place = Place::with(TEXT)?;
+    let now = SystemTime::now();
+    let old = touch(&place, now - 30 * DAY)?;
+    let app = place.start()?;
+    assert!(
+        old.is_some() && app.state()?.saved_at == old,
+        "before it was opened"
+    );
+    size(&app, "2")?;
+    assert_eq!(app.state()?.saved_at, old, "an edit is no save");
+    let state = app.ask(SaveScene { scene: scene() })?;
+    assert!(state.saved_at > old && state.saved_at == written(&place)?);
+
+    // Another program saves, and the app hears of it by itself.
+    app.changes();
+    place.write(door(5))?;
+    let other = touch(&place, now - 10 * DAY)?;
+    app.wait("the other save", |state| state.saved_at == other)?;
+    assert_eq!(app.text(), door(5));
+    let heard = app.changes();
+    assert!(
+        heard.iter().any(|(_, state)| state.saved_at == other),
+        "{heard:?}"
+    );
+
+    // The clock of another computer can be ahead. The app decides what it says then.
+    let ahead = touch(&place, now + DAY)?;
+    app.wait("a time to come", |state| state.saved_at == ahead)?;
+    assert_eq!(app.state()?.file, SceneFile::Known);
+
+    fs::remove_file(place.file())?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.state()?.saved_at, None);
+    let state = app.ask(SaveScene { scene: scene() })?;
+    assert!(state.saved_at.is_some() && state.saved_at == written(&place)?);
+    Ok(())
+}
+
 /// A mistake of ours in the thread that writes must not keep a scene open for ever.
 #[test]
 fn closing_does_not_wait_for_a_thread_that_is_gone() -> Outcome {
@@ -572,6 +756,38 @@ fn a_new_text_that_is_no_scene_is_refused_with_its_line() -> Outcome {
     let reason = reason.ok_or("a reason")?;
     assert_eq!(reason.code, ReasonCode::TextNotReadable);
     assert_eq!(reason.values[0].as_str(), "2");
+    Ok(())
+}
+
+/// What a person can repair has a code of its own, and for everything else the words of the system stand there.
+#[test]
+fn a_save_that_failed_says_what_a_person_can_do() -> Outcome {
+    use std::io::ErrorKind;
+
+    use wrensmith_project::SaveError;
+
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    for (kind, code, values) in [
+        (ErrorKind::StorageFull, ReasonCode::DiskFull, 0),
+        (ErrorKind::PermissionDenied, ReasonCode::MayNotWrite, 0),
+        (ErrorKind::ReadOnlyFilesystem, ReasonCode::MayNotWrite, 0),
+        (ErrorKind::TimedOut, ReasonCode::NotWritten, 1),
+    ] {
+        let path = place.file();
+        let refusal = app.look(move |room| {
+            let error = SaveError::Write {
+                path,
+                source: kind.into(),
+            };
+            room.is_saved(&scene(), Err(SaveSceneError::Save(error)))
+        });
+        let Err(Refusal::NotSaved { reason, .. }) = refusal else {
+            return Err(format!("{refusal:?}").into());
+        };
+        let reason = reason.ok_or("a reason")?;
+        assert_eq!((reason.code, reason.values.len()), (code, values));
+    }
     Ok(())
 }
 

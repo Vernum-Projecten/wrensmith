@@ -23,6 +23,7 @@ use crate::palette::{self, OpenPalette};
 use crate::panels::{self, PanelKind};
 use crate::project::{self, Project};
 use crate::projects::{self, Projects};
+use crate::scenes::{add, commands};
 use crate::theme::{self, TextSizes, top_bar_height};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
@@ -60,7 +61,7 @@ enum Body {
 struct Shown {
     project: Entity<Project>,
     title: SharedString,
-    _changes: [Subscription; 4],
+    _changes: Vec<Subscription>,
 }
 
 impl Shown {
@@ -82,7 +83,10 @@ impl Shown {
                 }),
                 computer::look_again_with(window, cx),
                 project::look_again_with(&project, window, cx),
-            ],
+            ]
+            .into_iter()
+            .chain(commands::follow(&project, cx))
+            .collect(),
             project,
             title: SharedString::default(),
         };
@@ -298,7 +302,11 @@ impl Render for MainWindow {
             Body::Start(_) => None,
         };
         let why_not = move |action: &dyn Action, cx: &App| {
-            let of_project = project.as_ref().and_then(|it| it.read(cx).why_not(action));
+            let of_project = project.as_ref().and_then(|it| {
+                let why = it.read(cx).why_not(action);
+                why.or_else(|| commands::why_not(action, it, cx))
+                    .or_else(|| add::why_not(action, it, cx))
+            });
             of_project.or_else(|| workspace.as_ref()?.read(cx).why_not(action, cx))
         };
         let window = sizes_window(closes_window(v_flex()))
@@ -364,7 +372,11 @@ impl Render for MainWindow {
             Body::Start(page) => (window, page.clone()),
         };
         let window = match &self.project {
-            Some(shown) => project::handle(window, &shown.project, cx),
+            Some(shown) => {
+                let window = project::handle(window, &shown.project, cx);
+                let window = commands::handle(window, &shown.project, cx);
+                add::handle(window, &shown.project, cx)
+            }
             None => window,
         };
         window

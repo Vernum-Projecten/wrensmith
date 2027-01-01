@@ -14,10 +14,12 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
-    Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point,
-    Question, ReadView, UnsavedEdits, ViewSize,
+    Event, Input, InputNumber, Key, Loaded, NamedKey, OpenProject, PixelSize, Point, Question,
+    ReadView, ShowScene, ViewSize,
 };
-use wrensmith_project::{Build, Folders};
+use wrensmith_project::{Build, Folders, ProjectRoot};
+use wrensmith_scene::file;
+use wrensmith_scene::{Mistake, OpenScene};
 
 use crate::project::{Project, scene};
 use crate::second_try;
@@ -199,6 +201,8 @@ pub(crate) struct Running {
     pressed: Cell<bool>,
     /// The number of the last picture when the view was still.
     still_at: Cell<u64>,
+    /// The project that the test opened, from which it reads the scenes as the app does.
+    project: RefCell<Option<ProjectRoot>>,
 }
 
 /// The pictures around one input, also those that a newer one overtook.
@@ -260,6 +264,7 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
         preparing: Cell::new(false),
         pressed: Cell::new(false),
         still_at: Cell::new(0),
+        project: RefCell::default(),
     })
 }
 
@@ -283,35 +288,53 @@ pub(crate) const fn press(down: bool) -> Input {
     Input::Key { key, down, again }
 }
 
+/// Returns what the app sends of a scene.
+pub(crate) fn pieces_of(path: &str, text: &str) -> Result<Vec<ShowScene>, Mistake> {
+    let pieces = OpenScene::from_file(text)?.document().hand_over();
+    let count = u32::try_from(pieces.len()).expect("few pieces");
+    let pieces = (0..count).zip(pieces);
+    let pieces = pieces.map(|(at, piece)| ShowScene {
+        scene: scene(path),
+        version: 1,
+        at,
+        more: count - at - 1,
+        piece: piece.into_bytes().into(),
+    });
+    Ok(pieces.collect())
+}
+
 impl Running {
     pub(crate) fn open(&self, project: &Project) -> Outcome {
+        self.reads_from(project.root()?);
         let folder = project.trusted()?;
-        let answer = self
-            .engine
-            .ask(
-                OpenProject {
-                    folder,
-                    unsaved: UnsavedEdits::Keep,
-                },
-                LONG,
-            )
-            .wait();
+        let answer = self.engine.ask(OpenProject { folder }, LONG).wait();
         self.explain("open the project", answer).map(|_| ())
     }
 
-    /// Loads a scene that has to load.
+    /// Takes the scenes from this project from now on.
+    pub(crate) fn reads_from(&self, project: ProjectRoot) {
+        *self.project.borrow_mut() = Some(project);
+    }
+
     pub(crate) fn ask<Q: Question>(&self, question: Q) -> Result<Q::Answer, AskError> {
         self.engine.ask(question, LONG).wait()
     }
 
+    /// Reads a scene as the app does, and puts it in the view.
     pub(crate) fn load(&self, path: &str) -> Outcome<Loaded> {
-        self.explain(&format!("load {path}"), self.try_load(path))
+        let mut loaded = Loaded::default();
+        for piece in self.pieces(path)? {
+            loaded = self.explain(&format!("show {path}"), self.ask(piece))?;
+        }
+        Ok(loaded)
     }
 
-    /// Loads a scene, for a test that looks at the refusal.
-    pub(crate) fn try_load(&self, path: &str) -> Result<Loaded, AskError> {
-        let question = LoadScene { scene: scene(path) };
-        self.engine.ask(question, LONG).wait()
+    /// Reads a scene, and returns what the app sends of it.
+    pub(crate) fn pieces(&self, path: &str) -> Outcome<Vec<ShowScene>> {
+        let project = self.project.borrow();
+        let project = project.as_ref().ok_or("no project is open")?;
+        let text = file::read(&project.resolve(path)?)?;
+        Ok(pieces_of(path, &text)?)
     }
 
     /// Adds to an error what was asked, and what this engine told and logged.

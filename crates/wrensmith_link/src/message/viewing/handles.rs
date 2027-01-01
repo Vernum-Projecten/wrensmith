@@ -78,6 +78,10 @@ pub struct MoveThings {
     pub space: HandleSpace,
     /// Who does it.
     pub author: SceneAuthor,
+    /// Moves with the same number are one step, as while a key stays down. It counts as in
+    /// [`SceneCommand::gesture`](crate::message::SceneCommand::gesture).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesture: Option<u64>,
 }
 
 /// How things move.

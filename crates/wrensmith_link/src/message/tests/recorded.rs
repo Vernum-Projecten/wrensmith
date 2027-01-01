@@ -16,9 +16,9 @@ use wrensmith_project::trust::FolderMark;
 
 use super::super::key::NAMED_KEYS;
 use super::super::{
-    Button, CloseProject, CloseScene, Done, End, Event, FolderFound, Input, Key, Leaving,
-    LoadScene, Loaded, Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point,
-    ProjectFolder, Question, Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
+    Button, CloseProject, Done, End, Event, FolderFound, Input, Key, Leaving, Loaded, Modifiers,
+    NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question, Reason,
+    ReasonCode, Refusal, Scroll, Text, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -72,6 +72,7 @@ pub(super) fn text(text: &str) -> Text {
 
 pub(super) fn samples() -> Vec<Sample> {
     let scenes = super::recorded_scenes::samples();
+    let values = super::recorded_values::samples();
     let viewing = super::recorded_viewing::samples();
     [
         greetings(),
@@ -80,6 +81,7 @@ pub(super) fn samples() -> Vec<Sample> {
         from_the_engine(),
         about_the_folder(),
         scenes,
+        values,
         viewing,
     ]
     .into_iter()
@@ -144,22 +146,9 @@ fn questions() -> Vec<Sample> {
         FolderMark::try_from("12-34".to_owned()).expect("a mark"),
     )
     .expect("a complete path");
-    let scene = path("assets/village.bsn");
     vec![
-        question(OpenProject {
-            folder,
-            unsaved: UnsavedEdits::Keep,
-        }),
-        question(CloseProject {
-            unsaved: UnsavedEdits::ThrowAway,
-        }),
-        question(LoadScene {
-            scene: scene.clone(),
-        }),
-        question(CloseScene {
-            scene: scene.clone(),
-            unsaved: UnsavedEdits::Keep,
-        }),
+        question(OpenProject { folder }),
+        question(CloseProject::default()),
         question(End {}),
         sample("done", Kind::Answer, &Done::new()),
         sample("loaded", Kind::Answer, &Loaded::new(true)),
@@ -235,7 +224,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 71] = [
+const REASONS: [ReasonCode; 76] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -298,6 +287,7 @@ const REASONS: [ReasonCode; 71] = [
     ReasonCode::UndoLost,
     ReasonCode::WorkDamaged,
     ReasonCode::WorkFromNewer,
+    ReasonCode::WorkOfUnknownProject,
     ReasonCode::WorkNotKept,
     ReasonCode::TextNotReadable,
     ReasonCode::WrongWithDirectX12,
@@ -307,6 +297,10 @@ const REASONS: [ReasonCode; 71] = [
     ReasonCode::OtherSceneTooDeep,
     ReasonCode::OtherSceneTooLarge,
     ReasonCode::ViewHasToRun,
+    ReasonCode::TooManyValues,
+    ReasonCode::DiskFull,
+    ReasonCode::MayNotWrite,
+    ReasonCode::NotWritten,
 ];
 
 fn about_the_folder() -> Vec<Sample> {
@@ -404,12 +398,6 @@ fn from_the_engine() -> Vec<Sample> {
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),
         refusal(
-            "has_unsaved_edits",
-            Refusal::HasUnsavedEdits {
-                scenes: vec![path("assets/a.bsn")],
-            },
-        ),
-        refusal(
             "open_as",
             Refusal::OpenAs {
                 scene: path("assets/a.bsn"),
@@ -460,7 +448,7 @@ fn frame(sample: &Sample) -> Vec<u8> {
 
 /// The message that holds a path of the system.
 fn is_only_for_unix(name: &str) -> bool {
-    matches!(name, "open_project" | "keep_work")
+    name == "open_project"
 }
 
 #[test]

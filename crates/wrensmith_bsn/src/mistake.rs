@@ -104,6 +104,9 @@ pub enum MistakeKind {
     /// More things and parts than [`Limits::parts`](crate::Limits::parts).
     #[error("the scene has too many things and components")]
     TooMany,
+    /// More values in one part than [`Limits::values`](crate::Limits::values).
+    #[error("a component has too many values")]
+    TooManyValues,
     /// More bytes than [`Limits::bytes`](crate::Limits::bytes).
     #[error("the scene is too large")]
     TooLarge,

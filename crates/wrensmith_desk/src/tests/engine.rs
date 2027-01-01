@@ -14,10 +14,11 @@ use wrensmith_link::app::{Door, Engine, Expected, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
     Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FollowDrag, FoundPlaces,
-    InputNumber, Loaded, PathInProject, Refusal, ShowScene, ThingAt, ThingMove,
+    InputNumber, Loaded, PathInProject, Refusal, SelectWhat, Selection, ShowScene, ThingAt,
+    ThingMove, ThingNumber,
 };
 use wrensmith_project::{Build, Folders};
-use wrensmith_scene::{Document, Handover};
+use wrensmith_scene::{Document, Handover, ThingId};
 
 use super::{LONG, Outcome, wait};
 
@@ -186,6 +187,18 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                     reply.give(places(&question));
                 } else {
                     reply.refuse(Refusal::OtherVersion);
+                }
+            }
+            Asked::Select(question, reply) => {
+                let document = copy.shown.as_ref().map(|(_, _, document)| document);
+                let has = |thing: &ThingNumber| {
+                    document.is_some_and(|it| it.thing(ThingId::from_number(thing.0)).is_some())
+                };
+                match question.what {
+                    SelectWhat::Things(things) if things.iter().all(has) => {
+                        reply.give(Selection::new(things));
+                    }
+                    _ => reply.refuse(Refusal::NoSuchThing),
                 }
             }
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),

@@ -20,7 +20,10 @@ use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::ecs::message::MessageReader;
+use bevy::ecs::name::Name;
+use bevy::ecs::query::With;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
+use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -28,7 +31,7 @@ use bevy::render::render_resource::{
     Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
 };
 use bevy::render::renderer::RenderDevice;
-use bevy::tasks::block_on;
+use bevy::transform::components::Transform;
 use bevy::window::CursorMoved;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use wrensmith_link::app::{Gone, News};
@@ -37,12 +40,12 @@ use wrensmith_link::message::{End, Event, Input, Key, Leaving};
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Process, Running, let_in, press, start, view};
 use crate::net;
-use crate::project::{Project, flat_scene};
+use crate::project::{Project, flat_scene, scene};
 
 const PART: &str = "WRENSMITH_ENGINE_PART";
 
-/// The process that other tests start: the engine with something in it that goes wrong when a
-/// key is pressed. On its own it does nothing.
+/// The process that other tests start: the engine with a system of a game in it, or with something that goes wrong
+/// when a key is pressed. On its own it does nothing.
 #[test]
 #[ignore = "other tests start it"]
 fn plays_an_engine_with_a_mistake() -> Outcome {
@@ -52,6 +55,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
     let ended = wrensmith_engine::run(move |app: &mut App| {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
+            "moves things" => app.add_systems(Update, lift_the_left_things),
             "tells its folder" => app.add_systems(Startup, tell_folder),
             "never reads to the end" => app
                 .register_asset_loader(net::Endless)
@@ -71,6 +75,19 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
         Ok(())
     } else {
         Err("it ended badly".into())
+    }
+}
+
+/// How high a game lifts things. No scene of the tests has this number.
+pub(crate) const LIFTED: f32 = 1.125;
+
+/// A system of a game that holds on to what it does, also after an edit puts a thing elsewhere.
+fn lift_the_left_things(mut things: Query<&mut Transform, With<Name>>) {
+    for mut thing in &mut things {
+        // Each change draws a picture, so this leaves a thing alone that is up already.
+        if thing.translation.x < 0.0 && thing.translation.y < LIFTED {
+            thing.translation.y = LIFTED;
+        }
     }
 }
 
@@ -225,18 +242,9 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
     let began = Instant::now();
-    let opened = block_on(next.engine.open_again(&state, &[], LONG));
-    let project = opened.project.ok_or("no project")?;
-    next.explain("open the project again", project)?;
-    let [(_, scene)] = opened.scenes.as_slice() else {
-        return Err("not the scene that was open".into());
-    };
-    next.explain("load the scene again", scene.clone())?;
-    assert_eq!(
-        next.engine.state().suspects().count(),
-        0,
-        "a picture proved it"
-    );
+    assert_eq!(state.reached(), Some(&scene("assets/a.bsn")));
+    next.open(&project)?;
+    next.load("assets/a.bsn")?;
     println!("opened again in {:?}", began.elapsed());
     next.wait_for_picture(size, |picture| {
         crate::app_side::is_red(crate::app_side::middle(picture))

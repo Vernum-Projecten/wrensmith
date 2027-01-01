@@ -5,26 +5,27 @@
 
 use std::cell::RefCell;
 
-use wrensmith_scene::{Author, Command, Edit, EditError, OpenScene, Step, Types};
+use wrensmith_scene::{Author, Command, Edit, EditError, MissingValue, OpenScene, Step, Types};
 
 use crate::{named, run, set};
 
 /// Knows that a `Transform` has a `translation`, and notes what it was asked.
 #[derive(Default)]
-struct Known(RefCell<Vec<String>>);
+struct Known(RefCell<Vec<MissingValue>>);
 
 impl Types for Known {
-    fn whole_value(
-        &self,
-        parts: &[&str],
-        way: &[Step],
-        inside: &[Step],
-        value: &str,
-    ) -> Option<String> {
-        let asked = format!("{parts:?} {way:?} {inside:?} {value}");
-        self.0.borrow_mut().push(asked);
-        let is_known = way == [Step::Name("translation".to_owned())];
-        is_known.then(|| format!("Vec3 {{ x: 0.0, y: {value}, z: 0.0 }}"))
+    fn whole_value(&self, missing: &MissingValue) -> Option<String> {
+        self.0.borrow_mut().push(missing.clone());
+        let way = missing.field.steps().get(..missing.outer)?;
+        let value = &missing.value;
+        match way {
+            [] if missing.part == "Shape" => Some(format!("Shape::Round {{ radius: {value} }}")),
+            [] if missing.part == "Transform" => Some(format!(
+                "Transform {{ translation: Vec3 {{ y: {value} }} }}"
+            )),
+            [Step::Name(name)] if name == "translation" => Some(format!("Vec3 {{ y: {value} }}")),
+            _ => None,
+        }
     }
 }
 
@@ -41,19 +42,15 @@ fn the_values_beside_a_new_one_come_from_the_type() {
     let mut scene = OpenScene::from_file(before).unwrap();
     let types = Known::default();
     set_with(&types, &mut scene, "translation.y").unwrap();
-    let asked = types.0.borrow().join("\n");
-    assert!(
-        asked.contains(r#"["Transform { scale: 1 }", "Transform"]"#),
-        "{asked}"
-    );
+    // The first question is whether the bare name is a choice.
+    let asked = types.0.borrow()[1].clone();
+    assert_eq!(asked.parts, ["Transform { scale: 1 }", "Transform"]);
+    assert_eq!((asked.outer, asked.thing), (1, None));
     let text = scene.document().write();
-    assert!(
-        text.contains("translation: Vec3 { x: 0.0, y: 2.0, z: 0.0 }"),
-        "{text}"
-    );
+    assert!(text.contains("translation: Vec3 { y: 2.0 }"), "{text}");
     // Now the file has the value, so nobody is asked.
     set_with(&types, &mut scene, "translation.x").unwrap();
-    assert_eq!(types.0.borrow().len(), 1);
+    assert_eq!(types.0.borrow().len(), 2);
     assert_eq!(scene.steps().count(), 2);
     scene.undo().unwrap();
     assert_eq!(scene.document().write(), text);
@@ -67,6 +64,70 @@ fn a_type_that_nobody_knows_changes_nothing() {
     let mut scene = OpenScene::from_file(before).unwrap();
     let refused = set_with(&Known::default(), &mut scene, "rotation.x");
     assert_eq!(refused, Err(EditError::ValueNotWritten(0)));
+    assert_eq!(scene.document().write(), before);
+}
+
+/// Another scene or another part brings it along, and the first value of a person makes it a part of the thing.
+#[test]
+fn a_value_of_a_part_that_the_file_does_not_have_adds_it() {
+    let before = "#A :\"tree.bsn\" Other // mine\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let thing = named(&scene, "A");
+    let types = Known::default();
+    set_with(&types, &mut scene, "translation.y").unwrap();
+    let asked = types.0.borrow()[0].clone();
+    assert_eq!((asked.outer, asked.thing), (0, Some(thing)));
+    assert_eq!(asked.parts, [""; 0]);
+    let text = scene.document().write();
+    let part = "Transform { translation: Vec3 { y: 2.0 } }";
+    assert!(text.contains(part), "{text}");
+    scene.undo().unwrap();
+    assert_eq!(scene.document().write(), before);
+    // Without somebody who knows the type, nobody can.
+    let edit = set(thing, "Transform", "translation.y", "2.0");
+    run(&mut scene, edit).unwrap_err();
+    for part in ["@Transform", "#A", "no part", "Gone"] {
+        let command = Command::new(Author::Person, vec![set(thing, part, "a", "2.0")]);
+        scene.run_knowing(&command, &types).unwrap_err();
+    }
+    assert_eq!(scene.document().write(), before);
+}
+
+/// The key of such a part has the name of the choice in it, and the type is enough to find it.
+#[test]
+fn a_part_that_is_a_choice_is_found_by_its_type() {
+    let before = "#A Shape::Round { radius: 1 } Shapes\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let thing = named(&scene, "A");
+    run(&mut scene, set(thing, "Shape", "radius", "2")).unwrap();
+    let text = scene.document().write();
+    assert!(text.contains("Shape::Round { radius: 2 }"), "{text}");
+    let things = vec![thing];
+    let (part, new) = ("Shape".to_owned(), "Shape::Point".to_owned());
+    run(&mut scene, Edit::ReplacePart { things, part, new }).unwrap();
+    assert_eq!(scene.document().write(), "#A Shape::Point Shapes\n");
+    let (things, part) = (vec![thing], "Shape".to_owned());
+    run(&mut scene, Edit::RemovePart { things, part }).unwrap();
+    assert_eq!(scene.document().write(), "#A Shapes\n");
+    // The first value brings the choice that the thing has.
+    let command = Command::new(Author::Person, vec![set(thing, "Shape", "radius", "3")]);
+    scene.run_knowing(&command, &Known::default()).unwrap();
+    let text = scene.document().write();
+    assert!(text.contains("Shape::Round { radius: 3 }"), "{text}");
+}
+
+/// The file has the lens of a camera as `Projection`, and that stands for the choice `Perspective`. A value behind the
+/// bare name made a part that nobody can read.
+#[test]
+fn a_bare_name_of_a_choice_gets_the_choice_with_its_value() {
+    let before = "#A Shape // mine\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let edit = set(named(&scene, "A"), "Shape", "radius", "3");
+    let command = Command::new(Author::Person, vec![edit]);
+    scene.run_knowing(&command, &Known::default()).unwrap();
+    let text = scene.document().write();
+    assert_eq!(text, "#A Shape::Round { radius: 3 } // mine\n");
+    scene.undo().unwrap();
     assert_eq!(scene.document().write(), before);
 }
 

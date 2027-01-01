@@ -12,15 +12,12 @@ use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::image::Image;
 use bevy::reflect::TypePath;
-use bevy::tasks::block_on;
 use image::{GrayImage, ImageFormat, Rgba, RgbaImage};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode, Text};
 
 use crate::ENGINE;
-use crate::app_side::{
-    LONG, Outcome, Running, is_green, is_red, let_in, middle, pointer, start, view,
-};
+use crate::app_side::{Outcome, Running, is_green, is_red, let_in, middle, pointer, start, view};
 use crate::ending::start_part;
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
 
@@ -159,23 +156,16 @@ fn project(kind: &str, pictures: usize) -> Outcome<Project> {
 }
 
 /// The app starts the next engine and opens everything again but the scene that is to blame.
-fn starts_again(running: &Running) -> Outcome {
+fn starts_again(running: &Running, project: &Project) -> Outcome {
     let News::Gone { how, state } = running.hear_end()? else {
         return Err("no end".into());
     };
     assert_eq!(how, Gone::Lost, "a goodbye would mean that all is well");
-    let suspects: Vec<_> = state.suspects().cloned().collect();
-    assert_eq!(suspects, [scene("assets/a.bsn")]);
+    assert_eq!(state.blamed(), Some(&scene("assets/a.bsn")));
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
-    let opened = block_on(next.engine.open_again(&state, &suspects, LONG));
-    let project = opened.project.ok_or("no project")?;
-    next.explain("open the project again", project)?;
-    let [(good, answer)] = opened.scenes.as_slice() else {
-        return Err("only the other scene".into());
-    };
-    assert_eq!(*good, scene("assets/good.bsn"));
-    next.explain("load the good scene again", answer.clone())?;
+    next.open(project)?;
+    next.load("assets/good.bsn")?;
     next.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     Ok(())
 }
@@ -223,7 +213,7 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
     let reason = reason.ok_or("a reason")?;
     assert_eq!(reason.code, ReasonCode::FileNeverEnds);
     assert!((1..=4).contains(&reason.values.len()), "{reason:?}");
-    starts_again(&running)
+    starts_again(&running, &project)
 }
 
 /// A disk or a computer may be slow. Only a scene that waits for it is a reason to start again.
@@ -424,7 +414,7 @@ fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
     // On a slow disk the cube of this scene can still be read beside it.
     values.retain(|value| !value.starts_with("assets/models/cube."));
     assert_eq!(values, [LIMIT, "assets/0.hungry"]);
-    starts_again(&running)
+    starts_again(&running, &project)
 }
 
 #[test]
@@ -452,5 +442,5 @@ fn names_the_refused_scene(part: &str) -> Outcome {
     };
     assert_eq!(file, Some(scene("assets/a.bsn")));
     assert_eq!(reason, Some(Reason::new(ReasonCode::GraphicsFailed)));
-    starts_again(&running)
+    starts_again(&running, &project)
 }

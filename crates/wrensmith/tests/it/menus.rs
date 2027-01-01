@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
+    Keystroke, Menu, MenuItem, Modifiers, OperatingSystem, ParentElement, Render, TestAppContext,
     VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
@@ -44,7 +44,10 @@ fn texts(menus: Vec<Menu>) -> Vec<(String, Vec<String>)> {
 }
 
 /// Returns the items that the window in front does not handle.
-fn unhandled(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Result<Vec<String>> {
+pub(crate) fn unhandled(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> gpui_kit::Result<Vec<String>> {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.draw(cx).clear(cx);
@@ -65,6 +68,7 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
     let dead = unhandled(cx.windows()[0], cx).unwrap();
     // The start screen has no project either.
     let expected = [
+        "Save",
         "Show the folder",
         "Stop trusting this project",
         "Close project",
@@ -73,6 +77,17 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Cut",
         "Paste",
         "Select all",
+        "Select",
+        "Move",
+        "Turn",
+        "Scale",
+        "One step on the X axis",
+        "One step back on the X axis",
+        "One step on the Y axis",
+        "One step back on the Y axis",
+        "One step on the Z axis",
+        "One step back on the Z axis",
+        "Add something…",
         "Run the game",
         "Stop the game",
         "Build",
@@ -105,10 +120,22 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
     assert_eq!(
         dead,
         [
+            "Save",
             "Show the folder",
             "Stop trusting this project",
             "Close window",
             "Close project",
+            "Select",
+            "Move",
+            "Turn",
+            "Scale",
+            "One step on the X axis",
+            "One step back on the X axis",
+            "One step on the Y axis",
+            "One step back on the Y axis",
+            "One step on the Z axis",
+            "One step back on the Z axis",
+            "Add something…",
             "Find a command…",
             "Run the game",
             "Stop the game",
@@ -133,7 +160,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen";
     // The projects that were opened before come into "Open recent" when there are any.
-    let file = "New project…|Open project…|Projects|-|Show the folder|\
+    let file = "New project…|Open project…|Projects|-|Save|-|Show the folder|\
                 Stop trusting this project|-|Close window|Close project";
     let others_file = format!("{file}|-|Quit Wrensmith");
     let game = ("Game", "Run the game|Stop the game|-|Build|Stop the build");
@@ -145,6 +172,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ),
         ("File", file),
         ("Edit", edit),
+        ("Add", "Add something…"),
         ("View", view),
         game,
         tools,
@@ -154,6 +182,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
     let others = [
         ("File", others_file.as_str()),
         ("Edit", others_edit),
+        ("Add", "Add something…"),
         ("View", view),
         game,
         tools,
@@ -242,6 +271,10 @@ fn shortcuts_use_the_modifier_of_the_system() {
             let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
             // Escape and the function keys need no modifier.
             let plain = stroke.key == "escape" || stroke.key == "f11";
+            // In a part, a key can stand for itself.
+            if shortcut.context() != WINDOW_CONTEXT && stroke.modifiers == Modifiers::default() {
+                continue;
+            }
             assert_eq!(stroke.modifiers.platform, mac && !plain, "{stroke:?}");
             if !mac {
                 assert_eq!(stroke.modifiers.control, !plain, "{stroke:?}");
@@ -536,7 +569,13 @@ mod bar {
         let before = shown(window, cx);
         let mut wanted = before.iter().filter(|row| !row.is_grey);
         let mut reached = 0;
-        let seen = walk(window, cx);
+        // Nothing in the menu can do something, such as in Add without a scene. Then the keys choose nothing.
+        let seen = if before.iter().all(|row| row.is_grey) {
+            assert_eq!(chosen(window, cx), None);
+            Vec::new()
+        } else {
+            walk(window, cx)
+        };
         assert!(
             seen.iter().eq(wanted.by_ref().map(|row| &row.name)),
             "{seen:?}"

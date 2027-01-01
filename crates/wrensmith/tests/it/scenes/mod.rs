@@ -9,8 +9,12 @@
     reason = "a pointer has its place in pixels"
 )]
 
+mod adding;
 mod held;
+mod kept;
 mod refused;
+mod saving;
+mod tools;
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -26,6 +30,23 @@ use sysinfo::{Pid, ProcessesToUpdate, System};
 use crate::desk::{Desk, write};
 use crate::person::*;
 
+/// A scene whose last line is not finished.
+const MISTAKE: &str = "#Hut\n\nvillage::Size(";
+
+/// A scene with one thing.
+pub(crate) const HUT: &str = "#Hut\n";
+
+/// Returns what stands in the file of a scene, by its name.
+fn text_of(scene: &str) -> &'static str {
+    if scene.contains("mistake") {
+        MISTAKE
+    } else if scene.contains("empty") {
+        ""
+    } else {
+        HUT
+    }
+}
+
 /// Makes a computer with this engine and a game with these scenes.
 pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     let mut desk = new_desk();
@@ -33,7 +54,7 @@ pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     desk.has_engine(stand_in, stand_in).unwrap();
     let folder = desk.game("herd", MAIN).unwrap();
     for scene in scenes {
-        write(&folder.join("assets").join(scene), "").unwrap();
+        write(&folder.join("assets").join(scene), text_of(scene)).unwrap();
     }
     (desk, folder)
 }
@@ -75,10 +96,11 @@ impl Engine {
         }
     }
 
-    /// Whether it wrote down that it refused a scene.
-    fn has_refused(&self, desk: &Desk) -> bool {
-        let refused = fs::read_to_string(desk.path("programs/refused")).unwrap_or_default();
-        refused.lines().any(|run| run == self.run)
+    /// Whether it heard that nothing is in front. The app says that to each engine first, also to one that gets a scene
+    /// right after it.
+    fn has_no_scene(&self, desk: &Desk) -> bool {
+        let without = fs::read_to_string(desk.path("programs/without")).unwrap_or_default();
+        without.lines().any(|run| run == self.run)
     }
 
     /// Ends it, as the system does it.
@@ -98,7 +120,7 @@ impl Engine {
 fn two_engines_with_the_same_number_are_told_apart() {
     let desk = new_desk();
     write(&desk.path("programs/starts"), "0 952\n1 952\n").unwrap();
-    write(&desk.path("programs/refused"), "0\n").unwrap();
+    write(&desk.path("programs/without"), "0\n").unwrap();
     for run in ["0", "1"] {
         write(&desk.path("programs/runs").join(run), "").unwrap();
     }
@@ -107,7 +129,7 @@ fn two_engines_with_the_same_number_are_told_apart() {
     let now = starts(&desk);
     assert_eq!([&now[0], &now[1]].map(Engine::is_running), [false, true]);
     assert_eq!(
-        [&now[0], &now[1]].map(|it| it.has_refused(&desk)),
+        [&now[0], &now[1]].map(|it| it.has_no_scene(&desk)),
         [true, false]
     );
     drop(lives);
@@ -248,7 +270,7 @@ fn a_mistake_in_a_scene_is_told_with_its_line(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("mistake.bsn", window, cx);
-    wait_words("in line 3 of its file: a bracket is missing", cx);
+    wait_words("in line 3 of its file: The file ends too early", cx);
 }
 
 #[gpui_kit::test]
@@ -436,7 +458,7 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     go_to("z.bsn", window, cx);
     wait_for("the picture", cx, draws("z.bsn"));
     // Another program makes it while this window is in front.
-    write(&folder.join("assets/a.bsn"), "").unwrap();
+    write(&folder.join("assets/a.bsn"), HUT).unwrap();
     wait_words("a.bsn", cx);
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
@@ -454,10 +476,15 @@ fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext
     let window = open_and_trust(&folder, cx);
     choose("empty.bsn", window, cx);
     wait_words("This scene is empty", cx);
-    // The person writes something into the file, and here it breaks.
-    fs::remove_file(folder.join("assets/empty.bsn")).unwrap();
+    // The person writes something into the file, and the app sees it by itself.
+    fs::write(folder.join("assets/empty.bsn"), HUT).unwrap();
+    wait_for("the picture", cx, draws("empty.bsn"));
+    fs::write(folder.join("assets/empty.bsn"), "").unwrap();
+    wait_words("This scene is empty", cx);
+    // Then the file breaks.
+    fs::write(folder.join("assets/empty.bsn"), MISTAKE).unwrap();
     click("open-again", cx);
-    wait_words("Its file is gone", cx);
+    wait_words("The file ends too early", cx);
 }
 
 #[gpui_kit::test]
@@ -527,7 +554,7 @@ fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) 
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let outside = view.origin - point(px(5.), px(5.));
     let none = Modifiers::default();
     let mut person = VisualTestContext::from_window(window, cx);
@@ -543,26 +570,26 @@ fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) 
         ..Default::default()
     });
     let pointer = [
-        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "PointerMoved { to: Point { x: 20.0, y: 400.0 } }",
         "Button { button: Right, down: true }",
         "PointerMoved { to: Point { x: -10.0, y: -10.0 } }",
         "Button { button: Right, down: false }",
         "PointerLeft",
-        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "PointerMoved { to: Point { x: 20.0, y: 400.0 } }",
         "Wheel { by: Lines { by: Point { x: -1.0, y: -2.0 } } }",
     ];
     wait_so("the pointer", cx, |_| came(&desk, &pointer));
-    press(window, "w", cx);
+    press(window, "a", cx);
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_event(KeyUpEvent {
-        keystroke: Keystroke::parse("w").unwrap(),
+        keystroke: Keystroke::parse("a").unwrap(),
     });
     // The key of the app goes to the next part, and the engine does not hear it.
     press(window, "tab", cx);
     let keys = [
         "Focus { has: true }",
-        "Key { key: Sign('w'), down: true, again: false }",
-        "Key { key: Sign('w'), down: false, again: false }",
+        "Key { key: Sign('a'), down: true, again: false }",
+        "Key { key: Sign('a'), down: false, again: false }",
         "Focus { has: false }",
     ];
     wait_so("the keys", cx, |_| came(&desk, &keys));
@@ -621,23 +648,23 @@ fn what_goes_up_while_the_engine_is_busy_is_not_lost(cx: &mut TestAppContext) {
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let none = Modifiers::default();
     VisualTestContext::from_window(window, cx).simulate_mouse_down(
         inside,
         MouseButton::Right,
         none,
     );
-    key_down("w", window, cx);
+    key_down("a", window, cx);
     // The engine hangs with this one.
     key_down("z", window, cx);
     wait_words("The 3D view is busy", cx);
     VisualTestContext::from_window(window, cx).simulate_mouse_up(inside, MouseButton::Right, none);
-    key_up("w", window, cx);
+    key_up("a", window, cx);
     fs::write(desk.path("programs/goes-on"), "").unwrap();
     let up = [
         "Button { button: Right, down: false }",
-        "Key { key: Sign('w'), down: false, again: false }",
+        "Key { key: Sign('a'), down: false, again: false }",
     ];
     wait_so("what went up", cx, |_| came(&desk, &up));
 }
@@ -651,7 +678,7 @@ fn a_key_goes_up_also_when_shift_changed_its_name(cx: &mut TestAppContext) {
     activate(window, cx);
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    key_down("w", window, cx);
+    key_down("a", window, cx);
     for (down, up) in [("!", "1"), ("2", "@"), ("\u{df}", "?"), ("\u{e9}", "2")] {
         key_down(down, window, cx);
         key_up(up, window, cx);
@@ -659,8 +686,8 @@ fn a_key_goes_up_also_when_shift_changed_its_name(cx: &mut TestAppContext) {
         let up = format!("Key {{ key: Sign({sign:?}), down: false, again: false }}");
         wait_so("the key", cx, |_| came(&desk, &[&up]));
     }
-    let w = "Key { key: Sign('w'), down: false";
-    assert!(!came(&desk, &[w]), "this one is still down");
+    let a = "Key { key: Sign('a'), down: false";
+    assert!(!came(&desk, &[a]), "this one is still down");
 }
 
 #[gpui_kit::test]
@@ -731,7 +758,7 @@ fn the_list_follows_the_files_of_a_game_that_had_none(cx: &mut TestAppContext) {
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
     wait_words("This game has no scenes yet", cx);
-    write(&folder.join("assets/caves/deep.bsn"), "").unwrap();
+    write(&folder.join("assets/caves/deep.bsn"), HUT).unwrap();
     wait_words("deep.bsn, caves", cx);
     fs::rename(folder.join("assets/caves"), folder.join("assets/holes")).unwrap();
     wait_words("deep.bsn, holes", cx);
@@ -778,7 +805,7 @@ fn a_button_stays_down_while_another_one_clicks(cx: &mut TestAppContext) {
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let (left, right, none) = (MouseButton::Left, MouseButton::Right, Modifiers::default());
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_mouse_down(inside, right, none);
@@ -804,7 +831,7 @@ fn a_key_goes_up_also_when_alt_gr_changed_its_name(cx: &mut TestAppContext) {
     activate(window, cx);
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    for (down, up) in [("@", "q"), ("q", "@")] {
+    for (down, up) in [("@", "l"), ("l", "@")] {
         key_down(down, window, cx);
         // The app took this one when it went down.
         key_up("enter", window, cx);

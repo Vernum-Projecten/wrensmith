@@ -451,6 +451,7 @@ impl<'a> KeptScene<'a> {
             weight: Weight::default(),
             unit: String::new(),
             newline: "\n",
+            known: None,
         };
         for kept in &self.things {
             let parts = kept.parts.iter().map(KeptPart::open);

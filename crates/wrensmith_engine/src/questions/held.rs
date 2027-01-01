@@ -6,20 +6,32 @@
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{Asked, Done, FindPlaces, FollowDrag, FoundPlaces, Refusal};
+use wrensmith_link::message::{
+    Asked, Done, FindPlaces, FollowDrag, FoundPlaces, ReadValues, Refusal,
+};
 
 use super::{answer, viewing, wanted};
-use crate::{scene, tools};
+use crate::scene::Files;
+use crate::{scene, tools, values};
 
 /// The question about a drag that waits for something new. The app has one at a time.
 #[derive(Default, Resource)]
 pub(super) struct Following(Option<(FollowDrag, Reply<FollowDrag>)>);
 
+/// The questions about values that wait until Bevy worked out what follows from the last edit.
+#[derive(Default, Resource)]
+pub(super) struct Values(Vec<(ReadValues, Reply<ReadValues>)>);
+
 /// Answers a question about the scene in the view. The app answers those about its scenes itself, so the others are
 /// refused.
 pub(super) fn begin(world: &mut World, asked: Asked) {
     match asked {
-        Asked::ShowScene(question, reply) => answer(reply, || scene::show(world, question)),
+        Asked::ShowScene(question, reply) => answer(reply, || {
+            // Without the trusted folder nobody knows where its models and pictures come from.
+            let project = world.resource::<Files>().project();
+            project.ok_or(Refusal::NoProject)?;
+            scene::show(world, question)
+        }),
         Asked::ChangeShown(question, reply) => answer(reply, || scene::change(world, question)),
         Asked::ForgetScene(question, reply) => answer(reply, || {
             scene::forget(world, &question.scene);
@@ -27,6 +39,12 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
         }),
         Asked::CompleteValues(question, reply) => {
             answer(reply, || Ok(scene::complete(world, &question)));
+        }
+        Asked::DescribeTypes(question, reply) => {
+            answer(reply, || Ok(values::describe(world, &question)));
+        }
+        Asked::ReadValues(question, reply) => {
+            world.resource_mut::<Values>().0.push((question, reply));
         }
         Asked::FollowDrag(question, reply) => {
             let mut following = world.resource_mut::<Following>();
@@ -53,6 +71,14 @@ pub(super) fn tell_drag(world: &mut World) {
     match tools::news(world, &question) {
         Some(news) => reply.give(news),
         None => world.resource_mut::<Following>().0 = Some((question, reply)),
+    }
+}
+
+/// Tells the values that the app asked for in this round.
+pub(super) fn tell_values(world: &mut World) {
+    let waiting = std::mem::take(&mut world.resource_mut::<Values>().0);
+    for (question, reply) in waiting {
+        answer(reply, || scene::read_values(world, &question));
     }
 }
 

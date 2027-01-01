@@ -23,7 +23,7 @@ use wrensmith_scene::{Document, ThingId};
 use crate::gaze::{Eye, Look};
 use crate::input;
 use crate::pace::tests::{engine, hear, rests, round};
-use crate::scene::{self, ShownScene, opened};
+use crate::scene::{self, ShownScene};
 use crate::select::{self, Selected};
 use crate::view::ViewCamera;
 pub(crate) use held::{Held, edits_of};
@@ -34,8 +34,7 @@ pub(crate) const SIZE: Vec2 = Vec2::new(800.0, 600.0);
 pub(crate) struct Table {
     pub(crate) app: App,
     pub(crate) path: PathInProject,
-    /// The scene, when the app holds it. Otherwise the engine read it.
-    held: Option<Held>,
+    pub(crate) held: Held,
     /// The number of the last input.
     last: u64,
 }
@@ -64,26 +63,14 @@ pub(crate) fn camera() -> String {
 impl Table {
     /// Opens a scene in the engine. Each thing with one of these names gets a cube for a body.
     pub(crate) fn with(things: &[String], cubes: &[&str]) -> Self {
-        Self::made(things, cubes, false)
-    }
-
-    /// The same with a scene that the app holds, so that something can change it.
-    pub(crate) fn held(things: &[String], cubes: &[&str]) -> Self {
-        Self::made(things, cubes, true)
-    }
-
-    fn made(things: &[String], cubes: &[&str], is_held: bool) -> Self {
         let mut app = engine();
         let path = PathInProject::try_from("assets/a.bsn".to_owned()).expect("a path");
         let text = things.join(" -- ");
         let pixels = PixelSize::new(1600, 1200).expect("a size");
         let size = ViewSize::new(pixels, 2.0).expect("a scale");
         input::give(app.world_mut(), &Input::View { size });
-        let held = is_held.then(|| Held::new(&text));
-        match &held {
-            Some(held) => held.show(app.world_mut(), &path),
-            None => scene::add(app.world_mut(), opened(&path, &text)),
-        }
+        let held = Held::new(&text);
+        held.show(app.world_mut(), &path);
         let last = 0;
         let mut table = Self {
             app,
@@ -128,9 +115,7 @@ impl Table {
     pub(crate) fn hear(&mut self, inputs: &[Input]) {
         for input in inputs {
             let number = self.next(input);
-            if let Some(held) = &mut self.held {
-                held.note(number, input);
-            }
+            self.held.note(number, input);
         }
         hear(&mut self.app, &[]);
         self.follow_drag();

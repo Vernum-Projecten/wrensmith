@@ -6,6 +6,7 @@
 //! It is much simpler, because it only has to let the engine show something. What the app really does with a drag is
 //! tested in `src/tests/drags.rs` and `src/tests/turns.rs` of `wrensmith_desk`, and with both in `tests/it/desk.rs`.
 
+use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::message::{
     Button, ChangeShown, Dragged, FindPlaces, FollowDrag, HandleSpace, Input, InputNumber,
@@ -23,6 +24,7 @@ use crate::tools::{end_drag, news};
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// The scene as the app holds it.
+#[derive(Resource)]
 pub(crate) struct Held {
     pub(crate) scene: OpenScene,
     /// The version that the engine has.
@@ -90,49 +92,56 @@ impl Held {
     }
 }
 
-impl Table {
-    pub(crate) fn held_now(&mut self) -> &mut Held {
-        self.held.as_mut().expect("the app holds the scene")
+impl Held {
+    /// Changes the scene, and lets the engine follow. Returns nothing when `go` changed nothing.
+    pub(crate) fn change(
+        &mut self,
+        world: &mut World,
+        path: &PathInProject,
+        go: impl FnOnce(&mut OpenScene) -> Option<Done>,
+    ) -> Option<Done> {
+        let done = go(&mut self.scene)?;
+        let change = self.scene.document().hand_over_change(&done);
+        let from = self.version;
+        self.version += 1;
+        let question = ChangeShown {
+            scene: path.clone(),
+            from,
+            to: self.version,
+            change: change.into_bytes().into(),
+        };
+        scene::change(world, question).expect("it follows");
+        Some(done)
     }
+}
 
+impl Table {
     /// Puts another scene of the app into the view. A drag that goes on becomes an edit before that.
     pub(crate) fn show(&mut self, path: &PathInProject, text: &str) {
-        let version = self.held_now().version;
-        let drag = self.held_now().drag.take();
+        let version = self.held.version;
+        let drag = self.held.drag.take();
         if let Some(drag) =
             drag.filter(|_| scene::has_version(self.app.world(), &self.path, version))
         {
             self.keep(&drag);
         }
-        let version = self.held_now().version + 1;
-        let held = self.held.insert(Held::new(text));
-        held.version = version;
+        let version = self.held.version + 1;
+        self.held = Held::new(text);
+        self.held.version = version;
         self.path = path.clone();
         self.show_again();
     }
 
     /// Gives the engine the whole scene once more.
     pub(crate) fn show_again(&mut self) {
-        let held = self.held.as_ref().expect("the app holds the scene");
-        held.show(self.app.world_mut(), &self.path);
+        self.held.show(self.app.world_mut(), &self.path);
         self.rounds(4);
     }
 
     /// Changes the scene in the app, and lets the engine follow.
     pub(crate) fn change(&mut self, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> Done {
-        let held = self.held_now();
-        let done = go(&mut held.scene).expect("an edit");
-        let change = held.scene.document().hand_over_change(&done);
-        let from = held.version;
-        held.version += 1;
-        let question = ChangeShown {
-            scene: self.path.clone(),
-            from,
-            to: from + 1,
-            change: change.into_bytes().into(),
-        };
-        scene::change(self.app.world_mut(), question).expect("it follows");
-        done
+        let world = self.app.world_mut();
+        self.held.change(world, &self.path, go).expect("an edit")
     }
 
     pub(crate) fn edits(&mut self, edits: Vec<Edit>) -> Done {
@@ -146,7 +155,7 @@ impl Table {
 
     /// Returns how many steps can be taken back.
     pub(crate) fn steps(&mut self) -> usize {
-        let steps = self.held_now().scene.steps();
+        let steps = self.held.scene.steps();
         steps.filter(|step| step.is_done).count()
     }
 
@@ -154,7 +163,7 @@ impl Table {
     pub(crate) fn moves(&mut self, things: &[ThingId], by: ThingMove, space: HandleSpace) {
         let question = FindPlaces {
             scene: self.path.clone(),
-            version: self.held_now().version,
+            version: self.held.version,
             things: things.iter().copied().map(number).collect(),
             by,
             space,
@@ -167,7 +176,7 @@ impl Table {
 
     /// Asks about the drag that goes on until nothing is new, and makes an edit of its end.
     pub(super) fn follow_drag(&mut self) {
-        while let Some(mut drag) = self.held.as_mut().and_then(|held| held.drag.take()) {
+        while let Some(mut drag) = self.held.drag.take() {
             let copies = drag.copies.as_ref();
             let question = FollowDrag {
                 scene: self.path.clone(),
@@ -190,11 +199,11 @@ impl Table {
                 }
                 Some(other) => panic!("{other:?}"),
                 None => {
-                    self.held_now().drag = Some(drag);
+                    self.held.drag = Some(drag);
                     return;
                 }
             }
-            self.held_now().drag = Some(drag);
+            self.held.drag = Some(drag);
         }
     }
 
@@ -218,7 +227,7 @@ impl Table {
     fn drop_drag(&mut self, drag: &Drag) {
         if let Some(copies) = &drag.copies {
             let gesture = drag.gesture;
-            let taken = self.held_now().scene.cancel(gesture).expect("a list");
+            let taken = self.held.scene.cancel(gesture).expect("a list");
             if let Some(done) = taken {
                 self.change(|_| Some(done));
             } else {

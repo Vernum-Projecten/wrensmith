@@ -6,7 +6,7 @@
 
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,16 +20,14 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
-    Event, FolderFound, LoadScene, OpenProject, PathInProject, ProjectFolder, Question,
-    UnsavedEdits,
+    Event, FolderFound, OpenProject, PathInProject, ProjectFolder, Question,
 };
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 
-use crate::disk::{self, DiskPlugin};
 use crate::pace::Redraw;
 use crate::questions::{self, QuestionPlugin, Questions};
-use crate::scene::{Files, Problems, ScenePlugin, Scenes};
+use crate::scene::{Files, Problems, ScenePlugin, tell_about_the_folder};
 use crate::view::ViewPlugin;
 
 pub(crate) type Outcome<T = ()> = Result<T, Box<dyn Error>>;
@@ -51,7 +49,6 @@ pub(crate) fn app() -> App {
         ViewPlugin,
         ScenePlugin,
         QuestionPlugin,
-        DiskPlugin,
     ))
     .init_asset::<Image>()
     .init_resource::<Redraw>();
@@ -87,37 +84,25 @@ pub(crate) struct Room {
 }
 
 impl Room {
-    /// Makes a project with one scene.
-    pub(crate) fn with(scene: &str) -> Outcome<Self> {
+    pub(crate) fn new() -> Outcome<Self> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("game/assets"))?;
-        let room = Self { folder };
-        room.write(scene)?;
-        Ok(room)
+        Ok(Self { folder })
     }
 
-    pub(crate) fn file(&self) -> std::path::PathBuf {
-        self.folder.path().join("game").join(SCENE)
-    }
-
-    pub(crate) fn write(&self, content: impl AsRef<[u8]>) -> Outcome {
-        Ok(fs::write(self.file(), content)?)
-    }
-
-    /// Starts an engine, and opens the project and the scene in it.
-    pub(crate) fn start(&self) -> Outcome<Desk> {
-        let mut desk = self.start_empty()?;
-        desk.ask(LoadScene { scene: scene() })?;
-        Ok(desk)
+    /// Returns the folder of the project.
+    pub(crate) fn game(&self) -> PathBuf {
+        self.folder.path().join("game")
     }
 
     pub(crate) fn project(&self) -> Outcome<ProjectFolder> {
-        let project = ProjectRoot::open(self.folder.path().join("game"))?;
+        let project = ProjectRoot::open(self.game())?;
         let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
         Ok(ProjectFolder::new(project.folder(), mark)?)
     }
 
-    pub(crate) fn start_empty(&self) -> Outcome<Desk> {
+    /// Starts an engine, and opens the project in it.
+    pub(crate) fn start(&self) -> Outcome<Desk> {
         let (editor, link) = both_sides(self.folder.path())?;
         let mut desk = Desk {
             app: app(),
@@ -129,7 +114,6 @@ impl Room {
         desk.app.world().resource::<Files>().tell_main_loop(handle);
         desk.ask(OpenProject {
             folder: self.project()?,
-            unsaved: UnsavedEdits::Keep,
         })?;
         Ok(desk)
     }
@@ -156,7 +140,7 @@ impl Desk {
             }
         }
         let world = self.app.world_mut();
-        disk::work(world);
+        tell_about_the_folder(world);
         questions::work(world);
         self.app.update();
         let world = self.app.world_mut();
@@ -165,14 +149,6 @@ impl Desk {
             if let News::Event(event) = news {
                 self.heard.push(event);
             }
-        }
-    }
-
-    /// Works for some time.
-    pub(crate) fn work_for(&mut self, time: Duration) {
-        let start = Instant::now();
-        while start.elapsed() < time {
-            self.round();
         }
     }
 
@@ -185,38 +161,49 @@ impl Desk {
         answer.join().expect("no panic")
     }
 
+    /// Asks something, and wants no answer any more.
+    pub(crate) fn take_back<Q: Question>(&self, question: Q) {
+        drop(self.editor.ask(question, LONG));
+    }
+
     /// Works until something is so.
-    pub(crate) fn wait(&mut self, what: &str, is_so: impl Fn(&Self) -> bool) -> Outcome {
+    pub(crate) fn wait(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) -> Outcome {
         let start = Instant::now();
         while !is_so(self) {
             if start.elapsed() > LONG {
-                return Err(format!("{what} never comes, and the scene is {}", self.text()).into());
+                return Err(format!("{what} never comes").into());
             }
             self.round();
         }
         Ok(())
     }
 
-    /// Returns what the app heard about the folder since the last call.
-    pub(crate) fn found(&mut self) -> Vec<FolderFound> {
-        self.round();
-        self.round();
-        let heard = std::mem::take(&mut self.heard).into_iter();
-        let found = heard.filter_map(|event| match event {
-            Event::FolderMissing { found } => Some(found),
-            _ => None,
-        });
-        found.collect()
+    /// Works for some time.
+    pub(crate) fn work_for(&mut self, time: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < time {
+            self.round();
+        }
     }
 
-    /// Returns the text of the scene as it is in the engine.
-    pub(crate) fn text(&self) -> String {
-        self.text_of(&scene())
-    }
-
-    pub(crate) fn text_of(&self, scene: &PathInProject) -> String {
-        let scenes = self.app.world().resource::<Scenes>();
-        let opened = scenes.get(scene).expect("an open scene");
-        opened.scene.document().write()
+    /// Works until the app hears this about the folder, and nothing else about it.
+    pub(crate) fn wait_to_hear(&mut self, found: FolderFound) -> Outcome {
+        let start = Instant::now();
+        loop {
+            self.round();
+            let heard = std::mem::take(&mut self.heard).into_iter();
+            let all: Vec<_> = heard
+                .filter_map(|event| match event {
+                    Event::FolderMissing { found } => Some(found),
+                    _ => None,
+                })
+                .collect();
+            if all == [found] {
+                return Ok(());
+            }
+            if !all.is_empty() || start.elapsed() > LONG {
+                return Err(format!("the app hears {all:?} and not {found:?}").into());
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use crate::desk::wait_until;
 use crate::desk::{Desk, write};
 use crate::person::*;
-use crate::scenes::{act_with, activate, choose, draws, open_and_trust, prepare, starts};
+use crate::scenes::{HUT, act_with, activate, choose, draws, open_and_trust, prepare, starts};
 
 const AWAY: &str = "The folder of this project is not there now";
 
@@ -49,7 +49,7 @@ fn replace(desk: &Desk, folder: &Path) {
     rename(folder, &folder.with_file_name("moved"));
     assert_eq!(desk.game("herd", MAIN).unwrap(), folder);
     for scene in ["island.bsn", "second.bsn"] {
-        write(&folder.join("assets").join(scene), "").unwrap();
+        write(&folder.join("assets").join(scene), HUT).unwrap();
     }
 }
 
@@ -321,7 +321,7 @@ fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppCo
     wait_work("The game is built", cx);
     let ours = folder.with_file_name("ours");
     rename(&folder, &ours);
-    write(&folder.join("assets/island.bsn"), "").unwrap();
+    write(&folder.join("assets/island.bsn"), HUT).unwrap();
     choose("island.bsn", window, cx);
     wait_question(cx);
     assert!(starts(&desk).is_empty(), "no engine");
@@ -389,7 +389,7 @@ fn a_folder_of_the_game_that_was_made_anew_gets_a_new_engine(cx: &mut TestAppCon
         write(&project.join(name), text).unwrap();
     }
     for scene in ["island.bsn", "second.bsn"] {
-        write(&game.join("assets").join(scene), "").unwrap();
+        write(&game.join("assets").join(scene), HUT).unwrap();
     }
     start(&desk, cx);
     let window = open_and_trust(&project, cx);

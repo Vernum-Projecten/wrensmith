@@ -23,7 +23,7 @@ use crate::in_time::{finish, in_time};
 use crate::message::{Asked, Done, InputNumber, PixelSize, Question as _, Refusal};
 use crate::message::{
     CloseProject, Event, Input, Leaving, OpenProject, ProjectFolder, SceneChanges, SceneState,
-    SceneText, Text, ThingNumber, ThingParts, UnsavedEdits,
+    SceneText, Text, ThingNumber, ThingParts,
 };
 use crate::queue::Next;
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Rubbish, Writer, read_body};
@@ -118,10 +118,7 @@ fn waits_until_it_is_out(expected: Kind, answer: impl FnOnce(Reply<OpenProject>)
     let around = tempfile::tempdir()?;
     let mark = FolderMark::try_from("1-2".to_owned())?;
     let folder = ProjectFolder::new(&around.path().canonicalize()?, mark)?;
-    let question = OpenProject {
-        folder,
-        unsaved: UnsavedEdits::Keep,
-    };
+    let question = OpenProject { folder };
     app.say(Kind::Question, 1, &question.into_any())?;
     let Some(FromApp::Asked(Asked::OpenProject(_, reply))) = link.next_within(LONG) else {
         return Err("the question".into());

@@ -146,11 +146,13 @@ pub enum SceneEdit {
         place: ThingPlace,
     },
     /// Sets a value in a component or a template of each thing. The engine writes the values around
-    /// it when the file leaves them out.
+    /// it when the file leaves them out. A component that only another scene or another part brings along is added
+    /// to the thing.
     SetValue {
         /// The things.
         things: Vec<ThingNumber>,
-        /// The key of the part, such as `bevy_transform::components::transform::Transform`.
+        /// The key of the part, such as `bevy_transform::components::transform::Transform`. The type of a part
+        /// that is a choice counts for each of its choices.
         part: SceneText,
         /// The way to the value, such as `translation.x`, `0.size` or `@floors`.
         field: SceneText,

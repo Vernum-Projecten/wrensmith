@@ -8,36 +8,11 @@ use std::collections::HashMap;
 
 use super::OpenScene;
 use crate::command::Command;
-use crate::edit::{EditError, FieldPath, Step, Types, Work};
-
-/// A value inside one that the file leaves out. Only somebody who knows the type can write the whole
-/// one.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct MissingValue {
-    /// The parts of the thing with this type, as they are written.
-    pub parts: Vec<String>,
-    /// The way to the value.
-    pub field: FieldPath,
-    /// How many steps of that way lead to the value that has to be whole.
-    pub outer: usize,
-    /// The value at the end of the way.
-    pub value: String,
-}
+use crate::edit::{EditError, MissingValue, Types, Work};
 
 /// Whole values that somebody worked out, for [`OpenScene::run_knowing`].
 #[derive(Clone, Debug, Default)]
 pub struct FoundValues(HashMap<MissingValue, Option<String>>);
-
-impl MissingValue {
-    fn new(parts: &[&str], way: &[Step], inside: &[Step], value: &str) -> Self {
-        Self {
-            parts: parts.iter().map(|part| (*part).to_owned()).collect(),
-            field: FieldPath::from_steps([way, inside].concat()),
-            outer: way.len(),
-            value: value.to_owned(),
-        }
-    }
-}
 
 impl FoundValues {
     /// Adds the whole value, or nothing when nobody knows the type.
@@ -47,15 +22,8 @@ impl FoundValues {
 }
 
 impl Types for FoundValues {
-    fn whole_value(
-        &self,
-        parts: &[&str],
-        way: &[Step],
-        inside: &[Step],
-        value: &str,
-    ) -> Option<String> {
-        let missing = MissingValue::new(parts, way, inside, value);
-        self.0.get(&missing).cloned().flatten()
+    fn whole_value(&self, missing: &MissingValue) -> Option<String> {
+        self.0.get(missing).cloned().flatten()
     }
 }
 
@@ -66,20 +34,17 @@ struct Asking<'f> {
 }
 
 impl Types for Asking<'_> {
-    fn whole_value(
-        &self,
-        parts: &[&str],
-        way: &[Step],
-        inside: &[Step],
-        value: &str,
-    ) -> Option<String> {
-        let missing = MissingValue::new(parts, way, inside, value);
-        if let Some(found) = self.found.0.get(&missing) {
+    fn whole_value(&self, missing: &MissingValue) -> Option<String> {
+        if let Some(found) = self.found.0.get(missing) {
             return found.clone();
         }
-        self.missing.borrow_mut().push(missing);
+        self.missing.borrow_mut().push(missing.clone());
         // Something has to stand there, so that the edits behind this one are looked at too.
-        Some("0".to_owned())
+        Some(if missing.outer == 0 {
+            missing.part.clone()
+        } else {
+            "0".to_owned()
+        })
     }
 }
 

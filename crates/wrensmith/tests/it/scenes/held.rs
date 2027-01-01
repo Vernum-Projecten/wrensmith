@@ -24,7 +24,7 @@ fn nothing_in_the_app_waits_for_an_engine_that_hangs(cx: &mut TestAppContext) {
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-    let inside = view.origin + point(px(10.), px(20.));
+    let inside = view.origin + point(px(10.), px(200.));
     let none = Modifiers::default();
     // The engine hangs with this one.
     key_down("z", window, cx);

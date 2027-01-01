@@ -3,6 +3,7 @@
 
 mod recorded;
 mod recorded_scenes;
+mod recorded_values;
 mod recorded_viewing;
 
 use std::error::Error;
@@ -15,9 +16,9 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
 
 use super::{
-    AnyQuestion, Event, Input, Key, LoadScene, MOST_PIXELS, NamedKey, PathInProject,
+    AnyQuestion, Event, ForgetScene, Input, Key, MOST_PIXELS, NamedKey, PathInProject,
     PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Reason, ReasonCode,
-    Refusal, Text, ViewSize,
+    Refusal, SceneFile, SceneState, Text, UnixMillis, ViewSize,
 };
 use crate::handshake::{Greeting, Welcome};
 use crate::wire::{read_body, write_body};
@@ -184,8 +185,8 @@ mod tomorrow {
 
     #[derive(Serialize)]
     pub(super) enum Question {
-        #[serde(rename = "load_scene")]
-        LoadScene { scene: &'static str, layer: u8 },
+        #[serde(rename = "forget_scene")]
+        ForgetScene { scene: &'static str, layer: u8 },
         #[serde(rename = "paint_scene")]
         PaintScene { scene: &'static str },
     }
@@ -201,9 +202,9 @@ mod tomorrow {
 #[test]
 fn an_old_engine_reads_what_it_knows_of_a_new_app() -> Outcome {
     let scene = "a.bsn";
-    let known = read_as(&tomorrow::Question::LoadScene { scene, layer: 3 });
+    let known = read_as(&tomorrow::Question::ForgetScene { scene, layer: 3 });
     let path = PathInProject::try_from(scene.to_owned())?;
-    assert_eq!(known, Some(LoadScene { scene: path }.into_any()));
+    assert_eq!(known, Some(ForgetScene { scene: path }.into_any()));
     let unknown = read_as::<AnyQuestion>(&tomorrow::Question::PaintScene { scene });
     assert_eq!(unknown, None);
     Ok(())
@@ -290,6 +291,31 @@ fn an_older_app_reads_a_problem_with_a_reason() -> Outcome {
     };
     let OldEvent::Problem { file, text } = read_as(&event).ok_or("not readable")?;
     assert_eq!((file, text.as_str()), (None, "too large"));
+    Ok(())
+}
+
+/// Before `saved_at` nobody told when a scene was saved.
+#[test]
+fn a_scene_from_before_its_time_was_told_still_reads() -> Outcome {
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct OldState {
+        revision: u64,
+        is_unsaved: bool,
+        file: SceneFile,
+    }
+    let old = OldState {
+        revision: 4,
+        is_unsaved: true,
+        file: SceneFile::Known,
+    };
+    let state: SceneState = read_as(&old).ok_or("not readable")?;
+    assert_eq!((state.revision, state.saved_at), (4, None));
+    let new = SceneState {
+        saved_at: Some(UnixMillis(5)),
+        ..state
+    };
+    let old: OldState = read_as(&new).ok_or("not readable by an older side")?;
+    assert!(old.revision == 4 && old.is_unsaved && old.file == SceneFile::Known);
     Ok(())
 }
 

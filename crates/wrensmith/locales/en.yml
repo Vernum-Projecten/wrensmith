@@ -231,6 +231,15 @@ stopped:
   nothing: "There is no report about it. Nothing was sent."
   show_report: "Show the report"
   show_log: "Show the log"
+  # Work that was not on the disk when the app ended.
+  lost:
+    title: "Some of your last changes were not kept"
+    scenes: "Wrensmith could not write them down before it ended: %{names}."
+    unnamed: "Wrensmith could not write them down before it ended."
+    # The disk was too slow to say whether it has them.
+    maybe_title: "Some of your last changes may not be kept"
+    unsure: "Wrensmith ended before your disk was done with these scenes: %{names}. Open them to see what is there."
+    what_to_do: "Check whether the disk is full, and whether you may write in your own folders."
 
 # In a message box of the system, because the window of the app could not be opened. The text
 # about a saved log from stopped follows when there is one.
@@ -1033,6 +1042,7 @@ reason:
   not_utf8: "The file is no text in UTF-8."
   scene_too_deep: "More than %{value} brackets stand inside each other."
   scene_too_large: "The scene has more than %{value} things and components."
+  too_many_values: "One component has more than %{value} values."
   wrong_sign: "%{value} does not belong here."
   ends_too_early: "The file ends too early. A bracket can be missing."
   scene_broken: "%{value}"
@@ -1060,6 +1070,10 @@ reason:
   graphics_failed: "The graphics card refused to draw this scene, so the 3D view stopped. Your files did not change."
   graphics_not_opened: "The graphics card did not open. Close other programs that use it, update its driver, and start the 3D view again. Your files did not change."
   shader_refused: "The driver of the graphics card could not prepare a part of the 3D view, so the 3D view stopped. Try it again. If it happens again, update the driver. Your files did not change."
+  disk_full: "The disk is full. Make room, and try again."
+  may_not_write: "You may not write in its folder, or the disk is read-only. Change that, and try again."
+  not_written: "The system said: %{value}. Try again."
+  work_of_unknown_project: "It has changes that were not saved. This disk does not tell one folder from another, so they may come from a project that was here before. Look at them before you save."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:
     one: "%{names} and %{count} more"
@@ -1071,17 +1085,98 @@ scenes:
   loading: "Looking for scenes…"
   no_match: "No scene has this name."
   incomplete: "A folder could not be read, so a scene can be missing here."
+  # Below the name of a scene that only the app still has.
+  gone: "Not on the disk"
+  # Below one that the app has newer than the disk.
+  not_saved: "Not saved yet"
+  # Below one with kept changes, when its disk does not tell which project was in this folder then.
+  perhaps_of_another: "Not saved yet. Perhaps from another project"
   none:
     title: "This game has no scenes yet"
     text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
 
+# The window with what a person can put into a scene.
+add:
+  command: "Add something…"
+  placeholder: "What do you want to add?"
+  shapes: "Shapes"
+  lights: "Lights"
+  cameras: "Cameras"
+  cube: "Cube"
+  ball: "Ball"
+  capsule: "Capsule"
+  cylinder: "Cylinder"
+  cone: "Cone"
+  ring: "Ring"
+  floor: "Floor"
+  stairs: "Stairs"
+  sun: "Sun"
+  lamp: "Lamp"
+  spotlight: "Spotlight"
+  camera: "Camera"
+  nothing: "Nothing here has this name."
+  only_with_depth: "Everything in this list is for a scene in 3D, and this one is in 2D."
+  arrows: "Arrow keys choose"
+  enter: "Enter adds it where you look"
+  failed:
+    title: "Nothing was added"
+    file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
+    scene: "The scene did not take it. Try again."
+
+# The tools for the handles in the 3D view.
+tools:
+  tools: "Tools"
+  select: "Select"
+  move: "Move"
+  turn: "Turn"
+  scale: "Scale"
+  # The tool says what a step does: it moves, turns or scales what is selected.
+  step_x: "One step on the X axis"
+  step_back_x: "One step back on the X axis"
+  step_y: "One step on the Y axis"
+  step_back_y: "One step back on the Y axis"
+  step_z: "One step on the Z axis"
+  step_back_z: "One step back on the Z axis"
+  why_no_tool: "Click in the 3D view of a scene first. A flat scene has no handles."
+  why_no_step: "Click a thing in the 3D view first, and choose Move, Turn or Scale."
+
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
+  save: "Save"
+  # Why a command can do nothing now.
+  no_scene: "Open a scene first."
+  all_saved: "Everything is saved."
+  no_undo: "There is nothing to undo."
+  no_redo: "There is nothing to redo."
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
   away: "Is its disk connected? The scene opens when the folder is back."
   # Below the words that Wrensmith cannot look into the folder of the project.
   closed: "Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
+  # The file of the scene went away, and the app has the last copy.
+  file_gone:
+    text: "%{name} is not on the disk any more. Wrensmith still has it."
+    save: "Save it again"
+    saving: "Saving…"
+    is_saving: "The scene is being saved."
+    # The reason is one or more whole sentences.
+    failed: "%{name} could not be saved. %{reason} Wrensmith still has it."
+    made_again: "Another program made its file again, and nothing was overwritten."
+    no_answer: "The disk gives no answer. Check whether it is connected, and try again."
+    unclear: "Wrensmith does not know why. Try again."
+    status: "%{name} is not on the disk"
+    # Only a screen reader says it. Everybody else sees the bar go.
+    saved: "%{name} is saved."
+  # Another program changed the file of a scene with work that nobody saved.
+  file_changed:
+    text: "Another program changed the file of %{name}, and you have work in it that is not saved."
+    # Undo brings the work of the person back.
+    take: "Use the file"
+    save: "Save over the file"
+  # Another program wrote something into the file that is no scene, while the scene is open.
+  file_broken:
+    line: "Another program changed the file of %{name}, and it has a mistake in line %{line} now. Wrensmith still has the scene from before."
+    text: "Another program changed the file of %{name}, and it is no scene any more. Wrensmith still has the scene from before."
   starts: "Starting the 3D view"
   opens: "Opening the scene"
   busy:

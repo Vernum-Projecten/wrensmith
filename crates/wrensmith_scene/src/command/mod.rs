@@ -208,7 +208,8 @@ pub enum Edit {
     SetValue {
         /// The things.
         things: Vec<ThingId>,
-        /// The key of the part, such as `bevy_transform::components::transform::Transform`.
+        /// The key of the part, such as `bevy_transform::components::transform::Transform`. The type of a part
+        /// that is a choice counts for each of its choices.
         part: String,
         /// The way to the value.
         field: FieldPath,

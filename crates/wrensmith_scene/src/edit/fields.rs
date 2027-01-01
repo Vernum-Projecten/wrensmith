@@ -71,6 +71,20 @@ pub(crate) fn set(
     Ok(new)
 }
 
+/// Whether a component is only its name, without brackets.
+pub(crate) fn is_bare(text: &str) -> bool {
+    let part = read_part(text, Limits::default());
+    part.is_ok_and(|part| {
+        matches!(
+            part.kind,
+            PartKind::Component {
+                fields: Fields::None,
+                ..
+            }
+        )
+    })
+}
+
 /// Whether the text has a value for all steps.
 pub(crate) fn has(text: &str, steps: &[Step]) -> bool {
     let part = read_part(text, Limits::default());

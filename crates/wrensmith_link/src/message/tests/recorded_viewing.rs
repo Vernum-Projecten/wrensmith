@@ -5,9 +5,9 @@
 
 use super::super::{
     Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
-    HelperKind, MoveCamera, MoveThings, Position, ReadSelection, ReadView, Refusal, SceneAuthor,
-    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber,
-    ViewChange, ViewSide, ViewState,
+    HelperKind, MoveCamera, Position, ReadSelection, ReadView, Refusal, Select, SelectHow,
+    SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange, ViewSide,
+    ViewState,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -165,14 +165,5 @@ fn handles() -> Vec<Sample> {
         },
         ThingMove::Scale(position(1.0, 2.0, 1.0)),
     ];
-    vec![
-        question(MoveThings {
-            scene: path("assets/village.bsn"),
-            things: vec![DOOR],
-            by: ways[0],
-            space: HandleSpace::Local,
-            author: SceneAuthor::Person,
-        }),
-        sample("ways_to_move", Kind::Question, &ways.to_vec()),
-    ]
+    vec![sample("ways_to_move", Kind::Question, &ways.to_vec())]
 }

@@ -7,9 +7,9 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 
 use tracing::error;
-use wrensmith_link::message::{PathInProject, SceneState};
+use wrensmith_link::message::{PathInProject, SceneState, UnixMillis};
 use wrensmith_project::{ProjectPath, SaveError};
-use wrensmith_scene::file::{Recovery, SaveSceneError, Saved, ToSave};
+use wrensmith_scene::file::{Recovery, SaveSceneError, Saved, SceneName, ToSave};
 
 use crate::ask::Reply;
 use crate::bell::Bell;
@@ -30,7 +30,12 @@ pub(super) enum Job {
         recovery: Recovery,
     },
     /// Throws kept edits away.
-    Forget { folder: PathBuf, file: String },
+    Forget {
+        folder: PathBuf,
+        name: SceneName,
+        /// Whether the edits go too that the scene would get although nobody knows whose they are.
+        claims: bool,
+    },
     /// Says that all before it is done.
     Tell(Sender<()>),
     /// Is as slow as a busy disk.
@@ -42,7 +47,7 @@ pub(super) enum Job {
 pub(super) enum Finished {
     Saved {
         path: PathInProject,
-        result: Result<Saved, SaveSceneError>,
+        result: Result<(Saved, Option<UnixMillis>), SaveSceneError>,
         reply: Reply<SceneState>,
     },
     Kept {
@@ -150,6 +155,11 @@ impl Wait {
     }
 }
 
+/// Asks the system when a file was written last.
+pub(crate) fn saved_at(place: &ProjectPath) -> Option<UnixMillis> {
+    UnixMillis::of(place.about().ok()?.changed?)
+}
+
 fn begin(bell: &Bell) -> Option<Running> {
     let (jobs, wanted) = channel::<Job>();
     let (tell, finished) = channel();
@@ -166,7 +176,7 @@ fn begin(bell: &Bell) -> Option<Running> {
                     to_save,
                     reply,
                 } => Finished::Saved {
-                    result: to_save.save(&place),
+                    result: to_save.save(&place).map(|saved| (saved, saved_at(&place))),
                     path,
                     reply,
                 },
@@ -178,8 +188,17 @@ fn begin(bell: &Bell) -> Option<Running> {
                     result: recovery.save(&folder),
                     path,
                 },
-                Job::Forget { folder, file } => {
-                    if let Err(error) = Recovery::forget(&folder, &file) {
+                Job::Forget {
+                    folder,
+                    name,
+                    claims,
+                } => {
+                    let claimed = if claims {
+                        Recovery::claim(&folder, &name).map(drop)
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(error) = claimed.and_then(|()| Recovery::forget(&folder, &name)) {
                         error!(kind = ?error.kind(), "kept edits stay where they are");
                     }
                     continue;

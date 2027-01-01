@@ -101,6 +101,22 @@ impl Project {
         pending
     }
 
+    /// Takes back what the person changed with this [gesture](wrensmith_link::message::SceneCommand::gesture), such as a
+    /// value that was dragged until somebody pressed Escape. It is as if it had never begun, so nobody can do it again,
+    /// and what could be done again before it can be so now.
+    ///
+    /// The answer is false when nothing was taken back, because the gesture is over: somebody else edited the scene
+    /// since, or it was saved. The change stays then, and an ordinary edit has to bring the old value back.
+    pub fn call_off(&self, scene: PathInProject, gesture: u64) -> Pending<bool> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::CallOff {
+            scene,
+            gesture,
+            reply,
+        });
+        pending
+    }
+
     /// Gives the scenes an engine that draws the one in front, or none.
     ///
     /// The engine has to have this project open. A new one gets the scene as it is now. When the project

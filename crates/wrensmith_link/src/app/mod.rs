@@ -16,21 +16,16 @@ pub(crate) mod tests;
 mod threads;
 mod waits;
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::future::poll_fn;
 use std::io;
 use std::sync::Arc;
-use std::task::Poll;
 use std::time::Duration;
 
 use semver::Version;
 
 pub use crate::handshake::{Abilities, Introduction};
-use crate::message::{
-    Done, Event, Input, InputNumber, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    Question, UnsavedEdits,
-};
+use crate::message::{Event, Input, InputNumber, Leaving, Question};
 pub use crate::picture::{Picture, PixelFormat};
 use crate::queue::Next;
 use crate::wire::Rubbish;
@@ -90,7 +85,7 @@ pub enum News {
     Gone {
         /// How it ended.
         how: Gone,
-        /// What was open, for [`Engine::open_again`] with the next engine.
+        /// What it showed, which says what can be the reason.
         state: LastState,
     },
 }
@@ -187,118 +182,6 @@ impl Engine {
     pub fn state(&self) -> LastState {
         self.shared.state().clone()
     }
-
-    /// Opens again what was open in an engine that is gone.
-    ///
-    /// It opens one scene after the other, and goes on when the engine has drawn a picture with
-    /// it, or 2 seconds after its answer. So when the engine crashes again,
-    /// [`LastState::suspects`] has one scene. Open that state with the scene in `leave_closed`,
-    /// because it may be why (Q-19).
-    ///
-    /// Call it on a new engine. It begins at once, and goes on while you wait for it. Each
-    /// question has this `limit`. The project and the scenes that it did not come to stay in
-    /// [`state`](Self::state), also when you drop the future. It leaves out what the user
-    /// closed in the meantime, and ends when another project opens.
-    pub fn open_again<'engine>(
-        &'engine self,
-        last: &LastState,
-        leave_closed: &[PathInProject],
-        limit: Duration,
-    ) -> impl Future<Output = OpenedAgain> + use<'engine> {
-        if let Some(size) = last.view() {
-            self.input(Input::View { size });
-        }
-        let scenes: Vec<_> = last
-            .scenes()
-            .filter(|scene| !leave_closed.contains(scene))
-            .cloned()
-            .collect();
-        let project = last.project().cloned().map(|folder| {
-            // First the plan, because the question can be over in no time.
-            let mut state = self.shared.state();
-            state.plans(folder.clone(), scenes.clone());
-            drop(state);
-            // An engine that just started has no edits yet.
-            let unsaved = UnsavedEdits::Keep;
-            self.ask(OpenProject { folder, unsaved }, limit)
-        });
-        self.open_scenes(project, scenes.into(), limit)
-    }
-
-    /// Opens one scene after the other when the project is open.
-    async fn open_scenes(
-        &self,
-        project: Option<Pending<Done>>,
-        mut waiting: VecDeque<PathInProject>,
-        limit: Duration,
-    ) -> OpenedAgain {
-        let mut scenes = Vec::new();
-        let project = match project {
-            Some(answer) => Some(answer.await),
-            None => None,
-        };
-        while matches!(project, Some(Ok(_)))
-            && let Some(scene) = waiting.pop_front()
-        {
-            if !self.shared.state().is_planned(&scene) {
-                continue;
-            }
-            let question = scene.clone();
-            let answer = self.ask(LoadScene { scene: question }, limit);
-            let number = answer.number();
-            let answer = answer.await;
-            // The engine still works on this one, or does not work at all.
-            let goes_on = !matches!(
-                answer,
-                Err(AskError::TimedOut | AskError::TooMany | AskError::Gone)
-            );
-            scenes.push((scene, answer));
-            if !goes_on {
-                break;
-            }
-            if let Some(number) = number
-                && !self.settled(number).await
-            {
-                break;
-            }
-        }
-        let not_tried = waiting.into();
-        OpenedAgain {
-            project,
-            scenes,
-            not_tried,
-        }
-    }
-
-    /// Waits until the scene of a question is no suspect any more. Returns false when the
-    /// engine is gone.
-    async fn settled(&self, question: u64) -> bool {
-        poll_fn(|context| {
-            // First the waker, so nothing that happens after this look is missed.
-            if self.shared.settled.poll_take(context).is_ready() {
-                Poll::Ready(false)
-            } else if self.shared.state().is_fresh(question) {
-                Poll::Pending
-            } else {
-                Poll::Ready(true)
-            }
-        })
-        .await
-    }
-}
-
-/// What became of [`Engine::open_again`].
-#[derive(Clone, Debug, PartialEq)]
-#[must_use = "a scene that did not open needs a word to the user"]
-#[non_exhaustive]
-pub struct OpenedAgain {
-    /// Whether the project opened, when there was one.
-    pub project: Option<Result<Done, AskError>>,
-    /// Whether each scene opened. The last one is in the view.
-    pub scenes: Vec<(PathInProject, Result<Loaded, AskError>)>,
-    /// The scenes after one that took too long or ended the engine, or all of them when the
-    /// project did not open.
-    pub not_tried: Vec<PathInProject>,
 }
 
 impl Drop for Engine {

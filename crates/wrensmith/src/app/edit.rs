@@ -6,7 +6,7 @@
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
 use crate::language::Text;
-use crate::menus::{Edit, MenuName, Menus, Place};
+use crate::menus::{Edit, MenuName, Menus, Place, WINDOW_CONTEXT};
 
 pub(crate) fn add_items(menus: &mut Menus) {
     let place = |group, order| Place(MenuName::Edit, group, order);
@@ -24,6 +24,10 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Edit::Redo,
         "mod-shift-z",
     );
+    if !menus.is_mac() {
+        // A text has both too.
+        menus.shortcut("ctrl-y", Box::new(Redo), WINDOW_CONTEXT);
+    }
     menus.edit(
         place(20, 10),
         Text::new("menu.edit.cut"),

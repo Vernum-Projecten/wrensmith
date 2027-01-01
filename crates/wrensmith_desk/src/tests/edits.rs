@@ -6,14 +6,15 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, ListSteps, ListThings, ReadThing, ReasonCode, Redo, Refusal,
-    SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text, ThingHolder, ThingNumber, ThingPlace,
-    Undo,
+    CopyThings, EditScene, GoToStep, ListSteps, ListThings, ReadThing, Reason, ReasonCode, Redo,
+    Refusal, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text, ThingHolder, ThingNumber,
+    ThingPlace, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, Outcome, Place, scene};
 use crate::DeskError;
+use crate::read::parse;
 
 const TEXT: &str = "#House
 bevy_ecs::hierarchy::Children [
@@ -199,6 +200,12 @@ fn an_edit_that_does_not_work_has_a_reason_and_changes_nothing() -> Outcome {
     let door = list(&app, children(house))?[0].0;
     let gone = ThingNumber(999);
     let number = door.0.to_string();
+    let many = format!("village::Many({})", "1,".repeat(1_000_001));
+    let Err(Refusal::SceneNotReadable { reason, .. }) = parse(&many) else {
+        return Err("a scene with too many values".into());
+    };
+    let expected = Reason::new(ReasonCode::TooManyValues).with("1000000");
+    assert_eq!(reason, Some(expected));
     let set = |field: &str, value: &str| SceneEdit::SetValue {
         things: vec![door],
         part: "village::Size".into(),
@@ -231,6 +238,14 @@ fn an_edit_that_does_not_work_has_a_reason_and_changes_nothing() -> Outcome {
             },
             ReasonCode::PartIsThere,
             vec![number],
+        ),
+        (
+            SceneEdit::AddPart {
+                things: vec![door],
+                part: many.as_str().into(),
+            },
+            ReasonCode::TooManyValues,
+            vec!["1000000".to_owned()],
         ),
         (
             SceneEdit::Move {

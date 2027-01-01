@@ -13,7 +13,7 @@
 //! use std::time::Duration;
 //! use wrensmith_link::app::{Door, Expected, News, Pulse};
 //! use wrensmith_link::message::{
-//!     Input, LoadScene, OpenProject, PixelSize, ProjectFolder, UnsavedEdits, ViewSize,
+//!     Input, OpenProject, PixelSize, ProjectFolder, ShowScene, ViewSize,
 //! };
 //! # use wrensmith_link::message::PathInProject;
 //! # use wrensmith_project::{Folders, ProjectRoot};
@@ -23,6 +23,7 @@
 //! #     project: &ProjectRoot,
 //! #     trusted: &wrensmith_project::trust::TrustedProject,
 //! #     game: wrensmith_project::ProjectPath,
+//! #     piece: Vec<u8>,
 //! #     start_engine: impl Fn() -> std::io::Result<Box<dyn Write>>,
 //! # ) -> Result<(), Box<dyn std::error::Error>> {
 //! let door = Door::open(folders)?;
@@ -38,10 +39,12 @@
 //! }
 //! let limit = Duration::from_secs(60);
 //! let mark = trusted.mark_of(&game)?;
-//! let (folder, unsaved) = (ProjectFolder::new(game.absolute(), mark)?, UnsavedEdits::Keep);
-//! let opened = engine.ask(OpenProject { folder, unsaved }, limit);
+//! let folder = ProjectFolder::new(game.absolute(), mark)?;
+//! let opened = engine.ask(OpenProject { folder }, limit);
 //! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
-//! let loaded = engine.ask(LoadScene { scene }, limit);
+//! // The desk of the app hands out the scene in pieces. This is the only one of it.
+//! let piece = ShowScene { scene, version: 1, at: 0, more: 0, piece: piece.into() };
+//! let loaded = engine.ask(piece, limit);
 //! opened.wait()?;
 //! loaded.wait()?;
 //! if let Some(picture) = engine.picture() {
@@ -80,7 +83,7 @@
 //!                 reply.give(Done::new());
 //!                 return Ok(());
 //!             }
-//!             FromApp::Asked(Asked::LoadScene(_, reply)) => reply.refuse(Refusal::NoProject),
+//!             FromApp::Asked(Asked::ShowScene(_, reply)) => reply.refuse(Refusal::NoProject),
 //!             FromApp::Asked(_) => {} // Without an answer, the app hears that there is none.
 //!             FromApp::Input { number, input: _ } => shown = number,
 //!             FromApp::Gone(_) => return Ok(()),

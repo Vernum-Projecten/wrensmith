@@ -11,16 +11,18 @@ mod keep;
 mod watch;
 mod worker;
 
+use std::io::ErrorKind;
+
 use tracing::error;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, FileAnswer, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdited,
-    SceneFile, SceneState, StepNumber, Text,
+    SceneFile, SceneState, StepNumber, Text, UnixMillis,
 };
 use wrensmith_project::{SaveError, WrongFolder};
 #[cfg(test)]
 use wrensmith_scene::file::Known;
-use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved};
+use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved, SceneName};
 use wrensmith_scene::{Done, ReadAgainError};
 
 use crate::ask::Reply;
@@ -32,8 +34,8 @@ use crate::room::Room;
 use keep::Keeper;
 pub(crate) use keep::{Came, look_for_work, name_of};
 use watch::{Seen, Watch};
-pub(crate) use worker::Wait;
 use worker::{Finished, Job, Worker};
+pub(crate) use worker::{Wait, saved_at};
 
 /// The two threads for the files of scenes.
 pub(crate) struct Disk {
@@ -97,9 +99,14 @@ impl Disk {
 
     /// Throws away the edits that a crash left of a scene. When it is open, `open` is its name, and
     /// its unsaved edits are kept again from now on.
-    pub(crate) fn forget(&mut self, file: String, open: Option<&PathInProject>) {
+    pub(crate) fn forget(&mut self, name: SceneName, open: Option<&PathInProject>) {
         if let Some(folder) = self.keeper.folder.clone() {
-            self.start(Job::Forget { folder, file });
+            let claims = true;
+            self.start(Job::Forget {
+                folder,
+                name,
+                claims,
+            });
         }
         if let Some(open) = open {
             self.keeper.forgot(open);
@@ -266,9 +273,9 @@ impl Room {
     pub(crate) fn is_saved(
         &mut self,
         path: &PathInProject,
-        result: Result<Saved, SaveSceneError>,
+        result: Result<(Saved, Option<UnixMillis>), SaveSceneError>,
     ) -> Result<SceneState, Refusal> {
-        let saved = result.map_err(|error| match error {
+        let (saved, saved_at) = result.map_err(|error| match error {
             SaveSceneError::ChangedOutside => Refusal::FileChanged,
             SaveSceneError::Unknown(ReadError::System { source, .. })
             | SaveSceneError::Save(SaveError::Lookup { source, .. })
@@ -292,7 +299,12 @@ impl Room {
             }
             error => {
                 let why = describe(&error);
-                let trouble = Trouble::new(ReasonCode::FileRefused, why.clone()).with(&why);
+                let code = why_not_written(&error);
+                let trouble = Trouble::new(code, why.clone());
+                let trouble = match code {
+                    ReasonCode::NotWritten => trouble.with(&why),
+                    _ => trouble,
+                };
                 Refusal::NotSaved {
                     problem: Text::shortened(&why),
                     reason: Some(trouble.into_reason()),
@@ -301,6 +313,7 @@ impl Room {
         })?;
         let noted = self.edit(path, |opened| {
             opened.scene.was_saved(saved);
+            opened.saved_at = saved_at;
             opened.file = SceneFile::Known;
             opened.came_back = opened.came_back && opened.scene.has_unsaved_edits();
             Ok::<_, ()>((opened.state(), Done::default()))
@@ -325,6 +338,7 @@ impl Room {
             number,
             known,
             look,
+            saved_at: None,
         });
     }
 
@@ -335,12 +349,17 @@ impl Room {
             number,
             known,
             look,
+            saved_at,
         } = seen;
         let mut refused = None;
         self.edit(&path, |opened| {
             // The scene was saved meanwhile, or this one is of another project. The watch looks again.
             if opened.number != number || opened.scene.known() != known {
                 return Ok::<_, ()>(((), Done::default()));
+            }
+            // Without an answer of the disk, what it said last is the best that anybody knows.
+            if look.is_ok() {
+                opened.saved_at = saved_at;
             }
             let (file, done) = match look {
                 Ok(Look::Same) => (SceneFile::Known, Done::default()),
@@ -432,5 +451,25 @@ impl Room {
             Ok((edited, taken))
         });
         done.unwrap_or(Err(Refusal::SceneNotOpen))
+    }
+}
+
+/// Names what a person can do something about, when the system says it clearly enough.
+fn why_not_written(error: &SaveSceneError) -> ReasonCode {
+    let SaveSceneError::Save(error) = error else {
+        return ReasonCode::NotWritten;
+    };
+    let source = match error {
+        SaveError::ReadOnly(_) => return ReasonCode::MayNotWrite,
+        SaveError::Folder { source, .. }
+        | SaveError::Lookup { source, .. }
+        | SaveError::Write { source, .. }
+        | SaveError::Replace { source, .. } => source,
+        _ => return ReasonCode::NotWritten,
+    };
+    match source.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => ReasonCode::DiskFull,
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => ReasonCode::MayNotWrite,
+        _ => ReasonCode::NotWritten,
     }
 }

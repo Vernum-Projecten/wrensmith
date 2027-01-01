@@ -12416,11 +12416,13 @@ dependencies = [
  "url",
  "winsafe",
  "wrensmith_build",
+ "wrensmith_desk",
  "wrensmith_desktop",
  "wrensmith_link",
  "wrensmith_moment",
  "wrensmith_process",
  "wrensmith_project",
+ "wrensmith_scene",
  "wrensmith_test_disks",
  "wrensmith_ui_open",
  "wrensmith_update",
@@ -12672,6 +12674,7 @@ dependencies = [
 name = "wrensmith_scene"
 version = "0.1.0"
 dependencies = [
+ "dhat",
  "proptest",
  "rmp-serde",
  "serde",

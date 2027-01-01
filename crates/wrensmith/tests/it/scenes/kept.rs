@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The app holds the scenes, whatever the engine and the disk do (ADR 0048).
+
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::identity;
+use wrensmith_scene::file::{Recovery, SceneName};
+use wrensmith_scene::{Author, Command, Edit, OpenScene};
+
+use super::*;
+
+/// The file is gone, so the next picture can only come from what the app has.
+#[gpui_kit::test]
+fn a_scene_outlives_its_engine_and_is_not_read_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    starts(&desk).remove(0).end();
+    wait_so("the next engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// The engine starts for ever. What is wrong with a file is known long before that.
+#[gpui_kit::test]
+fn a_scene_that_cannot_be_read_says_so_while_the_engine_starts(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["mistake.bsn", "gone.bsn"]);
+    write(&desk.path("programs/mute"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("gone.bsn", cx);
+    choose("mistake.bsn", window, cx);
+    wait_words("in line 3 of its file: The file ends too early", cx);
+    fs::remove_file(folder.join("assets/gone.bsn")).unwrap();
+    go_to("gone.bsn", window, cx);
+    wait_words("Its file is gone", cx);
+    assert!(starts(&desk).len() <= 1, "no engine had to end for this");
+}
+
+#[gpui_kit::test]
+fn the_window_goes_on_while_the_disk_of_a_scene_says_nothing(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("other.bsn", cx);
+    wait_work("The game is built", cx);
+    write(&desk.path("silent"), "").unwrap();
+    choose("island.bsn", window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    go_to("other.bsn", window, cx);
+    wait_words("3D view of other.bsn", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_words("3D view of island.bsn", cx);
+    assert!(starts(&desk).is_empty());
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// Waits until no window says this any more.
+pub(super) fn wait_without(words: &str, cx: &mut TestAppContext) {
+    wait_so(&format!("the end of {words}"), cx, |cx| {
+        !all_words(cx).iter().any(|it| it.contains(words))
+    });
+}
+
+/// The app has the last copy then, so nothing may look as if it were lost (ADR 0048).
+#[gpui_kit::test]
+fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+    let file = folder.join("assets/island.bsn");
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(&file).unwrap();
+    wait_words(
+        "island.bsn is not on the disk any more. Wrensmith still has it.",
+        cx,
+    );
+    wait_words("Not on the disk", cx);
+    wait_for("the picture beside it", cx, draws("island.bsn"));
+
+    // Closing throws nothing away, and the list still leads to it.
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+    wait_words("Not on the disk", cx);
+    choose("island.bsn, Not on the disk", window, cx);
+    wait_words("island.bsn is not on the disk any more", cx);
+
+    click("save-again", cx);
+    wait_without("ot on the disk", cx);
+    wait_words("island.bsn is saved.", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
+}
+
+/// The same program can write it again, such as Git when it goes to another branch and back.
+#[gpui_kit::test]
+fn a_scene_without_a_tab_goes_when_its_file_comes_back(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    let file = folder.join("assets/island.bsn");
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(&file).unwrap();
+    wait_words("Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+    write(&file, HUT).unwrap();
+    wait_without("ot on the disk", cx);
+    fs::remove_file(&file).unwrap();
+    activate(window, cx);
+    wait_words("This game has no scenes yet", cx);
+}
+
+/// The project asks for trust again in the same window, and the desk closes with every scene.
+#[gpui_kit::test]
+fn kept_work_stays_in_the_list_when_the_trust_ends(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    activate(window, cx);
+    wait_words("This project is not trusted", cx);
+    wait_words("island.bsn, Not on the disk", cx);
+}
+
+/// It was gone, and another program brings back something that is no scene.
+#[gpui_kit::test]
+fn a_file_that_comes_back_broken_leaves_the_scene_as_it_was(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    let file = folder.join("assets/island.bsn");
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(&file).unwrap();
+    wait_words("island.bsn is not on the disk any more", cx);
+    fs::write(&file, MISTAKE).unwrap();
+    wait_words(
+        "it has a mistake in line 3 now. Wrensmith still has the scene",
+        cx,
+    );
+    wait_for("the picture beside it", cx, draws("island.bsn"));
+    fs::write(&file, HUT).unwrap();
+    wait_without("it has a mistake in line 3 now", cx);
+}
+
+/// Leaves an edit of a scene that no file has, as a crash leaves it: a second hut.
+pub(super) fn keep_work(desk: &Desk, folder: &Path, scene: &str, project: Option<String>) {
+    let mut open = OpenScene::from_file(HUT).unwrap();
+    let things = open.document().all_things();
+    let edit = Edit::Duplicate { things };
+    open.run(&Command::new(Author::Person, vec![edit])).unwrap();
+    let game = ProjectRoot::open(folder).unwrap();
+    let file = game.resolve(format!("assets/{scene}")).unwrap();
+    let name = SceneName::new(file.absolute().display().to_string(), project);
+    let recovery = Recovery::folder(&desk.folders().unwrap());
+    Recovery::of(&open, &name).save(&recovery).unwrap();
+}
+
+/// After the next start nobody has the scene open, and only the kept edits know of it.
+#[gpui_kit::test]
+fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "herd.bsn", "old.bsn"]);
+    let game = ProjectRoot::open(&folder).unwrap();
+    keep_work(&desk, &folder, "herd.bsn", identity(&game));
+    // A disk with FAT does not tell which project was there.
+    keep_work(&desk, &folder, "old.bsn", None);
+
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    let old = "old.bsn, Not saved yet. Perhaps from another project";
+    wait_words(old, cx);
+    choose(old, window, cx);
+    wait_words("so they may come from a project that was here before", cx);
+    go_to("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    let window = wait_words("island.bsn, Not on the disk", cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    choose("island.bsn, Not on the disk", window, cx);
+    wait_words("island.bsn is not on the disk any more", cx);
+    click("save-again", cx);
+    wait_without("ot on the disk", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
+}
+
+/// Without rights the save fails, and the reason stands there with the button.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_save_that_fails_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (desk, folder) = prepare(&["island.bsn"]);
+    let assets = folder.join("assets");
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(assets.join("island.bsn")).unwrap();
+    wait_words("island.bsn is not on the disk any more", cx);
+    let usual = fs::metadata(&assets).unwrap().permissions();
+    fs::set_permissions(&assets, fs::Permissions::from_mode(0o500)).unwrap();
+    click("save-again", cx);
+    wait_words(
+        "island.bsn could not be saved. You may not write in its folder",
+        cx,
+    );
+    fs::set_permissions(&assets, usual).unwrap();
+    click("save-again", cx);
+    wait_without("ot on the disk", cx);
+    assert!(assets.join("island.bsn").is_file());
+}

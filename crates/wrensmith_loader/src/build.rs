@@ -312,7 +312,13 @@ pub(crate) fn point(
             if let FlatValue::Points = &component.value
                 && is_wanted(at, component.kind)
                 && let Some(entity) = find(at)
-                && let Some(value) = flat.make(registry, component, &find, &mut Notes::default())
+                && let Some(value) = flat.make(
+                    registry,
+                    component,
+                    &flat.loads,
+                    &find,
+                    &mut Notes::default(),
+                )
             {
                 put(world, registry, entity, component, &*value);
             }

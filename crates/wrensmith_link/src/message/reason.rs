@@ -210,6 +210,9 @@ pub enum ReasonCode {
     /// A newer version kept the unsaved edits of this scene. They stay where they are, and this
     /// version keeps none for it.
     WorkFromNewer,
+    /// The unsaved edits of this scene were kept for a project at the same place, and nobody knows whether it was this
+    /// one. The scene has them.
+    WorkOfUnknownProject,
     /// The unsaved edits of this scene cannot be kept for a crash. Its value is what the system said.
     WorkNotKept,
     /// The new text of a scene could not be read again, so the old file stayed. That is a mistake of
@@ -230,6 +233,14 @@ pub enum ReasonCode {
     /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
     /// it, and none runs, or it gave no answer in time. The same edit can work later.
     ViewHasToRun,
+    /// A component has too many values. Its value is the limit.
+    TooManyValues,
+    /// The disk is full, so a file was not written.
+    DiskFull,
+    /// Nobody may write the file, or its disk is read-only.
+    MayNotWrite,
+    /// A file was not written for another reason. Its value is what the system said.
+    NotWritten,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

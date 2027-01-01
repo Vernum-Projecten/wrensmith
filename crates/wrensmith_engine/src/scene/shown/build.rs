@@ -38,11 +38,11 @@ pub(super) struct Builder<'a> {
 }
 
 /// The parts of a thing that make one component.
-type Component<'a, 'd> = (&'a TypeRegistration, Vec<(Path<'d>, Fields<'d>)>);
+pub(super) type Component<'a, 'd> = (&'a TypeRegistration, Vec<(Path<'d>, Fields<'d>)>);
 
 /// Which parts of a thing are looked at.
 #[derive(Clone, Copy)]
-enum Wanted<'w> {
+pub(super) enum Wanted<'w> {
     All,
     Some {
         /// The keys that changed.
@@ -80,19 +80,6 @@ impl<'a> Builder<'a> {
                 } else {
                     self.left_out.unknown.insert(name);
                 }
-            }
-        }
-    }
-
-    /// Only finds out what is left out of a thing.
-    pub(super) fn look_at(&mut self, world: &mut World, shown: &ShownScene, thing: ThingId) {
-        self.look_at_owners(&[thing]);
-        if let Some(view) = self.document.thing(thing) {
-            if let Some(scene) = shown.scene_of(thing) {
-                self.left_out.add_scene(scene);
-            }
-            for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
-                drop(self.value(shown, thing, kind, &parts, &mut Vec::new()));
             }
         }
     }
@@ -174,7 +161,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Sorts the parts of a thing by the component that they make, and notes the others.
-    fn components(
+    pub(super) fn components(
         &mut self,
         world: &mut World,
         shown: &ShownScene,
@@ -304,7 +291,7 @@ impl<'a> Builder<'a> {
         true
     }
 
-    fn value(
+    pub(super) fn value(
         &mut self,
         shown: &ShownScene,
         thing: ThingId,
@@ -321,7 +308,7 @@ impl<'a> Builder<'a> {
         let base = shown.bases.get(&thing);
         let start = base.and_then(|base| {
             let scene = base.scene.as_ref()?;
-            scene.component(kind.type_id(), self.registry, &base.inside)
+            scene.component(kind.type_id(), self.registry, &base.inside, self.files)
         });
         let made = maker.component(kind, parts, start);
         shown.add_files(maker.files);
@@ -386,13 +373,13 @@ fn name(world: &mut World, shown: &ShownScene, view: &ThingView<'_>) {
     }
 }
 
-fn is_name(kind: &TypeRegistration) -> bool {
+pub(super) fn is_name(kind: &TypeRegistration) -> bool {
     kind.type_id() == TypeId::of::<Name>()
 }
 
 /// Whether it says which thing belongs to which. A scene could make a circle with that, and Bevy
 /// follows a circle for ever.
-fn is_relationship(world: &mut World, kind: &TypeRegistration) -> bool {
+pub(super) fn is_relationship(world: &mut World, kind: &TypeRegistration) -> bool {
     let Some(component) = kind.data::<ReflectComponent>() else {
         return false;
     };

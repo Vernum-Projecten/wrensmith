@@ -7,8 +7,9 @@ use std::fmt;
 
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
-    AnswerFileChange, CopyThings, EditScene, ForgetWork, GoToStep, ListSteps, ListThings,
-    LoadScene, LookAtScene, MoveThings, Question, ReadThing, Redo, Refusal, SaveScene, Undo,
+    AnswerFileChange, CopiedThings, CopyThings, Done, EditScene, ForgetWork, GoToStep, ListSteps,
+    ListThings, LoadScene, Loaded, LookAtScene, MoveThings, ReadThing, Redo, Refusal, SaveScene,
+    SceneEdited, SceneState, Steps, ThingContent, Things, Undo,
 };
 
 use crate::project::UnsavedScene;
@@ -139,18 +140,21 @@ mod sealed {
 }
 
 /// Something that the desk answers once. The app and an agent ask the same things.
-pub trait Ask: Question + sealed::Sealed {
+pub trait Ask: sealed::Sealed {
+    /// What the desk gives when it worked.
+    type Answer: Send;
+
     #[doc(hidden)]
     fn begin(self) -> (Asked, Pending<Self::Answer>);
 }
 
 macro_rules! questions {
-    ($($question:ident),* $(,)?) => {
+    ($($question:ident => $answer:ty,)*) => {
         #[doc(hidden)]
         #[derive(Debug)]
         #[allow(clippy::exhaustive_enums, unreachable_pub, private_interfaces, reason = "hidden, only for `Ask`")]
         pub enum Asked {
-            $($question($question, Reply<<$question as Question>::Answer>),)*
+            $($question($question, Reply<$answer>),)*
         }
 
         impl Asked {
@@ -171,6 +175,8 @@ macro_rules! questions {
             impl sealed::Sealed for $question {}
 
             impl Ask for $question {
+                type Answer = $answer;
+
                 fn begin(self) -> (Asked, Pending<Self::Answer>) {
                     let (reply, pending) = Reply::new();
                     (Asked::$question(self, reply), pending)
@@ -181,6 +187,18 @@ macro_rules! questions {
 }
 
 questions! {
-    LoadScene, EditScene, MoveThings, Undo, Redo, GoToStep, LookAtScene,
-    SaveScene, AnswerFileChange, ListThings, ReadThing, CopyThings, ListSteps, ForgetWork,
+    LoadScene => Loaded,
+    EditScene => SceneEdited,
+    MoveThings => SceneEdited,
+    Undo => SceneEdited,
+    Redo => SceneEdited,
+    GoToStep => SceneEdited,
+    LookAtScene => SceneState,
+    SaveScene => SceneState,
+    AnswerFileChange => SceneEdited,
+    ListThings => Things,
+    ReadThing => ThingContent,
+    CopyThings => CopiedThings,
+    ListSteps => Steps,
+    ForgetWork => Done,
 }

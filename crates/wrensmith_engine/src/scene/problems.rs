@@ -14,15 +14,16 @@ use bevy::asset::{
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::world::World;
 use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
-use wrensmith_link::message::{Event, PathInProject, ReasonCode};
-use wrensmith_project::PathError;
+use wrensmith_link::message::{Event, FolderFound, PathInProject, ReasonCode};
+use wrensmith_project::{PathError, ProjectRoot, WrongFolder};
 
-use super::files::name_of;
+use super::explain::describe;
+use super::files::{Files, name_of};
 use super::limits::Beyond;
-use super::read::describe;
 use super::refused::NO_WORLDS;
 use crate::pace::Redraw;
 
@@ -57,27 +58,13 @@ pub(crate) struct Problems {
 impl Problems {
     /// Adds a problem of the scene in front.
     pub(crate) fn add(&mut self, file: Option<PathInProject>, trouble: Trouble) {
-        self.add_to(file, self.scene.clone(), trouble);
-    }
-
-    /// Adds a problem that a scene has with its own file, also when another one is in front.
-    pub(super) fn add_of(&mut self, scene: &PathInProject, trouble: Trouble) {
-        self.add_to(Some(scene.clone()), Some(scene.clone()), trouble);
-    }
-
-    fn add_to(
-        &mut self,
-        file: Option<PathInProject>,
-        scene: Option<PathInProject>,
-        trouble: Trouble,
-    ) {
         let known = (file.clone(), trouble.text.clone());
         if self.known.contains(&known) {
             return;
         }
         if self.known.len() < MOST {
             self.known.insert(known);
-            self.push(trouble.into_event(file, scene));
+            self.push(trouble.into_event(file, self.scene.clone()));
         } else if !std::mem::replace(&mut self.has_more, true) {
             let text = format!("There are more than {MOST} problems. These are the first ones.");
             let more = Trouble::new(ReasonCode::MoreProblems, text).with(&MOST.to_string());
@@ -132,6 +119,19 @@ impl Problems {
     #[cfg(test)]
     pub(super) fn waiting(&self) -> impl Iterator<Item = &Event> {
         self.waiting.iter()
+    }
+}
+
+/// Tells the app when the folder of the project was not in its place. Any thread that opens a file can see that.
+pub(crate) fn tell_about_the_folder(world: &mut World) {
+    let project = world.resource::<Files>().project();
+    for wrong in project.iter().flat_map(ProjectRoot::take_seen) {
+        let found = match wrong {
+            WrongFolder::Away => FolderFound::Nothing,
+            WrongFolder::Another => FolderFound::Another,
+        };
+        let event = Event::FolderMissing { found };
+        world.resource_mut::<Problems>().push(event);
     }
 }
 
