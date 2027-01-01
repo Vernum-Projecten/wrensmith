@@ -39,7 +39,7 @@ use bevy::transform::components::Transform;
 
 use super::body::Bodies;
 use super::{SelectedHere, Twin};
-use crate::show::Samples;
+use crate::show::{Helper, Samples};
 use crate::view::ViewCamera;
 
 /// Only selected things are on this layer. Bevy's handles are on layer 15.
@@ -253,7 +253,7 @@ fn see_selection(
     let Ok((entity, mut camera, mut place, mut lens, is_flat)) = followers.single_mut() else {
         if is_active {
             let mut follower = commands.spawn((
-                SelectionCamera,
+                (SelectionCamera, Helper),
                 adding_camera(),
                 *view_place,
                 Projection::clone(&view_lens),

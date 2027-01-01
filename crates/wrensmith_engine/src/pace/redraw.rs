@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::any::TypeId;
+use std::mem;
 
 use bevy::app::{App, First, Last};
 use bevy::asset::{Asset, AssetEvent, Handle};
@@ -56,8 +57,14 @@ const LONGEST: u16 = 1000;
 
 /// Whether the view needs a new picture.
 #[derive(Debug, Default, Resource)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is an answer by itself"
+)]
 pub(crate) struct Redraw {
     asked: bool,
+    /// Whether anything but the samples of the tools asked since [`Self::take_news`].
+    has_news: bool,
     left: u8,
     drew: bool,
     rests: bool,
@@ -69,10 +76,21 @@ impl Redraw {
     /// Asks for a picture in this round, or in the next one when this one drew already.
     pub(crate) const fn ask(&mut self) {
         self.asked = true;
+        self.has_news = true;
+    }
+
+    /// Asks for a picture that shows nothing new, see `show/sample.rs`.
+    pub(crate) const fn ask_for_samples(&mut self) {
+        self.asked = true;
+    }
+
+    /// Returns whether the next picture can show something new.
+    pub(crate) const fn take_news(&mut self) -> bool {
+        mem::replace(&mut self.has_news, false)
     }
 
     /// Whether a picture was asked for that could not be drawn yet.
-    pub(super) const fn is_asked(&self) -> bool {
+    pub(crate) const fn is_asked(&self) -> bool {
         self.asked
     }
 
@@ -96,17 +114,6 @@ impl Redraw {
     /// Whether the app has a picture of everything as it is, with nothing missing.
     pub(crate) const fn rests(&self) -> bool {
         self.rests
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn at_rest() -> Self {
-        Self {
-            asked: false,
-            left: 0,
-            drew: false,
-            rests: true,
-            kept: 0,
-        }
     }
 
     /// Notes that the last round did not draw, because another one follows right away.

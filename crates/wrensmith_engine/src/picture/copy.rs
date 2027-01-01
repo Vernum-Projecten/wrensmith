@@ -22,6 +22,7 @@ use super::marks::Marks;
 use super::pipelines::{Look, Pipelines, Progress};
 use super::pool::Pool;
 use super::send::Copied;
+use crate::select::SelectedHere;
 use crate::show::Samples;
 use crate::view::View;
 
@@ -39,6 +40,8 @@ pub(crate) struct Copier {
     last: Last,
     /// Whether only what the tools need later is missing. The scene shows whole meanwhile.
     prepares: bool,
+    /// Whether the tools have something to show.
+    uses_tools: bool,
 }
 
 /// What became of the last picture.
@@ -46,8 +49,8 @@ pub(crate) struct Copier {
 enum Last {
     /// The app gets it.
     Sent,
-    /// The app gets it, and something is missing in it.
-    SentWithGaps,
+    /// The app gets it, and something is missing in it, of the scene or only of the tools.
+    SentWithGaps { of_scene: bool },
     /// The app does not get it.
     HeldBack,
 }
@@ -67,6 +70,8 @@ pub(crate) struct Outlook {
     pub(crate) is_whole: bool,
     /// Whether the view lacks something for a long time, because it is still being prepared.
     pub(crate) is_late: bool,
+    /// Whether the view lacks the line around the selection or the handles.
+    pub(crate) lacks_tools: bool,
     /// Whether the app has every picture that was drawn.
     pub(crate) has_all: bool,
 }
@@ -81,6 +86,7 @@ impl Copier {
             marks: Marks::default(),
             last: Last::Sent,
             prepares: false,
+            uses_tools: false,
         }
     }
 
@@ -92,10 +98,11 @@ impl Copier {
         let owes = match self.last {
             Last::Sent => false,
             // A shader only comes in while something is drawn.
-            Last::SentWithGaps if self.prepares => {
-                matches!(progress, Progress::Complete | Progress::NotBegun)
+            Last::SentWithGaps { of_scene } if self.prepares => {
+                // The scene is whole now, and the app has to see that before the tools are ready.
+                of_scene || matches!(progress, Progress::Complete | Progress::NotBegun)
             }
-            Last::SentWithGaps => progress == Progress::Complete,
+            Last::SentWithGaps { .. } => progress == Progress::Complete,
             Last::HeldBack => true,
         };
         Outlook {
@@ -103,6 +110,7 @@ impl Copier {
             can_send: has_room && (self.prepares || progress != Progress::Making),
             is_whole: progress == Progress::Complete,
             is_late: progress == Progress::Late && !self.prepares,
+            lacks_tools: self.prepares && self.uses_tools,
             has_all: self.pool.is_idle(),
         }
     }
@@ -129,12 +137,14 @@ pub(crate) fn look_ahead(render: &mut World) -> Outlook {
 pub(super) fn note_view(
     view: Extract<Res<View>>,
     samples: Extract<Res<Samples>>,
+    selected: Extract<SelectedHere>,
     mut copier: ResMut<Copier>,
     mut pipelines: ResMut<Pipelines>,
     cache: Res<PipelineCache>,
 ) {
     pipelines.sort(cache.pipelines().count());
     pipelines.draw_samples(samples.are_drawn());
+    copier.uses_tools = selected.entities().next().is_some();
     copier.view = view.image();
     copier.shows = view.shows();
 }
@@ -173,7 +183,9 @@ pub(super) fn copy(
     copier.last = match progress {
         _ if !is_sent => Last::HeldBack,
         Progress::Complete => Last::Sent,
-        _ => Last::SentWithGaps,
+        _ => Last::SentWithGaps {
+            of_scene: !only_samples,
+        },
     };
 }
 
@@ -246,7 +258,7 @@ mod tests {
     fn the_scene_shows_while_the_tools_are_prepared() {
         let mut copier = Copier::new(channel().0);
         copier.prepares = true;
-        copier.last = Last::SentWithGaps;
+        copier.last = Last::SentWithGaps { of_scene: false };
         for progress in [Progress::Making, Progress::Late] {
             let outlook = copier.outlook(progress);
             assert!(outlook.can_send && !outlook.is_late, "{progress:?}");
@@ -256,6 +268,31 @@ mod tests {
         assert!(outlook.owes, "drawing brings the shader in");
         let outlook = copier.outlook(Progress::Complete);
         assert!(outlook.owes && outlook.is_whole);
+    }
+
+    #[test]
+    fn the_last_part_of_the_scene_does_not_wait_for_the_tools() {
+        let mut copier = Copier::new(channel().0);
+        copier.last = Last::SentWithGaps { of_scene: true };
+        assert!(copier.outlook(Progress::Late).is_late);
+        copier.prepares = true;
+        for progress in [Progress::Making, Progress::Late] {
+            let outlook = copier.outlook(progress);
+            assert!(outlook.owes && outlook.can_send, "{progress:?}");
+        }
+    }
+
+    /// The line around the selection is one of those programs.
+    #[test]
+    fn the_app_hears_that_the_tools_are_prepared_when_somebody_uses_them() {
+        let mut copier = Copier::new(channel().0);
+        copier.prepares = true;
+        assert!(!copier.outlook(Progress::Making).lacks_tools);
+        copier.uses_tools = true;
+        let outlook = copier.outlook(Progress::Making);
+        assert!(outlook.lacks_tools && outlook.can_send);
+        copier.prepares = false;
+        assert!(!copier.outlook(Progress::Complete).lacks_tools);
     }
 
     #[test]
@@ -273,7 +310,7 @@ mod tests {
         copier.last = Last::HeldBack;
         let outlook = copier.outlook(Progress::Late);
         assert!(outlook.owes && outlook.can_send);
-        copier.last = Last::SentWithGaps;
+        copier.last = Last::SentWithGaps { of_scene: true };
         let outlook = copier.outlook(Progress::Late);
         assert!(
             !outlook.owes && outlook.can_send && outlook.is_late,

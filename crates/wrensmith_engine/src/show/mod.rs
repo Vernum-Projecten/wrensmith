@@ -21,7 +21,7 @@ use wrensmith_link::message::Shading;
 pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
 pub(crate) use plain::{Plain, tag};
-pub(crate) use sample::Samples;
+pub(crate) use sample::{Samples, let_the_scene_go_first};
 
 /// The colours of the directions X, Y and Z, for the handles and the grid. The design has the same, and
 /// everybody can tell them apart.
