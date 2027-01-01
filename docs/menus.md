@@ -50,7 +50,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
-| Build the game… | | SHP-1 | 3 |
+| Share the game… | | SHP-1, SHP-4 | 2 for your own system, 3 for the others |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
@@ -71,7 +71,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 
 ## Add
 
-What you add stands where you look, and is selected. The + in the scene tree opens a window
+What you add stands where you look, and is selected. The + in the tree "In this scene" opens a window
 with the same things in groups, with pictures and a search field. It offers what fits the scene.
 
 | Item | For | Phase |
@@ -162,18 +162,22 @@ In the terminal these win over Find in the project, Group and Ask about the sele
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Play, Pause, One step, Stop | SCN-3 | 1 |
+| Play from the first scene, whose name stands there. Play this scene, Play in its own window | SCN-3 | 1 |
+| Pause, One step, Stop | SCN-3 | 1 |
 | Play from here | SCN-3 | 1 |
 | Speed of the game | SCN-3 | 1 |
 | Keep the changed values, Throw them away | CTL-3 | 1 |
-| Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app |
-| Build, Stop the build | SCN-5 | 1, in the app |
+| Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app until Play works |
+| Build, Stop the build | SCN-5 | 1, in the app until Play works, because Play builds by itself |
 | Go to the next error | SCN-9 | 1 |
 | Checks | TSK-10 | Later |
 | Screen size, Controller | SCN-36 | Later |
 | Resources, states and systems | SCN-33 | Later |
 | Keys and buttons… | GAM-1 | 2 |
 | Languages…, Saved games… | GAM-2, GAM-3 | Later |
+
+The arrow beside the button Play opens a menu with the three ways to play. Play is off only when the scene
+that it would start has no camera, and the view then offers to add one.
 
 ## Task
 

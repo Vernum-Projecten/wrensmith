@@ -102,8 +102,8 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 | Save Undo Redo | Scene Code | Play Pause Step Stop | Search ...    |
 +-----------+------------------------------------+-----------------+
-| Scene     | island.bsn | Game                  | Inspector|Agent |
-| tree      | Move Rotate Scale Terrain Lit View | Transform       |
+| In this   | island.bsn | Game                  | Inspector|Agent |
+| scene     | Move Rotate Scale Terrain Lit View | Transform       |
 |           |                                    | Mesh, material  |
 |           |              3D view               | Every component |
 |           |        [selected] + message box    | of the entity   |
@@ -190,7 +190,7 @@ that a key, a menu or an agent can do the same.
 
 - They stand at the left, at the right, at the bottom, and in the middle. The left and right
   side have the full height, and the bottom is as wide as the middle. In the pictures the assets
-  also lie under the scene tree. A side of its own can close, open and keep its size.
+  also lie under the tree. A side of its own can close, open and keep its size.
 - You drag a tab to another place, or an edge to make a side larger. The palette has a command
   for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
   mouse can split an area into a new one.
@@ -244,6 +244,21 @@ bottom.
   inspector does the same.
 - **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
   the left when you choose it or select the ground.
+- **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
+  **Scenes**, and only the switch at the top is called **Scene**. Planned for 0.2.0.
+- **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
+  The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
+- **"You cannot see this, because Creatures is hidden."** Such a line stands at the top of the inspector when
+  a chosen thing cannot be seen and the app knows why. Its button repairs the reason, as one step to undo.
+  Without a reason there is no line. Planned for 0.2.0.
+- **The button Play** says in its tip which scene it starts, such as "Play from title_menu, the first scene".
+  The arrow beside it has a menu: from the first scene, this scene, or in its own window. Play builds by
+  itself, so "Build" and "Run the game" do not stand beside it once it works. It is off only when the scene
+  that it would start has no camera. The view then says "This scene has no camera" and has the button "Add a
+  camera". Planned for 0.3.0.
+- **Share the game…** stands in the top bar and in File. It makes a finished game for your own system, and at
+  the end shows the folder and how to give it to a friend. Planned for 0.6.0. The other systems come in 0.12.0,
+  made by your GitHub.
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
   them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
   and a tool for tiles takes the place of terrain.
@@ -354,7 +369,7 @@ shows the scene. A game does not start again by itself.
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the
 details. After a crash its last words stand on the page. When Cargo itself fails, the page tells that as a
 failed build, and a project with several programs hears about `default-run`. The game ends with the window of its project
-and with the app. This is apart from Play, which will run the game inside the editor.
+and with the app. This is apart from Play, which will run the game inside the editor and takes the place of this button.
 
 **The build** shows its step, the number of parts and the part of now. It never shows a time that is
 left, because Cargo tells none. "Stop the build" is always there, and "Go on building" uses the
@@ -457,6 +472,8 @@ from the type, so the components of a game work the same way. The design has
 
 These rules hold for every component:
 
+- **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own. Planned
+  for 0.2.0.
 - **Changed values:** a value that differs from its start value has a bold name and a button
   to set it back.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
@@ -514,7 +531,7 @@ look different.
 | New Bevy version | Move the project step by step | Use this, or stop |
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
-| Build the game | Make a build to share | Build |
+| Share the game | Make a finished game for others | Share |
 | Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
 | Update | Read what a new version changes, and install it, wait or skip it | The button in the bar opens it. The app never opens it by itself |
 
