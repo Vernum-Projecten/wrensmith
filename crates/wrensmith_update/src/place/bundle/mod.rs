@@ -120,17 +120,28 @@ pub(super) fn check(
             None => return Ok(()),
         },
     };
-    let words = vec![
-        Word::fixed("--verify"),
-        Word::fixed("--test-requirement"),
-        Word::behind(REQUIREMENT, &quoted(&ours)?),
-        path(new)?,
-    ];
-    run(programs, CODESIGN, words).map_err(|problem| match problem {
-        Problem::NotWhole(cause) => Problem::NotTrusted(cause),
-        problem => problem,
-    })?;
-    Ok(())
+    setup.is_vouched_for(new, &ours)
+}
+
+impl Setup {
+    /// Asks whether Apple vouches that this team made an app, and whether its notary looked at it.
+    ///
+    /// # Errors
+    ///
+    /// [`Problem::NotTrusted`] when Apple does not, and another one when nobody knows.
+    pub fn is_vouched_for(&self, app: &Path, team: &str) -> Result<(), Problem> {
+        let words = vec![
+            Word::fixed("--verify"),
+            Word::fixed("--test-requirement"),
+            Word::behind(REQUIREMENT, &quoted(team)?),
+            path(app)?,
+        ];
+        run(&self.programs, CODESIGN, words).map_err(|problem| match problem {
+            Problem::NotWhole(cause) => Problem::NotTrusted(cause),
+            problem => problem,
+        })?;
+        Ok(())
+    }
 }
 
 /// Asks for the ticket of Apple's notary and for a certificate of Apple with a team, which comes behind it.

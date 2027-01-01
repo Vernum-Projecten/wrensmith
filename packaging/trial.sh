@@ -34,7 +34,7 @@ source_here() {
     s/only\("RW[^"]*"\)/only("$key")/ if $key;' "$setup"
   # The app of the trial has no certificate of ours, so neither the installed app nor the new one can be of our team.
   perl -pi -e 's/team: Some\(TEAM\.to_owned\(\)\)/team: None/; s/State, TEAM, TRIAL/State, TRIAL/' "$updater"
-  perl -pi -e 's/if is_ours\(team\.as_deref\(\), ours\)/if team.is_none() || is_ours(team.as_deref(), ours)/' "$found"
+  perl -pi -e 's/Ok\(is_ours\(team\.as_deref\(\), ours\)\)/Ok(team.is_none() || is_ours(team.as_deref(), ours))/' "$found"
   git diff --unified=0 -- "$setup" "$updater" "$found"
   lines="$(git diff --numstat -- "$setup" "$updater" "$found" | awk '{ n += $1 } END { print n + 0 }')"
   [[ "$lines" = 6 ]] || fail "$lines lines changed, and not the address, the two keys and the team of both apps"
