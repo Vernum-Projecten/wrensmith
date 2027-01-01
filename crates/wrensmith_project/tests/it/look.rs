@@ -581,6 +581,14 @@ fn a_package_that_cannot_be_read_is_named_when_no_game_is_found() -> Outcome {
         matches!(&found, Found::Unread(problem) if matches!(problem.kind, FileProblemKind::Syntax { .. })),
         "{found:?}"
     );
+    // Cargo reads nothing in an excluded folder.
+    let workspace = "[workspace]\nmembers = [\"*\"]\nexclude = [\"rules\"]";
+    write(&project.folder().join("Cargo.toml"), workspace)?;
+    write(
+        &project.folder().join("game/Cargo.toml"),
+        &package("game", ""),
+    )?;
+    assert_eq!(project.look()?.found, Found::NoGame(NoGame::WithoutBevy));
     Ok(())
 }
 
@@ -637,6 +645,7 @@ fn a_look_that_is_cut_off_anywhere_says_that_it_was_late() -> Outcome {
         write(&part.join("src/lib.rs"), "")?;
     }
     write(&around.path().join("parts/game/src/main.rs"), "")?;
+    write(&around.path().join("parts/broken/Cargo.toml"), "[package\n")?;
     let cut_off_at = |step: usize| {
         let steps = Cell::new(0);
         let goes_on = || {
@@ -657,13 +666,18 @@ fn a_look_that_is_cut_off_anywhere_says_that_it_was_late() -> Outcome {
     };
     let whole = look_while(around.path(), Duration::MAX, &count)?.ok_or("it was stopped")?;
     assert!(matches!(whole.found, Found::Game(_)) && !whole.late && !whole.incomplete);
-    let mut without_bevy = 0;
+    let (mut without_bevy, mut unread) = (0, 0);
     for step in 1..=steps.get() {
         let look = cut_off_at(step)?;
         assert!(look.late && look.incomplete, "{step}: {:?}", look.found);
         without_bevy += usize::from(matches!(look.found, Found::NoGame(NoGame::WithoutBevy)));
+        unread += usize::from(matches!(look.found, Found::Unread(_)));
     }
     assert!(without_bevy > 0, "no look ended before Bevy was found");
+    assert!(
+        unread > 0,
+        "no look ended between the broken file and the game"
+    );
     Ok(())
 }
 

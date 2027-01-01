@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, VisualTestContext};
 
-use wrensmith_project::look::{FileProblem, FileProblemKind};
+use wrensmith_project::look::{FileProblem, FileProblemKind, Game, Look, look_while};
 use wrensmith_project::trust::{OwnFolders, ProgramSetting, SettingKind, TrustFile, TrustQuestion};
 use wrensmith_project::{Build, Folders, Foreign};
 
@@ -178,6 +178,48 @@ fn looked(folder: &Path) -> Looked {
     look::look(folder, None, Duration::MAX, &goes_on)
         .unwrap()
         .unwrap()
+}
+
+/// A mistake in another package is only the reason when nothing else can be.
+#[test]
+fn a_broken_package_is_the_reason_only_when_it_can_be() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let file = folder.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let package = |name: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n[dependencies]\nbevy = \"0.20\"\n"
+        )
+    };
+    write("Cargo.toml", "[workspace]\nmembers = [\"*\"]\n");
+    write("herd/Cargo.toml", "[package\n");
+    let look = || {
+        look_while(folder.path(), Duration::MAX, &|| true)
+            .unwrap()
+            .unwrap()
+    };
+    let games = |look: &Look, last| look::games(look, folder.path(), last);
+    let is_named = |answer: &Result<Vec<Game>, Refusal>| matches!(answer, Err(Refusal::Broken(_)));
+
+    let mut none = look();
+    assert!(is_named(&games(&none, None)));
+    none.incomplete = true;
+    assert!(matches!(games(&none, None), Err(Refusal::TooMuch)));
+    none.late = true;
+    assert!(matches!(games(&none, None), Err(Refusal::TookTooLong)));
+
+    // The game of the last time does not become another one without a word.
+    for other in ["farm", "town"] {
+        write(&format!("{other}/Cargo.toml"), &package(other));
+        write(&format!("{other}/src/main.rs"), "fn main() {}");
+        let some = look();
+        assert!(is_named(&games(&some, Some("herd"))), "{other}");
+        assert_eq!(games(&some, Some(other)).unwrap().len(), 1);
+        assert!(games(&some, None).is_ok());
+    }
 }
 
 /// A question about Git in which the look reached none of its files.

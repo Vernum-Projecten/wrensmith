@@ -210,10 +210,10 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext, VisualTestContext, WindowOptions};
     use wrensmith_project::look::look_while;
-    use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
+    use wrensmith_project::trust::{GitTrust, OwnFolders, TrustEnded, TrustFile, TrustQuestion};
     use wrensmith_project::{Build, Folders};
 
-    use crate::messages::tests::{has, settle};
+    use crate::messages::tests::{has, nodes, settle};
     use crate::project::page::Page;
     use crate::project::{Agreed, Git, Project, Stage, status};
 
@@ -266,6 +266,28 @@ mod tests {
         });
         let words = words.unwrap().unwrap();
         assert!(words.contains("did not finish its look at the files for AI tools"));
+        // Only a file of Git that is really broken is called one that cannot be checked.
+        for (git, says, hides) in [
+            (
+                GitTrust::TookTooLong,
+                "did not finish its look at what Git would start here",
+                "cannot check what Git would start here",
+            ),
+            (
+                GitTrust::Unreadable,
+                "cannot check what Git would start here",
+                "did not finish its look at what Git",
+            ),
+        ] {
+            project.update(cx, |project, cx| {
+                project.agreed.as_mut().unwrap().git = Git::Known(git);
+                cx.notify();
+            });
+            settle(cx);
+            assert!(has("look-at-git", window, cx));
+            let words = format!("{:?}", nodes(window, cx));
+            assert!(words.contains(says) && !words.contains(hides), "{words}");
+        }
         // The bar at the bottom says why nothing starts now.
         project.update(cx, |project, cx| {
             project.saw(Err(TrustEnded::TookTooLong), cx);
