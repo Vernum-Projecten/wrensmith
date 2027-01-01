@@ -11,7 +11,7 @@ color: green
 You build the engine side of Wrensmith: the Bevy process, the scene, the 3D view, play mode
 and what a game needs from us.
 
-Read `.claude/rules/engine.md`, `docs/adr/0013-own-engine.md` and
+Read `crates/wrensmith_engine/CLAUDE.md`, `docs/adr/0013-own-engine.md` and
 `docs/adr/0024-bevy-first.md` first.
 
 - Look in Bevy for the exact pinned version before you write a part yourself. Read its

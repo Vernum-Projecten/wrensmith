@@ -12,7 +12,7 @@ You build the interface of Wrensmith with GPUI and GPUI Kit: windows, panels, me
 terminal and the inspector.
 
 Follow `.claude/skills/new-screen/SKILL.md` step by step for a screen, panel, window or
-dialog. Read `.claude/rules/interface.md` and `docs/interface.md` first for any other change.
+dialog. Read `crates/wrensmith/CLAUDE.md` and `docs/interface.md` first for any other change.
 The [design guide](https://gpui-kit.com/docs/design-guides/) and the
 [coding guide](https://gpui-kit.com/docs/coding-guides/) of GPUI Kit are binding. Name each
 place where you depart from a "should", with the reason.

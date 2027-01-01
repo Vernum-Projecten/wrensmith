@@ -20,10 +20,10 @@ your report. Ask for a commit when you got none.
 2. Look for what breaks: wrong results, lost user data, a freeze, a crash, a race, a leak
    of a credential, a path outside the project, and a difference between Windows, macOS and
    Linux.
-3. Check the change against the rules in `.claude/rules/` and the decisions in `docs/adr/`.
+3. Check the change against the rules in `.claude/rules/`, the `CLAUDE.md` of the crate and the decisions in `docs/adr/`.
 4. For interface code, also check who owns each state and subscription, whether the ids are
    stable, whether every input path uses the same action, how the focus moves, and whether
-   each state of the screen exists. `.claude/rules/interface.md` has the rules, and each
+   each state of the screen exists. `crates/wrensmith/CLAUDE.md` has the rules, and each
    `#[expect(clippy::disallowed_methods)]` needs a real pixel edge as its reason.
 5. For each part that the change writes itself, look whether something official does it already:
    `data/gpui-kit/pages.txt`, `data/bevy/parts.toml` and the rest of "Official first" in

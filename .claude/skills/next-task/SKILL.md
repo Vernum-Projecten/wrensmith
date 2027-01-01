@@ -22,7 +22,7 @@ that is a separate step the caller takes after seeing the plan.
    named; otherwise take the open, unblocked issue with the highest `Priority`
    field (`Urgent`, then `High`, `Medium`, `Low`), the oldest first within a
    priority. **Respect relationships**
-   (`.claude/rules/issue-relationships.md`): do NOT pick an issue shown
+   (`.claude/rules/issue-workflow.md`): do NOT pick an issue shown
    `BLOCKED-by` an open issue (surface its blocker as the real next task
    instead), and never one with the label `on-hold`; for a parent issue, point at its next open child rather than the
    parent itself. An issue shown `<?/?>` has no type or priority yet: set the
@@ -49,7 +49,7 @@ that is a separate step the caller takes after seeing the plan.
 3. **When work on the picked issue actually starts** (the plan is accepted and
    the session proceeds), move it to `In Progress` on the roadmap board:
    `scripts/gh/project.sh status <n> in-progress`, the one manual board move in
-   the lifecycle (`.claude/rules/project-board.md`). If the session parks the
+   the lifecycle (`.claude/rules/issue-workflow.md`). If the session parks the
    issue unfinished, move it back (`scripts/gh/project.sh status <n> todo`); a
    stale In Progress column is a false claim. If the board does not exist yet,
    the command fails loud; note that and continue.
