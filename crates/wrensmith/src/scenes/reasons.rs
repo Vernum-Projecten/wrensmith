@@ -61,6 +61,11 @@ pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     messages::show(message, cx);
 }
 
+/// Says what came out of a change in another way than a person expects.
+pub(crate) fn note(reason: &Reason) -> SharedString {
+    words(Some(reason), &message::Text::shortened("")).into()
+}
+
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
@@ -156,6 +161,8 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NoSuchValue => Text::new("reason.no_such_value"),
         ReasonCode::ValuesAroundUnknown => Text::new("reason.values_around_unknown"),
         ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
+        ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
+        ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),
         ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
         ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),

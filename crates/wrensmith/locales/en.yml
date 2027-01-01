@@ -1109,6 +1109,8 @@ reason:
   values_around_unknown: "Wrensmith does not know the other values of this component, so it cannot write this one."
   view_has_to_run: "The 3D view has to run for this. Only the view knows where things stand in the world."
   into_itself: "A thing cannot move into itself."
+  shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
   file_missing: "The scene uses this file, and it is not there."

@@ -202,7 +202,8 @@ old one. `Delete` removes what is chosen, with everything in it.
 
 Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
 same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.
-So without the view such a move stays undone, and the panel gives the reason below the tree. Each of these changes is one
+So without the view such a move stays undone, and the panel gives the reason below the tree. It also says there when a
+thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
 
 A bar over the picture has the tools, in the corner where a line begins: Select, Move, Turn and Scale.

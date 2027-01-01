@@ -104,12 +104,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
-            FromApp::Asked(Asked::Select(question, reply)) => {
-                add_line(&program, "selected", &format!("{:?}", question.what))?;
-                if let SelectWhat::Things(things) = question.what {
-                    reply.give(Selection::new(things));
-                }
-            }
             FromApp::Asked(Asked::End(_, reply)) => {
                 reply.give(Done::new());
                 break;

@@ -274,13 +274,13 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
-| `SceneTree` | `f2` | Changes the name of the thing that was chosen last |
-| `SceneTree` | `delete` | Deletes the chosen things, with what is in them |
-| `SceneTree` | `backspace` | The same |
-| `SceneTree` | `alt-up` | Moves the chosen things before the one above |
-| `SceneTree` | `alt-down` | Moves them behind the one below |
-| `SceneTree` | `alt-right` | Moves them into the one above |
-| `SceneTree` | `alt-left` | Moves them out of the thing that they are in |
+| `SceneTree && !Input` | `f2` | Changes the name of the thing that was chosen last |
+| `SceneTree && !Input` | `delete` | Deletes the chosen things, with what is in them |
+| `SceneTree && !Input` | `backspace` | The same |
+| `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
+| `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
+| `SceneTree && !Input` | `alt-right` | Moves them into the one above |
+| `SceneTree && !Input` | `alt-left` | Moves them out of the thing that they are in |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 

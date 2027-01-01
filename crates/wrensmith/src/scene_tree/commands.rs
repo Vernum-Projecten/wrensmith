@@ -5,12 +5,11 @@
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    Action, App, AppContext, Context, Entity, Focusable, SharedString, Subscription, Window,
-    actions,
+    Action, App, AppContext, Context, Entity, Focusable, Subscription, Window, actions,
 };
-use wrensmith_desk::{Ask, DeskError};
+use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    EditScene, PlaceThings, Refusal, SceneAuthor, SceneCommand, SceneEdit, ThingHolder,
+    EditScene, PlaceThings, SceneAuthor, SceneCommand, SceneEdit, SceneEdited, ThingHolder,
     ThingNumber, ThingPlace,
 };
 
@@ -22,6 +21,8 @@ use crate::scenes::reasons;
 
 /// The key context of the panel.
 pub(super) const KEY_CONTEXT: &str = "SceneTree";
+/// Where its keys count. In the field for a name they belong to the text.
+const KEYS: &str = "SceneTree && !Input";
 
 const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
@@ -44,14 +45,14 @@ actions!(
 );
 
 pub(crate) fn add_items(menus: &mut Menus) {
-    menus.shortcut("f2", Box::new(Rename), KEY_CONTEXT);
-    menus.shortcut("delete", Box::new(Delete), KEY_CONTEXT);
+    menus.shortcut("f2", Box::new(Rename), KEYS);
+    menus.shortcut("delete", Box::new(Delete), KEYS);
     // The large key of a Mac is this one.
-    menus.shortcut("backspace", Box::new(Delete), KEY_CONTEXT);
-    menus.shortcut("alt-up", Box::new(MoveUp), KEY_CONTEXT);
-    menus.shortcut("alt-down", Box::new(MoveDown), KEY_CONTEXT);
-    menus.shortcut("alt-right", Box::new(MoveIn), KEY_CONTEXT);
-    menus.shortcut("alt-left", Box::new(MoveOut), KEY_CONTEXT);
+    menus.shortcut("backspace", Box::new(Delete), KEYS);
+    menus.shortcut("alt-up", Box::new(MoveUp), KEYS);
+    menus.shortcut("alt-down", Box::new(MoveDown), KEYS);
+    menus.shortcut("alt-right", Box::new(MoveIn), KEYS);
+    menus.shortcut("alt-left", Box::new(MoveOut), KEYS);
     for (order, (name, action)) in (10..).step_by(10).zip(all()) {
         menus.boxed_command(Place(MenuName::Edit, 45, order), name, action);
     }
@@ -119,7 +120,7 @@ impl SceneTree {
         cx.notify();
     }
 
-    fn rename(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn rename(&mut self, cx: &mut Context<Self>) {
         let Some(Renaming { thing, input, .. }) = self.renaming.take() else {
             return;
         };
@@ -128,7 +129,7 @@ impl SceneTree {
         let name = Some(name.trim()).filter(|name| !name.is_empty());
         if name != self.rows.own_name(thing) {
             let name = name.map(Into::into);
-            self.edit(SceneEdit::Rename { thing, name }, |_, _| {}, cx);
+            self.edit(SceneEdit::Rename { thing, name }, |_, _, _| {}, cx);
         }
     }
 
@@ -153,7 +154,7 @@ impl SceneTree {
         let next: Vec<_> = next.into_iter().collect();
         self.edit(
             SceneEdit::Remove { things },
-            move |this, cx| this.choose(next, cx),
+            move |this, _, cx| this.choose(next, cx),
             cx,
         );
     }
@@ -161,7 +162,7 @@ impl SceneTree {
     fn edit(
         &mut self,
         edit: SceneEdit,
-        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, SceneEdited, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let Some(scene) = self.scene.clone() else {
@@ -232,7 +233,9 @@ impl SceneTree {
             place,
             author: SceneAuthor::Person,
         };
-        let then = move |this: &mut Self, cx: &mut Context<Self>| {
+        let then = move |this: &mut Self, edited: SceneEdited, cx: &mut Context<Self>| {
+            this.says = edited.note.as_ref().map(reasons::note);
+            cx.notify();
             if let Some(opens) = opens {
                 this.open_rows().insert(opens);
                 this.fill(cx);
@@ -242,15 +245,13 @@ impl SceneTree {
     }
 
     /// Asks the desk for a change, and says below the tree why it did not work.
-    fn change<Q: Ask>(
+    fn change<Q: Ask<Answer = SceneEdited>>(
         &mut self,
         question: Q,
-        then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, SceneEdited, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
-    ) where
-        Q::Answer: 'static,
-    {
-        self.refused = None;
+    ) {
+        self.says = None;
         cx.notify();
         let Some(changed) = self.scenes.read(cx).ask(question) else {
             return;
@@ -259,26 +260,14 @@ impl SceneTree {
             let changed = changed.answer().await;
             // Fails when the panel closed in the meantime.
             drop(this.update(cx, |this, cx| match changed {
-                Ok(_) => then(this, cx),
+                Ok(edited) => then(this, edited, cx),
                 Err(error) => {
-                    this.refused = Some(words(&error));
+                    this.says = Some(reasons::not_changed(&error));
                     cx.notify();
                 }
             }));
         })
         .detach();
-    }
-}
-
-fn words(error: &DeskError) -> SharedString {
-    match error {
-        DeskError::Refused(Refusal::EditRefused {
-            problem, reason, ..
-        }) => reasons::words(reason.as_ref(), problem).into(),
-        error => {
-            tracing::warn!(%error, "a scene did not change");
-            Text::new("scene_tree.not_changed").into()
-        }
     }
 }
 

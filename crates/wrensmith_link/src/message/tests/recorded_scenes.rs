@@ -96,7 +96,11 @@ fn answers() -> Vec<Sample> {
         },
         Dragged::Nothing {},
     ];
-    let found = FoundPlaces { places };
+    let found = FoundPlaces {
+        places,
+        slanted: vec![ThingNumber(3)],
+        lost: vec![ThingNumber(4)],
+    };
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),
         sample("found_places", Kind::Answer, &found),

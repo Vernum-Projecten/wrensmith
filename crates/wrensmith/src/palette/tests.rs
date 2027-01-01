@@ -321,7 +321,7 @@ fn every_command_is_in_it_once_with_its_place_and_keys(cx: &mut TestAppContext) 
             let menus = cx.global::<Menus>();
             let has_keys = |action: &dyn Action| {
                 // The keys of these parts show only while it has the focus.
-                let parts = ["SceneView && !Input", "SceneTree"];
+                let parts = ["SceneView && !Input", "SceneTree && !Input"];
                 let counts = |it: &&Shortcut| !parts.contains(&it.context());
                 let mut shortcuts = menus.shortcuts().iter().filter(counts);
                 shortcuts.any(|it| it.action().partial_eq(action))

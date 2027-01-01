@@ -321,3 +321,36 @@ fn a_thing_that_goes_into_another_one_stays_where_it_is() -> Outcome {
     assert_eq!(ask(7), Err(AskError::Refused(Refusal::OtherVersion)));
     Ok(())
 }
+
+/// A turned thing gets slanted edges in one that is scaled unevenly, and nothing has a place in one without a size.
+#[test]
+fn a_thing_says_when_it_cannot_stay_the_same_inside_another_one() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let scaled = |name: &str, x: &str| {
+        format!("#{name} {TRANSFORM} {{ scale: glam::Vec3 {{ x: {x}, y: 1.0, z: 1.0 }} }}\n--\n")
+    };
+    let held = Held::new(&format!(
+        "{}{}#Box {TRANSFORM} {{ translation: glam::Vec3 {{ x: 3.0 }}, \
+         rotation: glam::Quat {{ x: 0.0, y: 0.38268343, z: 0.0, w: 0.9238795 }} }}\n",
+        scaled("Long", "3.0"),
+        scaled("Flat", "0.0"),
+    ))?;
+    held.show(&mut desk)?;
+    let mut ask = |inside| {
+        desk.ask(FindPlacesIn {
+            scene: scene(),
+            version: held.version,
+            things: vec![ThingNumber(3)],
+            inside: Some(ThingNumber(inside)),
+        })
+    };
+    let long = ask(1)?;
+    assert_eq!(long.slanted, [ThingNumber(3)]);
+    let to = long.places.first().and_then(|place| place.translation);
+    assert_eq!(to, Some([1.0, 0.0, 0.0]), "it stands at the same place");
+    let flat = ask(2)?;
+    assert_eq!(flat.lost, [ThingNumber(3)]);
+    assert_eq!(flat.places, []);
+    Ok(())
+}

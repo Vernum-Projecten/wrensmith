@@ -212,6 +212,12 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 });
                 let mut found = FoundPlaces::default();
                 found.places = places.collect();
+                // Something gets another shape in the third thing, and has no place in the fourth one.
+                match question.inside {
+                    Some(ThingNumber(3)) => found.slanted = question.things,
+                    Some(ThingNumber(4)) => found.lost = question.things,
+                    _ => {}
+                }
                 reply.give(found);
             }
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),

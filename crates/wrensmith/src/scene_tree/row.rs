@@ -169,7 +169,9 @@ pub(super) fn row(
         .children(count)
         .when(side == Some(Side::Into), |it| it.bg(theme.drop_target))
         .children(line.map(|line| line.bg(theme.drag_border)))
-        .when(is_free, |it| carries(it, tree, thing, entry.is_expanded()));
+        .when(is_free, |it| {
+            carries(it, tree, thing, entry.is_folder() && entry.is_expanded())
+        });
     let (tree, right) = (tree.clone(), tree.clone());
     ListItem::new(id)
         .p_0()

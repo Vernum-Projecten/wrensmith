@@ -25,13 +25,17 @@ bevy_light::point_light::PointLight
 
 /// Opens a scene with this text, and its tree.
 fn open(text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
-    let (desk, folder) = prepare(&[]);
-    write(&folder.join("assets/island.bsn"), text).unwrap();
+    open_as("island.bsn", text, cx)
+}
+
+fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, folder) = prepare(&["other.bsn"]);
+    write(&folder.join("assets").join(scene), text).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
-    choose("island.bsn", window, cx);
-    wait_for("the picture", cx, draws("island.bsn"));
+    choose(scene, window, cx);
+    wait_for("the picture", cx, draws(scene));
     let tab = serde_json::json!({ "tab": "scene" });
     act_with(window, "panel::Open", tab, cx);
     wait_for("the tree", cx, |window| !rows(window).is_empty());
@@ -198,6 +202,57 @@ fn the_keys_move_things_in_the_tree(cx: &mut TestAppContext) {
     wait_rows("island.bsn House Door Window *Sun PointLight", cx);
 }
 
+/// The keys of the rows do nothing to the scene while a person types a name.
+#[gpui_kit::test]
+fn the_field_for_a_name_has_its_keys_for_itself(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    for key in ["backspace", "backspace", "delete", "alt-up", "alt-right"] {
+        press(window, key, cx);
+    }
+    type_text("moon", window, cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn House *moon PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn a_typed_name_stays_when_another_scene_comes(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text("moon", window, cx);
+    // Nothing takes the focus from the field before.
+    let other = serde_json::json!({ "tab": "scene:assets/other.bsn" });
+    act_with(window, "panel::Open", other, cx);
+    wait_rows("other.bsn Hut", cx);
+    go_to("island.bsn", window, cx);
+    wait_rows("island.bsn House *moon PointLight", cx);
+}
+
+/// With the old choice back for a moment, the next Delete would take the wrong thing.
+#[gpui_kit::test]
+fn late_news_of_an_engine_brings_no_old_choice_back(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-late.bsn", TEXT, cx);
+    for (row, wanted) in [
+        ("House", "*House Sun"),
+        ("Sun", "House *Sun"),
+        ("House", "*House Sun"),
+    ] {
+        click_row(row, Modifiers::default(), window, cx);
+        wait_rows(&format!("island-late.bsn {wanted} PointLight"), cx);
+    }
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_millis(1_200) {
+        cx.run_until_parked();
+        let now = look(window, cx, rows).unwrap();
+        assert_eq!(now, "island-late.bsn *House Sun PointLight");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Carries a row to a place in another one, and lets it go there.
 fn carry(row: &str, to: (&str, f32), window: AnyWindowHandle, cx: &mut TestAppContext) {
     let from = place(row, 0.5, window, cx);
@@ -221,6 +276,18 @@ fn the_mouse_moves_things_in_the_tree(cx: &mut TestAppContext) {
     carry("Sun", ("House", 0.5), window, cx);
     wait_rows("island.bsn House Door Window *PointLight *Sun", cx);
     undo(window, cx);
+    wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
+    // Sun holds nothing any more, so below it is the place behind it.
+    click_row("PointLight", Modifiers::default(), window, cx);
+    carry("PointLight", ("Sun", 0.5), window, cx);
+    wait_rows("island.bsn House Door Window Sun *PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *PointLight House Door Window Sun", cx);
+    carry("House", ("Sun", 0.9), window, cx);
+    wait_rows("island.bsn *PointLight Sun House Door Window", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *PointLight House Door Window Sun", cx);
+    click_row("Sun", more(), window, cx);
     wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
     // Nothing goes into itself.
     carry("House", ("Door", 0.5), window, cx);

@@ -4,6 +4,9 @@
 //! The tools of the engine that stands in. Each click selects the first thing of the scene. Each drag and each step with one of them changes the first thing of the scene, and
 //! [`Hand::place`] says how.
 
+use std::thread;
+use std::time::Duration;
+
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
@@ -70,6 +73,20 @@ impl Hand {
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
                 reply.give(self.state);
+            }
+            FromApp::Asked(Asked::Select(question, reply)) => {
+                if let Ok(program) = std::env::current_exe() {
+                    let what = format!("{:?}", question.what);
+                    drop(super::add_line(&program, "selected", &what));
+                }
+                if let SelectWhat::Things(things) = question.what {
+                    if question.scene.as_str().contains("late") {
+                        thread::sleep(Duration::from_millis(300));
+                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                        link.tell(Event::SelectionChanged { scene, selection })?;
+                    }
+                    reply.give(Selection::new(things));
+                }
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);

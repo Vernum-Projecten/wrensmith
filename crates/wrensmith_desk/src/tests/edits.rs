@@ -339,5 +339,13 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     assert!(!app.text().contains("x: 5.0"));
     let (_, code, _) = refused(app.ask(goes(&[house], ThingPlace::LastIn(children(door)))));
     assert_eq!(code, ReasonCode::IntoItself);
+    let note = app
+        .ask(goes(&[sun], ThingPlace::LastIn(children(door))))?
+        .note;
+    assert_eq!(note.map(|note| note.code), Some(ReasonCode::ShapeChanged));
+    let before = tree(&app)?;
+    let (_, code, _) = refused(app.ask(goes(&[sun], ThingPlace::LastIn(children(window)))));
+    assert_eq!(code, ReasonCode::NoPlaceInside);
+    assert_eq!(tree(&app)?, before);
     Ok(())
 }

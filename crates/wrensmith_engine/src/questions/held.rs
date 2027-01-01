@@ -108,7 +108,9 @@ fn find_places_in(world: &World, question: &FindPlacesIn) -> Result<FoundPlaces,
     }
     let id = |thing: &ThingNumber| ThingId::from_number(thing.0);
     let things: Vec<_> = question.things.iter().map(id).collect();
-    let mut found = FoundPlaces::default();
-    found.places = tools::places_in(world, &things, question.inside.as_ref().map(id));
-    Ok(found)
+    Ok(tools::places_in(
+        world,
+        &things,
+        question.inside.as_ref().map(id),
+    ))
 }

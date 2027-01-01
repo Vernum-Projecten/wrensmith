@@ -233,6 +233,11 @@ pub enum ReasonCode {
     /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
     /// it, and none runs, or it gave no answer in time. The same edit can work later.
     ViewHasToRun,
+    /// A thing looks different inside another one, because that one is turned and scaled unevenly. It stands at the
+    /// same place.
+    ShapeChanged,
+    /// A thing cannot keep its place in another one, because something is scaled to nothing there.
+    NoPlaceInside,
     /// A component has too many values. Its value is the limit.
     TooManyValues,
     /// The disk is full, so a file was not written.

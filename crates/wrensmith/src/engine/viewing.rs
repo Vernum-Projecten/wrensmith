@@ -222,14 +222,14 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
-        self.hear_of_the_selection(scene.clone(), things, cx);
+        self.note_the_selection(scene.clone(), things, cx);
         if self.in_view.as_ref() == Some(scene) {
             self.give_selection(cx);
         }
     }
 
     /// Gives the engine what is selected in the scene in its view.
-    pub(super) fn give_selection(&self, cx: &Context<Self>) {
+    pub(super) fn give_selection(&mut self, cx: &Context<Self>) {
         let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
             return;
         };
@@ -244,21 +244,40 @@ impl Engine {
                 scene.clone(),
                 things.clone(),
             );
+            self.own_selects.push(scene.clone());
             cx.spawn(async move |this, cx| {
-                // One of them went while no engine ran.
-                if let Err(AskError::Refused(_)) = answer.await {
-                    drop(this.update(cx, |this, cx| {
-                        if this.selected(&scene) == things {
-                            this.hear_of_the_selection(scene, Vec::new(), cx);
-                        }
-                    }));
-                }
+                let answer = answer.await;
+                // Fails when the window closed in the meantime.
+                drop(this.update(cx, |this, cx| {
+                    let own = this.own_selects.iter().position(|own| *own == scene);
+                    if let Some(own) = own {
+                        this.own_selects.swap_remove(own);
+                    }
+                    // One of them went while no engine ran.
+                    if matches!(answer, Err(AskError::Refused(_)))
+                        && this.selected(&scene) == things
+                    {
+                        this.note_the_selection(scene, Vec::new(), cx);
+                    }
+                }));
             })
             .detach();
         }
     }
 
+    /// Takes over what the engine says. While it has not answered a choice from here, its news is older than that.
     pub(super) fn hear_of_the_selection(
+        &mut self,
+        scene: PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.own_selects.contains(&scene) {
+            self.note_the_selection(scene, things, cx);
+        }
+    }
+
+    fn note_the_selection(
         &mut self,
         scene: PathInProject,
         things: Vec<ThingNumber>,

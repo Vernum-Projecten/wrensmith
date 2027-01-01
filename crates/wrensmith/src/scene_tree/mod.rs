@@ -69,8 +69,8 @@ struct SceneTree {
     renaming: Option<Renaming>,
     /// Where the things go that a person carries.
     drop: Option<Drop>,
-    /// Why the last change did not work.
-    refused: Option<SharedString>,
+    /// Why the last change did not work, or what came out of it in another way.
+    says: Option<SharedString>,
     reading: Option<Task<()>>,
     _changes: [Subscription; 5],
 }
@@ -115,7 +115,7 @@ impl SceneTree {
             focus,
             renaming: None,
             drop: None,
-            refused: None,
+            says: None,
             reading: None,
         };
         this.look(cx);
@@ -134,8 +134,10 @@ impl SceneTree {
         let scene = scene.filter(|scene| revision(scene).is_some()).cloned();
         let now = scene.as_ref().and_then(revision);
         if self.scene != scene {
+            // A name that somebody typed is for the scene from before.
+            self.rename(cx);
             self.scene = scene;
-            (self.rows, self.revision, self.refused) = (Rows::default(), None, None);
+            (self.rows, self.revision, self.says) = (Rows::default(), None, None);
             (self.renaming, self.reading, self.chosen) = (None, None, Vec::new());
             self.fill(cx);
         }
@@ -297,9 +299,9 @@ impl Render for SceneTree {
                     .menu(Text::new("scene_tree.delete"), Box::new(Delete))
             }
         });
-        let refused = self.refused.clone().map(|why| {
+        let says = self.says.clone().map(|why| {
             div()
-                .id("scene-tree-refused")
+                .id("scene-tree-says")
                 .test_support()
                 .p_2()
                 .border_t_1()
@@ -323,6 +325,6 @@ impl Render for SceneTree {
                     .on_action(move |_: &MoveOut, window, cx| out(window, cx))
             })
             .child(div().flex_1().min_h_0().child(rows))
-            .children(refused)
+            .children(says)
     }
 }

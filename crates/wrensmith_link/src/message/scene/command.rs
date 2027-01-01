@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::SceneText;
+use crate::message::Reason;
 use crate::message::{PathInProject, Text};
 
 /// The identity of a thing in an open scene.
@@ -66,6 +67,9 @@ pub struct SceneEdited {
     /// The first 1,000 things that the step is about, such as the ones that it added.
     #[serde(default)]
     pub things: Vec<ThingNumber>,
+    /// What came out in another way than somebody expects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<Reason>,
 }
 
 /// Edits that count as one step of undo.

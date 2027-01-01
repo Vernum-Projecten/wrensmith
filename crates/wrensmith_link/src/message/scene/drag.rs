@@ -110,4 +110,10 @@ pub struct FindPlacesIn {
 pub struct FoundPlaces {
     /// The new places. What cannot move is left out.
     pub places: Vec<ThingAt>,
+    /// What looks different there, because no turning and scaling gives it the same shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slanted: Vec<ThingNumber>,
+    /// What cannot stay where it is, because something is scaled to nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<ThingNumber>,
 }
