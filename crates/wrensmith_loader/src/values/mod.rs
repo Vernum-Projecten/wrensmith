@@ -489,8 +489,12 @@ impl<'a> Maker<'a> {
 
     fn is_loaded(&self, asset: TypeId, file: &AssetPath<'static>) -> bool {
         // A plugin that brings files of its own says so here, with or without a loader.
-        let is_there = self.registry.get_type_data::<ReflectAsset>(asset).is_some();
-        is_there || self.loads.has_loader(asset, file)
+        if self.registry.get_type_data::<ReflectAsset>(asset).is_some() {
+            return true;
+        }
+        // A kind that is known without that has no plugin here. Bevy panics then, whatever loads the file.
+        let has_no_plugin = file.label().is_some() && self.registry.get(asset).is_some();
+        !has_no_plugin && self.loads.has_loader(asset, file)
     }
 
     /// Returns the choice that a name ends with, when the type has choices. Refuses the name of

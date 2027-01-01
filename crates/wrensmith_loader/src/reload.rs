@@ -21,6 +21,9 @@ use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::reflect::TypeRegistry;
 use bevy::scene::{ResolvedScene, ScenePatch};
+use bevy::world_serialization::{
+    DynamicWorldRoot, WorldAssetRoot, WorldInstance, WorldInstanceSpawner,
+};
 use tracing::info;
 
 use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
@@ -256,6 +259,11 @@ fn change(
     let gone = changed.iter().copied();
     let gone = gone.filter(|kind| !is_there(*kind) && !stays.contains(kind));
     let gone: Vec<TypeId> = gone.collect();
+    if gone.contains(&TypeId::of::<WorldAssetRoot>())
+        || gone.contains(&TypeId::of::<DynamicWorldRoot>())
+    {
+        remove_model(world, entity);
+    }
     for kind in &gone {
         if let Some(kind) = registry.get_type_data::<ReflectComponent>(*kind)
             && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -277,6 +285,25 @@ fn change(
         }
     }
     (!gone.is_empty() || !again.is_empty(), again)
+}
+
+/// Removes the things of a model. Bevy only forgets them when the component with the model goes, so this comes first.
+fn remove_model(world: &mut World, entity: Entity) {
+    let Ok(mut entity) = world.get_entity_mut(entity) else {
+        return;
+    };
+    let Some(model) = entity.take::<WorldInstance>() else {
+        return;
+    };
+    let models = world.get_resource::<WorldInstanceSpawner>();
+    let things = models.map(|models| models.iter_instance_entities(*model).collect());
+    let things: Vec<Entity> = things.unwrap_or_default();
+    for thing in things {
+        // The ones inside another one go with it.
+        if let Ok(thing) = world.get_entity_mut(thing) {
+            thing.despawn();
+        }
+    }
 }
 
 /// Puts what is in a thing in the order of the file, before what the game added.
