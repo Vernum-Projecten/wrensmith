@@ -19,6 +19,7 @@
 //! - `screen`: its pictures
 //! - `trusted`: the folder that it may open
 //! - `viewing`: the tool in its view, and what is selected
+//! - `values`: what the inspector asks it
 
 mod blame;
 mod closed;
@@ -31,6 +32,7 @@ mod screen;
 mod showing;
 mod tries;
 mod trusted;
+mod values;
 mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};

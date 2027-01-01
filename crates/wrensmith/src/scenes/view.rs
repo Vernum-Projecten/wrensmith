@@ -95,7 +95,7 @@ impl SceneView {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
                     let scenes = engine.read(cx).scenes().clone();
-                    send_typed(&scenes, None, cx);
+                    drop(send_typed(&scenes, None, cx));
                     engine.update(cx, |engine, cx| engine.close(scene, cx));
                 }),
             ],

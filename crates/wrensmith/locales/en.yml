@@ -97,6 +97,7 @@ panel:
   # The tab of a file with work that is not saved. The dot stands before its name.
   unsaved: "● %{name}"
   scene: "In this scene"
+  inspector: "Inspector"
   game: "Game"
   problems: "Problems"
   next: "Go to the next panel"
@@ -1179,8 +1180,8 @@ reason:
   part_is_there: "The thing has this component already."
   no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
   values_around_unknown: "Wrensmith does not know the other values of this component, so it cannot write this one."
-  view_has_to_run: "The 3D view has to run for this. Only the view knows where things stand in the world."
-  view_too_busy: "The 3D view was too busy to say where things stand in the world. Try again."
+  view_has_to_run: "The 3D view has to run for this. Try again when it runs."
+  view_too_busy: "The 3D view was too busy for this. Try again in a moment."
   into_itself: "A thing cannot move into itself."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
@@ -1266,6 +1267,76 @@ things:
   delete: "Delete"
   # Why one of these commands can do nothing now.
   why_not: "Choose a thing in the scene first."
+
+# The panel with the values of the selected thing.
+inspector:
+  reading: "Reading the values…"
+  name: "Name of the thing"
+  no_name: "This thing has no name."
+  no_scene:
+    title: "No scene is open"
+    text: "Open a scene from the list of scenes. Then click something in it to see and change its values here."
+  nothing:
+    title: "Nothing is selected"
+    text: "Click something in the 3D view to see and change its values here."
+  # Only when more than one thing is selected.
+  several:
+    one: "%{count} thing is selected. This is the last one, and a change here is only for this one."
+    other: "%{count} things are selected. This is the last one, and a change here is only for this one."
+  no_engine: "This is what the file says. The 3D view has to show the scene before you can change it here."
+  # The button that shows the values that a person seldom needs.
+  more:
+    one: "%{count} more"
+    other: "%{count} more"
+  fewer: "Fewer values"
+  reset: "Let %{name} be as at the start"
+  many:
+    one: "%{count} value"
+    other: "%{count} values"
+  another_thing: "Another thing of the scene"
+  no_value: "No value"
+  misfits: "The file has values that do not fit. They stay in the file, and the game does not use them."
+  mesh_and_material: "Mesh and material"
+  # In the question before something closes. %{name} is the value, such as Position X.
+  no_value_for: "“%{text}” for %{name} is no value. It cannot be saved, and goes when this closes."
+  # Below the colour of a simple shape. %{file} is a file below the folder assets of the game.
+  colour_file:
+    gone: "The file assets/%{file} is not there, so the game shows no colour here. Choose the colour again to make the file."
+    another: "Somebody changed the file assets/%{file}, so this shape can look different from the colour here. Choose another colour for a plain one. The file stays as it is."
+  # What opens below the field of a colour.
+  colour_parts:
+    code: "Code of the colour"
+    hue: "Hue"
+    saturation: "Saturation"
+    lightness: "Lightness"
+    opacity: "Opacity"
+  # The colour of a simple shape, such as a cube.
+  colour: "Colour"
+  refused:
+    # %{file} is a file below the folder assets of the game.
+    taken: "The colour did not change. Somebody changed the file assets/%{file}, and Wrensmith does not replace it. Choose another colour."
+    no_file: "The colour did not change, because its file could not be written. Look whether the disk is full, and whether you can write in the folder of the game."
+    no_colour: "This has to be the code of a colour, such as #FF8800."
+    no_number: "This has to be a number, such as 1.5."
+    no_whole_number: "This has to be a whole number, such as 3."
+  # Why a person can read a value and not change it.
+  locked:
+    # A material has more than a colour, such as its shine and its pictures.
+    material: "This material belongs to a model or to the game, so it stays as it is here."
+    no_field: "You can see this value here. To change it, use the file of the scene."
+    list: "A scene file has no way to write a list, so you can only see how long it is."
+    colour: "This colour is brighter than white or of a kind that the colour field does not have. To change it, use the file of the scene."
+    no_text: "Bevy has no way to write this value in a file."
+    no_number: "This is no number, or it has no end, so it cannot be in a file."
+    by_game: "The game makes this while it runs, so it is not in the file of the scene."
+    too_much: "This value is too large to show here."
+  # What a part says that shows no values.
+  note:
+    no_values: "This part has no values. Being there is what it does."
+    unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
+    no_part: "The code has a type with this name, and it is no part of a thing. It stays in the scene as it is."
+    template: "Only the game can use this template. It stays in the scene as it is."
+    unknown: "This part stays in the scene as it is."
 
 # The list of the scenes of a game.
 scenes:
@@ -1371,6 +1442,10 @@ unsaved:
   wait: "The scenes are being saved."
   goes: "The work is being thrown away."
   not_all: "Not everything was saved, so nothing closed."
+  # An edit has not reached its scene yet.
+  on_its_way: "A change is still on its way into its scene, because the 3D view or the disk is busy. Choose Cancel and try again in a moment. Without saving, this change is lost."
+  still_busy: "The change is still on its way, so nothing closed."
+  not_taken: "The scene did not take the change, so nothing closed."
   newer: "There is newer work now. Decide about it too."
   changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
 

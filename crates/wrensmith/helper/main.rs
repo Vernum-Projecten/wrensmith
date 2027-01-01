@@ -8,9 +8,12 @@
 //! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
-//! `end_as_wanted`. A scene with `flat` in its name has no handles.
+//! `end_as_wanted`. A scene with `flat` in its name has no handles. In one
+//! with `several` a click selects another thing too. Each thing has the values of [`sample`].
 
 mod hand;
+#[path = "../src/inspector/sample.rs"]
+mod sample;
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};

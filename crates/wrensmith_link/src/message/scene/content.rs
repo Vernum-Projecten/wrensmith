@@ -89,6 +89,9 @@ pub struct ThingContent {
     pub holder: ThingHolder,
     /// Its parts with their values. A later part goes over an earlier one with the same key.
     pub parts: Vec<PartInfo>,
+    /// The version of the scene for [`ReadValues`](crate::message::ReadValues), when it is the one in front.
+    #[serde(default)]
+    pub version: Option<u64>,
 }
 
 /// A component, a template, another scene or a name.

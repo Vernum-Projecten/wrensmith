@@ -414,6 +414,14 @@ fn what_the_menus_leave_out_has_its_reason_in_the_list() {
     open_folder(&folder, cx);
     click("open-without-trust", cx);
     let window = wait_id("bar-run", cx);
+    // Then nothing is at the right.
+    cx.update_window(window, |_, window, cx| {
+        let data = serde_json::json!({ "panel": "inspector" });
+        let action = cx.build_action("panel::Toggle", Some(data)).unwrap();
+        window.dispatch_action(action, cx);
+    })
+    .unwrap();
+    read(cx);
     for (typed, name, why) in [
         (
             "delete the layout",

@@ -192,6 +192,7 @@ fn open(
     cx: &mut App,
     then: Then,
 ) {
+    let (mut waits, mut no_value) = (Vec::new(), Vec::new());
     let own = window.window_handle();
     let all_open = projects::the(cx).read(cx).all_open().into_iter();
     let here = all_open.into_iter().find(|(_, window)| *window == own);
@@ -203,7 +204,9 @@ fn open(
         let scenes = scenes_of(&project, cx);
         // A field in this window can say something, and gives the focus back.
         let is_here = here.as_ref() == Some(&project);
-        send_typed(&scenes, is_here.then_some(&mut *window), cx);
+        let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
+        waits.extend(sent.wait);
+        no_value.extend(sent.no_value);
         let deciding = scenes.read(cx).deciding()?;
         Some(Asked {
             project,
@@ -233,6 +236,8 @@ fn open(
             closes,
             asked,
             rows: Vec::new(),
+            no_value,
+            is_on_its_way: false,
             stage: Stage::Asks,
             news: None,
             then: Some(then),
@@ -243,11 +248,14 @@ fn open(
     });
     window
         .spawn(cx, async move |cx| {
-            finish_edits(&question, cx).await;
+            let is_on_its_way = !finish_edits(&question.downgrade(), waits, cx).await;
             let rows = look(&question.downgrade(), cx).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
-                question.update(cx, |question, _| question.rows = rows);
+                question.update(cx, |question, _| {
+                    question.rows = rows;
+                    question.is_on_its_way = is_on_its_way;
+                });
                 show(&question, window, cx);
             }));
         })
@@ -262,22 +270,33 @@ fn let_go(asked: Vec<Asked>, cx: &App) {
         .detach();
 }
 
-/// Waits until the last edits are in their scenes.
-async fn finish_edits(question: &Entity<Question>, cx: &AsyncWindowContext) {
-    let all = question.read_with(cx, |this, _| {
-        let all = this.asked.iter().map(|asked| asked.deciding.finish_edits());
-        all.collect::<Vec<_>>()
-    });
+/// Waits until the last edits are in their scenes, and before that for `first`. Returns whether they came in time.
+async fn finish_edits(
+    question: &WeakEntity<Question>,
+    first: Vec<Task<()>>,
+    cx: &AsyncWindowContext,
+) -> bool {
     let clock = cx.background_executor().clone();
     let done = async {
+        // Such as the file of a colour, which the desk knows nothing of.
+        for one in first {
+            one.await;
+        }
+        let all = question.read_with(cx, |this, _| {
+            let all = this.asked.iter().map(|asked| asked.deciding.finish_edits());
+            all.collect::<Vec<_>>()
+        });
+        let all = all.unwrap_or_default();
         for one in all {
             // A desk that is closed has none any more.
             drop(one.answer().await);
         }
     };
-    if done.with_timeout(COMES, &clock).await.is_err() {
+    let is_done = done.with_timeout(COMES, &clock).await.is_ok();
+    if !is_done {
         tracing::warn!("the last edits did not come into their scenes in time");
     }
+    is_done
 }
 
 /// Asks the desks what is unsaved now.
@@ -304,7 +323,8 @@ async fn look(question: &WeakEntity<Question>, cx: &mut AsyncWindowContext) -> V
 }
 
 fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
-    if question.read(cx).rows.is_empty() {
+    let asked = question.read(cx);
+    if asked.rows.is_empty() && asked.no_value.is_empty() && !asked.is_on_its_way {
         is_over(cx);
         question.update(cx, |question, cx| question.go(window, cx));
         return;
@@ -349,6 +369,10 @@ struct Question {
     closes: Closes,
     asked: Vec<Asked>,
     rows: Vec<Row>,
+    /// What stands in a field and cannot be saved.
+    no_value: Vec<SharedString>,
+    /// An edit has not reached its scene, because the 3D view or a disk is busy.
+    is_on_its_way: bool,
     stage: Stage,
     /// What a person has to know about the last try.
     news: Option<Text>,
@@ -362,6 +386,32 @@ struct Question {
 impl Question {
     fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.stage, self.news) = (Stage::Saves, None);
+        cx.notify();
+        if !self.is_on_its_way {
+            self.save_rows(window, cx);
+            return;
+        }
+        self.work = Some(cx.spawn_in(window, async move |this, cx| {
+            if !finish_edits(&this, Vec::new(), cx).await {
+                drop(this.update_in(cx, |this, window, cx| {
+                    this.asks_again(Text::new("unsaved.still_busy"), window, cx);
+                }));
+                return;
+            }
+            let rows = look(&this, cx).await;
+            drop(this.update_in(cx, |this, window, cx| {
+                (this.is_on_its_way, this.rows) = (false, rows);
+                if this.rows.is_empty() {
+                    // The scene did not take it, and a message says why.
+                    this.asks_again(Text::new("unsaved.not_taken"), window, cx);
+                } else {
+                    this.save_rows(window, cx);
+                }
+            }));
+        }));
+    }
+
+    fn save_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut on_their_way = Vec::new();
         for row in &mut self.rows {
             let Some(asked) = self.asked.get(row.of) else {
@@ -571,7 +621,21 @@ impl Render for Question {
                     .assertive()
                     .when(self.news.is_none(), Styled::absolute),
             )
-            .child(list)
+            .children((!self.rows.is_empty()).then_some(list))
+            .children(
+                self.is_on_its_way
+                    .then(|| text("on-its-way", Text::new("unsaved.on_its_way"))),
+            )
+            .children(self.no_value.iter().enumerate().map(|(place, words)| {
+                h_flex()
+                    .id(("no-value", place))
+                    .test_support()
+                    .flex_row_dir(cx)
+                    .items_start()
+                    .gap_2()
+                    .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
+                    .child(text("words", words.clone()).flex_1().min_w_0())
+            }))
             .children(ends_game.then(|| text("game", Text::new("unsaved.ends_game"))))
     }
 }

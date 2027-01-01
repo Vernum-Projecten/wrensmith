@@ -132,6 +132,11 @@ A check that no part of the editor is in a finished game therefore has to allow 
 - 0.20.1 has no text for a simple shape such as a cube, so the 3D template brings a small glTF file with a
   ground and a cube. The window "Add" brings another one, `assets/models/shapes.gltf`, with the first shape that a
   person adds. It is a model like any other, an existing one is never replaced, and undo leaves it there.
+- 0.20.1 has no text for a material inside a scene either. The colour of a simple shape is a glTF file with only a
+  material, named after the colour, such as `assets/materials/ff8800.gltf`. Bevy's own loader reads it, and the scene
+  points to it. Such a file is never changed or replaced. A colour that nobody uses any more stays until a person
+  removes its file. We did not write the material into the scene in a text of our own, because Bevy could never
+  read that.
 - A project has one version of `windows` and `wgpu`, because the library brings neither. A test at night
   reads the `Cargo.lock` of a new project on all three systems.
 - `wrensmith_loader` promises only its plugin, its loader and their errors. What the editor uses besides that is

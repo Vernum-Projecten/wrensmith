@@ -8,6 +8,7 @@ use std::task::{Poll, Waker};
 
 use tracing::warn;
 use wrensmith_link::Trouble;
+use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
     SceneText, StepNumber, Text, ThingNumber, ValueInside,
@@ -17,6 +18,7 @@ use wrensmith_scene::{
     OpenScene, ThingId,
 };
 
+use super::moving::view_is_busy;
 use super::words;
 use crate::ask::Reply;
 use crate::room::Room;
@@ -112,7 +114,7 @@ impl Asking {
         }
         match self.values.look(bell) {
             Poll::Pending if room.questions.has_no_time_left() => {
-                self.editing.reply.refuse(view_has_to_run(0));
+                self.editing.reply.refuse(view_is_busy());
                 None
             }
             Poll::Pending => Some(self),
@@ -124,6 +126,11 @@ impl Asking {
                     editing.found.add(missing, wholes.next().flatten());
                 }
                 editing.run(room)
+            }
+            Poll::Ready(Err(AskError::TimedOut)) => {
+                warn!("the engine is too busy to complete a value");
+                self.editing.reply.refuse(view_is_busy());
+                None
             }
             Poll::Ready(Err(error)) => {
                 warn!(%error, "the engine does not complete a value");

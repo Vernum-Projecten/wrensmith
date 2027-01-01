@@ -35,7 +35,7 @@ use crate::panels::{self, PanelKind, Side};
 use crate::pieces::muted;
 use crate::project::Project;
 use crate::scenes::name;
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::open::{OpenScenes, Opened, Sent};
 use crate::scenes::things::{
     self, Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu, Wants,
 };
@@ -107,6 +107,7 @@ impl SceneTree {
                         this.tree.focus_handle(cx).focus(window, cx);
                     }
                 }));
+                Sent::default()
             });
         });
         let search = cx.new(|cx| {

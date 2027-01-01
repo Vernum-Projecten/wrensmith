@@ -15,6 +15,7 @@
 
 mod adding;
 mod app_side;
+mod colour_file;
 mod desk;
 mod drag_speed;
 mod edits;

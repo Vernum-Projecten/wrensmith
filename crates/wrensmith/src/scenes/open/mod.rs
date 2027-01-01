@@ -31,7 +31,7 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
-pub(crate) use self::typed::send_typed;
+pub(crate) use self::typed::{Sent, send_typed, until_done};
 use super::reasons;
 use crate::messages::{self, Topic};
 use crate::{tasks, tools};
@@ -226,7 +226,7 @@ pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
     let scenes = cx.default_global::<Desks>().scenes.clone();
     for scenes in scenes {
         if let Some(scenes) = scenes.upgrade() {
-            send_typed(&scenes, None, cx);
+            drop(send_typed(&scenes, None, cx));
         }
         // Fails when that window is gone, and its desk closes already.
         drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));

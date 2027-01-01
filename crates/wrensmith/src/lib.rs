@@ -11,6 +11,7 @@ mod computer;
 mod editor_settings;
 mod engine;
 mod home;
+mod inspector;
 mod language;
 mod layouts;
 pub mod menus;

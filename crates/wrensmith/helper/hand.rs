@@ -9,10 +9,12 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool, Input,
-    InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove,
-    ThingNumber, ViewChange, ViewState,
+    Asked, Button, DescribedTypes, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool,
+    Input, InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove,
+    ThingNumber, ThingValues, ViewChange, ViewState,
 };
+
+use crate::sample;
 
 /// The thing that each click selects.
 const FIRST: ThingNumber = ThingNumber(1);
@@ -98,6 +100,12 @@ impl Hand {
                     reply.give(Selection::new(things));
                 }
             }
+            FromApp::Asked(Asked::ReadValues(question, reply)) => {
+                reply.give(values_in(&question.scene));
+            }
+            FromApp::Asked(Asked::DescribeTypes(_, reply)) => {
+                reply.give(all_types());
+            }
             FromApp::Asked(Asked::FindPlaces(question, reply))
                 if question.scene.as_str().contains("stuck") =>
             {
@@ -134,8 +142,13 @@ impl Hand {
                     }
                 ) && let Some(scene) = self.scene.clone()
                 {
-                    self.selected = 1;
-                    let selection = Selection::new(vec![FIRST]);
+                    let things = if scene.as_str().contains("several") {
+                        vec![ThingNumber(2), FIRST]
+                    } else {
+                        vec![FIRST]
+                    };
+                    self.selected = things.len();
+                    let selection = Selection::new(things);
                     link.tell(Event::SelectionChanged { scene, selection })?;
                     for (selection, reply) in self.unanswered.drain(..) {
                         reply.give(selection);
@@ -223,4 +236,22 @@ impl Hand {
             scale: (tool == HandleTool::Scale).then_some([1.0, 2.0, 1.0]),
         }
     }
+}
+
+fn values_in(scene: &PathInProject) -> ThingValues {
+    let mut values = sample::thing(1).1;
+    // A shape with a colour whose file nobody made.
+    if scene.as_str().contains("coloured") {
+        let parts = values.parts.iter_mut();
+        for part in parts.filter(|part| part.name.as_str() == sample::MATERIAL) {
+            part.value = sample::file("materials/ff8800.gltf#Material0/std");
+        }
+    }
+    values
+}
+
+fn all_types() -> DescribedTypes {
+    let mut found = DescribedTypes::default();
+    found.types = sample::types().into_values().collect();
+    found
 }

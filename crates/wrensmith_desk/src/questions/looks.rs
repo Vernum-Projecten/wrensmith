@@ -52,9 +52,15 @@ pub(super) fn list_things(scenes: &Scenes, question: &ListThings) -> Result<Thin
     }
 }
 
-pub(super) fn read_thing(scenes: &Scenes, question: &ReadThing) -> Result<ThingContent, Refusal> {
+/// `shown` is the scene in front, with the version that the engine gets.
+pub(super) fn read_thing(
+    scenes: &Scenes,
+    shown: Option<(&PathInProject, u64)>,
+    question: &ReadThing,
+) -> Result<ThingContent, Refusal> {
     let document = opened(scenes, &question.scene)?.scene.document();
-    find(document, question.thing).map(|view| words::content(&view))
+    let version = shown.and_then(|(shown, version)| (*shown == question.scene).then_some(version));
+    find(document, question.thing).map(|view| words::content(&view, version))
 }
 
 pub(super) fn read_tree(scenes: &Scenes, question: &ReadTree) -> Result<Vec<ThingInTree>, Refusal> {

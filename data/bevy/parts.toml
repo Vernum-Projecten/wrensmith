@@ -26,7 +26,7 @@
 # `cargo run --manifest-path tools/bevy-values/Cargo.toml -- check` holds this file against Bevy.
 
 groups = [
-    ["place", "Place and name"],
+    ["place", "Transform and name"],
     ["look", "Shapes and pictures"],
     ["light", "Light"],
     ["camera", "Camera"],
@@ -754,7 +754,7 @@ parts = [
 ]
 
 [part."bevy_transform::components::transform::Transform"]
-name = "Place"
+name = "Transform"
 group = "place"
 use = "with"
 first = [
@@ -813,11 +813,11 @@ use = "with"
 by = "the switch beside the name of a thing"
 
 [part."bevy_mesh::components::Mesh3d"]
-name = "Shape"
+name = "Mesh"
 group = "look"
 use = "add"
 first = [
-    ["0", "Shape"],
+    ["0", "Mesh"],
 ]
 
 [part."bevy_mesh::components::Mesh2d"]

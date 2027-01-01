@@ -814,6 +814,9 @@ Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for 
   `cargo run -p wrensmith --release --example pictures -- --speed`.
 - The `driver` of GPUI Kit 1.2.0 worked with our real window on macOS while the screen was locked,
   on 2026-12-30. <https://gpui-kit.com/docs/driver/>
+- In the background the driver sends no news that a field lost the focus. GPUI 0.3.0 gives a window that is not active an
+  empty path of the focus (`Window::draw` in `window.rs`). So a script presses Enter in a field, and leaving a field needs
+  a test with a window that is active. Seen on 2027-01-01.
 - The `gpui-kit` 1.2.0 crate is the one apps depend on. It pins GPUI 0.3.0.
   <https://crates.io/crates/gpui-kit>
 - GPUI's source has `set_menus`, `set_dock_menu` and `add_recent_document` for

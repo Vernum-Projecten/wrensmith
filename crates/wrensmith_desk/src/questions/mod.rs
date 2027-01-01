@@ -367,7 +367,9 @@ impl Room {
                 answer(reply, || looks::list_things(&self.scenes, &question));
             }
             Asked::ReadThing(question, reply) => {
-                answer(reply, || looks::read_thing(&self.scenes, &question));
+                answer(reply, || {
+                    looks::read_thing(&self.scenes, self.view.shown(), &question)
+                });
             }
             Asked::ReadTree(question, reply) => {
                 answer(reply, || looks::read_tree(&self.scenes, &question));

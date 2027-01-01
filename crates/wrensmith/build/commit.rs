@@ -6,11 +6,12 @@
 use std::path::{Path, PathBuf};
 
 /// What ends up in the app, or decides how it is built, and stands outside the crates.
-const AROUND: [&str; 4] = [
+const AROUND: [&str; 5] = [
     "../../Cargo.toml",
     "../../Cargo.lock",
     "../../rust-toolchain.toml",
     "../../docs/design/brand",
+    "../../data/bevy/parts.toml",
 ];
 
 /// What of a crate ends up in the app. Tests and examples do not.

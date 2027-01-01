@@ -1,0 +1,163 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What stands in the fields and is in no scene yet. A save and a close take it along.
+
+use gpui_kit::{App, Context, Hsla, SharedString, Task, Window};
+use wrensmith_project::Foreign;
+
+use super::content::{Field, MATERIAL};
+use super::editing::{Editor, Key, NoValue, Refused, by_person, shown_thing};
+use super::{CONTEXT, Inspector, Shows};
+use crate::language::Text;
+use crate::scenes::open::{Sent, until_done};
+
+impl Inspector {
+    /// Tells the scenes whether a text is still in a field, because there is something to save then.
+    pub(super) fn tell_typed(&mut self, cx: &mut Context<Self>) {
+        let mut keys = self.editors.keys();
+        let has_text = !self.painting.is_empty() || keys.any(|key| self.has_typed(key, cx));
+        let scene = match &self.shows {
+            Shows::Thing(shown) if has_text => Some(shown.scene.clone()),
+            _ => None,
+        };
+        let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
+        scenes.update(cx, |scenes, cx| scenes.is_typed_for(CONTEXT, scene, cx));
+    }
+
+    /// Whether a field has something that the scene does not have yet.
+    pub(super) fn has_typed(&self, key: &Key, cx: &App) -> bool {
+        let editor = self.editors.get(key);
+        editor.is_some_and(|editor| match editor {
+            Editor::Colour { .. } => !matches!(self.new_colour(key, cx), Ok(None)),
+            _ => editor.typed(cx).is_some(),
+        })
+    }
+
+    pub(super) fn new_colour(&self, key: &Key, cx: &App) -> Result<Option<Hsla>, NoValue> {
+        let Some(editor) = self.editors.get(key) else {
+            return Ok(None);
+        };
+        let file = self.row(key).and_then(|row| row.file.as_deref());
+        editor.colour(self.colour_trouble(file).is_some(), cx)
+    }
+
+    /// Sends what a person typed or chose in any field. A text that is no value stays in its field.
+    pub(super) fn send_all(&mut self, cx: &mut Context<Self>) -> Sent {
+        let typed = self.editors.keys().cloned();
+        let typed: Vec<Key> = typed.filter(|key| self.has_typed(key, cx)).collect();
+        let Some((scene, thing)) = shown_thing(&self.shows) else {
+            return Sent {
+                wait: self.until_painted(cx),
+                no_value: Vec::new(),
+            };
+        };
+        let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
+        let mut no_value = Vec::new();
+        for key in typed {
+            let edit = match self.new_colour(&key, cx) {
+                Ok(Some(colour)) if key.part == MATERIAL => {
+                    self.is_sent(&key, cx);
+                    self.paint(&key, colour, cx);
+                    continue;
+                }
+                Ok(Some(colour)) => Ok(Some(Self::colour_edit(&key, thing, colour))),
+                Ok(None) => self.edit(&key, cx),
+                Err(why) => Err(why),
+            };
+            match edit {
+                Ok(Some(edit)) => {
+                    let question = by_person(scene.clone(), edit);
+                    scenes.update(cx, |scenes, cx| scenes.change(question, cx));
+                    self.is_sent(&key, cx);
+                }
+                Ok(None) => {}
+                Err(_) => no_value.extend(self.says_no_value(&key, cx)),
+            }
+        }
+        cx.notify();
+        Sent {
+            // The edits stand in the row of the desk, and a colour does not before its file is there.
+            wait: self.until_painted(cx),
+            no_value,
+        }
+    }
+
+    /// Notes that what stands in a field is on its way, so that leaving the field sends it no second time.
+    fn is_sent(&mut self, key: &Key, cx: &App) {
+        for editor in self.beside(key) {
+            if let Ok(Some(colour)) = editor.colour(true, cx)
+                && let Editor::Colour { was, chose, .. } = editor
+            {
+                (*was, *chose) = (colour, false);
+            } else if let Some(typed) = editor.typed(cx)
+                && let Editor::Line { was, .. } | Editor::Text { was, .. } = editor
+            {
+                *was = typed;
+            }
+        }
+    }
+
+    fn until_painted(&self, cx: &App) -> Option<Task<()>> {
+        let all = self.painting.iter().map(|it| it.ends.clone()).collect();
+        until_done(all, cx)
+    }
+
+    /// Says which text cannot be saved, for the question before something closes.
+    fn says_no_value(&self, key: &Key, cx: &App) -> Option<SharedString> {
+        let text = match self.editors.get(key)? {
+            Editor::Colour { picker, .. } => picker.read(cx).hex_input().read(cx).value(),
+            editor => editor.typed(cx)?.into(),
+        };
+        let row = self.row(key)?;
+        let letter = match &row.field {
+            Field::Numbers(all) => all.get(key.at)?.0.to_uppercase(),
+            Field::Turn(_) => ["X", "Y", "Z"].get(key.at)?.to_string(),
+            _ => String::new(),
+        };
+        let name = if row.label.is_empty() {
+            &self.part(key)?.title
+        } else {
+            &row.label
+        };
+        let name = Foreign::from(format!("{name} {letter}").trim_end().to_owned()).to_string();
+        let text = Foreign::from(text.to_string()).to_string();
+        Some(Text::new("inspector.no_value_for").with(&[("text", &text), ("name", &name)]))
+    }
+
+    /// Does the same, and says under a field why its text is no value.
+    pub(super) fn send_each(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Sent {
+        let keys: Vec<Key> = self.editors.keys().cloned().collect();
+        let mut wrong = Vec::new();
+        for key in keys {
+            match self.why_no_value(&key, cx) {
+                Some(why) => wrong.push((key, why)),
+                None => self.send(&key, window, cx),
+            }
+        }
+        let mut no_value = Vec::new();
+        for (key, why) in wrong {
+            no_value.extend(self.says_no_value(&key, cx));
+            self.refused = Some(Refused {
+                key,
+                words: why.words().into(),
+            });
+        }
+        Sent {
+            // The edits stand in the row of the desk, and a colour does not before its file is there.
+            wait: self.until_painted(cx),
+            no_value,
+        }
+    }
+
+    fn why_no_value(&mut self, key: &Key, cx: &App) -> Option<NoValue> {
+        if !self.has_typed(key, cx) {
+            return None;
+        }
+        match self.new_colour(key, cx) {
+            Ok(Some(_)) => None,
+            Ok(None) => self.edit(key, cx).err(),
+            Err(why) => Some(why),
+        }
+    }
+}

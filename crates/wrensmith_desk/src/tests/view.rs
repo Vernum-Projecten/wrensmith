@@ -263,6 +263,26 @@ fn things_still_move_when_the_engine_was_busy_for_a_while() -> Outcome {
     Ok(())
 }
 
+/// A single number of a scale needs its neighbours, and only the engine knows them.
+#[test]
+fn a_value_still_changes_when_the_engine_was_busy_for_a_while() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(text))?;
+    let mut changed = None;
+    while_it_is_busy(&engine, &app, || {
+        changed = Some(app.begin(command(scene(), vec![place_at("scale.x", "4.0")])));
+        std::thread::sleep(Duration::from_secs(3));
+        Ok(())
+    })?;
+    changed.ok_or("a question")?.wait()?;
+    assert!(app.text().contains("x: 4.0"));
+    Ok(())
+}
+
 /// The app gives its last work three seconds.
 #[test]
 fn the_end_does_not_wait_long_for_an_engine_that_hangs() -> Outcome {
@@ -272,6 +292,7 @@ fn the_end_does_not_wait_long_for_an_engine_that_hangs() -> Outcome {
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     // Several steps of a key that stays down, and a save.
     let moved: Vec<_> = (0..4).map(|_| app.begin(move_door())).collect();
+    let changed = app.begin(command(scene(), vec![place_at("scale.x", "4.0")]));
     let saved = app.begin(SaveScene { scene: scene() });
     wait("the question", || {
         Ok(app.look(|room| room.questions.is_open()))
@@ -281,6 +302,7 @@ fn the_end_does_not_wait_long_for_an_engine_that_hangs() -> Outcome {
     for moved in moved {
         assert!(moved.wait().is_err());
     }
+    assert!(changed.wait().is_err());
     saved.wait()?;
     assert!(
         begun.elapsed() < Duration::from_secs(3),
@@ -403,7 +425,7 @@ fn an_engine_that_hangs_holds_up_a_command_for_a_moment_only() -> Outcome {
         return Err(format!("{first:?}").into());
     };
     let code = reason.map(|reason| reason.code);
-    assert_eq!(code, Some(ReasonCode::ViewHasToRun));
+    assert_eq!(code, Some(ReasonCode::ViewTooBusy));
     second?;
     assert!(start.elapsed() < Duration::from_secs(30));
     Ok(())

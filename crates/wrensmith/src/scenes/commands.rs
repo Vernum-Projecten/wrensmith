@@ -6,6 +6,7 @@
 //! The whole window hears them. A text that has the focus takes undo and redo for itself first.
 
 use std::cell::Cell;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
@@ -14,13 +15,14 @@ use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
-    Subscription, Window, actions, div, rems,
+    Action, App, Context, Entity, FutureExt as _, InteractiveElement, IntoElement, KeyContext,
+    ParentElement, Render, Subscription, Window, actions, div, rems,
 };
 use wrensmith_link::message::PathInProject;
 
 use super::open::{OpenScenes, Opened, has_work, send_typed};
 use crate::bars::{self, Spot};
+use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
 use crate::pieces::WithTip;
@@ -36,6 +38,9 @@ actions!(
         SaveAll,
     ]
 );
+
+/// How long a save waits for the file of a colour.
+const FILE: Duration = Duration::from_secs(5);
 
 /// A narrower window has no room for the buttons, and the menus have them too.
 const NARROW: f32 = 64.;
@@ -72,7 +77,9 @@ impl Can {
             Opened::IsOpen(state) => Some(Self {
                 save: has_work(state) || scenes.has_typed(scene),
                 // Undo takes a drag back too, and the first one of a scene is no step yet.
-                undo: state.undo.is_some() || scenes.dragged(scene).is_some(),
+                undo: state.undo.is_some()
+                    || scenes.dragged(scene).is_some()
+                    || scenes.has_typed(scene),
                 redo: state.redo.is_some(),
             }),
             _ => None,
@@ -146,6 +153,29 @@ fn act(
     }
 }
 
+/// Saves after what stands in the fields is on its way to the desk. Only the colour of a shape takes a moment, because
+/// its file comes first.
+fn after_typed(
+    scenes: &Entity<OpenScenes>,
+    window: &mut Window,
+    cx: &mut App,
+    save: impl FnOnce(&mut OpenScenes, &mut Context<OpenScenes>) + 'static,
+) {
+    let Some(wait) = send_typed(scenes, Some(window), cx).wait else {
+        scenes.update(cx, save);
+        return;
+    };
+    let scenes = scenes.downgrade();
+    cx.spawn(async move |cx| {
+        let clock = cx.background_executor().clone();
+        // A disk that gives no answer holds up no save.
+        drop(wait.with_timeout(FILE, &clock).await);
+        // Fails when the window closed in the meantime.
+        drop(scenes.update(cx, save));
+    })
+    .detach();
+}
+
 /// Saves a scene with what still stands in a field.
 pub(crate) fn save(
     scenes: &Entity<OpenScenes>,
@@ -153,16 +183,17 @@ pub(crate) fn save(
     window: &mut Window,
     cx: &mut App,
 ) {
-    send_typed(scenes, Some(window), cx);
-    scenes.update(cx, |scenes, cx| scenes.save_shown(scene, cx));
+    let scene = scene.clone();
+    after_typed(scenes, window, cx, move |scenes, cx| {
+        scenes.save_shown(&scene, cx);
+    });
 }
 
 /// Saves every scene with work, also those without a tab.
 fn save_all(scenes: &Entity<OpenScenes>, window: &mut Window, cx: &mut App) {
     // A text that was sent is in no field any more, and the news of its edit comes later.
     let all: Vec<_> = scenes.read(cx).unsaved_now().cloned().collect();
-    send_typed(scenes, Some(window), cx);
-    scenes.update(cx, |scenes, cx| {
+    after_typed(scenes, window, cx, move |scenes, cx| {
         for scene in all {
             scenes.save_shown(&scene, cx);
         }
@@ -186,6 +217,17 @@ fn save_in_view(project: &Entity<Project>) -> impl Fn(&mut Window, &mut App) + '
 /// NOTE: gpui-base 1.2.0, `InputBaseState::undo`: a text without a step hands undo on to the window.
 pub(super) fn is_in_text(window: &Window) -> bool {
     window.context_stack().iter().any(|it| it.contains("Input"))
+}
+
+/// Does what the keys do while a field beside the view has the focus: first the typing, then the scene. Anywhere else
+/// it is about the scene.
+fn replay(action: &dyn Action, of_scene: impl Fn(&mut App), window: &mut Window, cx: &mut App) {
+    let is_in_field = |it: &KeyContext| it.contains(inspector::CONTEXT);
+    if window.context_stack().iter().any(is_in_field) {
+        window.dispatch_action(action.boxed_clone(), cx);
+    } else {
+        of_scene(cx);
+    }
 }
 
 /// Lets a window hear the commands. One that would do nothing has no handler, so the menus show it grey.
@@ -291,7 +333,7 @@ impl Render for EditBar {
                     &Undo,
                     off(can.undo, Text::new("scene.no_undo")),
                 )
-                .on_click(move |_, _, cx| undo(cx)),
+                .on_click(move |_, window, cx| replay(&Undo, &undo, window, cx)),
             )
             .child(
                 button(
@@ -301,7 +343,7 @@ impl Render for EditBar {
                     &Redo,
                     off(can.redo, Text::new("scene.no_redo")),
                 )
-                .on_click(move |_, _, cx| redo(cx)),
+                .on_click(move |_, window, cx| replay(&Redo, &redo, window, cx)),
             )
             .into_any_element()
     }
