@@ -205,9 +205,10 @@ fn follow_the_arrow_keys(contrast: desktop::Contrast, cx: &mut TestAppContext) {
                 // GPUI can draw one of them in several pieces.
                 let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
                 blue.dedup();
-                let [quad] = blue[..] else {
-                    panic!("{key}: {blue:?}");
-                };
+                // GPUI Kit draws its own row first, and ours lies over it.
+                let quad = *blue.last().unwrap();
+                let is_one_row = blue.iter().all(|it| it.top() == quad.top());
+                assert!(is_one_row, "{key}: {blue:?}");
                 let scale = window.scale_factor();
                 let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
                 let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
