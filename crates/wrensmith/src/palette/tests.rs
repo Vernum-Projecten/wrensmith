@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 
 use super::{OpenPalette, entries};
-use crate::menus::{Menus, Shortcut, WINDOW_CONTEXT};
+use crate::menus::{Menus, Shortcut};
 use crate::messages::tests::live_words;
 use crate::panels::tests::add_all;
 use crate::panels::{NextTab, Toggle};
@@ -320,8 +320,9 @@ fn every_command_is_in_it_once_with_its_place_and_keys(cx: &mut TestAppContext) 
                 .collect();
             let menus = cx.global::<Menus>();
             let has_keys = |action: &dyn Action| {
-                // The keys of a part show only while it has the focus.
-                let counts = |it: &&Shortcut| it.context() == WINDOW_CONTEXT;
+                // The keys of these parts show only while it has the focus.
+                let parts = ["SceneView && !Input", "SceneTree"];
+                let counts = |it: &&Shortcut| !parts.contains(&it.context());
                 let mut shortcuts = menus.shortcuts().iter().filter(counts);
                 shortcuts.any(|it| it.action().partial_eq(action))
             };
