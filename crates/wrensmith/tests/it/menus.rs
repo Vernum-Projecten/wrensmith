@@ -655,6 +655,15 @@ mod bar {
             if !seen.contains(&inside.name.to_string()) {
                 continue;
             }
+            let enabled = inside
+                .items
+                .iter()
+                .filter(|item| matches!(item, OwnedMenuItem::Action { disabled, .. } if !disabled))
+                .count();
+            // All of it is grey, such as the steps of the handles without a scene.
+            if enabled == 0 {
+                continue;
+            }
             while chosen(window, cx).as_deref() != Some(&*inside.name) {
                 press(window, "down", cx);
             }
@@ -662,11 +671,7 @@ mod bar {
             let first = chosen(window, cx).unwrap();
             assert_ne!(first, *inside.name, "the keyboard is inside it");
             let seen = walk(window, cx);
-            let enabled = inside
-                .items
-                .iter()
-                .filter(|item| matches!(item, OwnedMenuItem::Action { disabled, .. } if !disabled));
-            assert_eq!(seen.len(), enabled.count(), "{}: {seen:?}", inside.name);
+            assert_eq!(seen.len(), enabled, "{}: {seen:?}", inside.name);
             reached += seen.len();
             press(window, "left", cx);
         }

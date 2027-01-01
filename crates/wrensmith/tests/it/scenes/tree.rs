@@ -546,8 +546,9 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     let wanted = ["Cut", "Copy", "Paste", "Duplicate", "Rename", "Delete"];
     let items = wait_for("the menu", cx, |window| {
         let items = window.find_all_by_role(Role::MenuItem);
+        // The names in the menu bar of the window have the same role.
         let names: Vec<_> = items.iter().filter_map(|item| item.label()).collect();
-        names == wanted
+        names.ends_with(&wanted)
     });
     assert_eq!(items, window);
     let delete = look(window, cx, |window| {
