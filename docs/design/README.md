@@ -12,7 +12,7 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
-The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", two bars with tools above the view, or "Transform" where the inspector now says "Place".
+The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", or two bars with tools above the view.
 
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
@@ -469,21 +469,23 @@ Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
 
 ### Add
 
-One list with headings. Enter adds the chosen thing where you look. Requirements: SCN-22.
+Groups at the left, and pictures of what you can add. Enter adds the chosen thing where you look. Typing turns the same window into a list. Requirements: SCN-22.
 
-![Add screen: a search field, and one list with shapes, lights, cameras and the files of the project](add.jpg)
+![Add screen: groups at the left, and pictures of what you can add](add.jpg)
 
 ### Add something from the project
 
-The models and scenes of the project have a heading of their own, which the search finds too. Requirements: SCN-22.
+The files of the project are a group of their own, with a picture of each model. The search finds them too, below the heading "From this project". Requirements: SCN-22.
 
-![Add from the project screen: the models and the other scenes under the heading From this project](add-from-project.jpg)
+![The pictures of your own files: the group From this project, with models, an effect, sounds and a menu](add-project-pictures.jpg)
+
+![Add from the project screen: a typed word leaves two models and a scene](add-from-project.jpg)
 
 ### Everything you can add
 
-What the window will hold, from lights to menus. Requirements: SCN-22.
+Every group of the window with its things, from lights to menus. Requirements: SCN-22.
 
-![Everything you can add screen: every heading of the window with its things, from lights to menus](add-everything.jpg)
+![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
 
 ### Folders in the assets
 
@@ -493,9 +495,9 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ### Add while you search
 
-Typing leaves what fits, below its headings. Requirements: SCN-22.
+As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
 
-![Add while you search screen: two letters leave the capsule, the camera and the agent](add-search.jpg)
+![Add while you search screen: two letters leave shapes, a camera, files of the project and the agent](add-search.jpg)
 
 ### Create
 
@@ -575,9 +577,21 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 
 ### Changed elsewhere
 
-Another program changed the file of a scene, and you have work in it that is not saved. A bar above the view asks which one counts. Undo brings your work back after "Use the file". Requirements: SAV-4.
+Another program changed the file of a scene, and you have work in it that is not saved. A bar above the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
 
-![Changed elsewhere screen: a bar above the view with the buttons Use the file and Save over the file](changed-elsewhere.jpg)
+![Changed elsewhere screen: a bar above the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
+
+![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, the smallest window, and large text with one button and a list](changed-elsewhere-states.jpg)
+
+### Compare your work with the file
+
+"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. "Keep both" waits until everything is chosen. Requirements: SAV-4.
+
+![Compare screen: your changes beside the changes in the file, which do not touch each other](compare.jpg)
+
+![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
+
+![The same window when it is narrow, and in the smallest window, where the middle scrolls](compare-states.jpg)
 
 ### A scene whose file is gone
 
@@ -585,7 +599,7 @@ Another program moved or deleted the file of an open scene. The app has the last
 
 ![A bar above the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
 
-![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program changed or broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
+![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
 ### Another folder in the place of a project
 
@@ -838,7 +852,7 @@ Turning one picture into frames or tiles. Requirements: SCN-48.
 
 The same window, with what fits a flat scene. Requirements: SCN-22, SCN-46.
 
-![Add in a 2D scene screen: the same list, with pictures, tiles and flat shapes](add-2d.jpg)
+![Add in a 2D scene screen: the same window, with what fits a flat scene](add-2d.jpg)
 
 ## Logo
 
