@@ -254,6 +254,22 @@ shadows.
 - From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
   empty picture, 254 ms until 400 cubes.
 
+**Again on 1 January 2027**, in a release build of main 58292139 with the repair of #363, with a load of 6 to 7:
+
+| | 400, 1280 by 800 | 5000, 1280 by 800 | 400, 3200 by 2000 | 5000, 3200 by 2000 |
+| --- | --- | --- | --- | --- |
+| From an input to its picture in the app, the middle one | 11.7 ms | 12.1 ms | 13.6 ms | 13.6 ms |
+| The same, for the slowest 5% | 14.7 ms | 15.1 ms | 23.0 ms | 21.9 ms |
+| Processor in a still view, of one core | 0.4% | 0.6% | 0.4% | 0.6% |
+| Processor at 54 inputs and pictures a second | 45% | 46% | 59% | 57% |
+| Memory | 135 MB | 175 MB | 165 MB | 200 MB |
+
+- The middle one takes longer than on 30 December in the small views. Why is not known. The load then was not written down, and
+  much changed in between.
+- While the view turns around 5000 cubes at 2560 by 1600 it makes 96 pictures a second, and 100 with all of them selected.
+- From the start of the process, the middle of ten: 23 ms until the engine is in, 152 ms until an empty picture, 188 ms until 400 cubes.
+  The slowest of the ten took 3.7 seconds.
+
 **Edits of a scene with 100,000 flat pictures**, 14 MB of text, in a view of 640 by 400. Measured on 30
 December 2026 on the same computer with much other work, by `large::edits_of_a_large_scene`. "Answer" is
 what the app waits for over the link. The next picture has all of the edit.
@@ -2383,6 +2399,8 @@ Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an
   | 400 things, 100 lamps | 16.7 and 21.9 ms | 73 and 67% |
   | 400 things, 1,000 lamps close together | 35.9 and 40.0 ms | 86 and 97% |
 
+- **On a quieter computer** (a load of 4 to 7), two rounds of each: 400 things with 100 lamps took 13.5 and 14.1 ms before and after, and
+  with 1,000 lamps 28.6 and 28.7 ms.
 - **When it can come back:** when Bevy keeps the measured depth in a round without a picture. The test in `lamps.rs` shows whether it does.
   The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
   [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
