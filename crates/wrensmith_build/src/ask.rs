@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use wrensmith_process::{
-    Ended, Folder, Output, Program, Programs, Running, Start, StartError, Word,
+    Ended, EnvironmentProblem, FindError, Folder, Output, Program, Programs, Running, ShellError,
+    Start, StartError, Word,
 };
 
 /// A program that takes longer than this for its version hangs.
@@ -54,12 +55,36 @@ pub(crate) fn ask(
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
         .output(Output::Keep { bytes: MOST })
         .errors(Output::Keep { bytes: MOST });
-    match (answer(programs.start(start)), chosen) {
+    let started = programs.start(start);
+    if matches!(&started, Err(StartError::Find(FindError::NotInPath(_))))
+        && shell_was_too_slow(programs)
+    {
+        return Answer::TookTooLong;
+    }
+    match (answer(started), chosen) {
         (Answer::NotFound | Answer::NotStarted(_), Some(place)) => {
             Answer::ChosenDoesNotStart(place)
         }
         (answer, _) => answer,
     }
+}
+
+/// Says whether the shell of the person took too long to read their start files.
+///
+/// Only those say where some programs are, so a program that is not in `PATH` can be there all the same.
+pub(crate) fn shell_was_too_slow(programs: &Programs) -> bool {
+    is_a_slow_shell(programs.environment().and_then(|origin| origin.problem))
+}
+
+fn is_a_slow_shell(problem: Option<EnvironmentProblem>) -> bool {
+    matches!(
+        problem,
+        Some(
+            EnvironmentProblem::NoAnswer(why)
+            | EnvironmentProblem::StartFilesLeftOut(why)
+            | EnvironmentProblem::StillTheEarlierAnswer(why),
+        ) if matches!(*why, ShellError::TooSlow(_))
+    )
 }
 
 /// Waits for the answer of a program that keeps its output.
@@ -95,5 +120,25 @@ pub(crate) fn answer(started: Result<Running, StartError>) -> Answer {
         ended,
         text: said(running.output()),
         errors: said(running.errors()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[test]
+    fn only_a_shell_without_time_leaves_it_open_where_a_tool_is() {
+        let slow = || Arc::new(ShellError::TooSlow(Duration::ZERO));
+        for problem in [
+            EnvironmentProblem::NoAnswer(slow()),
+            EnvironmentProblem::StartFilesLeftOut(slow()),
+            EnvironmentProblem::StillTheEarlierAnswer(slow()),
+        ] {
+            assert!(is_a_slow_shell(Some(problem)));
+        }
+        assert!(!is_a_slow_shell(None));
     }
 }

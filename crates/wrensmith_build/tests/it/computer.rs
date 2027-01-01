@@ -176,6 +176,16 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     Ok(())
 }
 
+/// Only the start files can say where Rust is. The app looks in the usual folders too, so it can be found.
+#[test]
+fn a_shell_that_is_too_slow_does_not_make_rust_missing() -> Answer {
+    let mut computer = Computer::new(System::Linux)?;
+    let programs = computer.app.open_with_a_slow_shell()?;
+    let checked = check(&programs, &computer.places, Part::Rust);
+    assert!(!matches!(checked.state, State::Missing(_)), "{checked:?}");
+    Ok(())
+}
+
 /// Every tool of macOS opens a window for installing when the tools of Apple are missing.
 #[test]
 fn nothing_of_apple_starts_when_its_tools_are_missing() -> Answer {

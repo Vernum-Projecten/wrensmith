@@ -9,7 +9,7 @@ use wrensmith_project::trust::TrustedProject;
 
 use crate::ask::{Answer, answer};
 use crate::computer::ask_there;
-use crate::computer::{self, Places};
+use crate::computer::{self, Places, State};
 
 /// What came of starting a repository.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -56,8 +56,10 @@ pub fn start_repository(
     if let Some(folder) = root.ancestors().find(is_repository) {
         return Ok(Repository::AlreadyIn(readable(folder).into_owned()));
     }
-    if !computer::may_start_git(programs, places) {
-        return Err(RepositoryError::NoGit);
+    match computer::in_the_way_of_git(programs, places) {
+        None => {}
+        Some(State::Unknown(_)) => return Err(RepositoryError::NoAnswer),
+        Some(_) => return Err(RepositoryError::NoGit),
     }
     if project.refuses_a_repository().is_some() {
         return Err(RepositoryError::AnotherOwner);
@@ -97,8 +99,10 @@ pub enum FilesUnknown {
 ///
 /// Returns a [`FilesUnknown`] when Git did not say it about both.
 pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>, FilesUnknown> {
-    if !computer::may_start_git(programs, places) {
-        return Err(FilesUnknown::NoGit);
+    match computer::in_the_way_of_git(programs, places) {
+        None => {}
+        Some(State::Unknown(_)) => return Err(FilesUnknown::NoAnswer),
+        Some(_) => return Err(FilesUnknown::NoGit),
     }
     let ask = |what| match ask_there(programs, places, Program::named("git"), &["var", what]) {
         Answer::Said {

@@ -61,8 +61,8 @@ pub struct Setup {
     pub environment: Environment,
     /// The program file of the app, from [`std::env::current_exe`].
     ///
-    /// It is started a second time as the [`guard`](crate::guard) on macOS and Linux, and macOS needs
-    /// it for every start. Its `main` has to begin with
+    /// It is started a second time as the [`guard`](crate::guard) and for every start on macOS and Linux.
+    /// Its `main` has to begin with
     /// [`stand_when_asked`](crate::guard::stand_when_asked).
     pub app: PathBuf,
     /// A folder of the app for the list of what runs. It is made when it is needed.
