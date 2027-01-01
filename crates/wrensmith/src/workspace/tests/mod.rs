@@ -8,6 +8,7 @@
     reason = "windows have their size in pixels"
 )]
 
+mod bars;
 mod mouse;
 mod random;
 mod saved;
@@ -27,7 +28,7 @@ use wrensmith_project::layout::{Layout, LayoutFiles, LayoutOwner};
 
 use super::{QUIET, Workspace};
 use crate::CloseWindow;
-use crate::bars::{self, Spot};
+use crate::bars::{Spot, add as add_to_bar};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{Menus, State};
 use crate::messages::Topic;
@@ -213,12 +214,13 @@ fn the_keys_go_through_the_panels_and_their_tabs(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     let mut went = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         cx.simulate_keystrokes(window, "f6");
         cx.run_until_parked();
-        went.extend(focused(window, cx));
+        // The bar with the places is no panel.
+        went.push(focused(window, cx).unwrap_or("bar"));
     }
-    assert_eq!(went, ["scene", "view", "assets", "inspector", "scene"]);
+    assert_eq!(went, ["bar", "scene", "view", "assets", "inspector", "bar"]);
     cx.simulate_keystrokes(window, "shift-f6");
     cx.run_until_parked();
     assert_eq!(focused(window, cx), Some("inspector"));
@@ -391,7 +393,7 @@ fn a_quiet_window_does_nothing(cx: &mut TestAppContext) {
     let counted = Rc::clone(&drawn);
     let prepare = move |cx: &mut App| {
         add_all(cx);
-        bars::add(Spot::Work, move |_, _| Counter(Rc::clone(&counted)), cx);
+        add_to_bar(Spot::Work, move |_, _| Counter(Rc::clone(&counted)), cx);
     };
     let window = start_app_with(around.path(), prepare, cx);
     act(window, toggle("agent"), cx);

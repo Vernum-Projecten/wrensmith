@@ -402,8 +402,9 @@ errors, warnings and the MCP button.
 
 ### The places
 
-Planned from 0.3.0 on ([ADR 0057](adr/0057-places-at-the-left.md)). The [roadmap](roadmap.md) says which release brings
-which place.
+The bars at both sides are in the app, with Scene as the first place, its dot, the panels and "Show names"
+([ADR 0057](adr/0057-places-at-the-left.md)). The rest of this part is planned from 0.3.0 on. The [roadmap](roadmap.md)
+says which release brings which place.
 
 | Place | What you do there | Its own panel at the bottom |
 | --- | --- | --- |

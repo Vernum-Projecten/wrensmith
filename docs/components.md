@@ -46,6 +46,7 @@ Six things to know for every component:
 | Right-click menus | `NativeMenu` | It shows no shortcuts and no red item |
 | Scene tree, folders of the assets | `Tree` | `set_items` clears the selection, so we put it back by id. Search and dragging are ours |
 | Pages of Home and Settings | `Sidebar` | Collapsed it is 48 pixels at every text size, and cuts its icons at 200%. The start screen then shows a column of `Button` |
+| The bars at the left and the right | `Toolbar` of the base layer with `Button` | It goes up and down with the arrow keys. Each button is also a stop of the Tab key. GPUI shows a tip for the pointer only, so the bar draws it for the keyboard |
 | Place in the assets | `Breadcrumb` | |
 | Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights. The heights need `variable_item_height`. While it is not drawn it cannot have the focus, so the page has a focus of its own |
 | The badge of a project | `Avatar` of [Base](https://gpui-kit.com/base/primitives/avatar) | The finished `Avatar` chooses its colour from the letters, and takes no other. Two projects with the same letters would look the same, and its contrast is 4.5 to 1, where our strong themes have 7 to 1. So the letters and the colour are ours, in `projects/badge.rs` and `theme/tints.rs` |

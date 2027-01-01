@@ -51,7 +51,7 @@ pub(crate) fn add_panels(cx: &mut App) {
         SceneTree::new(&project, window, cx)
     };
     panels::add(
-        PanelKind::of_project(PANEL, title, Side::Left, 30, build),
+        PanelKind::of_project(PANEL, title, Side::Left, 30, build).icon(IconName::ListTree),
         cx,
     );
 }

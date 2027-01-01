@@ -30,7 +30,7 @@ const STEP: f32 = 32.;
 
 impl Workspace {
     /// Shows a panel and goes to it, or hides it when the person sees it.
-    fn toggle(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_on_screen(name, cx) {
             self.hide(name, window, cx);
         } else {
@@ -88,8 +88,31 @@ impl Workspace {
         }
     }
 
-    /// Hides a panel, which keeps its place.
+    /// Hides a panel, which keeps its place. At the bottom and the right its side closes with it, so that the view gets
+    /// the room and no other panel comes in its place.
     pub(super) fn hide(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let side = self.side_of(name, cx);
+        if let Some(side @ (Side::Bottom | Side::Right)) = side
+            && self.is_on_screen(name, cx)
+            && !self.is_filled
+        {
+            let groups = self.groups(cx).into_iter();
+            let here = groups.filter(|group| {
+                let front = group.front.read(cx).name();
+                self.side_of(&front, cx) == Some(side)
+            });
+            // A person can have put several beside each other, and then the others stay.
+            if here.count() == 1 {
+                let Some(slot) = self.slots.get(name) else {
+                    return;
+                };
+                let had_focus = slot.read(cx).has_focus(window, cx);
+                self.toggle_side(side, window, cx);
+                let next = self.middle_focus(cx);
+                Self::hand_over(&slot, next, had_focus, window, cx);
+                return;
+            }
+        }
         self.leave(name, window, cx, |_, slot, window, cx| {
             slot.update(cx, |slot, cx| slot.show(false, window, cx));
         });
@@ -147,6 +170,17 @@ impl Workspace {
         let first = || self.groups(cx).into_iter().next().map(|group| group.front);
         let next = beside.or_else(first).map(|next| next.focus_handle(cx));
         let next = next.unwrap_or_else(|| self.start.focus.clone());
+        Self::hand_over(&slot, next, had_focus, window, cx);
+    }
+
+    /// Gives the focus of a panel that is gone to another one.
+    fn hand_over(
+        slot: &Entity<Slot>,
+        next: FocusHandle,
+        had_focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if had_focus {
             next.focus(window, cx);
         }
@@ -253,9 +287,39 @@ impl Workspace {
             };
             stops.insert(at.min(stops.len()), start);
         }
+        // The bar with the places stands before all of them.
+        now = if self.bar.is_focused(window) {
+            Some(0)
+        } else {
+            now.map(|now| now + 1)
+        };
+        stops.insert(0, self.bar.clone());
         if let Some(next) = step(now, stops.len(), forward).and_then(|at| stops.get(at)) {
             next.focus(window, cx);
         }
+    }
+
+    /// Goes to the middle, which is where a person works in the place. It changes nothing when they work there
+    /// already.
+    pub(crate) fn work_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.works_in(window, cx).is_none() {
+            return;
+        }
+        self.area
+            .update(cx, |area, cx| area.set_zoomed_out(window, cx));
+        self.changed(window, cx);
+        go_to(&self.middle_focus(cx), window, cx);
+    }
+
+    /// Returns the focus of what the middle shows.
+    fn middle_focus(&self, cx: &App) -> FocusHandle {
+        let mut groups = self.groups(cx).into_iter();
+        let middle = groups.find(|group| {
+            let name = group.front.read(cx).name();
+            self.side_of(&name, cx) == Some(Side::Middle)
+        });
+        let focus = middle.map(|group| group.front.focus_handle(cx));
+        focus.unwrap_or_else(|| self.start.focus.clone())
     }
 
     /// Moves the edge of a panel by one step.

@@ -41,6 +41,8 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # Names below the icons of the bars at the left and the right.
+    show_names: "Show names"
     # Why nobody can open that side now.
     no_panel_there: "There is no panel on this side."
     # A layout is where all panels are.
@@ -169,6 +171,15 @@ bar:
   layouts: "Layouts"
   panels: "Panels"
   sides: "Sides"
+
+# The bars at the left and the right, with the places for each kind of work and the panels.
+places:
+  scene: "Scene"
+  # A screen reader says it, and the tip. %{name} is a place, such as Scene.
+  unsaved: "%{name}, not saved yet"
+  # A screen reader says these for the whole bar.
+  left_bar: "Places and panels"
+  right_bar: "Panels at the right"
 
 # The button with the name of the project at the top left, and its menu.
 project_menu:

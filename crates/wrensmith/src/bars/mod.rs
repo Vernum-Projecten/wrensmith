@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The bars at the top and the bottom of the main window.
+//! The bars around the panels of the main window.
 //!
 //! Every part of a bar has a fixed [`Spot`], so that a later feature fills its own without
 //! moving the others. A spot that nothing fills takes no room, and the bar at the bottom is
@@ -10,6 +10,7 @@
 mod all_projects;
 mod layout;
 mod search;
+pub(crate) mod sides;
 #[cfg(test)]
 mod tests;
 
@@ -40,8 +41,6 @@ pub enum Spot {
     Projects,
     /// Behind it: saving, undo and redo.
     Edit,
-    /// Behind these: the switch between Scene and Code.
-    Places,
     /// At the top, in the middle: playing the game.
     Game,
     /// At the top, at the end: finding a command.
@@ -227,7 +226,7 @@ impl Bars {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(self.row(&[Spot::Home, Spot::Projects, Spot::Edit, Spot::Places], cx)),
+                    .child(self.row(&[Spot::Home, Spot::Projects, Spot::Edit], cx)),
             )
             .child(self.row(&[Spot::Game], cx))
             .child(

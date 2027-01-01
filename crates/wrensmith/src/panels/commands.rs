@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use super::documents::DOCUMENT_CONTEXT;
 use super::{PANELS, PanelKind, SIDES};
+use crate::bars;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 
@@ -120,6 +121,8 @@ pub(super) fn add_items(menus: &mut Menus) {
     menus.item(side(20), text, ToggleRightSide);
     let text = Text::new("menu.view.bottom");
     menus.item(side(30), text, ToggleBottom);
+
+    bars::sides::add_items(menus, side(40));
 
     let go = |order| Place(MenuName::Window, 60, order);
     // Windows has these two keys for the parts of a window.

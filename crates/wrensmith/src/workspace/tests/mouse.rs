@@ -44,8 +44,9 @@ fn an_edge_that_moved_at_large_text_keeps_its_place(cx: &mut TestAppContext) {
     assert_eq!(width(Side::Left, cx), Some(px(560.)));
     drag(
         window,
-        point(px(559.5), px(600.)),
-        point(px(600.), px(600.)),
+        // The bar with the places is 84 pixels wide here.
+        point(px(643.5), px(600.)),
+        point(px(684.), px(600.)),
         cx,
     );
     assert_eq!(width(Side::Left, cx), Some(px(600.)));
@@ -220,11 +221,11 @@ fn a_command_acts_on_the_panel_of_the_tab_with_the_focus(cx: &mut TestAppContext
     assert!(on_screen(cx).contains(&"agent"));
     act(window, panels::PreviousTab, cx);
     focus_the_tab(cx);
-    cx.simulate_keystrokes(window, "f6");
+    cx.simulate_keystrokes(window, "f6 f6");
     assert_eq!(
         focused(window, cx),
         Some("scene"),
-        "the one after the inspector"
+        "the one after the inspector and the bar"
     );
     focus_the_tab(cx);
     act(window, panels::FillWindow, cx);
@@ -258,7 +259,7 @@ fn the_empty_middle_has_the_focus_and_takes_a_panel(cx: &mut TestAppContext) {
     drag(window, tab, point(px(700.), px(300.)), cx);
     assert_eq!(side("assets", cx), Some(Side::Middle));
     let place = places(window, cx)["File"];
-    assert_eq!((place.left(), place.right()), (px(280.), px(1120.)));
+    assert_eq!((place.left(), place.right()), (px(322.), px(1078.)));
 }
 
 /// The outer split and the inner one both have a hidden part, which the dock counts.
@@ -350,7 +351,7 @@ fn a_hidden_part_of_a_split_takes_no_room(cx: &mut TestAppContext) {
     let window = start(around.path(), cx);
     split_the_middle(window, cx);
     let tab = tab_at("Edit", window, cx);
-    drag(window, tab, point(px(1090.), px(350.)), cx);
+    drag(window, tab, point(px(1045.), px(350.)), cx);
     go_to("console", window, cx);
     act(window, panels::Hide, cx);
     let before = places(window, cx);
@@ -458,7 +459,7 @@ fn a_side_grows_for_its_parts_and_then_takes_tabs(cx: &mut TestAppContext) {
     resize_window(window, 1440., 900., cx);
     let drop = |tab: &str, cx: &mut TestAppContext| {
         let at = tab_at(tab, window, cx);
-        drag(window, at, point(px(1430.), px(500.)), cx);
+        drag(window, at, point(px(1385.), px(500.)), cx);
         places(window, cx)
     };
     for (count, tab) in ["Task", "Tools", "File", "Add"].into_iter().enumerate() {
@@ -519,7 +520,7 @@ fn the_focus_stays_in_the_window_when_the_layout_button_hides_a_panel(cx: &mut T
     go_to("inspector", window, cx);
     choose("Edit", cx);
     assert!(!on_screen(cx).contains(&"inspector"));
-    assert_eq!(focused(window, cx), Some("agent"), "the tab beside it");
+    assert_eq!(focused(window, cx), Some("view"), "the view gets the room");
     choose("Edit", cx);
     assert_eq!(focused(window, cx), Some("inspector"));
 }
@@ -574,8 +575,8 @@ fn the_empty_middle_shows_a_ring(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let ring = cx.theme().ring;
         let scale = window.scale_factor();
-        // The middle has what the left and the right side leave.
-        let is_middle = |width: f32| (width / scale - 840.).abs() < 1.;
+        // The middle has what the sides and their bars leave.
+        let is_middle = |width: f32| (width / scale - 756.).abs() < 1.;
         let quads = window.painted_quads().into_iter();
         let mut rings = quads.filter(|quad| quad.border_color == ring);
         rings.any(|quad| is_middle(quad.bounds.size.width.as_f32()))
@@ -591,7 +592,7 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     resize_window(window, 1440., 900., cx);
     for tab in ["Game", "Tools"] {
         let tab = tab_at(tab, window, cx);
-        drag(window, tab, point(px(1430.), px(500.)), cx);
+        drag(window, tab, point(px(1385.), px(500.)), cx);
     }
     go_to("scene", window, cx);
     act(window, panels::MoveRight, cx);
@@ -609,7 +610,7 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
         let tabs = window.find_all_by_role(Role::Tab);
         tabs.iter().map(|tab| tab.bounds().center().y).min()
     });
-    let arrow = point(px(559.), row.unwrap().unwrap());
+    let arrow = point(px(517.), row.unwrap().unwrap());
     drag(window, arrow, arrow, cx);
     assert_eq!(items(cx), menus + 3, "the menu is open");
     cx.update_window(window, |_, window, cx| {
@@ -628,7 +629,7 @@ fn the_focus_leaves_a_part_without_room(cx: &mut TestAppContext) {
     resize_window(window, 1440., 900., cx);
     for tab in ["Task", "Add", "File", "Tools"] {
         let tab = tab_at(tab, window, cx);
-        drag(window, tab, point(px(1430.), px(500.)), cx);
+        drag(window, tab, point(px(1385.), px(500.)), cx);
     }
     let last = focused(window, cx).unwrap();
     assert!(on_screen(cx).contains(&last));

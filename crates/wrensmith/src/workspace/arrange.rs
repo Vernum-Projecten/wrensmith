@@ -173,8 +173,13 @@ impl Workspace {
         if had.is_none_or(|slot| self.is_on_screen(&slot.read(cx).name(), cx)) {
             return;
         }
-        let next = self.groups(cx).into_iter().next();
-        let next = next.map(|group| group.front.focus_handle(cx));
+        let mut fronts: Vec<_> = self.groups(cx).into_iter().map(|it| it.front).collect();
+        // The middle is where a person works most.
+        fronts.sort_by_key(|slot| {
+            let side = self.side_of(&slot.read(cx).name(), cx);
+            side != Some(Side::Middle)
+        });
+        let next = fronts.first().map(|slot| slot.focus_handle(cx));
         next.unwrap_or_else(|| self.start.focus.clone())
             .focus(window, cx);
     }
@@ -227,7 +232,7 @@ fn room(window: &Window, cx: &Context<Workspace>) -> Room {
     let size = inside(window.viewport_size(), window_paddings(window));
     Room {
         size: Size {
-            width: size.width,
+            width: (size.width - bars::sides::width(cx) * 2.).max(Pixels::ZERO),
             height: (size.height - bars::height(cx)).max(Pixels::ZERO),
         },
         scale: scale(cx),

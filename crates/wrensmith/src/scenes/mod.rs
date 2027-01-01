@@ -39,6 +39,7 @@ pub(crate) mod unseen;
 mod view;
 mod words;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::{App, AppContext, SharedString};
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
@@ -54,7 +55,7 @@ pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.scenes");
     let build = list::SceneList::new;
     panels::add(
-        PanelKind::of_project("scenes", title, Side::Left, 20, build),
+        PanelKind::of_project("scenes", title, Side::Left, 20, build).icon(IconName::Folder),
         cx,
     );
     gone::add(cx);

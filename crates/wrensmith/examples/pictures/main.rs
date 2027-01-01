@@ -94,6 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("projects") => return projects::draw_all(&folder),
         Some("library") => return projects::library(&folder),
         Some("project-menu") => return projects::menu(&folder),
+        Some("places") => return scenes::places(&folder),
         Some("scenes") => return scenes::draw_all(&folder),
         Some("work") => return scenes::work(&folder),
         Some("gone") => return scenes::gone(&folder),

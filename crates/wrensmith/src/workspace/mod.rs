@@ -27,7 +27,7 @@ use std::time::Duration;
 use gpui_kit::component::Theme;
 use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
 use gpui_kit::{
-    App, AppContext, Context, Entity, Pixels, SharedString, Subscription, Task, Window,
+    App, AppContext, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task, Window,
 };
 use wrensmith_project::layout::{Layout, LayoutOwner};
 
@@ -35,7 +35,8 @@ use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
-use crate::theme;
+use crate::preferences::Preferences;
+use crate::{bars, theme};
 use parts::Splits;
 use skin::Skin;
 use slots::Slots;
@@ -69,6 +70,12 @@ pub(crate) struct Workspace {
     homes: Vec<(PanelId, NodeId)>,
     /// One group of panels fills the window.
     is_filled: bool,
+    /// The panel at the bottom or the right where the person worked last, or nothing for the place.
+    works_in: Option<SharedString>,
+    /// The first place in the bar at the left.
+    bar: FocusHandle,
+    /// How wide the bars at the sides were.
+    bars: Pixels,
     /// A person carries a panel through the window.
     drags: bool,
     /// What the file has.
@@ -76,7 +83,7 @@ pub(crate) struct Workspace {
     /// Waits until nothing changes.
     quiet: Option<Task<()>>,
     _tabs: Option<Subscription>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl Workspace {
@@ -137,6 +144,9 @@ impl Workspace {
             drawn: HashMap::new(),
             homes: Vec::new(),
             is_filled: false,
+            works_in: None,
+            bar: cx.focus_handle(),
+            bars: bars::sides::width(cx),
             drags: false,
             saved: None,
             quiet: None,
@@ -155,6 +165,13 @@ impl Workspace {
                 }),
                 cx.observe_window_bounds(window, Self::settle),
                 cx.observe_global_in::<Theme>(window, Self::settle),
+                cx.observe_global_in::<Preferences>(window, |this, window, cx| {
+                    let bars = bars::sides::width(cx);
+                    if this.bars != bars {
+                        this.bars = bars;
+                        this.settle(window, cx);
+                    }
+                }),
                 cx.observe_window_activation(window, |this, window, cx| this.mark(window, cx)),
             ],
             area,

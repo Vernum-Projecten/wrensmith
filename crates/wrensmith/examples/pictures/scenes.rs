@@ -721,3 +721,38 @@ fn troubles(to: &Path) -> Made {
     scene.wait_for("start-again")?;
     scene.draw("scene-gave-up", to)
 }
+
+/// Draws the bars at the sides: where a person works, with names, and with the mouse on one.
+pub(crate) fn places(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", ISLAND), ("new.bsn", "")],
+    )?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.wait_for("arrow")?;
+    scene.has_view = true;
+    scene.draw("places", to)?;
+    scene.draw_strong("places", to)?;
+    scene.click("bar-problems")?;
+    scene.click("bar-problems")?;
+    scene.draw("places-below", to)?;
+    scene.click("bar-inspector")?;
+    scene.click("bar-inspector")?;
+    scene.draw("places-right", to)?;
+    scene.click("bar-inspector")?;
+    scene.draw("places-hidden", to)?;
+    for _ in 0..2 {
+        pointer(&mut scene, |window, cx| window.press("f6", cx))?;
+    }
+    scene.draw_usual("places-keyboard", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let names = cx.build_action("bars::ShowNames", None)?;
+        window.dispatch_action(names, cx);
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })??;
+    scene.settle()?;
+    scene.draw("places-names", to)
+}

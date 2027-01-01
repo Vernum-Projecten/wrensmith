@@ -1,0 +1,222 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The bars at the left and the right of the panels.
+
+use gpui_kit::component::ActiveTheme;
+
+use super::*;
+use crate::bars::sides::{ShowNames, width as bar_width};
+use crate::preferences;
+
+const ALL: [&str; 5] = ["place-scene", "assets", "console", "inspector", "agent"];
+
+/// Returns the buttons of both bars that have the blue of work, and those with the grey of what is open.
+fn looks(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    cx.update_window(window, |_, window, cx| {
+        // The first drawing knows where the focus went.
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let (blue, grey) = (cx.theme().list_active, cx.theme().secondary_active);
+        let scale = window.scale_factor();
+        let quads = window.painted_quads();
+        let with = |colour: gpui_kit::Hsla| {
+            let has = |name: &&str| {
+                let at = button(name, window).unwrap();
+                quads.iter().any(|quad| {
+                    let same = |one: gpui_kit::ScaledPixels, other: Pixels| {
+                        (one.as_f32() - f32::from(other) * scale).abs() < 1.5
+                    };
+                    quad.background == colour.into()
+                        && same(quad.bounds.left(), at.left())
+                        && same(quad.bounds.top(), at.top())
+                        && same(quad.bounds.bottom(), at.bottom())
+                })
+            };
+            ALL.into_iter().filter(has).collect()
+        };
+        (with(blue), with(grey))
+    })
+    .unwrap()
+}
+
+/// The panels have ids of their own, so this looks in the bars only.
+fn button(name: &str, window: &Window) -> Option<Bounds<Pixels>> {
+    let bars = ["left-bar", "right-bar"].map(|bar| window.find(bar).bounds());
+    let mut titles = kinds().into_iter();
+    let title = titles.find(|kind| kind.name() == name);
+    let title = title.map(|kind| gpui_kit::SharedString::from(kind.title()));
+    let title = title.unwrap_or_else(|| "Scene".into());
+    let buttons = window.find_all_by_role(Role::Button).into_iter();
+    let mut buttons = buttons.filter(|it| it.label() == Some(title.as_ref()));
+    let found = buttons.find(|it| bars.iter().any(|bar| bar.contains(&it.bounds().center())));
+    found.map(|it| it.bounds())
+}
+
+fn click(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let at = button(name, window).unwrap().center();
+        window.pointer_down(at, MouseButton::Left, cx);
+        window.pointer_up(at, MouseButton::Left, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn one_icon_is_blue_and_it_is_where_the_person_works(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let blue = |name| (vec![name], ["place-scene", "assets", "inspector"]);
+    let see = |name, cx: &mut TestAppContext| {
+        let (work, all) = blue(name);
+        let open = all.into_iter().filter(|open| *open != name).collect();
+        assert_eq!(looks(window, cx), (work, open), "{name}");
+    };
+    see("place-scene", cx);
+    // The bar, the tree and the 3D view belong to the place.
+    for name in [
+        "place-scene",
+        "place-scene",
+        "place-scene",
+        "assets",
+        "inspector",
+    ] {
+        cx.simulate_keystrokes(window, "f6");
+        cx.run_until_parked();
+        see(name, cx);
+    }
+    // The bar is no place to work, so the inspector keeps the blue.
+    cx.simulate_keystrokes(window, "f6");
+    cx.run_until_parked();
+    see("inspector", cx);
+    click("place-scene", window, cx);
+    assert_eq!(focused(window, cx), Some("view"));
+    see("place-scene", cx);
+}
+
+#[gpui_kit::test]
+fn an_icon_opens_its_panel_and_a_second_click_hides_it(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    click("console", window, cx);
+    assert!(on_screen(cx).contains(&"console"));
+    assert_eq!(focused(window, cx), Some("console"));
+    click("console", window, cx);
+    assert!(!on_screen(cx).contains(&"console"));
+    // A panel that moves to another side takes its icon along.
+    act(window, toggle("agent"), cx);
+    act(window, panels::MoveDown, cx);
+    let at = |name, cx: &mut TestAppContext| {
+        let found = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            button(name, window)
+        });
+        found.unwrap()
+    };
+    let (agent, assets) = (at("agent", cx).unwrap(), at("assets", cx).unwrap());
+    assert_eq!(agent.left(), assets.left());
+    act(window, panels::MoveLeft, cx);
+    assert_eq!(at("agent", cx), None, "it is a tab of the place");
+}
+
+/// Nothing but this choice changes the width.
+#[gpui_kit::test]
+fn the_names_come_and_go_and_the_choice_stays(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let widths = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let bars = ["left-bar", "right-bar"].map(|bar| window.find(bar).bounds());
+            assert_eq!(bars.map(|bar| bar.size.width), [bar_width(cx); 2]);
+            let room = workspace_bounds(cx);
+            assert_eq!(room.left(), bars[0].right());
+            assert_eq!(room.right(), bars[1].left());
+            bar_width(cx)
+        })
+        .unwrap()
+    };
+    let icons = widths(cx);
+    act(window, ShowNames, cx);
+    let names = widths(cx);
+    assert!(names > icons);
+    let is_marked =
+        |cx: &TestAppContext| cx.read(|cx| cx.global::<Menus>().state(&ShowNames).unwrap().checked);
+    assert!(is_marked(cx));
+    wait(cx);
+    let file = fs::read_to_string(around.path().join("settings/settings.toml")).unwrap();
+    assert!(file.contains("bar_names = true"), "{file}");
+    act(window, ShowNames, cx);
+    assert_eq!(widths(cx), icons);
+    assert!(!is_marked(cx));
+    assert!(!cx.read(|cx| preferences::current(cx).shows_bar_names()));
+}
+
+/// Two icons at a time at 200%, and each of them is whole.
+#[gpui_kit::test]
+fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 800., 500., cx);
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    for _ in 0..2 {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let bars = ["left-bar", "right-bar"].map(|bar| window.find(bar).bounds());
+            let all = ALL.map(|name| button(name, window).unwrap());
+            for (at, one) in all.iter().enumerate() {
+                let is_inside = |bar: &Bounds<Pixels>| {
+                    bar.contains(&one.origin) && bar.contains(&one.bottom_right())
+                };
+                assert!(bars.iter().any(is_inside), "{one:?}");
+                let mut others = all.iter().skip(at + 1);
+                assert!(others.all(|other| !one.intersects(other)), "{all:?}");
+            }
+        })
+        .unwrap();
+        act(window, ShowNames, cx);
+    }
+}
+
+/// Somebody without a mouse reads the name too, and hears whether a panel is open.
+#[gpui_kit::test]
+fn the_keyboard_reaches_every_icon_and_shows_its_name(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let texts = |cx: &mut TestAppContext| {
+        let texts = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find_all_by_role(Role::Tooltip).len()
+        });
+        texts.unwrap()
+    };
+    let press = |key: &str, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press(key, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    assert_eq!(texts(cx), 0);
+    cx.simulate_keystrokes(window, "f6");
+    cx.run_until_parked();
+    assert_eq!(texts(cx), 1);
+    press("down", cx);
+    press("enter", cx);
+    assert!(!on_screen(cx).contains(&"assets"), "it was open");
+    press("down", cx);
+    press("enter", cx);
+    assert_eq!(focused(window, cx), Some("console"));
+    assert_eq!(texts(cx), 0);
+}

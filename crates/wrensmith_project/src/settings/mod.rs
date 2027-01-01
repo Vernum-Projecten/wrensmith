@@ -83,6 +83,17 @@ pub const LANGUAGE: Setting<Language> = Setting::new(
     |language| language.name().into(),
 );
 
+/// Whether the bars at the sides have the names below their icons.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const BAR_NAMES: Setting<bool> = Setting::new(
+    "interface.bar_names",
+    Reach::UserOnly,
+    || false,
+    value::read_switch,
+    |shows| (*shows).into(),
+);
+
 /// Whether the app looks for a new version of itself.
 ///
 /// A project cannot turn this off, because updates also repair unsafe versions.
@@ -159,11 +170,12 @@ pub const UP_IS_DOWN: Setting<bool> = Setting::new(
 );
 
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 12] = [
+const ALL: [&dyn Check; 13] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
     &LANGUAGE,
+    &BAR_NAMES,
     &CHECK_FOR_UPDATES,
     &TEST_VERSIONS,
     &GIT,
