@@ -71,13 +71,18 @@ fn needs_dialog<'a>(opening: &Entity<Opening>, number: u64, cx: &'a App) -> Opti
 }
 
 fn open_in(window: AnyWindowHandle, opening: &Entity<Opening>, number: u64, cx: &mut App) {
-    // While the window came, another call opened the dialog, or the person left.
-    if needs_dialog(opening, number, cx).is_none() {
+    // While the window came, another call opened the dialog, or the person cancelled.
+    let Some(now) = needs_dialog(opening, number, cx) else {
         return;
-    }
+    };
+    let is_in_another_app = now.began_in_front && cx.active_window().is_none();
     let this = opening.clone();
     let shown = window.update(cx, |_, window, cx| {
-        window.activate_window();
+        if is_in_another_app {
+            window.request_attention();
+        } else {
+            window.activate_window();
+        }
         let before = window.focused(cx);
         let body = cx.new(|cx| Body {
             _changes: cx.observe(&this, |_, _, cx| cx.notify()),

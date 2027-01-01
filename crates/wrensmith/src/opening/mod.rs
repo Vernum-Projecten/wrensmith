@@ -238,6 +238,13 @@ impl Request {
         }
     }
 
+    /// Whether both only open the same folder, so that one answer is enough.
+    fn asks_the_same_as(&self, other: &Self) -> bool {
+        let only_opens =
+            |it: &Self| it.into.is_none() && it.created.is_none() && it.refusal.is_none();
+        only_opens(self) && only_opens(other) && readable(&self.folder) == readable(&other.folder)
+    }
+
     fn refused(self, refusal: Refusal) -> Self {
         Self {
             refusal: Some(refusal),
@@ -274,6 +281,8 @@ struct Now {
     /// The rows of the question whose details are open, with how many pages of them.
     open_rows: BTreeMap<question::Row, usize>,
     stop: Arc<AtomicBool>,
+    /// Whether the person was in the app when it began. They can go to another one before the dialog comes.
+    began_in_front: bool,
     dialog: Option<(AnyWindowHandle, DialogId)>,
     /// On the button that changes nothing. The question starts there. Each one has its own, because
     /// the dialog of the last one still fades out.
@@ -327,10 +336,15 @@ fn the(cx: &mut App) -> Entity<Opening> {
 
 impl Opening {
     fn add(&mut self, request: Request, cx: &mut Context<Self>) {
-        self.waiting.push_back(request);
+        let now = self.now.iter().map(|now| &now.request);
+        let mut known = now.chain(&self.waiting);
+        let is_known = known.any(|known| known.asks_the_same_as(&request));
+        if !is_known {
+            self.waiting.push_back(request);
+        }
         self.next(cx);
         let asks = self.now.as_ref().and_then(|now| now.dialog.as_ref());
-        if let Some((window, _)) = asks.filter(|_| !self.waiting.is_empty()) {
+        if let Some((window, _)) = asks.filter(|_| is_known || !self.waiting.is_empty()) {
             let window = *window;
             // The person comes from somewhere else, and sees here what the folder waits for.
             cx.defer(move |cx| {
@@ -392,6 +406,7 @@ impl Opening {
             is_keeping: false,
             open_rows: BTreeMap::new(),
             stop,
+            began_in_front: cx.active_window().is_some(),
             dialog: None,
             safe: cx.focus_handle(),
             work,

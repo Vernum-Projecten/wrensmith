@@ -229,3 +229,65 @@ fn a_look_that_ran_out_of_time_names_no_broken_file(cx: &mut TestAppContext) {
         assert!(has("look-again", window, cx) && !has("allow-git", window, cx));
     }
 }
+
+/// Opens folders while the start screen is there, and waits for the dialog of the first one.
+fn opens(folders: &[&str], cx: &mut TestAppContext) -> AnyWindowHandle {
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    for folder in folders {
+        cx.update(|cx| open_all(vec![PathBuf::from(folder)], cx));
+    }
+    cx.run_until_parked();
+    window
+}
+
+fn lets_it_show(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(SHOWS_AFTER);
+    cx.run_until_parked();
+}
+
+/// The folder that is being opened, and those behind it.
+fn folders(cx: &mut TestAppContext) -> Vec<PathBuf> {
+    cx.update(the).read_with(cx, |opening, _| {
+        let now = opening.now.iter().map(|now| &now.request);
+        let all = now.chain(&opening.waiting);
+        all.map(|request| request.folder.clone()).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn a_folder_that_is_asked_for_twice_has_one_question(cx: &mut TestAppContext) {
+    let window = opens(&["/far/one", "/far/two", "/far/one", "/far/two"], cx);
+    lets_it_show(cx);
+    assert_eq!(folders(cx), ["/far/one", "/far/two"].map(PathBuf::from));
+    click("cancel", window, cx);
+    settle(cx);
+    assert_eq!(folders(cx), [PathBuf::from("/far/two")]);
+    click("cancel", window, cx);
+    settle(cx);
+    assert_eq!(folders(cx), Vec::<PathBuf>::new());
+}
+
+/// The person went on in another app while the disk was slow.
+#[gpui_kit::test]
+fn a_dialog_that_comes_late_stays_behind_the_other_app(cx: &mut TestAppContext) {
+    let window = opens(&["/far/one"], cx);
+    VisualTestContext::from_window(window, cx).deactivate_window();
+    lets_it_show(cx);
+    assert!(has("cancel", window, cx));
+    assert_eq!(cx.update(|cx| cx.active_window()), None);
+}
+
+/// Someone opens a folder from the file manager, and has the question before them.
+#[gpui_kit::test]
+fn a_dialog_for_a_folder_from_outside_comes_to_the_front(cx: &mut TestAppContext) {
+    let window = opens(&[], cx);
+    VisualTestContext::from_window(window, cx).deactivate_window();
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
+    lets_it_show(cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+}

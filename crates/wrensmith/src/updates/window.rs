@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::text::Link;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogId;
@@ -591,6 +592,13 @@ fn running(cx: &mut App) -> Vec<String> {
     named.collect()
 }
 
+/// Gives the tip the address as the browser gets it, in which no letter can look like another one. What is no
+/// page becomes usual text.
+fn plain(link: &Link) -> Option<Link> {
+    let address = Address::new(&link.url).filter(|_| is_page(&link.url))?;
+    Some(Link::new(address.as_str().to_owned()))
+}
+
 /// Shows what one version changed. The text comes from our release at GitHub, and it can do nothing: HTML
 /// stays text, no picture is loaded, and only a click opens a page.
 fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
@@ -599,7 +607,7 @@ fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
         // A heading here stands below the version, so it is no larger than the text.
         .style(TextViewStyle::default().heading_font_size(|_, size| size))
         .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
-        .link(|link, _| is_page(&link.url).then(|| link.clone()))
+        .link(|link, _| plain(link))
         // The words of a link can say something else than the page that it opens.
         .link_tooltip(|page, window, cx| tip(page.clone()).build(window, cx))
         .on_link_click(|page, _, _, cx| open_somewhere(page, cx))
@@ -744,4 +752,17 @@ fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement
         .child(div().flex_shrink_0().w(MARK))
         .child(words)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Link, plain};
+
+    #[test]
+    fn a_letter_that_looks_like_another_one_shows_in_the_tip() {
+        // The first letter is Cyrillic.
+        let link = plain(&Link::new("https://\u{0430}pple.example/a")).unwrap();
+        assert_eq!(link.url, "https://xn--pple-43d.example/a");
+        assert!(plain(&Link::new("file:///etc/passwd")).is_none());
+    }
 }
