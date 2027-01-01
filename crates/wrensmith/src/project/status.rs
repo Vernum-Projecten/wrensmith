@@ -12,7 +12,8 @@ use gpui_kit::{
 };
 use wrensmith_project::trust::TrustEnded;
 
-use super::{Project, RunGame, Stage, StopGame, card, problems, words};
+use super::build::AtWork;
+use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
 use crate::pieces::WithTip;
@@ -23,7 +24,7 @@ use crate::theme::TextSizes;
 #[derive(Clone, Copy)]
 enum Part {
     Game,
-    Build,
+    State,
     Errors,
     Warnings,
 }
@@ -38,7 +39,7 @@ struct Status {
 pub(super) fn add(cx: &mut App) {
     for (spot, part) in [
         (Spot::Game, Part::Game),
-        (Spot::Work, Part::Build),
+        (Spot::State, Part::State),
         (Spot::Errors, Part::Errors),
         (Spot::Warnings, Part::Warnings),
     ] {
@@ -69,8 +70,8 @@ impl Render for Status {
         let project = of.read(cx);
         match self.part {
             Part::Game => game(of, cx).into_any_element(),
-            Part::Build => match build(project, cx) {
-                Some(words) => StatusWords::new("build-status", words).into_any_element(),
+            Part::State => match state(project) {
+                Some(words) => StatusWords::new("project-state", words).into_any_element(),
                 None => div().into_any_element(),
             },
             Part::Errors => count(
@@ -121,25 +122,19 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
-fn build(project: &Project, cx: &App) -> Option<SharedString> {
+/// Says what the list of background work does not say.
+fn state(project: &Project) -> Option<SharedString> {
     match project.gone() {
         Some(TrustEnded::Closed) => return Some(Text::new("project.closed").into()),
         Some(_) => return Some(Text::new("project.away").into()),
         None => {}
     }
     Some(match project.stage() {
-        Stage::Checking => Text::new("build.title.checking").into(),
-        Stage::Building(running) => words::progress(&running.progress),
         Stage::Playing(_) => Text::new("game.title.runs").into(),
         Stage::Crashed(_) => Text::new("game.title.crashed").into(),
-        Stage::Failed(_) => Text::new("build.title.failed").into(),
-        Stage::Unheard => Text::new("build.title.unheard").into(),
-        Stage::PartsMissing => card::title_of_what_is_missing(project, cx).into(),
-        Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
-        Stage::CutOff(at_work, _) => words::cut_off(*at_work).into(),
+        Stage::CutOff(AtWork::Game, _) => words::cut_off(AtWork::Game).into(),
         Stage::NotTrusted(_) => Text::new("build.title.not_trusted").into(),
-        Stage::Stopped => Text::new("build.title.stopped").into(),
-        Stage::Built | Stage::GameNotStarted(_) => return None,
+        _ => return None,
     })
 }
 

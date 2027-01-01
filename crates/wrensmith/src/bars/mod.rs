@@ -50,6 +50,8 @@ pub enum Spot {
     Layout,
     /// At the bottom, at the start: work in the background.
     Work,
+    /// Behind it: what else there is to know about the project, such as a game that runs.
+    State,
     /// Behind it: whether everything is saved.
     Saving,
     /// At the bottom, at the end: a new version of the app.
@@ -245,7 +247,7 @@ impl Bars {
         ];
         self.items.keys().any(|spot| *spot >= Spot::Work).then(|| {
             // The two ends of the bar of GPUI Kit both get smaller, so these stand in its middle.
-            let start = self.row(&[Spot::Work, Spot::Saving], cx);
+            let start = self.row(&[Spot::Work, Spot::State, Spot::Saving], cx);
             StatusBar::new()
                 .flex_shrink_0()
                 .h(bottom_bar_height(cx))

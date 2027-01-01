@@ -32,6 +32,7 @@ pub mod theme;
 mod tools;
 mod updates;
 mod window;
+mod work;
 mod workspace;
 
 pub use about::About;

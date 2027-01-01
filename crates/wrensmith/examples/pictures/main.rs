@@ -34,6 +34,7 @@ mod scenes;
 #[expect(dead_code, reason = "the tests also ask what the app wanted")]
 mod stand_in;
 mod updates;
+mod work;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -77,6 +78,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         if std::env::args().any(|word| word == "view") {
             return pace::measure();
         }
+        if std::env::args().any(|word| word == "work") {
+            return work::measure();
+        }
         return frame::measure();
     }
     let folder = PathBuf::from(wanted);
@@ -87,6 +91,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("work") => return scenes::work(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
         Some("updates") => return updates::draw_all(&folder),
+        Some("work") => return work::draw_all(&folder),
         _ => {}
     }
     let text = platform::current_platform(true).text_system();
@@ -158,6 +163,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     messages::draw_all(&folder)?;
     editor_settings::draw_all(&folder)?;
     updates::draw_all(&folder)?;
+    work::draw_all(&folder)?;
     projects::draw_all(&folder)
 }
 

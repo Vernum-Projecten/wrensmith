@@ -5,6 +5,7 @@
 //! enough.
 
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
@@ -28,12 +29,14 @@ use wrensmith_project::create::{
 use super::ShowProjects;
 use crate::language::Text;
 use crate::menus::Menus;
+use crate::messages;
 use crate::opening;
 use crate::pieces::{WithTip, button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
 use crate::tasks;
 use crate::theme::TextSizes;
 use crate::window::reading;
+use crate::work::{Begin, End, Now, Running};
 
 actions!(
     wrensmith,
@@ -237,21 +240,29 @@ impl NewProjectPage {
         cx.notify();
         let create = move || project(name, &parent, &template, with_instructions).create();
         let making = tasks::on_own_thread("new project", create, cx);
+        let report = Running::begin_unseen(begins(&title), now(), cx);
         // It is finished also when the person leaves the page, so it always opens.
         let task = cx.spawn(async move |this, cx| {
             let made: Result<Created, CreateError> = making.await;
             cx.update(|cx| match made {
                 Ok(created) => {
+                    report.end(done(title.clone()), cx);
                     opening::open_new(&created, title, wants_git, cx);
                 }
                 Err(error) => {
                     tracing::warn!("a project was not made");
-                    // Fails when the person left the page.
-                    drop(this.update(cx, |this, cx| {
+                    let problem = Problem::from(error);
+                    let why = problem_words(&problem);
+                    let told = this.update(cx, |this, cx| {
                         this.is_making = false;
-                        this.problem = Some(error.into());
+                        this.problem = Some(problem);
                         cx.notify();
-                    }));
+                    });
+                    // The person left the page, so only the list can tell it.
+                    if told.is_err() {
+                        report.list(cx);
+                    }
+                    report.end(failed(title, why), cx);
                 }
             });
         });
@@ -444,6 +455,46 @@ fn template_words(template: &Template) -> (Text, Text) {
         _ => (
             Text::new("template.other.name"),
             Text::new("template.other.what"),
+        ),
+    }
+}
+
+fn begins(name: &str) -> Begin {
+    let title = || {
+        let name = name.to_owned();
+        Rc::new(move || Text::new("work.new_project.title").with(&[("name", &name)]))
+    };
+    Begin {
+        title: title(),
+        stopped_by_person: title(),
+        stopped: title(),
+        of: None,
+        stop: Rc::new(|_| {}),
+    }
+}
+
+fn now() -> Now {
+    Now {
+        step: messages::words(Text::new("work.new_project.step")),
+        percent: None,
+        // It is whole or not there at all, so it ends by itself.
+        can_stop: false,
+    }
+}
+
+fn done(name: String) -> End {
+    End::Done {
+        title: Rc::new(move || Text::new("work.new_project.done").with(&[("name", &name)])),
+    }
+}
+
+fn failed(name: String, why: SharedString) -> End {
+    End::Failed {
+        title: Rc::new(move || Text::new("work.new_project.failed").with(&[("name", &name)])),
+        why: Rc::new(move || why.clone()),
+        way: (
+            Text::new("work.new_project.again"),
+            Rc::new(|cx| super::show(super::Page::New, cx)),
         ),
     }
 }

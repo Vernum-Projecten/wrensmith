@@ -65,3 +65,5 @@ mod troubles;
 mod updates;
 #[cfg(windows)]
 mod windows_icon;
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+mod work;

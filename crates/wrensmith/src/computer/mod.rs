@@ -7,9 +7,11 @@
 //! missing it also looks when a window comes to the front, because the person can have installed
 //! it. The app installs nothing itself.
 //!
+//! - `report`: what the list of background work says about a check that takes long
 //! - `view`: the page, and the same rows for a project that cannot be built
 //! - `words`: how the app names a part and what is wrong with it
 
+mod report;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -17,7 +19,6 @@ mod words;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use gpui_kit::{
     App, AppContext, Context, Entity, Global, SharedString, Subscription, Task, Window, actions,
@@ -28,6 +29,7 @@ use wrensmith_project::System;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::messages::{self, Topic};
+use crate::work::{LATE, Running};
 use crate::{home, tasks, tools};
 
 pub(crate) use view::{Page, rows, warning};
@@ -43,9 +45,6 @@ actions!(
     ]
 );
 
-/// Most tools answer sooner. After this the person hears what the app waits for, and can stop it.
-const LATE: Duration = Duration::from_secs(3);
-
 /// What the app knows about the tools of this computer.
 pub(crate) struct Computer {
     parts: Vec<Row>,
@@ -53,6 +52,8 @@ pub(crate) struct Computer {
     checks: Option<Checks>,
     /// Whether a person stopped the last check, so that the next build looks again.
     was_stopped: bool,
+    /// Stands in the list of background work when the check takes long.
+    report: Option<Running>,
     /// Whether the app has all the variables that a terminal of the person has.
     knows_all: bool,
 }
@@ -141,8 +142,10 @@ pub(crate) fn the(cx: &mut App) -> Entity<Computer> {
             .collect(),
         checks: None,
         was_stopped: false,
+        report: None,
         knows_all: true,
     });
+    computer.update(cx, |_, cx| cx.observe_self(Computer::report).detach());
     cx.set_global(TheComputer(computer.clone()));
     computer
 }

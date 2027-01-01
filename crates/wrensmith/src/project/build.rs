@@ -121,11 +121,13 @@ impl Project {
             return;
         }
         self.let_go_of_the_build();
+        self.report(cx);
         self.build = Told {
             shows_details: self.build.shows_details,
             ..Told::default()
         };
         self.stage = Stage::Checking;
+        self.report_a_build(cx);
         cx.notify();
         // A person can have stopped the last check.
         self.computer.update(cx, |computer, cx| {
@@ -160,6 +162,8 @@ impl Project {
 
     fn run_cargo(&mut self, cx: &mut Context<Self>) {
         self.stage = Stage::Checking;
+        // It also begins here, when somebody installed what was missing.
+        self.report_a_build(cx);
         let programs = tools::programs(cx);
         let folder = self.root.folder().join("target");
         // NOTE: no specification governs this: our own design. Cargo can be told to build
@@ -242,6 +246,8 @@ impl Project {
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
+        // The game can start right after this, and the list tells about the build.
+        self.report(cx);
         cx.notify();
         // The task ends after this, so other work may take its place.
         self.work = None;

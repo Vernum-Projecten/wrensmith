@@ -344,6 +344,10 @@ cameras, picking, reflection and Remote Protocol
 Builds, imports, exports, tests and AI tasks are jobs with a name, progress, a result
 and a way to stop. The shell shows them in one list. No job blocks the window.
 
+The list is the module `work` of the app. It starts and stops nothing itself. Whoever does the work
+keeps a `Running` as long as it goes on, tells it how far it is, and says how it ended. When that is
+dropped, such as with the window of a project, the work stands in the list as stopped.
+
 ### Tools per area
 
 Physics, controls, path finding, sound and the other areas each have one chosen

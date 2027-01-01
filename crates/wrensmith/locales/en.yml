@@ -510,6 +510,67 @@ projects:
     what_to_do: "Your projects themselves are fine. Check that the disk has room, and that you may write in the folder with the settings."
 
 # New versions of the app: the button in the bar at the bottom, and the window that it opens.
+# The list of builds, updates and other long work, at the start of the status bar.
+work:
+  title: "Background work"
+  # The button for the list. %{says} is "2 running" or "1 failed".
+  button: "Background work, %{says}"
+  running:
+    one: "%{count} running"
+    other: "%{count} running"
+  failed:
+    one: "%{count} failed"
+    other: "%{count} failed"
+  clear: "Clear"
+  close: "Close the list"
+  now: "Now"
+  earlier: "Earlier"
+  stop: "Stop"
+  show: "Show"
+  nothing:
+    title: "Nothing is running"
+    what: "You see builds and updates here, and you can stop them."
+  # %{name} is the project, and %{what} is such as "242 of 391 parts" or "in 6 minutes".
+  of: "%{name}, %{what}"
+  # Two sentences after each other. The first one comes without its full stop.
+  sentences: "%{first}. %{second}"
+  # A screen reader says this when something begins or ends. %{title} is such as "The game is built".
+  news: "%{name}: %{title}"
+  seconds:
+    one: "Busy for %{count} second"
+    other: "Busy for %{count} seconds"
+  # How long it took. It stands behind the name of the project.
+  took:
+    seconds:
+      one: "in %{count} second"
+      other: "in %{count} seconds"
+    minutes:
+      one: "in %{count} minute"
+      other: "in %{count} minutes"
+  build:
+    stopped_by_person: "You stopped the build"
+    errors:
+      one: "%{count} error. Repair it, and build again."
+      other: "%{count} errors. Repair them, and build again."
+  computer:
+    done: "Wrensmith looked at this computer"
+  # %{name} is the name of the project.
+  new_project:
+    title: "Making %{name}"
+    step: "Writing the files"
+    done: "%{name} is made"
+    failed: "%{name} was not made"
+    again: "New project"
+  update:
+    title: "Getting Wrensmith %{version} ready"
+    preparing: "Checking the download"
+    of: "%{done} of %{total} MB"
+    so_far: "%{done} MB so far"
+    stopped: "You stopped the download"
+    not_downloaded: "Wrensmith %{version} was not downloaded"
+    not_installed: "Wrensmith %{version} was not installed"
+    folder: "There is a problem with the folder for downloads."
+
 updates:
   button:
     new: "Update to %{version}"

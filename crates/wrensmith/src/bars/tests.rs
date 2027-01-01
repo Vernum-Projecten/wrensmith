@@ -29,12 +29,13 @@ impl Render for Words {
     }
 }
 
-const SPOTS: [(Spot, &str); 10] = [
+const SPOTS: [(Spot, &str); 11] = [
     (Spot::Edit, "edit"),
     (Spot::Places, "places"),
     (Spot::Game, "game"),
     (Spot::Project, "project"),
     (Spot::Work, "work"),
+    (Spot::State, "state"),
     (Spot::Saving, "saving"),
     (Spot::Errors, "errors"),
     (Spot::Warnings, "warnings"),
@@ -66,7 +67,7 @@ fn every_spot_has_its_own_place(cx: &mut TestAppContext) {
         })
         .unwrap();
     let is_below = places.map(|(is_below, _)| is_below);
-    assert_eq!(is_below, [vec![false; 4], vec![true; 6]].concat()[..]);
+    assert_eq!(is_below, [vec![false; 4], vec![true; 7]].concat()[..]);
     assert!(places[..4].is_sorted_by(|a, b| a.1 < b.1), "{places:?}");
     assert!(places[4..].is_sorted_by(|a, b| a.1 < b.1), "{places:?}");
 }

@@ -345,6 +345,15 @@ impl Lack {
             Self::Chosen | Self::Missing => Text::new("build.title.parts_missing"),
         }
     }
+
+    fn helps(&self) -> Text {
+        match self {
+            Self::Nothing => Text::new("build.checking"),
+            Self::Chosen => Text::new("build.chosen_is_gone"),
+            Self::NotSeen => Text::new("build.parts_not_seen"),
+            Self::Missing => Text::new("build.parts_missing"),
+        }
+    }
 }
 
 /// Says in a few words what the build waits for.
@@ -352,15 +361,18 @@ pub(super) fn title_of_what_is_missing(project: &Project, cx: &App) -> Text {
     Lack::of(&project.computer.read(cx).missing()).title()
 }
 
+/// Says what helps then.
+pub(super) fn what_is_missing(project: &Project, cx: &App) -> Text {
+    Lack::of(&project.computer.read(cx).missing()).helps()
+}
+
 fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
     let lack = Lack::of(&missing);
-    let what = match lack {
-        Lack::Nothing => return checking(project, cx),
-        Lack::Chosen => Text::new("build.chosen_is_gone"),
-        Lack::NotSeen => Text::new("build.parts_not_seen"),
-        Lack::Missing => Text::new("build.parts_missing"),
-    };
+    if lack == Lack::Nothing {
+        return checking(project, cx);
+    }
+    let what = lack.helps();
     let doubt = project.computer.read(cx).doubt();
     let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let mut middle = vec![text("what", what).into_any_element()];

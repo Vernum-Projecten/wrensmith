@@ -206,7 +206,7 @@ fn folders(to: &Path) -> Made {
     show(&mut scene, "herd.bsn")?;
     scene.wait_for("scene-card")?;
     scene.wait("the words", &|window| {
-        window.try_find("build-status").is_some()
+        window.try_find("project-state").is_some()
     })?;
     scene.draw("folder-away", to)?;
     fs::rename(&other.1, &folder)?;

@@ -158,7 +158,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
     let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Settings…";
     let view = "Find a command…|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
-    let window = "Minimise|Maximise|Full screen";
+    let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.
     let file = "New project…|Open project…|Projects|-|Save|-|Show the folder|\
                 Stop trusting this project|-|Close window|Close project";
@@ -176,7 +176,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ("View", view),
         game,
         tools,
-        ("Window", "Minimise|Zoom|Full screen"),
+        ("Window", "Minimise|Zoom|Full screen|-|Background work"),
         ("Help", "Guide|Report a problem…|Website"),
     ];
     let others = [

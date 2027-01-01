@@ -541,6 +541,30 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 
 ![Activity screen: background work and messages](activity.jpg)
 
+#### Background work, every state
+
+The list is the same in every window, so each line of a build names its project. Work that stops says "Stopping…" and has no button any more. What ended has the reason and one button that helps.
+
+![The list with two builds and an update that run, and with a failed, a stopped and a finished build below them](work-states.jpg)
+
+#### Background work in light
+
+![The same list in the light look](work-light.jpg)
+
+#### Background work with nothing in it yet
+
+![The list while nothing runs: what comes here, in one sentence](work-empty.jpg)
+
+#### Background work that failed and was not seen yet
+
+The button at the bottom left says it until somebody opens the list.
+
+![The status bar says that one failed, and the list is closed](work-failed.jpg)
+
+#### Background work with text at 200%
+
+![The list in a small window with large text: it scrolls, and the heading stays](work-large.jpg)
+
 ## When something is different
 
 ### Empty project

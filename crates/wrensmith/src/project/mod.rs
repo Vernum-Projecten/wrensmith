@@ -13,6 +13,7 @@
 //! - `page`: the panel about the game
 //! - `card`: the build itself on that page
 //! - `problems`: the panel with what the compiler says
+//! - `report`: what the list of background work says about the build
 //! - `status`: the same in short, in the bars of the window
 //! - `notes`: what else a person has to know, such as a question about Git
 //! - `words`: what went wrong, and what helps
@@ -25,6 +26,7 @@ mod notes;
 mod page;
 mod play;
 mod problems;
+mod report;
 mod status;
 pub(crate) mod words;
 
@@ -42,6 +44,7 @@ use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
+use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
@@ -157,9 +160,11 @@ pub(crate) struct Project {
     no_repository: Option<RepositoryError>,
     /// Waits for tools, or listens to the build. Another one takes its place.
     work: Option<Task<()>>,
+    /// Stands in the list of background work while the build runs.
+    report: Option<Running>,
     computer: Entity<Computer>,
     follows: folder::Follows,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 impl Project {
@@ -175,9 +180,11 @@ impl Project {
             build: build::Told::default(),
             no_repository: None,
             work: None,
+            report: None,
             follows: folder::Follows::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
+                cx.observe_self(Self::report),
                 cx.subscribe(&engine, |this, _, _: &LacksTheFolder, cx| {
                     this.engine_lacks_the_folder(cx);
                 }),

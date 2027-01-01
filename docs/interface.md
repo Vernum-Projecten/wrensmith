@@ -326,7 +326,12 @@ bottom.
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Background work** has a button at the bottom left. It says how much is running, and opens
-  the list of work and messages. Beside it stands if your work is saved.
+  the list of work and messages. Beside it stands if your work is saved. The list is the same in
+  every window, with the name of the project in each line. So you can stop a build of another
+  window, and its card then says that the build is stopped. When a window closes, its build ends
+  and the list says so. A check of this computer and a new project only come into the list after
+  3 seconds, because they are often done at once. The game that plays has its buttons at the top,
+  and does not stand in the list.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
