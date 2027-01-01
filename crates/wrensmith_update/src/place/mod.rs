@@ -20,7 +20,9 @@ mod find;
 mod installer;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use wrensmith_project::Stamp;
 
 #[cfg(unix)]
 pub(crate) use beside::{Prepared, check, clean, may_begin};
@@ -76,6 +78,17 @@ enum Found {
     Deb,
     /// Anything else.
     Other,
+}
+
+/// Knows the program of the app again on the disk. It is nothing when there is none.
+pub(crate) fn stamp(app: &Path) -> Option<Stamp> {
+    let program = if cfg!(target_os = "macos") {
+        app.join("Contents/MacOS/wrensmith")
+    } else {
+        app.to_owned()
+    };
+    let found = program.metadata().ok()?;
+    Some(Stamp::at(&program, &found))
 }
 
 /// Follows links to the app itself. Tools of Windows do not know the long form of a path.

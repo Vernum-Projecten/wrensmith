@@ -4,6 +4,8 @@
 //! From the first start to a built game, with real files, real Cargo and real Git on a computer of
 //! the test (FST-1, FST-2, FST-3, PRJ-2, PRJ-3, PRJ-4, GIT-6, DSK-5, DSK-9).
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
@@ -276,6 +278,54 @@ fn a_missing_project_is_shown_as_missing_and_can_go(cx: &mut TestAppContext) {
         !all.any(|text| text.contains("gone"))
     });
     assert!(file_menu(cx).contains(&"there".to_owned()));
+}
+
+/// Returns every file and folder in a folder, with the bytes of the files.
+fn everything_in(folder: &Path) -> io::Result<BTreeMap<PathBuf, Option<Vec<u8>>>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            let bytes = if path.is_file() {
+                Some(fs::read(&path)?)
+            } else {
+                folders.push(path.clone());
+                None
+            };
+            found.insert(path, bytes);
+        }
+    }
+    Ok(found)
+}
+
+/// Only a person moves a game to another version of Bevy.
+#[gpui_kit::test]
+fn a_game_with_another_bevy_stays_as_it_is(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    for (name, bevy, helps) in [
+        (
+            "old",
+            "0.19.1",
+            "The guide of Bevy shows how to move a game",
+        ),
+        ("new", "0.21.0", "Look for an update of Wrensmith"),
+    ] {
+        let folder = desk.real_game(name, bevy).unwrap();
+        let lock = format!(
+            "version = 4\n\n[[package]]\nname = \"bevy\"\nversion = \"{bevy}\"\n\
+             source = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+        );
+        write(&folder.join("Cargo.lock"), &lock).unwrap();
+        let before = everything_in(&folder).unwrap();
+        open_folder(&folder, cx);
+        wait_words(&format!("“{name}” uses another version of Bevy"), cx);
+        wait_words(&format!("The game uses Bevy {bevy}."), cx);
+        wait_words(helps, cx);
+        assert_eq!(everything_in(&folder).unwrap(), before);
+        press(cx.windows()[0], "escape", cx);
+    }
 }
 
 /// What a pull brought is not what the person agreed to.

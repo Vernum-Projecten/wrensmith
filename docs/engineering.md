@@ -145,7 +145,12 @@ flowchart TB
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
-  the app.
+  the app. What it starts ends with the app. So these few go another way, because they have to stay:
+  - The installer of an update on Windows, with `run_after_this` in `wrensmith_process` itself.
+  - The app itself after an update on macOS and Linux, with `restart` of GPUI in `process::restart`.
+  - A web page or a folder, through `wrensmith_ui_open`.
+  - On Windows, the page with the downloads after starts that showed no window, with `ShellExecute` in
+    `wrensmith_update`. GPUI does not run yet at that moment.
 - `wrensmith_ui_open` opens a web page or a folder outside of the app, for the shell and the terminal. It is the
   one place that calls `open_url` and `reveal_path` of GPUI, which start a program on Linux. A lint in
   `clippy.toml` checks it.

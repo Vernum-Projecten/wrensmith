@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Installs the app, opens a new project in it, trusts it, plays it and opens its scene, all as a person can. The engine has
-# to take our compiler for DirectX 12 for that (ADR 0040). Whether the scene is right, a person sees in the picture.
+# Installs the app, opens a new project in it, trusts it, plays it, opens its scene and removes the app, all as a person
+# can. The engine has to take our compiler for DirectX 12 for that (ADR 0040). Whether the scene is right, a person sees in the picture.
 #   play.ps1 <the .msi> <folder with the project "played"> <new folder for the pictures>
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
 # It needs what a game of Bevy needs to build, and a computer that is thrown away.
@@ -99,6 +99,8 @@ for ($minute = 1; $minute -le 55 -and -not $game; $minute++) {
   if (-not $game) { Write-Host "no game yet, minute $minute"; Save-Screen building }
 }
 if (-not $game) { Stop-Here 'the game has no window after 55 minutes' }
+# Without this, .NET does not know the exit code later.
+$null = $game.Handle
 Start-Sleep 20
 Save-Screen game
 $game.Refresh()
@@ -116,6 +118,8 @@ if ($colours -lt 100) { Stop-Here "the game shows nothing, only $colours colours
 Write-Host "the game was asked to close: $($game.CloseMainWindow())"
 if (-not $game.WaitForExit(60000)) { Stop-Here 'the game does not end' }
 Write-Host "the game ended with $($game.ExitCode)"
+# A game that Bevy closes gives 0. A panic and a crash give another number.
+if ($game.ExitCode -ne 0) { Stop-Here "the game went wrong when it was closed: $($game.ExitCode)" }
 Start-Sleep 5
 if ($running.HasExited) { Stop-Here 'the app ended with the game' }
 Save-Screen after
@@ -139,4 +143,12 @@ $after = @(Get-Files)
 Write-Host "new files in the project: $($after | Where-Object { $_ -notin $before })"
 $gone = @($before | Where-Object { $_ -notin $after })
 if ($gone) { throw "a file of the project is gone: $gone" }
+# The app goes, and the project stays as it is.
+function Get-Hashes { foreach ($file in Get-Files) { "$file $((Get-FileHash -LiteralPath (Join-Path $project $file)).Hash)" } }
+$whole = (Get-Hashes) -join "`n"
+$installer = Start-Process msiexec -Wait -PassThru -ArgumentList "/x `"$((Resolve-Path $Package).Path)`" /qn /norestart"
+if ($installer.ExitCode -ne 0) { throw "removing the app ended with $($installer.ExitCode)" }
+if (Test-Path $app) { throw 'the app is still there' }
+if (((Get-Hashes) -join "`n") -ne $whole) { throw 'removing the app changed the project' }
+Write-Host "the app is gone, and all $($after.Count) files of the project are as they were"
 Write-Host 'the installed app opened, trusted and played a project, and its engine uses our compiler'

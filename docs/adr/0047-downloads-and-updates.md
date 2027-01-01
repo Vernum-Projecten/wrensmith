@@ -49,7 +49,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    packages on Ubuntu 24.04 and 26.04, and that both refuse Debian 12.
 5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
    it works in CI. Its names are readable in light and in dark. Windows shows one page and asks for no
-   administrator. The `.deb` has AppStream data that `appstreamcli validate` accepts.
+   administrator. A person ticks there that they agree to the terms for the parts of Microsoft, and an update asks that again only when
+   the text changed ([ADR 0040](0040-directx-compiler.md#the-c-libraries-of-microsoft)). The `.deb` has AppStream data that `appstreamcli validate` accepts.
 6. **A package is installed and started before the version file names it.** On Linux nothing else
    looks inside a file with our signature.
 
@@ -102,7 +103,9 @@ real app were tried on Ubuntu 24.04 and 26.04.
     app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
     place first, and for a moment no app stands there. When the computer stops in that moment, the old app
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
-    one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
+    one the person installs again, and the settings and projects are untouched. Right before the change we look whether
+    the app on the disk is still the one that started. When a person or another program put one there meanwhile, that
+    one stays, because it can be a newer one, and the version that was ready goes away. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
     certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
     Windows `msiexec` works after the app has ended, started by a script of ours. That names `msiexec` with its whole
     path and works in the folder of Windows, so nothing in the folder of a project can take its place (T-18). It
@@ -310,6 +313,9 @@ shows a bar without a button then, so a person cannot stop it.
   no longer be installed, and an old entry stays in the list of apps. The next version is then installed and
   works, but `msiexec` ends with 1603, as if it had failed, because it cannot remove that entry. So a 1603 alone
   does not say that the old version is still there. Nothing of ours runs that late.
+- **Both programs have their version inside.** Windows Installer would otherwise go by the dates of the installed files,
+  and could keep an old engine beside a new app. [Releasing](../releasing.md#the-number-of-a-version) says how a version
+  is counted.
 - **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
   installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
   checks our signature first. Who downloads by hand has only the checksum until the package is signed

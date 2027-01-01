@@ -85,6 +85,7 @@
   <h2>The C runtime of Microsoft, on Windows</h2>
   <p>Both programs for Windows hold parts of three libraries of Microsoft Corporation: <code>libcmt</code>, <code>libvcruntime</code> and the Universal C Runtime <code>libucrt</code>. They start a program, and give it the basic functions of C. They come with Visual Studio 2026 and the Windows SDK, under the <a href="https://visualstudio.microsoft.com/license-terms/vs2026-ga-pro-enterprise/">terms of Visual Studio</a> and the <a href="https://learn.microsoft.com/en-us/legal/windows-sdk/license">terms of the Windows SDK</a>.</p>
   <p>Microsoft has a <a href="https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution">list for Visual Studio</a> and a <a href="https://learn.microsoft.com/en-us/legal/windows-sdk/redist">list for the Windows SDK</a> of what a program may bring along. The second one names the Universal C Runtime. We did not find the other two on either list, so that is not clear to us.</p>
+  <p>Whoever installs Wrensmith on Windows agrees to <a href="microsoft-runtime.txt">short terms for these parts</a>, because Microsoft asks for that. They change nothing about our own code.</p>
   <h2>Only in Wrensmith for Windows</h2>
   <p><code>dxcompiler.dll</code> is the <a href="https://github.com/microsoft/DirectXShaderCompiler/tree/v1.10.2611">DirectX Shader Compiler</a>, which makes the programs for the graphics card. We build it from its source. It is not the file that Microsoft gives out.</p>
   <ul>

@@ -29,6 +29,6 @@ anything for a long time. The last one was called 0.4.0, and nothing said what s
 
 - People can try something soon, and what they say changes what comes next.
 - Making a release costs work each time, so the steps have to run by themselves.
-- A preview for Windows has no signature until 0.17.0, and Windows warns about it. The page of the
+- A preview for Windows has no signature until the owner has a certificate, planned for 0.3.0, and Windows warns about it. The page of the
   release says so.
 - A subject can move to another release when a spike gives another answer.

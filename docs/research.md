@@ -1426,8 +1426,9 @@ Read on 29 December 2026 in Ollama's documentation. Nothing was run.
 
 ## Signing on Windows
 
-Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
-Nothing is set up.
+Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. Nothing is set up.
+[Issue 31](https://github.com/Vernum-Projecten/wrensmith/issues/31) has the advice, more sellers with their
+prices, and the answers for the form of SignPath.
 
 Signing puts a proven name on a program. Windows then shows who made it, and that nobody
 changed it. SmartScreen also looks at how often a program or its maker was seen before.
@@ -1436,8 +1437,9 @@ changed it. SmartScreen also looks at how often a program or its maker was seen 
 | --- | --- | --- | --- |
 | [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), MSIX package | Free, Microsoft signs | Worldwide | No warning |
 | [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) from Microsoft | About $9.99 a month | Organisations in the EU and several other countries. Private persons only in the USA and Canada | Can warn |
-| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released. The foundation is shown as the maker | Not stated there |
-| Normal (OV) certificate | $150 to $300 a year | Worldwide | Can warn |
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released and that others know. The foundation is shown as the maker | Not stated there |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | €49 a year | Private persons. It shows "Open Source Developer" and the name | Can warn |
+| Normal (OV) certificate | $150 to $700 a year | Worldwide | Can warn |
 | Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
 | No signature | Free | Everyone | Strong warning |
 
@@ -1456,6 +1458,14 @@ A warning goes away as more people install the program. Microsoft
 this can take several weeks and hundreds of installs, with no exact number. Signing every
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
+
+More facts of 1 January 2027:
+
+- SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
+- A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
+- [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
+  is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
+  that somebody just built. Our signature does not change that.
 
 ## Licences of the libraries
 
@@ -1586,6 +1596,9 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://github.com/dmgbuild/dmgbuild>
 - Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
   then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- Finder on macOS 26.7.3 refuses the script `duplicate item "X.app" of disk "X"` with -8058, for our app and for
+  another one that Apple looked at. With a path (`POSIX file`), and with a drag of the mouse, it copies both. The
+  headers of the SDK do not name the number. Tried on 2027-01-01.
 - GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
@@ -1610,6 +1623,13 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   the signature of the whole package has to do it (issue 31).
   <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
   <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- During an update, Windows Installer keeps an installed file without a version when it was modified after it was
+  made. A file with a version replaces one without, and a higher version a lower one. A companion file is left out
+  only when the installed parent has a higher version. The version of a file is four numbers up to 65,535, and the one
+  of a package has three that count, up to 255, 255 and 65,535.
+  <https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/productversion>
+  <https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource> (2027-01-01)
 - An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
   deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
 - GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
@@ -1898,6 +1918,20 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
 | [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
+
+**The start of a game for a phone,** read on 2026-12-31 in Bevy 0.20.1:
+
+- [`#[bevy_main]`](https://docs.rs/bevy/0.20.1/bevy/prelude/attr.bevy_main.html) adds the function that Android calls,
+  and changes nothing on other systems. The function has to be called `main`.
+- Bevy's [example for phones](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) has it in `src/lib.rs`, and a
+  `src/main.rs` that uses it, which is the start on iOS.
+- The example also has `crate-type = ["lib", "cdylib"]`. Our templates leave it out, because each build on a computer would then
+  link the game twice. [`cargo rustc --crate-type`](https://doc.rust-lang.org/cargo/commands/cargo-rustc.html) can ask for it in a
+  build for Android. We have not tried that.
+- [Subsecond](https://docs.rs/subsecond/0.7.10/subsecond/) 0.7.10 cannot replace the code of such a game while it runs: "Crate setups that
+  have a `main.rs` importing a `lib.rs` won't patch sensibly".
+- Cargo 1.100.1 builds a library for `cargo run` and `cargo check` of the program beside it, also when its only type is `cdylib`. Tried on
+  macOS with `-v`.
 
 Who owns a repository, read on 2026-12-30 in the source of
 [Git 2.98.0](https://github.com/git/git/tree/v2.98.0) and in the documentation of
@@ -2196,6 +2230,21 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
+Read again on 1 January 2027, for the text that our users agree to (ADR 0040):
+
+- **Which terms:** our installer was built on the image `windows-2025-vs2026`, version 20261213.340, with Visual Studio Enterprise 2026. Its terms are the
+  [Word file](https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual_Studio_2026-License-Enterprise_Professional_ENU-2-1.docx)
+  "Last Updated: October 1, 2025", with the SHA-256 `dd2ab92a7c2bb90dd509e16572707a34b13bc0bc09b9199d115f25594ac39053`. They can change at any time, so
+  somebody has to look at them again with a new Visual Studio.
+- **What protects the code there** ("Scope of license"): use "only as expressly permitted", and no way to "work around any technical limitations", "reverse engineer, decompile, or
+  disassemble the software, or otherwise attempt to derive the source code", "remove, minimize, block, or modify any notices", use it "in any way that is against the law", or "share, publish, rent, or
+  lease" it. "Applicable law" can give more rights.
+- **What we may pass on:** "You may permit distributors of your applications to copy and distribute the Distributable Code as part of those applications."
+- **How a person agrees** is not in the terms. They say "require distributors and external end users to agree", and nothing of a box, a window or an update.
+- **The page of the installer:** WiX 7.0.1 has the text, a box and a button that is off until then on one page,
+  [AdvancedWelcomeEulaDlg](https://github.com/wixtoolset/wix/blob/v7.0.1/src/ext/UI/wixlib/AdvancedWelcomeEulaDlg.wxs). We use its conditions, and not the page, because ours has another
+  design. The field for a long text shows [RTF](https://learn.microsoft.com/en-us/windows/win32/msi/scrollabletext-control).
+
 ## What Bevy draws wrong with DirectX 12
 
 Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
@@ -2238,6 +2287,40 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   (`scene/directx.rs`). The test for several sprites is off on
   Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
+
+## Why GPU clustering is off
+
+Read in the source of Bevy 0.20.1 on 31 December 2026, and shown by a test on an Apple M5 Pro.
+
+- **What a person saw:** now and then a lamp gave no light in the 3D view, also in the picture that stays
+  ([#363](https://github.com/Vernum-Projecten/wrensmith/issues/363)).
+- **The cause:** Bevy sorts the lamps by their depth, up to the depth of the farthest one in the picture before. With GPU clustering the
+  card measures that. `assign_objects_to_clusters` (`bevy_light/src/cluster/assign.rs`, line 813) still writes a zero in its place in each
+  round of the main world, because the processor counted nothing. `extract_clusters_for_gpu_clustering`
+  (`bevy_pbr/src/cluster/gpu.rs`, line 1591) writes the measured depth over it, and it runs only when a picture is drawn. After a round
+  without a picture the depth is `first_slice_depth`, which is 5 m, and lamps farther away give no light.
+- **Our engine has such rounds,** because it draws only when something changed (`update` in `crates/wrensmith_engine/src/pace/mod.rs`). That is
+  the only place in our code that leaves pictures out.
+- **A game that a person makes does not have this fault,** by reading. `bevy_winit` calls `App::update`, which runs the main world and then the
+  part that draws, in each round. Our `wrensmith_loader` does not change that. A game that draws less often by itself, as our engine does, would have it.
+- **A second reason, which we read and did not see:** `update_from_metadata` in `gpu.rs` makes the lists of the lamps larger only after the
+  card said that they were too small. Its own warning says that the light can be wrong for a few pictures.
+- **What we do** (`crates/wrensmith_engine/src/start/lamps.rs`): `GlobalClusterSettings::gpu_clustering` is `None`, so the processor sorts the
+  lamps and knows the depth itself.
+- **The price** (release build, 2560 by 1600). Other programs kept the computer busy, with a load of 23 to 61, so only large differences count.
+  Median of three rounds, before and after:
+
+  | Scene | Input to picture | One core while the view moves |
+  | --- | --- | --- |
+  | 5,000 things, no lamp | 18.0 and 17.0 ms | 83 and 71% |
+  | 5,000 things, 100 lamps | 18.0 and 17.4 ms | 82 and 78% |
+  | 5,000 things, 1,000 lamps | 19.8 and 18.3 ms | 91 and 87% |
+  | 400 things, 100 lamps | 16.7 and 21.9 ms | 73 and 67% |
+  | 400 things, 1,000 lamps close together | 35.9 and 40.0 ms | 86 and 97% |
+
+- **When it can come back:** when Bevy keeps the measured depth in a round without a picture. The test in `lamps.rs` shows whether it does.
+  The open pull requests [26463](https://redirect.github.com/bevyengine/bevy/pull/26463) and
+  [26794](https://redirect.github.com/bevyengine/bevy/pull/26794) repair another case of an old depth. Neither changes this line.
 
 ## Checkpoints
 
@@ -2423,6 +2506,19 @@ has the decision.
   <https://bevy.org/learn/errors/b0004/>
 - The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
   not show within 4 seconds. So only one of our tests uses the real watcher.
+- A watcher can lose changes, and each system says that the program then has to look at everything again: macOS with
+  `kFSEventStreamEventFlagMustScanSubDirs` (`FSEvents.h` of the SDK), Linux with `IN_Q_OVERFLOW`
+  ([inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html)). Bevy does not do that. Looked at on 2027-01-01:
+  - `notify` 8.2.2, which Bevy 0.20.1 uses, hands both on as an event of the kind `Other` with `Flag::Rescan`.
+    [`file_watcher.rs`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/file/file_watcher.rs)
+    passes over that kind, and `AssetSourceEvent` has none for it. The main branch of Bevy does the same.
+  - On Windows that version makes no such event for a full buffer
+    ([#1092](https://github.com/notify-rs/notify/issues/1092)). `notify` 9 does.
+  - We let every event on macOS arrive with that flag, with a changed copy of `notify`. Our loader then showed no change
+    in 241 seconds, and with the events as they are it took 1.4 seconds.
+- A busy Mac is also late without that flag. With `notify` 8.2.2, macOS 27.2 and a load of one minute between 14 and 50 on 2027-01-01,
+  one file was swapped every 8 seconds, 25 times. In 3 of these times nothing came, and in the others the first news
+  took up to 7 seconds. The flag never came. News can belong to an earlier swap, so this does not say which ones were lost.
 - Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
   <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
 
@@ -2745,7 +2841,7 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
   `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
   what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
-  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  camera itself. [GPU clustering is off](#why-gpu-clustering-is-off) on every computer. The number of the maker is `0x5143`, or `0x4D4F4351` with
   DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.

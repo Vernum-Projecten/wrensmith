@@ -23,6 +23,7 @@ path = [
     "packaging/oldest.json",
     "packaging/windows/compiler/release.md",
     "packaging/tests/*.json",
+    "packaging/tests/trial-of-a-key.txt",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"
@@ -82,6 +83,12 @@ SPDX-FileCopyrightText = [
     "Tailwind Labs, Inc.",
 ]
 SPDX-License-Identifier = "MIT"
+
+# Our own words.
+[[annotations]]
+path = "site/licences/microsoft-runtime.txt"
+SPDX-FileCopyrightText = "2026 Wrensmith contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
 path = "crates/wrensmith/fonts/Inter-*"
