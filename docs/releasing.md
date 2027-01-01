@@ -22,6 +22,10 @@ published can never be used again. So the script looks at everything before the 
 
 2. After the merge, wait until the checks of `main` are green.
 3. Make a test release first, as below, when something in `packaging` or `.github` changed since the last one.
+   Start the [update trial](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/update-trial.yml) too, before the first
+   release and when something changed in how the app updates itself, starts, or keeps settings and projects:
+   `gh workflow run update-trial.yml --ref main`. The real app updates itself there on each system, and its settings and
+   its project have to stay. It takes more than an hour.
 4. Make the tag. The script shows the commit, its checks and the text, and asks twice. It signs the tag as this
    computer signs commits:
 
