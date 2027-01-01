@@ -5,6 +5,7 @@
 //! only the engine knows that.
 
 use std::task::{Poll, Waker};
+use std::time::Instant;
 
 use tracing::warn;
 use wrensmith_link::Trouble;
@@ -17,7 +18,7 @@ use wrensmith_scene::{Command, CommandError, Gesture};
 use super::edits::answer;
 use super::words;
 use crate::ask::Reply;
-use crate::drag;
+use crate::drag::{self, END};
 use crate::room::Room;
 use crate::view::Places;
 
@@ -31,15 +32,18 @@ pub(super) struct Moving {
     reply: Reply<SceneEdited>,
     /// The places on their way, for this version of the scene.
     asked: Option<(Places, u64)>,
+    /// When the engine was asked last.
+    since: Instant,
     tries: u8,
 }
 
 impl Moving {
-    pub(super) const fn new(question: MoveThings, reply: Reply<SceneEdited>) -> Self {
+    pub(super) fn new(question: MoveThings, reply: Reply<SceneEdited>) -> Self {
         Self {
             question,
             reply,
             asked: None,
+            since: Instant::now(),
             tries: 0,
         }
     }
@@ -61,6 +65,11 @@ impl Moving {
                 }
             };
             let answer = match asked.look(bell) {
+                // The app has no time for a busy engine when it ends.
+                Poll::Pending if room.questions.is_the_end && self.since.elapsed() >= END => {
+                    self.reply.refuse(view_has_to_run());
+                    return None;
+                }
                 Poll::Pending => return Some(self),
                 Poll::Ready(answer) => answer,
             };
@@ -116,6 +125,7 @@ impl Moving {
             space: question.space,
         });
         self.asked = Some((asked.ok_or_else(view_has_to_run)?, version));
+        self.since = Instant::now();
         self.tries = self.tries.saturating_add(1);
         Ok(true)
     }

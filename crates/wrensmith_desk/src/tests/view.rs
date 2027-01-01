@@ -10,8 +10,8 @@ use std::time::Duration;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     Event, ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
-    ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, Select, SelectHow, SelectWhat,
-    ThingMove, ThingNumber, Undo,
+    ReasonCode, Redo, Refusal, SaveScene, SceneAuthor, SceneChanges, SceneEdit, Select, SelectHow,
+    SelectWhat, ThingMove, ThingNumber, Undo,
 };
 use wrensmith_scene::{Author, Broken, Command, CommandError, Edit};
 
@@ -235,6 +235,53 @@ fn things_do_not_move_to_places_of_an_older_scene() -> Outcome {
     moved.ok_or("a question")?.wait()?;
     assert!(app.text().contains("#Gate") && app.text().contains("x: 1.0"));
     assert_eq!(engine.look(|copy| copy.finds), 2);
+    Ok(())
+}
+
+/// The graphics card or other programs can hold the engine up for seconds. No step of a person gets lost by that.
+#[test]
+fn things_still_move_when_the_engine_was_busy_for_a_while() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(text))?;
+    let mut asked = None;
+    while_it_is_busy(&engine, &app, || {
+        asked = Some((
+            app.begin(move_door()),
+            app.begin(SaveScene { scene: scene() }),
+        ));
+        std::thread::sleep(Duration::from_secs(3));
+        Ok(())
+    })?;
+    let (moved, saved) = asked.ok_or("two questions")?;
+    moved.wait()?;
+    saved.wait()?;
+    assert!(place.read()?.contains("x: 1.0"));
+    Ok(())
+}
+
+/// The app gives its last work three seconds.
+#[test]
+fn the_end_does_not_wait_long_for_an_engine_that_hangs() -> Outcome {
+    let place = Place::with("#Door bevy_transform::components::transform::Transform\n")?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Hangs)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let moved = app.begin(move_door());
+    wait("the question", || {
+        Ok(app.look(|room| room.questions.is_open()))
+    })?;
+    let begun = std::time::Instant::now();
+    app.desk.close().wait()?;
+    assert!(moved.wait().is_err());
+    assert!(
+        begun.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        begun.elapsed()
+    );
     Ok(())
 }
 
