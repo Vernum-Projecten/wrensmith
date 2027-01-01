@@ -16,7 +16,7 @@ use wrensmith_project::{Foreign, readable};
 use super::{Projects, Recent, words};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Name, Place, SYSTEM};
-use crate::{home, messages, opening, tasks};
+use crate::{home, messages, opening, process, tasks};
 
 /// The group of the File menu that holds the projects.
 const RECENT: u16 = 10;
@@ -105,6 +105,7 @@ pub(super) fn add_items(menus: &mut Menus) {
 
 pub(crate) fn connect(cx: &mut App) {
     cx.on_action(|action: &OpenRecent, cx| {
+        process::come_forward(cx);
         opening::open_again(PathBuf::from(action.folder.as_ref()), cx);
     });
     cx.on_action(|action: &ShowRecentFolder, cx| {
@@ -277,9 +278,11 @@ pub(crate) fn last_place(recent: &Recent) -> Option<&Path> {
 mod tests {
     use std::path::PathBuf;
 
-    use gpui_kit::{MenuItem, TestAppContext};
+    use gpui_kit::{Action, MenuItem, TestAppContext, VisualTestContext};
 
     use super::{Listed, OpenRecent, WISHES, beginnings, for_the_dock, for_the_jump_list};
+    use crate::MainWindow;
+    use crate::opening::OpenProject;
 
     fn listed(folder: &str, name: &'static str, is_missing: bool) -> Listed {
         Listed {
@@ -320,6 +323,25 @@ mod tests {
             items,
             expected.map(|(name, folder)| (name.into(), folder.into()))
         );
+    }
+
+    /// The Dock menu sends its commands while another app is in front.
+    #[gpui_kit::test]
+    fn what_a_person_chooses_in_the_dock_comes_to_the_front(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let recent = OpenRecent {
+            folder: "/srv/no-herd".into(),
+        };
+        let commands: [&dyn Action; 2] = [&OpenProject, &recent];
+        for command in commands {
+            VisualTestContext::from_window(window, cx).deactivate_window();
+            cx.update(|cx| cx.dispatch_action(command));
+            let front = cx.update(|cx| cx.active_window());
+            assert_eq!(front, Some(window), "{}", command.name());
+        }
     }
 
     /// Windows refuses the whole list without one, and the number of an item says what it does.

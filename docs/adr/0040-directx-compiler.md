@@ -53,8 +53,8 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    this, as in every Bevy game.
 7. **The workflow of the installer tests the engine with the file that people get.** The first picture has to come in less than
    three quarters of the time that FXC takes on the same computer, and then all tests of the engine run. Without that there is
-   no installer. The checks of a pull request use FXC, because the build takes too long for them, and
-   compare the first picture with the file of Microsoft of the same version.
+   no installer. The checks of a pull request use a build of the same source that `main` saved, and compare its first
+   picture with the one of FXC. The build takes too long for them, so right after a change of its version they use FXC and say so. A release never takes the saved file.
 8. **The wait for a picture stays as it is.** Some of the programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
    makes the ones of the scene after all of them, and it has no switch to leave them out. We tried
