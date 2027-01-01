@@ -261,11 +261,14 @@ pub(crate) fn own(cx: &App) -> Task<Option<Own>> {
 /// Ends every program that the app started. The end of the app waits for the task.
 pub(crate) fn end_all(cx: &App) -> Option<Task<()>> {
     let programs = cx.try_global::<Tools>()?.opened.get()?.clone()?;
-    Some(cx.background_spawn(async move {
+    let end = move || {
         if let Err(error) = programs.end_all(ENDING) {
             tracing::warn!(%error, "a program is still running while the app ends");
         }
-    }))
+    };
+    // The background threads of GPUI can all wait for a disk. A task that did not begin there by the time that the
+    // app stops waiting is cancelled, and the programs would go on.
+    Some(tasks::on_own_thread("the end of the programs", end, cx))
 }
 
 /// Tells that nothing starts any more until the app is started again, when that is so.
