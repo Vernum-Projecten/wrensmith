@@ -41,6 +41,10 @@ has no date.
    While other code names the library, the line in `Cargo.toml` stays, because the game would not build.
    A plugin goes only into `main.rs` or `lib.rs` of the game and never into a test. When it goes, a statement
    goes as a whole, and one with an attribute or a comment in the way is left to the person.
+9. **A game from an older Wrensmith is offered the version of this one** (added on 2027-01-01, #443). Only the value of
+   `tag` changes, so features and comments stay. A line with a folder, a branch, a commit or another name is the choice
+   of the person, and a newer version stays. Taking the change back is a step of the project and of no scene
+   ([ADR 0020](0020-commands-and-undo.md)), and it is offered until the project closes.
 
 ### What a scene does in a game
 

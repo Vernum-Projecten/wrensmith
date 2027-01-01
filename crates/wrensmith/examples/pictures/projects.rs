@@ -50,6 +50,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     questions(to)?;
     builds(to)?;
     chosen_cargo(to)?;
+    library(to)?;
     reasons(to)?;
     games(to)
 }
@@ -713,6 +714,69 @@ fn git(to: &Path) -> Made {
     scene.click("look-at-folder")?;
     scene.wait_for("because")?;
     scene.draw("trust-again", to)
+}
+
+/// Games from another Wrensmith, with the question before their line changes.
+pub(crate) fn library(to: &Path) -> Made {
+    let git = "git = \"https://github.com/Vernum-Projecten/wrensmith\"";
+    for (tag, note, name) in [
+        ("branch = \"main\"", "project", "library-own-line"),
+        ("tag = \"v9.0.0\"", "note-library", "library-newer"),
+        ("tag = \"v0.0.9\"", "note-library", "library-older"),
+    ] {
+        let desk = new_desk()?;
+        // Nothing is downloaded for a picture, so this Cargo only says that it built the game.
+        #[cfg(unix)]
+        desk.script(
+            "tools/cargo",
+            &format!(
+                "if [ \"$1\" = build ]; then\n  echo '{{\"reason\":\"build-finished\",\"success\":true}}'\n  exit\nfi\n\
+                 exec '{}' \"$@\"",
+                std::env::var("CARGO")?
+            ),
+        )?;
+        let folder = desk.real_game("evolution", "0.20")?;
+        let file = folder.join("Cargo.toml");
+        let text = fs::read_to_string(&file)?;
+        fs::write(
+            &file,
+            format!("{text}wrensmith_loader = {{ {git}, {tag} }}\n"),
+        )?;
+        let mut scene = Scene::open(desk)?;
+        scene.open_folder(&folder)?;
+        scene.click("trust")?;
+        scene.wait("the end of the build", &|window| has_run(window))?;
+        scene.wait_for(note)?;
+        scene.draw(name, to)?;
+        if name != "library-older" {
+            continue;
+        }
+        scene.run(
+            "panel::Open",
+            Some(serde_json::json!({ "tab": "problems" })),
+        )?;
+        scene.draw("library-problem", to)?;
+        scene.run("panel::Open", Some(serde_json::json!({ "tab": "game" })))?;
+        scene.click("see-library")?;
+        scene.wait_for("change-line")?;
+        scene.draw("library-question", to)?;
+        scene.draw_strong("library-question", to)?;
+        // The first press in a window that is not in front is for the window.
+        let window = scene.window().ok_or("no window")?;
+        scene
+            .cx
+            .update_window(window, |_, window, _| window.activate_window())?;
+        scene.settle()?;
+        fs::write(&file, format!("# mine\n{}", fs::read_to_string(&file)?))?;
+        scene.click("change-line")?;
+        scene.settle()?;
+        scene.draw("library-question-changed", to)?;
+        scene.click("change-line")?;
+        scene.wait_for("take-library-back")?;
+        scene.wait("the end of the build", &|window| has_run(window))?;
+        scene.draw("library-given", to)?;
+    }
+    Ok(())
 }
 
 /// A project on a Linux without the libraries of Bevy.

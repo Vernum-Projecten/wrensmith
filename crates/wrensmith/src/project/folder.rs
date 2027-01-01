@@ -13,7 +13,7 @@ use gpui_kit::{Context, Entity, Subscription, Task, Window};
 use wrensmith_project::trust::TrustEnded;
 
 use super::build::{AtWork, Why};
-use super::{Project, Stage, ended};
+use super::{Project, Stage, ended, library};
 use crate::engine::Engine;
 use crate::tasks::{EVERY, Look};
 use crate::{projects, tools};
@@ -47,6 +47,7 @@ pub(crate) fn look_again_with<V: 'static>(
         if let Some(look) = &project.read(cx).follows.look {
             look.at_once();
         }
+        project.update(cx, Project::look_at_the_library);
     })
 }
 
@@ -202,6 +203,7 @@ impl Project {
         self.agreed = None;
         self.stage = Stage::NotTrusted(why);
         self.follow_the_folder(cx);
+        self.library = library::Known::default();
         cx.notify();
     }
 }

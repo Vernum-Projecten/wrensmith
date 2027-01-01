@@ -151,7 +151,14 @@ bars at the sides, and the project and the branch at the top left, are planned.
   while it has the focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
-- **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
+  A game from an older Wrensmith has an older version of our library. Then a note says so in one sentence, with "See
+  the change…" and "Not now". The question shows the line of `Cargo.toml` before and after, says that the next build
+  takes longer, and writes only after a yes. Only the version in the line changes. The note then offers to take it
+  back, which works while the file stays as the app left it. After "Not now" the app does not ask again for that
+  version. The problems still name it, and "Use the newer library…" in the menu Game opens the question again. A build
+  that runs begins again with the new line, and a game that runs goes on. A newer library than that of this Wrensmith
+  stays, and so does a line with a folder, a branch or a commit.
+- **Problems**, at the bottom, has what the compiler says, the older library of the game, and what the 3D view says about the open
   scenes: the parts that it leaves out, and the files that are missing, too large or slow. Each one
   has its file, and the errors stand first. The numbers in the bar at the bottom count both and go
   there. What belongs to a scene goes when its tab closes.

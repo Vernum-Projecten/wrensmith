@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError};
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{AppContext, Context};
 use jiff::Timestamp;
+use semver::Version;
 use wrensmith_project::recent::{ProjectPlace, RecentFile, RecentProject};
 use wrensmith_project::{ChangeError, Changed, ListError, ProjectRoot};
 
@@ -81,6 +82,16 @@ impl Projects {
             cx.notify();
         }
         self.change_and_read(move |file| file.remove(&folder), cx);
+    }
+
+    /// Remembers that the person does not want this version of our library in a project.
+    pub(crate) fn refuse_library(
+        &mut self,
+        root: ProjectRoot,
+        version: Version,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_and_read(move |file| file.refuse_library(&root, &version), cx);
     }
 
     fn change_and_read(

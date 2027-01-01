@@ -139,6 +139,11 @@ impl Projects {
         self.files.as_ref().map(|files| Arc::clone(&files.trust))
     }
 
+    /// Returns the file with the list of projects, or nothing when the app keeps no files.
+    pub(crate) fn recent_file(&self) -> Option<Arc<RecentFile>> {
+        self.files.as_ref().map(|files| Arc::clone(&files.recent))
+    }
+
     pub(crate) fn recent(&self) -> &Recent {
         &self.recent
     }

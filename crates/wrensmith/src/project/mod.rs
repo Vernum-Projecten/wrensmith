@@ -9,6 +9,7 @@
 //! - `build`: the build from the first check to its end
 //! - `folder`: whether its folder is still the one that the person trusted
 //! - `ended`: the question when it is not
+//! - `library`: whether the library of the game fits this Wrensmith
 //! - `play`: the game in its own window
 //! - `page`: the panel about the game
 //! - `card`: the build itself on that page
@@ -22,6 +23,7 @@ mod build;
 mod card;
 mod ended;
 mod folder;
+mod library;
 mod notes;
 mod page;
 mod play;
@@ -66,6 +68,10 @@ actions!(
         BuildGame,
         /// Stops the build of this window.
         StopBuild,
+        /// Shows the line that gives the game the newer library, and changes it after a yes.
+        UpdateLibrary,
+        /// Puts the line of the library back as it was.
+        TakeLibraryBack,
         /// Shows the folder of the project in the file manager.
         ShowProjectFolder,
         /// Takes back that the project is trusted.
@@ -95,6 +101,16 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Place(MenuName::Game, 30, 20),
         Text::new("menu.game.stop_build"),
         StopBuild,
+    );
+    menus.item(
+        Place(MenuName::Game, 40, 10),
+        Text::new("library.update"),
+        UpdateLibrary,
+    );
+    menus.item(
+        Place(MenuName::Game, 40, 20),
+        Text::new("library.take_back"),
+        TakeLibraryBack,
     );
     let place = |order| Place(MenuName::File, 70, order);
     menus.item(
@@ -171,6 +187,7 @@ pub(crate) struct Project {
     covers_the_check: Option<Entity<Cover>>,
     computer: Entity<Computer>,
     follows: folder::Follows,
+    library: library::Known,
     _changes: [Subscription; 5],
 }
 
@@ -192,6 +209,7 @@ impl Project {
             scenes: Report::default(),
             covers_the_check: None,
             follows: folder::Follows::default(),
+            library: library::Known::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
                 cx.observe_self(Self::report),
@@ -219,6 +237,7 @@ impl Project {
                 .update(cx, |engine, cx| engine.allow(project, game, cx));
             self.start_build(cx);
             self.follow_the_folder(cx);
+            self.look_at_the_library(cx);
             cx.notify();
         } else {
             self.forbid(None, cx);

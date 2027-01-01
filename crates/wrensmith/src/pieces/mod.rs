@@ -5,6 +5,8 @@
 //!
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
+mod change;
+
 use gpui_kit::assets::IconName;
 use std::rc::Rc;
 
@@ -23,6 +25,8 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::theme::TextSizes;
+
+pub(crate) use change::change;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;

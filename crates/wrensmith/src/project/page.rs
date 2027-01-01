@@ -11,9 +11,10 @@ use gpui_kit::{
 
 use super::{
     BuildGame, CloseProject, Project, RunGame, ShowProjectFolder, StopBuild, StopGame,
-    StopTrusting, close,
+    StopTrusting, TakeLibraryBack, UpdateLibrary, close, library,
 };
 use crate::messages;
+use crate::panels::documents::Open;
 use crate::pieces::{muted, text};
 use crate::projects;
 use crate::window::reading;
@@ -75,6 +76,20 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         let project = of(project);
         element = element.on_action(move |_: &StopBuild, _, cx| {
             project.update(cx, super::Project::stop_build);
+        });
+    }
+    if this.library.older().is_some() {
+        let project = of(project);
+        element = element.on_action(move |_: &UpdateLibrary, window, cx| {
+            library::ask(&project, window, cx);
+        });
+    }
+    if this.library.can_go_back() {
+        let project = of(project);
+        element = element.on_action(move |_: &TakeLibraryBack, window, cx| {
+            // The page says what became of it.
+            window.dispatch_action(Box::new(Open { tab: "game".into() }), cx);
+            project.update(cx, Project::take_library_back);
         });
     }
     if is_trusted {

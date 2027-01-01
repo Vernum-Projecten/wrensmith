@@ -354,6 +354,14 @@ fn every_grey_command_in_the_list_says_why() {
     for (name, why) in [
         ("Stop the game", "No game runs now."),
         ("Stop the build", "No build runs now."),
+        (
+            "Use the newer library…",
+            "You do not trust this project now.",
+        ),
+        (
+            "Take the newer library back",
+            "No newer library came into this game since you opened it.",
+        ),
         ("Undo", "There is nothing to undo."),
         ("Save", "Open a scene first."),
         (

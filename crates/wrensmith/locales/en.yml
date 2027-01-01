@@ -976,6 +976,44 @@ project:
     another_owner: "The project has no Git repository, because the folder belongs to another user. Everything else works."
     no_answer: "The project has no Git repository, because Git did not do it. Everything else works."
 
+# A change of a file, line by line, for a screen reader.
+change:
+  stays: "Line %{number}: %{line}"
+  goes: "Old line %{number}: %{line}"
+  new: "New line %{number}: %{line}"
+
+# Our library in a game, which reads its scenes. It has the version of the Wrensmith that made the game.
+library:
+  # In the menu Game.
+  update: "Use the newer library…"
+  take_back: "Take the newer library back"
+  older: "This game has version %{from} of the Wrensmith library, and things that you add now can need version %{to}."
+  newer: "This game has version %{from} of the Wrensmith library, so a newer Wrensmith fits it."
+  given: "This game has version %{to} of the Wrensmith library now."
+  see: "See the change…"
+  # The app does not ask again for this version.
+  not_now: "Not now"
+  question:
+    title: "Use the newer Wrensmith library in this game?"
+    what: "This game has version %{from}, and things that you add now can need version %{to}. Only this line changes, and you can take it back."
+    build: "The next build takes longer, because Cargo gets the newer library first."
+    copy: "Copy the line"
+    copied: "Copied"
+    change: "Change the line"
+    writing: "Wrensmith writes the line now."
+    nothing: "There is nothing to change any more. Cargo.toml has another line now."
+    close: "Close"
+  trouble:
+    changed: "Cargo.toml has changed since you saw it, so nothing was written. Look at the line again."
+    changed_since: "Cargo.toml has changed since then, so nothing was taken back. You can write the old version in the line of wrensmith_loader yourself."
+    not_saved: "Wrensmith could not write Cargo.toml, so nothing has changed. Check that you may change the file and that the disk has room."
+    folder: "Wrensmith could not use the folder of this project, so nothing has changed."
+  # Why the commands can do nothing now.
+  why:
+    fits: "The library of this game needs no change."
+    is_newer: "This game has a library from a newer Wrensmith."
+    nothing_to_take_back: "No newer library came into this game since you opened it."
+
 # The game while it runs in its own window.
 game:
   run: "Run the game"

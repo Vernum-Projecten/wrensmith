@@ -100,6 +100,7 @@ Six things to know for every component:
 | Curves and gradients that you change | `Plot` only shows. We add points that move |
 | Boxes with lines, for behaviour | GPUI Kit has none |
 | Bars inside bars, for the profiler and the systems | `Chart` has one value for each bar. `Plot` and `Stack` help |
+| Lines of a file that a person agrees to, before they are written | `pieces::change`. `Diff` needs a fixed height and scrolls inside it, and then the new line can be hidden below a long old one |
 | Scene differences and merging | Only we know what a scene means |
 | Wave and level of a sound | GPUI Kit draws only a live microphone |
 | Recording a key or a controller button | GPUI Kit has none |

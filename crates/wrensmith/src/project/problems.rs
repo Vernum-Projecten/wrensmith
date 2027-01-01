@@ -15,6 +15,7 @@ use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
 use super::Project;
+use super::notes::older_library;
 use crate::engine::Problem;
 use crate::language::Text;
 use crate::panels::documents::Open;
@@ -63,6 +64,7 @@ impl Render for Problems {
         let kept = u64::try_from(compiler.len()).unwrap_or(u64::MAX);
         let hidden = (told.errors.saturating_add(told.warnings)).saturating_sub(kept);
         let mut all: Vec<Row> = compiler.into_iter().map(Row::of_the_compiler).collect();
+        all.extend(Row::of_the_library(project));
         all.extend(project.engine().read(cx).problems().map(Row::of_the_engine));
         // The errors of both come first.
         all.sort_by_key(|row| !row.is_error);
@@ -103,7 +105,9 @@ pub(super) fn observe<V: 'static>(
 /// Counts the errors and the warnings.
 pub(super) fn count(project: &Project, cx: &App) -> (u64, u64) {
     let told = &project.build;
-    let (mut errors, mut warnings) = (told.errors, told.warnings);
+    let of_the_library = u64::from(project.library.older().is_some());
+    let mut errors = told.errors;
+    let mut warnings = told.warnings.saturating_add(of_the_library);
     for problem in project.engine().read(cx).problems() {
         let kind = if problem.is_error() {
             &mut errors
@@ -129,6 +133,16 @@ impl Row {
             words: one.message.to_string().into(),
             place: place.map(|place| format!("{}:{}", place.file, place.line)),
         }
+    }
+
+    /// It stays after "Not now", because it can be why something is missing in the game.
+    fn of_the_library(project: &Project) -> Option<Self> {
+        let (from, to, change) = project.library.older()?;
+        Some(Self {
+            is_error: false,
+            words: older_library(from, to),
+            place: Some(Foreign::from(change.file.to_string_lossy().into_owned()).to_string()),
+        })
     }
 
     fn of_the_engine(one: &Problem) -> Self {
