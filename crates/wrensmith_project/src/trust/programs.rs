@@ -60,6 +60,8 @@ pub enum SettingKind {
     Other,
     /// The file is there and cannot be read here. Cargo may still use it.
     Unreadable,
+    /// The time for the look was over before it. Nothing has to be wrong with it.
+    NotReached,
     /// A folder for hooks outside the repository has too many files to compare them before each command.
     TooMany,
 }
@@ -68,7 +70,7 @@ impl SettingKind {
     /// Whether nobody knows what starts because of it, so nothing can be agreed to.
     #[must_use]
     pub const fn is_unknown(self) -> bool {
-        matches!(self, Self::Unreadable | Self::TooMany)
+        matches!(self, Self::Unreadable | Self::NotReached | Self::TooMany)
     }
 }
 
@@ -140,7 +142,11 @@ impl Reader<'_> {
             file: file.clone().into(),
             key: Foreign::default(),
             value: Foreign::default(),
-            kind: SettingKind::Unreadable,
+            kind: if kind == FileProblemKind::NotReached {
+                SettingKind::NotReached
+            } else {
+                SettingKind::Unreadable
+            },
         });
         self.found.unreadable.push(FileProblem {
             file: file.into(),

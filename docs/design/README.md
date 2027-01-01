@@ -575,6 +575,12 @@ You trusted the project before, and since then the settings of its repository na
 
 ![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
 
+### The look at Git did not finish in time
+
+A busy computer or a slow disk can need more time than the look at the settings of Git has. Nothing is broken then, so the app names no file and asks for no repair. It uses no Git in the project until a look has finished, and you can look again. Requirements: PRJ-4.
+
+![A question that says that Wrensmith could not check Git here yet, with the buttons to cancel and to look again](git-late.jpg)
+
 ### Lines that the app adds to a project
 
 A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.

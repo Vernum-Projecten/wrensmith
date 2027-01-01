@@ -806,12 +806,15 @@ trust:
     downloads: "Changes where packages come from, in %{file}"
     build: "Changes the build, in %{file}"
     unreadable: "Cannot be read, in %{file}"
+    not_reached: "Wrensmith did not get to this in time, in %{file}"
     # It stands below the full path of a folder.
     too_many: "There are more than 100 files in this folder for hooks, and Wrensmith cannot check so many. Keep only the hooks there, or let core.hooksPath name another folder."
   git:
     title: "May Wrensmith use Git in this project?"
     what: "The settings of this repository let Git start these programs. Until you agree, Wrensmith uses no Git here. Everything else works."
     unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git. Repair this, and look again."
+    late_title: "Wrensmith could not check Git here yet"
+    late: "This computer was too busy, or its disk too slow, so Wrensmith did not finish its look at what Git would start in this project. Until it has, it uses no Git here. Everything else works. Look again in a moment."
     allow: "Use Git here"
     starts:
       one: "Git starts a program here in %{count} way"

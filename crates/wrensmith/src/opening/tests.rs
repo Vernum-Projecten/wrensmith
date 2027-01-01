@@ -2,15 +2,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, VisualTestContext};
 
-use super::{Request, SHOWS_AFTER, dialog, open_all, the};
+use wrensmith_project::trust::{OwnFolders, ProgramSetting, SettingKind, TrustQuestion};
+use wrensmith_project::{Build, Folders, Foreign};
+
+use super::look::{self, Asked, Because};
+use super::{Request, SHOWS_AFTER, Stage, dialog, open_all, the};
 use crate::MainWindow;
-use crate::messages::tests::{click, has};
+use crate::messages::tests::{click, has, settle};
 
 /// Longer than this test may take, and it ends when something is wrong.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -148,4 +153,79 @@ fn the_window_with_the_question_comes_forward_for_a_second_folder(cx: &mut TestA
     cx.update(|cx| open_all(vec![PathBuf::from("/far/two")], cx));
     cx.run_until_parked();
     assert_eq!(cx.update(|cx| cx.active_window()), Some(home));
+}
+
+/// A question about Git in which the look reached none of its files.
+fn late(kinds: &[SettingKind]) -> (tempfile::TempDir, Asked) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(
+        folder.path().join("Cargo.toml"),
+        "[package]\nname = \"herd\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nbevy = \"0.20\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(folder.path().join("src")).unwrap();
+    std::fs::write(folder.path().join("src/main.rs"), "fn main() {}").unwrap();
+    let mut looked = look::look(folder.path(), None, &AtomicBool::new(false))
+        .unwrap()
+        .unwrap();
+    let folders = Folders::inside(folder.path(), Build::current());
+    let mut question = TrustQuestion::about(&looked.look, &OwnFolders::of(&folders, None));
+    question.git_settings = kinds
+        .iter()
+        .map(|kind| ProgramSetting {
+            file: PathBuf::from(".git/config").into(),
+            key: Foreign::default(),
+            value: Foreign::default(),
+            kind: *kind,
+        })
+        .collect();
+    let asked = Asked {
+        game: looked.games.remove(0),
+        question: Arc::new(question),
+        because: Because::NoAnswers,
+        git_is_known: true,
+        trusted: None,
+        adapters: Vec::new(),
+    };
+    (folder, asked)
+}
+
+/// Nothing is broken when only the time was over, so the person repairs nothing.
+#[gpui_kit::test]
+fn a_look_that_ran_out_of_time_names_no_broken_file(cx: &mut TestAppContext) {
+    use SettingKind::{NotReached, Unreadable};
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
+    cx.run_until_parked();
+    for (kinds, says, hides) in [
+        (
+            &[NotReached][..],
+            ["could not check Git here yet", "did not finish its look"],
+            ["May Wrensmith use Git", ".git/config"],
+        ),
+        (
+            &[NotReached, Unreadable],
+            ["May Wrensmith use Git", "Cannot be read, in .git/config"],
+            ["did not finish its look", "did not get to this in time"],
+        ),
+    ] {
+        let (_folder, asked) = late(kinds);
+        cx.update(the).update(cx, |opening, cx| {
+            opening.show(1, Stage::AskGit(Box::new(asked)), cx);
+        });
+        settle(cx);
+        assert_eq!(dialogs(window, cx), 1);
+        let words = cx.update_window(window, |_, window, _| window.debug_a11y_tree_json());
+        let words = words.unwrap().unwrap();
+        for said in says {
+            assert!(words.contains(said), "{said}: {words}");
+        }
+        for hidden in hides {
+            assert!(!words.contains(hidden), "{hidden}: {words}");
+        }
+        assert!(has("look-again", window, cx) && !has("allow-git", window, cx));
+    }
 }

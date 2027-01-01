@@ -157,7 +157,7 @@ fn title(now: &Now) -> SharedString {
         Stage::Ask(asked) => {
             Text::new("trust.title").with(&[("name", &asked.game.name.to_string())])
         }
-        Stage::AskGit(_) => Text::new("trust.git.title").into(),
+        Stage::AskGit(asked) => git::title(asked),
     }
 }
 

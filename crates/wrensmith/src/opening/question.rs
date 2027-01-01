@@ -324,10 +324,12 @@ fn code(code: &LocalCode) -> Told {
 }
 
 fn programs(question: &TrustQuestion) -> Option<Told> {
-    // A file that cannot be read has a row of its own.
+    // A file that was not read has a row of its own.
+    let has_own_row =
+        |kind: SettingKind| matches!(kind, SettingKind::Unreadable | SettingKind::NotReached);
     let settings = question.program_settings.iter();
     let settings: Vec<_> = settings
-        .filter(|setting| setting.kind != SettingKind::Unreadable)
+        .filter(|setting| !has_own_row(setting.kind))
         .collect();
     (!settings.is_empty()).then(|| Told {
         row: Row::Programs,
@@ -348,7 +350,7 @@ pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting>
         SettingKind::Downloads => 3,
         SettingKind::Environment => 4,
         SettingKind::Other => 5,
-        SettingKind::Unreadable | SettingKind::TooMany => 6,
+        SettingKind::Unreadable | SettingKind::NotReached | SettingKind::TooMany => 6,
     });
     settings
 }
@@ -357,9 +359,10 @@ pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting>
 pub(super) fn setting(setting: &ProgramSetting) -> Detail {
     let (name, text) = setting_words(setting);
     let sign = match setting.kind {
-        SettingKind::Outside | SettingKind::Unreadable | SettingKind::TooMany => {
-            IconName::TriangleAlert
-        }
+        SettingKind::Outside
+        | SettingKind::Unreadable
+        | SettingKind::NotReached
+        | SettingKind::TooMany => IconName::TriangleAlert,
         _ => IconName::Terminal,
     };
     Detail {
@@ -378,6 +381,7 @@ fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
         SettingKind::Downloads => Text::new("trust.setting.downloads"),
         SettingKind::Other => Text::new("trust.setting.build"),
         SettingKind::Unreadable => Text::new("trust.setting.unreadable"),
+        SettingKind::NotReached => Text::new("trust.setting.not_reached"),
         SettingKind::TooMany => Text::new("trust.setting.too_many"),
     };
     let file = words::folder(setting.file.raw(), None);
