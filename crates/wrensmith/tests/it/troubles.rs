@@ -17,7 +17,7 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Pixels, TestAppContext, VisualTestContext, px, size,
 };
-use wrensmith::theme::{InterfaceSize, Look, set_look};
+use wrensmith::theme::InterfaceSize;
 
 use crate::desk::write;
 use crate::person::*;
@@ -581,11 +581,7 @@ fn a_new_project_is_made_with_the_keyboard_at_the_largest_size(cx: &mut TestAppC
     start(&desk, cx);
     let window = wait_id("home", cx);
     cx.simulate_window_resize(window, size(px(800.), px(500.)));
-    let look_now = Look {
-        size: InterfaceSize::LARGEST,
-        ..Look::default()
-    };
-    cx.update(|cx| set_look(look_now, cx));
+    size_text(InterfaceSize::LARGEST.percent(), &desk, window, cx);
     cx.run_until_parked();
     let keys = if cfg!(target_os = "macos") {
         "cmd-shift-n"

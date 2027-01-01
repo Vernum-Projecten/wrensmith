@@ -241,8 +241,8 @@ impl Palette {
                 .when(!is_available, |this| {
                     this.text_color(cx.theme().muted_foreground)
                 })
-                // GPUI Kit draws the chosen row in the grey of a menu, also below the scroll bar. This lies
-                // over that row, up to its edges.
+                // GPUI Kit draws the chosen row without an edge, also below the scroll bar. This lies over that
+                // row, up to its edges.
                 .when(selected.get() == index, |this| {
                     this.child(
                         div()

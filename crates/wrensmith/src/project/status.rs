@@ -4,7 +4,7 @@
 //! What the bars of the window say about the project: its game, its build and its problems.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
     Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
@@ -16,7 +16,7 @@ use super::build::AtWork;
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{WithTip, bar_button};
+use crate::pieces::{Flat, WithTip, bar_button};
 use crate::projects;
 
 /// One part of a bar.
@@ -102,7 +102,7 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
         let name = Text::new("game.stop");
         return Button::new("bar-stop")
             .icon(IconName::Square)
-            .ghost()
+            .flat(cx)
             .small()
             .accessibility_label(name)
             .with_name_or_reason(name, why_not(Box::new(StopGame)), cx)
@@ -116,7 +116,7 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
     let name = Text::new("game.run");
     Button::new("bar-run")
         .icon(icon)
-        .ghost()
+        .flat(cx)
         .small()
         .accessibility_label(name)
         .with_name_or_reason(name, why_not(Box::new(RunGame)), cx)

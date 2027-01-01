@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
@@ -26,7 +26,7 @@ use crate::panels::{
     CloseTab, Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower,
     NextTab, PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
 };
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 
 /// What stands in a place for a panel.
 pub(super) enum What {
@@ -290,7 +290,7 @@ impl Panel for Slot {
             .accessibility_label(more.clone())
             .with_tip(more);
         // The palette has the same commands, so the Tab key does not stop here.
-        let look = |button: Button| button.xsmall().ghost().tab_stop(false);
+        let look = |button: Button| button.xsmall().flat(cx).tab_stop(false);
         Some(
             h_flex()
                 .flex_row_dir(cx)

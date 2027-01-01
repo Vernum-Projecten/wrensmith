@@ -12,7 +12,7 @@ use std::fs;
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Bounds, Pixels, Role, TestAppContext, px, size};
-use wrensmith::theme::{InterfaceSize, Look, set_look};
+use wrensmith::theme::InterfaceSize;
 
 use crate::desk::write;
 use crate::person::*;
@@ -128,16 +128,7 @@ fn the_menu_shows_the_chosen_project_in_the_smallest_window(cx: &mut TestAppCont
     remember(&desk, &games);
     start(&desk, cx);
     let window = open_and_trust(&games[2], cx);
-    cx.update(|cx| {
-        let size = InterfaceSize::LARGEST;
-        set_look(
-            Look {
-                size,
-                ..Look::default()
-            },
-            cx,
-        );
-    });
+    size_text(InterfaceSize::LARGEST.percent(), &desk, window, cx);
     cx.simulate_window_resize(window, size(px(800.), px(500.)));
     open_menu(window, cx);
     wait_so("the chosen project in view", cx, |cx| {

@@ -7,7 +7,7 @@ mod chooser;
 mod rows;
 
 use gpui_kit::base::LogicalStyledExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::{
@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 use crate::project::Project;
 use crate::projects::{self, Badge};
 use crate::theme::TextSizes;
@@ -55,13 +55,13 @@ impl ProjectMenu {
         cx.notify();
     }
 
-    fn button(project: &Project, window: &Window) -> Button {
+    fn button(project: &Project, window: &Window, cx: &App) -> Button {
         let name = project.name();
         let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
         let badge = badge_of(project);
         let label = Text::new("project_menu.button").with(&[("name", &name)]);
         Button::new("project-menu")
-            .ghost()
+            .flat(cx)
             .small()
             .dropdown_caret(true)
             .accessibility_label(label)
@@ -106,7 +106,7 @@ impl Render for ProjectMenu {
         let Some(project) = projects::of_window(window, cx) else {
             return div().into_any_element();
         };
-        let button = Self::button(project.read(cx), window);
+        let button = Self::button(project.read(cx), window, cx);
         let chooser = self.chooser.clone();
         let this = cx.weak_entity();
         Popover::new("projects-menu")

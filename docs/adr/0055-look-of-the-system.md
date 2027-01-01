@@ -52,7 +52,8 @@ read a part of it.
      made these two different.
    - What the mouse is on gets seven parts of the background and one part of the text. An item of a menu and a
      button that is on get as much of the text as still lets the text be read, up to 3 to 1. They cannot have the
-     pair of the selection, because GPUI Kit draws the keys of an item in the normal text, and they have no edge.
+     pair of the selection, because GPUI Kit draws the keys of an item in the normal text, and they have no edge. In our
+     own four themes an item of a menu has the blue of a chosen row (2027-01-01, #433).
    - When the selection is hard to see on the background, as in an older theme of Windows, lines and switches have
      the colour of the text.
    - What is off is faded to half, as everywhere in GPUI Kit. It does not take the colour that the person has for

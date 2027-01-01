@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::Progress;
@@ -25,7 +25,7 @@ use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::moments;
 use crate::pieces::{
-    WithTip, bar_button, button, button_with_icon, heading, muted, text, when_focus_goes,
+    Flat, WithTip, bar_button, button, button_with_icon, heading, muted, text, when_focus_goes,
 };
 use crate::projects;
 use crate::theme::{TextSizes, bottom_bar_height};
@@ -284,7 +284,7 @@ fn top(this: &Entity<InTheBar>, bar: &InTheBar, can_clear: bool, cx: &App) -> im
     let closes = this.downgrade();
     let name = Text::new("work.close");
     let close = Button::new("close-work")
-        .ghost()
+        .flat(cx)
         .small()
         .icon(IconName::Close)
         .accessibility_label(name)

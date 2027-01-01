@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -25,7 +25,7 @@ use crate::bars::{self, Spot};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 use crate::project::Project;
 use crate::projects;
 
@@ -300,7 +300,7 @@ impl Render for EditBar {
         };
         let button = |id, icon, name: Text, keys: &dyn Action, off: Option<Text>| {
             let button = Button::new(id)
-                .ghost()
+                .flat(cx)
                 .small()
                 .icon(icon)
                 .accessibility_label(name);

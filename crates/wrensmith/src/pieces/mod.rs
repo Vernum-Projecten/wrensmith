@@ -11,7 +11,7 @@ use gpui_kit::assets::IconName;
 use std::rc::Rc;
 
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::tooltip::Tooltip;
@@ -19,13 +19,13 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::{
-    Action, AnyElement, App, Context, Div, ElementId, FocusHandle, InteractiveElement,
+    Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
     Interactivity, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
     Styled, Subscription, Window, div, rems,
 };
 
 use crate::language::Text;
-use crate::theme::TextSizes;
+use crate::theme::{TextSizes, has_chosen_colours};
 
 pub(crate) use change::change;
 
@@ -40,7 +40,7 @@ pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
 /// Makes a button for the bar at the bottom. The bar has no room for the ring of the focus, so it has a line.
 pub(crate) fn bar_button(id: &'static str, cx: &App) -> Button {
     Button::new(id)
-        .ghost()
+        .flat(cx)
         .small()
         .text_small()
         .focus_ring(false)
@@ -65,6 +65,38 @@ pub(crate) fn when_focus_goes<V: 'static>(
             then(this, cx);
         }
     })
+}
+
+/// A button without a fill, which gets a grey one under the mouse.
+///
+/// `ghost` of GPUI Kit 1.2.0 takes the blue of a chosen item of a menu there, and its theme has no other colour for it.
+pub(crate) trait Flat {
+    fn flat(self, cx: &App) -> Self;
+}
+
+impl Flat for Button {
+    fn flat(self, cx: &App) -> Self {
+        let look = ButtonCustomVariant::new(cx)
+            .hover(under_the_mouse(cx))
+            .active(cx.theme().secondary_active);
+        self.custom(look)
+    }
+}
+
+/// The fill of a flat button under the mouse. A contrast theme of Windows has no blue in its menus, so it keeps the
+/// clearer colour of `ghost`.
+pub(crate) fn under_the_mouse(cx: &App) -> Hsla {
+    let theme = cx.theme();
+    let fill = if has_chosen_colours(cx) {
+        theme.accent
+    } else {
+        theme.list_hover
+    };
+    if theme.is_dark() {
+        fill.opacity(0.5)
+    } else {
+        fill
+    }
 }
 
 /// What a button says while the pointer rests on it.

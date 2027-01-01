@@ -28,7 +28,7 @@ use super::view::{KEY_CONTEXT, SceneView};
 use crate::engine::{Engine, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
-use crate::pieces::{WithTip, at_start};
+use crate::pieces::{Flat, WithTip, at_start};
 use crate::project::Project;
 
 actions!(
@@ -193,7 +193,7 @@ fn marked(button: Button, is_on: bool, cx: &App) -> Button {
     if is_on {
         button.primary().bg(cx.theme().primary)
     } else {
-        button.ghost()
+        button.flat(cx)
     }
 }
 
@@ -237,7 +237,7 @@ pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> i
                 Toolbar::new("tools")
                     .flex_wrap()
                     .content(group)
-                    .content(axes::button(now.space, focus)),
+                    .content(axes::button(now.space, focus, cx)),
                 Toolbar::content,
             ),
         );

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
 use gpui_kit::component::{IconName, Sizable};
 use gpui_kit::{
@@ -12,7 +12,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::panels::Side;
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 use crate::theme::scaled;
 use crate::workspace::Workspace;
 
@@ -41,7 +41,7 @@ impl Render for LayoutMenu {
         let text = Text::new("bar.layout").with(&[("name", &name)]);
         let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
         let button = Button::new("layout")
-            .ghost()
+            .flat(cx)
             .small()
             .accessibility_label(text.clone());
         let button = if is_narrow {

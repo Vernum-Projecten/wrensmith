@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{
@@ -18,6 +18,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::menus::SYSTEM;
+use crate::pieces::Flat;
 use crate::window::CloseWindow;
 use crate::window::places::{self, Which};
 use crate::{tasks, window};
@@ -183,7 +184,7 @@ pub(crate) fn title_bar(title: Text, is_narrow: bool, cx: &App) -> impl IntoElem
         .child(div().flex_1().min_w_0().children(title))
         .child(
             Button::new("close-window")
-                .ghost()
+                .flat(cx)
                 .icon(IconName::WindowClose)
                 // As the button of Windows itself. Escape closes too.
                 .tab_stop(false)

@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::sidebar::{Sidebar, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::{ActiveTheme, Selectable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
@@ -18,7 +18,7 @@ use super::{Page, ShowProjects, opened};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
 use crate::panels::Content;
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 
 /// Below this width the bar at the side has only its icons.
 const NARROW: f32 = 60.;
@@ -145,7 +145,7 @@ impl Home {
         let items = self.items().map(|item| {
             let go = item.go;
             Button::new(item.id)
-                .ghost()
+                .flat(cx)
                 .icon(item.icon)
                 .selected(item.is_active)
                 .accessibility_label(item.name)

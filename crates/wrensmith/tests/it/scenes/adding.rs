@@ -90,6 +90,9 @@ fn a_model_and_a_scene_of_the_project_come_into_an_empty_scene(cx: &mut TestAppC
         press(window, key, cx);
     }
     wait_words("models/rock.glb", cx);
+    // The files can come after the word that looks for them.
+    let row = chosen(Role::ListBoxOption, window, cx);
+    assert!(row.is_some_and(|(name, _)| name == "models/rock.glb"));
     press(window, "enter", cx);
     wait_words("empty.bsn, Not saved yet", cx);
     wait_without("This scene is empty", cx);

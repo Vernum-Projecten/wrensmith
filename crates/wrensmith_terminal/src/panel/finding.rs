@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    ClickEvent, Context, Div, Entity, KeyDownEvent, Role, SharedString, Subscription, Window, div,
-    rems,
+    App, ClickEvent, Context, Div, Entity, KeyDownEvent, Role, SharedString, Subscription, Window,
+    div, rems,
 };
 
 use super::{Find, FindNext, FindPrevious, TerminalPanel};
@@ -96,6 +96,7 @@ impl TerminalPanel {
         let has_none = found.is_none_or(|found| found.count == 0);
         let nowhere = has_none.then(|| Words::new("terminal.find.nowhere"));
         let theme = cx.theme();
+        let icon = |id, icon, name, off| icon_button(id, icon, name, off, cx);
         Some(
             bar()
                 .border_color(theme.border)
@@ -133,7 +134,7 @@ impl TerminalPanel {
                         .flex()
                         .gap_1()
                         .child(
-                            icon_button(
+                            icon(
                                 "terminal-find-previous",
                                 IconName::ChevronUp,
                                 Words::new("terminal.find.previous"),
@@ -146,7 +147,7 @@ impl TerminalPanel {
                             )),
                         )
                         .child(
-                            icon_button(
+                            icon(
                                 "terminal-find-next",
                                 IconName::ChevronDown,
                                 Words::new("terminal.find.next"),
@@ -159,7 +160,7 @@ impl TerminalPanel {
                             )),
                         )
                         .child(
-                            icon_button(
+                            icon(
                                 "terminal-find-close",
                                 IconName::Close,
                                 Words::new("terminal.find.close"),
@@ -190,9 +191,30 @@ fn bar() -> Div {
 
 /// Makes a button that is off when there is a reason, and then says the reason.
 #[expect(clippy::disallowed_methods, reason = "it gives the reason beside it")]
-fn icon_button(id: &'static str, icon: IconName, name: Words, off: Option<Words>) -> Button {
+fn icon_button(
+    id: &'static str,
+    icon: IconName,
+    name: Words,
+    off: Option<Words>,
+    cx: &App,
+) -> Button {
+    let theme = cx.theme();
+    // As `flat` of the app: `ghost` of GPUI Kit is blue under the mouse when a chosen item of a menu is.
+    let fill = if theme.accent == theme.list_active {
+        theme.list_hover
+    } else {
+        theme.accent
+    };
+    let fill = if theme.is_dark() {
+        fill.opacity(0.5)
+    } else {
+        fill
+    };
+    let look = ButtonCustomVariant::new(cx)
+        .hover(fill)
+        .active(theme.secondary_active);
     let mut button = Button::new(id)
-        .ghost()
+        .custom(look)
         .small()
         .icon(icon)
         .accessibility_label(name)
