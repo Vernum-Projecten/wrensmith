@@ -6,7 +6,9 @@
 #   release.sh check           is the commit that is here right for a release?
 #   release.sh text            print the text of the release, which the app shows too
 #   release.sh tool <folder>   fetch minisign by its hash, and print where it is
-#   release.sh sign <folder>   sign the packages with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
+#   release.sh sign <folder>   sign the packages there with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
+#   release.sh whole <folder>  are all packages there, with our signature? Then write their hashes
+#   release.sh proven <folder> does GitHub prove that our workflow made each package from this commit?
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -51,38 +53,68 @@ tag() {
 
 tool() {
   local name=minisign-2.0.1-linux.tar.gz hash=a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
-  if [[ "$(uname)" = Darwin ]]; then
-    name=minisign-2.0.1-macos.zip hash=ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6
-  fi
+  case "$(uname)" in
+    Darwin) name=minisign-2.0.1-macos.zip hash=ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6 ;;
+    MINGW*) name=minisign-2.0.1-win64.zip hash=c96dba875b7b8ad9c0e5f1341182ee1854f03f8b0315dfd7faa39a9770297bf9 ;;
+  esac
   mkdir "$1"
   curl --proto '=https' --fail --silent --show-error --location --retry 3 -o "$1/$name" \
     "https://github.com/jedisct1/minisign/releases/download/2.0.1/$name"
   echo "$hash  $1/$name" | shasum -a 256 --check --quiet >&2
-  # The one of macOS reads a .zip too.
-  tar -xf "$1/$name" -C "$1"
-  find "$1" -type f -name minisign | grep -v aarch64
+  if [[ "$name" = *.zip ]]; then unzip -q "$1/$name" -d "$1"; else tar -xf "$1/$name" -C "$1"; fi
+  find "$1" -type f \( -name minisign -o -name minisign.exe \) | grep -v aarch64
+}
+
+# The key that the app has. With another one no installed app would take an update.
+right() {
+  local key
+  key="$(sed -n 's/.*Self::only("\(RW[^"]*\)").*/\1/p' "$here/../crates/wrensmith_update/src/setup.rs")"
+  [[ "$("$MINISIGN" -V -Q -P "$key" -x "$1.minisig" -m "$1" | tr -d '\r')" = "version:$version file:$1" ]] || fail "$1 has a wrong signature"
 }
 
 sign() {
-  local name key words
-  # The one that the app has. With another one no installed app would take an update.
-  key="$(sed -n 's/.*Self::only("\(RW[^"]*\)").*/\1/p' crates/wrensmith_update/src/setup.rs)"
+  local name signed=0
   umask 077
   secret="$(mktemp)"
   trap 'rm "$secret"' EXIT
   printf '%s\n' "${UPDATE_PACKAGES_KEY:?the key is not here}" > "$secret"
   cd "$1"
-  # A package without a signature of Apple has another name, so it is missing here.
   for name in "${packages[@]}"; do
-    words="version:$version file:$name"
-    "$MINISIGN" -S -W -s "$secret" -t "$words" -x "$name.minisig" -m "$name" > /dev/null
-    [[ "$("$MINISIGN" -V -Q -P "$key" -x "$name.minisig" -m "$name")" = "$words" ]] || fail "$name has a wrong signature"
+    if [[ ! -f "$name" ]]; then continue; fi
+    "$MINISIGN" -S -W -s "$secret" -t "version:$version file:$name" -x "$name.minisig" -m "$name" > /dev/null
+    right "$name"
+    signed=$((signed + 1))
   done
+  [[ "$signed" -gt 0 ]] || fail "no package of $version is in $1"
+}
+
+whole() {
+  local name
+  cd "$1"
+  # A package without a signature of Apple has another name, so it is missing here.
+  for name in "${packages[@]}"; do right "$name"; done
   shasum -a 256 "${packages[@]}" > SHA256SUMS
+}
+
+# https://cli.github.com/manual/gh_attestation_verify
+comes_from() {
+  gh attestation verify "$2" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$1" \
+    --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+}
+
+proven() {
+  local name
+  cd "$1"
+  for name in "${packages[@]}"; do comes_from packages.yml "$name" || fail "nothing proves where $name comes from"; done
+  # The check itself has to say no.
+  if comes_from release.yml "$name" > /dev/null 2>&1; then fail "another workflow was taken for ours"; fi
+  cp "$name" changed
+  echo changed >> changed
+  if comes_from packages.yml changed > /dev/null 2>&1; then fail "a changed file was taken"; fi
 }
 
 case "${1:-}" in
   tag | check | text) "$1" ;;
-  tool | sign) "$1" "${2:?which folder}" ;;
-  *) echo "usage: release.sh tag | check | text | tool <folder> | sign <folder>" >&2; exit 2 ;;
+  tool | sign | whole | proven) "$1" "${2:?which folder}" ;;
+  *) echo "usage: release.sh tag | check | text | tool <folder> | sign <folder> | whole <folder> | proven <folder>" >&2; exit 2 ;;
 esac

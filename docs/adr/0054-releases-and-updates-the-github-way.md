@@ -26,18 +26,52 @@ yet, so there is no old way to support.
    On macOS the app inside also has to come from our team and from the notary of Apple.
 3. **The app offers the newest version, and the person decides.** There are no lines of releases. A version that is too new for
    the system fails its own start beside the old one. The app says so, and does not offer that version again by itself.
-4. **A tag starts one workflow.** It builds and tries the packages, waits for one approval, signs them, and plays a game
-   with the signed app on macOS. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and
+4. **A tag starts one release.** It builds and tries the packages, waits for one approval and signs them. A game is played
+   with each package as soon as that one is there: for Linux beside the signing, for macOS and Windows with the signed app.
+   Nothing is published before all of them are green. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and
    publishes. A release of ours is
    [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so nobody
    can change a file after that.
-5. **All keys stand in the environment `release`.** One job gets them, and it starts nothing that was built.
+5. **All keys stand in the environment `release`.** Two jobs get them, and these start nothing that was built.
 6. **The text comes from `CHANGELOG.md`.** The release, the app and the website show the same one.
 7. **Everybody can prove where a file comes from,** with the
    [proof of the release](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
-   and with an attestation of our workflow.
+   and with an attestation of our workflow. From 0.2.0 that one follows [SLSA Build Level 3](#slsa-build-level-3).
 8. **The real app updates itself in a trial** on all three systems before a release that changed something there. A key of
    that run signs it, and a server on the same computer answers as GitHub does.
+
+## SLSA Build Level 3
+
+Since 1 January 2027, for the first release after 0.1.0. `packages.yml` is a workflow that others only call, which
+[GitHub names](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
+as its way to this level. It builds all packages, signs them, plays a game with each and makes the proof. `release.yml` calls it,
+checks the proof of each file, and only then publishes. This is held against the
+[requirements of SLSA 1.2](https://slsa.dev/spec/v1.2/build-requirements):
+
+| Requirement | Here | Shown by |
+| --- | --- | --- |
+| A platform that can reach the level | GitHub Actions. GitHub says that it can, for a workflow that others only call | GitHub's word |
+| The same way of building each time | One workflow, started by a tag, without any input | The files |
+| People can get the proof | GitHub keeps it in public, and `gh attestation verify` finds it | The release checks it |
+| The proof names each file by its hash, and how it was made | `actions/attest`, in the form of SLSA | The release checks the workflow, the commit and the tag |
+| The proof is signed by the platform | With a key that lives for minutes, which Sigstore gives to the identity of the workflow | The same check |
+| No step that builds can reach what signs the proof | Only the job `proof` may ask for that identity (`id-token: write`). It starts nothing that was built. The jobs that build may only read the repository | The permissions in the file |
+| No step that builds can change what the proof says | GitHub fills in the workflow, the commit and the tag. The names and hashes of the files come from our jobs, and SLSA allows that | The action and GitHub's word |
+| Builds run on a hosted platform | Only computers of GitHub | `runs-on` of each job. The check of the proof sees it for the job `proof` alone |
+| No build can reach another one, or leave something for the next | Each job gets a new computer | GitHub's word |
+| Nothing comes from a cache that another build could fill | No job of this workflow restores a cache | The files |
+
+- **The proof is for the files that people download,** so it is made after the signatures of Apple, of Certum and of our
+  own key. What is signed comes by the number of its artifact, because the jobs that play a game run code of others
+  in the same run.
+- **The jobs that sign have secrets of ours,** and the level is not about these. They start nothing that was built.
+- **What we cannot show:** that GitHub's computers are new and apart from each other, that nobody at GitHub can reach them,
+  and that it gives the identity only to the job that may have it. Nobody from outside has checked our release either.
+- **What the level does not say:** that the source is good, that a library of others is harmless, or that two builds
+  give the same bytes. Who can change the workflow in a tag can change what is built.
+- **A start by hand on `main` makes a proof too,** which stays public. It names `main` and no tag.
+
+The list of libraries in a package is not a part of this level, and comes later.
 
 ## What we lose
 
@@ -59,6 +93,7 @@ yet, so there is no old way to support.
 | Choice | Why not |
 | --- | --- |
 | The signed file on our website | It stops the first two points above. It needs a key without an approval, a signing every week, and somebody who looks when GitHub stops the schedule |
+| The proof in `release.yml` itself | That is level 2, because the workflow that publishes could then vouch for any file |
 | The address `releases/latest/download` | It has no limit, and gives no text and no list of the versions in between |
 | Only the attestation of GitHub, without a key of ours | Its check needs the trust store of Sigstore inside the app. The key is one line |
 

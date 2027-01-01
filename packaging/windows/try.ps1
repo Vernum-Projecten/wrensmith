@@ -2,10 +2,19 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Installs, updates, breaks and removes packages of package.ps1, on a computer that is thrown away.
-#   try.ps1 <folder of tools.ps1> <new folder> <the tests of wrensmith_update> [<the real .msi> <its dxcompiler.dll>]
+#   try.ps1 -Work <new folder> -Tools <folder of tools.ps1> -Updater <the tests of wrensmith_update>   all cases
+#   try.ps1 -Work <new folder> -Real <the real .msi> -Compiler <its dxcompiler.dll>                    only the real package
 # Small programs stand for the app and the engine, in two versions. Each case is a new user who is no
 # administrator, because a failure can leave something behind. It needs an administrator itself.
-param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [Parameter(Mandatory)] [string] $Updater, [string] $Real, [string] $Compiler, [string] $Case)
+[CmdletBinding(PositionalBinding = $false)]
+param(
+  [Parameter(Mandatory)] [string] $Work,
+  [Parameter(Mandatory, ParameterSetName = 'Cases')] [string] $Tools,
+  [Parameter(Mandatory, ParameterSetName = 'Cases')] [string] $Updater,
+  [Parameter(ParameterSetName = 'Cases')] [string] $Case,
+  [Parameter(Mandatory, ParameterSetName = 'Real')] [string] $Real,
+  [Parameter(Mandatory, ParameterSetName = 'Real')] [string] $Compiler
+)
 $ErrorActionPreference = 'Stop'
 $old = '1.0.0'
 $new = '1.1.0'
@@ -359,7 +368,7 @@ set TEMP=C:\Users\$user\AppData\Local\Temp
 set TMP=C:\Users\$user\AppData\Local\Temp
 set USERNAME=$user
 whoami /groups | findstr "S-1-5-32-544" && exit 99
-pwsh -NoProfile -File "$Work\try.ps1" "$Tools" "$Work" "$Work\updater.exe" -Case $Name
+pwsh -NoProfile -File "$Work\try.ps1" -Work "$Work" -Tools "$Tools" -Updater "$Work\updater.exe" -Case $Name
 "@ | Set-Content -Encoding oem "$folder\run.cmd" # as cmd reads it
   $run = Start-Process cmd.exe -ArgumentList "/c `"$folder\run.cmd`"" -Credential ([pscredential]::new($user, $secret)) `
     -LoadUserProfile -WorkingDirectory $folder -PassThru `
@@ -544,7 +553,7 @@ function Send-Agreement([string] $Picture) {
 # An update installs without a question. Only other terms open the page.
 function Test-Asks {
   Write-Host '== asks'
-  $case = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$Work\try.ps1`" `"$Tools`" `"$Work`" `"$Work\updater.exe`" -Case asks"
+  $case = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$Work\try.ps1`" -Work `"$Work`" -Tools `"$Tools`" -Updater `"$Work\updater.exe`" -Case asks"
   $null = $case.Handle
   $asked = Wait-Page 180
   Check 'other terms open the page' True $asked
@@ -586,19 +595,24 @@ function Test-Page([string] $Package) {
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $keys = New-Object -ComObject WScript.Shell
 $Work = (New-Item -ItemType Directory $Work).FullName
-$Tools = (Resolve-Path $Tools).Path
 New-Item -ItemType Directory "$Work\pictures" | Out-Null
-Copy-Item $PSCommandPath $Work
-Copy-Item $Updater (Join-Path $Work 'updater.exe')
 # Windows Server refuses packages for one user from a normal user, and Windows 11 does not:
 # https://learn.microsoft.com/en-us/windows/win32/msi/disablemsi
 $policy = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
 New-Item $policy -Force | Out-Null
 New-ItemProperty $policy -Name DisableMSI -Value 0 -PropertyType DWord -Force | Out-Null
-New-Packages
-icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
-foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
-Test-Kill
-Test-Asks
-Test-Page $(if ($Real) { $Compiler = (Resolve-Path $Compiler).Path; (Resolve-Path $Real).Path } else { Msi $new })
+if ($Real) {
+  $Compiler = (Resolve-Path $Compiler).Path
+  Test-Page (Resolve-Path $Real).Path
+} else {
+  $Tools = (Resolve-Path $Tools).Path
+  Copy-Item $PSCommandPath $Work
+  Copy-Item $Updater (Join-Path $Work 'updater.exe')
+  New-Packages
+  icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
+  foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
+  Test-Kill
+  Test-Asks
+  Test-Page (Msi $new)
+}
 if ($script:wrong) { throw "$script:wrong went wrong" }

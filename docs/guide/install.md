@@ -75,15 +75,24 @@ The window needs a graphics card with a driver for Vulkan. Without one, a messag
 
 ## Check a file
 
-With the [GitHub CLI](https://cli.github.com) you can prove that a file is ours. The first command says whether it
-belongs to the release, and the second whether our own workflow built it:
+With the [GitHub CLI](https://cli.github.com) and an account at GitHub you can prove that a file is ours. The first
+command says whether it belongs to the release, and the second whether our own workflow built it:
 
 ```sh
 gh release verify-asset v0.1.0 <the file> --repo Vernum-Projecten/wrensmith
 gh attestation verify <the file> --repo Vernum-Projecten/wrensmith
 ```
 
-Without it, compare the file with `SHA256SUMS` on the same page. `shasum -a 256 <the file>` prints the number on macOS
+From 0.2.0 on you can also ask for the workflow and the version that made it. Then a file from another workflow or
+another version of ours does not pass:
+
+```sh
+gh attestation verify <the file> --repo Vernum-Projecten/wrensmith \
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/packages.yml \
+  --source-ref refs/tags/v<version>
+```
+
+Without them, compare the file with `SHA256SUMS` on the same page. `shasum -a 256 <the file>` prints the number on macOS
 and Linux, and `Get-FileHash <the file>` in PowerShell on Windows.
 
 ## Remove it

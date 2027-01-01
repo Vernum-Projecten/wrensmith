@@ -35,172 +35,55 @@ jobs:
           packaging/release.sh check
           [[ "$GITHUB_REF_NAME" = "v$(packaging/version.sh)" ]] || { echo "::error::The app has another version"; exit 1; }
 
-  windows:
-    name: Windows
+  packages:
+    name: Packages
     needs: look
     permissions:
+      attestations: write
       contents: read
-    uses: ./.github/workflows/windows-download.yml
+      id-token: write
+    uses: ./.github/workflows/packages.yml
+    secrets: inherit # zizmor: ignore[secrets-inherit] The repository has none outside the environment.
 
-  linux:
-    name: Linux
-    needs: look
+  # As a person can check them, and before anybody gets them.
+  proof:
+    name: check the proof
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
+      attestations: read
       contents: read
-    uses: ./.github/workflows/linux-download.yml
-
-  # Code of others runs while this builds, so no secret is near.
-  macos:
-    name: macOS
-    needs: look
-    runs-on: macos-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Toolchain
-        run: rustup toolchain install
-      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
-        with:
-          tool: cargo-about@0.9.3
-      # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
-      - name: Build
-        run: |
-          set -euo pipefail
-          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-          export SOURCE_DATE_EPOCH
-          cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
-          mkdir programs
-          cp target/release/wrensmith target/release/wrensmith_engine programs/
-          packaging/version.sh --check programs
-          scripts/licences.sh programs/licences
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
-        with:
-          name: macos-programs
-          path: programs
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
-  # The only job with a key. It starts nothing that was built.
-  sign:
-    name: sign
-    needs: [windows, linux, macos]
-    runs-on: macos-latest
-    timeout-minutes: 60
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
-    permissions:
-      contents: read
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.macos.outputs.artifact }}
-          path: programs
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
+          artifact-ids: ${{ needs.packages.outputs.artifact }}
           path: packages
-          merge-multiple: true
-      # Before the keys come, so that nothing is fetched while they are there.
-      - name: Tools
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/tools"
-          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
-          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
-          echo "MINISIGN=$(packaging/release.sh tool "$RUNNER_TEMP/minisign")" >> "$GITHUB_ENV"
-      - name: Certificate and sign-in at Apple, when they are there
+      - name: Each file comes from our workflow and this commit
         env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-        run: packaging/macos/keychain.sh make
-      - name: Package for macOS
-        run: |
-          set -euo pipefail
-          packaging/macos/package.sh programs made
-          mv made/*.dmg made/*.tar.gz packages/
-      - name: Forget the certificate
-        if: always()
-        run: packaging/macos/keychain.sh delete
-      - name: Sign all packages for installed apps
-        if: github.ref_type == 'tag'
-        env:
-          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
-        run: packaging/release.sh sign packages
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
-        with:
-          name: packages
-          path: packages
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
-  play:
-    name: macOS / play
-    needs: sign
-    runs-on: macos-latest
-    timeout-minutes: 75
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.sign.outputs.artifact }}
-          path: made
-      - name: Toolchain
-        run: rustup toolchain install
-      - name: Install, open a new project and play it
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/projects"
-          cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
-          packaging/macos/play.sh made/*.dmg "$RUNNER_TEMP/projects" pictures
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: macos-pictures-play
-          path: pictures
-          retention-days: 3
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/release.sh proven packages
 
   publish:
     name: publish
     if: github.ref_type == 'tag'
-    needs: [sign, play]
+    needs: [packages, proof] # The first one holds every trial and every game.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      attestations: write
       contents: write # Makes the release.
-      id-token: write # GitHub vouches for this workflow with it.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          artifact-ids: ${{ needs.packages.outputs.artifact }}
           path: packages
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: packages/SHA256SUMS
       # It uploads all files first, and only then everybody sees the release. After that nobody can change it.
       - name: Release
         env:

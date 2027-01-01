@@ -22,6 +22,8 @@
    gh workflow run update-trial.yml --ref main
    ```
 
+   Without such a change there is no trial, and a release is the tag and one approval.
+
 3. Make the tag. The script looks at the commit and its checks, shows the text and asks once. **A tag stays for good:**
    nobody can move or remove it, and its number is used up.
 
@@ -30,7 +32,7 @@
    ```
 
 4. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) builds and tries
-   the packages. Then it waits for one approval, signs them and publishes. The apps hear of it within a day.
+   the packages. Then it waits for one approval, signs them, plays a game with each and publishes. The apps hear of it within a day.
 
 When it stops, people see nothing yet. Run the jobs that failed again with `gh run rerun <run> --failed`, and remove a draft that
 is left. A fault in the code needs a new version. Nothing in a published release can change except its text. A bad one can be deleted, and then no app
@@ -55,6 +57,7 @@ gh secret set NOTARY_KEY --env release < <the file>
 | `MACOS_CERTIFICATE` | The Developer ID Application certificate with its key, as a `.p12` in base64 | 29 January 2028 |
 | `MACOS_CERTIFICATE_PASSWORD` | The password of that file | |
 | `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | A Team Key of App Store Connect with the role Developer | When it is withdrawn at Apple |
+| `CERTUM_EMAIL`, `CERTUM_OTP` | The address of the account at Certum, and the secret in the QR code of SimplySign. Who has both can sign in the owner's name | With the certificate |
 | `UPDATE_PACKAGES_KEY` | The key of minisign for packages, without a password | Never. Without it no installed app accepts an update any more |
 
 [Apple's page](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) says how the

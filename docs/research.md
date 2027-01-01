@@ -1427,7 +1427,8 @@ Read on 29 December 2026 in Ollama's documentation. Nothing was run.
 
 ## Signing on Windows
 
-Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. Nothing is set up.
+Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. The owner chose Certum
+([ADR 0008](adr/0008-platforms-and-signing.md#signing-for-windows)).
 [Issue 31](https://github.com/Vernum-Projecten/wrensmith/issues/31) has the advice, more sellers with their
 prices, and the answers for the form of SignPath.
 
@@ -1463,6 +1464,12 @@ zero each time.
 More facts of 1 January 2027:
 
 - SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
+- jsign 7.7 of 15 December 2026 (Apache-2.0, since 2012) signs `.exe`, `.dll` and `.msi` with
+  [Certum's cloud](https://ebourg.github.io/jsign/#example-certumcloud). That part is new in this version. We read its two files
+  for it: it sends the address and a code of six digits to `cloudsign.webnotarius.pl`, and never the secret.
+- Certum shows the secret in a QR code, behind a link that
+  [works once and for 24 hours](https://files.certum.eu/documents/manual_en/SimplySign-Instruction-manual-iOS-6-1-2.pdf). A new
+  one comes from its help line. That page is about getting access back. None that we read says whether the same code can be seen again.
 - A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
 - [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
   is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
@@ -1612,7 +1619,11 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
   <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
-- An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
+- An attestation of GitHub gives SLSA 1.0 build level 2, and level 3 when a workflow that others only call builds and
+  attests. Read on 2027-01-01, with the requirements of SLSA 1.2.
+  <https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating>
+  <https://slsa.dev/spec/v1.2/build-requirements>
+- An immutable release locks its files and its tag.
   <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
 - WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7.0.1 is of 26 October
   2026. Its [terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) ask a fee only from who uses it in
