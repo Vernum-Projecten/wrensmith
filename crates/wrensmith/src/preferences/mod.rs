@@ -51,7 +51,7 @@ pub(crate) struct Before {
 }
 
 impl Before {
-    /// Reads the files. Only the start may call it, because it waits for the disk.
+    /// Reads the files. Call it outside the interface thread or at the start, because it waits for the disk.
     pub(crate) fn read(folders: &Folders) -> Self {
         let files = SettingsFiles::new(folders);
         // No project is open yet.

@@ -5,7 +5,7 @@
      https://docs.firegiant.com/wix/schema/wxs/ -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- The UpgradeCode never changes. Windows finds the older version by it. -->
-  <Package Name="Wrensmith" Manufacturer="Wrensmith contributors" Version="$(Version)" Language="1033"
+  <Package Name="$(Name)" Manufacturer="Wrensmith contributors" Version="$(Number)" Language="1033"
            UpgradeCode="E3694B75-FAD1-42E7-87F0-5C23A0C76B97" Scope="perUser" InstallerVersion="500">
     <!-- The old version goes last, so a failure before that leaves an app that works and can be removed. -->
     <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer version of Wrensmith is already installed." />

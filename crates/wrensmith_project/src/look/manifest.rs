@@ -32,6 +32,9 @@ pub(super) enum BuildScript {
     Off,
 }
 
+/// The most signs of a title.
+const LONGEST_TITLE: usize = 80;
+
 /// Where a dependency comes from.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Source {
@@ -69,6 +72,17 @@ impl Manifest {
     /// Returns the name of the package, or nothing when the file only holds a workspace.
     pub(super) fn name(&self) -> Option<&str> {
         self.package()?.get("name")?.as_str()
+    }
+
+    /// Returns what people call the game, when Wrensmith or a person wrote it down.
+    ///
+    /// Cargo leaves this table to other tools.
+    /// <https://doc.rust-lang.org/cargo/reference/manifest.html#the-metadata-table>
+    pub(super) fn title(&self) -> Option<String> {
+        let metadata = self.package()?.get("metadata")?.as_table_like()?;
+        let ours = metadata.get("wrensmith")?.as_table_like()?;
+        let title = ours.get("name")?.as_str()?.trim();
+        (!title.is_empty()).then(|| short(title))
     }
 
     pub(super) fn is_workspace(&self) -> bool {
@@ -233,4 +247,14 @@ fn texts(item: &Item) -> Vec<String> {
     let list = item.as_array().into_iter().flatten();
     list.filter_map(|value| value.as_str().map(ToOwned::to_owned))
         .collect()
+}
+
+/// Cuts a title that is too long for a window, a menu or a list.
+fn short(title: &str) -> String {
+    let mut signs = title.chars();
+    let mut short: String = signs.by_ref().take(LONGEST_TITLE).collect();
+    if signs.next().is_some() {
+        short.push('…');
+    }
+    short
 }

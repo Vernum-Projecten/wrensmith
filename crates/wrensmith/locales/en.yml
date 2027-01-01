@@ -314,6 +314,7 @@ editor_settings:
   not_used: "This does not work in your settings file, so “%{value}” is used."
   use_usual: "Use “%{value}”"
   "on": "On"
+  "off": "Off"
   normal: "Normal"
   general: "General"
   theme: "Theme"
@@ -344,6 +345,8 @@ editor_settings:
   this_version: "Version"
   look_for_versions: "Look for new versions"
   look_for_versions_what: "Once a day. It is the only thing that Wrensmith asks the internet by itself."
+  test_versions: "Also get test versions"
+  test_versions_what: "They come earlier and can have more faults."
   last_checked: "Last checked"
   # The tip of the button beside it, such as "Last checked: 30 January 2027 at 14:05".
   last_checked_at: "Last checked: %{when}"
@@ -580,6 +583,8 @@ work:
     folder: "There is a problem with the folder for downloads."
 
 updates:
+  # Stands where a version stands, such as "You have 0.3.0-rc.1, a test version of 0.3.0."
+  test_version: "%{version}, a test version of %{finished}"
   button:
     new: "Update to %{version}"
     percent: "Downloading %{percent}%"
@@ -602,6 +607,8 @@ updates:
     on: "Wrensmith %{version}. Checked on %{day}."
   new:
     title: "Wrensmith %{version} is here"
+    # Before the next sentence.
+    test: "It is a test version of %{finished} and can have more faults."
     about: "You have %{version}. Your projects stay on their version of Bevy."
     about_with_size: "You have %{version}. The download is %{size} MB. Your projects stay on their version of Bevy."
   all_releases: "All releases"
@@ -688,7 +695,10 @@ new_project:
   choose: "Choose…"
   git: "Start a Git repository"
   instructions: "Add instructions for AI tools"
-  place: "The project goes into %{folder}"
+  # Below the name of the game. The folder gets its name from it.
+  folder_is: "The folder is %{folder}"
+  # A field that is there only when the name of the game has no letter and no digit.
+  folder_name: "Name of the folder"
   # The tip of the button while Wrensmith works on it.
   is_making: "Wrensmith makes your project now."
   what: "A normal Rust project with Bevy %{version}. It also runs without Wrensmith, with cargo run in a terminal."
@@ -697,13 +707,7 @@ new_project:
   no_templates: "Wrensmith cannot make a project, because its own files are damaged. Install it again."
   problem:
     empty: "Give the project a name."
-    sign: "The name cannot have “%{sign}”. Use the letters a to z, digits, - and _."
-    space: "The name cannot have a space. Use - or _ in its place."
-    start: "The name has to begin with a letter."
-    too_long: "The name can have at most 64 signs."
-    word_of_rust: "This is a word of the Rust language. Choose another name."
-    taken_name: "Rust, Cargo, Bevy or Wrensmith uses this name. Choose another one."
-    windows: "Windows keeps this name for itself. Choose another one, so that the project opens on every system."
+    folder_name: "The folder needs a name too, with letters or digits."
     not_absolute: "Write the whole path of the folder, from the start of the disk."
     taken: "There is something with this name in the folder already. Choose another name or folder."
     not_a_folder: "This is a file. Choose a folder."

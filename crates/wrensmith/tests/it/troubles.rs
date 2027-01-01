@@ -245,25 +245,39 @@ fn typing_replaces_the_name_that_the_app_chose(cx: &mut TestAppContext) {
     write(&desk.games().join("my-game/notes.txt"), "").unwrap();
     start(&desk, cx);
     let window = click("new-project", cx);
-    wait_words("my-game-2", cx);
+    wait_words("The folder is my-game-2", cx);
     read(cx);
     VisualTestContext::from_window(window, cx).simulate_input("moon");
-    let place = shown(&desk, &desk.games().join("moon"));
-    wait_words(&place, cx);
+    wait_words("The folder is moon", cx);
 }
 
 #[gpui_kit::test]
-fn a_wrong_name_is_told_under_the_name(cx: &mut TestAppContext) {
+fn a_name_without_a_letter_asks_for_a_name_of_the_folder(cx: &mut TestAppContext) {
     let desk = new_desk();
     start(&desk, cx);
     let window = click("new-project", cx);
     read(cx);
-    VisualTestContext::from_window(window, cx).simulate_input("moon garden");
-    wait_words("The name cannot have a space", cx);
+    VisualTestContext::from_window(window, cx).simulate_input("?!");
+    wait_words("The folder needs a name too", cx);
     let problem = bounds("name-hint", window, cx).unwrap();
     let folder = bounds("choose", window, cx).unwrap();
     assert!(problem.bottom() <= folder.top());
-    // Escape leaves the page, also from a field.
+    press(window, "tab", cx);
+    VisualTestContext::from_window(window, cx).simulate_input("What now");
+    wait_words("The folder is what-now", cx);
+    press(window, "enter", cx);
+    let project = wait_id("project", cx);
+    assert!(desk.games().join("what-now/Cargo.toml").is_file());
+    let title = VisualTestContext::from_window(project, cx).window_title();
+    assert!(title.is_some_and(|title| title.starts_with("?! - ")));
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_page_for_a_new_project(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = click("new-project", cx);
+    read(cx);
     press(window, "escape", cx);
     wait_id("nothing-title", cx);
 }

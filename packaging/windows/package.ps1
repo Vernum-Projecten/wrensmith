@@ -62,11 +62,18 @@ foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'dxcompiler.dll', 'li
   if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
 }
 # During an update, Windows Installer replaces a program by the version inside it.
+# The one of a test version such as 0.3.0-beta.1 comes from crates/wrensmith/build/number.rs, and the package has the same.
+$number = (Get-Item (Join-Path $Programs 'wrensmith.exe')).VersionInfo.FileVersionRaw.ToString(3)
+if ($Version -notlike '*-*') { $number = $Version }
 foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe') {
   $told = (Get-Item (Join-Path $Programs $name)).VersionInfo
   $seen = "$($told.ProductName) $($told.ProductVersion), $($told.FileVersionRaw)"
-  if ($seen -ne "Wrensmith $Version, $Version.0") { throw "$name says '$seen' in its properties, and this is $Version" }
+  if ($seen -ne "Wrensmith $Version, $number.0") { throw "$name says '$seen' in its properties, and this is $Version" }
 }
+# The list of apps shows the number beside the name, and the number of a test version says nothing to a person.
+$called = if ($number -eq $Version) { 'Wrensmith' } else { "Wrensmith $Version" }
+# The page has no room for more than that.
+$title = if ($number -eq $Version) { "Install Wrensmith $Version" } else { $called }
 Add-Type -AssemblyName System.Drawing
 $Programs = (Resolve-Path $Programs).Path
 $Out = (New-Item -ItemType Directory -Force $Out).FullName
@@ -80,7 +87,7 @@ $size = [Math]::Ceiling((Get-ChildItem $Programs -Recurse -File | Measure-Object
 $made = Join-Path $Out "Wrensmith-$Version-windows-x86_64.msi"
 Invoke-Wix build @terms -arch x64 -pdbtype none -intermediatefolder $work -out $made `
   -ext (Join-Path $Tools 'ui\wixext7\WixToolset.UI.wixext.dll') `
-  -d "Version=$Version" -d "Programs=$Programs" -d "Icon=$icon" -d "Pictures=$work" -d "Terms=$work\terms.rtf" -d "Size=$size" `
+  -d "Version=$Version" -d "Number=$number" -d "Name=$called" -d "Title=$title" -d "Programs=$Programs" -d "Icon=$icon" -d "Pictures=$work" -d "Terms=$work\terms.rtf" -d "Size=$size" `
   (Join-Path $here 'wrensmith.wxs') (Join-Path $here 'pages.wxs')
 # These three ask for a value in the registry for each file, for users who take their profile to another
 # computer. This package is for one user, and its files stay in the part that never travels:

@@ -47,7 +47,7 @@ pub enum Found {
     /// It is a Cargo project without a game.
     NoGame(NoGame),
     /// One package is the game.
-    Game(Game),
+    Game(Box<Game>),
     /// More than one package can be the game, so ask the user.
     Several(Vec<Game>),
 }
@@ -66,6 +66,8 @@ pub enum NoGame {
 pub struct Game {
     /// The name of the package.
     pub name: Foreign<String>,
+    /// What people call the game. Without a name of its own that is the name of the package.
+    pub title: Foreign<String>,
     /// Its `Cargo.toml`.
     pub manifest: ProjectPath,
     /// The names of its programs.
@@ -195,17 +197,17 @@ fn choose(
         .iter()
         .position(|(folder, _)| folder.as_os_str().is_empty())
     {
-        return Found::Game(games.swap_remove(place).1);
+        return Found::Game(Box::new(games.swap_remove(place).1));
     }
     let defaults = workspace.workspace_list("default-members");
     let is_default = |folder: &Path| defaults.iter().any(|one| Path::new(one) == folder);
     let mut chosen = games.iter().filter(|(folder, _)| is_default(folder));
     if let (Some((_, game)), None) = (chosen.next(), chosen.next()) {
-        return Found::Game(game.clone());
+        return Found::Game(Box::new(game.clone()));
     }
     let mut games: Vec<Game> = games.into_iter().map(|(_, game)| game).collect();
     match (games.pop(), games.is_empty()) {
-        (Some(game), true) => Found::Game(game),
+        (Some(game), true) => Found::Game(Box::new(game)),
         (Some(game), false) => {
             games.push(game);
             Found::Several(games)
@@ -264,6 +266,7 @@ fn game(root: &ProjectRoot, folder: &Path, member: &Member, bevy: BevyInUse) -> 
         });
     (!programs.is_empty()).then_some(Game {
         name: name.into(),
+        title: manifest.title().unwrap_or_else(|| name.to_owned()).into(),
         manifest: root.resolve(folder.join(MANIFEST)).ok()?,
         programs: programs.into_iter().map(Foreign::from).collect(),
         default_program: default_program.map(Foreign::from),

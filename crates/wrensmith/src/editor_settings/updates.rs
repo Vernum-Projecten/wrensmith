@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The page "Updates": which version this is, and whether the app looks for a new one by itself.
+//! The page "Updates": which version this is, whether the app looks for a new one by itself, and whether test versions count.
 
 use std::time::SystemTime;
 
@@ -20,6 +20,7 @@ use gpui_kit::{
 };
 
 use super::row::{Row, divided};
+use crate::APP_NAME;
 use crate::language::Text;
 use crate::moments::{self, When};
 use crate::pieces::{WithTip, button};
@@ -35,11 +36,18 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
         is_wide: false,
         is_divided: !is_searching,
     };
+    let tests = Row {
+        setting: Name::TestVersions,
+        id: "test-versions",
+        name: Text::new("editor_settings.test_versions"),
+        what: Some(Text::new("editor_settings.test_versions_what")),
+        ..looks
+    };
     let version = line(
         "version",
         Text::new("editor_settings.this_version"),
         false,
-        |_| concat!("Wrensmith ", env!("CARGO_PKG_VERSION")).into(),
+        |_| format!("{APP_NAME} {}", updates::this_version()).into(),
         |cx| updates::update_button("update", updates::the(cx).read(cx)),
     );
     let checked = line(
@@ -72,6 +80,7 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
             group
                 .item(version)
                 .item(looks.item(looks_by_itself))
+                .item(tests.item(takes_test_versions))
                 .item(checked),
         )
 }
@@ -86,6 +95,14 @@ fn looks_by_itself(cx: &App) -> AnyElement {
         .accessibility_label(Text::new("editor_settings.look_for_versions"))
         .checked(preferences::current(cx).looks_for_updates())
         .on_change(|on, _, cx| preferences::change(Edit::Updates(*on), cx))
+        .into_any_element()
+}
+
+fn takes_test_versions(cx: &App) -> AnyElement {
+    Switch::new("updates-test-versions")
+        .accessibility_label(Text::new("editor_settings.test_versions"))
+        .checked(preferences::current(cx).takes_test_versions())
+        .on_change(|on, _, cx| preferences::change(Edit::TestVersions(*on), cx))
         .into_any_element()
 }
 

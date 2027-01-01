@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use wrensmith_project::Changed;
 use wrensmith_project::settings::{
     CARGO, CHECK_FOR_UPDATES, CONTRAST, Contrast, GIT, LANGUAGE, Language, Level, Place,
-    ProgramPlace, SetError, Settings, SettingsFiles, Shortcut, TEXT_SIZE, THEME, TextSize, Theme,
+    ProgramPlace, SetError, Settings, SettingsFiles, Shortcut, TEST_VERSIONS, TEXT_SIZE, THEME,
+    TextSize, Theme,
 };
 
 use crate::theme::{self, Brightness, InterfaceSize, Look};
@@ -23,6 +24,7 @@ pub(crate) struct Values {
     pub(crate) git: ProgramPlace,
     pub(crate) cargo: ProgramPlace,
     looks_for_updates: bool,
+    takes_test_versions: bool,
     /// By the permanent name of the command. A command with the keys of the app is not in it.
     pub(crate) shortcuts: BTreeMap<String, Shortcut>,
     chosen: BTreeSet<Name>,
@@ -39,6 +41,8 @@ pub(crate) enum Name {
     Cargo,
     /// Whether the app looks for new versions by itself.
     Updates,
+    /// Whether it also offers versions that people test.
+    TestVersions,
     /// All of them together, because they stand in one table and change in one step.
     Shortcuts,
 }
@@ -53,6 +57,7 @@ pub(crate) enum Edit {
     Git(ProgramPlace),
     Cargo(ProgramPlace),
     Updates(bool),
+    TestVersions(bool),
     Shortcuts(NewKeys),
     /// The value of the app counts again.
     PutBack(Name),
@@ -118,6 +123,7 @@ impl Name {
             Self::Git => GIT.name(),
             Self::Cargo => CARGO.name(),
             Self::Updates => CHECK_FOR_UPDATES.name(),
+            Self::TestVersions => TEST_VERSIONS.name(),
             Self::Shortcuts => "shortcuts",
         }
     }
@@ -133,6 +139,7 @@ impl Edit {
             Self::Git(_) => Name::Git,
             Self::Cargo(_) => Name::Cargo,
             Self::Updates(_) => Name::Updates,
+            Self::TestVersions(_) => Name::TestVersions,
             Self::Shortcuts(_) => Name::Shortcuts,
             Self::PutBack(name) => *name,
         }
@@ -147,6 +154,7 @@ impl Edit {
             Self::Git(place) => values.git = place.clone(),
             Self::Cargo(place) => values.cargo = place.clone(),
             Self::Updates(looks) => values.looks_for_updates = *looks,
+            Self::TestVersions(takes) => values.takes_test_versions = *takes,
             Self::Shortcuts(keys) => return keys.apply(values),
             Self::PutBack(name) => {
                 let of_the_app = Values::of(&Settings::default());
@@ -159,6 +167,9 @@ impl Edit {
                     Name::Cargo => values.cargo = of_the_app.cargo,
                     Name::Updates => {
                         values.looks_for_updates = of_the_app.looks_for_updates;
+                    }
+                    Name::TestVersions => {
+                        values.takes_test_versions = of_the_app.takes_test_versions;
                     }
                     Name::Shortcuts => values.shortcuts = of_the_app.shortcuts,
                 }
@@ -179,6 +190,7 @@ impl Edit {
             Self::Git(place) => files.set(Place::User, &GIT, place),
             Self::Cargo(place) => files.set(Place::User, &CARGO, place),
             Self::Updates(looks) => files.set(Place::User, &CHECK_FOR_UPDATES, looks),
+            Self::TestVersions(takes) => files.set(Place::User, &TEST_VERSIONS, takes),
             Self::Shortcuts(keys) => keys.save(files),
             Self::PutBack(Name::Theme) => files.reset(Place::User, &THEME),
             Self::PutBack(Name::Contrast) => files.reset(Place::User, &CONTRAST),
@@ -187,6 +199,7 @@ impl Edit {
             Self::PutBack(Name::Git) => files.reset(Place::User, &GIT),
             Self::PutBack(Name::Cargo) => files.reset(Place::User, &CARGO),
             Self::PutBack(Name::Updates) => files.reset(Place::User, &CHECK_FOR_UPDATES),
+            Self::PutBack(Name::TestVersions) => files.reset(Place::User, &TEST_VERSIONS),
             Self::PutBack(Name::Shortcuts) => {
                 let all_back = NewKeys {
                     all_back: true,
@@ -227,6 +240,7 @@ impl Values {
             (Name::Git, settings.level(&GIT)),
             (Name::Cargo, settings.level(&CARGO)),
             (Name::Updates, settings.level(&CHECK_FOR_UPDATES)),
+            (Name::TestVersions, settings.level(&TEST_VERSIONS)),
         ];
         let chosen = levels.into_iter().filter(|(_, at)| *at != Level::Default);
         let in_the_file = settings.shortcuts();
@@ -243,6 +257,7 @@ impl Values {
             git: settings.get(&GIT),
             cargo: settings.get(&CARGO),
             looks_for_updates: settings.get(&CHECK_FOR_UPDATES),
+            takes_test_versions: settings.get(&TEST_VERSIONS),
             shortcuts,
             chosen: chosen.map(|(name, _)| name).chain(has_shortcuts).collect(),
         }
@@ -264,6 +279,10 @@ impl Values {
         self.looks_for_updates
     }
 
+    pub(crate) const fn takes_test_versions(&self) -> bool {
+        self.takes_test_versions
+    }
+
     /// Returns the change that gives a setting this value.
     pub(super) fn edit(&self, name: Name) -> Edit {
         match name {
@@ -275,6 +294,7 @@ impl Values {
             Name::Git => Edit::Git(self.git.clone()),
             Name::Cargo => Edit::Cargo(self.cargo.clone()),
             Name::Updates => Edit::Updates(self.looks_for_updates),
+            Name::TestVersions => Edit::TestVersions(self.takes_test_versions),
             Name::Shortcuts => Edit::Shortcuts(NewKeys {
                 all_back: true,
                 keys: self.shortcuts.clone(),
@@ -415,6 +435,7 @@ mod tests {
             Edit::Git(program.clone()),
             Edit::Cargo(program),
             Edit::Updates(false),
+            Edit::TestVersions(true),
         ] {
             let mut values = of_the_app.clone();
             edit.apply(&mut values);

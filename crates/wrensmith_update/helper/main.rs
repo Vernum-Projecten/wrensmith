@@ -26,6 +26,7 @@ fn source() -> Option<Source> {
     Some(Source {
         address: parts.next()?,
         packages,
+        has_tests: false,
     })
 }
 

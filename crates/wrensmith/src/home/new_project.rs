@@ -23,7 +23,7 @@ use gpui_kit::{
 };
 use wrensmith_project::bevy;
 use wrensmith_project::create::{
-    CreateError, Created, NameError, NewProject, PlaceProblem, ProjectName, Template, templates,
+    CreateError, Created, NewProject, PlaceProblem, ProjectName, Template, templates,
 };
 
 use super::ShowProjects;
@@ -49,7 +49,7 @@ actions!(
 const CONTEXT: &str = "NewProject";
 
 /// The name that is there before the person chose one.
-const NAME: &str = "my-game";
+const NAME: &str = "My Game";
 /// The folder in the home folder that new projects go into.
 const FOLDER: &str = "games";
 /// So many numbers are tried behind that name.
@@ -58,7 +58,10 @@ const TRIES: u32 = 100;
 /// What stands in the way of a new project.
 #[derive(Debug)]
 enum Problem {
-    Name(NameError),
+    /// The game has no name.
+    NoName,
+    /// The folder cannot have its name from the game, and has none of its own.
+    NoFolderName,
     Place(PlaceProblem),
     /// It is not about what the person typed.
     Other(CreateError),
@@ -67,7 +70,6 @@ enum Problem {
 impl From<CreateError> for Problem {
     fn from(error: CreateError) -> Self {
         match error {
-            CreateError::Name(why) => Self::Name(why),
             CreateError::Place(why) => Self::Place(why),
             error => Self::Other(error),
         }
@@ -83,6 +85,8 @@ pub(super) struct NewProjectPage {
     templates: Vec<Template>,
     chosen: usize,
     name: Entity<InputState>,
+    /// The name of the folder, for a game whose own name has no letter.
+    folder_name: Entity<InputState>,
     folder: Entity<InputState>,
     wants_git: bool,
     wants_instructions: bool,
@@ -97,7 +101,7 @@ pub(super) struct NewProjectPage {
     /// Looks at the place that the person typed. Another one takes its place.
     checks: Task<()>,
     asks: Option<Task<()>>,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 impl NewProjectPage {
@@ -113,17 +117,21 @@ impl NewProjectPage {
             .map(|parent| words::folder(parent, home.as_deref()));
         let named = place.clone().zip(parent.clone());
         let name = cx.new(|cx| InputState::new(window, cx).default_value(NAME));
+        let folder_name = cx.new(|cx| InputState::new(window, cx));
         let folder =
             cx.new(|cx| InputState::new(window, cx).default_value(place.unwrap_or_default()));
         // Nobody chose this name, so the page takes one that is free.
         let free = move || {
             let parent = parent?;
             let template = templates().ok()?.into_iter().next()?;
-            let numbered = (2..TRIES).map(|number| format!("{NAME}-{number}"));
+            let numbered = (2..TRIES).map(|number| format!("{NAME} {number}"));
             let mut tried = std::iter::once(NAME.to_owned()).chain(numbered);
-            tried.find(|name| {
-                let name = ProjectName::new(name);
-                name.is_ok_and(|name| project(name, &parent, &template, true).check().is_ok())
+            tried.find(|title| {
+                let name = ProjectName::suggested(title);
+                name.is_some_and(|name| {
+                    let project = project(title, name, &parent, &template, true);
+                    project.check().is_ok()
+                })
             })
         };
         let free = tasks::on_own_thread("name", free, cx);
@@ -147,9 +155,11 @@ impl NewProjectPage {
             chosen: 0,
             _changes: [
                 cx.subscribe(&name, Self::changed),
+                cx.subscribe(&folder_name, Self::changed),
                 cx.subscribe(&folder, Self::changed),
             ],
             name,
+            folder_name,
             folder,
             wants_git: true,
             wants_instructions: true,
@@ -175,8 +185,26 @@ impl NewProjectPage {
         cx.notify();
     }
 
-    fn typed_name(&self, cx: &App) -> Result<ProjectName, NameError> {
-        ProjectName::new(self.name.read(cx).value().trim())
+    /// Returns what people call the game.
+    fn title(&self, cx: &App) -> String {
+        self.name.read(cx).value().trim().to_owned()
+    }
+
+    /// Says whether nothing of the name of the game can be in the name of a folder.
+    fn needs_folder_name(&self, cx: &App) -> bool {
+        let title = self.title(cx);
+        !title.is_empty() && ProjectName::suggested(&title).is_none()
+    }
+
+    /// Returns the name of the folder and the package.
+    fn project_name(&self, cx: &App) -> Result<ProjectName, Problem> {
+        let title = self.title(cx);
+        if title.is_empty() {
+            return Err(Problem::NoName);
+        }
+        ProjectName::suggested(&title)
+            .or_else(|| ProjectName::suggested(&self.folder_name.read(cx).value()))
+            .ok_or(Problem::NoFolderName)
     }
 
     fn parent(&self, cx: &App) -> PathBuf {
@@ -196,21 +224,24 @@ impl NewProjectPage {
     /// Finds out what is in the way of what the person typed.
     fn check(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        let name = match self.typed_name(cx) {
+        let name = match self.project_name(cx) {
             Ok(name) => name,
             Err(why) => {
-                self.problem = Some(Problem::Name(why));
+                self.problem = Some(why);
                 self.checks = Task::ready(());
                 return;
             }
         };
-        if matches!(self.problem, Some(Problem::Name(_))) {
+        if matches!(self.problem, Some(Problem::NoName | Problem::NoFolderName)) {
             self.problem = None;
         }
-        let (parent, template) = (self.parent(cx), self.templates.get(self.chosen).cloned());
+        let (title, parent) = (self.title(cx), self.parent(cx));
+        let template = self.templates.get(self.chosen).cloned();
         let check = move || {
             let template = template?;
-            project(name, &parent, &template, true).check().err()
+            project(&title, name, &parent, &template, true)
+                .check()
+                .err()
         };
         let checked = tasks::on_own_thread("place", check, cx);
         self.checks = cx.spawn(async move |this, cx| {
@@ -228,17 +259,19 @@ impl NewProjectPage {
         if self.is_making {
             return;
         }
-        let Ok(name) = self.typed_name(cx) else {
+        let Ok(name) = self.project_name(cx) else {
             return self.check(cx);
         };
         let Some(template) = self.templates.get(self.chosen).cloned() else {
             return;
         };
         let (parent, with_instructions) = (self.parent(cx), self.wants_instructions);
-        let (title, wants_git) = (name.to_string(), self.wants_git);
+        let (title, package, wants_git) = (self.title(cx), name.to_string(), self.wants_git);
         self.is_making = true;
         cx.notify();
-        let create = move || project(name, &parent, &template, with_instructions).create();
+        let of_game = title.clone();
+        let create =
+            move || project(&of_game, name, &parent, &template, with_instructions).create();
         let making = tasks::on_own_thread("new project", create, cx);
         let report = Running::begin_unseen(begins(&title), now(), cx);
         // It is finished also when the person leaves the page, so it always opens.
@@ -247,7 +280,7 @@ impl NewProjectPage {
             cx.update(|cx| match made {
                 Ok(created) => {
                     report.end(done(title.clone()), cx);
-                    opening::open_new(&created, title, wants_git, cx);
+                    opening::open_new(&created, package, title, wants_git, cx);
                 }
                 Err(error) => {
                     tracing::warn!("a project was not made");
@@ -322,20 +355,37 @@ impl NewProjectPage {
     }
 
     fn form(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let of_name = self.problem.as_ref();
-        let of_name = of_name.filter(|problem| matches!(problem, Problem::Name(_)));
-        let of_name =
-            of_name.map(|problem| hint("name-hint", problem_words(problem), cx.theme().danger));
-        let problem = self.problem.as_ref().map(problem_words);
-        let has_bad_name = of_name.is_some();
-        let place = self.parent(cx).join(self.name.read(cx).value().trim());
-        let place = words::folder(&place, self.home.as_deref());
-        let (words, is_problem) = match problem {
-            Some(problem) => (problem, true),
-            None => (
-                Text::new("new_project.place").with(&[("folder", &place)]),
-                false,
+        let of_name = match self.project_name(cx) {
+            Ok(name) => hint(
+                "name-hint",
+                Text::new("new_project.folder_is").with(&[("folder", name.as_str())]),
+                cx.theme().muted_foreground,
             ),
+            Err(why) => hint("name-hint", problem_words(&why), cx.theme().danger),
+        };
+        let problem = self.problem.as_ref();
+        let of_place =
+            problem.filter(|why| !matches!(why, Problem::NoName | Problem::NoFolderName));
+        let of_place = of_place.map(|why| hint("hint", problem_words(why), cx.theme().danger));
+        let name = field(
+            "name-label",
+            Text::new("new_project.name"),
+            Input::new(&self.name)
+                .bg_field(cx)
+                .aria_label(Text::new("new_project.name")),
+        );
+        // The words about the folder stand below the field that they come from.
+        let names = if self.needs_folder_name(cx) {
+            let folder_name = field(
+                "folder-name-label",
+                Text::new("new_project.folder_name"),
+                Input::new(&self.folder_name)
+                    .bg_field(cx)
+                    .aria_label(Text::new("new_project.folder_name")),
+            );
+            [Some(name), Some(folder_name.child(of_name))]
+        } else {
+            [Some(name.child(of_name)), None]
         };
         let git = Checkbox::new("git")
             .label(SharedString::from(Text::new("new_project.git")))
@@ -356,41 +406,27 @@ impl NewProjectPage {
         v_flex()
             .w_full()
             .gap_4()
+            .children(names.into_iter().flatten())
             .child(
                 field(
-                    "name-label",
-                    Text::new("new_project.name"),
-                    Input::new(&self.name)
-                        .bg_field(cx)
-                        .aria_label(Text::new("new_project.name")),
+                    "folder-label",
+                    Text::new("new_project.folder"),
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .flex_wrap()
+                        .w_full()
+                        .gap_2()
+                        .child(
+                            gpui_kit::div().flex_1().min_w(rems(12.)).child(
+                                Input::new(&self.folder)
+                                    .bg_field(cx)
+                                    .aria_label(Text::new("new_project.folder")),
+                            ),
+                        )
+                        .child(choose),
                 )
-                .children(of_name),
+                .children(of_place),
             )
-            .child(field(
-                "folder-label",
-                Text::new("new_project.folder"),
-                h_flex()
-                    .flex_row_dir(cx)
-                    .flex_wrap()
-                    .w_full()
-                    .gap_2()
-                    .child(
-                        gpui_kit::div().flex_1().min_w(rems(12.)).child(
-                            Input::new(&self.folder)
-                                .bg_field(cx)
-                                .aria_label(Text::new("new_project.folder")),
-                        ),
-                    )
-                    .child(choose),
-            ))
-            .when(!has_bad_name, |this| {
-                let colour = if is_problem {
-                    cx.theme().danger
-                } else {
-                    cx.theme().muted_foreground
-                };
-                this.child(hint("hint", words, colour))
-            })
             .child(git)
             .child(instructions)
     }
@@ -424,12 +460,14 @@ fn field(id: &'static str, name: Text, input: impl IntoElement) -> Div {
 }
 
 fn project<'a>(
+    title: &'a str,
     name: ProjectName,
     parent: &'a Path,
     template: &'a Template,
     instructions_for_ai: bool,
 ) -> NewProject<'a> {
     NewProject {
+        title,
         name,
         parent,
         template,
@@ -498,21 +536,8 @@ fn failed(name: String, why: SharedString) -> End {
 
 fn problem_words(problem: &Problem) -> SharedString {
     match problem {
-        Problem::Name(why) => match why {
-            NameError::Empty => Text::new("new_project.problem.empty").into(),
-            NameError::Sign(sign) if sign.is_whitespace() => {
-                Text::new("new_project.problem.space").into()
-            }
-            NameError::Sign(sign) => {
-                let sign = wrensmith_project::Foreign::from(sign.to_string()).to_string();
-                Text::new("new_project.problem.sign").with(&[("sign", &sign)])
-            }
-            NameError::Start => Text::new("new_project.problem.start").into(),
-            NameError::TooLong => Text::new("new_project.problem.too_long").into(),
-            NameError::WordOfRust => Text::new("new_project.problem.word_of_rust").into(),
-            NameError::Taken => Text::new("new_project.problem.taken_name").into(),
-            NameError::KeptByWindows => Text::new("new_project.problem.windows").into(),
-        },
+        Problem::NoName => Text::new("new_project.problem.empty").into(),
+        Problem::NoFolderName => Text::new("new_project.problem.folder_name").into(),
         Problem::Place(why) => match why {
             PlaceProblem::NotAbsolute(_) => Text::new("new_project.problem.not_absolute").into(),
             PlaceProblem::Taken(_) => Text::new("new_project.problem.taken").into(),

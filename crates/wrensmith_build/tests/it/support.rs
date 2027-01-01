@@ -184,7 +184,7 @@ impl App {
 /// Returns the one game in a folder.
 pub(crate) fn the_game(folder: &Path) -> Result<Game, Box<dyn Error>> {
     match look_at(folder)?.found {
-        Found::Game(game) => Ok(game),
+        Found::Game(game) => Ok(*game),
         other => Err(format!("{other:?}").into()),
     }
 }

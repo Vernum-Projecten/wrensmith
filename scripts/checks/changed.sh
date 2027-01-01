@@ -22,7 +22,7 @@ decide() {
       # Nothing uses the engine as a library. It uses these two itself.
       crates/wrensmith_engine/*) engine=1 ;;
       # Both programs get their version on Windows from these.
-      crates/wrensmith/build/resource.rs | crates/wrensmith/build/version.rc) rust=1 engine=1 ;;
+      crates/wrensmith/build/number.rs | crates/wrensmith/build/resource.rs | crates/wrensmith/build/version.rc) rust=1 engine=1 ;;
       crates/wrensmith_link/* | crates/wrensmith_project/*) rust=1 engine=1 ;;
       # The app holds the logo.
       crates/* | docs/design/brand/*) rust=1 ;;

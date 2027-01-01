@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Prints the version of the app, which stands in Cargo.toml and nowhere else. It is three numbers, because Windows
-# would take 0.1.0-rc.1 and 0.1.0-rc.2 for the same one.
+# Prints the version of the app, which stands in Cargo.toml and nowhere else. It is three numbers. Only before a version that
+# ends with 0, people can test one such as 0.3.0-beta.1 (crates/wrensmith/build/number.rs).
 #   version.sh
+#   version.sh --deb [<version>]   in the form of Debian, where 0.3.0~beta.1 comes before 0.3.0
 #   version.sh --check <folder>   asks both programs in a folder whether they are this version
 #   version.sh --test <0.0.N> [<folder>]   gives the source here the version of a trial
 # The check starts the programs, so it belongs in the job that builds them, and never beside a secret.
@@ -12,8 +13,8 @@ set -euo pipefail
 version_of() {
   local version
   version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$1")"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-    || { echo "error: the version in Cargo.toml has to look like 0.1.0" >&2; return 1; }
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.([0-9]+|0-(alpha|beta|rc)\.[1-9][0-9]{0,2})$ ]] \
+    || { echo "error: the version in Cargo.toml has to look like 0.1.0 or 0.3.0-beta.1" >&2; return 1; }
   printf '%s\n' "$version"
 }
 
@@ -42,6 +43,12 @@ test_version() {
   rm "$file"
 }
 
+if [[ "${1:-}" = --deb ]]; then
+  version="${2:-"$(version_of "$(dirname "$0")/../Cargo.toml")"}"
+  # https://www.debian.org/doc/debian-policy/ch-controlfields.html#version
+  tr - '~' <<< "$version"
+  exit
+fi
 if [[ "${1:-}" = --check ]]; then
   check "${2:?which folder}" "$(version_of "$(dirname "$0")/../Cargo.toml")"
   exit

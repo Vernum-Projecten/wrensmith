@@ -23,17 +23,20 @@ pub struct Source {
     pub address: String,
     /// Who may sign a package.
     pub packages: Keys,
+    /// Whether test versions count, such as 0.3.0-beta.1.
+    pub has_tests: bool,
 }
 
 impl Source {
-    /// Returns where Wrensmith has its releases. GitHub gives the newest hundred.
+    /// Returns where Wrensmith has its releases, with or without test versions. GitHub gives the newest hundred.
     #[must_use]
-    pub fn of_wrensmith() -> Self {
+    pub fn of_wrensmith(has_tests: bool) -> Self {
         Self {
             address:
                 "https://api.github.com/repos/Vernum-Projecten/wrensmith/releases?per_page=100"
                     .to_owned(),
             packages: Keys::of_packages(),
+            has_tests,
         }
     }
 
@@ -162,6 +165,7 @@ mod tests {
             source: Source {
                 address: String::new(),
                 packages: Keys::of_packages(),
+                has_tests: false,
             },
             folders: Folders::inside(folder.path(), Build::Release),
             installed: None,

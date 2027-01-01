@@ -8,9 +8,12 @@ use std::time::SystemTime;
 
 use wrensmith_process::Programs;
 use wrensmith_project::Folders;
+use wrensmith_project::settings::TEST_VERSIONS;
 use wrensmith_update::{
     Asked, Keeper, Next, Problem, Setup, Source, State, TEAM, TRIAL, Updates, Version,
 };
+
+use crate::preferences::Before;
 
 /// Looks for a new version and installs it. The app has [`Updates`], and a check of the app can have
 /// something that asks nobody.
@@ -29,6 +32,8 @@ pub trait Updater: Send + Sync {
     fn was_seen(&self);
     /// Asks for the newest version.
     fn check(&self, asked: Asked, now: SystemTime);
+    /// Says whether test versions count from now on.
+    fn take_test_versions(&self, takes: bool);
     /// Gets the version on offer ready.
     fn download(&self);
     /// Stops the download.
@@ -71,6 +76,10 @@ impl Updater for Updates {
 
     fn check(&self, asked: Asked, now: SystemTime) {
         Self::check(self, asked, now);
+    }
+
+    fn take_test_versions(&self, takes: bool) {
+        Self::take_test_versions(self, takes);
     }
 
     fn download(&self) {
@@ -126,8 +135,10 @@ impl NewUpdater {
         let version: Version = env!("CARGO_PKG_VERSION").parse().ok()?;
         let folders = folders.clone();
         Some(Self::new(move |programs, tell| {
+            // What a person changes from now on comes through the updater.
+            let has_tests = Before::read(&folders).says(&TEST_VERSIONS);
             let setup = Setup {
-                source: Source::of_wrensmith(),
+                source: Source::of_wrensmith(has_tests),
                 version: version.clone(),
                 folders: folders.clone(),
                 installed: None,

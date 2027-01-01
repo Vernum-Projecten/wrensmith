@@ -159,7 +159,11 @@ pub(crate) mod macos {
     pub(super) fn place(app: &Path, version: &str) -> Result<(), Box<dyn Error>> {
         let work = tempfile::tempdir()?;
         let sealed = work.path().join("Wrensmith.app");
-        frame(&sealed, version)?;
+        // As `packaging/macos/package.sh` does it, because Apple allows only three numbers.
+        let numbers = version
+            .split_once('-')
+            .map_or(version, |(numbers, _)| numbers);
+        frame(&sealed, numbers)?;
         fs::write(super::heart(&sealed), super::contents(version))?;
         tool("codesign", &["--force", "--sign", "-", text(&sealed)?])?;
         // Here the notary's ticket stands in a real app. The seal does not name it.

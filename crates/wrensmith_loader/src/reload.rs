@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::asset::{AssetEvent, AssetId, AssetPath, AssetServer, Assets, Handle};
+use bevy::ecs::change_detection::Mut;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::name::Name;
@@ -21,6 +22,9 @@ use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::reflect::TypeRegistry;
 use bevy::scene::{ResolvedScene, ScenePatch};
+use bevy::world_serialization::{
+    DynamicWorldRoot, WorldAssetRoot, WorldInstance, WorldInstanceSpawner,
+};
 use tracing::info;
 
 use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
@@ -256,6 +260,11 @@ fn change(
     let gone = changed.iter().copied();
     let gone = gone.filter(|kind| !is_there(*kind) && !stays.contains(kind));
     let gone: Vec<TypeId> = gone.collect();
+    if gone.contains(&TypeId::of::<WorldAssetRoot>())
+        || gone.contains(&TypeId::of::<DynamicWorldRoot>())
+    {
+        remove_model(world, entity);
+    }
     for kind in &gone {
         if let Some(kind) = registry.get_type_data::<ReflectComponent>(*kind)
             && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -277,6 +286,19 @@ fn change(
         }
     }
     (!gone.is_empty() || !again.is_empty(), again)
+}
+
+/// Removes the things of a model. Bevy only forgets them when the component with the model goes, so this comes first.
+/// `WorldInstance` stays, because Bevy finds with it what to forget.
+fn remove_model(world: &mut World, entity: Entity) {
+    let Some(model) = world.get::<WorldInstance>(entity).map(|model| **model) else {
+        return;
+    };
+    if world.contains_resource::<WorldInstanceSpawner>() {
+        world.resource_scope(|world, mut models: Mut<'_, WorldInstanceSpawner>| {
+            models.despawn_instance_sync(world, &model);
+        });
+    }
 }
 
 /// Puts what is in a thing in the order of the file, before what the game added.

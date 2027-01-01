@@ -4,6 +4,7 @@
 //! What every window of the app has in common, and the commands that act on a window.
 
 mod main_window;
+mod menu_row;
 pub(crate) mod places;
 pub(crate) mod questions;
 pub(crate) mod reading;

@@ -193,7 +193,7 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
         ("interface.text_size = 1.5", "a whole number"),
         ("interface.language = \"hunter 2\"", "a language tag"),
         ("updates.check = \"hunter2\"", "true or false"),
-        ("updates = \"hunter2\"", "a table"),
+        ("updates.test_versions = 1", "true or false"),
     ] {
         setup.write(At::User, text)?;
         let settings = setup.read();
@@ -203,6 +203,17 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
         };
         assert!(found.to_string().contains(reason), "{text}: {found}");
         assert!(!format!("{problem:?}").contains("hunter"), "{text}");
+    }
+    // Both settings of the table hear it.
+    setup.write(At::User, "updates = \"hunter2\"")?;
+    let settings = setup.read();
+    assert_eq!(settings.problems().len(), 2);
+    for problem in settings.problems() {
+        let ProblemKind::Value { reason, .. } = &problem.kind else {
+            return Err(format!("{problem:?}").into());
+        };
+        assert!(reason.to_string().contains("a table"), "{reason}");
+        assert!(!format!("{problem:?}").contains("hunter"));
     }
     Ok(())
 }

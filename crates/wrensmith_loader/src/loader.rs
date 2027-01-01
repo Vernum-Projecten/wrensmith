@@ -3,20 +3,19 @@
 
 //! The loader of Bevy for a scene file.
 
-use std::any::TypeId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::sync::{Arc, Weak};
 
 use bevy::asset::io::Reader;
-use bevy::asset::{AssetLoader, AssetPath, AssetServer, LoadContext, ReflectAsset, ReflectHandle};
+use bevy::asset::{AssetLoader, AssetPath, AssetServer, LoadContext};
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::{FromWorld, World};
 use bevy::reflect::TypePath;
 use bevy::scene::ScenePatch;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use wrensmith_bsn::Mistake;
 
 use crate::build::FileScene;
@@ -148,10 +147,9 @@ impl AssetLoader for BsnLoader {
         reader.read_to_end(&mut bytes).await?;
         let path = context.path().clone_owned();
         let sources = self.read_all(&path, bytes, context).await?;
-        let no_loader = self.kinds_without_loader().await?;
         let flat = {
             let registry = self.registry.read();
-            Flat::of(&path, &sources, &registry, self.files_of(&path)?, no_loader)?
+            Flat::of(&path, &sources, &registry, self.files_of(&path)?)?
         };
         tell(&path, &flat.left_out);
         Ok(ScenePatch {
@@ -173,6 +171,12 @@ impl AssetLoader for BsnLoader {
 /// So a part of Bevy that is not there is no mistake.
 fn tell(path: &AssetPath<'_>, left_out: &Notes) {
     let notes = left_out.list.iter();
+    let (not_loaded, notes): (Vec<_>, Vec<_>) = notes.partition(|it| it.why == Why::NoLoader);
+    let files: BTreeSet<&str> = not_loaded.iter().map(|it| &*it.what).collect();
+    if !files.is_empty() {
+        warn!("{path}: nothing in this program loads {files:?}, so they are left out");
+    }
+    let notes = notes.into_iter();
     let (of_bevy, others): (Vec<_>, Vec<_>) = notes.partition(|it| it.is_part_of_bevy());
     for left_out in others {
         error!("{left_out}");
@@ -235,27 +239,6 @@ impl BsnLoader {
         }
         check_circles(path, &sources)?;
         Ok(sources)
-    }
-
-    /// Finds the kinds of files that nothing in this program loads. Bevy ends a program that asks for one.
-    async fn kinds_without_loader(&self) -> Result<HashSet<TypeId>, BsnLoaderError> {
-        let server = self.server()?;
-        let asked: BTreeSet<TypeId> = {
-            let registry = self.registry.read();
-            let handles = registry.iter_with_data::<ReflectHandle>();
-            let kinds = handles.map(|(_, handle)| handle.asset_type_id());
-            // A plugin that brings files of its own says so here, with or without a loader.
-            let is_there = |kind| registry.get_type_data::<ReflectAsset>(kind).is_some();
-            kinds.filter(|kind| !is_there(*kind)).collect()
-        };
-        let mut missing = HashSet::new();
-        for kind in asked {
-            let loader = server.get_asset_loader_with_asset_type_id(kind);
-            if loader.await.is_err() {
-                missing.insert(kind);
-            }
-        }
-        Ok(missing)
     }
 
     /// Reads a scene in a scene. A problem comes with whether the file itself did not come.

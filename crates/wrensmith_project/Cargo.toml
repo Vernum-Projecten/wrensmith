@@ -17,6 +17,8 @@ build = "build.rs"
 [dependencies]
 # Saves from an open folder, so that nothing lands in another one that takes its place.
 cap-std.workspace = true
+# Writes the name of a game with the letters that the name of a package can have.
+deunicode.workspace = true
 getrandom.workspace = true
 gix-config = { workspace = true, features = ["sha1"] }
 glob.workspace = true

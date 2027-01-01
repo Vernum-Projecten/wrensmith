@@ -19,8 +19,8 @@ yet, so there is no old way to support.
 
 1. **The app asks the
    [REST API of GitHub](https://docs.github.com/en/rest/releases/releases?apiVersion=2022-11-28#list-releases)** for the
-   releases of our repository. It takes the newest version that is no draft and no test, and that has a package for
-   this computer with its signature. It shows the text of each release since its own.
+   releases of our repository. It takes the newest version that is no draft and that has a package for
+   this computer with its signature. [Test versions](#test-versions) count only for who wants them. It shows the text of each release since its own.
 2. **One key signs the packages.** The signature lies beside each package that the app looks for, and names the version and
    the file. The `.dmg` has none, because only people take it, and macOS checks the signature of Apple. A person installs
    the `.deb`, and its signature stays because 0.1.0 offers no version without one. The app never installs a package without it, never goes back to an older version, and asks before it installs.
@@ -43,6 +43,21 @@ yet, so there is no old way to support.
    file, so the release has no list of our own.
 8. **The real app updates itself in a trial** on all three systems before a release that changed something there. A key of
    that run signs it, and a server on the same computer answers as GitHub does.
+
+## Test versions
+
+Since 1 January 2027, for the first release after 0.1.0. A version such as 0.3.0-beta.1 is a
+[pre-release of GitHub](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository),
+with the order of [Semantic Versioning](https://semver.org/#spec-item-11).
+
+- **One switch for all of them,** which is off at first. `alpha`, `beta` and `rc` are only words in the number.
+- **The app never goes back.** Who turns the switch off keeps the test version, and gets the next finished one.
+- **Only a version that ends with 0 has test versions.** Windows compares three numbers and no words, and there is no
+  place between 0.3.0 and 0.3.1. So 0.3.0-beta.1 is 0.2.55001 there, and each finished version keeps its own number.
+- **They are signed, tried and proved like every release.**
+
+The other way was a number with room for every version, such as 0.3.999 for 0.3.0. Then the list of apps in Windows would show
+that number for the versions that everybody has.
 
 ## SLSA Build Level 3
 

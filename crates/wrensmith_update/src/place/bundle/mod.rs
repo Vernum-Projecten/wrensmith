@@ -106,7 +106,9 @@ pub(super) fn check(
         .into();
     words.push(path(&new.join("Contents/Info.plist"))?);
     let found = run(programs, PLUTIL, words)?.output;
-    if found.trim().parse::<Version>().ok().as_ref() != Some(version) {
+    // Apple allows only three numbers there. The seal names the rest of a test version, and so does the app when it starts.
+    let numbers = Version::new(version.major, version.minor, version.patch);
+    if found.trim().parse::<Version>().ok() != Some(numbers) {
         let found = found.trim();
         return Err(Problem::NotTrusted(
             format!("the app in the package is version {found:?}, and not {version}").into(),

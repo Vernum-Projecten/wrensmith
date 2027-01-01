@@ -157,7 +157,7 @@ const PAGES: [&[Name]; 4] = [
     &[Name::Theme, Name::Contrast, Name::Size, Name::Language],
     &[Name::Shortcuts],
     &[Name::Git, Name::Cargo],
-    &[Name::Updates],
+    &[Name::Updates, Name::TestVersions],
 ];
 
 impl Render for SettingsWindow {

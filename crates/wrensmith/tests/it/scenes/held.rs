@@ -38,6 +38,7 @@ fn nothing_in_the_app_waits_for_an_engine_that_hangs(cx: &mut TestAppContext) {
     // The engine hangs with this one.
     key_down("z", window, cx);
     let began = Instant::now();
+    let mut done = 0;
     for step in 0..MANY {
         // From then on the clicks are for the words over the view, and the engine gets none of them.
         if says_that_it_is_silent(window, cx) {
@@ -47,6 +48,7 @@ fn nothing_in_the_app_waits_for_an_engine_that_hangs(cx: &mut TestAppContext) {
         let mut person = VisualTestContext::from_window(window, cx);
         person.simulate_mouse_move(at, None, none);
         person.simulate_click(at, none);
+        done = step.saturating_add(1);
     }
     choose("other.bsn", window, cx);
     go_to("island.bsn", window, cx);
@@ -56,6 +58,8 @@ fn nothing_in_the_app_waits_for_an_engine_that_hangs(cx: &mut TestAppContext) {
     go_to("other.bsn", window, cx);
     act(window, "panel::CloseTab", cx);
     let took = began.elapsed();
+    // A slow computer does too few to fill the queue, and then a wait for room in it stays unseen.
+    eprintln!("{done} clicks while the engine was silent, in {took:?}");
     assert!(took < LIMIT, "{took:?}");
     fs::write(desk.path("programs/goes-on"), "").unwrap();
     wait_for("the picture", cx, draws("island.bsn"));

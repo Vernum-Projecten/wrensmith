@@ -270,7 +270,7 @@ fn remember(desk: &Desk, folders: &[(PathBuf, &str, i64)]) -> Made {
     let now = jiff::Timestamp::now();
     for (folder, name, minutes) in folders.iter().rev() {
         let then = now - jiff::SignedDuration::from_mins(*minutes);
-        file.opened(&ProjectRoot::open(folder)?, name, then)?;
+        file.opened(&ProjectRoot::open(folder)?, name, name, then)?;
     }
     Ok(())
 }
@@ -376,13 +376,10 @@ fn new_project(to: &Path) -> Made {
     let window = scene.window().ok_or("no window")?;
     scene.cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        for key in ["end", "space"] {
-            window.press(key, cx);
-        }
-        window.input("x", cx);
+        window.input("?!", cx);
     })?;
     scene.cx.run_until_parked();
-    scene.draw("new-wrong-name", to)
+    scene.draw("new-folder-name", to)
 }
 
 fn refusals(to: &Path) -> Made {

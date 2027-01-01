@@ -522,6 +522,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     let place = Place::new()?;
     let templates = wrensmith_project::create::templates()?;
     let mut new = wrensmith_project::create::NewProject {
+        title: "First",
         name: wrensmith_project::create::ProjectName::new("first")?,
         parent: place.around.path(),
         template: templates.first().ok_or("no template")?,

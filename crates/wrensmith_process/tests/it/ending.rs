@@ -149,38 +149,45 @@ fn a_program_that_the_system_cannot_start_is_said() -> Answer {
     Ok(())
 }
 
+/// Opens a new file as the only program, as soon as the virus scanner of Windows has read it.
+#[cfg(windows)]
+fn alone(file: &std::path::Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    let begun = std::time::Instant::now();
+    loop {
+        let mut alone = std::fs::File::options();
+        match alone.write(true).share_mode(0).open(file) {
+            Err(_) if begun.elapsed() < Duration::from_secs(20) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            opened => return opened,
+        }
+    }
+}
+
 /// An installer or a virus scanner can hold the file for a moment. Nothing is wrong with the program then.
 #[cfg(windows)]
 #[test]
 fn a_file_that_another_program_holds_can_be_tried_again() -> Answer {
-    use std::os::windows::fs::OpenOptionsExt as _;
     use wrensmith_process::StartError;
 
     let app = App::new()?;
     let programs = app.open()?;
     let file = app.path("tool.exe");
     std::fs::copy(r"C:\Windows\System32\whoami.exe", &file)?;
-    // The virus scanner of Windows may still read the new file.
-    let begun = std::time::Instant::now();
-    let alone = loop {
-        let mut alone = std::fs::File::options();
-        match alone.write(true).share_mode(0).open(&file) {
-            Err(_) if begun.elapsed() < Duration::from_secs(20) => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            opened => break opened?,
-        }
-    };
+    let held = alone(&file)?;
     let started = programs.start(app.start(&file)?);
     assert!(
         matches!(started, Err(StartError::NoAnswer(_))),
         "{started:?}"
     );
-    drop(alone);
+    drop(held);
     drop(programs.start(app.start(&file)?)?);
 
     let broken = app.path("broken.exe");
     std::fs::write(&broken, "no program")?;
+    drop(alone(&broken)?);
     let started = programs.start(app.start(&broken)?);
     assert!(
         matches!(started, Err(StartError::DidNotStart { .. })),

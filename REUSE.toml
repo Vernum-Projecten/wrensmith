@@ -9,6 +9,7 @@ version = 1
 path = [
     "crates/**/proptest-regressions/**",
     "crates/wrensmith/src/scenes/add/all.bsn",
+    "crates/wrensmith_loader/src/tests/rock.gltf",
     "crates/wrensmith_scene/tests/recovery/*.recovery",
     ".claude/settings.json",
     ".mcp.json",

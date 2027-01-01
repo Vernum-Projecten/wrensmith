@@ -590,7 +590,9 @@ fn a_start_with_a_known_workspace_does_not_ask_for_the_game_again(cx: &mut TestA
     let folder = around.path().join("both");
     let recent = wrensmith_project::recent::RecentFile::new(&folders(around.path()));
     let root = ProjectRoot::open(&folder).unwrap();
-    recent.opened(&root, "two", jiff::Timestamp::now()).unwrap();
+    recent
+        .opened(&root, "two", "two", jiff::Timestamp::now())
+        .unwrap();
     let window = start_with(around.path(), &[folder.to_str().unwrap()], |_| {}, cx);
     // This app can start nothing, so it gets as far as that, and past the question.
     let title = asks_about(window, cx);

@@ -20,12 +20,16 @@ use wrensmith_project::scenes::find;
 
 use crate::{Outcome, link, write};
 
+/// It has signs that mean something in Rust and in TOML, and a letter of another language.
+const TITLE: &str = r#"Zoë's "big" {island} \ 島"#;
+
 fn new<'a>(
     name: &str,
     parent: &'a Path,
     template: &'a Template,
 ) -> Result<NewProject<'a>, NameError> {
     Ok(NewProject {
+        title: TITLE,
         name: ProjectName::new(name)?,
         parent,
         template,
@@ -83,7 +87,10 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         }
         let code = |file| fs::read_to_string(created.root().folder().join("src").join(file));
         assert_eq!(code("main.rs")?, "fn main() {\n    my_island::main();\n}\n");
-        assert!(code("lib.rs")?.contains("#[bevy_main]\npub fn main() {"));
+        let library = code("lib.rs")?;
+        assert!(library.contains("#[bevy_main]\npub fn main() {"));
+        let title = r#"title: "Zoë's \"big\" {island} \\ 島".into(),"#;
+        assert!(library.contains(title), "{library}");
         let look = look_at(created.root().folder())?;
         assert_eq!(look.problems, []);
         assert_eq!(look.code.build_scripts, Vec::<PathBuf>::new());
@@ -91,6 +98,7 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
             return Err(format!("{:?}", look.found).into());
         };
         assert_eq!(game.name, "my-island");
+        assert_eq!(game.title.raw(), TITLE);
         assert_eq!(game.bevy.support, Support::Supported);
         // The app has nothing to add to its own templates.
         assert_eq!(Wish::of(&game), Some(Wish::Add));
@@ -317,14 +325,23 @@ fn names_follow_the_rules_of_cargo_and_windows() {
 fn what_somebody_types_becomes_a_name() {
     for (text, name) in [
         ("My Island", Some("my-island")),
-        ("  2048: the game! ", Some("the-game")),
-        ("Zoë's farm", Some("zo-s-farm")),
+        ("my_game", Some("my_game")),
+        ("2048", Some("game-2048")),
+        ("  3D: the game! ", Some("game-3d-the-game")),
+        ("Zoë’s farm", Some("zoes-farm")),
+        ("Straße nach Łódź", Some("strasse-nach-lodz")),
+        ("Моя игра", Some("moia-igra")),
+        ("島", Some("dao")),
+        ("../../out", Some("out")),
         ("match", Some("match-game")),
-        ("con", Some("con-game")),
-        ("島", None),
+        ("CON", Some("con-game")),
+        ("com¹", Some("com1-game")),
+        ("nul.", Some("nul-game")),
+        ("?!", None),
         ("", None),
     ] {
-        assert_eq!(ProjectName::suggested(text).as_deref(), name, "{text}");
+        let made = ProjectName::suggested(text);
+        assert_eq!(made.as_ref().map(ProjectName::as_str), name, "{text}");
     }
 }
 
@@ -386,7 +403,7 @@ proptest! {
     #[test]
     fn a_suggestion_is_always_a_good_name(text in ".{0,90}") {
         if let Some(name) = ProjectName::suggested(&text) {
-            prop_assert!(ProjectName::new(&name).is_ok(), "{}", name);
+            prop_assert!(ProjectName::new(name.as_str()).is_ok(), "{}", name);
         }
     }
 }

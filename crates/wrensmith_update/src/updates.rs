@@ -16,7 +16,7 @@ use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
 use crate::seal::Seal;
-use crate::versions::Release;
+use crate::versions::{Release, is_test};
 use crate::{Amount, Offer, Problem, Setup, State, Step, versions, web};
 
 /// So many bytes come between two reports of a download.
@@ -74,6 +74,10 @@ struct Now {
     kept: Option<Kept>,
     /// Is set until the server names a version that an earlier start had ready. It can be taken back.
     is_unsure: bool,
+    /// Whether test versions count, which a person can change.
+    has_tests: bool,
+    /// The last answer was for another choice about them.
+    is_old: bool,
     /// A question that came while that version was made ready again.
     waits: Option<(Asked, SystemTime)>,
 }
@@ -137,6 +141,7 @@ impl Updates {
         let downloads = Downloads::of(&setup.folders);
         let mut now = Now {
             memory: file.read(),
+            has_tests: setup.source.has_tests,
             ..Now::default()
         };
         if let (Keeper::App, Some(app)) = (&keeper, &installed) {
@@ -216,7 +221,7 @@ impl Updates {
     }
 
     /// Says whether a day has passed since the last check, so that the app may ask again by itself. It may also ask
-    /// when an earlier start had a version ready, because that one can have been taken back.
+    /// after [`Updates::take_test_versions`] changed something, and when an earlier start had a version ready, because that one can have been taken back.
     ///
     /// It may not ask while nobody has seen that a version did not take its place, see [`Updates::was_seen`]. The
     /// answer would hide that.
@@ -225,7 +230,37 @@ impl Updates {
     #[must_use]
     pub fn is_due(&self, now: SystemTime) -> bool {
         let present = lock(&self.0.now);
-        !present.has_untold_failure() && (present.is_unsure || present.memory.is_due(now))
+        !present.has_untold_failure()
+            && (present.is_unsure || present.is_old || present.memory.is_due(now))
+    }
+
+    /// Says whether test versions count from now on. Without them, one that is on offer goes away, also when it is ready.
+    /// Nothing asks for another version yet, see [`Updates::is_due`].
+    pub fn take_test_versions(&self, takes: bool) {
+        {
+            let mut now = lock(&self.0.now);
+            if now.has_tests == takes {
+                return;
+            }
+            now.has_tests = takes;
+            now.is_old = true;
+        }
+        if takes {
+            return;
+        }
+        let begun = self.0.begin(|state| {
+            let offer = state.offer()?;
+            is_test(&offer.version).then_some(State::Unknown)
+        });
+        if let Some(job) = begun {
+            // It is gone for the end of the app at once, and its files a moment later.
+            let kept = lock(&self.0.now).kept.take();
+            self.0
+                .in_background(job, Step::Prepare, None, move |inner| {
+                    drop(kept);
+                    inner.downloads.remove(is_the_version);
+                });
+        }
     }
 
     /// Notes that a person has seen the present state. Until then every start says again that a version did not
@@ -400,7 +435,9 @@ fn ready_before(setup: &Setup, downloads: &Downloads, memory: &Memory) -> Option
 
 /// The file about it has no signature, and needs none: the one of the package names the version too.
 fn can_be_ready(setup: &Setup, memory: &Memory, release: Release) -> Option<Before> {
-    if release.version <= setup.version || memory.skipped.as_ref() == Some(&release.version) {
+    let is_unwanted = is_test(&release.version) && !setup.source.has_tests;
+    let is_skipped = memory.skipped.as_ref() == Some(&release.version);
+    if release.version <= setup.version || is_unwanted || is_skipped {
         return None;
     }
     let package = release.package.as_ref()?;
@@ -547,7 +584,15 @@ impl Inner {
     }
 
     fn look(&self, job: u64, asked: Asked, now: SystemTime, before: &State) {
-        let found = versions::newest(&self.setup.source, self.keeper, &self.setup.version);
+        let mut source = self.setup.source.clone();
+        let found = loop {
+            source.has_tests = lock(&self.now).has_tests;
+            let found = versions::newest(&source, self.keeper, &self.setup.version);
+            // A person can change that while the answer comes.
+            if lock(&self.now).has_tests == source.has_tests {
+                break found;
+            }
+        };
         let release = match found {
             Ok(newest) => newest,
             Err(error) if asked == Asked::ByApp => {
@@ -569,6 +614,7 @@ impl Inner {
             self.change(job, &State::Newest { checked: now }, |now| {
                 now.release = None;
                 now.is_unsure = false;
+                now.is_old = now.has_tests != source.has_tests;
             });
             return;
         };
@@ -591,6 +637,7 @@ impl Inner {
             }
             now.release = Some(release);
             now.is_unsure = false;
+            now.is_old = now.has_tests != source.has_tests;
         });
     }
 

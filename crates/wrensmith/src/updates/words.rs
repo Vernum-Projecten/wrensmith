@@ -6,13 +6,34 @@
 use std::path::Path;
 
 use gpui_kit::SharedString;
-use wrensmith_update::{Amount, Offer, Problem};
+use wrensmith_update::{Amount, Offer, Problem, Version, is_test};
 
 use crate::language::Text;
 use crate::moments::Words;
 
 /// The version that runs.
 pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Returns the version that runs, as a person reads it.
+pub(crate) fn this_version() -> SharedString {
+    named(VERSION)
+}
+
+/// Says of a test version which finished one it belongs to.
+fn named(version: &str) -> SharedString {
+    match version.parse().ok().filter(is_test) {
+        Some(test) => {
+            let finished = finished(&test);
+            Text::new("updates.test_version").with(&[("version", version), ("finished", &finished)])
+        }
+        None => version.to_owned().into(),
+    }
+}
+
+/// Returns the version that people test with this one.
+fn finished(version: &Version) -> String {
+    Version::new(version.major, version.minor, version.patch).to_string()
+}
 
 /// Returns a size as the systems and browsers show a download, never as zero.
 fn megabytes(bytes: u64) -> String {
@@ -60,13 +81,21 @@ pub(super) fn done_of(amount: Amount) -> SharedString {
     }
 }
 
-/// Says below the heading which version a person has, and how large the new one is when the app gets it.
+/// Says below the heading whether the new one is a test version, which version a person has, and how large the new one
+/// is when the app gets it.
 pub(super) fn about(offer: &Offer, has_download: bool) -> SharedString {
-    match offer.size.filter(|_| has_download) {
+    let version = this_version();
+    let words = match offer.size.filter(|_| has_download) {
         Some(size) => Text::new("updates.new.about_with_size")
-            .with(&[("version", VERSION), ("size", &megabytes(size))]),
-        None => Text::new("updates.new.about").with(&[("version", VERSION)]),
+            .with(&[("version", &version), ("size", &megabytes(size))]),
+        None => Text::new("updates.new.about").with(&[("version", &version)]),
+    };
+    if !is_test(&offer.version) {
+        return words;
     }
+    let finished = finished(&offer.version);
+    let test = Text::new("updates.new.test").with(&[("finished", &finished)]);
+    format!("{test} {words}").into()
 }
 
 /// Says when the app last looked.
@@ -82,7 +111,8 @@ pub(crate) fn checked(words: Words) -> SharedString {
 
 /// Says that there is nothing newer, and when that was found out.
 pub(super) fn newest(words: Words) -> SharedString {
-    let version = ("version", VERSION);
+    let version = this_version();
+    let version = ("version", version.as_str());
     match words {
         Words::JustNow => Text::new("updates.newest.what").with(&[version]),
         Words::MinutesAgo(count) => Text::new("updates.newest.minutes").count(count, &[version]),
@@ -153,7 +183,7 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
 pub(super) mod tests {
     use wrensmith_update::{Amount, Change, Offer, Version};
 
-    use super::{about, checked, long_amount, megabytes, newest, percent};
+    use super::{about, checked, long_amount, megabytes, named, newest, percent};
     use crate::moments::Words;
 
     pub(crate) fn offer() -> Offer {
@@ -214,6 +244,20 @@ pub(super) mod tests {
             ..offer()
         };
         assert!(!about(&unknown, true).contains("MB"));
+    }
+
+    #[test]
+    fn a_test_version_names_the_finished_one() {
+        assert_eq!(named("0.3.0"), "0.3.0");
+        assert_eq!(named("0.3.0-rc.1"), "0.3.0-rc.1, a test version of 0.3.0");
+        let test = Offer {
+            version: "0.4.0-beta.2".parse().unwrap(),
+            ..offer()
+        };
+        let words = about(&test, true);
+        let first = "It is a test version of 0.4.0 and can have more faults. You have ";
+        assert!(words.starts_with(first), "{words}");
+        assert!(!about(&offer(), true).contains("test version"));
     }
 
     #[test]

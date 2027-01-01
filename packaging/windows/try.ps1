@@ -23,6 +23,8 @@ $broken = '1.1.9'
 $hanging = '1.1.8'
 # It has other terms for the parts of Microsoft.
 $asking = '1.3.0'
+# The versions that people test before $new, with the number that Windows compares.
+$tests = [ordered]@{ '1.1.0-beta.1' = '1.0.55001'; '1.1.0-beta.2' = '1.0.55002'; '1.1.0-rc.1' = '1.0.60001' }
 $place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
 $app = Join-Path $place 'wrensmith.exe'
 $engine = Join-Path $place 'wrensmith_engine.exe'
@@ -50,12 +52,12 @@ function Get-Programs {
   $said = foreach ($program in $app, $engine) { if (Test-Path $program) { & $program } else { 'none' } }
   $said -join ' and '
 }
-# Returns the versions that Windows knows as installed for this user:
+# Returns the names and numbers that Windows shows as installed for this user:
 # https://learn.microsoft.com/en-us/windows/win32/msi/installer-relatedproducts
 function Get-Entry {
   $windows = New-Object -ComObject WindowsInstaller.Installer
   $known = foreach ($product in $windows.RelatedProducts('{E3694B75-FAD1-42E7-87F0-5C23A0C76B97}')) {
-    $windows.ProductInfo($product, 'VersionString')
+    "$($windows.ProductInfo($product, 'InstalledProductName')) $($windows.ProductInfo($product, 'VersionString'))"
   }
   $known -join ' and '
 }
@@ -72,7 +74,8 @@ function Test-Keeper([string] $Folder, [string] $Keeper) {
 function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFolderPath($Where)) 'Wrensmith.lnk') }
 function Check-Version([string] $When, [string] $Version) {
   Check "$When, the programs" "$Version and $Version" (Get-Programs)
-  Check "$When, the list of apps" $Version (Get-Entry)
+  $entry = if ($tests[$Version]) { "Wrensmith $Version $($tests[$Version])" } else { "Wrensmith $Version" }
+  Check "$When, the list of apps" $entry (Get-Entry)
   Check-Compiler $When (Join-Path $Work "programs-$Version\dxcompiler.dll")
 }
 function Check-Compiler([string] $When, [string] $Built) {
@@ -132,6 +135,13 @@ function Invoke-Case {
       Check 'icon on the desktop' False (Test-Icon Desktop)
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' False (Test-Icon Desktop)
+    }
+    'tests' {
+      foreach ($version in $tests.Keys) {
+        Check "the update to $version" 0 (Install "/i $(Msi $version)")
+        Check-Version 'updated' $version
+      }
+      Check 'an older test version is refused' 1603 (Install "/i $(Msi '1.1.0-beta.2')")
     }
     'running' {
       $runs = Start-Process $engine -PassThru -ArgumentList 40 -WindowStyle Hidden
@@ -282,12 +292,16 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
 # Returns the resource of one of the real programs, with another version.
 function New-Resource([string] $Name, [string] $Version) {
   $made = Join-Path $Work "$Name-$Version.res"
-  $major, $minor, $patch = $Version.Split('.')
+  $major, $minor, $patch, $stage, $count = $Version.Split([char[]]'.-')
+  $first, $second, $third = $(if ($tests[$Version]) { $tests[$Version] } else { $Version }).Split('.')
+  $parts = "MAJOR=$major", "MINOR=$minor", "PATCH=$patch", "FIRST=$first", "SECOND=$second", "THIRD=$third"
+  if ($stage) { $parts += "STAGE=$stage", "COUNT=$count" }
+  $parts = foreach ($part in $parts) { '/d', $part }
   $kit = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
   $compiler = Get-Item (Join-Path $kit 'bin\10.*\x64\rc.exe') | Select-Object -Last 1
   # The compiler looks for the other files from the folder that it runs in.
   Push-Location (Join-Path $PSScriptRoot "..\..\crates\$Name")
-  & $compiler /nologo /d "MAJOR=$major" /d "MINOR=$minor" /d "PATCH=$patch" /fo $made windows.rc | Out-Host
+  & $compiler /nologo @parts /fo $made windows.rc | Out-Host
   $ended = $LASTEXITCODE
   Pop-Location
   if ($ended -ne 0) { throw 'no resource' }
@@ -295,7 +309,7 @@ function New-Resource([string] $Name, [string] $Version) {
 }
 
 function New-Packages {
-  foreach ($version in $old, $new, $newest, $broken, $hanging, $asking) {
+  foreach ($version in @($old, $new, $newest, $broken, $hanging, $asking) + @($tests.Keys)) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
     $env:STAND_IN = $version
@@ -610,7 +624,7 @@ if ($Real) {
   Copy-Item $Updater (Join-Path $Work 'updater.exe')
   New-Packages
   icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
-  foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
+  foreach ($name in 'update', 'tests', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
   Test-Kill
   Test-Asks
   Test-Page (Msi $new)

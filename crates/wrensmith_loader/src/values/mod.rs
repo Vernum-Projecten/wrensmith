@@ -19,7 +19,7 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
-use bevy::asset::{AssetPath, ReflectHandle, UntypedAssetId, UntypedHandle};
+use bevy::asset::{AssetPath, ReflectAsset, ReflectHandle, UntypedAssetId, UntypedHandle};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::IsResource;
@@ -60,9 +60,9 @@ pub struct Maker<'a> {
     pub misfits: BTreeMap<Misfit, usize>,
     /// How many others did not fit.
     pub(crate) more_misfits: usize,
-    /// The kinds of files that nothing in this program loads. Without its plugins, a type of Bevy is
+    /// Leaves out each file that nothing in this program loads. Without its plugins, a type of Bevy is
     /// there and its files are not, and Bevy panics when it is asked for one.
-    pub(crate) no_loader: Option<&'a HashSet<TypeId>>,
+    pub(crate) needs_loader: bool,
     /// The files that were left out for that.
     pub(crate) not_loaded: Vec<String>,
     /// The way to the value that is being made, for messages.
@@ -92,7 +92,7 @@ impl<'a> Maker<'a> {
             files: HashSet::new(),
             misfits: BTreeMap::new(),
             more_misfits: 0,
-            no_loader: None,
+            needs_loader: false,
             not_loaded: Vec::new(),
             way: Vec::new(),
         }
@@ -473,7 +473,7 @@ impl<'a> Maker<'a> {
             UntypedHandle::default_for_type(asset)
         } else {
             let file = file_path(path).ok_or("this is no path of a file")?;
-            if self.no_loader.is_some_and(|kinds| kinds.contains(&asset)) {
+            if self.needs_loader && !self.is_loaded(asset, &file) {
                 self.not_loaded.push(path.clone().into_owned());
                 UntypedHandle::default_for_type(asset)
             } else {
@@ -485,6 +485,16 @@ impl<'a> Maker<'a> {
             }
         };
         Ok(handle.typed(made).into_partial_reflect())
+    }
+
+    fn is_loaded(&self, asset: TypeId, file: &AssetPath<'static>) -> bool {
+        // A plugin that brings files of its own says so here, with or without a loader.
+        if self.registry.get_type_data::<ReflectAsset>(asset).is_some() {
+            return true;
+        }
+        // A kind that is known without that has no plugin here. Bevy panics then, whatever loads the file.
+        let has_no_plugin = file.label().is_some() && self.registry.get(asset).is_some();
+        !has_no_plugin && self.loads.has_loader(asset, file)
     }
 
     /// Returns the choice that a name ends with, when the type has choices. Refuses the name of

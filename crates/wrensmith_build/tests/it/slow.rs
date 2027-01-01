@@ -50,6 +50,8 @@ fn create(app: &App, template: &Template) -> Result<TrustedProject, Box<dyn std:
     // The one in this folder, and not the last one that is released.
     let loader = Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("wrensmith_loader");
     let created = NewProject {
+        // Each sign here means something to Rust or to TOML.
+        title: "Zoë's \"big\" game \\ 島 {}",
         name: ProjectName::new(template.id())?,
         parent: &app.path("games"),
         template,

@@ -39,3 +39,4 @@ pub use starts::{Help, Starts};
 pub use state::{Amount, State, Step};
 pub use trial::answer_when_asked;
 pub use updates::{Asked, Next, Updates};
+pub use versions::is_test;

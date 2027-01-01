@@ -174,6 +174,7 @@ impl World {
         Source {
             address: format!("{}/{RELEASES}", self.server.address),
             packages: self.packages.public(),
+            has_tests: false,
         }
     }
 
@@ -277,6 +278,7 @@ impl App {
                 key: packages.into(),
                 other: None,
             },
+            has_tests: false,
         };
         let folders = Folders::inside(Path::new(folder), Build::Release);
         let mut setup = setup(OLD, source, folders, installed.into())?;

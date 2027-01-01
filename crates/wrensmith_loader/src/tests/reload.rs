@@ -90,7 +90,7 @@ fn a_file_that_is_swapped_shows() -> Answer {
         file_path: folder.to_string_lossy().into_owned(),
         ..AssetPlugin::default()
     };
-    let app = Game::start(App::new(), assets);
+    let app = Game::start(App::new(), assets, |_| {});
     let mut game = Game { app, files: None };
     let top = game.spawn("top.bsn")?;
     let begun = Instant::now();

@@ -47,6 +47,6 @@
     <binary>wrensmith</binary>
   </provides>
   <releases>
-    <release version="@VERSION@" date="@DATE@"/>
+    <release version="@VERSION@" type="@TYPE@" date="@DATE@"/>
   </releases>
 </component>

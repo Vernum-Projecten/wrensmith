@@ -22,15 +22,20 @@ image="Wrensmith-$version-macos-arm64.dmg"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
+# The text of a version that people test first is what stands in changelog.d/ now. The files stay for the finished one.
+changes() {
+  if [[ "$version" = *-* ]]; then pipx run towncrier==26.9.0 build --draft --version "$version"; else cat CHANGELOG.md; fi
+}
+
 text() {
-  awk -v begin="## [$version]" '/^## / { on = index($0, begin) == 1; next } on' CHANGELOG.md | sed '/./,$!d'
+  changes | awk -v begin="## [$version]" '/^## / { on = index($0, begin) == 1; next } on' | sed '/./,$!d'
 }
 
 # Nobody can move or remove a tag, so all of this has to be right before it.
 check() {
   local commit found
   commit="$(git rev-parse HEAD)"
-  [[ -n "$(text)" ]] || fail "CHANGELOG.md says nothing about $version"
+  [[ -n "$(text)" ]] || fail "nothing says what is new in $version"
   # "behind" means that main has this commit and more.
   found="$(gh api "repos/{owner}/{repo}/compare/main...$commit" --jq .status)"
   [[ "$found" = identical || "$found" = behind ]] || fail "main does not have $commit"
@@ -55,14 +60,15 @@ tag() {
 
 tool() {
   local name=minisign-2.0.1-linux.tar.gz hash=a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
+  local -a sum=(sha256sum)
   case "$(uname)" in
-    Darwin) name=minisign-2.0.1-macos.zip hash=ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6 ;;
+    Darwin) sum=(shasum -a 256) name=minisign-2.0.1-macos.zip hash=ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6 ;;
     MINGW*) name=minisign-2.0.1-win64.zip hash=c96dba875b7b8ad9c0e5f1341182ee1854f03f8b0315dfd7faa39a9770297bf9 ;;
   esac
   mkdir "$1"
   curl --proto '=https' --fail --silent --show-error --location --retry 3 -o "$1/$name" \
     "https://github.com/jedisct1/minisign/releases/download/2.0.1/$name"
-  echo "$hash  $1/$name" | shasum -a 256 --check --quiet >&2
+  echo "$hash  $1/$name" | "${sum[@]}" --check --quiet >&2
   if [[ "$name" = *.zip ]]; then unzip -q "$1/$name" -d "$1"; else tar -xf "$1/$name" -C "$1"; fi
   find "$1" -type f \( -name minisign -o -name minisign.exe \) | grep -v aarch64
 }

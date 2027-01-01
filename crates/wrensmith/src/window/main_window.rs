@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::menu::AppMenuBar;
+use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement,
@@ -14,7 +13,6 @@ use gpui_kit::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::layout::LayoutOwner;
 
-use crate::app::logo::Logo;
 use crate::bars::Bars;
 use crate::home::{self, Home};
 use crate::layouts::{self, Known};
@@ -26,6 +24,7 @@ use crate::project::{self, Project};
 use crate::projects::{self, Projects};
 use crate::scenes::{add, commands};
 use crate::theme::{self, TextSizes, top_bar_height};
+use crate::window::menu_row::MenuRow;
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
 use crate::workspace::start::Start;
@@ -37,7 +36,7 @@ use crate::{APP_NAME, StartError, computer, messages, preferences, tools, update
 #[non_exhaustive]
 pub struct MainWindow {
     /// The menus inside the window. macOS has them at the top of the screen.
-    menu_bar: Option<MenuBar>,
+    menus: Option<MenuRow>,
     bars: Bars,
     body: Body,
     /// Nothing in the start screen.
@@ -110,21 +109,6 @@ impl Shown {
 fn of(root: &ProjectRoot, cx: &mut App) -> Entity<Project> {
     let make = |cx: &mut Context<Projects>| cx.new(|cx| Project::new(root.clone(), cx));
     projects::the(cx).update(cx, |projects, cx| projects.project(root, make, cx))
-}
-
-struct MenuBar {
-    logo: Logo,
-    menus: Entity<AppMenuBar>,
-    /// Is around the menus.
-    focus: FocusHandle,
-    /// The menus of the app changed since the bar took them.
-    is_old: bool,
-}
-
-impl std::fmt::Debug for MenuBar {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MenuBar").finish_non_exhaustive()
-    }
 }
 
 impl MainWindow {
@@ -213,14 +197,15 @@ impl MainWindow {
         put_window_buttons(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
         let messages = messages::show_in(&focus, window, cx);
-        let menus_focus = cx.focus_handle();
+        let menus = window::has_menu_row(cx).then(|| MenuRow::new(cx));
+        // The row can wait for a menu to close.
+        let menu_closes = menus.as_ref().map(|row| {
+            cx.observe_in(row.menus(), window, |this, _, window, cx| {
+                this.renew_menus(window, cx);
+            })
+        });
         Self {
-            menu_bar: window::has_menu_row(cx).then(|| MenuBar {
-                logo: Logo::small(),
-                menus: AppMenuBar::new(cx),
-                focus: menus_focus.clone(),
-                is_old: false,
-            }),
+            menus,
             bars,
             body,
             project,
@@ -235,33 +220,23 @@ impl MainWindow {
                 theme::follow_system(window, cx),
                 preferences::look_again_with(window, cx),
                 cx.observe_global_in::<Menus>(window, |this, window, cx| {
-                    if let Some(bar) = &mut this.menu_bar {
-                        bar.is_old = true;
+                    if let Some(row) = &mut this.menus {
+                        row.is_old();
                         // The feature that adds the items is still busy with them.
                         cx.defer_in(window, Self::renew_menus);
                     }
                 }),
-                cx.on_focus_out(&menus_focus, window, |this, _, window, cx| {
-                    this.renew_menus(window, cx);
-                }),
             ]
             .into_iter()
             .chain(follows)
+            .chain(menu_closes)
             .collect(),
         }
     }
 
-    /// Gives the bar the menus as they are now, once nobody is in it with the keyboard.
-    ///
-    /// NOTE: gpui-component 1.2.0, `AppMenuBar::reload`: it makes every item again, and the focus is lost with them.
-    /// So it waits for an open menu and the F10 key, and this waits for the Tab key.
     fn renew_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(bar) = &mut self.menu_bar
-            && bar.is_old
-            && !bar.focus.contains_focused(window, cx)
-        {
-            bar.is_old = false;
-            bar.menus.update(cx, AppMenuBar::reload);
+        if let Some(row) = &mut self.menus {
+            row.renew(window, cx);
         }
     }
 
@@ -358,28 +333,9 @@ impl Render for MainWindow {
         let shown = self.project.as_ref();
         let shown = shown.filter(|_| window::draws_title_bar(SYSTEM, in_window));
         let name = shown.map(|shown| project_name(shown.project.read(cx).name().clone(), cx));
-        let window = match &self.menu_bar {
-            Some(bar) => window
-                .child(
-                    window::title_bar(cx)
-                        .child(
-                            h_flex()
-                                .flex_row_dir(cx)
-                                .h_full()
-                                // Menus that do not fit scroll, and never lie under the window buttons.
-                                .min_w_0()
-                                .gap_2()
-                                .child(bar.logo.show(rems(1.25)).flex_shrink_0())
-                                .child(
-                                    div()
-                                        .track_focus(&bar.focus)
-                                        .h_full()
-                                        .min_w_0()
-                                        .child(bar.menus.clone()),
-                                ),
-                        )
-                        .children(name),
-                )
+        let window = match &self.menus {
+            Some(row) => window
+                .child(window::title_bar(cx).child(row.draw(cx)).children(name))
                 .child(
                     h_flex()
                         .flex_shrink_0()

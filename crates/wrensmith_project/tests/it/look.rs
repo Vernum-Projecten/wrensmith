@@ -75,7 +75,7 @@ fn with_bevy(rest: &str, locked: Option<&str>) -> Result<Game, Box<dyn std::erro
     let mut files = vec![("Cargo.toml", manifest.as_str()), ("src/main.rs", "")];
     files.extend(locked.map(|locked| ("Cargo.lock", locked)));
     match Project::new(&files)?.look()?.found {
-        Found::Game(game) => Ok(game),
+        Found::Game(game) => Ok(*game),
         other => Err(format!("{other:?}").into()),
     }
 }
@@ -85,6 +85,7 @@ fn a_game_with_the_supported_bevy_is_found() -> Outcome {
     let locked = lock(&[("bevy", "0.20.1", Some(CRATES_IO)), ("game", "0.1.0", None)]);
     let game = with_bevy("[dependencies]\nbevy = \"0.20\"", Some(&locked))?;
     assert_eq!(game.name, "game");
+    assert_eq!(game.title, "game");
     assert_eq!(game.programs, ["game"]);
     assert_eq!(game.default_program, Some("game".into()));
     assert_eq!(game.bevy.extent, Extent::Whole);

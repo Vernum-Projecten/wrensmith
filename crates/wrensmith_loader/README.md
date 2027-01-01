@@ -29,7 +29,8 @@ itself, take the plugin out and nothing else changes.
 - Components of your game work when they have `#[derive(Reflect)]` and `#[reflect(Component)]`.
 - A part that the game does not know is left out. The log names the file and the line.
 - With the feature `file_watcher` of Bevy, a changed file shows at once and the game goes on.
-- It brings our reader for text, and nothing that draws. It needs Rust 1.97.1, as Bevy 0.20 does.
+- It brings our reader for text, and nothing that opens a window or draws. The types of Bevy for models come along,
+  and every game in 2D or 3D has them anyway. It needs Rust 1.97.1, as Bevy 0.20 does.
 
 It is a part of [Wrensmith](https://github.com/Vernum-Projecten/wrensmith), a desktop app for making games with
 Bevy. A game does not need the app.

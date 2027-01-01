@@ -5,6 +5,7 @@
 //!
 //! The lint for `Disableable::disabled` in `clippy.toml` finds a new button without a reason.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, OwnedMenuItem, Role, TestAppContext, VisualTestContext,
 };
 
-use wrensmith::menus::Menus;
+use wrensmith::menus::{Item, Menus};
 
 #[cfg(unix)]
 use crate::desk::write;
@@ -292,16 +293,45 @@ fn rows(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
 }
 
 /// Asserts that the list has words for each command that can do nothing now.
+///
+/// It goes through the list once. To type each name took minutes on a busy computer.
 fn assert_each_says_why(state: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let names: Vec<_> = cx.update(|cx| {
         let items = cx.global::<Menus>().items().iter();
-        items.map(|item| item.name().to_string()).collect()
+        // The list does not name the command that opens it.
+        let is_listed = |item: &&Item| {
+            let action = item.action();
+            action.is_some_and(|action| action.name() != "palette::OpenPalette")
+        };
+        items
+            .filter(is_listed)
+            .map(|item| item.name().to_string())
+            .collect()
     });
     assert!(names.len() > 30, "{names:?}");
+    act(window, "palette::OpenPalette", cx);
+    read(cx);
+    // Only the rows that fit in the list are drawn.
+    let mut listed = BTreeSet::new();
+    for _ in &names {
+        listed.extend(rows(window, cx));
+        press(window, "down", cx);
+    }
+    listed.extend(rows(window, cx));
+    press(window, "escape", cx);
+    read(cx);
     for name in names {
-        for row in in_the_list(&name, window, cx) {
-            assert!(!row.ends_with("not possible now"), "{state}: {row}");
-        }
+        let begin = format!("{name},");
+        let row = listed
+            .iter()
+            .find(|row| **row == name || row.starts_with(&begin));
+        assert!(
+            row.is_some(),
+            "{state}: {name} is not in the list: {listed:?}"
+        );
+    }
+    for row in listed {
+        assert!(!row.ends_with("not possible now"), "{state}: {row}");
     }
 }
 

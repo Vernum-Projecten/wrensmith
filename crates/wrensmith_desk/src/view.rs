@@ -27,6 +27,10 @@ const ANSWERS: Duration = Duration::from_secs(120);
 /// How long a command waits for values from the engine.
 const VALUES: Duration = Duration::from_secs(2);
 
+/// How long a move waits for the places. An engine that is only busy answers later, and a step of a person must not get
+/// lost by that. The app offers to end one that is silent for 5 seconds, and then everybody stops waiting.
+const PLACES: Duration = Duration::from_secs(10);
+
 /// The most questions on their way. An engine takes 64, and the app asks it other things too.
 const MOST_ON_THE_WAY: usize = 16;
 
@@ -357,7 +361,7 @@ impl View {
     /// Asks the engine where things come to stand. Returns nothing when no engine runs.
     pub(crate) fn find(&self, question: FindPlaces) -> Option<Places> {
         let engine = self.engine.as_ref()?;
-        Some(Places(Box::pin(engine.ask(question, VALUES))))
+        Some(Places(Box::pin(engine.ask(question, PLACES))))
     }
 }
 

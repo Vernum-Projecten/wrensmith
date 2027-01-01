@@ -476,6 +476,9 @@ settings.
 
 - **Asking.** The app asks GitHub for our releases once a day, from the first window on, when `updates.check` is on. It looks once an
   hour whether a day has passed. "Check for updates…" always asks and always shows the answer.
+- **Test versions.** With `updates.test_versions` on, versions such as 0.3.0-beta.1 count too
+  ([ADR 0054](adr/0054-releases-and-updates-the-github-way.md#test-versions)). The app asks again when that changes. Turned off, a
+  test version that was on offer or ready goes away, and the one that runs stays.
 - **Telling.** A new version only puts a button in the bar. The app never opens the window by itself, and a
   check that failed by itself shows nothing.
 - **Installing.** The version takes its place as the last step of the end, after the last save and after
@@ -530,7 +533,8 @@ has the reasons.
   itself whether it is there, gone, or on a disk that is not connected.
 - **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
   `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
-  `{{name}}`, `{{crate}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. The game starts in
+  `{{name}}`, `{{crate}}`, `{{bevy}}`, `{{rust}}`, `{{loader}}` and `{{title}}` are filled in. The title is the
+  name of the game as people read it, and is also there as a text of Rust and of TOML. The game starts in
   `src/lib.rs`, which a phone can start too, and `src/main.rs` only calls it. Each starts with the scene
   `assets/scenes/first.bsn`. The title and picture of a template are texts
   and pictures of the app, found by the name of its folder.

@@ -40,7 +40,7 @@
         </Control>
         <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
         <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
-        <Control Id="Title" Type="Text" X="128" Y="10" Width="234" Height="22" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Install Wrensmith [ProductVersion]" />
+        <Control Id="Title" Type="Text" X="128" Y="10" Width="234" Height="22" NoPrefix="yes" Text="{\WixUI_Font_Bigger}$(Title)" />
         <Control Id="What" Type="Text" X="128" Y="32" Width="234" Height="14" NoPrefix="yes" Text="Make games with Bevy, by hand and with your own AI." />
         <Control Id="Who" Type="Text" X="128" Y="46" Width="234" Height="30" NoPrefix="yes" Text="It is installed for you only, so Windows does not ask for an administrator. It needs $(Size) MB." />
       </Dialog>
@@ -61,7 +61,7 @@
         </Control>
         <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
         <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
-        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Wrensmith [ProductVersion]" />
+        <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Wrensmith $(Version)" />
         <Control Id="What" Type="Text" X="128" Y="48" Width="234" Height="48" NoPrefix="yes" Text="This version is already installed. Repair puts all its files back. Your projects and settings stay in both cases." />
       </Dialog>
 
@@ -87,7 +87,7 @@
         <Control Id="Side" Type="Bitmap" X="0" Y="0" Width="113" Height="238" TabSkip="no" Text="WixUI_Bmp_Dialog" />
         <Control Id="Line" Type="Line" X="0" Y="238" Width="372" Height="0" />
         <Control Id="Title" Type="Text" X="128" Y="18" Width="234" Height="24" NoPrefix="yes" Text="{\WixUI_Font_Bigger}Done" />
-        <Control Id="Installed" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Hidden="yes" ShowCondition="NOT (REMOVE = &quot;ALL&quot;)" Text="Wrensmith [ProductVersion] is ready. You find it in the Start menu." />
+        <Control Id="Installed" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Hidden="yes" ShowCondition="NOT (REMOVE = &quot;ALL&quot;)" Text="Wrensmith $(Version) is ready. You find it in the Start menu." />
         <Control Id="Removed" Type="Text" X="128" Y="48" Width="234" Height="36" NoPrefix="yes" Hidden="yes" ShowCondition="REMOVE = &quot;ALL&quot;" Text="Wrensmith is removed. Your projects and settings are still there." />
       </Dialog>
 

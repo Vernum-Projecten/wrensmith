@@ -60,10 +60,16 @@ impl Projects {
         self.change_and_read(|_| Ok(Changed::default()), cx);
     }
 
-    /// Puts a project at the start of the list.
-    pub(crate) fn opened(&mut self, root: ProjectRoot, name: String, cx: &mut Context<Self>) {
+    /// Puts a project at the start of the list, with the package of its game and what people call that.
+    pub(crate) fn opened(
+        &mut self,
+        root: ProjectRoot,
+        package: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
         let now = Timestamp::now();
-        self.change_and_read(move |file| file.opened(&root, &name, now), cx);
+        self.change_and_read(move |file| file.opened(&root, &package, &title, now), cx);
     }
 
     /// Takes a project out of the list. The project itself stays as it is.
@@ -194,6 +200,7 @@ mod tests {
             Ok(vec![RecentProject {
                 folder: Foreign::from(PathBuf::from("/srv/game")),
                 name: Foreign::from(name),
+                package: Foreign::from(name),
                 opened: None,
             }])
         };

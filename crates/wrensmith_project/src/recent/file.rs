@@ -25,8 +25,10 @@ const MOST: usize = 100;
 pub struct RecentProject {
     /// Its folder, as a person writes it.
     pub folder: Foreign<PathBuf>,
-    /// The name of the game when it was opened last. It comes from the project.
+    /// What people called the game when it was opened last. It comes from the project.
     pub name: Foreign<String>,
+    /// The package of that game.
+    pub package: Foreign<String>,
     /// When it was opened last, or nothing when the file does not say it.
     pub opened: Option<Timestamp>,
 }
@@ -82,7 +84,8 @@ impl RecentFile {
         Ok(projects)
     }
 
-    /// Puts a project at the start of the list. `now` is the time of the clock.
+    /// Puts a project at the start of the list, with the package of its game and what people call that.
+    /// `now` is the time of the clock.
     ///
     /// A project whose folder has a name that is no Unicode is not remembered.
     ///
@@ -92,7 +95,8 @@ impl RecentFile {
     pub fn opened(
         &self,
         root: &ProjectRoot,
-        name: &str,
+        package: &str,
+        title: &str,
         now: Timestamp,
     ) -> Result<Changed, ChangeError> {
         if root.unreadable().is_some() {
@@ -117,7 +121,12 @@ impl RecentFile {
                 // What a later version added to the entry stays.
                 .unwrap_or_default();
             new.insert("folder", value(folder.as_str()));
-            new.insert("name", value(name));
+            new.insert("name", value(package));
+            if title == package {
+                new.remove("title");
+            } else {
+                new.insert("title", value(title));
+            }
             match &opened {
                 Ok(opened) => drop(new.insert("opened", value(*opened))),
                 // A year that TOML cannot write. The place in the list still tells the order.
@@ -191,17 +200,14 @@ fn is_same(root: &ProjectRoot, other: &str) -> bool {
 
 fn entry(table: &Table) -> Option<RecentProject> {
     let folder = PathBuf::from(folder_of(table)?);
-    let name = table.get("name").and_then(Item::as_str);
+    let text = |key| Some(table.get(key)?.as_str()?.to_owned());
+    let package = text("name").unwrap_or_else(|| {
+        let name = folder.file_name().unwrap_or(folder.as_os_str());
+        name.to_string_lossy().into_owned()
+    });
     Some(RecentProject {
-        name: name
-            .map_or_else(
-                || {
-                    let name = folder.file_name().unwrap_or(folder.as_os_str());
-                    name.to_string_lossy().into_owned()
-                },
-                ToOwned::to_owned,
-            )
-            .into(),
+        name: text("title").unwrap_or_else(|| package.clone()).into(),
+        package: package.into(),
         opened: table
             .get("opened")
             .and_then(Item::as_datetime)
