@@ -3,7 +3,7 @@
 
 //! What a person does with the chosen things. Each of these is one step of undo.
 
-use gpui_kit::component::input::{InputEvent, InputState, SelectAll};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     App, AppContext, Context, Entity, Focusable, SharedString, Subscription, Window, actions,
 };
@@ -45,9 +45,8 @@ actions!(
 pub(crate) fn add_items(menus: &mut Menus) {
     menus.shortcut("f2", Box::new(Rename), KEY_CONTEXT);
     menus.shortcut("delete", Box::new(Delete), KEY_CONTEXT);
-    if menus.is_mac() {
-        menus.shortcut("backspace", Box::new(Delete), KEY_CONTEXT);
-    }
+    // The large key of a Mac is this one.
+    menus.shortcut("backspace", Box::new(Delete), KEY_CONTEXT);
     menus.shortcut("alt-up", Box::new(MoveUp), KEY_CONTEXT);
     menus.shortcut("alt-down", Box::new(MoveDown), KEY_CONTEXT);
     menus.shortcut("alt-right", Box::new(MoveIn), KEY_CONTEXT);
@@ -97,7 +96,7 @@ impl SceneTree {
         });
         input.focus_handle(cx).focus(window, cx);
         // The first letter then replaces the old name.
-        window.on_next_frame(|window, cx| window.dispatch_action(Box::new(SelectAll), cx));
+        input.update(cx, |input, cx| input.select_all(window, cx));
         self.renaming = Some(Renaming {
             thing,
             input,

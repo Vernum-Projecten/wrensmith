@@ -51,8 +51,8 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 ## Scene and tools
 
-- **Scene tree:** a click on a thing with children also opens or closes it in `Tree`. We want
-  only the arrow to do that.
+- **Scene tree:** only the arrow of a row opens it. `Tree` opens a row with a click on it too, so
+  the row takes the click first. Its right-click menu is that of `Tree`, which has shortcuts.
 - **Message box:** a `Popover` closes when you click outside it. Here you click in the 3D view
   to add a thing, so only Escape and the cross close it.
 - **Add window:** the left and right arrow go between groups and pictures, and typing starts the

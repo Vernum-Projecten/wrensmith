@@ -15,6 +15,7 @@ mod kept;
 mod refused;
 mod saving;
 pub(crate) mod tools;
+mod tree;
 mod unsaved;
 
 use std::fs::{self, File, TryLockError};

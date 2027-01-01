@@ -143,6 +143,7 @@ shows them with their keys. They come with the first panel.
 | Use a layout, one command for each | | DSK-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
+| Rename or delete the chosen things in the scene, or move them up, down, in or out | `F2`, `Delete`, and `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
 
@@ -273,6 +274,13 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
+| `SceneTree` | `f2` | Changes the name of the thing that was chosen last |
+| `SceneTree` | `delete` | Deletes the chosen things, with what is in them |
+| `SceneTree` | `backspace` | The same |
+| `SceneTree` | `alt-up` | Moves the chosen things before the one above |
+| `SceneTree` | `alt-down` | Moves them behind the one below |
+| `SceneTree` | `alt-right` | Moves them into the one above |
+| `SceneTree` | `alt-left` | Moves them out of the thing that they are in |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 
@@ -282,12 +290,13 @@ A right-click menu holds what fits the thing under the pointer, and never an act
 exists nowhere else (SCN-23).
 
 macOS and Windows show their own menu, and on Linux GPUI Kit draws it. One list fills this menu and
-that of the button beside the thing, so the keyboard reaches the same choices.
+that of the button beside the thing, so the keyboard reaches the same choices. In the tree of a scene GPUI Kit draws the menu on every system, because its `Tree`
+opens it at the chosen row with `Shift+F10` too.
 
 | On | Items |
 | --- | --- |
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
-| A thing in the scene | Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
+| A thing in the scene | Rename, Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |

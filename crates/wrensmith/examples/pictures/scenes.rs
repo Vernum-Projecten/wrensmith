@@ -9,7 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::{App, MouseButton, Pixels, Point, Role, Window, point, px};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{Recovery, SceneName};
@@ -31,6 +32,34 @@ const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
     { translation: glam::Vec3 { x: 2.0, y: 1.0, z: 0.0 } } ]\n";
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
+
+/// Things in other things, and some without a name.
+const ISLAND: &str = "#Sun bevy_light::directional_light::DirectionalLight
+--
+bevy_ecs::name::Name(\"Game camera\") bevy_camera::components::Camera3d
+--
+#Creatures
+bevy_ecs::hierarchy::Children [
+    bevy_ecs::name::Name(\"Kestrel 41\")
+    bevy_ecs::hierarchy::Children [
+        #Body
+        --
+        #Skeleton
+        bevy_ecs::hierarchy::Children [ #Head ]
+    ]
+    --
+    bevy_ecs::name::Name(\"Forager 4\")
+    --
+    bevy_ecs::name::Name(\"Forager 9\")
+]
+--
+#Rocks
+bevy_ecs::hierarchy::Children [ #Large -- #Small ]
+--
+bevy_light::point_light::PointLight
+--
+bevy_ecs::name::Name(\"A very long name that somebody gave a thing of this island\")
+";
 
 /// Returns a program that the build put beside the examples.
 fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
@@ -110,6 +139,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw("scene-empty", to)?;
     drop(scene);
     work(to)?;
+    tree(to)?;
     gone(to)?;
     waits(to)?;
     right_to_left(to)?;
@@ -262,6 +292,92 @@ fn unsaved(to: &Path) -> Made {
     scene.click("restart")?;
     scene.wait_for("unsaved-question")?;
     scene.draw("unsaved-restart", to)
+}
+
+/// The things of a scene as a tree, and what a person does with them there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a pointer has its place in pixels"
+)]
+pub(crate) fn tree(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", ISLAND), ("new.bsn", "")],
+    )?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.run("panel::Open", Some(serde_json::json!({ "tab": "scene" })))?;
+    scene.wait_for("arrow")?;
+    scene.has_view = true;
+    for row in ["Creatures", "Kestrel 41"] {
+        let at = place(&mut scene, row)?;
+        pointer(&mut scene, |window, cx| {
+            window.pointer_down(at, MouseButton::Left, cx);
+            window.pointer_up(at, MouseButton::Left, cx);
+            window.press("right", cx);
+        })?;
+        scene.settle()?;
+    }
+    scene.draw("tree", to)?;
+    pointer(&mut scene, |window, cx| window.press("f2", cx))?;
+    scene.draw("tree-rename", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+
+    let from = place(&mut scene, "Kestrel 41")?;
+    let behind = place(&mut scene, "Forager 4")? + point(px(0.), px(9.));
+    let rocks = place(&mut scene, "Rocks")?;
+    let held = Some(MouseButton::Left);
+    pointer(&mut scene, |window, cx| {
+        window.pointer_down(from, MouseButton::Left, cx);
+        window.pointer_move(from + point(px(9.), px(0.)), held, cx);
+        window.pointer_move(behind, held, cx);
+    })?;
+    scene.draw_now("tree-drag-behind", to)?;
+    pointer(&mut scene, |window, cx| {
+        window.pointer_move(rocks, held, cx)
+    })?;
+    scene.draw_now("tree-drag-into", to)?;
+    // It falls nowhere.
+    pointer(&mut scene, |window, cx| {
+        window.pointer_up(point(px(5.), px(5.)), MouseButton::Left, cx);
+    })?;
+
+    let at = place(&mut scene, "Forager 4")?;
+    pointer(&mut scene, |window, cx| {
+        window.pointer_down(at, MouseButton::Right, cx);
+        window.pointer_up(at, MouseButton::Right, cx);
+    })?;
+    scene.draw_usual("tree-menu", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    show(&mut scene, "new.bsn")?;
+    scene.wait_for("add-first")?;
+    scene.draw_usual("tree-empty", to)
+}
+
+/// Returns the middle of a row.
+fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
+    let place = |window: &Window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        let row = rows.iter().find(|it| it.label() == Some(row));
+        row.map(|row| row.bounds().center())
+    };
+    scene.wait(row, &|window| place(window).is_some())?;
+    let window = scene.window().ok_or("no window")?;
+    let at = scene
+        .cx
+        .update_window(window, |_, window, _| place(window))?;
+    Ok(at.ok_or("no row")?)
+}
+
+fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        does(window, cx);
+    })?;
+    scene.cx.run_until_parked();
+    Ok(())
 }
 
 /// The file of an open scene goes, and the save of it fails at first.

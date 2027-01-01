@@ -1,0 +1,290 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The panel with the things of a scene (SCN-4).
+
+use std::fmt::Write as _;
+use std::time::Instant;
+
+use gpui_kit::{Pixels, Point};
+
+use super::*;
+use crate::menus::unhandled;
+
+const TEXT: &str = "#House
+bevy_ecs::hierarchy::Children [
+    #Door
+    --
+    #Window
+]
+--
+#Sun
+--
+bevy_light::point_light::PointLight
+";
+
+/// Opens a scene with this text, and its tree.
+fn open(text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, folder) = prepare(&[]);
+    write(&folder.join("assets/island.bsn"), text).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let tab = serde_json::json!({ "tab": "scene" });
+    act_with(window, "panel::Open", tab, cx);
+    wait_for("the tree", cx, |window| !rows(window).is_empty());
+    (desk, window)
+}
+
+/// Returns the rows as a person reads them. A chosen one has a star.
+fn rows(window: &Window) -> String {
+    let rows = window.find_all_by_role(Role::TreeItem);
+    let rows = rows.iter().map(|row| {
+        let star = if row.selected() == Some(true) {
+            "*"
+        } else {
+            ""
+        };
+        format!("{star}{}", row.label().unwrap_or_default())
+    });
+    rows.collect::<Vec<_>>().join(" ")
+}
+
+fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
+    wait_for(wanted, cx, |window| rows(window) == wanted);
+}
+
+/// The key that adds a row to the chosen ones.
+fn more() -> Modifiers {
+    if cfg!(target_os = "macos") {
+        Modifiers::command()
+    } else {
+        Modifiers::control()
+    }
+}
+
+/// Returns a place in a row, from 0 at its upper edge to 1 at its lower one.
+fn place(
+    row: &str,
+    height: f32,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> Point<Pixels> {
+    let bounds = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        let found = rows.iter().find(|it| it.label() == Some(row));
+        found.map(gpui_kit::test::ElementSnapshot::bounds)
+    });
+    let bounds = bounds.flatten().unwrap_or_else(|| panic!("{row}"));
+    point(
+        bounds.center().x,
+        bounds.top() + bounds.size.height * height,
+    )
+}
+
+fn click_row(row: &str, keys: Modifiers, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let at = place(row, 0.5, window, cx);
+    VisualTestContext::from_window(window, cx).simulate_click(at, keys);
+}
+
+fn type_text(text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    for letter in text.chars() {
+        press(window, &letter.to_string(), cx);
+    }
+}
+
+fn undo(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+}
+
+#[gpui_kit::test]
+fn the_tree_and_the_view_choose_the_same_things(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+    // Only the arrow opens a row.
+    click_row("House", Modifiers::default(), window, cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, "right", cx);
+    wait_rows("island.bsn *House Door Window Sun PointLight", cx);
+    press(window, "shift-down", cx);
+    wait_rows("island.bsn *House *Door Window Sun PointLight", cx);
+    click_row("Sun", more(), window, cx);
+    wait_rows("island.bsn *House *Door Window *Sun PointLight", cx);
+    // The stand-in selects its first thing with each click.
+    click("view", cx);
+    wait_rows("island.bsn *House Door Window Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn a_thing_gets_another_name_as_one_step_of_undo(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text("moon", window, cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn House *moon PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun PointLight", cx);
+    // Escape keeps the old name, and the rows have the keys again.
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text("star", window, cx);
+    press(window, "escape", cx);
+    press(window, "up", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    // The mouse does the same. Without a name the row says what the thing is.
+    let at = place("PointLight", 0.5, window, cx);
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_click(at, Modifiers::default());
+    person.simulate_event(gpui_kit::MouseDownEvent {
+        position: at,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    person.simulate_event(gpui_kit::MouseUpEvent {
+        position: at,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 2,
+    });
+    wait_id("rename", cx);
+    type_text("lamp", window, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    wait_rows("island.bsn *House Sun lamp", cx);
+}
+
+#[gpui_kit::test]
+fn the_chosen_things_go_as_one_step_of_undo(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    click_row("Sun", more(), window, cx);
+    press(window, keys("backspace", "delete"), cx);
+    wait_rows("island.bsn *PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House Sun *PointLight", cx);
+    // The scene itself cannot go.
+    click_row("island.bsn", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("*island.bsn House Sun PointLight", cx);
+    wait_so("nothing to delete", cx, |cx| {
+        unhandled(window, cx)
+            .unwrap()
+            .contains(&"Delete".to_owned())
+    });
+}
+
+#[gpui_kit::test]
+fn the_keys_move_things_in_the_tree(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "alt-up", cx);
+    wait_rows("island.bsn *Sun House PointLight", cx);
+    press(window, "alt-down", cx);
+    wait_rows("island.bsn House *Sun PointLight", cx);
+    press(window, "alt-right", cx);
+    wait_rows("island.bsn House Door Window *Sun PointLight", cx);
+    press(window, "alt-up", cx);
+    wait_rows("island.bsn House Door *Sun Window PointLight", cx);
+    press(window, "alt-left", cx);
+    wait_rows("island.bsn House Door Window *Sun PointLight", cx);
+    for _ in 0..5 {
+        undo(window, cx);
+    }
+    wait_rows("island.bsn House Door Window *Sun PointLight", cx);
+}
+
+/// Carries a row to a place in another one, and lets it go there.
+fn carry(row: &str, to: (&str, f32), window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let from = place(row, 0.5, window, cx);
+    let to = place(to.0, to.1, window, cx);
+    let none = Modifiers::default();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(from, MouseButton::Left, none);
+    person.simulate_mouse_move(from + point(px(8.), px(0.)), MouseButton::Left, none);
+    person.simulate_mouse_move(to, MouseButton::Left, none);
+    person.simulate_mouse_move(to + point(px(1.), px(0.)), MouseButton::Left, none);
+    person.simulate_mouse_up(to + point(px(1.), px(0.)), MouseButton::Left, none);
+}
+
+#[gpui_kit::test]
+fn the_mouse_moves_things_in_the_tree(cx: &mut TestAppContext) {
+    let (desk, window) = open(TEXT, cx);
+    carry("PointLight", ("House", 0.1), window, cx);
+    wait_rows("island.bsn PointLight House Sun", cx);
+    click_row("PointLight", Modifiers::default(), window, cx);
+    click_row("Sun", more(), window, cx);
+    carry("Sun", ("House", 0.5), window, cx);
+    wait_rows("island.bsn House Door Window *PointLight *Sun", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
+    // Nothing goes into itself.
+    carry("House", ("Door", 0.5), window, cx);
+    wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
+    // Only the engine knows where a thing stands, so without one the panel says why it stays.
+    write(&desk.path("programs/dies"), "").unwrap();
+    starts(&desk).last().unwrap().end();
+    wait_words("The 3D view does not run", cx);
+    carry("House", ("Sun", 0.5), window, cx);
+    wait_words("The 3D view has to run for this.", cx);
+    wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
+}
+
+#[gpui_kit::test]
+fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    let at = place("Sun", 0.5, window, cx);
+    let none = Modifiers::default();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(at, MouseButton::Right, none);
+    person.simulate_mouse_up(at, MouseButton::Right, none);
+    wait_rows("island.bsn House *Sun PointLight", cx);
+    let wanted = ["Rename", "Delete"];
+    let items = wait_for("the menu", cx, |window| {
+        let items = window.find_all_by_role(Role::MenuItem);
+        let names: Vec<_> = items.iter().filter_map(|item| item.label()).collect();
+        names == wanted
+    });
+    assert_eq!(items, window);
+    let delete = look(window, cx, |window| {
+        window.find_by_label("Delete").bounds().center()
+    });
+    click_at(window, delete.unwrap(), cx);
+    wait_rows("island.bsn House *PointLight", cx);
+    // The keyboard opens the same menu.
+    press(window, "shift-f10", cx);
+    press(window, "down", cx);
+    press(window, "enter", cx);
+    wait_id("rename", cx);
+}
+
+#[gpui_kit::test]
+fn a_scene_with_5000_things_stays_quick(cx: &mut TestAppContext) {
+    let mut text = String::from("#First\n");
+    for thing in 1..5_000 {
+        writeln!(text, "--\n#Thing{thing}").unwrap();
+    }
+    let (_desk, window) = open(&text, cx);
+    click_row("First", Modifiers::default(), window, cx);
+    let began = Instant::now();
+    for _ in 0..50 {
+        press(window, "down", cx);
+    }
+    press(window, "end", cx);
+    wait_for("the last row", cx, |window| {
+        rows(window).ends_with("*Thing4999")
+    });
+    press(window, "delete", cx);
+    wait_for("one fewer", cx, |window| {
+        rows(window).ends_with("*Thing4998")
+    });
+    press(window, keys("cmd-a", "ctrl-a"), cx);
+    press(window, "delete", cx);
+    wait_rows("*island.bsn", cx);
+    let took = began.elapsed();
+    assert!(took < Duration::from_secs(20), "{took:?}");
+}

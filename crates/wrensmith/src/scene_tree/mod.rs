@@ -40,8 +40,8 @@ use rows::{Rows, SCENE};
 
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.scene");
-    let build = |project: Entity<Project>, _: &mut Window, cx: &mut Context<SceneTree>| {
-        SceneTree::new(&project, cx)
+    let build = |project: Entity<Project>, window: &mut Window, cx: &mut Context<SceneTree>| {
+        SceneTree::new(&project, window, cx)
     };
     panels::add(
         PanelKind::of_project("scene", title, Side::Left, 30, build),
@@ -64,23 +64,31 @@ struct SceneTree {
     /// The rows that are open, by their id, for each scene that was seen.
     open: BTreeMap<Option<PathInProject>, BTreeSet<SharedString>>,
     tree: Entity<TreeState>,
+    /// The frame around the panel takes this one, and the rows get the focus from it.
+    focus: FocusHandle,
     renaming: Option<Renaming>,
     /// Where the things go that a person carries.
     drop: Option<Drop>,
     /// Why the last change did not work.
     refused: Option<SharedString>,
     reading: Option<Task<()>>,
-    _changes: [Subscription; 4],
+    _changes: [Subscription; 5],
 }
 
 impl SceneTree {
-    fn new(project: &Entity<Project>, cx: &mut Context<Self>) -> Self {
+    fn new(project: &Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let engine = project.read(cx).engine().clone();
         let scenes = engine.read(cx).scenes().clone();
         let tree = cx.new(|cx| TreeState::new(cx).multiple(true));
         let chosen = tree.read(cx).selection_events().clone();
+        let focus = cx.focus_handle();
         let mut this = Self {
             _changes: [
+                cx.on_focus(&focus, window, |this, window, cx| {
+                    if this.scene.is_some() {
+                        this.tree.focus_handle(cx).focus(window, cx);
+                    }
+                }),
                 cx.observe(&engine, |this, _, cx| this.look(cx)),
                 cx.observe(&scenes, |this, _, cx| this.look(cx)),
                 cx.subscribe(&tree, |this, _, event, _| match event {
@@ -104,6 +112,7 @@ impl SceneTree {
             is_scene_chosen: false,
             open: BTreeMap::new(),
             tree,
+            focus,
             renaming: None,
             drop: None,
             refused: None,
@@ -255,8 +264,8 @@ impl SceneTree {
 }
 
 impl Focusable for SceneTree {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.tree.focus_handle(cx)
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
     }
 }
 
@@ -270,7 +279,6 @@ impl Render for SceneTree {
             .key_context(KEY_CONTEXT);
         if self.scene.is_none() {
             return panel
-                .track_focus(&self.tree.focus_handle(cx))
                 .p_3()
                 .child(muted("no-scene", Text::new("scene_tree.no_scene"), cx));
         }
@@ -284,7 +292,7 @@ impl Render for SceneTree {
                 if rows::thing(&entry.item().id).is_none() {
                     return menu;
                 }
-                menu.action_context(this.focus_handle(cx))
+                menu.action_context(this.read(cx).tree.focus_handle(cx))
                     .menu(Text::new("scene_tree.rename"), Box::new(Rename))
                     .menu(Text::new("scene_tree.delete"), Box::new(Delete))
             }

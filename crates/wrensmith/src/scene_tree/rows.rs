@@ -3,7 +3,7 @@
 
 //! The things of a scene in the order of its tree, and what each one shows.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use gpui_kit::SharedString;
 use gpui_kit::assets::IconName;
@@ -48,16 +48,15 @@ impl Rows {
     /// Returns what a thing is in, from the inside to the outside.
     pub(super) fn around(&self, thing: ThingNumber) -> impl Iterator<Item = ThingNumber> {
         let found = self.get(thing);
-        let mut depth = found.map_or(0, |(_, row)| row.depth);
-        let before = self.all.get(..found.map_or(0, |(at, _)| at));
-        let before = before.unwrap_or_default().iter().rev();
-        before
-            .filter(move |row| {
-                let is_around = row.depth < depth;
-                depth = depth.min(row.depth);
-                is_around
-            })
-            .map(|row| row.info.thing)
+        let (at, depth) = found.map_or((0, 0), |(at, row)| (at, row.depth));
+        let before = self.all.get(..at).unwrap_or_default().iter().rev();
+        let around = before.scan(depth, |depth, row| {
+            let is_around = row.depth < *depth;
+            let goes_on = *depth > 0;
+            *depth = row.depth.min(*depth);
+            goes_on.then(|| is_around.then_some(row.info.thing))
+        });
+        around.flatten()
     }
 
     /// Returns the things beside this one in the same list: the one before it and the one behind it.
@@ -75,13 +74,17 @@ impl Rows {
 
     /// Returns these things in the order of the tree, without those that are in another one of them.
     pub(super) fn outer(&self, things: &[ThingNumber]) -> Vec<ThingNumber> {
-        let things = things.iter().copied().filter(|thing| self.has(*thing));
-        let all: BTreeSet<ThingNumber> = things.collect();
-        let is_inside = |thing| self.around(thing).any(|around| all.contains(&around));
-        let outer = all.iter().copied().filter(|thing| !is_inside(*thing));
-        let mut outer: Vec<_> = outer.collect();
-        outer.sort_by_key(|thing| self.places.get(thing).copied());
-        outer
+        let things: HashSet<_> = things.iter().collect();
+        let mut last = None;
+        let outer = self.all.iter().filter(|row| {
+            if last.is_some_and(|depth| row.depth > depth) {
+                return false;
+            }
+            let is_one = things.contains(&row.info.thing);
+            last = is_one.then_some(row.depth);
+            is_one
+        });
+        outer.map(|row| row.info.thing).collect()
     }
 
     /// Returns what a thing is called, or what it is when it has no name.
@@ -219,7 +222,12 @@ mod tests {
             row(2, 1, Some("Door"), &[]),
             row(3, 2, None, &["#", "bevy_sprite::sprite::Sprite"]),
             row(4, 1, Some("Window"), &[]),
-            row(5, 0, None, &["bevy_light::DirectionalLight"]),
+            row(
+                5,
+                0,
+                None,
+                &["bevy_light::directional_light::DirectionalLight"],
+            ),
         ])
     }
 

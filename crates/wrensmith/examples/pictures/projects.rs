@@ -199,6 +199,30 @@ impl Scene {
         )
     }
 
+    /// Makes one picture of the window as it is. Another size would take the pointer away.
+    pub(crate) fn draw_now(&mut self, name: &str, to: &Path) -> Made {
+        let window = self.window().ok_or("no window")?;
+        picture(
+            &mut self.cx,
+            window,
+            &to.join(format!("projects-{name}.png")),
+        )
+    }
+
+    /// Makes the light and the dark picture of the usual size.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn draw_usual(&mut self, name: &str, to: &Path) -> Made {
+        let (usual, large) = (Contrast::Normal, size(px(1440.), px(900.)));
+        self.draw_each(
+            name,
+            to,
+            [
+                (Brightness::Light, usual, 100, large, "light"),
+                (Brightness::Dark, usual, 100, large, "dark"),
+            ],
+        )
+    }
+
     /// Makes two more pictures, in the strong contrast.
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
     pub(crate) fn draw_strong(&mut self, name: &str, to: &Path) -> Made {

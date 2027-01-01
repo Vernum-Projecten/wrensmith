@@ -13,8 +13,8 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, Context, DragMoveEvent, Entity, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, rems,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, rems,
 };
 use wrensmith_link::message::{ThingNumber, ThingPlace};
 
@@ -23,25 +23,30 @@ use super::commands::into;
 use super::rows::{self, Look, Rows, SCENE};
 use crate::theme::TextSizes;
 
-/// The things that a person carries, and the name beside the pointer.
-#[derive(Clone)]
-struct Carried {
-    things: Vec<ThingNumber>,
-    name: SharedString,
-}
+/// The thing that a person took. What is chosen with it goes along.
+struct Carried(ThingNumber);
 
-impl Render for Carried {
+/// The name beside the pointer, which lies this far from the corner of the row.
+struct Name(SharedString, Point<Pixels>);
+
+impl Render for Name {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let name = div()
             .px_2()
             .py_1()
+            .font_family(cx.theme().font_family.clone())
             .text_normal()
             .bg(cx.theme().popover)
             .text_color(cx.theme().popover_foreground)
             .border_1()
-            .border_color(cx.theme().drag_border)
+            .border_color(cx.theme().border)
             .rounded(cx.theme().radius)
-            .child(self.name.clone())
+            .child(self.0.clone());
+        // It hides neither the pointer nor the place where the thing goes.
+        div()
+            .pl(self.1.x)
+            .pt(self.1.y)
+            .child(div().p_4().child(name))
     }
 }
 
@@ -121,12 +126,14 @@ pub(super) fn row(
     let renaming = this.renaming.as_ref();
     let field = renaming.filter(|it| Some(it.thing) == thing);
     let is_free = field.is_none();
+    let has_name = thing.is_none_or(|thing| this.rows.own_name(thing).is_some());
     let words = match field {
         Some(field) => field_for(tree, &field.input),
         None => div()
             .flex_1()
             .min_w_0()
             .truncate()
+            .when(!has_name, |it| it.text_color(theme.muted_foreground))
             .child(entry.item().label.clone())
             .into_any_element(),
     };
@@ -151,7 +158,7 @@ pub(super) fn row(
         .flex_row_dir(cx)
         .w_full()
         .min_w_0()
-        .py(rems(0.1875))
+        .h(rems(1.8125))
         .px_2()
         .gap_1p5()
         .text_normal()
@@ -162,9 +169,7 @@ pub(super) fn row(
         .children(count)
         .when(side == Some(Side::Into), |it| it.bg(theme.drop_target))
         .children(line.map(|line| line.bg(theme.drag_border)))
-        .when(is_free, |it| {
-            carries(it, tree, thing, entry.is_expanded(), cx)
-        });
+        .when(is_free, |it| carries(it, tree, thing, entry.is_expanded()));
     let (tree, right) = (tree.clone(), tree.clone());
     ListItem::new(id)
         .p_0()
@@ -233,29 +238,19 @@ fn carries<E: StatefulInteractiveElement + FluentBuilder>(
     tree: &Entity<SceneTree>,
     thing: Option<ThingNumber>,
     is_open: bool,
-    cx: &App,
 ) -> E {
-    let this = tree.read(cx);
-    let carried = thing.map(|thing| {
-        // A row that is not chosen goes alone.
-        let things = if this.chosen.contains(&thing) {
-            this.rows.outer(&this.chosen)
-        } else {
-            vec![thing]
-        };
-        let name = this.rows.name(thing);
-        let name = match things.len() {
-            1 => name,
-            count => format!("{name} +{}", count.saturating_sub(1)).into(),
-        };
-        Carried { things, name }
-    });
-    let (moves, drops) = (tree.clone(), tree.clone());
+    let (begins, moves, drops) = (tree.clone(), tree.clone(), tree.clone());
     content
-        .when_some(carried, |content, carried| {
-            content.on_drag(carried, |carried, _, _, cx| {
+        .when_some(thing, |content, thing| {
+            content.on_drag(Carried(thing), move |_, offset, _, cx| {
                 cx.stop_propagation();
-                cx.new(|_| carried.clone())
+                let tree = begins.read(cx);
+                let name = tree.rows.name(thing);
+                let name = match tree.carried(thing).len() {
+                    1 => name,
+                    count => format!("{name} +{}", count.saturating_sub(1)).into(),
+                };
+                cx.new(|_| Name(name, offset))
             })
         })
         .on_drag_move(move |event: &DragMoveEvent<Carried>, _, cx| {
@@ -265,8 +260,9 @@ fn carries<E: StatefulInteractiveElement + FluentBuilder>(
                 return;
             }
             let height = (at.y - bounds.origin.y) / bounds.size.height;
-            let carried = event.drag(cx).things.clone();
+            let carried = event.drag(cx).0;
             moves.update(cx, |tree, cx| {
+                let carried = tree.carried(carried);
                 let drop = is_here.then(|| Drop::at(&tree.rows, thing, height, &carried));
                 let drop = drop.flatten();
                 if tree.drop != drop {
@@ -278,7 +274,7 @@ fn carries<E: StatefulInteractiveElement + FluentBuilder>(
         .on_drop(move |carried: &Carried, _, cx| {
             drops.update(cx, |tree, cx| {
                 if let Some(drop) = tree.drop.take() {
-                    tree.place(carried.things.clone(), drop.place(is_open), cx);
+                    tree.place(tree.carried(carried.0), drop.place(is_open), cx);
                 }
                 cx.notify();
             });
@@ -286,6 +282,15 @@ fn carries<E: StatefulInteractiveElement + FluentBuilder>(
 }
 
 impl SceneTree {
+    /// Returns what goes along with a thing. One that is not chosen goes alone.
+    fn carried(&self, thing: ThingNumber) -> Vec<ThingNumber> {
+        if self.chosen.contains(&thing) {
+            self.rows.outer(&self.chosen)
+        } else {
+            vec![thing]
+        }
+    }
+
     /// Chooses the row, and opens nothing: only the arrow does that. With Shift, Command or Control the `Tree` of GPUI
     /// Kit does the rest.
     fn click(

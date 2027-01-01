@@ -77,6 +77,17 @@ impl Hand {
                 found.places.push(self.after_a_step(question.by));
                 reply.give(found);
             }
+            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
+                let places = question.things.into_iter().map(|thing| ThingAt {
+                    thing,
+                    translation: Some([5.0, 0.0, 0.0]),
+                    rotation: None,
+                    scale: None,
+                });
+                let mut found = FoundPlaces::default();
+                found.places.extend(places);
+                reply.give(found);
+            }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
                 self.answer();
