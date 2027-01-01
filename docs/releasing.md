@@ -172,7 +172,7 @@ auto_updates true
 repair something that we need:
 
 1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
-   Put its commit, with the full hash, in `.github/workflows/windows-download.yml`. The version goes in
+   Put its commit, with the full hash, in `.github/actions/windows-compiler/action.yml`. The version goes in
    `packaging/windows/compiler/version.inc`. Its last number starts at 1, and goes up when we build the same version in another way.
 2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
