@@ -7,7 +7,7 @@
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, SelectWhat, Selection, ThingAt, ThingNumber, ViewChange, ViewState,
+    PathInProject, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
 };
 
 /// The thing that each click selects.
@@ -23,6 +23,8 @@ pub(crate) struct Hand {
     /// How often the pointer moved since the press, and how much of that the app knows.
     moves: u8,
     told: u8,
+    /// How many steps the app asked for.
+    steps: u8,
     asked: Option<(InputNumber, Reply<FollowDrag>)>,
 }
 
@@ -60,9 +62,10 @@ impl Hand {
                     reply.give(Selection::new(things));
                 }
             }
-            FromApp::Asked(Asked::FindPlaces(_, reply)) => {
+            FromApp::Asked(Asked::FindPlaces(question, reply)) => {
+                self.steps = self.steps.saturating_add(1);
                 let mut found = FoundPlaces::default();
-                found.places.push(self.place());
+                found.places.push(self.after_a_step(question.by));
                 reply.give(found);
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
@@ -132,6 +135,17 @@ impl Hand {
             reply.give(Dragged::To { places });
         } else {
             self.asked = Some((press, reply));
+        }
+    }
+
+    /// Goes to another place with each step, and never to one where a drag ends.
+    fn after_a_step(&self, by: ThingMove) -> ThingAt {
+        let far = 10.0 + f32::from(self.steps);
+        ThingAt {
+            thing: FIRST,
+            translation: matches!(by, ThingMove::Move(_)).then_some([far, 0.0, 0.0]),
+            rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
+            scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),
         }
     }
 

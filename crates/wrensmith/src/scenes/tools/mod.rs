@@ -113,8 +113,7 @@ pub(super) fn handle<E: InteractiveElement>(
     };
     all().into_iter().fold(element, |element, tool| {
         let take = cx.listener(move |this, (): &(), _, cx| {
-            if this.held.has_buttons() {
-                // The camera flies with these keys while a button is down.
+            if this.held.is_busy() {
                 cx.propagate();
             } else {
                 this.engine.read(cx).take_tool(tool.does);

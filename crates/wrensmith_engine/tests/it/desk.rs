@@ -289,6 +289,7 @@ fn what_a_system_of_a_game_moves_is_never_in_the_file() -> Outcome {
         by: ThingMove::Move(Position::new(0.25, 0.0, 0.0).ok_or("a way")?),
         space: HandleSpace::World,
         author: SceneAuthor::Person,
+        gesture: None,
     };
     app.opened.ask(edit).wait()?;
     let edited = text.replacen("x: -1.5", "x: -1.25", 1);

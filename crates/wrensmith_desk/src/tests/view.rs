@@ -158,6 +158,7 @@ fn move_door() -> MoveThings {
         by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a way")),
         space: HandleSpace::World,
         author: SceneAuthor::Person,
+        gesture: None,
     }
 }
 

@@ -92,6 +92,8 @@ pub(crate) struct OpenScenes {
     saving: BTreeMap<PathInProject, Saving>,
     /// Where things are while a person drags them. No scene has that yet.
     dragged: Option<DragView>,
+    /// How many gestures of a person the app counted.
+    gestures: u64,
     /// The scenes whose tab is gone. Such a one closes as soon as the disk has it.
     left: BTreeSet<PathInProject>,
     /// The scenes with unsaved edits that an earlier desk left.
@@ -528,6 +530,12 @@ impl OpenScenes {
         })
     }
 
+    /// Returns the number of a new gesture. All edits with one number are one step of undo.
+    pub(crate) const fn new_gesture(&mut self) -> u64 {
+        self.gestures = self.gestures.wrapping_add(1);
+        self.gestures
+    }
+
     /// Returns where things are while a person drags them in this scene.
     pub(crate) fn dragged(&self, scene: &PathInProject) -> Option<&DragView> {
         self.dragged.as_ref().filter(|drag| drag.scene == *scene)
@@ -709,6 +717,7 @@ impl OpenScenes {
     fn write_and_close(&mut self, cx: &mut App) {
         (self.wanted, self.front) = (None, None);
         (self.opening, self.asking, self.hears) = (None, None, None);
+        self.dragged = None;
         let Some(held) = self.held.take() else {
             return;
         };

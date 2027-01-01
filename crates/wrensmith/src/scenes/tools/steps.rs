@@ -131,19 +131,24 @@ pub(super) fn handle<E: InteractiveElement>(
             return element;
         };
         let take = cx.listener(move |this, (): &(), _, cx| {
-            if this.held.has_buttons() {
+            if this.held.is_busy() {
                 cx.propagate();
                 return;
             }
             let engine = this.engine.read(cx);
+            let scenes = engine.scenes().clone();
+            let things = engine.selected(&this.scene).to_vec();
+            let gesture = this.held.gesture;
+            let gesture = gesture.unwrap_or_else(|| scenes.update(cx, |it, _| it.new_gesture()));
+            this.held.gesture = Some(gesture);
             let question = MoveThings {
                 scene: this.scene.clone(),
-                things: engine.selected(&this.scene).to_vec(),
+                things,
                 by,
                 space: HandleSpace::World,
                 author: SceneAuthor::Person,
+                gesture: Some(gesture),
             };
-            let scenes = engine.scenes().clone();
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
         });
         element.on_boxed_action(step.action.as_ref(), move |_, window, cx| {

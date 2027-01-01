@@ -22,6 +22,8 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
+    /// The steps of the key that is down, which are one step of undo.
+    pub(super) gesture: Option<u64>,
     /// The press of the left button that is down.
     drag: Option<InputNumber>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
@@ -32,8 +34,10 @@ pub(super) struct Held {
 }
 
 impl Held {
-    pub(super) const fn has_buttons(&self) -> bool {
-        !self.buttons.is_empty()
+    /// Whether the engine hears the keys now, such as for a flight. One that is still down when the button goes up
+    /// belongs to the engine until it goes up too.
+    pub(super) const fn is_busy(&self) -> bool {
+        !self.buttons.is_empty() || !self.keys.is_empty()
     }
 }
 
@@ -113,6 +117,7 @@ impl SceneView {
     }
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
+        self.held.gesture = None;
         if let Some(key) = Key::of(&event.keystroke.key) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
@@ -176,6 +181,7 @@ impl SceneView {
         if is_new {
             // Without the focus no key is down for the engine.
             self.held.keys.clear();
+            self.held.gesture = None;
         }
     }
 

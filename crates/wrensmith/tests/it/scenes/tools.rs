@@ -212,7 +212,8 @@ fn the_arrows_take_a_step_with_each_tool(cx: &mut TestAppContext) {
             .iter()
             .all(|name| !name.contains("axis"))
     });
-    let before = fs::read_to_string(&file).unwrap();
+    wait_words(NOT_SAVED, cx);
+    let before = save(&file, window, cx);
     // A new engine still has the selection and the tool.
     starts(&desk).last().unwrap().end();
     wait_so("another engine", cx, |_| starts(&desk).len() == 2);
@@ -233,4 +234,66 @@ fn the_arrows_take_a_step_with_each_tool(cx: &mut TestAppContext) {
         wait_words(NOT_SAVED, cx);
         assert_eq!(save(&file, window, cx), before);
     }
+}
+
+/// Presses a key as the system does it again and again while it stays down.
+fn again(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    VisualTestContext::from_window(window, cx).simulate_event(KeyDownEvent {
+        keystroke: key(name),
+        is_held: true,
+        prefer_character_input: false,
+    });
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_flight_that_ends_before_its_key_goes_up_takes_no_tool(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_for("the first tool", cx, is_chosen("select"));
+    let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, Modifiers::default());
+    person.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    key_down("w", window, cx);
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    again("w", window, cx);
+    key_up("w", window, cx);
+    wait_so("the end of the flight", cx, |_| {
+        inputs(&desk).contains("Sign('w'), down: false")
+    });
+    assert!(inputs(&desk).contains("Sign('w'), down: true, again: true"));
+    // The next press is for the tool.
+    press(window, "e", cx);
+    wait_for("turn", cx, is_chosen("turn"));
+}
+
+#[gpui_kit::test]
+fn an_arrow_that_stays_down_is_one_step_of_undo(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    click("view", cx);
+    wait_words(NOT_SAVED, cx);
+    let before = save(&file, window, cx);
+    for presses in 1..=2 {
+        key_down("right", window, cx);
+        for _ in 0..4 {
+            again("right", window, cx);
+        }
+        key_up("right", window, cx);
+        let x = 10 + 5 * presses;
+        wait_so("the last place", cx, |cx| {
+            // One save can come before the last step.
+            press(window, keys("cmd-s", "ctrl-s"), cx);
+            let text = fs::read_to_string(&file).unwrap();
+            text.contains(&format!("x: {x}.0"))
+        });
+    }
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(NOT_SAVED, cx);
+    assert!(save(&file, window, cx).contains("x: 15.0"));
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(NOT_SAVED, cx);
+    assert_eq!(save(&file, window, cx), before);
 }
