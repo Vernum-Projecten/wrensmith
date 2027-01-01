@@ -153,6 +153,8 @@ pub struct TrustQuestion {
     pub adapters: Vec<Foreign<PathBuf>>,
     /// The toolchain that the project asks `rustup` for, such as `1.97` or `nightly`.
     pub toolchain: Option<Foreign<String>>,
+    /// How long the look could take. The proof gets as much, so what opens on a slow disk also builds there.
+    pub(super) time: Duration,
     pub(super) own: OwnFolders,
     pub(super) id: FoundId,
     pub(super) fingerprint: String,
@@ -249,6 +251,7 @@ impl TrustQuestion {
             toolchain: programs.toolchain.map(Foreign::from),
             id: id::read(&root),
             own: own.clone(),
+            time: budget.time(),
             root,
         }
     }

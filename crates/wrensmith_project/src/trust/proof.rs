@@ -29,6 +29,8 @@ pub struct TrustedProject {
     own: OwnFolders,
     answers: Answers,
     folder: Option<FolderMark>,
+    /// How long each new look may take.
+    time: Duration,
 }
 
 /// Where the answers are that a proof rests on.
@@ -143,6 +145,7 @@ impl TrustedProject {
             own: question.own.clone(),
             answers,
             folder: question.folder.clone(),
+            time: question.time.max(TIME),
         })
     }
 
@@ -161,13 +164,13 @@ impl TrustedProject {
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn still_holds(&self) -> Result<(), TrustEnded> {
-        look_again(|| self.holds_within(TIME), |why| why.passes())
+        look_again(|| self.holds_now(), |why| why.passes())
     }
 
-    fn holds_within(&self, time: Duration) -> Result<(), TrustEnded> {
+    fn holds_now(&self) -> Result<(), TrustEnded> {
         self.is_the_folder_now()?;
         let agreed = self.answers.agreed(self, |entry| entry.programs)?;
-        let now = current_fingerprint(&self.root, &self.own, time)?;
+        let now = current_fingerprint(&self.root, &self.own, self.time)?;
         if agreed.contains(&now) {
             Ok(())
         } else {
@@ -321,14 +324,16 @@ impl TrustedGit {
 
     /// `asked` is the folder where Git would run, which counts for `safe.directory = .`.
     fn place_from(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
-        look_again(|| self.place_within(asked, TIME), |why| why.passes())
+        look_again(|| self.place_now(asked), |why| why.passes())
     }
 
-    fn place_within(&self, asked: &Path, time: Duration) -> Result<Option<GitPlace>, TrustEnded> {
+    fn place_now(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder_now()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
-        let (now, place) =
-            current_fingerprint_of_git(&self.project.root, asked, &self.project.own, time)?;
+        let TrustedProject {
+            root, own, time, ..
+        } = &self.project;
+        let (now, place) = current_fingerprint_of_git(root, asked, own, *time)?;
         if agreed.contains(&now) {
             Ok(place)
         } else {
@@ -464,7 +469,7 @@ mod tests {
         ] {
             let allow = |mode| fs::set_permissions(place, fs::Permissions::from_mode(mode));
             allow(0o000).unwrap();
-            assert_eq!(project.holds_within(TIME), Err(ended));
+            assert_eq!(project.holds_now(), Err(ended));
             thread::scope(|scope| {
                 let looks = scope.spawn(|| project.still_holds());
                 thread::sleep(time::Duration::from_millis(100));
@@ -494,21 +499,27 @@ mod tests {
             std::fs::write(game.join(file), text).unwrap();
         }
         let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
-        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
-        let granted = file.user_trusts(&question).unwrap();
-        let crate::trust::GitTrust::Trusted(git) = granted.git else {
+        let look = look_at(&game).unwrap();
+        // What was enough to open the project on a slow disk is there for each look after it.
+        let own = OwnFolders::default();
+        let question = TrustQuestion::about_while(&look, &own, Duration::MAX, &|| true);
+        let granted = file.user_trusts(&question.unwrap()).unwrap();
+        let crate::trust::GitTrust::Trusted(mut git) = granted.git else {
             panic!("Git is not trusted");
         };
-        let project = granted.project;
-        let late = TrustEnded::TookTooLong;
-        assert_eq!(project.holds_within(Duration::ZERO), Err(late));
-        assert_eq!(git.place_within(&game, Duration::ZERO).err(), Some(late));
+        let mut project = granted.project;
+        assert_eq!([project.time, git.project.time], [Duration::MAX; 2]);
         assert_eq!(project.still_holds(), Ok(()));
         assert_eq!(git.still_holds(), Ok(()));
         // What is broken keeps its own name.
         std::fs::write(&settings, "[build").unwrap();
-        let broken = project.holds_within(Duration::MAX);
-        assert_eq!(broken, Err(TrustEnded::Unreadable));
+        assert_eq!(project.still_holds(), Err(TrustEnded::Unreadable));
+        std::fs::remove_file(&settings).unwrap();
+        project.time = Duration::ZERO;
+        git.project.time = Duration::ZERO;
+        let late = Err(TrustEnded::TookTooLong);
+        assert_eq!(project.still_holds(), late);
+        assert_eq!(git.still_holds(), late);
     }
 
     /// Git and the engine wait as long as a build does.
@@ -535,7 +546,7 @@ mod tests {
         };
         let allow = |mode| fs::set_permissions(&config, fs::Permissions::from_mode(mode));
         allow(0o000).unwrap();
-        assert!(git.place_within(&game, TIME).is_err());
+        assert!(git.place_now(&game).is_err());
         thread::scope(|scope| {
             let looks = scope.spawn(|| git.still_holds());
             thread::sleep(time::Duration::from_millis(100));

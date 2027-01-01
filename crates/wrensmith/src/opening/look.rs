@@ -15,7 +15,7 @@ use wrensmith_project::create::Created;
 use wrensmith_project::look::{FileProblemKind, Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 use wrensmith_project::trust::{
-    AskBecause, GitTrust, NewTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
+    AskBecause, GitTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
 };
 use wrensmith_project::{Foreign, PathError, ProjectRoot, look};
 
@@ -129,10 +129,10 @@ pub(super) fn look(
     };
     let games = match &look.found {
         // The game can be in what nobody saw, and so can another one.
-        look::Found::NoGame(_) if look.incomplete => return Some(Err(Refusal::TookTooLong)),
-        look::Found::Game(_) | look::Found::Several(_) if look.late => {
+        look::Found::NoGame(_) | look::Found::Game(_) | look::Found::Several(_) if look.late => {
             return Some(Err(Refusal::TookTooLong));
         }
+        look::Found::NoGame(_) if look.incomplete => return Some(Err(Refusal::TooMuch)),
         look::Found::Game(game) => vec![Game::clone(game)],
         look::Found::Several(games) => {
             let known = |one: &&Game| Some(one.name.raw().as_str()) == game;
@@ -221,19 +221,10 @@ pub(super) fn ask(
             new_ai_files,
         }),
     };
-    if let Some(created) = created {
-        match file.trust_new(created, &own.folders) {
-            Ok(NewTrust::Trusted(granted)) => {
-                let not_kept = granted.remembered.err();
-                let found = found(granted.project, granted.git, Vec::new());
-                return Some(Ok(Answer::Trusted(Box::new(found), not_kept)));
-            }
-            // Nobody else made it, so there is nothing to ask when only the time was over.
-            Ok(NewTrust::Ask(asked)) if asked.late => return Some(Err(Refusal::TookTooLong)),
-            Ok(NewTrust::Ask(_)) => {}
-            // Somebody took the folder away in this moment.
-            Err(_) => return Some(Err(Refusal::Gone)),
-        }
+    if let Some(granted) = created.and_then(|created| file.trust_new(created, &question)) {
+        let not_kept = granted.remembered.err();
+        let found = found(granted.project, granted.git, Vec::new());
+        return Some(Ok(Answer::Trusted(Box::new(found), not_kept)));
     }
     let because = match file.look_up(&question) {
         Ok(Trust::Trusted(trusted)) => {

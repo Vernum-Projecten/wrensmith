@@ -9,14 +9,13 @@ use super::book::Book;
 use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
 use super::proof::{Answers, TrustedGit, TrustedProject};
-use super::question::{OwnFolders, TrustQuestion};
+use super::question::TrustQuestion;
 use super::{FolderMark, FolderNow};
 use crate::Foreign;
 use crate::create::Created;
 use crate::document::{ChangeError, Changed};
 use crate::folders::Folders;
 use crate::kept::ListError;
-use crate::look;
 use crate::save::ChangeLock;
 use wrensmith_place::{PathError, ProjectRoot};
 
@@ -417,22 +416,15 @@ impl TrustFile {
 
     /// Trusts a project that the app has just made from its own template.
     ///
-    /// A folder above it can still name programs, for example in `.cargo/config.toml`. Then this
-    /// asks as for any other project. When only Git would start something there, the project is trusted
-    /// and [`Granted::git`] says that the question about Git is open.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the folder is gone already.
-    pub fn trust_new(&self, created: &Created, own: &OwnFolders) -> Result<NewTrust, PathError> {
-        let look = look::look_at(created.root().folder())?;
-        let question = TrustQuestion::about(&look, own);
-        if question.program_settings.is_empty()
-            && let Ok(granted) = self.trust(&question, question.git_settings.is_empty())
-        {
-            return Ok(NewTrust::Trusted(Box::new(granted)));
-        }
-        Ok(NewTrust::Ask(Box::new(question)))
+    /// A folder above it can still name programs, for example in `.cargo/config.toml`. Then nothing comes back,
+    /// and the user has to answer as for any other project. That is also so when the question is about another
+    /// folder, or its look did not get to these files. When only Git would start something there, the project is
+    /// trusted and [`Granted::git`] says that the question about Git is open.
+    #[must_use]
+    pub fn trust_new(&self, created: &Created, question: &TrustQuestion) -> Option<Granted> {
+        let is_about = question.root.folder() == created.root().folder();
+        let may = is_about && question.program_settings.is_empty();
+        may.then(|| self.trust(question, question.git_settings.is_empty()).ok())?
     }
 
     /// Takes an answer back. Programs that run already keep running, and every proof that rests on the
@@ -479,15 +471,6 @@ impl TrustFile {
     fn change(&self, book: &Book, edit: &dyn Fn(&mut DocumentMut)) -> Result<Changed, ChangeError> {
         book.change(&self.lock, edit)
     }
-}
-
-/// What came of trusting a project that the app made.
-#[derive(Debug)]
-pub enum NewTrust {
-    /// It is trusted.
-    Trusted(Box<Granted>),
-    /// Something above the folder names programs, so show the question.
-    Ask(Box<TrustQuestion>),
 }
 
 pub(super) fn folder(table: &Table) -> Option<&str> {

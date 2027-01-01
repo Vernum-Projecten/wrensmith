@@ -28,8 +28,10 @@ pub(super) enum Refusal {
     /// It belongs to a workspace higher up.
     PartOf(Foreign<PathBuf>),
     NoGame(NoGame),
-    /// The look did not get to the end. Nothing has to be wrong with the project.
+    /// The time for the look was over. Nothing has to be wrong with the project.
     TookTooLong,
+    /// There is more in the folder than the app looks at, and what it saw has no game.
+    TooMuch,
     /// It uses a line of Bevy that this app does not work with.
     OtherBevy(Box<BevyInUse>),
     /// The app has no folder for the answers of the person.
@@ -64,6 +66,7 @@ impl Refusal {
             Self::Broken(_) => named(Text::new("opening.title.broken")),
             Self::PartOf(_) => named(Text::new("opening.title.part_of")),
             Self::TookTooLong => named(Text::new("opening.title.too_long")),
+            Self::TooMuch => named(Text::new("opening.title.too_much")),
             Self::OtherBevy(_) => named(Text::new("opening.title.other_bevy")),
             Self::NoHome | Self::NoPrograms | Self::NoWindow | Self::NoDialog => {
                 Text::new("opening.title.cannot").into()
@@ -86,6 +89,7 @@ impl Refusal {
             Self::NoGame(NoGame::WithoutBevy) => Text::new("opening.without_bevy").into(),
             Self::NoGame(NoGame::WithoutProgram) => Text::new("opening.without_program").into(),
             Self::TookTooLong => Text::new("opening.too_long").into(),
+            Self::TooMuch => Text::new("opening.too_much").into(),
             Self::OtherBevy(used) => other_bevy(used),
             Self::NoHome => Text::new("opening.no_home").into(),
             Self::NoPrograms => Text::new("build.not_started.no_programs").into(),
@@ -109,9 +113,11 @@ impl Refusal {
             | Self::DiskMissing
             | Self::NoWindow
             | Self::TookTooLong => Some((Text::new("opening.look_again"), Way::LookAgain)),
-            Self::Gone | Self::NotAFolder | Self::NoCargoProject | Self::NoGame(_) => {
-                Some((Text::new("opening.choose_another"), Way::Choose))
-            }
+            Self::Gone
+            | Self::NotAFolder
+            | Self::NoCargoProject
+            | Self::NoGame(_)
+            | Self::TooMuch => Some((Text::new("opening.choose_another"), Way::Choose)),
         }
     }
 

@@ -779,6 +779,7 @@ opening:
     broken: "The Cargo.toml of “%{name}” cannot be used"
     part_of: "“%{name}” belongs to a workspace"
     too_long: "Wrensmith could not look at all of “%{name}” yet"
+    too_much: "There is too much in “%{name}” to look at all of it"
     other_bevy: "“%{name}” uses another version of Bevy"
     several: "Which game of “%{name}”?"
     cannot: "The project cannot be opened"
@@ -791,7 +792,8 @@ opening:
   part_of: "Cargo builds it together with the workspace in %{folder}. Open that folder to work on it."
   without_bevy: "It is a Rust project, and it does not use Bevy."
   # Nothing is broken. The next look gets twice the time.
-  too_long: "The look took too long, because this computer was busy, its disk is slow, or there is very much in the folder. Nothing has to be wrong with the project, and what you said about it before still counts. Nothing of it runs until Wrensmith has seen all of it. The next look gets more time."
+  too_long: "The look took too long, because this computer was busy or its disk is slow. Nothing has to be wrong with the project, and what you said about it before still counts. Nothing of it runs until Wrensmith knows which programs it starts. The next look gets more time."
+  too_much: "Wrensmith found no Bevy game in the part that it looked at. Choose the folder of the game itself."
   without_program: "It uses Bevy, and it is a library without a program that can be started."
   bevy_too_old: "The game uses Bevy %{theirs}. This version of Wrensmith works with Bevy %{ours}. The guide of Bevy shows how to move a game to a newer version. Nothing was changed."
   bevy_too_new: "The game uses Bevy %{theirs}. This version of Wrensmith works with Bevy %{ours}. Look for an update of Wrensmith. Nothing was changed."

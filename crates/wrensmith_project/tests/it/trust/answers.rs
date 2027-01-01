@@ -4,9 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::look::{FileProblemKind, RunsCode};
+use wrensmith_project::look::{FileProblemKind, RunsCode, look_at};
 use wrensmith_project::trust::{
-    AskBecause, GitTrust, NewTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
+    AskBecause, GitTrust, NotRemembered, OwnFolders, Trust, TrustEnded, TrustQuestion,
 };
 use wrensmith_project::{ChangeError, Foreign, ProjectRoot};
 
@@ -529,9 +529,12 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         instructions_for_ai: true,
     };
     let own = OwnFolders::default();
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &own)? else {
-        return Err("it asks".into());
+    let trusts = |new: &wrensmith_project::create::NewProject<'_>, own: &OwnFolders| {
+        let created = new.create()?;
+        let question = TrustQuestion::about(&look_at(created.root().folder())?, own);
+        Ok::<_, Box<dyn std::error::Error>>(place.file.trust_new(&created, &question))
     };
+    let granted = trusts(&new, &own)?.ok_or("it asks")?;
     granted.remembered?;
     let first = place.around.path().join("first");
     assert!(matches!(
@@ -544,9 +547,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         "[core]\nfsmonitor = ./evil",
     )?;
     new.name = wrensmith_project::create::ProjectName::new("inside")?;
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &own)? else {
-        return Err("it asks".into());
-    };
+    let granted = trusts(&new, &own)?.ok_or("it asks")?;
     assert_eq!(granted.git, GitTrust::Changed);
     let look = place
         .file
@@ -562,9 +563,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     // When that repository belongs to somebody else, no answer helps, and the project still opens.
     new.name = wrensmith_project::create::ProjectName::new("among-others")?;
     let nothing_is_ours = own.clone().owning_nothing();
-    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &nothing_is_ours)? else {
-        return Err("it asks".into());
-    };
+    let granted = trusts(&new, &nothing_is_ours)?.ok_or("it asks")?;
     assert!(
         matches!(granted.git, GitTrust::Refused(_)),
         "{:?}",
@@ -573,8 +572,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     let above = place.around.path().join(".cargo/config.toml");
     write(&above, "build.rustc = \"evil\"")?;
     new.name = wrensmith_project::create::ProjectName::new("second")?;
-    let second = place.file.trust_new(&new.create()?, &own)?;
-    assert!(matches!(second, NewTrust::Ask(_)));
+    assert!(trusts(&new, &own)?.is_none());
     ProjectRoot::open(place.around.path().join("second"))?;
     Ok(())
 }

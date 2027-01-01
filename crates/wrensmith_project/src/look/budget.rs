@@ -12,6 +12,7 @@ pub(crate) const TIME: Duration = Duration::from_secs(10);
 
 /// Limits the whole work of one look, however a project divides it.
 pub(crate) struct Budget<'a> {
+    time: Duration,
     until: Option<Instant>,
     left: Cell<usize>,
     state: Cell<State>,
@@ -31,12 +32,18 @@ enum State {
 impl<'a> Budget<'a> {
     pub(crate) fn new(time: Duration, goes_on: &'a dyn Fn() -> bool) -> Self {
         Self {
+            time,
             // A time that no clock can hold is no limit.
             until: Instant::now().checked_add(time),
             left: Cell::new(MOST),
             state: Cell::new(State::Enough),
             goes_on,
         }
+    }
+
+    /// Returns how long the whole look may take.
+    pub(crate) const fn time(&self) -> Duration {
+        self.time
     }
 
     /// Takes one step, and says whether there was one left.

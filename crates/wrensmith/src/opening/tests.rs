@@ -316,6 +316,53 @@ fn a_question_that_took_too_long_ends_no_answer() {
     assert_eq!(asked.question.unreadable.len(), 1);
 }
 
+/// A slow disk gets the time for a new project too, and more the next time.
+#[test]
+fn a_new_project_on_a_slow_disk_opens_when_it_gets_more_time() {
+    let around = tempfile::tempdir().unwrap();
+    let templates = wrensmith_project::create::templates().unwrap();
+    let created = wrensmith_project::create::NewProject {
+        name: wrensmith_project::create::ProjectName::new("first").unwrap(),
+        parent: around.path(),
+        template: &templates[0],
+        instructions_for_ai: true,
+    }
+    .create()
+    .unwrap();
+    let folders = Folders::inside(around.path(), Build::current());
+    let (file, goes_on) = (TrustFile::new(&folders), AtomicBool::new(false));
+    let own = Own {
+        folders: OwnFolders::of(&folders, None),
+        git_is_known: true,
+    };
+    let ask = |limit| {
+        let looked = looked(created.root().folder());
+        look::ask(looked, 0, &own, &file, Some(&created), limit, &goes_on).unwrap()
+    };
+    assert!(matches!(ask(Duration::ZERO), Err(Refusal::TookTooLong)));
+    assert!(matches!(ask(Duration::MAX), Ok(Answer::Trusted(_, None))));
+}
+
+/// More time does not help here, so nobody hears that it does.
+#[test]
+fn a_folder_with_too_much_in_it_has_words_of_its_own() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(
+        folder.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"parts/*\"]\n",
+    )
+    .unwrap();
+    for number in 0..2_001 {
+        let part = folder.path().join(format!("parts/p{number}"));
+        std::fs::create_dir_all(&part).unwrap();
+        let text = format!("[package]\nname = \"p{number}\"\n");
+        std::fs::write(part.join("Cargo.toml"), text).unwrap();
+    }
+    let goes_on = AtomicBool::new(false);
+    let looked = look::look(folder.path(), None, Duration::MAX, &goes_on).unwrap();
+    assert!(matches!(looked, Err(Refusal::TooMuch)), "{looked:?}");
+}
+
 /// Opens folders while the start screen is there, and waits for the dialog of the first one.
 fn opens(folders: &[&str], cx: &mut TestAppContext) -> AnyWindowHandle {
     start(cx);
