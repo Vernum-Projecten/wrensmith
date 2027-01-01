@@ -24,6 +24,7 @@ pub(crate) struct Prepared {
     downloads: Downloads,
     seal: Seal,
     app: PathBuf,
+    asks: bool,
 }
 
 /// The installer asks for the rights that it needs itself.
@@ -53,17 +54,18 @@ impl Prepared {
         setup: &Setup,
     ) -> Result<Self, Problem> {
         let held = seal.check(downloads.read(PACKAGE)?)?;
-        try_out(downloads, version, setup)?;
+        let asks = try_out(downloads, app, version, setup)?;
         drop(held);
         Ok(Self {
             downloads: Downloads::of(&setup.folders),
             seal: seal.clone(),
             app: app.to_owned(),
+            asks,
         })
     }
 
-    /// Lets a script wait for the end of this program. It installs the package without a window of its own,
-    /// so there is nothing for the caller to start.
+    /// Lets a script wait for the end of this program. It installs the package without a question, so there is nothing
+    /// for the caller to start. Only new terms for the parts of Microsoft open the page of the installer (ADR 0040).
     ///
     /// The package can have waited for days, so each byte is checked again, and nobody can write to it until this
     /// program ends. `msiexec` starts right after that.
@@ -71,24 +73,30 @@ impl Prepared {
         let downloads = self.downloads.open()?;
         let held = self.seal.check(downloads.read(PACKAGE)?)?;
         let data = env::var_os("LOCALAPPDATA").unwrap_or_default();
-        let text = script_for(&self.app, Path::new(&data), next)?;
+        let text = script_for(&self.app, Path::new(&data), next, self.asks)?;
         downloads.write(INSTALL, text)?;
         run_after_this(&downloads.path().join(INSTALL), held).map_err(Problem::of_the_system)?;
         Ok(None)
     }
 }
 
-/// Unpacks the package without installing it, and lets the app in it start once.
+/// Unpacks the package without installing it, and lets the app in it start once. Says whether the person has to agree to
+/// new terms.
 ///
 /// Windows calls that an administrative installation, and it writes down nothing:
 /// <https://learn.microsoft.com/en-us/windows/win32/msi/administrative-installation>
 ///
 /// A script does it, because `msiexec` only takes a folder with a space when the quotes stand behind
 /// `TARGETDIR=`. Otherwise it shows its help and waits.
-fn try_out(downloads: &OpenDownloads, version: &Version, setup: &Setup) -> Result<(), Problem> {
+fn try_out(
+    downloads: &OpenDownloads,
+    installed: &Path,
+    version: &Version,
+    setup: &Setup,
+) -> Result<bool, Problem> {
     let Trial::Within(limit) = setup.trial else {
         tracing::warn!("nobody tries whether the new version starts");
-        return Ok(());
+        return Ok(false);
     };
     let around = downloads.path();
     let folder =
@@ -108,24 +116,60 @@ fn try_out(downloads: &OpenDownloads, version: &Version, setup: &Setup) -> Resul
     };
     let start = start().map_err(Problem::Other)?;
     trial::run(&setup.programs, start, limit).map_err(|trouble| {
-        // NOTE: our own design; without a log the problem has a name that says less.
-        let log = fs::read(around.join(UNPACK_LOG)).unwrap_or_default();
-        not_unpacked(trouble, &log)
+        let log = fs::read(around.join(UNPACK_LOG));
+        if let Err(error) = &log {
+            tracing::warn!(%error, "nobody can read what msiexec wrote");
+        }
+        not_unpacked(trouble, log.ok().as_deref(), has_room(around))
     })?;
     let app = find(folder.path(), "wrensmith.exe")
         .map_err(Problem::of_the_system)?
         .ok_or_else(|| Problem::NotWhole("the package has no app".into()))?;
-    setup.try_out(&app, around, version)
+    setup.try_out(&app, around, version)?;
+    Ok(has_new_terms(installed, &app))
 }
 
-/// Names what went wrong. `msiexec` ends with 1618 when another installation runs, and with 1603 for almost
-/// everything else. Then its log has the number of the message, which is the same in every language:
+/// Says whether an app comes with other terms for the parts of Microsoft than the installed one, to which the person
+/// agreed. A version without such terms has nothing to agree to.
+fn has_new_terms(installed: &Path, new: &Path) -> bool {
+    let terms = |app: &Path| {
+        let folder = app.with_file_name("licences");
+        fs::read(folder.join("microsoft-runtime.txt")).ok()
+    };
+    terms(new).is_some_and(|new| terms(installed) != Some(new))
+}
+
+/// Whether the disk has room to unpack the package now. Windows first copies it, and what comes out of it is at
+/// least as large. When nobody knows, it has.
+fn has_room(around: &Path) -> bool {
+    let known = || -> Result<bool, Cause> {
+        let package = fs::metadata(around.join(PACKAGE))?.len();
+        let folder = around.to_str().ok_or("the folder is no text")?;
+        let mut free = 0;
+        winsafe::GetDiskFreeSpaceEx(Some(folder), Some(&mut free), None, None)?;
+        Ok(free >= package.saturating_mul(2))
+    };
+    known().unwrap_or_else(|error| {
+        tracing::warn!(%error, "nobody knows how much room the disk has");
+        true
+    })
+}
+
+/// Names what went wrong. `msiexec` ends with 112 when there is no room for a copy of the package, with 1618 when
+/// another installation runs, and with 1603 for almost everything else. Then its log has the number of the message,
+/// which is the same in every language:
 ///
+/// - <https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499->
 /// - <https://learn.microsoft.com/en-us/windows/win32/msi/error-codes>
 /// - <https://learn.microsoft.com/en-us/windows/win32/msi/windows-installer-error-messages>
-fn not_unpacked(trouble: Trouble, log: &[u8]) -> Problem {
+fn not_unpacked(trouble: Trouble, log: Option<&[u8]>, has_room: bool) -> Problem {
     // It is in UTF-16.
-    let log: Vec<u8> = log.iter().copied().filter(|byte| *byte != 0).collect();
+    let log: Vec<u8> = log
+        .unwrap_or_default()
+        .iter()
+        .copied()
+        .filter(|byte| *byte != 0)
+        .collect();
     let log = String::from_utf8_lossy(&log);
     match trouble {
         Trouble::NotInTime(_) => Problem::TooSlow(trouble.into()),
@@ -134,13 +178,20 @@ fn not_unpacked(trouble: Trouble, log: &[u8]) -> Problem {
             how: Ended::Code(1618),
             ..
         } => Problem::AnotherInstallation(trouble.into()),
+        Trouble::Ended {
+            how: Ended::Code(112),
+            ..
+        } => Problem::DiskFull(trouble.into()),
         Trouble::Ended { .. }
-            if ["1: 1307 2:", "1: 1601 2:"]
-                .iter()
-                .any(|full| log.contains(full)) =>
+            if !has_room
+                || ["1: 1307 2:", "1: 1601 2:"]
+                    .iter()
+                    .any(|full| log.contains(full)) =>
         {
             Problem::DiskFull(trouble.into())
         }
+        // Nothing says that the package is not whole.
+        Trouble::Ended { .. } if log.is_empty() => Problem::Other(trouble.into()),
         Trouble::Ended { .. } => Problem::NotWhole(trouble.into()),
     }
 }
@@ -165,12 +216,14 @@ fn find(folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
 ///
 /// `cmd` reads a script in the code page of the computer. So the parts of a path that a person chose come from
 /// variables: <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/call>
-fn script_for(app: &Path, data: &Path, next: Next) -> Result<String, Problem> {
+fn script_for(app: &Path, data: &Path, next: Next, asks: bool) -> Result<String, Problem> {
+    // Without this word the installer opens its page, and the person can also say no.
+    let quietly = if asks { "" } else { " /passive" };
     let mut lines = vec![
         "@echo off".to_owned(),
         r#"cd /d "%SystemRoot%""#.to_owned(),
         format!(
-            r#""%SystemRoot%\System32\msiexec.exe" /i "%~dp0{PACKAGE}" /passive /norestart /l*v "%~dp0{INSTALL_LOG}""#
+            r#""%SystemRoot%\System32\msiexec.exe" /i "%~dp0{PACKAGE}"{quietly} /norestart /l*v "%~dp0{INSTALL_LOG}""#
         ),
     ];
     if next == Next::StartAgain {
@@ -209,20 +262,45 @@ mod tests {
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect();
+        let full = |code, log, has_room| {
+            matches!(
+                not_unpacked(ended(code), log, has_room),
+                Problem::DiskFull(_)
+            )
+        };
+        let else_wrong = Some(b"Note: 1: 1335 2: wix.cab".as_slice());
+        assert!(full(1603, Some(&log), true));
+        assert!(full(112, None, true));
+        assert!(full(1603, else_wrong, false));
+        assert!(full(1603, None, false));
         assert!(matches!(
-            not_unpacked(ended(1603), &log),
-            Problem::DiskFull(_)
-        ));
-        assert!(matches!(
-            not_unpacked(ended(1603), b""),
+            not_unpacked(ended(1603), else_wrong, true),
             Problem::NotWhole(_)
         ));
+        for nothing in [None, Some(b"".as_slice())] {
+            assert!(matches!(
+                not_unpacked(ended(1603), nothing, true),
+                Problem::Other(_)
+            ));
+        }
         assert!(matches!(
-            not_unpacked(ended(1618), b""),
+            not_unpacked(ended(1618), None, false),
             Problem::AnotherInstallation(_)
         ));
         let slow = Trouble::NotInTime(std::time::Duration::from_secs(1));
-        assert!(matches!(not_unpacked(slow, b""), Problem::TooSlow(_)));
+        assert!(matches!(
+            not_unpacked(slow, None, true),
+            Problem::TooSlow(_)
+        ));
+    }
+
+    #[test]
+    fn a_disk_has_room_for_a_small_package_and_when_nobody_knows() {
+        let folder = tempfile::tempdir().unwrap();
+        // There is no package yet.
+        assert!(has_room(folder.path()));
+        fs::write(folder.path().join(PACKAGE), "small").unwrap();
+        assert!(has_room(folder.path()));
     }
 
     /// `packaging/windows/try.ps1` runs it.
@@ -231,7 +309,7 @@ mod tests {
         let data = PathBuf::from("C:\\Users\\J\u{fc}rgen 100%\\AppData\\Local");
         let data = data.as_path();
         let app = data.join(r"Programs\Wrensmith\wrensmith.exe");
-        let script = script_for(&app, data, Next::StartAgain).expect("a script");
+        let script = script_for(&app, data, Next::StartAgain, false).expect("a script");
         assert!(script.is_ascii() && !script.contains("rgen"), "{script}");
         assert!(script.contains(&format!(r#""%~dp0{PACKAGE}""#)), "{script}");
         assert!(
@@ -241,12 +319,48 @@ mod tests {
         );
         for wrong in ["a&b", "a%b", "a\u{fc}"] {
             assert!(
-                script_for(&data.join(wrong).join("a.exe"), data, Next::StartAgain).is_err(),
+                script_for(
+                    &data.join(wrong).join("a.exe"),
+                    data,
+                    Next::StartAgain,
+                    false
+                )
+                .is_err(),
                 "{wrong}"
             );
         }
-        assert!(script_for(Path::new(r"D:\wrensmith.exe"), data, Next::StartAgain).is_err());
-        let end = script_for(&app, data, Next::End).expect("a script");
+        let elsewhere = Path::new(r"D:\wrensmith.exe");
+        assert!(script_for(elsewhere, data, Next::StartAgain, false).is_err());
+        let end = script_for(&app, data, Next::End, false).expect("a script");
         assert!(!end.contains("wrensmith.exe"), "{end}");
+        assert!(end.contains(" /passive "), "{end}");
+        let asks = script_for(&app, data, Next::End, true).expect("a script");
+        assert!(!asks.contains("/passive"), "{asks}");
+    }
+
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )]
+    #[test]
+    fn only_other_terms_open_the_page() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let app = |name: &str, terms: Option<&str>| -> io::Result<PathBuf> {
+            let licences = folder.path().join(name).join("licences");
+            fs::create_dir_all(&licences)?;
+            if let Some(terms) = terms {
+                fs::write(licences.join("microsoft-runtime.txt"), terms)?;
+            }
+            Ok(licences.with_file_name("wrensmith.exe"))
+        };
+        let installed = app("installed", Some("one"))?;
+        assert!(!has_new_terms(&installed, &app("same", Some("one"))?));
+        assert!(has_new_terms(&installed, &app("other", Some("two"))?));
+        assert!(!has_new_terms(&installed, &app("without", None)?));
+        assert!(has_new_terms(
+            &app("older", None)?,
+            &app("new", Some("one"))?
+        ));
+        Ok(())
     }
 }

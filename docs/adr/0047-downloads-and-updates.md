@@ -38,8 +38,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
    fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
-   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 comes along
-   once the question at the end of ADR 0040 is answered. The AppImage brings the three libraries for the keyboard that not every desktop
+   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 lies beside the
+   engine (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
 4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
    30 December 2026. We build there, because a program asks for the C library of the computer that built
@@ -49,7 +49,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    packages on Ubuntu 24.04 and 26.04, and that both refuse Debian 12.
 5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
    it works in CI. Its names are readable in light and in dark. Windows shows one page and asks for no
-   administrator. The `.deb` has AppStream data that `appstreamcli validate` accepts.
+   administrator. A person ticks there that they agree to the terms for the parts of Microsoft, and an update asks that again only when
+   the text changed ([ADR 0040](0040-directx-compiler.md#the-c-libraries-of-microsoft)). The `.deb` has AppStream data that `appstreamcli validate` accepts.
 6. **A package is installed and started before the version file names it.** On Linux nothing else
    looks inside a file with our signature.
 
@@ -310,6 +311,9 @@ shows a bar without a button then, so a person cannot stop it.
   no longer be installed, and an old entry stays in the list of apps. The next version is then installed and
   works, but `msiexec` ends with 1603, as if it had failed, because it cannot remove that entry. So a 1603 alone
   does not say that the old version is still there. Nothing of ours runs that late.
+- **Both programs have their version inside.** Windows Installer would otherwise go by the dates of the installed files,
+  and could keep an old engine beside a new app. [Releasing](../releasing.md#the-number-of-a-version) says how a version
+  is counted.
 - **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
   installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
   checks our signature first. Who downloads by hand has only the checksum until the package is signed

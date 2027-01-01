@@ -61,6 +61,10 @@ features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc.workspace = true
 
+# Puts the version in the .exe.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 serde_json.workspace = true
