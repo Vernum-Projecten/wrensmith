@@ -241,7 +241,7 @@ impl MainWindow {
         let options = window::options_with_title_bar(APP_NAME, cx);
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(800.), px(500.))),
+            window_min_size: Some(window::smallest(SYSTEM, size(px(800.), px(500.)))),
             ..options
         }
     }
@@ -298,9 +298,11 @@ impl Render for MainWindow {
                         h_flex()
                             .flex_row_dir(cx)
                             .h_full()
+                            // Menus that do not fit scroll, and never lie under the window buttons.
+                            .min_w_0()
                             .gap_2()
-                            .child(bar.logo.show(rems(1.25)))
-                            .child(bar.menus.clone()),
+                            .child(bar.logo.show(rems(1.25)).flex_shrink_0())
+                            .child(div().h_full().min_w_0().child(bar.menus.clone())),
                     ),
                 )
                 .child(

@@ -332,6 +332,39 @@ fn the_row_of_menus_stays_in_the_window(cx: &mut TestAppContext) {
     assert!(inside >= 3, "only {inside} menus opened inside another one");
 }
 
+/// Large text made the last menu lie under the button that minimizes the window.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn no_menu_lies_under_the_window_buttons(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = wait_words("Make your first game", cx);
+    let tiling = gpui_kit::Tiling::default();
+    cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
+    cx.update(|cx| {
+        let size = InterfaceSize::new(200);
+        set_look(
+            Look {
+                size,
+                ..wrensmith::theme::look(cx)
+            },
+            cx,
+        );
+    });
+    for width in [700., 760., 800., 840.] {
+        cx.simulate_window_resize(window, size(px(width), px(500.)));
+        cx.run_until_parked();
+        let menus = look(window, cx, |window| window.find("app-menu-bar").bounds()).unwrap();
+        let buttons = with_role(Role::Button, window, cx);
+        let (_, button) = buttons.iter().find(|(name, _)| name == "Minimize").unwrap();
+        assert!(
+            menus.right() <= button.left(),
+            "{width}: {menus:?} {button:?}"
+        );
+        assert!(menus.size.width > px(300.), "{width}: {menus:?}");
+    }
+}
+
 /// A click beside the items of a menu reaches nothing that is below it.
 #[gpui_kit::test]
 fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {

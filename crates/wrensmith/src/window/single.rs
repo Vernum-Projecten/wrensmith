@@ -17,6 +17,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::window::CloseWindow;
+use crate::window::places::{self, Which};
 use crate::{tasks, window};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -36,8 +37,8 @@ struct Singles(HashMap<Single, Shown>);
 
 impl Global for Singles {}
 
-/// Opens the window, or brings the open one to the front. When it does not open, another window
-/// says so with the text `failed`.
+/// Opens the window where it was, or brings the open one to the front. When it does not open, another
+/// window says so with the text `failed`.
 pub(crate) fn open<V: Render>(
     which: Single,
     options: WindowOptions,
@@ -59,7 +60,16 @@ pub(crate) fn open<V: Render>(
         }
         None => {}
     }
+    let place = match which {
+        Single::About => Which::About,
+        Single::Settings => Which::Settings,
+    };
+    let is_new = !places::is_known(&place, &options, cx);
+    let options = places::restore(&place, options, cx);
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+        if is_new {
+            window::grow_by_the_frame(window);
+        }
         let shown = Shown::Yes(window.window_handle());
         cx.global_mut::<Singles>().0.insert(which, shown);
         cx.new(|cx| build(window, cx))

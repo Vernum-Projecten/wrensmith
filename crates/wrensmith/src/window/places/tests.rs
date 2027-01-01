@@ -12,8 +12,8 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Context, Entity, IntoElement, Render, TestAppContext, Window,
-    WindowBounds, WindowOptions, div, point, px, size,
+    AnyWindowHandle, AppContext, Context, Decorations, Entity, IntoElement, Render, TestAppContext,
+    Tiling, Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 use wrensmith_project::window_place::{
     Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
@@ -21,7 +21,10 @@ use wrensmith_project::window_place::{
 
 use super::remembered::QUIET;
 use super::{Before, Remembered, Which, connect, restore, screens};
+use crate::menus::SYSTEM;
 use crate::process::tests::{folders, start_app};
+use crate::theme::title_bar_height;
+use crate::window::{add_the_frame, smallest};
 use crate::{About, CloseWindow, EditorSettings};
 
 fn saved(around: &Path) -> WindowPlaces {
@@ -104,6 +107,38 @@ fn every_window_opens_where_it_was(cx: &mut TestAppContext) {
         fs::read(around.path().join("data/windows.toml")).unwrap(),
         before
     );
+}
+
+/// The shadow and the title bar took their room from About, so its last lines were out of sight.
+#[gpui_kit::test]
+fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    let grows_by = |decorations, cx: &mut TestAppContext| {
+        cx.simulate_window_decorations_change(window, decorations);
+        let size = |cx: &mut TestAppContext| {
+            let bounds = cx.update_window(window, |_, window, _| window.window_bounds());
+            bounds.unwrap().get_bounds().size
+        };
+        cx.simulate_window_resize(window, gpui_kit::size(px(520.), px(395.)));
+        let before = size(cx);
+        cx.update_window(window, |_, window, cx| {
+            // GPUI Kit does this by itself on Linux only.
+            window.set_client_inset(px(20.));
+            add_the_frame(window, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        size(cx) - before
+    };
+    let bar = cx.update(|cx| title_bar_height(cx));
+    let tiling = Tiling::default();
+    assert_eq!(
+        grows_by(Decorations::Client { tiling }, cx),
+        size(px(40.), px(40.) + bar)
+    );
+    // The system draws the frame around the window.
+    assert_eq!(grows_by(Decorations::Server, cx), size(px(0.), px(0.)));
 }
 
 #[gpui_kit::test]
@@ -234,7 +269,8 @@ fn a_place_on_a_screen_that_is_gone_stays_until_the_window_moves(cx: &mut TestAp
     file.save(WindowOwner::App, &place).unwrap();
     let window = start_app(around.path(), cx);
     let size_now = bounds(window, cx).size;
-    assert_eq!(size_now, size(px(800.), px(500.)));
+    let [width, height] = [px(800.), px(500.)];
+    assert_eq!(size_now, smallest(SYSTEM, size(width, height)));
     // Coming to the front reports the same place again.
     cx.simulate_window_resize(window, size_now);
     cx.executor().advance_clock(QUIET * 2);

@@ -27,7 +27,7 @@ use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::pieces::{WithTip, at_start};
 use crate::theme::{self, TextSizes, scaled};
-use crate::window::places::{self, Remembered, Which};
+use crate::window::places::{Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, CheckForUpdates, moments, preferences, window};
@@ -70,8 +70,8 @@ const SHOWS_COPIED: Duration = Duration::from_secs(2);
 const NARROW: Rems = Rems(26.);
 
 fn open(cx: &mut App) {
-    let options = places::restore(&Which::About, options(SYSTEM, cx), cx);
     let failed = Text::new("about.failed");
+    let options = options(SYSTEM, cx);
     single::open(Single::About, options, failed, AboutWindow::new, cx);
 }
 
@@ -92,7 +92,7 @@ fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(360.), px(320.))),
+        window_min_size: Some(window::smallest(system, size(px(360.), px(320.)))),
         ..single::options(TITLE, system, cx)
     }
 }

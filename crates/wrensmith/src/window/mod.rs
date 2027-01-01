@@ -8,10 +8,11 @@ pub(crate) mod places;
 pub(crate) mod reading;
 pub(crate) mod single;
 
-use gpui_kit::component::{ActiveTheme, TitleBar};
+use gpui_kit::component::{ActiveTheme, TitleBar, window_paddings};
 use gpui_kit::{
-    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, SharedString,
-    Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions, actions,
+    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, Pixels,
+    SharedString, Size, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowDecorations, WindowOptions, actions, px, size,
 };
 
 use crate::APP_ID;
@@ -141,6 +142,50 @@ pub(crate) fn title_bar(cx: &App) -> TitleBar {
 pub(crate) fn draws_title_bar(system: OperatingSystem, window: &Window) -> bool {
     system == OperatingSystem::Windows
         || matches!(window.window_decorations(), Decorations::Client { .. })
+}
+
+/// The shadow on each side of a window on Linux, which is a part of the window.
+// NOTE: `SHADOW_SIZE` in `window_border.rs` of gpui-component 1.2.0, which is private.
+const SHADOW: f32 = 20.;
+
+/// Returns the smallest size of a window that has this much room inside its frame.
+///
+/// Who draws the frame is known only when the window is there. So on Linux a window without our frame stays a
+/// little larger than it could be.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the system limits windows in pixels"
+)]
+pub(crate) fn smallest(system: OperatingSystem, room: Size<Pixels>) -> Size<Pixels> {
+    if system == OperatingSystem::Linux {
+        room.map(|side| side + px(2. * SHADOW))
+    } else {
+        room
+    }
+}
+
+/// Makes a new window larger by the frame that we draw on Linux, so that what is in it keeps its room.
+///
+/// Wayland says who draws the frame only after the first picture. Do not call it for a window that opens where
+/// it was, because that size has the frame in it.
+pub(crate) fn grow_by_the_frame(window: &Window) {
+    window.on_next_frame(|window, cx| add_the_frame(window, cx));
+}
+
+fn add_the_frame(window: &mut Window, cx: &App) {
+    let (Decorations::Client { .. }, WindowBounds::Windowed(bounds)) =
+        (window.window_decorations(), window.window_bounds())
+    else {
+        return;
+    };
+    let shadow = window_paddings(window);
+    let frame = size(
+        shadow.left + shadow.right,
+        shadow.top + shadow.bottom + title_bar_height(cx),
+    );
+    let wanted = bounds.size + frame;
+    let screen = window.display(cx).map(|it| it.bounds().size);
+    window.resize(screen.map_or(wanted, |screen| wanted.min(&screen)));
 }
 
 /// Keeps the title of the window in the language of the app.
