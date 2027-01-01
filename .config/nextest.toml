@@ -26,6 +26,13 @@ platform = 'cfg(target_os = "macos")'
 filter = "package(wrensmith_engine) and binary(it)"
 retries = 1
 
+# This is the slowest test on macOS. Begun last, it runs alone while the other cores have nothing to do.
+# https://nexte.st/docs/configuration/test-priorities/
+[[profile.default.overrides]]
+filter = "package(wrensmith_update) and test(/^stopped::without_the_swap::/)"
+priority = 100
+test-group = "disks"
+
 # A computer connects one disk after the other, and many at once take minutes.
 # https://nexte.st/docs/configuration/test-groups/
 [test-groups]

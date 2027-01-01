@@ -69,6 +69,12 @@ touches.
   libraries at `opt-level = 1` too. We leave out the last one, because those libraries took 1144 seconds to build, and a run without saved ones has to stay
   below 20 minutes. The tests with disks fail when two run at once. Eight tests at a time in `system` in place of four saved 10 to 18 %, and twice as
   many of them became slow.
+- On 1 January 2027 the tests on macOS were cut off at 20 minutes once. An hour before, the whole job took 12. We looked at eight of these jobs, and GitHub's Macs differ by up to
+  1.4 times with the same tests. The saved libraries were found. A new dependency had changed the features of Bevy's libraries that GPUI shares, so 108 were built
+  again, once. Most of the rest was waiting and drawing: one test waited for an address that macOS does not have, one ran alone at the end, and the editor settings drew
+  themselves every two seconds. `opt-level = 1` for 13 libraries that draw and unpack took a quarter of the processor time away from the tests of `wrensmith` and
+  `wrensmith_update`, from 761 to 568 seconds on one Mac.
+- macOS has no slices. A pull request has five jobs there, which is as many as GitHub gives at a time. A sixth would wait for one of them, and then build everything once more.
 - `WGPU_DEBUG=0` takes no check away. wgpu 30.0.2 only asks it whether to make shaders for a debugger on DirectX 12. Our release has it off too.
 - While our DXC is saved, no pull request runs all tests with FXC. People only get that one when our file is missing or damaged, and `windows-download.yml` tests that it is taken then.
   A change of its version is tested with FXC in the normal checks, so `windows-compiler.yml` builds the new one for that pull request and runs all

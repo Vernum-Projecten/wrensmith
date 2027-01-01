@@ -24,12 +24,10 @@ use crate::News;
 /// ends an engine that hangs.
 const ANSWERS: Duration = Duration::from_secs(120);
 
-/// How long a command waits for values from the engine.
-const VALUES: Duration = Duration::from_secs(2);
-
-/// How long a move waits for the places. An engine that is only busy answers later, and a step of a person must not get
-/// lost by that. The app offers to end one that is silent for 5 seconds, and then everybody stops waiting.
-const PLACES: Duration = Duration::from_secs(10);
+/// How long a command waits for whole values, and a move for the places. An engine that is only busy answers later, and
+/// nothing that a person did may get lost by that. The app offers to end one that is silent for 5 seconds, and then
+/// everybody stops waiting.
+const BUSY: Duration = Duration::from_secs(10);
 
 /// The most questions on their way. An engine takes 64, and the app asks it other things too.
 const MOST_ON_THE_WAY: usize = 16;
@@ -355,13 +353,13 @@ impl View {
     /// Asks the engine for whole values. Returns nothing when no engine runs.
     pub(crate) fn complete(&self, question: CompleteValues) -> Option<Values> {
         let engine = self.engine.as_ref()?;
-        Some(Values(Box::pin(engine.ask(question, VALUES))))
+        Some(Values(Box::pin(engine.ask(question, BUSY))))
     }
 
     /// Asks the engine where things come to stand. Returns nothing when no engine runs.
     pub(crate) fn find<Q: Question<Answer = FoundPlaces>>(&self, question: Q) -> Option<Places> {
         let engine = self.engine.as_ref()?;
-        Some(Places(Box::pin(engine.ask(question, PLACES))))
+        Some(Places(Box::pin(engine.ask(question, BUSY))))
     }
 }
 

@@ -11,6 +11,7 @@
 
 mod adding;
 mod held;
+mod inspector;
 mod kept;
 mod long;
 mod refused;

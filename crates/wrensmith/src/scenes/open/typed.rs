@@ -1,49 +1,62 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What a person types in a field beside the view, and no scene has yet. A save and a close take it along.
+//! What a person typed or chose in a field beside the view, and no scene has yet. A save and a close take it along.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use gpui_kit::{App, Context, Entity, Window};
+use async_channel::Receiver;
+use gpui_kit::{App, AppContext, Context, Entity, SharedString, Task, Window};
 use wrensmith_link::message::PathInProject;
 
 use super::OpenScenes;
 
-/// Sends the text. With the window of the field it can say there why a text is no value.
-type Send = Rc<dyn Fn(Option<&mut Window>, &mut App)>;
+/// With the window of the field it says there why something is no value, and without it a message says why the desk
+/// refuses it.
+type Send = Rc<dyn Fn(Option<&mut Window>, &mut App) -> Sent>;
 
-/// The places with fields in a window, such as the tree, by a name of their own.
-pub(super) type Typed = BTreeMap<&'static str, Fields>;
-
-pub(super) struct Fields {
-    /// The scene that the text in a field is for.
-    scene: Option<PathInProject>,
-    send: Send,
+/// What became of the texts in the fields.
+#[derive(Default)]
+pub(crate) struct Sent {
+    /// Ends when the desk took or refused everything. Dropping it takes nothing back. Nothing when no scene gets an
+    /// edit, or when all of them stand in the row of the desk already.
+    pub(crate) wait: Option<Task<()>>,
+    /// A sentence for each text that cannot be saved.
+    pub(crate) no_value: Vec<SharedString>,
 }
 
+/// The fields in one part of a window.
+#[derive(Default)]
+struct Fields {
+    /// The scene that a text in them is for.
+    scene: Option<PathInProject>,
+    send: Option<Send>,
+}
+
+/// All fields of a window, by the name of their part.
+#[derive(Default)]
+pub(super) struct Typed(BTreeMap<&'static str, Fields>);
+
 impl OpenScenes {
-    /// Notes who sends the text of these fields.
+    /// Notes who sends what stands in the fields of this part of the window.
     pub(crate) fn fields_are_sent_by(
         &mut self,
-        fields: &'static str,
-        send: impl Fn(Option<&mut Window>, &mut App) + 'static,
+        part: &'static str,
+        send: impl Fn(Option<&mut Window>, &mut App) -> Sent + 'static,
     ) {
-        let send = Rc::new(send);
-        self.typed.insert(fields, Fields { scene: None, send });
+        self.typed.0.entry(part).or_default().send = Some(Rc::new(send));
     }
 
-    /// Notes that one of these fields has a text for this scene, or that none has one.
+    /// Notes that a field of this part has a text for this scene, or that none has one.
     pub(crate) fn is_typed_for(
         &mut self,
-        fields: &'static str,
+        part: &'static str,
         scene: Option<PathInProject>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(fields) = self.typed.get_mut(fields)
-            && fields.scene != scene
-        {
+        let fields = self.typed.0.entry(part).or_default();
+        if fields.scene != scene {
             fields.scene = scene;
             cx.notify();
         }
@@ -51,21 +64,42 @@ impl OpenScenes {
 
     /// Whether a field has a text that this scene does not have yet.
     pub(crate) fn has_typed(&self, scene: &PathInProject) -> bool {
-        let mut fields = self.typed.values();
-        fields.any(|it| it.scene.as_ref() == Some(scene))
+        let mut all = self.typed.0.values();
+        all.any(|fields| fields.scene.as_ref() == Some(scene))
     }
 }
 
-/// Sends what stands in the fields of a window. The desk takes the questions in their order, so a save, a close or
-/// [`Deciding::finish_edits`](super::Deciding::finish_edits) right behind this has the edits.
+/// Sends what stands in the fields. The desk takes the questions in their order.
 pub(crate) fn send_typed(
     scenes: &Entity<OpenScenes>,
     mut window: Option<&mut Window>,
     cx: &mut App,
-) {
-    let fields = scenes.read(cx).typed.values();
-    let all: Vec<Send> = fields.map(|it| Rc::clone(&it.send)).collect();
+) -> Sent {
+    let all = scenes.read(cx).typed.0.values();
+    let all: Vec<_> = all.filter_map(|fields| fields.send.clone()).collect();
+    let (mut waits, mut no_value) = (Vec::new(), Vec::new());
     for send in all {
-        send(window.as_deref_mut(), cx);
+        let sent = send(window.as_deref_mut(), cx);
+        waits.extend(sent.wait);
+        no_value.extend(sent.no_value);
     }
+    let wait = (!waits.is_empty()).then(|| {
+        cx.background_spawn(async move {
+            for wait in waits {
+                wait.await;
+            }
+        })
+    });
+    Sent { wait, no_value }
+}
+
+/// Waits for work that nobody holds. Each piece of it has the other end of a channel, which closes with it.
+pub(crate) fn until_done(all: Vec<Receiver<()>>, cx: &App) -> Option<Task<()>> {
+    (!all.is_empty()).then(|| {
+        cx.background_spawn(async move {
+            for one in all {
+                while one.recv().await.is_ok() {}
+            }
+        })
+    })
 }

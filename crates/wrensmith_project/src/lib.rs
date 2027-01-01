@@ -7,13 +7,14 @@
 //! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
 //! [`window_place`] and [`layout`] hold what the app remembers. [`look`] says what is in a folder without
 //! running anything of it, [`scenes`] finds the scenes of a game, [`loader`] gives a
-//! game the library that reads them, [`shapes`] gives it a cube and others, [`trust`] asks for it once, [`recent`] lists what was opened, and
+//! game the library that reads them, [`shapes`] gives it a cube and others, [`colours`] gives a shape a file for its colour, [`trust`] asks for it once, [`recent`] lists what was opened, and
 //! [`create`] makes a new project. All of it works with files, so call it
 //! from a background task and not from the interface thread.
 //!
 //! What a project says comes as [`Foreign`], so a screen cannot show it with signs that mislead.
 
 pub mod bevy;
+pub mod colours;
 pub mod create;
 mod document;
 mod folders;

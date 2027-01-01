@@ -17,7 +17,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_channel::Receiver;
-use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
+use gpui_kit::{
+    App, Context, EventEmitter, FutureExt as _, Global, SharedString, Task, WeakEntity,
+};
 use wrensmith_desk::{
     Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project,
     ProjectNews, Unsaved, UnsavedScene, kept_scenes,
@@ -31,7 +33,7 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
-pub(crate) use self::typed::send_typed;
+pub(crate) use self::typed::{Sent, send_typed, until_done};
 use super::reasons;
 use crate::messages::{self, Topic};
 use crate::{tasks, tools};
@@ -121,6 +123,8 @@ pub(crate) struct OpenScenes {
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
     typed: typed::Typed,
+    /// A sentence for each text from a field that the scene did not take.
+    not_taken: Vec<SharedString>,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
@@ -139,6 +143,11 @@ impl Deciding {
     /// Is answered when every edit that the person made before is in its scene, also what they still drag.
     pub(crate) fn finish_edits(&self) -> Pending<()> {
         self.project.finish_edits()
+    }
+
+    /// Returns how many edits of the person no scene took so far.
+    pub(crate) fn refused_edits(&self) -> usize {
+        self.project.refused_edits()
     }
 
     pub(crate) fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
@@ -226,7 +235,7 @@ pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
     let scenes = cx.default_global::<Desks>().scenes.clone();
     for scenes in scenes {
         if let Some(scenes) = scenes.upgrade() {
-            send_typed(&scenes, None, cx);
+            drop(send_typed(&scenes, None, cx));
         }
         // Fails when that window is gone, and its desk closes already.
         drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
@@ -733,6 +742,20 @@ impl OpenScenes {
             _decides: project.person_decides(),
             project,
         })
+    }
+
+    pub(crate) fn refused_edits(&self) -> usize {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        project.map_or(0, Project::refused_edits)
+    }
+
+    /// Notes which text of a field the scene did not take, for the question before something closes.
+    pub(crate) fn did_not_take(&mut self, sentence: SharedString) {
+        self.not_taken.push(sentence);
+    }
+
+    pub(crate) fn take_not_taken(&mut self) -> Vec<SharedString> {
+        std::mem::take(&mut self.not_taken)
     }
 
     /// Forgets how the last save went when that does not count any more.

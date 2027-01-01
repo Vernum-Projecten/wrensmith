@@ -158,6 +158,17 @@ bars at the sides, and the project and the branch at the top left, are planned.
   version. The problems still name it, and "Use the newer library…" in the menu Game opens the question again. A build
   that runs begins again with the new line, and a game that runs goes on. A newer library than that of this Wrensmith
   stays, and so does a line with a folder, a branch or a commit.
+- **Inspector**, at the right, has the thing that was selected last: its name, its transform and all its parts, also those
+  that the game adds by itself. Enter, or leaving a field, makes one step for undo. Escape brings the old value back. A comma counts as the
+  point, and the unit can stand behind the number. Saving and closing take a text or a colour along that is still in a field, and closing
+  says which text is no value. When the 3D view is too busy to take a change, closing waits two seconds and then says that
+  it is still on its way. A change that the scene refuses meanwhile keeps the question open, with its name. A value that differs from its start has a brighter name, and beside it a button that brings the start back.
+  The room for that button is always there, so a change moves nothing. What has no field yet, such
+  as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
+  scene, the panel shows what the file says, and nothing can change.
+  A simple shape has the row "Colour" below "Mesh". Each colour is a small file of the game, such as
+  `assets/materials/ff8800.gltf`, that Bevy reads by itself. It comes when the person closes the field of the colour,
+  and it never changes after that, so no other shape changes with it. A material of a model or of the game is locked.
 - **Problems**, at the bottom, has what the compiler says, the older library of the game, and what the 3D view says about the open
   scenes: the parts that it leaves out, and the files that are missing, too large or slow. Each one
   has its file, and the errors stand first. The numbers in the bar at the bottom count both and go
@@ -718,7 +729,7 @@ from the type, so the components of a game work the same way. The design has
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
-| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed, because several sets of degrees mean the same rotation |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed while the scene is open, because several sets of degrees mean the same rotation. After opening we work them out again, because the file holds only the four numbers |
 | Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
 | Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
 | Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
@@ -754,8 +765,8 @@ These rules hold for every component:
 
 - **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own. Planned
   for 0.2.0.
-- **Changed values:** a value that differs from its start value has a bold name and a button
-  to set it back.
+- **Changed values:** a value that differs from its start value has a brighter name and a button
+  to set it back. Neither moves or resizes a field.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".

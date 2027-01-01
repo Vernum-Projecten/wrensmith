@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The panel with everything about the thing that is selected: its name, its transform and all its parts.
+//!
+//! - `content`: what it shows of a thing, without a window
+//! - `names`: our names for the parts of Bevy
+//! - `texts`: values as a file has them, and as a person reads and types them
+//! - `reading`: finds the thing, and asks the desk and the engine about it
+//! - `editing`: the fields that a person can change, and their edits
+//! - `typed`: what stands in a field and is in no scene yet
+//! - `colour`: a colour that a person chose, also for a simple shape, and `colour_field` how its field looks
+//! - `view`: how it looks
+
+mod colour;
+mod colour_field;
+mod content;
+mod editing;
+mod names;
+mod reading;
+#[cfg(test)]
+mod sample;
+mod texts;
+mod typed;
+mod view;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use gpui_kit::{App, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
+use wrensmith_link::message::{PathInProject, ThingNumber};
+use wrensmith_project::colours::Found;
+
+use self::colour::Painting;
+use crate::language::Text;
+use crate::panels::{self, PanelKind, Side};
+use crate::project::Project;
+use content::{Content, Types};
+use editing::{Editor, Key, Refused, TypedTurn};
+use reading::Asked;
+
+pub(crate) fn add_panels(cx: &mut App) {
+    let title = Text::new("panel.inspector");
+    let build = Inspector::new;
+    panels::add(
+        PanelKind::of_project("inspector", title, Side::Right, 10, build),
+        cx,
+    );
+}
+
+/// What the panel is about.
+#[derive(Debug)]
+enum Shows {
+    NoScene,
+    NothingSelected,
+    /// The first answer is on its way.
+    Reading,
+    Thing(Shown),
+}
+
+/// A thing on the screen. The edits go to this one, also when another one is selected already.
+#[derive(Debug)]
+struct Shown {
+    scene: PathInProject,
+    thing: ThingNumber,
+    /// How many are selected.
+    selected: usize,
+    has_engine: bool,
+    content: Content,
+}
+
+/// A field in this panel has what a person typed last, so undo is about that first.
+pub(crate) const CONTEXT: &str = "Inspector";
+
+struct Inspector {
+    project: Entity<Project>,
+    focus: FocusHandle,
+    shows: Shows,
+    /// What the last question was about.
+    asked: Option<Asked>,
+    reading: Option<Task<()>>,
+    /// What the engine said about the types. Another engine can know others.
+    types: Types,
+    /// The fields of `shows`.
+    editors: BTreeMap<Key, Editor>,
+    /// The degrees as a person typed them, as long as the scene is open.
+    turns: Vec<TypedTurn>,
+    refused: Option<Refused>,
+    painting: Vec<Painting>,
+    /// The file of the colour that is shown, when it is not there or says something else.
+    colour_file: Option<(String, Found)>,
+    colour_look: Option<Task<()>>,
+    /// The parts that are folded, and those that show all their values.
+    folded: BTreeSet<String>,
+    unfolded: BTreeSet<String>,
+    _changes: [Subscription; 3],
+}
+
+impl Inspector {
+    fn new(project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let engine = project.read(cx).engine().clone();
+        let scenes = engine.read(cx).scenes().clone();
+        let own = cx.weak_entity();
+        scenes.update(cx, |scenes, _| {
+            scenes.fields_are_sent_by(CONTEXT, move |window, cx| {
+                // Fails when the panel is gone, and its fields with it.
+                let sent = own.update(cx, |this, cx| match window {
+                    Some(window) => this.send_each(window, cx),
+                    None => this.send_all(cx),
+                });
+                sent.unwrap_or_default()
+            });
+        });
+        let mut this = Self {
+            _changes: [
+                cx.observe_self(Self::tell_typed),
+                cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
+                cx.observe_in(&scenes, window, |this, _, window, cx| this.look(window, cx)),
+            ],
+            project,
+            focus: cx.focus_handle(),
+            shows: Shows::NoScene,
+            asked: None,
+            reading: None,
+            types: Types::new(),
+            editors: BTreeMap::new(),
+            turns: Vec::new(),
+            refused: None,
+            painting: Vec::new(),
+            colour_file: None,
+            colour_look: None,
+            folded: BTreeSet::new(),
+            unfolded: BTreeSet::new(),
+        };
+        this.look(window, cx);
+        this
+    }
+}
+
+impl Focusable for Inspector {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}

@@ -14,7 +14,7 @@
 //! behind the folder, only the screens around opening a project are drawn, with `library` only those about the library
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
-//! version, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
+//! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
 //! with `work` only those of adding and saving. These need the engine:
 //! `cargo build -p wrensmith_engine`.
 
@@ -23,6 +23,7 @@ mod desk;
 mod editor_settings;
 mod frame;
 mod gallery;
+mod inspector;
 mod messages;
 mod pace;
 mod projects;
@@ -96,6 +97,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("scenes") => return scenes::draw_all(&folder),
         Some("work") => return scenes::work(&folder),
         Some("tree") => return scenes::tree(&folder),
+        Some("inspector") => return inspector::draw_all(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
         Some("contrast") => return contrast::draw_all(&folder),
         Some("updates") => return updates::draw_all(&folder),

@@ -335,6 +335,7 @@ impl Room {
             Asked::AnswerFileChange(question, reply) => self.look_at_file(question, reply),
             Asked::EditScene(question, reply) => {
                 let Some(reply) = wanted(reply) else { return };
+                let reply = self.counts_for(&question.command.author, reply);
                 match words::command(question.command) {
                     Ok(command) => self.edit_scene(question.scene, command, reply),
                     Err(refusal) => reply.refuse(refusal),
@@ -342,11 +343,13 @@ impl Room {
             }
             Asked::MoveThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
                     self.go_on_moving(Moving::new(Wanted::By(question), number, reply));
                 }
             }
             Asked::PlaceThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
                     self.go_on_moving(Moving::new(Wanted::To(question), number, reply));
                 }
             }
@@ -367,7 +370,9 @@ impl Room {
                 answer(reply, || looks::list_things(&self.scenes, &question));
             }
             Asked::ReadThing(question, reply) => {
-                answer(reply, || looks::read_thing(&self.scenes, &question));
+                answer(reply, || {
+                    looks::read_thing(&self.scenes, self.view.shown(), &question)
+                });
             }
             Asked::ReadTree(question, reply) => {
                 answer(reply, || looks::read_tree(&self.scenes, &question));

@@ -4,6 +4,8 @@
 //! What the desk can be asked, and the way of an answer.
 
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
@@ -102,12 +104,27 @@ impl<A> fmt::Debug for Pending<A> {
 }
 
 /// The one answer to a question.
-pub(crate) struct Reply<A>(Sender<Result<A, DeskError>>);
+pub(crate) struct Reply<A> {
+    to: Sender<Result<A, DeskError>>,
+    /// Counts one more when the answer is an error.
+    refusals: Option<Arc<AtomicUsize>>,
+}
 
 impl<A> Reply<A> {
     pub(crate) fn new() -> (Self, Pending<A>) {
         let (give, take) = bounded(1);
-        (Self(give), Pending(take))
+        let reply = Self {
+            to: give,
+            refusals: None,
+        };
+        (reply, Pending(take))
+    }
+
+    pub(crate) fn counts(self, refusals: &Arc<AtomicUsize>) -> Self {
+        Self {
+            refusals: Some(Arc::clone(refusals)),
+            ..self
+        }
     }
 
     pub(crate) fn give(self, answer: A) {
@@ -119,13 +136,18 @@ impl<A> Reply<A> {
     }
 
     pub(crate) fn send(self, answer: Result<A, DeskError>) {
+        if answer.is_err()
+            && let Some(refusals) = &self.refusals
+        {
+            refusals.fetch_add(1, Ordering::SeqCst);
+        }
         // Nobody may wait any more, and there is room for the only answer.
-        let _is_heard = self.0.try_send(answer);
+        let _is_heard = self.to.try_send(answer);
     }
 
     /// Whether nobody waits any more.
     pub(crate) fn is_cancelled(&self) -> bool {
-        self.0.is_closed()
+        self.to.is_closed()
     }
 }
 

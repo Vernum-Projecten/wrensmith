@@ -250,8 +250,8 @@ fn view_has_to_run() -> Refusal {
 }
 
 /// Says that it can work later.
-fn view_is_busy() -> Refusal {
-    let problem = "The 3D view was too busy to say where things stand in the world. Try again.";
+pub(super) fn view_is_busy() -> Refusal {
+    let problem = "The 3D view was too busy for this. Try again.";
     refused_because(ReasonCode::ViewTooBusy, problem)
 }
 

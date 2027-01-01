@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The inspector beside a scene that the engine of this build draws.
+
+use std::error::Error;
+use std::path::Path;
+
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::{MouseButton, Role};
+use wrensmith_project::{ProjectRoot, colours};
+
+use crate::desk;
+use crate::projects::Scene;
+use crate::sample;
+use crate::scenes::{game, open, show, wait_for_the_picture};
+
+type Made = Result<(), Box<dyn Error>>;
+
+/// One thing with each kind of field, and a part that the code does not have.
+const PARTS: &str = "
+    bevy_light::point_light::PointLight {
+        color: bevy_color::color::Color::Srgba(
+            bevy_color::srgba::Srgba { red: 1.0, green: 0.76, blue: 0.42, alpha: 1.0 }
+        ),
+        intensity: 2000000.0,
+        shadow_maps_enabled: true,
+    }
+    bevy_camera::visibility::Visibility::Visible
+    bevy_sprite::text2d::Text2d(\"The Golden Sheep\")
+    village::Hunger { now: 3 }
+";
+
+/// The keys for all of a text. These pictures are made on macOS and Linux.
+const ALL: &str = if cfg!(target_os = "macos") {
+    "cmd-a"
+} else {
+    "ctrl-a"
+};
+
+const CUBE: &str = "#Cube
+bevy_mesh::components::Mesh3d(\"models/cube.gltf#Mesh0/Primitive0\")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"materials/cbcbcb.gltf#Material0/std\")
+bevy_transform::components::transform::Transform
+--
+#Other
+bevy_mesh::components::Mesh3d(\"models/cube.gltf#Mesh0/Primitive0\")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"materials/cbcbcb.gltf#Material0/std\")
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.0 } }
+--
+#Sun
+bevy_light::directional_light::DirectionalLight
+bevy_transform::components::transform::Transform {
+    translation: glam::Vec3 { x: 30.0 },
+    rotation: glam::Quat { x: -0.5, y: 0.25, z: 0.0, w: 0.8291562 },
+}
+";
+
+/// The thing that the engine describes that stands in.
+const INN: &str = "#Inn
+village::House { rooms: 3, height: 2.5, sign: \"Inn\" }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.0 } }
+";
+
+/// The row with the colour of a simple shape.
+const COLOUR: &str =
+    "value-0bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
+
+pub(crate) fn draw_all(to: &Path) -> Made {
+    // The sun would stand in the middle too, and a click takes the mark of a light first.
+    let turned = "rotation: glam::Quat { x: -0.5";
+    let text = sample::deep_scene(1)?.replace(
+        turned,
+        &format!("translation: glam::Vec3 {{ x: 30.0 }}, {turned}"),
+    ) + PARTS;
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("inspector-empty")?;
+    scene.draw("inspector-no-scene", to)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.draw("inspector-nothing", to)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.draw("inspector", to)?;
+    type_in(&mut scene, "Position X", "-")?;
+    scene.wait_for("refused")?;
+    scene.draw("inspector-refused", to)?;
+    type_in(&mut scene, "Position X", "1.5")?;
+    type_in(&mut scene, "Rotation Y", "30")?;
+    scene.draw("inspector-after", to)?;
+    scene.click("more")?;
+    scene.draw("inspector-changed", to)?;
+    drop(scene);
+    colour(to)?;
+    others(to)
+}
+
+/// A cube gets another colour, and the engine reads the new file.
+fn colour(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_engine", &[("cube.bsn", CUBE)])?;
+    let assets = folder.join("assets");
+    std::fs::create_dir_all(assets.join("models"))?;
+    sample::write_cube(&assets, [0.3, 0.6, 0.2])?;
+    colours::bring(&ProjectRoot::open(&folder)?, Path::new("assets"), [0xcb; 3])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "cube.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    scene.click(COLOUR)?;
+    scene.settle()?;
+    scene.draw("inspector-colour-open", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let fields = window.find_all_by_role(Role::TextInput);
+        let hex = fields.iter().find(|it| it.value() == Some("#CBCBCB"));
+        let place = hex.map(|it| it.bounds().center());
+        if let Some(place) = place {
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        }
+        window.press(ALL, cx);
+        window.input("#D8593B", cx);
+        window.press("enter", cx);
+    })?;
+    scene.wait("the edit", &|_| {
+        assets.join("materials/d8593b.gltf").exists()
+    })?;
+    scene.settle()?;
+    scene.draw("inspector-colour", to)?;
+    troubles(&mut scene, &assets.join("materials/d8593b.gltf"), to)
+}
+
+/// Another program takes the file of the colour away and changes it, and a text that is no value meets the end.
+fn troubles(scene: &mut Scene, file: &Path, to: &Path) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    std::fs::remove_file(file)?;
+    for name in ["gone", "changed"] {
+        // The line below the field belongs to the row too.
+        scene.cx.update_window(window, |_, window, cx| {
+            let all = window.elements();
+            let is_it = |label: Option<&str>| label == Some("Colour, #D8593B");
+            let place = all.iter().find(|it| is_it(it.label()));
+            if let Some(place) = place.map(|it| it.bounds().center()) {
+                window.pointer_down(place, MouseButton::Left, cx);
+                window.pointer_up(place, MouseButton::Left, cx);
+            }
+        })?;
+        scene.settle()?;
+        scene
+            .cx
+            .update_window(window, |_, window, cx| window.press("escape", cx))?;
+        scene.wait_for("colour-trouble")?;
+        scene.settle()?;
+        scene.draw(&format!("inspector-colour-{name}"), to)?;
+        desk::write(file, "{}")?;
+    }
+    scene.cx.update_window(window, |_, window, cx| {
+        let place = window.find_by_label("Position X").bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+        window.press(ALL, cx);
+        window.input("1.000,5", cx);
+    })?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let close = cx.build_action("wrensmith::CloseProject", None)?;
+        window.dispatch_action(close, cx);
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })??;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("inspector-question", to)
+}
+
+/// Several things, then no engine, and a language from right to left.
+fn others(to: &Path) -> Made {
+    for language in ["en", "ar-XB", "en-XA"] {
+        let (desk, folder) = game("wrensmith_stand_in", &[("several.bsn", INN)])?;
+        desk.speak(language)?;
+        // The first engine ends with the key x, and no other one starts.
+        desk::write(&desk.path("programs/ends"), "later")?;
+        let dies = desk.path("programs/dies");
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, "several.bsn")?;
+        wait_for_the_picture(&mut scene)?;
+        scene.click("view")?;
+        scene.wait_for("several")?;
+        scene.draw(&format!("inspector-{language}-several"), to)?;
+        desk::write(&dies, "")?;
+        let window = scene.window().ok_or("no window")?;
+        scene
+            .cx
+            .update_window(window, |_, window, cx| window.press("x", cx))?;
+        scene.wait_for("no-engine")?;
+        scene.draw(&format!("inspector-{language}-no-engine"), to)?;
+    }
+    Ok(())
+}
+
+/// Puts another text in a field, as a person does it.
+fn type_in(scene: &mut Scene, field: &'static str, text: &str) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    scene.settle()?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let place = window.find_by_label(field).bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+        window.press(ALL, cx);
+        window.input(text, cx);
+        window.press("enter", cx);
+    })?;
+    scene.settle()
+}

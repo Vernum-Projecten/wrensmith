@@ -12,11 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use wrensmith_update::{Asked, Next, Problem, State, Step};
 
-#[cfg(target_os = "macos")]
-use crate::disk::Disk;
 use crate::support::{Answer, App, NEW, OLD, World, failed};
-#[cfg(target_os = "macos")]
-use wrensmith_test_disks::Kind;
 
 const AT: &str = "WRENSMITH_TEST_AT";
 const WORLD: &str = "WRENSMITH_TEST_WORLD";
@@ -198,20 +194,38 @@ fn an_end_while_it_takes_its_place_leaves_one_whole_app() -> Answer {
     goes_on_after(&[("placing", &[0, 50, 200, 500, 1_000, 2_000, 5_000])])
 }
 
-/// These disks have no swap, so the old app moves away before the new one comes.
+/// These disks have no swap, so the old app moves away before the new one comes. Each has a test of its own, because
+/// they write slowly and can run beside each other.
 #[cfg(target_os = "macos")]
-#[test]
-fn an_end_on_a_disk_without_the_swap_loses_no_app() -> Answer {
-    for &kind in Kind::COARSE {
+mod without_the_swap {
+    use wrensmith_test_disks::Kind;
+
+    use super::{Answer, World, goes_on_in};
+    use crate::disk::Disk;
+
+    fn an_end_loses_no_app(kind: Kind) -> Answer {
         let disk = Disk::make(kind)?;
         let mut world = World::new()?;
         let place = disk.place.join("Applications");
         std::fs::create_dir_all(&place)?;
         world.app = crate::package::app(&place, "0.1.0")?;
         goes_on_in(&world, &[("placing", &[500, 5_000])])
-            .map_err(|error| format!("{kind:?}: {error}"))?;
     }
-    Ok(())
+
+    #[test]
+    fn an_end_on_fat_loses_no_app() -> Answer {
+        an_end_loses_no_app(Kind::Fat)
+    }
+
+    #[test]
+    fn an_end_on_exfat_loses_no_app() -> Answer {
+        an_end_loses_no_app(Kind::ExFat)
+    }
+
+    #[test]
+    fn an_end_on_hfs_loses_no_app() -> Answer {
+        an_end_loses_no_app(Kind::Hfs)
+    }
 }
 
 /// Makes a folder beside the app, as an update of a user has one.

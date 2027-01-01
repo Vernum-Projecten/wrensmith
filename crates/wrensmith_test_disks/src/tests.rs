@@ -121,7 +121,7 @@ fn a_disk_that_got_the_name_of_ours_stays() -> Answer {
         let usual = info(name, process.0.id(), &ours);
         fs::write(at("hdiutil.told"), "")?;
         fs::write(at("hdiutil.info"), &usual)?;
-        let holder = Holder::attach_with(&hdiutil, &[ours.as_os_str()])?;
+        let holder = Holder::attach_with(&hdiutil, "0", &[ours.as_os_str()])?;
         holder.is_still_ours()?;
         fs::write(at("hdiutil.info"), now.as_ref().unwrap_or(&usual))?;
         // It ends with its disk.
@@ -155,7 +155,7 @@ fn a_missing_answer_is_asked_for_again() -> Answer {
             fs::write(at("hdiutil.told"), "")?;
             let usual = info("/dev/disk999", process.0.id(), &ours);
             fs::write(at("hdiutil.info"), usual)?;
-            Holder::attach_with(&hdiutil, &[ours.as_os_str()])
+            Holder::attach_with(&hdiutil, "0", &[ours.as_os_str()])
         };
         let told = || fs::read_to_string(at("hdiutil.told"));
         let holder = attach()?;

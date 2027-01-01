@@ -267,7 +267,7 @@ pub(super) fn info(view: &ThingView<'_>) -> ThingInfo {
     }
 }
 
-pub(super) fn content(view: &ThingView<'_>) -> ThingContent {
+pub(super) fn content(view: &ThingView<'_>, version: Option<u64>) -> ThingContent {
     let holder = match view.owner() {
         Some((owner, relationship)) => ThingHolder::Thing {
             thing: number(owner),
@@ -283,6 +283,7 @@ pub(super) fn content(view: &ThingView<'_>) -> ThingContent {
         thing: info(view),
         holder,
         parts: parts.collect(),
+        version,
     }
 }
 
