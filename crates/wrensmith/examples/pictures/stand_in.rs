@@ -22,6 +22,7 @@ pub(crate) struct StandIn {
     pub(crate) takes_its_place: bool,
     /// Whether a person has seen the state.
     pub(crate) is_seen: AtomicBool,
+    takes_tests: AtomicBool,
     state: Mutex<State>,
     tell: Mutex<Option<Tell>>,
     wanted: Mutex<Vec<&'static str>>,
@@ -36,6 +37,7 @@ impl StandIn {
             installed: None,
             takes_its_place: true,
             is_seen: AtomicBool::default(),
+            takes_tests: AtomicBool::default(),
             state: Mutex::new(state),
             tell: Mutex::default(),
             wanted: Mutex::default(),
@@ -99,6 +101,16 @@ impl Updater for StandIn {
             Asked::ByApp => "check by the app",
             Asked::ByPerson => "check",
         });
+    }
+
+    fn take_test_versions(&self, takes: bool) {
+        if self.takes_tests.swap(takes, Ordering::Relaxed) != takes {
+            self.wants(if takes {
+                "test versions"
+            } else {
+                "no test versions"
+            });
+        }
     }
 
     fn download(&self) {

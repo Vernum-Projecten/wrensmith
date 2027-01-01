@@ -73,6 +73,13 @@ FUSE, start it with `APPIMAGE_EXTRACT_AND_RUN=1` in front.
 
 The window needs a graphics card with a driver for Vulkan. Without one, a message says so.
 
+## Get test versions
+
+Before some versions, such as 0.3.0, there is one to test, such as 0.3.0-beta.1. It comes earlier and can have more faults, so
+keep a copy of your game. From 0.2.0 on, turn on "Also get test versions" in the settings, on the page Updates. The app then
+offers the newest version of both kinds. When you turn it off again, you keep the version that you have, and get the
+next finished one.
+
 ## Check a file
 
 With the [GitHub CLI](https://cli.github.com) and an account at GitHub you can prove that a file is ours. The first

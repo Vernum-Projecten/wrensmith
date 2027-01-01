@@ -756,6 +756,42 @@ fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContex
     wait_words("Wrensmith 0.3.0 is here", cx);
 }
 
+#[gpui_kit::test]
+fn a_person_can_get_test_versions(cx: &mut TestAppContext) {
+    let mut test = offer();
+    test.version = "0.3.0-rc.1".parse().unwrap();
+    let mut updater = StandIn::new(State::Offered(Arc::new(test)));
+    updater.is_due = true;
+    let (desk, updater) = begin_with(updater, "updates.test_versions = true\n", cx);
+    wait_wanted(&updater, &["test versions", "check by the app"], cx);
+    click("update", cx);
+    wait_words("Wrensmith 0.3.0-rc.1 is here", cx);
+    wait_words(
+        "It is a test version of 0.3.0 and can have more faults.",
+        cx,
+    );
+    click("leave", cx);
+    wait_wanted(&updater, &["later"], cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    let window = wait_id("text-size", cx);
+    let place = look(window, cx, |window| {
+        window.find_by_label("Updates").bounds().center()
+    });
+    click_at(window, place.unwrap(), cx);
+    wait_id("test-versions", cx);
+    let file = desk.folders().unwrap().settings().join("settings.toml");
+    for (wanted, line) in [
+        ("no test versions", "test_versions = false"),
+        ("test versions", "test_versions = true"),
+    ] {
+        click("updates-test-versions", cx);
+        wait_wanted(&updater, &[wanted, "check by the app"], cx);
+        wait_so("the setting", cx, |_| {
+            std::fs::read_to_string(&file).unwrap().contains(line)
+        });
+    }
+}
+
 /// About is too small to have the window over it.
 #[gpui_kit::test]
 fn the_window_opens_beside_about(cx: &mut TestAppContext) {

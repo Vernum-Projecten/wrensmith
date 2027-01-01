@@ -39,7 +39,7 @@ use crate::{process, tasks, tools};
 pub(crate) use button::{add as add_button, update_button};
 pub(crate) use start::ThisStart;
 pub use updater::{NewUpdater, Tell, Updater};
-pub(crate) use words::checked;
+pub(crate) use words::{checked, this_version};
 
 actions!(
     wrensmith,
@@ -60,6 +60,8 @@ pub(crate) struct Updating {
     state: State,
     /// The app asks by itself.
     may_ask: bool,
+    /// Test versions count.
+    takes_tests: bool,
     /// The dialog and the window that holds it. Ask [`Updating::is_shown`] whether it is still open.
     shown: Option<(AnyWindowHandle, DialogId)>,
     /// Somebody saw the present state in the window.
@@ -108,6 +110,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Updating> {
         opening: Opening::Goes,
         state: State::Unknown,
         may_ask: false,
+        takes_tests: false,
         shown: None,
         was_seen: false,
         report: None,
@@ -175,11 +178,13 @@ impl Updating {
         let is_waited_for = self.opening == Opening::IsWaitedFor;
         self.opening = Opening::Done;
         if let Some(updater) = opened {
+            updater.take_test_versions(preferences::current(cx).takes_test_versions());
             self.state = updater.state();
             self.was_seen = false;
             self.updater = Some(updater);
         }
         self.may_ask = preferences::current(cx).looks_for_updates();
+        self.takes_tests = preferences::current(cx).takes_test_versions();
         if is_waited_for {
             // A failure that nobody saw keeps its place in the window that is open already.
             self.check(cx);
@@ -203,9 +208,14 @@ impl Updating {
     }
 
     fn settings_changed(&mut self, cx: &mut Context<Self>) {
-        let may_ask = preferences::current(cx).looks_for_updates();
-        if self.may_ask != may_ask {
+        let (may_ask, takes_tests) = {
+            let now = preferences::current(cx);
+            (now.looks_for_updates(), now.takes_test_versions())
+        };
+        if self.may_ask != may_ask || self.takes_tests != takes_tests {
             self.may_ask = may_ask;
+            self.takes_tests = takes_tests;
+            self.act(|it| it.take_test_versions(takes_tests));
             self.ask_when_due(cx);
         }
     }

@@ -83,7 +83,8 @@ pub(crate) fn newest(
     let answer = web::ask(&agent, &source.address, MOST)?;
     let all =
         serde_json::from_slice(&answer).map_err(|error| Problem::NotReadable(error.into()))?;
-    let Some(mut release) = choose(all, |version| name(keeper, version), runs) else {
+    let name = |version: &Version| name(keeper, version);
+    let Some(mut release) = choose(all, source.has_tests, name, runs) else {
         return Ok(None);
     };
     if let Some(package) = &mut release.package {
@@ -109,16 +110,23 @@ fn name(keeper: Keeper, version: &Version) -> Option<String> {
     })
 }
 
+/// Says whether people test this version before the finished one.
+#[must_use]
+pub fn is_test(version: &Version) -> bool {
+    !version.pre.is_empty()
+}
+
 fn choose(
     all: Vec<Written>,
+    has_tests: bool,
     name: impl Fn(&Version) -> Option<String>,
     runs: &Version,
 ) -> Option<Release> {
     let mut newer: Vec<(Version, Written)> = all
         .into_iter()
-        .filter(|release| !release.draft && !release.prerelease)
+        .filter(|release| !release.draft && (has_tests || !release.prerelease))
         .filter_map(|release| Some((release.tag_name.strip_prefix('v')?.parse().ok()?, release)))
-        .filter(|(version, _)| version > runs)
+        .filter(|(version, _)| version > runs && (has_tests || !is_test(version)))
         .collect();
     newer.sort_by(|(one, _), (other, _)| other.cmp(one));
     let (place, package) = newer
@@ -128,7 +136,10 @@ fn choose(
             Some(name) => Some((place, Some(release.package(&name)?))),
             None => Some((place, None)),
         })?;
-    let newer = newer.split_off(place);
+    let mut newer = newer.split_off(place);
+    // A later version has the changes of the test versions before it in its own text.
+    let chosen = newer.first()?.0.clone();
+    newer.retain(|(version, _)| *version == chosen || !is_test(version));
     let changes = newer.iter().map(|(version, release)| Change {
         version: version.clone(),
         heading: release.day(),
@@ -202,11 +213,15 @@ mod tests {
     }
 
     fn found(releases: &[Value]) -> Option<(String, Vec<String>)> {
+        found_with(releases, false)
+    }
+
+    fn found_with(releases: &[Value], has_tests: bool) -> Option<(String, Vec<String>)> {
         let all = releases
             .iter()
             .map(|release| serde_json::from_value(release.clone()).expect("the form of GitHub"));
         let name = |_: &Version| Some("one".to_owned());
-        let found = choose(all.collect(), name, &Version::new(0, 1, 0))?;
+        let found = choose(all.collect(), has_tests, name, &Version::new(0, 1, 0))?;
         let changes = found.changes.iter();
         let changes = changes.map(|change| change.version.to_string()).collect();
         Some((found.version.to_string(), changes))
@@ -235,13 +250,46 @@ mod tests {
     }
 
     #[test]
+    fn test_versions_count_only_for_who_wants_them() {
+        let (plain, test) = (json!({}), json!({"prerelease": true}));
+        let mut all = vec![
+            release("0.2.0", &WHOLE, &plain),
+            release("0.3.0-beta.2", &WHOLE, &test),
+            release("0.3.0-beta.10", &WHOLE, &test),
+            release("0.3.0-rc.1", &WHOLE, &test),
+            // Somebody forgot to mark this one at GitHub.
+            release("0.3.0-alpha.1", &WHOLE, &plain),
+        ];
+        let answer = |newest: &str, changes: &[&str]| {
+            let changes = changes.iter().map(|one| (*one).to_owned()).collect();
+            Some((newest.to_owned(), changes))
+        };
+        assert_eq!(found(&all), answer("0.2.0", &["0.2.0"]));
+        assert_eq!(
+            found_with(&all, true),
+            answer("0.3.0-rc.1", &["0.3.0-rc.1", "0.2.0"])
+        );
+        assert_eq!(
+            found_with(&all[..3], true),
+            answer("0.3.0-beta.10", &["0.3.0-beta.10", "0.2.0"])
+        );
+        all.push(release("0.3.0", &WHOLE, &plain));
+        for has_tests in [false, true] {
+            assert_eq!(
+                found_with(&all, has_tests),
+                answer("0.3.0", &["0.3.0", "0.2.0"])
+            );
+        }
+    }
+
+    #[test]
     fn a_release_keeps_its_text_and_its_day() {
         let nothing = json!({"body": null, "published_at": null});
         let all = vec![
             serde_json::from_value(release("0.2.0", &[], &json!({}))).expect("a release"),
             serde_json::from_value(release("0.1.5", &[], &nothing)).expect("a release"),
         ];
-        let found = choose(all, |_| None, &Version::new(0, 1, 0)).expect("a version");
+        let found = choose(all, false, |_| None, &Version::new(0, 1, 0)).expect("a version");
         assert_eq!(found.package, None);
         assert!(found.published.is_some());
         let changes = found.changes.iter();

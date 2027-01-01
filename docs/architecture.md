@@ -476,6 +476,9 @@ settings.
 
 - **Asking.** The app asks GitHub for our releases once a day, from the first window on, when `updates.check` is on. It looks once an
   hour whether a day has passed. "Check for updates…" always asks and always shows the answer.
+- **Test versions.** With `updates.test_versions` on, versions such as 0.3.0-beta.1 count too
+  ([ADR 0054](adr/0054-releases-and-updates-the-github-way.md#test-versions)). The app asks again when that changes. Turned off, a
+  test version that was on offer or ready goes away, and the one that runs stays.
 - **Telling.** A new version only puts a button in the bar. The app never opens the window by itself, and a
   check that failed by itself shows nothing.
 - **Installing.** The version takes its place as the last step of the end, after the last save and after

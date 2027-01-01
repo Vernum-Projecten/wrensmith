@@ -7,6 +7,7 @@ use jiff::Timestamp;
 use super::computer::Computer;
 use crate::APP_NAME;
 use crate::language::Text;
+use crate::updates;
 
 /// These names are the same in every language.
 const BEVY: &str = "Bevy";
@@ -34,7 +35,7 @@ impl Facts {
     /// Returns what the app knows about itself. The computer comes later.
     pub(super) fn of_the_app() -> Self {
         Self {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: updates::this_version(),
             commit: option_env!("WRENSMITH_COMMIT").map(Into::into),
             is_changed: option_env!("WRENSMITH_CHANGED").is_some(),
             day: option_env!("WRENSMITH_BUILD_TIME").and_then(moment),

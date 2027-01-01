@@ -314,6 +314,7 @@ editor_settings:
   not_used: "This does not work in your settings file, so “%{value}” is used."
   use_usual: "Use “%{value}”"
   "on": "On"
+  "off": "Off"
   normal: "Normal"
   general: "General"
   theme: "Theme"
@@ -344,6 +345,8 @@ editor_settings:
   this_version: "Version"
   look_for_versions: "Look for new versions"
   look_for_versions_what: "Once a day. It is the only thing that Wrensmith asks the internet by itself."
+  test_versions: "Also get test versions"
+  test_versions_what: "They come earlier and can have more faults."
   last_checked: "Last checked"
   # The tip of the button beside it, such as "Last checked: 30 January 2027 at 14:05".
   last_checked_at: "Last checked: %{when}"
@@ -580,6 +583,8 @@ work:
     folder: "There is a problem with the folder for downloads."
 
 updates:
+  # Stands where a version stands, such as "You have 0.3.0-rc.1, a test version of 0.3.0."
+  test_version: "%{version}, a test version of %{finished}"
   button:
     new: "Update to %{version}"
     percent: "Downloading %{percent}%"
@@ -602,6 +607,8 @@ updates:
     on: "Wrensmith %{version}. Checked on %{day}."
   new:
     title: "Wrensmith %{version} is here"
+    # Before the next sentence.
+    test: "It is a test version of %{finished} and can have more faults."
     about: "You have %{version}. Your projects stay on their version of Bevy."
     about_with_size: "You have %{version}. The download is %{size} MB. Your projects stay on their version of Bevy."
   all_releases: "All releases"

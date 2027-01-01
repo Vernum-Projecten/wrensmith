@@ -6,7 +6,7 @@
 
 use wrensmith_process::Programs;
 use wrensmith_project::Folders;
-use wrensmith_project::settings::CHECK_FOR_UPDATES;
+use wrensmith_project::settings::{CHECK_FOR_UPDATES, TEST_VERSIONS};
 use wrensmith_update::{Help, Source, Starts};
 
 use super::words::VERSION;
@@ -60,9 +60,10 @@ impl ThisStart {
 
 /// Returns where to ask for the newest version, or nothing when the person turned that off.
 fn source(folders: &Folders) -> Option<Source> {
-    Before::read(folders)
+    let settings = Before::read(folders);
+    settings
         .says(&CHECK_FOR_UPDATES)
-        .then(Source::of_wrensmith)
+        .then(|| Source::of_wrensmith(settings.says(&TEST_VERSIONS)))
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::MouseButton;
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use wrensmith::CheckForUpdates;
-use wrensmith_update::{Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Keeper, Offer, Problem, State, Step, Version};
 
 use crate::messages::Made;
 use crate::projects::{Scene, new_desk};
@@ -42,6 +42,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         ("checking", State::Checking { offer: None }, Keeper::App),
         ("newest", State::Newest { checked }, Keeper::App),
         ("new", offered(), Keeper::App),
+        ("test", test_version(), Keeper::App),
         ("unmoved", offered(), Keeper::Unmoved),
         ("elsewhere", without_size(), Keeper::Elsewhere),
         ("deb", deb(), Keeper::DebPackage),
@@ -84,6 +85,18 @@ fn begin(updater: StandIn) -> Result<Scene, Box<dyn std::error::Error>> {
     // It opens in the background.
     scene.settle()?;
     Ok(scene)
+}
+
+fn test_version() -> State {
+    let mut offer = offer();
+    offer.version = Version {
+        pre: "rc.1".parse().unwrap_or_default(),
+        ..offer.version
+    };
+    for (change, version) in offer.changes.iter_mut().zip([offer.version.clone()]) {
+        change.version = version;
+    }
+    State::Offered(Arc::new(offer))
 }
 
 fn without_size() -> State {

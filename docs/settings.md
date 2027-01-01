@@ -58,6 +58,7 @@ a project that you download could then run anything.
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
 | `updates.check` | `true`, `false` | `true` | Editor settings |
+| `updates.test_versions` | `true`, `false` | `false` | Editor settings |
 | `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `shortcuts` | A table, see below | The keys of the app | Editor settings |

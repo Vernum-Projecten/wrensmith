@@ -218,7 +218,8 @@ impl Heading {
             Shown::Checking => Self {
                 icon: IconName::ArrowDownToLine,
                 title: Text::new("updates.checking.title").into(),
-                what: Text::new("updates.checking.what").with(&[("version", words::VERSION)]),
+                what: Text::new("updates.checking.what")
+                    .with(&[("version", &words::this_version())]),
                 colour: good,
             },
             Shown::Newest(checked) => Self {

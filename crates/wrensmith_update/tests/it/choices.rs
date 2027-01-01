@@ -10,7 +10,8 @@ use std::time::{Duration, SystemTime};
 use minisign::PublicKey;
 use wrensmith_update::{Asked, Keeper, Keys, Next, State};
 
-use crate::support::{Answer, App, NEW, OLD, PACKAGE, World, setup};
+use crate::package::package;
+use crate::support::{Answer, App, NEW, OLD, PACKAGE, World, offered, setup};
 
 fn world() -> Result<World, Box<dyn Error>> {
     let world = World::empty()?;
@@ -48,6 +49,57 @@ fn later_is_a_day() -> Answer {
     assert!(matches!(app.rest()?, State::Declined(_)));
     app.updates.check(Asked::ByApp, hours(24));
     assert!(matches!(app.rest()?, State::Offered(_)));
+    Ok(())
+}
+
+/// A switch in the settings says it, and it can change at any moment.
+#[test]
+fn a_test_version_comes_and_goes_with_the_wish_for_it() -> Answer {
+    let world = World::empty()?;
+    let package = package(world.path(), "0.3.0-rc.1")?;
+    world.offer_as("0.3.0-rc.1", package)?;
+    let app = world.start(OLD)?;
+    assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
+    assert!(!app.updates.is_due(SystemTime::now()));
+
+    app.updates.take_test_versions(true);
+    assert!(
+        app.updates.is_due(SystemTime::now()),
+        "it is another question"
+    );
+    assert!(
+        matches!(app.fetch()?, State::Ready(offer) if offer.version.to_string() == "0.3.0-rc.1")
+    );
+    assert!(!app.updates.is_due(SystemTime::now()));
+    drop(app);
+
+    // The next start has the wish from the settings.
+    let wanted = |has_tests| -> Result<App, Box<dyn Error>> {
+        let mut setup = setup(OLD, world.source(), world.folders(), world.app.clone())?;
+        setup.source.has_tests = has_tests;
+        Ok(App::open(setup))
+    };
+    let app = wanted(true)?;
+    assert!(matches!(app.rest()?, State::Ready(_)));
+    app.updates.take_test_versions(false);
+    assert!(matches!(app.rest()?, State::Unknown));
+    assert_eq!(
+        app.updates
+            .put_in_place(Next::End)
+            .map_err(|problem| problem.whole())?,
+        None
+    );
+    assert_eq!(world.installed()?, "0.1.0");
+    drop(app);
+
+    wanted(true)?.update(Next::End)?;
+    assert_eq!(world.installed()?, "0.3.0-rc.1");
+    // Who has one and wants no more keeps it, and gets the finished one.
+    let app = world.start("0.3.0-rc.1".parse()?)?;
+    assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
+    world.offer_as("0.3.0", b"package".to_vec())?;
+    let offer = offered(app.check(Asked::ByPerson)?)?;
+    assert_eq!(offer.version.to_string(), "0.3.0");
     Ok(())
 }
 

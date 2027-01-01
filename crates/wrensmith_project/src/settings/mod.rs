@@ -94,6 +94,15 @@ pub const CHECK_FOR_UPDATES: Setting<bool> = Setting::new(
     |check| (*check).into(),
 );
 
+/// Whether the app also offers versions that people test before the finished one.
+pub const TEST_VERSIONS: Setting<bool> = Setting::new(
+    "updates.test_versions",
+    Reach::UserOnly,
+    || false,
+    value::read_switch,
+    |takes| (*takes).into(),
+);
+
 /// Which Git the app starts.
 ///
 /// A project cannot set it, because a downloaded one could then run anything.
@@ -117,12 +126,13 @@ pub const CARGO: Setting<ProgramPlace> = Setting::new(
 );
 
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 8] = [
+const ALL: [&dyn Check; 9] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
     &LANGUAGE,
     &CHECK_FOR_UPDATES,
+    &TEST_VERSIONS,
     &GIT,
     &CARGO,
     &shortcuts::CheckShortcuts,
