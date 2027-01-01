@@ -12,6 +12,7 @@ mod typed;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -59,15 +60,24 @@ pub(crate) enum NotSaved {
 
 /// A save that a person asked for.
 pub(crate) enum Saving {
+    /// The number of the gesture tells it apart from a later save of the same scene.
     IsOnItsWay {
-        _task: Task<()>,
+        number: u64,
     },
-    Failed(NotSaved),
+    Failed(Rc<NotSaved>),
     Worked {
         /// The state that the file has.
         revision: u64,
     },
 }
+
+/// A save begins. Its answer comes also when the tab, the project or the window is gone by then.
+pub(crate) struct Saves {
+    pub(crate) scene: PathInProject,
+    pub(crate) answer: Receiver<Result<(), Rc<NotSaved>>>,
+}
+
+impl EventEmitter<Saves> for OpenScenes {}
 
 /// What the scenes tell the engine of their window.
 pub(crate) enum Heard {
@@ -282,13 +292,6 @@ impl OpenScenes {
     pub(crate) fn asked_for(&self) -> Option<&PathInProject> {
         let asking = self.asking.as_ref().map(|asking| &asking.scene);
         asking.or(self.wanted.as_ref())
-    }
-
-    /// Returns the scenes that the disk writes now.
-    pub(crate) fn on_their_way(&self) -> impl Iterator<Item = &PathInProject> {
-        let all = self.saving.iter();
-        let goes = all.filter(|(_, how)| matches!(how, Saving::IsOnItsWay { .. }));
-        goes.map(|(scene, _)| scene)
     }
 
     pub(crate) fn saving(&self, scene: &PathInProject) -> Option<&Saving> {
@@ -628,20 +631,39 @@ impl OpenScenes {
             return;
         }
         let saved = self.save(scene, cx);
+        self.follow_the_save(scene, saved, cx);
+    }
+
+    fn follow_the_save(
+        &mut self,
+        scene: &PathInProject,
+        saved: Task<Result<SceneState, NotSaved>>,
+        cx: &mut Context<Self>,
+    ) {
+        let number = self.new_gesture();
+        let (tells, answer) = async_channel::bounded(1);
         let path = scene.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let saved = saved.await;
+        cx.spawn(async move |this, cx| {
+            let saved = saved.await.map(|state| state.revision).map_err(Rc::new);
+            // Fails when nobody wants to know it.
+            drop(tells.try_send(saved.clone().map(|_revision| ())));
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                let how = saved.map_or_else(Saving::Failed, |state| Saving::Worked {
-                    revision: state.revision,
-                });
-                this.saving.insert(path, how);
-                cx.notify();
+                let now = this.saving.get(&path);
+                // The tab can be gone, or the scene is another one of the same name.
+                if matches!(now, Some(Saving::IsOnItsWay { number: it }) if *it == number) {
+                    let worked = |revision| Saving::Worked { revision };
+                    let how = saved.map_or_else(Saving::Failed, worked);
+                    this.saving.insert(path, how);
+                    cx.notify();
+                }
             }));
-        });
-        let saving = Saving::IsOnItsWay { _task: task };
-        self.saving.insert(scene.clone(), saving);
+        })
+        .detach();
+        self.saving
+            .insert(scene.clone(), Saving::IsOnItsWay { number });
+        let scene = scene.clone();
+        cx.emit(Saves { scene, answer });
         cx.notify();
     }
 

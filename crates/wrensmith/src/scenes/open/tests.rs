@@ -6,6 +6,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use async_channel::Sender;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use tempfile::TempDir;
 use wrensmith_desk::kept_scenes;
@@ -16,7 +17,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use super::{Desks, OpenScenes, Opened, Saving};
+use super::{Desks, NotSaved, OpenScenes, Opened};
 use crate::tools::{self, Outside};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -87,18 +88,22 @@ pub(crate) fn lose(
     }
 }
 
-/// Says how the save of a scene goes, without a disk.
-pub(crate) fn save_goes(
+/// Begins a save whose answer the test gives.
+pub(crate) fn save(
     scenes: &Entity<OpenScenes>,
     name: &str,
-    how: Saving,
     cx: &mut TestAppContext,
-) {
+) -> Sender<Result<(), NotSaved>> {
+    let (answer, comes) = async_channel::bounded::<Result<(), NotSaved>>(1);
+    let state = SceneState::new(0);
     scenes.update(cx, |scenes, cx| {
-        scenes.saving.insert(path(name), how);
-        cx.notify();
+        let saved = cx.spawn(async move |_, _| {
+            let saved = comes.recv().await.unwrap_or(Err(NotSaved::TookTooLong));
+            saved.map(|()| state)
+        });
+        scenes.follow_the_save(&path(name), saved, cx);
     });
-    cx.run_until_parked();
+    answer
 }
 
 #[gpui_kit::test]
