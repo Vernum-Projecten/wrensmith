@@ -532,40 +532,70 @@ fn a_text_that_is_no_value_is_said_before_closing(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(&file).unwrap(), INN);
 }
 
-/// The scale needs its neighbours from the 3D view, and that is busy.
+/// Opens a thing whose scale needs its neighbours from the 3D view, and that is busy. Position Y is not saved yet.
+fn busy(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    let text = INN.replace(", scale: glam::Vec3 { x: 1.0, y: 1.0, z: 1.0 }", "");
+    write(&file, &text).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("valued.bsn", window, cx);
+    wait_for("the picture", cx, draws("valued.bsn"));
+    click("view", cx);
+    wait_id("parts", cx);
+    (desk, file, window)
+}
+
+/// The answer comes while the question stands, and it is a refusal, because the one that stands in completes no values.
 #[gpui_kit::test]
 fn an_edit_on_its_way_is_not_lost_by_closing(cx: &mut TestAppContext) {
-    for key in [None, Some("enter")] {
-        let (desk, folder) = prepare(&["valued.bsn"]);
-        let file = folder.join("assets/valued.bsn");
-        let text = INN.replace(", scale: glam::Vec3 { x: 1.0, y: 1.0, z: 1.0 }", "");
-        write(&file, &text).unwrap();
-        start(&desk, cx);
-        let window = open_and_trust(&folder, cx);
-        activate(window, cx);
-        choose("valued.bsn", window, cx);
-        wait_for("the picture", cx, draws("valued.bsn"));
+    for (closes, other_work, key) in [
+        ("wrensmith::CloseProject", false, None),
+        ("wrensmith::CloseProject", true, Some("enter")),
+        ("panel::CloseTab", true, None),
+        ("wrensmith::Quit", true, Some("enter")),
+    ] {
+        let (desk, file, window) = busy(cx);
+        if other_work {
+            type_in("Position X", "5", window, cx);
+            press(window, "enter", cx);
+            wait_words(NOT_SAVED, cx);
+        }
         click("view", cx);
-        wait_id("parts", cx);
+        step(cx);
         key_down("z", window, cx);
         step(cx);
         type_in("Scale X", "4", window, cx);
         if let Some(key) = key {
             press(window, key, cx);
         }
-        act(window, "wrensmith::CloseProject", cx);
+        if closes == "panel::CloseTab" {
+            click_field("● valued.bsn", window, cx);
+        }
+        act(window, closes, cx);
         wait_words("A change is still on its way", cx);
         click("save-and-close", cx);
         wait_words("The change is still on its way, so nothing closed", cx);
         fs::write(desk.path("programs/goes-on"), "").unwrap();
-        // The one that stands in answers no question about whole values, so the scene does not take the change.
-        wait_words("The 3D view has to run for this", cx);
+        if closes != "panel::CloseTab" {
+            wait_words("The 3D view has to run for this", cx);
+        }
         click("save-and-close", cx);
-        wait_words("The scene did not take the change, so nothing closed", cx);
+        wait_words("The scene did not take “4” for Scale X", cx);
+        assert!(
+            !fs::read_to_string(&file).unwrap().contains("5.0"),
+            "{closes}"
+        );
         click("stay", cx);
         step(cx);
-        assert!(cx.windows().contains(&window), "{key:?}");
+        assert!(cx.windows().contains(&window), "{closes}");
+        if other_work {
+            assert!(save(&file, window, cx).contains("x: 5.0"), "{closes}");
+        }
         act(window, "wrensmith::CloseWindow", cx);
+        wait_so("the window", cx, |cx| !cx.windows().contains(&window));
     }
 }
 

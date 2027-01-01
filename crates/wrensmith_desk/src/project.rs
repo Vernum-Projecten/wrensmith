@@ -33,6 +33,7 @@ pub(crate) struct Opened {
     pub(crate) news: Receiver<News>,
     pub(crate) dragged: DragSlot,
     pub(crate) asks: Arc<AtomicUsize>,
+    pub(crate) refusals: Arc<AtomicUsize>,
 }
 
 /// The newest places of a drag. Older ones are of no use, so they do not wait in a row.
@@ -49,6 +50,8 @@ pub struct Project {
     asker: Asker,
     /// How many windows ask the person about unsaved edits.
     asks: Arc<AtomicUsize>,
+    /// How many edits of the person no scene took.
+    refusals: Arc<AtomicUsize>,
 }
 
 impl Project {
@@ -88,6 +91,13 @@ impl Project {
         let (reply, pending) = Reply::new();
         self.send(Wish::FinishEdits(reply));
         pending
+    }
+
+    /// Returns how many edits of the person no scene took since the project opened. It is another number after
+    /// [`Project::finish_edits`] when one that was on its way is lost.
+    #[must_use]
+    pub fn refused_edits(&self) -> usize {
+        self.refusals.load(Ordering::SeqCst)
     }
 
     /// Names the scenes with unsaved edits, and closes nothing. Ask the person about these, and hand them back with
@@ -254,6 +264,7 @@ fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
         number: opened.number,
         asker: Asker::Person,
         asks: opened.asks,
+        refusals: opened.refusals,
     };
     let news = ProjectNews {
         news: opened.news,

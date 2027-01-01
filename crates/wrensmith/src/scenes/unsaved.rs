@@ -99,6 +99,8 @@ struct Asked {
     project: Entity<Project>,
     scenes: Entity<OpenScenes>,
     deciding: Deciding,
+    /// How many edits no scene took before this question.
+    refused: usize,
 }
 
 /// One scene with work that no file has.
@@ -204,6 +206,10 @@ fn open(
         let scenes = scenes_of(&project, cx);
         // A field in this window can say something, and gives the focus back.
         let is_here = here.as_ref() == Some(&project);
+        let refused = scenes.update(cx, |scenes, _| {
+            drop(scenes.take_not_taken());
+            scenes.refused_edits()
+        });
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         waits.extend(sent.wait);
         no_value.extend(sent.no_value);
@@ -212,6 +218,7 @@ fn open(
             project,
             scenes,
             deciding,
+            refused,
         })
     });
     let asked: Vec<_> = with_work.collect();
@@ -237,6 +244,7 @@ fn open(
             asked,
             rows: Vec::new(),
             no_value,
+            not_taken: Vec::new(),
             is_on_its_way: false,
             stage: Stage::Asks,
             news: None,
@@ -252,7 +260,8 @@ fn open(
             let rows = look(&question.downgrade(), cx).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
-                question.update(cx, |question, _| {
+                question.update(cx, |question, cx| {
+                    question.note_refusals(cx);
                     question.rows = rows;
                     question.is_on_its_way = is_on_its_way;
                 });
@@ -324,7 +333,8 @@ async fn look(question: &WeakEntity<Question>, cx: &mut AsyncWindowContext) -> V
 
 fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
     let asked = question.read(cx);
-    if asked.rows.is_empty() && asked.no_value.is_empty() && !asked.is_on_its_way {
+    let has_words = !asked.no_value.is_empty() || !asked.not_taken.is_empty();
+    if asked.rows.is_empty() && !has_words && !asked.is_on_its_way {
         is_over(cx);
         question.update(cx, |question, cx| question.go(window, cx));
         return;
@@ -371,6 +381,8 @@ struct Question {
     rows: Vec<Row>,
     /// What stands in a field and cannot be saved.
     no_value: Vec<SharedString>,
+    /// Edits that came too late to save, because the scene refused them.
+    not_taken: Vec<SharedString>,
     /// An edit has not reached its scene, because the 3D view or a disk is busy.
     is_on_its_way: bool,
     stage: Stage,
@@ -401,14 +413,32 @@ impl Question {
             let rows = look(&this, cx).await;
             drop(this.update_in(cx, |this, window, cx| {
                 (this.is_on_its_way, this.rows) = (false, rows);
-                if this.rows.is_empty() {
-                    // The scene did not take it, and a message says why.
+                if this.note_refusals(cx) {
                     this.asks_again(Text::new("unsaved.not_taken"), window, cx);
                 } else {
                     this.save_rows(window, cx);
                 }
             }));
         }));
+    }
+
+    /// Notes the edits that no scene took since the last look. Returns whether there is one.
+    fn note_refusals(&mut self, cx: &mut Context<Self>) -> bool {
+        let before = self.not_taken.len();
+        for asked in &mut self.asked {
+            let refused = asked.deciding.refused_edits();
+            if refused == asked.refused {
+                continue;
+            }
+            asked.refused = refused;
+            let sentences = asked.scenes.update(cx, |it, _| it.take_not_taken());
+            if sentences.is_empty() {
+                self.not_taken
+                    .push(Text::new("unsaved.change_not_taken").into());
+            }
+            self.not_taken.extend(sentences);
+        }
+        self.not_taken.len() > before
     }
 
     fn save_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -609,6 +639,7 @@ impl Render for Question {
         let plays = |asked: &Asked| asked.project.read(cx).is_playing();
         let ends_game = !matches!(self.closes, Closes::Tab(_)) && self.asked.iter().any(plays);
         let news = self.news.map_or_default(SharedString::from);
+        let sentences = self.no_value.iter().chain(&self.not_taken);
         v_flex()
             .id("unsaved-question")
             .test_support()
@@ -626,7 +657,7 @@ impl Render for Question {
                 self.is_on_its_way
                     .then(|| text("on-its-way", Text::new("unsaved.on_its_way"))),
             )
-            .children(self.no_value.iter().enumerate().map(|(place, words)| {
+            .children(sentences.enumerate().map(|(place, words)| {
                 h_flex()
                     .id(("no-value", place))
                     .test_support()

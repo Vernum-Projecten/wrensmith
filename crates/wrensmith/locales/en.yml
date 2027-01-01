@@ -1299,6 +1299,8 @@ inspector:
   mesh_and_material: "Mesh and material"
   # In the question before something closes. %{name} is the value, such as Position X.
   no_value_for: "“%{text}” for %{name} is no value. It cannot be saved, and goes when this closes."
+  # In the same question, for a value that the scene refused.
+  not_taken: "The scene did not take “%{text}” for %{name}. Choose Cancel and try it again. It is lost when this closes."
   # Below the colour of a simple shape. %{file} is a file below the folder assets of the game.
   colour_file:
     gone: "The file assets/%{file} is not there, so the game shows no colour here. Choose the colour again to make the file."
@@ -1446,6 +1448,8 @@ unsaved:
   on_its_way: "A change is still on its way into its scene, because the 3D view or the disk is busy. Choose Cancel and try again in a moment. Without saving, this change is lost."
   still_busy: "The change is still on its way, so nothing closed."
   not_taken: "The scene did not take the change, so nothing closed."
+  # A change that is not one of a field with a name.
+  change_not_taken: "The scene did not take the last change. Choose Cancel and try it again. It is lost when this closes."
   newer: "There is newer work now. Decide about it too."
   changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
 

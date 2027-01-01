@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use async_channel::{Sender, TrySendError, bounded};
 use wrensmith_link::Trouble;
 use wrensmith_link::app::Engine;
-use wrensmith_link::message::{Event, FolderFound, PathInProject, SceneChanges, ThingAt};
+use wrensmith_link::message::{
+    Event, FolderFound, PathInProject, SceneAuthor, SceneChanges, ThingAt,
+};
 use wrensmith_project::{ProjectRoot, WrongFolder};
 use wrensmith_scene::Done;
 
@@ -47,6 +49,7 @@ struct Current {
     dragged: DragSlot,
     /// How many windows ask the person about unsaved edits.
     asks: Arc<AtomicUsize>,
+    refusals: Arc<AtomicUsize>,
 }
 
 #[derive(Debug)]
@@ -110,18 +113,29 @@ impl Room {
         let (app, news) = bounded(MOST_NEWS);
         let dragged = DragSlot::default();
         let asks = Arc::default();
+        let refusals = Arc::default();
         self.project = Some(Current {
             number,
             root,
             app,
             dragged: Arc::clone(&dragged),
             asks: Arc::clone(&asks),
+            refusals: Arc::clone(&refusals),
         });
         project::Opened {
             number,
             news,
             dragged,
             asks,
+            refusals,
+        }
+    }
+
+    /// Counts an edit of the person that the scene does not take.
+    pub(crate) fn counts_for<A>(&self, author: &SceneAuthor, reply: Reply<A>) -> Reply<A> {
+        match &self.project {
+            Some(project) if *author == SceneAuthor::Person => reply.counts(&project.refusals),
+            _ => reply,
         }
     }
 

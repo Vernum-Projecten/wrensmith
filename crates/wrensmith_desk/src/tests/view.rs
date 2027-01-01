@@ -427,6 +427,7 @@ fn an_engine_that_hangs_holds_up_a_command_for_a_moment_only() -> Outcome {
     let code = reason.map(|reason| reason.code);
     assert_eq!(code, Some(ReasonCode::ViewTooBusy));
     second?;
+    assert_eq!(app.project.refused_edits(), 1);
     assert!(start.elapsed() < Duration::from_secs(30));
     Ok(())
 }

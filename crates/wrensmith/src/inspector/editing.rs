@@ -25,6 +25,7 @@ use super::content::{Field, OneNumber, Part, Row};
 use super::texts;
 pub(super) use super::texts::NoValue;
 use super::{Inspector, Shows, names};
+use crate::language::Text;
 use crate::scenes::reasons::not_changed;
 
 /// Which field it is: its part, the way to its value, and which one of several beside each other. The name of the
@@ -578,6 +579,7 @@ impl Inspector {
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
             return;
         };
+        let lost = self.says_of(&key, Text::new("inspector.not_taken"), cx);
         self.hold(&key, window, cx);
         let Some(answer) = scenes.read(cx).ask(question) else {
             return;
@@ -587,6 +589,9 @@ impl Inspector {
             let Err(error) = answer.answer().await else {
                 return;
             };
+            if let Some(lost) = lost {
+                scenes.update(cx, |scenes, _| scenes.did_not_take(lost));
+            }
             drop(this.update_in(cx, |this, window, cx| {
                 if shown_thing(&this.shows) == thing {
                     this.refuse(key, not_changed(&error), window, cx);

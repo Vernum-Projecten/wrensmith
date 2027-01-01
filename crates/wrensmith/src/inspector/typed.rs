@@ -105,6 +105,11 @@ impl Inspector {
 
     /// Says which text cannot be saved, for the question before something closes.
     fn says_no_value(&self, key: &Key, cx: &App) -> Option<SharedString> {
+        self.says_of(key, Text::new("inspector.no_value_for"), cx)
+    }
+
+    /// Says something about the text in a field that is in no scene yet.
+    pub(super) fn says_of(&self, key: &Key, words: Text, cx: &App) -> Option<SharedString> {
         let text = match self.editors.get(key)? {
             Editor::Colour { picker, .. } => picker.read(cx).hex_input().read(cx).value(),
             editor => editor.typed(cx)?.into(),
@@ -122,7 +127,7 @@ impl Inspector {
         };
         let name = Foreign::from(format!("{name} {letter}").trim_end().to_owned()).to_string();
         let text = Foreign::from(text.to_string()).to_string();
-        Some(Text::new("inspector.no_value_for").with(&[("text", &text), ("name", &name)]))
+        Some(words.with(&[("text", &text), ("name", &name)]))
     }
 
     /// Does the same, and says under a field why its text is no value.
