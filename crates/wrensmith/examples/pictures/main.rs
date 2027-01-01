@@ -12,7 +12,7 @@
 //! The second one times the frames of the main window and makes no pictures. With `view` behind it,
 //! it times the 3D view on its whole way through the engine and the app. With `projects`
 //! behind the folder, only the screens around opening a project are drawn, with `settings` only
-//! the editor settings, with `updates` only those about a new version, and with `scenes` only those with the 3D view. These need the engine:
+//! the editor settings, with `updates` only those about a new version, with `scenes` only those with the 3D view, and with `work` only those of adding and saving. These need the engine:
 //! `cargo build -p wrensmith_engine`.
 
 mod desk;
@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(2).as_deref() {
         Some("projects") => return projects::draw_all(&folder),
         Some("scenes") => return scenes::draw_all(&folder),
+        Some("work") => return scenes::work(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
         Some("updates") => return updates::draw_all(&folder),
         _ => {}

@@ -124,7 +124,8 @@ A check that no part of the editor is in a finished game therefore has to allow 
   Between two files, the values go over each other one by one.
 - Templates behind `@` and `~` are left out of games and of the view. A file cannot name a function.
 - 0.20.1 has no text for a simple shape such as a cube, so the 3D template brings a small glTF file with a
-  ground and a cube.
+  ground and a cube. The window "Add" brings another one, `assets/models/shapes.gltf`, with the first shape that a
+  person adds. It is a model like any other, an existing one is never replaced, and undo leaves it there.
 - A project has one version of `windows` and `wgpu`, because the library brings neither. A test at night
   reads the `Cargo.lock` of a new project on all three systems.
 - `wrensmith_loader` promises only its plugin, its loader and their errors. What the editor uses besides that is

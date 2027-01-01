@@ -5,7 +5,7 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes its run and the number of its process in the file `starts` beside it, see [`begin_run`], and each
-//! size of the view in `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
 //! `end_as_wanted`.
@@ -20,8 +20,8 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject, PathInProject,
-    PixelSize, Reason, ReasonCode, Refusal, Text,
+    Asked, CameraStand, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject,
+    PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, Text, ViewState,
 };
 
 /// Longer than any test. It ends a process that a test forgot.
@@ -34,14 +34,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let program = env::current_exe()?;
     let (run, _running) = begin_run(&program)?;
-    let starts = program.with_file_name("starts");
-    let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
-    // In one piece, because a test can read it at any moment.
-    starts.write_all(format!("{run} {}\n", process::id()).as_bytes())?;
-    let list = |name| {
-        let file = program.with_file_name(name);
-        OpenOptions::new().create(true).append(true).open(file)
-    };
+    add_line(&program, "starts", &format!("{run} {}", process::id()))?;
+    let list = |name| open_list(&program, name);
     let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
@@ -52,7 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // These get no answer.
     let mut open = Vec::new();
     // The first input over each scene is that everything went up.
-    let (mut without, mut has_scene) = (0, false);
+    let (mut without, mut shown) = (0, None);
     let mut fading = None;
     while let Some(message) = link.next_within(LONG) {
         match message {
@@ -68,7 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 reply.give(Loaded::new(false));
             }
             FromApp::Asked(Asked::ShowScene(question, reply)) => {
-                has_scene = true;
+                shown = Some(question.scene.clone());
                 let scene = question.scene.as_str();
                 writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, Moment::Scene)?;
@@ -105,6 +99,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 reply.give(Loaded::new(false));
             }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
+            FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view_of(shown.as_ref())),
+            FromApp::Asked(Asked::Select(question, _)) => {
+                add_line(&program, "selected", &format!("{:?}", question.what))?;
+            }
             FromApp::Asked(Asked::End(_, reply)) => {
                 reply.give(Done::new());
                 break;
@@ -119,9 +117,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
-                if !has_scene && matches!(input, Input::AllReleased {}) {
+                if shown.is_none() && matches!(input, Input::AllReleased {}) {
                     without += 1;
-                    writeln!(list("without")?, "{run}")?;
+                    add_line(&program, "without", &run.to_string())?;
                 }
                 if without == 2 {
                     end_as_wanted(&link, &program, Moment::NoScene)?;
@@ -133,6 +131,29 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Opens a file beside the program, to write at its end.
+fn open_list(program: &Path, name: &str) -> io::Result<File> {
+    let file = program.with_file_name(name);
+    OpenOptions::new().create(true).append(true).open(file)
+}
+
+/// Writes a line in one piece, because a test can read it at any moment.
+fn add_line(program: &Path, name: &str, line: &str) -> io::Result<()> {
+    open_list(program, name)?.write_all(format!("{line}\n").as_bytes())
+}
+
+/// Looks at the ground at 3, 0, 0.
+fn view_of(scene: Option<&PathInProject>) -> ViewState {
+    let mut state = ViewState::default();
+    state.is_flat = scene.is_some_and(|scene| scene.as_str().contains("flat"));
+    let place = |x, y, z| Position::new(x, y, z).unwrap_or_default();
+    state.camera = CameraStand {
+        at: place(3., 4., 4.),
+        target: place(3., 2., 2.),
+    };
+    state
 }
 
 /// Takes the next number in the folder `runs`, which no other engine there gets. The system gives the number of

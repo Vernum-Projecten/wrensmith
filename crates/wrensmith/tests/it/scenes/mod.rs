@@ -9,6 +9,7 @@
     reason = "a pointer has its place in pixels"
 )]
 
+mod adding;
 mod held;
 mod kept;
 mod refused;

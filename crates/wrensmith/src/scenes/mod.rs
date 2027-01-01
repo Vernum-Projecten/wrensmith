@@ -9,11 +9,13 @@
 //! - `view`: the tab of one scene
 //! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
+//! - `add`: the window with what a person can put into a scene
 //! - `commands`: saving, undo and redo
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
+pub(crate) mod add;
 mod card;
 pub(crate) mod commands;
 mod gone;

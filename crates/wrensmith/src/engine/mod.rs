@@ -32,9 +32,11 @@ mod tries;
 mod trusted;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
+use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{Input, PathInProject, Refusal, ViewSize};
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
@@ -220,6 +222,14 @@ impl Engine {
     /// Returns the scene that a person sees and works in.
     pub(crate) fn scene_in_view(&self) -> Option<&PathInProject> {
         self.front.as_ref().filter(|_| self.is_seen)
+    }
+
+    /// Returns the way to the engine, for questions about what is in the view.
+    pub(crate) fn link(&self) -> Option<Arc<Link>> {
+        match &self.stage {
+            Stage::Runs(running) => Some(Arc::clone(&running.link)),
+            _ => None,
+        }
     }
 
     /// Whether a view can have the engine without taking it from another one that is seen.

@@ -47,6 +47,8 @@ pub(crate) enum Topic {
     Leftovers,
     /// Programs do not get everything that they get in a terminal.
     Environment,
+    /// A thing did not get into the scene.
+    NotAdded,
     /// The list of projects could not be saved.
     RecentNotKept,
     /// The app stopped unexpectedly before this start.

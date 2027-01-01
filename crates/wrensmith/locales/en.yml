@@ -1095,6 +1095,34 @@ scenes:
     title: "This game has no scenes yet"
     text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
 
+# The window with what a person can put into a scene.
+add:
+  command: "Add something…"
+  placeholder: "What do you want to add?"
+  shapes: "Shapes"
+  lights: "Lights"
+  cameras: "Cameras"
+  cube: "Cube"
+  ball: "Ball"
+  capsule: "Capsule"
+  cylinder: "Cylinder"
+  cone: "Cone"
+  ring: "Ring"
+  floor: "Floor"
+  stairs: "Stairs"
+  sun: "Sun"
+  lamp: "Lamp"
+  spotlight: "Spotlight"
+  camera: "Camera"
+  nothing: "Nothing here has this name."
+  only_with_depth: "Everything in this list is for a scene in 3D, and this one is in 2D."
+  arrows: "Arrow keys choose"
+  enter: "Enter adds it where you look"
+  failed:
+    title: "Nothing was added"
+    file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
+    scene: "The scene did not take it. Try again."
+
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"

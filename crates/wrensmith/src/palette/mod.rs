@@ -378,12 +378,13 @@ fn update(
 }
 
 /// Leaves room for the field above the list and the line below it.
-fn height(window: &Window, cx: &App) -> Pixels {
+pub(crate) fn height(window: &Window, cx: &App) -> Pixels {
     let free = window.viewport_size().height - top(window, cx) - scaled(110., cx);
     free.min(scaled(440., cx)).max(scaled(40., cx))
 }
 
-fn top(window: &Window, cx: &App) -> Pixels {
+/// Returns the room above such a window.
+pub(crate) fn top(window: &Window, cx: &App) -> Pixels {
     scaled(80., cx).min(window.viewport_size().height * 0.05)
 }
 

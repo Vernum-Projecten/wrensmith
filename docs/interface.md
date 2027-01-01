@@ -264,6 +264,9 @@ bottom.
   and a tool for tiles takes the place of terrain.
 - **The add window** has groups at the left and pictures at the right. It keeps its size,
   however much there is to add. Typing turns it into one list of matches.
+  Today it is that list, with a heading for each group: eight shapes, three lights and a camera for a scene in 3D. Enter
+  puts the thing where the middle of the view meets the ground, and selects it. The groups with pictures come with the
+  things from the project.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a

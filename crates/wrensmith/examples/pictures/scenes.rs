@@ -98,11 +98,42 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("open-again")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
+    work(to)?;
     gone(to)?;
     waits(to)?;
     right_to_left(to)?;
     faults_of_the_card(to)?;
     troubles(to)
+}
+
+/// Adds things to a scene, while another program changes its file.
+pub(crate) fn work(to: &Path) -> Made {
+    let ground = "#Floor bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh6/Primitive0\") \
+        bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
+        (\"models/shapes.gltf#Material0/std\") bevy_transform::components::transform::Transform \
+        -- #Sun bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true } \
+        bevy_transform::components::transform::Transform { rotation: \
+        glam::Quat { x: -0.43046, y: 0.22414, z: 0.11208, w: 0.86719 } }";
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", ground)])?;
+    wrensmith_project::shapes::bring(&ProjectRoot::open(&folder)?, Path::new("assets"))?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    scene.draw("add", to)?;
+    let window = scene.window().ok_or("no window")?;
+    super::frame::type_keys(&mut scene.cx, window, "c a");
+    scene.draw("add-search", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "enter");
+    scene.wait("the edit", &|window| {
+        window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
+    })?;
+    scene.draw("add-done", to)?;
+    fs::write(folder.join("assets/island.bsn"), HUT)?;
+    scene.wait_for("file-changed")?;
+    scene.draw("scene-file-changed", to)
 }
 
 /// The file of an open scene goes, and the save of it fails at first.

@@ -23,7 +23,7 @@ use crate::palette::{self, OpenPalette};
 use crate::panels::{self, PanelKind};
 use crate::project::{self, Project};
 use crate::projects::{self, Projects};
-use crate::scenes::commands;
+use crate::scenes::{add, commands};
 use crate::theme::{self, TextSizes, top_bar_height};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
@@ -305,6 +305,7 @@ impl Render for MainWindow {
             let of_project = project.as_ref().and_then(|it| {
                 let why = it.read(cx).why_not(action);
                 why.or_else(|| commands::why_not(action, it, cx))
+                    .or_else(|| add::why_not(action, it, cx))
             });
             of_project.or_else(|| workspace.as_ref()?.read(cx).why_not(action, cx))
         };
@@ -373,7 +374,8 @@ impl Render for MainWindow {
         let window = match &self.project {
             Some(shown) => {
                 let window = project::handle(window, &shown.project, cx);
-                commands::handle(window, &shown.project, cx)
+                let window = commands::handle(window, &shown.project, cx);
+                add::handle(window, &shown.project, cx)
             }
             None => window,
         };

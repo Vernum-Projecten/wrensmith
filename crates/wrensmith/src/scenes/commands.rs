@@ -70,6 +70,11 @@ impl Can {
     }
 }
 
+/// Whether an open scene is in the view.
+pub(super) fn has_scene(project: &Entity<Project>, cx: &App) -> bool {
+    Can::of(project, cx).is_some()
+}
+
 /// Says why a command can do nothing now.
 pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) -> Option<Text> {
     if !action.partial_eq(&Save) {
