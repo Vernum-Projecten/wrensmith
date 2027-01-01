@@ -127,7 +127,7 @@ pub(super) fn look(
         Err(error) => return Some(Err(missing(folder, &error))),
     };
     let games = match &look.found {
-        look::Found::Game(game) => vec![game.clone()],
+        look::Found::Game(game) => vec![Game::clone(game)],
         look::Found::Several(games) => {
             let known = |one: &&Game| Some(one.name.raw().as_str()) == game;
             match games.iter().find(known) {

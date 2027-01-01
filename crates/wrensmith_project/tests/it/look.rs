@@ -75,7 +75,7 @@ fn with_bevy(rest: &str, locked: Option<&str>) -> Result<Game, Box<dyn std::erro
     let mut files = vec![("Cargo.toml", manifest.as_str()), ("src/main.rs", "")];
     files.extend(locked.map(|locked| ("Cargo.lock", locked)));
     match Project::new(&files)?.look()?.found {
-        Found::Game(game) => Ok(game),
+        Found::Game(game) => Ok(*game),
         other => Err(format!("{other:?}").into()),
     }
 }

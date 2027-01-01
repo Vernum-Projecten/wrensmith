@@ -60,7 +60,7 @@ impl Room {
 
     fn game(&self) -> Outcome<Game> {
         match look_at(self.around.path())?.found {
-            Found::Game(game) => Ok(game),
+            Found::Game(game) => Ok(*game),
             other => Err(format!("{other:?}").into()),
         }
     }
