@@ -4,21 +4,30 @@
 //! The row of menus inside a main window. macOS has them at the top of the screen.
 
 use std::cell::Cell;
+use std::mem;
 use std::rc::Rc;
 
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::{
-    App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    canvas, div, rems,
+    App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, Window, canvas, div, rems,
 };
 
 use crate::app::logo::Logo;
 
+/// Returns the titles of the menus as the app has them now.
+fn titles(cx: &App) -> Vec<SharedString> {
+    let menus = cx.get_menus().unwrap_or_default();
+    menus.into_iter().map(|menu| menu.name).collect()
+}
+
 pub(super) struct MenuRow {
     logo: Logo,
     menus: Entity<AppMenuBar>,
+    /// The titles in the row, which can be older than the menus of the app.
+    titles: Vec<SharedString>,
     /// Is around the titles.
     focus: FocusHandle,
     /// The menus of the app changed since the row took them.
@@ -38,6 +47,7 @@ impl MenuRow {
         Self {
             logo: Logo::small(),
             menus: AppMenuBar::new(cx),
+            titles: titles(cx),
             focus: cx.focus_handle(),
             is_old: false,
             goes_to: Rc::default(),
@@ -64,27 +74,35 @@ impl MenuRow {
         }
         let mut title = None;
         if self.focus.contains_focused(window, cx) {
-            title = self.title_with_focus(window, cx);
+            title = if self.focus.is_focused(window) {
+                // The menus changed again before the new titles were drawn.
+                self.goes_to.get()
+            } else {
+                self.title_with_focus(window, cx)
+            };
             if title.is_none() {
                 return;
             }
         }
         self.is_old = false;
         self.menus.update(cx, AppMenuBar::reload);
+        let old = mem::replace(&mut self.titles, titles(cx));
         let Some(title) = title else {
             return;
         };
+        let name = old.get(title);
+        let place = self.titles.iter().position(|it| Some(it) == name);
         // The new titles can have the focus once they are drawn.
         self.focus.focus(window, cx);
-        self.goes_to.set(Some(title));
+        // A title that is gone leaves the focus to the first one.
+        self.goes_to.set(Some(place.unwrap_or(0)));
     }
 
     /// Returns the place of the title that has the focus, counted with the Tab key from the start of the row.
     fn title_with_focus(&self, window: &mut Window, cx: &mut App) -> Option<usize> {
         let had_it = window.focused(cx)?;
-        let titles = cx.get_menus().map_or(0, |menus| menus.len());
         self.focus.focus(window, cx);
-        let place = (0..titles).find(|_| {
+        let place = (0..self.titles.len()).find(|_| {
             window.focus_next(cx);
             had_it.is_focused(window)
         });

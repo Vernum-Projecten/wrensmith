@@ -4,9 +4,10 @@
 //! The row of menus in the window, for somebody who works in it with the keyboard (Q-8).
 
 use gpui_kit::test::TestQueryExt;
-use gpui_kit::{AnyWindowHandle, AppContext, OperatingSystem, Role, TestAppContext};
-use wrensmith::menus::Menus;
+use gpui_kit::{AnyWindowHandle, AppContext, NoAction, OperatingSystem, Role, TestAppContext};
+use wrensmith::menus::{self, MenuName, Menus, Name, Place};
 
+use crate::desk::Desk;
 use crate::focus::focused;
 use crate::person::*;
 
@@ -80,4 +81,63 @@ fn the_menus_are_new_for_somebody_who_stays_in_the_row(cx: &mut TestAppContext) 
     press(window, "right", cx);
     press(window, "tab", cx);
     assert!(!is_on("View", window, cx), "the keys go on from there");
+}
+
+/// Opens the start screen with the row, also on a Mac, and goes to a title with the keyboard.
+fn on_title(title: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    cx.set_global(Menus::new(OperatingSystem::Linux));
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = wait_id("home", cx);
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    for _ in 0..80 {
+        if is_on(title, window, cx) {
+            return (desk, window);
+        }
+        press(window, "tab", cx);
+    }
+    panic!("the Tab key never came to {title}");
+}
+
+#[gpui_kit::test]
+fn two_changes_before_the_row_is_drawn_are_both_in_it(cx: &mut TestAppContext) {
+    let (_desk, window) = on_title("View", cx);
+    cx.update_window(window, |_, window, cx| {
+        let [dark, larger] = ["wrensmith::Dark", "wrensmith::Larger"]
+            .map(|name| cx.build_action(name, None).unwrap());
+        window.dispatch_action(dark, cx);
+        window.defer(cx, |window, cx| {
+            window.defer(cx, |window, cx| {
+                window.defer(cx, |window, cx| window.dispatch_action(larger, cx));
+            });
+        });
+    })
+    .unwrap();
+    step(cx);
+    assert!(is_on("View", window, cx), "{}", focused(window, cx));
+    press(window, "enter", cx);
+    assert!(!item("Normal size", window, cx).0, "the text is larger");
+    cx.quit();
+}
+
+#[gpui_kit::test]
+fn fewer_titles_leave_the_focus_on_the_same_one(cx: &mut TestAppContext) {
+    let (_desk, window) = on_title("Help", cx);
+    cx.update(|cx| {
+        cx.set_global(Menus::new(OperatingSystem::Linux));
+        menus::add(cx, |menus| {
+            for menu in [MenuName::File, MenuName::Help] {
+                menus.item(Place(menu, 10, 10), Name::Foreign("x".into()), NoAction);
+            }
+        });
+    });
+    step(cx);
+    assert!(is_on("Help", window, cx), "{}", focused(window, cx));
+    press(window, "right", cx);
+    let titles = look(window, cx, |window| {
+        window.find_all_by_role(Role::MenuItem).len()
+    });
+    assert_eq!(titles, Some(2), "the titles of before are gone");
+    cx.quit();
 }
