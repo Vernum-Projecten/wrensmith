@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, App, AppContext, Role, TestAppContext};
-use wrensmith_desktop::start::{self, Request, Start};
+use wrensmith_desktop::start::{self, Request, Start, Wish};
 use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 
@@ -72,8 +72,17 @@ fn start_with(
     };
     cx.update(crate::start);
     cx.update(prepare);
-    cx.update(|cx| begun.connect(cx));
-    open_window(&project(around), cx);
+    if cx.read(|cx| panels::kinds(cx).is_empty()) {
+        // In one step, as `run` does, so that what waits for a window finds this one on its way.
+        cx.update(|cx| {
+            begun.connect(cx);
+            MainWindow::open(cx).detach();
+        });
+        cx.run_until_parked();
+    } else {
+        cx.update(|cx| begun.connect(cx));
+        open_window(&project(around), cx);
+    }
     cx.windows()[0]
 }
 
@@ -183,7 +192,11 @@ fn a_later_start_brings_the_window_forward_and_opens_its_project(cx: &mut TestAp
 
 /// Starts the app a second time with a folder, and waits until the first one took it.
 fn start_again_with(folder: &Path, around: &Path, cx: &mut TestAppContext) {
-    let (folders, request) = (folders(around), Request::open([folder.to_owned()]).unwrap());
+    hand_over(&Request::open([folder.to_owned()]).unwrap(), around, cx);
+}
+
+fn hand_over(request: &Request, around: &Path, cx: &mut TestAppContext) {
+    let (folders, request) = (folders(around), request.clone());
     let second =
         thread::spawn(move || start::start(&folders, &request, LIMIT, |_| {}, |_| {}).unwrap());
     let end = Instant::now() + LIMIT;
@@ -225,6 +238,93 @@ fn a_later_start_waits_behind_an_open_dialog(cx: &mut TestAppContext) {
     while asks_about(window, cx) != "“two” cannot be opened" {
         assert!(Instant::now() < end, "the second folder got lost");
     }
+}
+
+/// The list in the taskbar starts the app once more, and the app that runs does what it says.
+#[gpui_kit::test]
+fn a_start_from_the_jump_list_begins_in_the_open_window(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    hand_over(&asked(&["--dock-action", "0"]), around.path(), cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+    assert_eq!(cx.windows(), [window]);
+    assert!(is_naming_a_project(window, cx));
+    hand_over(&asked(&["--dock-action", "1"]), around.path(), cx);
+    assert!(cx.did_prompt_for_paths());
+}
+
+/// The list is also there while no app runs.
+#[gpui_kit::test]
+fn a_first_start_can_begin_with_a_new_project(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_with(around.path(), &["--dock-action", "0"], |_| {}, cx);
+    cx.run_until_parked();
+    assert_eq!(cx.windows(), [window]);
+    assert!(is_naming_a_project(window, cx));
+}
+
+#[gpui_kit::test]
+fn a_first_start_asks_for_a_folder_when_its_window_is_there(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_with(around.path(), &["--dock-action", "1"], |_| {}, cx);
+    cx.run_until_parked();
+    assert_eq!(cx.windows(), [window]);
+    assert!(cx.did_prompt_for_paths());
+}
+
+/// An item of a later version, and words that are none of ours.
+#[test]
+fn a_start_knows_what_it_was_asked_to_begin_with() {
+    for (arguments, wish) in [
+        (&["--dock-action", "0"][..], Some(Wish::NewProject)),
+        (&["--dock-action", "1"], Some(Wish::OpenProject)),
+        (&["--dock-action", "9"], Some(Wish::Unknown)),
+        (&["--dock-action", "x"], None),
+        (&["--dock-action"], None),
+        (&["0"], None),
+    ] {
+        assert_eq!(asked(arguments).wish(), wish, "{arguments:?}");
+    }
+}
+
+/// The question keeps the keyboard, and the page behind it gets it after the answer.
+#[gpui_kit::test]
+fn a_start_from_the_jump_list_leaves_an_open_question(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    start_again_with(&around.path().join("one"), around.path(), cx);
+    assert_eq!(asks_about(window, cx), "“one” cannot be opened");
+    hand_over(&asked(&["--dock-action", "0"]), around.path(), cx);
+    assert_eq!(asks_about(window, cx), "“one” cannot be opened");
+    assert!(has_keyboard("cancel", window, cx));
+    click("cancel", window, cx);
+    cx.run_until_parked();
+    assert!(is_naming_a_project(window, cx));
+}
+
+fn asked(arguments: &[&str]) -> Request {
+    super::asked::request(arguments.iter().map(PathBuf::from))
+}
+
+/// Whether the keyboard is in the first field of the page for a new project.
+fn is_naming_a_project(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let has_it = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let fields = window.find_all_by_role(Role::TextInput);
+        fields
+            .first()
+            .is_some_and(|field| field.label() == Some("Name") && field.focused() == Some(true))
+    });
+    has_it.unwrap()
+}
+
+fn has_keyboard(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let has_it = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.find(id).focused()
+    });
+    has_it.unwrap() == Some(true)
 }
 
 /// GPUI ends the app a moment after it is asked to. The person who starts it then gets a new one.

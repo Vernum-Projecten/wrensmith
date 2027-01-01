@@ -12496,6 +12496,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "tracing",
+ "tracing-log",
  "tracing-subscriber",
  "widestring",
  "wrensmith_link",
