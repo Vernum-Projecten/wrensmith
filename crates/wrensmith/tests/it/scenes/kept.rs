@@ -3,6 +3,7 @@
 
 //! The app holds the scenes, whatever the engine and the disk do (ADR 0048).
 
+use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{Recovery, SceneName};
@@ -93,6 +94,47 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
     wait_without("ot on the disk", cx);
     wait_words("island.bsn is saved.", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
+}
+
+fn bounds(
+    id: &'static str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    look(window, cx, |window| window.find(id).bounds()).unwrap()
+}
+
+/// The smallest window with the largest text has no room for the card and the line at once.
+#[gpui_kit::test]
+fn the_line_about_a_file_covers_no_button_of_the_card(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["crash-a.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("crash-a.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    let card = |cx: &mut TestAppContext| bounds("scene-card", window, cx);
+    let before = card(cx);
+    fs::remove_file(folder.join("assets/crash-a.bsn")).unwrap();
+    wait_words("crash-a.bsn is not on the disk any more", cx);
+    assert_eq!(card(cx), before, "the line moves nothing");
+
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    let largest = Look {
+        size: InterfaceSize::LARGEST,
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(largest, cx));
+    cx.run_until_parked();
+    for _ in 0..60 {
+        let has_focus = look(window, cx, |window| window.find("open-again").focused());
+        if has_focus == Some(Some(true)) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    let button = bounds("open-again", window, cx);
+    let line = bounds("file-gone", window, cx);
+    assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
 }
 
 /// The file goes right before the person closes the tab. The desk can know that before the window does.

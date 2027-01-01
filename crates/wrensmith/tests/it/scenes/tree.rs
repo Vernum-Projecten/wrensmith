@@ -666,7 +666,7 @@ fn the_arrows_leave_alone_what_is_locked(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_empty_view_says_that_everything_is_hidden(cx: &mut TestAppContext) {
-    let (_desk, window) = open("#House\n--\n#Sun\n", cx);
+    let (desk, window) = open("#House\n--\n#Sun\n", cx);
     click_row("House", Modifiers::default(), window, cx);
     click_row("Sun", more(), window, cx);
     let place = |cx: &mut TestAppContext| look(window, cx, |window| window.find("view").bounds());
@@ -677,6 +677,14 @@ fn an_empty_view_says_that_everything_is_hidden(cx: &mut TestAppContext) {
         cx,
     );
     assert_eq!(place(cx).unwrap(), before, "the line moves nothing");
+    // The one about the file comes first, because two lines would cover a small view.
+    let file = desk.games().join("herd/assets/island.bsn");
+    let text = fs::read(&file).unwrap();
+    fs::remove_file(&file).unwrap();
+    wait_id("file-gone", cx);
+    let lines = look(window, cx, |window| window.find_all("all-hidden").len());
+    assert_eq!(lines, Some(0));
+    fs::write(&file, text).unwrap();
     click("show-all", cx);
     wait_rows("island.bsn *House *Sun", cx);
     wait_for("no line", cx, |window| {
