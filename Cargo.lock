@@ -12672,6 +12672,7 @@ dependencies = [
 name = "wrensmith_scene"
 version = "0.1.0"
 dependencies = [
+ "dhat",
  "proptest",
  "rmp-serde",
  "serde",

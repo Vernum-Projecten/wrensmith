@@ -50,7 +50,7 @@ impl Work<'_> {
         text: &str,
     ) -> Result<Vec<ThingId>, EditError> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let text = self.tree.with_free_names(text)?;
+        let text = self.with_free_names(text)?;
         let newline = self.tree.newline;
         let start = text.trim_start_matches(SPACE);
         // A copy often starts in the middle of its first line.

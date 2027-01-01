@@ -7,8 +7,8 @@ use std::panic::catch_unwind;
 
 use proptest::prelude::*;
 use wrensmith_bsn::{
-    Fields, Limits, Mistake, Part, PartKind, Path, Related, Sink, Value, ValueKind, not_yet,
-    read_into,
+    Fields, Limits, Mistake, NotYet, Part, PartKind, Path, Related, Sink, Value, ValueKind,
+    not_yet, read_into,
 };
 
 use crate::bevy_bsn::parse_stream::ParseStream;
@@ -122,14 +122,15 @@ fn value(ours: &Value<'_>) -> BsnValue {
 }
 
 /// Holds one text against both readers.
-fn compare(text: &str) -> Result<(), TestCaseError> {
+pub(crate) fn compare(text: &str) -> Result<(), TestCaseError> {
     // Bevy reads this as endless, and its repair refuses it as we do.
     if text.contains("e999") {
         return Ok(());
     }
     let ours = not_yet(text, Limits::default());
     match (bevy_reads(text), ours) {
-        (Some(bevy), Ok(more)) if more.is_empty() => {
+        // Both leave such an escape as it is written, and only the macro does not.
+        (Some(bevy), Ok(more)) if more.keys().all(|what| *what == NotYet::RustEscape) => {
             prop_assert_eq!(ours_reads(text).unwrap(), bevy);
         }
         (Some(_), ours) => prop_assert!(false, "only Bevy reads all of it: {:?}", ours),

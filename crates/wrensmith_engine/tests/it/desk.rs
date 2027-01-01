@@ -11,14 +11,17 @@ use tempfile::TempDir;
 use wrensmith_desk::{Desk, DragView, News, Project as Opened, ProjectNews, Unsaved};
 use wrensmith_link::app::{Engine, Picture};
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, ChangeView, EditScene, HandleTool, Input, InputNumber,
-    ListSteps, ListThings, LoadScene, MoveCamera, OpenProject, Position, SaveScene, SceneAuthor,
-    SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, Undo,
-    UnsavedEdits, ViewChange,
+    Button, CameraMove, CameraStand, ChangeView, EditScene, HandleSpace, HandleTool, Input,
+    InputNumber, ListSteps, ListThings, LoadScene, MoveCamera, MoveThings, OpenProject, Position,
+    SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, ThingHolder,
+    ThingMove, ThingNumber, Undo, UnsavedEdits, ViewChange,
 };
 
 use crate::ENGINE;
-use crate::app_side::{Outcome, Process, QUIET, Running, pixel, pointer, start, view, wait_until};
+use crate::app_side::{
+    Outcome, Process, QUIET, Running, let_in, pixel, pointer, start, view, wait_until,
+};
+use crate::ending::{LIFTED, start_part};
 use crate::project::{Project, deep_scene, scene, write_cube};
 use crate::tools::two_cubes_text;
 
@@ -30,6 +33,9 @@ pub(crate) const LONG: Duration = Duration::from_secs(60);
 /// The arrow to the right of the right cube, and a place on that cube which it leaves when it moves.
 const ARROW: (f32, f32) = (470.0, 200.0);
 const LEFT: (u32, u32) = (392, 185);
+
+/// A place on the left cube, as far from the middle as `LEFT`.
+const ON_THE_LEFT_CUBE: (u32, u32) = (248, 185);
 
 /// The app with its desk, without a window.
 pub(crate) struct App {
@@ -75,9 +81,13 @@ impl App {
 
     /// Starts an engine for the scene in front.
     pub(crate) fn draws(&self) -> Outcome<Drawing> {
+        self.draws_with(start(ENGINE)?)
+    }
+
+    fn draws_with(&self, running: Running) -> Outcome<Drawing> {
         let Running {
             engine, process, ..
-        } = start(ENGINE)?;
+        } = running;
         let engine = Arc::new(engine);
         engine.input(view(640, 400, 1.0));
         let open = OpenProject {
@@ -256,6 +266,53 @@ fn a_drag_in_the_view_is_an_edit_of_the_app() -> Outcome {
     drawing.wait_for(LEFT, "the cube further to the right", is_not_blue)?;
     app.undo()?;
     drawing.wait_for(LEFT, "the cube where it was", is_blue)?;
+    assert_eq!(app.save()?, text);
+    Ok(())
+}
+
+/// The person edits the thing that the game holds elsewhere, and drags another one.
+#[test]
+fn what_a_system_of_a_game_moves_is_never_in_the_file() -> Outcome {
+    let text = two_cubes_text();
+    let app = App::with(&text)?;
+    let drawing = app.draws_with(let_in(start_part("moves things", |_| {})?)?)?;
+    app.wait_for_view()?;
+    drawing.select()?;
+    let is_lifted = || {
+        let what = "the left cube where the game has it";
+        drawing.wait_for(ON_THE_LEFT_CUBE, what, is_not_blue)
+    };
+    is_lifted()?;
+    // The desk asks the engine where the thing stands.
+    let edit = MoveThings {
+        scene: scene(SCENE),
+        things: vec![ThingNumber(1)],
+        by: ThingMove::Move(Position::new(0.25, 0.0, 0.0).ok_or("a way")?),
+        space: HandleSpace::World,
+        author: SceneAuthor::Person,
+    };
+    app.opened.ask(edit).wait()?;
+    let edited = text.replacen("x: -1.5", "x: -1.25", 1);
+    assert_ne!(edited, text);
+    assert_eq!(app.save()?, edited);
+    is_lifted()?;
+
+    let press = drawing.begin(&app)?;
+    app.wait_for_drag()?;
+    drawing.engine.input(button(false));
+    app.opened.let_go(press);
+    wait_until("the edit of the drag", || Ok(app.steps()? == 2))?;
+    let saved = app.save()?;
+    is_lifted()?;
+    let (before, after): (Vec<_>, Vec<_>) =
+        (edited.split("--").collect(), saved.split("--").collect());
+    assert_eq!(after.len(), 3);
+    assert_eq!((before[0], before[2]), (after[0], after[2]));
+    assert_ne!(before[1], after[1]);
+    assert!(after[1].contains("y: 0.0, z: 0.0"), "{saved}");
+    assert!(!saved.contains(&LIFTED.to_string()), "{saved}");
+    app.undo()?;
+    app.undo()?;
     assert_eq!(app.save()?, text);
     Ok(())
 }

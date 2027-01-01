@@ -21,6 +21,7 @@ wrensmith_bsn.workspace = true
 wrensmith_project.workspace = true
 
 [dev-dependencies]
+dhat.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

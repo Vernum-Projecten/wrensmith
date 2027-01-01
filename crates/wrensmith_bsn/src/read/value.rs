@@ -172,6 +172,7 @@ impl<'t> Reader<'t> {
 
     /// Reads a value up to its first bracket, or all of it when it has none.
     fn begin(&mut self) -> Result<Begun<'t>, Mistake> {
+        self.count_value()?;
         let start = self.next.start;
         let kind = match self.next.sign {
             Sign::Int(number) => ValueKind::Int(number),

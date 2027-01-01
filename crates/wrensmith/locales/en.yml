@@ -1033,6 +1033,7 @@ reason:
   not_utf8: "The file is no text in UTF-8."
   scene_too_deep: "More than %{value} brackets stand inside each other."
   scene_too_large: "The scene has more than %{value} things and components."
+  too_many_values: "One component has more than %{value} values."
   wrong_sign: "%{value} does not belong here."
   ends_too_early: "The file ends too early. A bracket can be missing."
   scene_broken: "%{value}"

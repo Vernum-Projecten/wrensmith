@@ -164,8 +164,14 @@ impl<'t> Lexer<'t> {
         let mut rest = inside;
         while let Some((_, after)) = rest.split_once('\\') {
             let mut letters = after.chars();
-            let is_hex = letters.next() == Some('x');
+            let escaped = letters.next();
+            let is_hex = escaped == Some('x');
             rest = letters.as_str();
+            if matches!(escaped, Some('\'' | '\n' | '\r'))
+                || escaped == Some('u') && rest.starts_with('{')
+            {
+                self.notes.add(NotYet::RustEscape, start);
+            }
             if is_hex && rest.len() >= 2 && !rest.is_char_boundary(2) {
                 self.notes.add(NotYet::HexEscape, start);
             }

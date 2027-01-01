@@ -10,6 +10,7 @@ use std::ops::Range;
 use wrensmith_bsn::trivia::next_piece;
 use wrensmith_bsn::{Limits, Mistake, PartKind, read_part};
 
+use super::known::Known;
 use super::weight::Weight;
 use crate::text::{Text, large, small, unit_of};
 
@@ -301,6 +302,8 @@ pub(crate) struct Tree {
     /// One step to the right.
     pub(crate) unit: String,
     pub(crate) newline: &'static str,
+    /// The names in it, when an edit asked for them.
+    pub(crate) known: Option<Known>,
 }
 
 impl Tree {

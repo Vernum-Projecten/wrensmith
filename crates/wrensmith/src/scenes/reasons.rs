@@ -83,6 +83,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NotUtf8 => Text::new("reason.not_utf8"),
         ReasonCode::SceneTooDeep => Text::new("reason.scene_too_deep"),
         ReasonCode::SceneTooLarge => Text::new("reason.scene_too_large"),
+        ReasonCode::TooManyValues => Text::new("reason.too_many_values"),
         ReasonCode::WrongSign => Text::new("reason.wrong_sign"),
         ReasonCode::EndsTooEarly => Text::new("reason.ends_too_early"),
         ReasonCode::SceneBroken => Text::new("reason.scene_broken"),

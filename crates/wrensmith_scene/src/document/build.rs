@@ -208,6 +208,7 @@ impl Tree {
             weight: Weight::default(),
             unit: String::new(),
             newline: "\n",
+            known: None,
         };
         tree.top = tree.read_list(text, limits)?;
         tree.learn_style(text);

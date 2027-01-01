@@ -424,6 +424,11 @@ fn a_problem_has_a_code_and_the_names_that_belong_to_it() {
     };
     let depth = Reason::new(ReasonCode::SceneTooDeep).with("256");
     assert_eq!(reason(&format!("a::B{}", "<a".repeat(300))), Some(depth));
+    let values = Reason::new(ReasonCode::TooManyValues).with("1000000");
+    assert_eq!(
+        reason(&format!("A({})", "1,".repeat(1_000_001))),
+        Some(values)
+    );
     let sign = Reason::new(ReasonCode::WrongSign).with("]");
     assert_eq!(reason("#A ]"), Some(sign));
     let mut app = app();

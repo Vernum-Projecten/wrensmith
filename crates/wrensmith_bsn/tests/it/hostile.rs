@@ -68,6 +68,33 @@ fn things_and_bytes_have_a_limit() {
     assert_eq!(mistake.kind, MistakeKind::TooLarge);
 }
 
+/// A value takes more memory than its text, so one long list would ask for a lot.
+#[test]
+fn the_values_of_a_part_have_a_limit() {
+    let limits = Limits {
+        values: 4,
+        ..Limits::default()
+    };
+    let read = |text| read_into(text, limits, &mut Nothing).map_err(|mistake| mistake.kind);
+    for text in [
+        "A(1, 2, 3, 4)",
+        "A { b: B(1), c: (2) }",
+        "A(1..2, 3..4)",
+        "A(1, 2, 3) B(1, 2, 3)",
+    ] {
+        assert_eq!(read(text), Ok(()), "{text}");
+    }
+    for text in [
+        "A(1, 2, 3, 4, 5)",
+        "A { b: B(1), c: (2), d: 1 }",
+        "A(1..2, 3..4, 5)",
+    ] {
+        assert_eq!(read(text), Err(MistakeKind::TooManyValues), "{text}");
+        let part = read_part(text, limits).map(drop);
+        assert_eq!(part.unwrap_err().kind, MistakeKind::TooManyValues, "{text}");
+    }
+}
+
 struct Nothing;
 
 impl wrensmith_bsn::Sink<'_> for Nothing {}

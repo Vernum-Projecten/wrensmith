@@ -65,6 +65,11 @@ fn explain_mistake(mistake: &Mistake) -> Trouble {
             let text = format!("The scene has more than {most} things and components.");
             Trouble::new(ReasonCode::SceneTooLarge, text).with(&most.to_string())
         }
+        MistakeKind::TooManyValues => {
+            let most = limits.values;
+            let text = format!("One component has more than {most} values.");
+            Trouble::new(ReasonCode::TooManyValues, text).with(&most.to_string())
+        }
         MistakeKind::TooLarge => too_large(),
         MistakeKind::WrongSign | MistakeKind::UnknownSign => {
             let text = format!("`{sign}` does not belong here.");

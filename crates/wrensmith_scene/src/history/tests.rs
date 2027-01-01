@@ -13,7 +13,7 @@ use wrensmith_project::Foreign;
 
 use super::*;
 use crate::command::{Author, Edit, Gesture, Holder, Place};
-use crate::document::Tree;
+use crate::document::{Tree, pointers_in};
 use crate::file::Recovery;
 
 #[path = "../../../wrensmith_bsn/tests/it/soup.rs"]
@@ -358,6 +358,20 @@ fn only_the_part_differs(before: &str, after: &str, part: &str) {
     assert!(differs <= part.len(), "{before:?}\n{after:?}");
 }
 
+/// Checks that the scene still knows its names.
+fn names_are_true(scene: &mut OpenScene) {
+    let tree = &mut scene.document.tree;
+    if let Some(known) = &tree.known {
+        assert!(
+            known.is_true(tree),
+            "{:?} in {:?}",
+            tree.known,
+            tree.write()
+        );
+    }
+    tree.names();
+}
+
 /// Checks that a copy has the same bytes and the same numbers, and holds nothing else.
 fn is_the_same(copy: &Document, document: &Document) {
     assert_eq!(copy.write(), document.write());
@@ -436,10 +450,13 @@ fn the_one(tree: &Tree, name: &str) -> Option<ThingId> {
 
 /// What each value that points somewhere means, when only one thing can be meant.
 fn meanings(tree: &Tree) -> Vec<(ThingId, Option<ThingId>)> {
-    let pointers = tree.pointers();
-    pointers
-        .map(|(thing, _, name, _)| (thing, the_one(tree, &name)))
-        .collect()
+    let all = tree.all_of(tree.top).into_iter();
+    all.flat_map(|thing| {
+        let parts = tree.things.get(&thing).unwrap().parts.iter();
+        let names = parts.flat_map(pointers_in);
+        names.map(move |(name, _)| (thing, the_one(tree, &name)))
+    })
+    .collect()
 }
 
 proptest! {
@@ -470,6 +487,7 @@ proptest! {
             let Ok(done) = scene.run(&Command::new(Author::Person, vec![edit])) else {
                 continue;
             };
+            names_are_true(&mut scene);
             let after = meanings(&scene.document.tree);
             let new: BTreeSet<ThingId> = done.changes.added.iter().copied().collect();
             let old = after.iter().filter(|(thing, _)| !new.contains(thing));
@@ -589,6 +607,7 @@ proptest! {
                 old.2 = None;
             }
             is_sound(&scene);
+            names_are_true(&mut scene);
             if let Some(done) = done {
                 mirror.follow(&scene.document, &done.changes);
                 let changes = copy.follow(&scene.document.hand_over_change(&done)).unwrap();

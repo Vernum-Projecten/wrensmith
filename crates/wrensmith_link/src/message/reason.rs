@@ -230,6 +230,8 @@ pub enum ReasonCode {
     /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
     /// it, and none runs, or it gave no answer in time. The same edit can work later.
     ViewHasToRun,
+    /// A component has too many values. Its value is the limit.
+    TooManyValues,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

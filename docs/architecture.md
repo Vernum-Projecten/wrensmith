@@ -291,6 +291,8 @@ use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine
   the text in one place.
 - **A thing** has a number that stays the same through edits, undo, a crash and a file that is read
   again. It never stands in the file.
+- **The names of a scene** and the values that point to them are counted once, at the first edit that asks.
+  Each change brings the count along, so the work of an edit grows with what it changes, and a test holds that.
 - **After each command** the screens hear which things came, moved, changed and went, and the world of Bevy comes
   along. What a system of the game does to that world never reaches the
   scene.
