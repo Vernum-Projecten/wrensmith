@@ -12,14 +12,12 @@ use gpui_kit::{
     Hsla, InteractiveElement, IntoElement, Modifiers, MouseButton, Pixels, Render, Stateful,
     StatefulInteractiveElement, Styled, Window,
 };
-use wrensmith_desk::Pending;
-use wrensmith_link::message::{
-    PathInProject, ReadThing, SceneEdit, SceneText, ThingContent, ThingNumber,
-};
+use wrensmith_link::message::{PathInProject, ReadThing, SceneEdit, ThingNumber};
 
-use super::content::{Field, written_value};
+use super::content::Field;
 use super::dragged::Dragged;
 use super::editing::{Editor, Key, by_person, shown_thing};
+use super::first::First;
 use super::{Inspector, Shows};
 use crate::scenes::reasons::not_changed;
 
@@ -38,10 +36,7 @@ pub(super) struct Live {
     next: Option<SceneEdit>,
     /// The person let go.
     is_over: bool,
-    /// What the file said before the first edit.
-    before: Option<Pending<ThingContent>>,
-    /// The part and the way of the value, when an edit has it already.
-    place: Option<(SceneText, SceneText)>,
+    first: First,
     what: Moves,
 }
 
@@ -202,8 +197,7 @@ impl Inspector {
             is_asking: false,
             next: None,
             is_over: false,
-            before,
-            place: None,
+            first: First::new(thing, before),
             what,
         });
     }
@@ -242,9 +236,7 @@ impl Inspector {
         let Some(live) = &mut self.live else {
             return;
         };
-        if let SceneEdit::SetValue { part, field, .. } = &edit {
-            live.place = Some((part.clone(), field.clone()));
-        }
+        live.first.sends(&edit);
         if live.is_asking {
             live.next = Some(edit);
             return;
@@ -343,7 +335,7 @@ impl Inspector {
             {
                 tracing::warn!(%error, "a drag was not taken back");
             }
-            let (scene, rest) = (live.scene.clone(), what_is_left(live, after).await);
+            let (scene, rest) = (live.scene, live.first.rest(after).await);
             drop(this.update_in(cx, |this, window, cx| {
                 if let Some(rest) = rest {
                     this.ask_for(scene, rest, None, cx);
@@ -355,30 +347,4 @@ impl Inspector {
         .detach();
         true
     }
-}
-
-/// Returns the edit that brings the value back when the desk could not take all of it back. A save ends a gesture, and
-/// so does an edit of somebody else.
-async fn what_is_left(live: Live, after: Option<Pending<ThingContent>>) -> Option<SceneEdit> {
-    let (part, field) = live.place?;
-    let before = live.before?.answer().await.ok()?;
-    let after = after?.answer().await.ok()?;
-    let value = written_value(&before, part.as_str(), field.as_str());
-    if value == written_value(&after, part.as_str(), field.as_str()) {
-        return None;
-    }
-    let things = vec![live.thing];
-    Some(match value {
-        Some(value) => SceneEdit::SetValue {
-            things,
-            part,
-            field,
-            value: value.into(),
-        },
-        None => SceneEdit::ResetValue {
-            things,
-            part,
-            field,
-        },
-    })
 }
