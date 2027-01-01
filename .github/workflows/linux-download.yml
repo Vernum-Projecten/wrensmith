@@ -229,6 +229,16 @@ jobs:
           mkdir pictures "$RUNNER_TEMP/projects"
           cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
           packaging/linux/play.sh pictures "$RUNNER_TEMP/projects" wrensmith
+      - name: Remove the app, and keep the project as it is
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/projects/played"
+          files() { find . -path ./target -prune -o -type f -exec sha256sum {} + | sort -k 2; }
+          whole="$(files)"
+          sudo apt-get remove -y wrensmith
+          if command -v wrensmith; then echo "::error::The app is still there"; exit 1; fi
+          [[ "$(files)" = "$whole" ]] || { echo "::error::Removing the app changed the project"; exit 1; }
+          echo "the app is gone, and all $(wc -l <<< "$whole") files of the project are as they were"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
