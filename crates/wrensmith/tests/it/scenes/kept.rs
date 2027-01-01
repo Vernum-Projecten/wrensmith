@@ -3,6 +3,10 @@
 
 //! The app holds the scenes, whatever the engine and the disk do (ADR 0048).
 
+use wrensmith_project::ProjectRoot;
+use wrensmith_scene::file::Recovery;
+use wrensmith_scene::{Author, Command, Edit, OpenScene};
+
 use super::*;
 
 /// The file is gone, so the next picture can only come from what the app has.
@@ -108,6 +112,45 @@ fn a_scene_without_a_tab_goes_when_its_file_comes_back(cx: &mut TestAppContext) 
     fs::remove_file(&file).unwrap();
     activate(window, cx);
     wait_words("This game has no scenes yet", cx);
+}
+
+/// After the next start nobody has the scene open, and only the kept edits know of it.
+#[gpui_kit::test]
+fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "herd.bsn"]);
+    // As a crash leaves it: two edits that no file has.
+    let mut scene = OpenScene::from_file(HUT).unwrap();
+    let things = vec![scene.document().all_things()[0]];
+    let edit = Edit::Duplicate { things };
+    scene
+        .run(&Command::new(Author::Person, vec![edit]))
+        .unwrap();
+    let game = ProjectRoot::open(&folder).unwrap();
+    let file = game.resolve("assets/herd.bsn").unwrap();
+    let kept = Recovery::of(&scene, &file.absolute().display().to_string());
+    kept.save(&Recovery::folder(&desk.folders().unwrap()))
+        .unwrap();
+
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    let window = wait_words("island.bsn, Not on the disk", cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    choose("island.bsn, Not on the disk", window, cx);
+    wait_words("island.bsn is not on the disk any more", cx);
+    click("save-again", cx);
+    wait_without("ot on the disk", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
 }
 
 /// Without rights the save fails, and the reason stands there with the button.

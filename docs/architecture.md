@@ -305,6 +305,13 @@ them: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and th
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 - **A file that is gone** leaves the app with the last copy, so the scene counts as not saved. Closing its tab keeps it
   open, the list of scenes still shows it, and it closes by itself when the file is back.
+- **Work that only the recovery data has** stands in the list of scenes too, with "Not saved yet" or "Not on the disk",
+  also before any scene is open. The list asks `wrensmith_desk::kept_scenes`, and so does every other place that tells
+  about such work.
+- **A desk that closes** writes what nobody saved, in the background. The next one for the same folder waits for that,
+  or it would read older edits. Meanwhile the tab says "Opening the scene", and kept work is not in the list yet. When
+  the disk gives no answer for two minutes, the card says so and offers "Start it again", which waits anew. Other
+  folders do not wait.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
 with it too. `wrensmith_loader` is what the game uses, until Bevy can load a `.bsn` file itself. A project gets

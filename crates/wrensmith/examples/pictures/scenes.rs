@@ -9,6 +9,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::test::TestWindowExt;
+use wrensmith_project::ProjectRoot;
+use wrensmith_scene::file::Recovery;
+use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::desk::{self, Desk};
 use super::projects::{Made, Scene, new_desk};
@@ -108,6 +111,16 @@ fn gone(to: &Path) -> Made {
     let (desk, folder) = game("wrensmith_engine", &scenes)?;
     std::fs::create_dir_all(folder.join("assets/models"))?;
     sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    // The other scene has an edit from before a crash.
+    let mut herd = OpenScene::from_file(HUT)?;
+    let things = herd.document().all_things();
+    herd.run(&Command::new(
+        Author::Person,
+        vec![Edit::Duplicate { things }],
+    ))?;
+    let file = ProjectRoot::open(&folder)?.resolve("assets/creatures/herd.bsn")?;
+    Recovery::of(&herd, &file.absolute().display().to_string())
+        .save(&Recovery::folder(&desk.folders()?))?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
@@ -252,7 +265,8 @@ fn right_to_left(to: &Path) -> Made {
 
 /// A fault of the graphics card, while the app tries again and after it gave up.
 fn faults_of_the_card(to: &Path) -> Made {
-    for fault in ["card", "shader"] {
+    // Only the scene can need that shader, so it stays closed, and the card is not to blame.
+    for (fault, button) in [("card", "start-again"), ("shader", "open-again")] {
         let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", HUT)])?;
         desk::write(&desk.path("programs/ends"), &format!("{fault} ").repeat(5))?;
         let starts = desk.path("programs/starts");
@@ -262,7 +276,7 @@ fn faults_of_the_card(to: &Path) -> Made {
             fs::read_to_string(&starts).is_ok_and(|all| all.lines().count() >= 4)
         })?;
         scene.draw(&format!("scene-{fault}-again"), to)?;
-        scene.wait_for("start-again")?;
+        scene.wait_for(button)?;
         scene.draw(&format!("scene-{fault}-gave-up"), to)?;
     }
     Ok(())

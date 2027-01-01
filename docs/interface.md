@@ -159,6 +159,10 @@ When another program removes the file of an open scene, the picture stays and a 
 again". When that fails, the reason stands there. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
+The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
+below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
+that work.
+
 The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
 that a key, a menu or an agent can do the same.
 

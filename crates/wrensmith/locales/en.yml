@@ -1077,6 +1077,8 @@ scenes:
   incomplete: "A folder could not be read, so a scene can be missing here."
   # Below the name of a scene that only the app still has.
   gone: "Not on the disk"
+  # Below one that the app has newer than the disk.
+  not_saved: "Not saved yet"
   none:
     title: "This game has no scenes yet"
     text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."

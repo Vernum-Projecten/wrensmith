@@ -15,7 +15,7 @@ use gpui_kit::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, div, rems,
 };
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{PathInProject, SceneFile};
 use wrensmith_project::{Foreign, scenes};
 
 use super::look::{self, Found};
@@ -91,6 +91,8 @@ impl SceneList {
         let Some(folder) = self.folder.clone() else {
             return;
         };
+        let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
+        scenes.update(cx, |scenes, cx| scenes.look_for_kept(folder.clone(), cx));
         let (look, found) = look::begin(folder, cx);
         self.look = Some(look);
         self.listens = Some(cx.spawn_in(window, async move |this, cx| {
@@ -134,19 +136,30 @@ impl SceneList {
         let Some(found) = &self.found else {
             return;
         };
-        let on_the_disk = found.scenes.iter().map(|scene| (scene.clone(), false));
+        let on_the_disk = found.scenes.iter().map(|scene| (scene.clone(), None));
         let mut all: BTreeMap<_, _> = on_the_disk.collect();
         let project = self.project.read(cx);
         // While the folder is away, the window says that in another place.
         if project.gone().is_none() {
             let scenes = project.engine().read(cx).scenes().read(cx);
-            let open = scenes.all_open();
-            all.extend(open.map(|(scene, is_gone)| (scene.clone(), is_gone)));
+            for scene in scenes.kept() {
+                let work = if all.contains_key(scene) {
+                    Work::NotSaved
+                } else {
+                    Work::NotOnDisk
+                };
+                all.insert(scene.clone(), Some(work));
+            }
+            for (scene, state) in scenes.all_open() {
+                let work = match state.file {
+                    SceneFile::Gone => Some(Work::NotOnDisk),
+                    _ => state.is_unsaved.then_some(Work::NotSaved),
+                };
+                all.insert(scene.clone(), work);
+            }
         }
         let rows = all.into_iter();
-        let all: Vec<_> = rows
-            .map(|(scene, is_gone)| Row { scene, is_gone })
-            .collect();
+        let all: Vec<_> = rows.map(|(scene, work)| Row { scene, work }).collect();
         if self.list.read(cx).delegate().all == all {
             return;
         }
@@ -237,8 +250,24 @@ impl Render for SceneList {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Row {
     scene: PathInProject,
-    /// Only the app still has it.
-    is_gone: bool,
+    /// What only the app has of it.
+    work: Option<Work>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Work {
+    /// The file has older contents.
+    NotSaved,
+    NotOnDisk,
+}
+
+impl Work {
+    const fn words(self) -> Text {
+        match self {
+            Self::NotSaved => Text::new("scenes.not_saved"),
+            Self::NotOnDisk => Text::new("scenes.gone"),
+        }
+    }
 }
 
 /// The rows that the search leaves.
@@ -302,10 +331,10 @@ impl ListDelegate for Rows {
     }
 
     fn item_accessibility_label(&self, index: IndexPath, _: &App) -> Option<SharedString> {
-        let Row { scene, is_gone } = self.shown.get(index.row)?;
+        let Row { scene, work } = self.shown.get(index.row)?;
         let folder = Self::folder(scene).map(|folder| folder.to_string());
-        let gone = is_gone.then(|| SharedString::from(Text::new("scenes.gone")).to_string());
-        let parts = [Some(name(scene)), folder, gone].into_iter().flatten();
+        let work = work.map(|work| SharedString::from(work.words()).to_string());
+        let parts = [Some(name(scene)), folder, work].into_iter().flatten();
         Some(parts.collect::<Vec<_>>().join(", ").into())
     }
 
@@ -315,13 +344,13 @@ impl ListDelegate for Rows {
         _: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let Row { scene, is_gone } = self.shown.get(index.row)?;
-        let gone = is_gone.then(|| {
+        let Row { scene, work } = self.shown.get(index.row)?;
+        let work = work.map(|work| {
             h_flex()
                 .flex_row_dir(cx)
                 .gap_1()
                 .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
-                .child(text("gone", Text::new("scenes.gone")).text_small())
+                .child(text("work", work.words()).text_small())
         });
         let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
         Some(
@@ -344,7 +373,7 @@ impl ListDelegate for Rows {
                             .text_normal()
                             .child(text("name", name(scene)))
                             .children(folder)
-                            .children(gone),
+                            .children(work),
                     ),
             ),
         )

@@ -3,6 +3,7 @@
 
 //! Saving, changes from outside and what is kept for a crash (SAV-2 to SAV-5, SAV-7).
 
+use std::error::Error;
 use std::fs;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -12,12 +13,13 @@ use wrensmith_link::message::{
     Redo, Refusal, SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo,
     UnixMillis,
 };
+use wrensmith_project::ProjectRoot;
 use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::{Known, Recovery, SaveSceneError};
 
 use super::{App, Outcome, Place, scene, wait};
 use crate::room::Room;
-use crate::{DeskError, Unsaved};
+use crate::{DeskError, Unsaved, kept_scenes};
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
 
@@ -180,6 +182,52 @@ fn a_file_that_is_gone_is_made_again() -> Outcome {
         "{}",
         problem.as_str()
     );
+    Ok(())
+}
+
+/// A scene without a tab would look lost after the next start.
+#[test]
+fn the_scenes_with_kept_edits_are_listed_until_they_are_saved() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let game = || ProjectRoot::open(place.folder.path().join("game"));
+    let kept = || Ok::<_, Box<dyn Error>>(kept_scenes(&place.work(), &game()?)?);
+    assert!(kept()?.is_empty(), "there is no such folder yet");
+    let app = place.start()?;
+    size(&app, "2")?;
+    app.wait_for_kept(&place, 1)?;
+    app.crash();
+    assert_eq!(kept()?, [scene()], "the file has older contents");
+    fs::remove_file(place.file())?;
+    assert_eq!(kept()?, [scene()], "the file is gone");
+    fs::write(place.work().join("other.recovery"), "damaged")?;
+    assert_eq!(kept()?, [scene()]);
+    let other = ProjectRoot::open(place.work())?;
+    let none: [PathInProject; 0] = [];
+    assert_eq!(kept_scenes(&place.work(), &other)?, none);
+
+    let app = place.start()?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.text(), door(2));
+    app.ask(SaveScene { scene: scene() })?;
+    wait("the end of the kept edits", || Ok(kept()?.is_empty()))?;
+    assert_eq!(place.read()?, door(2));
+    Ok(())
+}
+
+/// Nobody edited it, and the app still has the last copy.
+#[test]
+fn a_scene_whose_file_is_gone_is_kept_without_an_edit() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    fs::remove_file(place.file())?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    let missing = app.desk.close().wait()?;
+    assert_eq!(missing.len(), 0, "{missing:?}");
+    let game = ProjectRoot::open(place.folder.path().join("game"))?;
+    assert_eq!(kept_scenes(&place.work(), &game)?, [scene()]);
+    let app = place.start()?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.text(), TEXT);
     Ok(())
 }
 
