@@ -139,8 +139,8 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 
 - `wrensmith_scene` stays, and gets a way to hand on a change and to follow one.
 - `disk` of the engine moves to `wrensmith_desk` with its tests: saving, watching, recovery, waiting for saves,
-  and the refusal to close. Done, apart from the watch: the engine has one too as long as the app lets it read
-  scenes with `LoadScene`.
+  and the refusal to close. Done. The engine has no code any more that opens, keeps, watches or writes such a scene, and
+  a check in CI fails when that comes back (`scripts/checks/crate-borders.sh`).
 - `EditScene`, `Undo`, `Redo`, `SaveScene`, `KeepWork`, `ListThings` and the others about the document leave the
   protocol and become functions of the desk. The two messages of point 2 take their place. The engine refuses
   them since the first step. The desk still takes the same messages, so they stay in `wrensmith_link` for now.

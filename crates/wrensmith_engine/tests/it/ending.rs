@@ -31,7 +31,6 @@ use bevy::render::render_resource::{
     Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
 };
 use bevy::render::renderer::RenderDevice;
-use bevy::tasks::block_on;
 use bevy::transform::components::Transform;
 use bevy::window::CursorMoved;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
@@ -41,7 +40,7 @@ use wrensmith_link::message::{End, Event, Input, Key, Leaving};
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Process, Running, let_in, press, start, view};
 use crate::net;
-use crate::project::{Project, flat_scene};
+use crate::project::{Project, flat_scene, scene};
 
 const PART: &str = "WRENSMITH_ENGINE_PART";
 
@@ -243,18 +242,9 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
     let began = Instant::now();
-    let opened = block_on(next.engine.open_again(&state, &[], LONG));
-    let project = opened.project.ok_or("no project")?;
-    next.explain("open the project again", project)?;
-    let [(_, scene)] = opened.scenes.as_slice() else {
-        return Err("not the scene that was open".into());
-    };
-    next.explain("load the scene again", scene.clone())?;
-    assert_eq!(
-        next.engine.state().suspects().count(),
-        0,
-        "a picture proved it"
-    );
+    assert!(state.scenes().eq([&scene("assets/a.bsn")]), "{state:?}");
+    next.open(&project)?;
+    next.load("assets/a.bsn")?;
     println!("opened again in {:?}", began.elapsed());
     next.wait_for_picture(size, |picture| {
         crate::app_side::is_red(crate::app_side::middle(picture))

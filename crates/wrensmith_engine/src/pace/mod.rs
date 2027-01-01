@@ -29,7 +29,7 @@ use crate::questions::Questions;
 use crate::scene::{Files, Problems};
 use crate::select::Selected;
 use crate::start::CardWatch;
-use crate::{disk, input, picture, questions, view};
+use crate::{input, picture, questions, scene, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -79,7 +79,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         let works = link.handle().works(LONGEST_WORK);
         // A question can be about what the inputs before it did.
         let more = input::give_round(app.world_mut());
-        disk::work(app.world_mut());
+        scene::tell_about_the_folder(app.world_mut());
         questions::work(app.world_mut());
         drop(works);
         let (moves, outlook) = update(app, more);

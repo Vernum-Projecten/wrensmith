@@ -47,7 +47,7 @@ fn table_and(others: &[String]) -> Table {
         holder,
     ];
     things.extend_from_slice(others);
-    Table::held(&things, &["One", "Two", "Inner"])
+    Table::with(&things, &["One", "Two", "Inner"])
 }
 
 fn change(table: &mut Table, changes: &[ViewChange]) {

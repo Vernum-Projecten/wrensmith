@@ -14,7 +14,7 @@ use wrensmith_link::message::{
 
 use super::{Eye, now};
 use crate::questions::{change_view, move_camera};
-use crate::scene::{self, opened};
+use crate::scene;
 use crate::tools::table::{SIZE, Table, alt, button, camera, key, shift, thing, to};
 use crate::view::ViewCamera;
 
@@ -435,8 +435,8 @@ fn each_open_scene_keeps_its_camera() {
     let before = table.look();
     let first = table.path.clone();
     let other = PathInProject::try_from("assets/b.bsn".to_owned()).expect("a path");
-    let world = table.app.world_mut();
-    scene::add(world, opened(&other, "bevy_camera::components::Camera2d"));
+    let (deep, flat) = (camera(), "bevy_camera::components::Camera2d");
+    table.show(&other, flat);
     table.rest();
     assert_ne!(table.look(), before);
     // The way that is still going on there ends with the scene.
@@ -444,7 +444,7 @@ fn each_open_scene_keeps_its_camera() {
     let right = Amount::default();
     move_camera(table.app.world_mut(), &CameraMove::Pan { right, up }).expect("it moves");
     let there = now(table.app.world_mut()).expect("a camera");
-    assert!(scene::show_open(table.app.world_mut(), &first));
+    table.show(&first, &deep);
     table.rest();
     let after = table.look();
     assert!(
@@ -461,7 +461,7 @@ fn each_open_scene_keeps_its_camera() {
     );
     assert!(!has_depth(&mut table));
     // The flat scene is still flat, at the end of its way.
-    assert!(scene::show_open(table.app.world_mut(), &other));
+    table.show(&other, flat);
     table.rest();
     let after = now(table.app.world_mut()).expect("a camera");
     assert!(
@@ -472,8 +472,8 @@ fn each_open_scene_keeps_its_camera() {
     let mut flat = world.query_filtered::<(), (With<ViewCamera>, With<Camera2d>)>();
     assert_eq!(flat.iter(world).count(), 1);
     // A scene that closes forgets it.
-    scene::close(world, &first);
-    scene::add(world, opened(&first, &camera()));
+    scene::forget(world, &first);
+    table.show(&first, &deep);
     table.rest();
     assert!(has_depth(&mut table));
 }

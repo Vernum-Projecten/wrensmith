@@ -90,6 +90,10 @@ fn reading_a_scene_says_what_is_wrong() -> Outcome {
     assert!(reason("assets/folder.bsn").0.contains("not a file"));
     assert!(reason("assets/notes.txt").0.contains(".bsn"));
     assert_eq!(reason("assets/binary.bsn").1, Some(2));
+    // It holds nothing, so it takes no room on the disk.
+    let huge = fs::File::create(folder.path().join("assets/huge.bsn"))?;
+    huge.set_len(3_000_000_000)?;
+    assert!(reason("assets/huge.bsn").0.contains("larger than 16 MiB"));
     assert_eq!(read("assets/mark.bsn"), Ok(()));
     #[cfg(unix)]
     {

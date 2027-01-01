@@ -18,7 +18,6 @@ use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
 
-use crate::disk::DiskPlugin;
 use crate::gaze::GazePlugin;
 use crate::input::InputPlugin;
 use crate::pace::{Breakage, PacePlugin};
@@ -83,7 +82,6 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
         (GazePlugin, SelectPlugin, ShowPlugin, ToolsPlugin),
         ScenePlugin,
         QuestionPlugin,
-        DiskPlugin,
         PacePlugin,
         PicturePlugin(Mutex::new(Some(pictures))),
     ));

@@ -41,7 +41,7 @@ pub(super) fn both() -> Table {
         thing("One", [0.0; 3], ""),
         thing("Two", [2.0, 0.0, 0.0], ""),
     ];
-    let mut both = Table::held(&things, &[]);
+    let mut both = Table::with(&things, &[]);
     change(&mut both, &[ViewChange::Tool(HandleTool::Move)]);
     both
 }
@@ -49,7 +49,7 @@ pub(super) fn both() -> Table {
 /// The steps of a drag, one by one, where the test asks as the app does.
 impl Table {
     pub(super) fn version(&mut self) -> u64 {
-        self.held_now().version
+        self.held.version
     }
 
     pub(super) fn edit(&mut self, edit: Edit) -> Done {
@@ -332,7 +332,7 @@ fn a_scene_that_comes_again_keeps_the_camera_and_the_selection() {
         things: vec![ThingId::from_number(last[0].thing.0)],
     };
     let done = both
-        .held_now()
+        .held
         .scene
         .run(&Command::new(Author::Person, vec![one]));
     assert!(done.is_ok());

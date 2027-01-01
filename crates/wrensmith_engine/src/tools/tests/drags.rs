@@ -31,7 +31,7 @@ fn table() -> Table {
         thing("One", [0.0; 3], ""),
         thing("Two", [2.0, 0.0, 0.0], ""),
     ];
-    let mut table = Table::held(&things, &["One", "Two"]);
+    let mut table = Table::with(&things, &["One", "Two"]);
     change(&mut table, &[ViewChange::Tool(HandleTool::Move)]);
     table
 }
@@ -155,7 +155,7 @@ fn escape_takes_the_size_of_a_thing_with_a_long_number_back() {
         thing("One", [0.313_123_4, 0.0, 0.0], ""),
         thing("Two", [2.0, 0.0, 0.0], ""),
     ];
-    let mut table = Table::held(&things, &["One", "Two"]);
+    let mut table = Table::with(&things, &["One", "Two"]);
     change(&mut table, &[ViewChange::Tool(HandleTool::Scale)]);
     table.select(&["One"]);
     let before = table.inner_place("One");
@@ -431,7 +431,7 @@ fn turn_inside(parent: Transform, by: f32) -> [bevy::math::Mat3A; 2] {
          z: {:?} }} }} bevy_ecs::hierarchy::Children [ {inner} ]",
         scale.x, scale.y, scale.z
     );
-    let mut table = Table::held(&[camera(), holder], &["In"]);
+    let mut table = Table::with(&[camera(), holder], &["In"]);
     let before = table.place("In").affine().matrix3;
     let turn = ThingMove::Turn {
         axis: Position::new(0.0, 1.0, 0.0).expect("an axis"),
@@ -475,7 +475,7 @@ fn a_thing_that_has_nowhere_to_go_does_not_hold_up_the_others() {
         format!("{flat}{inner} ]"),
         thing("Other", [2.0, 0.0, 0.0], ""),
     ];
-    let mut table = Table::held(&things, &["In", "Other"]);
+    let mut table = Table::with(&things, &["In", "Other"]);
     let both = ["In", "Other"].map(|name| table.thing(name));
     let up = ThingMove::Move(Position::new(0.0, 1.0, 0.0).expect("a way"));
     table.moves(&both, up, HandleSpace::World);

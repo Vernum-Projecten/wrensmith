@@ -28,7 +28,7 @@ use wrensmith_link::message::{Event, PathInProject, SelectHow, Selection, ThingN
 use wrensmith_scene::{Document, ThingId};
 
 use crate::pace::Redraw;
-use crate::scene::{self, SceneCopy, Scenes, ShownScene};
+use crate::scene::{self, SceneCopy, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
@@ -62,7 +62,6 @@ pub(crate) struct Selected {
 #[derive(SystemParam)]
 pub(crate) struct SelectedHere<'w> {
     selected: Res<'w, Selected>,
-    scenes: Res<'w, Scenes>,
     copy: Res<'w, SceneCopy>,
     shown: Res<'w, ShownScene>,
 }
@@ -70,11 +69,11 @@ pub(crate) struct SelectedHere<'w> {
 impl SelectedHere<'_> {
     /// Whether it may be something else than before.
     pub(crate) fn is_changed(&self) -> bool {
-        self.selected.is_changed() || self.scenes.is_changed() || self.copy.is_changed()
+        self.selected.is_changed() || self.copy.is_changed()
     }
 
     pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
-        let scene = self.copy.shown().or_else(|| self.scenes.shown());
+        let scene = self.copy.shown();
         let things = scene.map(|scene| self.selected.of(scene));
         let things = things.into_iter().flatten();
         things.filter_map(|thing| self.shown.entity_of(*thing))

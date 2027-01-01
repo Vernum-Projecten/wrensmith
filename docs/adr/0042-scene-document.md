@@ -62,8 +62,8 @@ read its code and ran it. It is made for a game that loads its own files:
    steps and 64 MiB, and forgets the oldest.
 8. **Everything else follows the list of changes.** Each command, undo and reload returns which things
    came and moved, which parts changed and which things went. The 3D view applies those, in that order. The document
-   stands in the app, in `wrensmith_desk`, and the engine has a copy that hears the same changes with their
-   contents ([ADR 0048](0048-scenes-in-the-app.md)).
+   stands in the app, in `wrensmith_desk`, which alone reads and writes the file. The engine has a copy that hears the
+   same changes with their contents ([ADR 0048](0048-scenes-in-the-app.md)).
 9. **A file that another program changed** is read again as a step by `AnotherProgram`, when nothing is
    unsaved. So undo works over it. With unsaved edits the app gets the steps that are in the way, and
    the person chooses, also when the file is no scene and no text any more. A save looks at the file just

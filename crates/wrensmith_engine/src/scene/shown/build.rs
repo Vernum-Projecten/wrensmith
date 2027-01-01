@@ -84,19 +84,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Only finds out what is left out of a thing.
-    pub(super) fn look_at(&mut self, world: &mut World, shown: &ShownScene, thing: ThingId) {
-        self.look_at_owners(&[thing]);
-        if let Some(view) = self.document.thing(thing) {
-            if let Some(scene) = shown.scene_of(thing) {
-                self.left_out.add_scene(scene);
-            }
-            for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
-                drop(self.value(shown, thing, kind, &parts, &mut Vec::new()));
-            }
-        }
-    }
-
     /// Makes every component of a thing that has none.
     pub(super) fn make(&mut self, world: &mut World, shown: &mut ShownScene, thing: ThingId) {
         let Some(view) = self.document.thing(thing) else {

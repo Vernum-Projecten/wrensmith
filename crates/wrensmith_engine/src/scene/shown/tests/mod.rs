@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use bevy::app::App;
 use bevy::asset::{AssetServer, Assets, Handle};
 use bevy::camera::visibility::Visibility;
+use bevy::ecs::change_detection::Mut;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -31,8 +32,7 @@ use bevy::world_serialization::{WorldAsset, WorldAssetRoot, WorldSerializationPl
 use proptest::prelude::*;
 use wrensmith_link::message::PathInProject;
 use wrensmith_scene::{
-    Author, Changes, Command, Done, Edit, FoundValues, Holder, OpenScene, Place, StepId, ThingId,
-    Types as _,
+    Author, Command, Done, Edit, FoundValues, Holder, OpenScene, Place, StepId, ThingId, Types as _,
 };
 
 use super::{ShownScene, show, take};
@@ -40,7 +40,7 @@ use crate::desk;
 use crate::scene::problems::Problems;
 use crate::scene::source::Loader;
 use crate::scene::types::KnownTypes;
-use crate::scene::{Scenes, add, edit, opened};
+use crate::tools::table::Held;
 
 /// Points to another thing, as a component of a game does.
 #[derive(Clone, Component, Copy, Debug, PartialEq, Reflect)]
@@ -137,31 +137,29 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
     looks.collect()
 }
 
+/// Puts a scene into the view, and keeps it as the app does.
+fn open(app: &mut App, text: &str) {
+    let held = Held::new(text);
+    held.show(app.world_mut(), &path());
+    app.insert_resource(held);
+}
+
 fn scene(app: &App) -> &OpenScene {
-    let scenes = app.world().resource::<Scenes>();
-    &scenes.get(&path()).expect("it is open").scene
+    &app.world().resource::<Held>().scene
 }
 
 /// Changes the scene as the app does.
 fn change(app: &mut App, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> bool {
-    let mut changed = false;
-    edit(app.world_mut(), &path(), |scene| {
-        let done = go(scene);
-        changed = done.is_some();
-        done.unwrap_or_default().changes
-    });
-    changed
+    app.world_mut()
+        .resource_scope(|world, mut held: Mut<Held>| held.change(world, &path(), go).is_some())
 }
 
 fn run(app: &mut App, wanted: Edit) -> bool {
     let command = Command::new(Author::Person, vec![wanted]);
     let mut found = FoundValues::default();
     loop {
-        let mut missing = Vec::new();
-        edit(app.world_mut(), &path(), |scene| {
-            missing = scene.missing_values(&command, &found);
-            Changes::default()
-        });
+        let mut held = app.world_mut().resource_mut::<Held>();
+        let missing = held.scene.missing_values(&command, &found);
         if missing.is_empty() {
             return change(app, |scene| scene.run_knowing(&command, &found).ok());
         }
@@ -277,7 +275,7 @@ fn entity(app: &App, thing: ThingId) -> Entity {
 #[test]
 fn nothing_is_left_when_an_engine_goes() {
     let mut app = app();
-    add(app.world_mut(), opened(&path(), &text()));
+    open(&mut app, &text());
     app.update();
     let registry = app.world().resource::<AppTypeRegistry>();
     let registry = Arc::downgrade(&registry.internal);
@@ -293,7 +291,7 @@ fn nothing_is_left_when_an_engine_goes() {
 #[test]
 fn a_value_that_changes_leaves_everything_else_as_it_is() {
     let mut app = app();
-    add(app.world_mut(), opened(&path(), &text()));
+    open(&mut app, &text());
     app.update();
     let (door, sun) = (named(&app, "Door"), named(&app, "Sun"));
     let before = entity(&app, door);
@@ -326,7 +324,7 @@ fn a_value_that_changes_leaves_everything_else_as_it_is() {
 #[test]
 fn a_value_finds_its_thing_when_that_comes_back() {
     let mut app = app();
-    add(app.world_mut(), opened(&path(), &text()));
+    open(&mut app, &text());
     let (door, roof) = (named(&app, "Door"), named(&app, "Roof"));
     let points_to = |app: &App| {
         let link = app.world().get::<Link>(entity(app, door)).copied();
@@ -351,7 +349,7 @@ fn a_value_finds_its_thing_when_that_comes_back() {
 #[test]
 fn what_an_edit_brings_and_the_view_leaves_out_is_told_once() {
     let mut app = app();
-    add(app.world_mut(), opened(&path(), "#A -- #B"));
+    open(&mut app, "#A -- #B");
     let (a, b) = (named(&app, "A"), named(&app, "B"));
     let told = |app: &App| app.world().resource::<Problems>().waiting().count();
     let part = |part: &str, thing| Edit::AddPart {
@@ -381,7 +379,7 @@ fn many_things_that_move_or_go_keep_their_order() {
     let children: Vec<String> = (0..100).map(|number| format!("#C{number}")).collect();
     let children = children.join(" -- ");
     let text = format!("#A {CHILDREN} [ {children} ] -- #B {CHILDREN} [ #X -- #Y ]");
-    add(app.world_mut(), opened(&path(), &text));
+    open(&mut app, &text);
     let mut anew = self::app();
     check(&app, &mut anew);
     let every = |app: &App, step: usize| -> Vec<ThingId> {
@@ -408,7 +406,7 @@ fn many_things_that_move_or_go_keep_their_order() {
 #[test]
 fn a_model_goes_with_its_part_and_never_stands_there_twice() {
     let mut app = app();
-    add(app.world_mut(), opened(&path(), &text()));
+    open(&mut app, &text());
     let tree = named(&app, "Tree");
     let there = |app: &mut App| models(app).remove(&tree).unwrap_or_default().len();
     let part = |part: &str| Edit::RemovePart {
@@ -451,7 +449,7 @@ fn a_model_goes_with_its_part_and_never_stands_there_twice() {
 fn a_name_that_two_things_have_means_the_first() {
     let mut app = app();
     let text = format!("#Door -- #Door {TRANSFORM} -- #L {LINK}(#Door)");
-    add(app.world_mut(), opened(&path(), &text));
+    open(&mut app, &text);
     let all = things(&app);
     let points_to = |app: &App| {
         let link = app.world().get::<Link>(entity(app, all[2])).copied();
@@ -478,7 +476,7 @@ fn a_name_that_two_things_have_means_the_first() {
 fn a_part_that_stands_twice_keeps_the_values_of_both() {
     let mut app = app();
     let text = format!("#A {TRANSFORM} {{ scale: glam::Vec3 {{ x: 5.0 }} }} {TRANSFORM}");
-    add(app.world_mut(), opened(&path(), &text));
+    open(&mut app, &text);
     let place = app.world().get::<Transform>(entity(&app, things(&app)[0]));
     assert_eq!(place.map(|place| place.scale.x), Some(5.0));
 }
@@ -660,7 +658,7 @@ proptest! {
             return Ok(());
         }
         let (mut app, mut anew) = (app(), app());
-        add(app.world_mut(), opened(&path(), &text()));
+        open(&mut app, &text());
         check(&app, &mut anew);
         for (number, edit) in edits.iter().enumerate() {
             does(&mut app, edit);
@@ -675,7 +673,7 @@ proptest! {
         check_models(&mut app, &mut anew);
         // The files of the scene stay with it, and nothing is left when it closes.
         drop(app.world().resource::<AssetServer>().clone());
-        crate::scene::close_all(app.world_mut());
+        crate::scene::forget_all(app.world_mut());
         let left = app.world_mut().query::<&Name>().iter(app.world()).count();
         prop_assert_eq!(left, 0);
     }

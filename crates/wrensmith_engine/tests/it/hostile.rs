@@ -9,7 +9,7 @@ use std::ops::Deref;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, News};
-use wrensmith_link::message::{Event, Reason, ReasonCode, Refusal};
+use wrensmith_link::message::{Event, Reason, ReasonCode, Refusal, ShowScene};
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, is_green, is_red, middle, start, view};
@@ -65,17 +65,23 @@ fn with_world(file: &str) -> String {
     )
 }
 
+/// The app reads the scenes, so this comes from a mistake in it, or from another program that got in.
 #[test]
-fn a_type_inside_a_type_without_end_is_refused() -> Outcome {
+fn what_is_no_scene_is_refused() -> Outcome {
     let project = Project::new()?;
-    project.write("assets/a.bsn", "a<".repeat(1_000_000))?;
     let running = open(&project)?;
-    let answer = running.try_load("assets/a.bsn");
-    let refused = matches!(
-        answer,
-        Err(AskError::Refused(Refusal::SceneNotReadable { .. }))
-    );
-    assert!(refused, "{answer:?}");
+    let good = running.pieces("assets/good.bsn")?.remove(0);
+    let bytes = good.piece.clone().into_bytes();
+    let (_, short) = bytes.split_last().ok_or("a piece")?;
+    for piece in [short.to_vec(), vec![0xff; 1 << 20], Vec::new()] {
+        let piece = piece.into();
+        let answer = running.ask(ShowScene {
+            piece,
+            ..good.clone()
+        });
+        let refused = Err(AskError::Refused(Refusal::NotUnderstood));
+        assert_eq!(answer, refused);
+    }
     still_works(&running)
 }
 
@@ -201,23 +207,9 @@ fn files_without_end_are_refused_before_they_are_read() -> Outcome {
     let project = Project::new()?;
     project.write("assets/b.bsn", sprite("huge.png"))?;
     let running = open(&project)?;
-    // They hold nothing, so they take no room on the disk.
-    for file in ["assets/a.bsn", "assets/huge.png"] {
-        File::create(project.path(file))?.set_len(3_000_000_000)?;
-    }
-    let answer = running.try_load("assets/a.bsn");
-    let Err(AskError::Refused(Refusal::SceneNotReadable {
-        problem, reason, ..
-    })) = answer
-    else {
-        return Err(format!("{answer:?}").into());
-    };
-    assert!(
-        problem.as_str().contains("larger than 16 MiB"),
-        "{problem:?}"
-    );
+    // It holds nothing, so it takes no room on the disk.
+    File::create(project.path("assets/huge.png"))?.set_len(3_000_000_000)?;
     let limit = |mebibytes| Some(Reason::new(ReasonCode::FileTooLarge).with(mebibytes));
-    assert_eq!(reason, limit("16"));
     running.load("assets/b.bsn")?;
     let Event::Problem { reason, .. } = running.hear_problem("larger than 2048 MiB")? else {
         return Err("no problem".into());

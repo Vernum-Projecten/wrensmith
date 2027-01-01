@@ -57,7 +57,7 @@ impl Both {
         let mut view = app();
         let files = view.world().resource::<Files>().clone();
         files.open(ProjectRoot::open(folder.path())?);
-        add(view.world_mut(), opened(&path(), &text));
+        open(&mut view, &text);
         let mut both = Self { folder, view, text };
         both.rest()?;
         Ok(both)

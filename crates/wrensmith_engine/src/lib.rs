@@ -45,7 +45,6 @@
 
 #[cfg(test)]
 mod desk;
-mod disk;
 mod gaze;
 mod input;
 mod pace;

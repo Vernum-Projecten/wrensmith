@@ -183,26 +183,6 @@ pub(super) fn make_again(
     world.insert_resource(shown);
 }
 
-/// Tells the problems of the scene in the view once more, as they are now.
-pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Document) {
-    world.resource_mut::<Problems>().start_scene(path);
-    let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
-    shown.told = LeftOut::default();
-    let left_out = {
-        let registry = world.resource::<AppTypeRegistry>().clone();
-        let registry = registry.read();
-        know_relationships(world, &registry);
-        let files = Loader::of(world).now();
-        let mut builder = Builder::new(&registry, &files, document);
-        for thing in document.all_things() {
-            builder.look_at(world, &shown, thing);
-        }
-        builder.left_out
-    };
-    tell(world, path, &mut shown, left_out);
-    world.insert_resource(shown);
-}
-
 /// Removes the things of the scene in the view.
 pub(super) fn take(world: &mut World) {
     let loading = world.resource::<Files>().loading().clone();

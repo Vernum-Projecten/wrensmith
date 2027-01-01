@@ -12,9 +12,8 @@ use bevy::world_serialization::WorldAsset;
 use wrensmith_scene::Edit;
 
 use super::bases::{Both, NEST};
-use super::{CHILDREN, MODEL, TRANSFORM, model, named, path, run};
+use super::{CHILDREN, MODEL, TRANSFORM, model, named, open, run};
 use crate::desk::Outcome;
-use crate::scene::{add, close_all, opened};
 use crate::tools::{Aside, Group, Shift};
 
 fn place_for(both: &Both, name: &str) -> Edit {
@@ -69,9 +68,8 @@ fn a_model_that_came_into_a_thing_without_a_place_gets_it_later() -> Outcome {
     let handle = model(&both.view, "deep.model");
     let mut all = both.view.world_mut().resource_mut::<Assets<WorldAsset>>();
     all.insert(&handle, WorldAsset::new(deep))?;
-    close_all(both.view.world_mut());
     let text = format!("#Out {CHILDREN} [ #In {MODEL}(\"deep.model\") ]");
-    add(both.view.world_mut(), opened(&path(), &text));
+    open(&mut both.view, &text);
     let stands = |both: &mut Both| {
         (0..4).for_each(|_| both.view.update());
         let world = both.view.world();

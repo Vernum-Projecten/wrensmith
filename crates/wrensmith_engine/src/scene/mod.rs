@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The files of the open project, and the scenes that are open in it.
+//! The files of the open project, and the scene in the view.
 //!
-//! A scene is a `.bsn` file. `wrensmith_scene` holds it as a document, and what this engine cannot
-//! understand stays in there. Bevy 0.20 has no loader for such a file, so
-//! [`value`] turns the values into those of Bevy. The things in the world follow the document, and
-//! only for the scene that is in the view.
+//! The app holds the scenes, and here is a copy of the one in front (ADR 0048). `wrensmith_scene` has it as a
+//! document, and the things in the world follow that. Bevy 0.20 has no loader for a `.bsn` file, so
+//! `wrensmith_loader` turns the values into those of Bevy.
 
 mod copy;
 mod directx;
+mod explain;
 mod files;
 mod letters;
 mod limits;
@@ -17,10 +17,8 @@ mod loading;
 mod model;
 #[cfg(test)]
 mod models_of_bevy;
-mod open;
 mod picture;
 mod problems;
-mod read;
 mod refused;
 mod shapes;
 mod shown;
@@ -35,16 +33,13 @@ use bevy::ecs::world::World;
 use bevy::utils::default;
 
 pub(crate) use copy::{
-    SceneCopy, change, complete, document_of, forget, has_version, hide, in_view, put_back,
+    SceneCopy, change, complete, document_of, forget, forget_all, has_version, in_view, put_back,
     read_values, show,
 };
+pub(crate) use explain::refuse_project;
 pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
-#[cfg(test)]
-pub(crate) use open::opened;
-pub(crate) use open::{Opened, Scenes, add, close, close_all, edit, show_open, tell_problem};
-pub(crate) use problems::Problems;
-pub(crate) use read::{describe, find, read, refuse_project};
+pub(crate) use problems::{Problems, tell_about_the_folder};
 pub(crate) use shown::ShownScene;
 
 use crate::gaze::Kept;
@@ -78,8 +73,7 @@ impl ScenePlugin {
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Scenes>()
-            .init_resource::<SceneCopy>()
+        app.init_resource::<SceneCopy>()
             .init_resource::<ShownScene>()
             .init_resource::<Selected>()
             .init_resource::<Kept>();

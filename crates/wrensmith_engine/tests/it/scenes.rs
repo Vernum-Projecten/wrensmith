@@ -9,14 +9,15 @@ use std::time::Duration;
 
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
-    CloseProject, CloseScene, Event, HelperKind, LoadScene, OpenProject, Reason, ReasonCode,
-    Refusal, UnsavedEdits, ViewChange,
+    CloseProject, Event, ForgetScene, HelperKind, OpenProject, Reason, ReasonCode, Refusal,
+    UnsavedEdits, ViewChange,
 };
 
 use crate::ENGINE;
 use crate::app_side::{
-    LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view, wait_until,
+    LONG, Outcome, Process, is_green, is_red, let_in, middle, pieces_of, start, view,
 };
+use crate::desk::{App, SCENE};
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
 
 /// Whether a pixel has the colour of a project.
@@ -29,29 +30,12 @@ fn refusal<T: std::fmt::Debug>(answer: Result<T, AskError>) -> Refusal {
     }
 }
 
-fn close(running: &Running, path: &str) -> Result<(), AskError> {
-    close_with(running, path, UnsavedEdits::Keep)
-}
-
-fn close_with(running: &Running, path: &str, unsaved: UnsavedEdits) -> Result<(), AskError> {
-    let question = CloseScene {
-        scene: scene(path),
-        unsaved,
-    };
-    running.engine.ask(question, LONG).wait().map(|_| ())
-}
-
 #[test]
 fn a_scene_needs_a_project() -> Outcome {
     let running = start(ENGINE)?;
-    assert_eq!(
-        refusal(running.try_load("assets/a.bsn")),
-        Refusal::NoProject
-    );
-    assert_eq!(
-        refusal(close(&running, "assets/a.bsn")),
-        Refusal::SceneNotOpen
-    );
+    let door = pieces_of("assets/a.bsn", "#Door")?.remove(0);
+    let show = || refusal(running.ask(door.clone()));
+    assert_eq!(show(), Refusal::NoProject);
     let closed = running.engine.ask(CloseProject::default(), LONG).wait();
     running.explain("close the project", closed)?;
     let gone = Project::new()?;
@@ -71,10 +55,7 @@ fn a_scene_needs_a_project() -> Outcome {
         refusal(opened),
         Refusal::ProjectNotReadable { .. }
     ));
-    assert_eq!(
-        refusal(running.try_load("assets/a.bsn")),
-        Refusal::NoProject
-    );
+    assert_eq!(show(), Refusal::NoProject);
     Ok(())
 }
 
@@ -93,11 +74,10 @@ fn an_empty_scene_says_so_each_time() -> Outcome {
 }
 
 #[test]
-fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
+fn the_view_shows_the_scene_that_was_shown_last() -> Outcome {
     let project = Project::new()?;
     project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;
     project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
-    project.write("assets/broken.bsn", "#A\nbevy::Thing {")?;
     let running = start(ENGINE)?;
     let size = running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
@@ -105,76 +85,36 @@ fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     running.load("assets/green.bsn")?;
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    let refused = refusal(running.try_load("assets/broken.bsn"));
-    assert!(
-        matches!(refused, Refusal::SceneNotReadable { line: Some(2), .. }),
-        "{refused:?}"
-    );
-    assert_eq!(
-        refusal(running.try_load("assets/none.bsn")),
-        Refusal::SceneNotFound
-    );
+    let mut broken = running.pieces("assets/red.bsn")?.remove(0);
+    broken.piece = vec![1, 2, 3].into();
+    assert_eq!(refusal(running.ask(broken)), Refusal::NotUnderstood);
+    let forget = |path: &str| running.ask(ForgetScene { scene: scene(path) });
+    forget("assets/red.bsn")?;
     let same = running.engine.input(view(65, 65, 1.0));
     let picture = running.wait_for_picture(same, |_| true)?;
-    assert!(
-        is_green(middle(&picture)),
-        "the good scene stays after a bad one"
-    );
-    // It is open, so its file is not needed any more. Then the view has the only copy.
-    let red = project.path("assets/red.bsn");
-    let only = Refusal::HasUnsavedEdits {
-        scenes: vec![scene("assets/red.bsn")],
-    };
-    wait_until("the engine to see that the file is gone", || {
-        fs::remove_file(&red)?;
-        running.load("assets/red.bsn")?;
-        running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-        // It looks at the files twice a second.
-        thread::sleep(Duration::from_secs(1));
-        match close(&running, "assets/red.bsn") {
-            Ok(()) => {
-                project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;
-                running.load("assets/red.bsn")?;
-                Ok(false)
-            }
-            refused => {
-                assert_eq!(refusal(refused), only);
-                Ok(true)
-            }
-        }
-    })?;
-    close_with(&running, "assets/red.bsn", UnsavedEdits::ThrowAway)?;
-    running.wait_for_picture(size, |picture| !is_red(middle(picture)))?;
-    close(&running, "assets/green.bsn")?;
-    assert_eq!(
-        refusal(close(&running, "assets/green.bsn")),
-        Refusal::SceneNotOpen
-    );
+    assert!(is_green(middle(&picture)), "the good scene stays");
+    forget("assets/green.bsn")?;
+    running.wait_for_picture(same, |picture| !is_green(middle(picture)))?;
     Ok(())
 }
 
+/// The app watches the file, and the engine only shows what came of it.
 #[test]
 fn the_view_shows_what_another_program_did_to_the_file() -> Outcome {
-    const SCENE: &str = "assets/a.bsn";
-    let project = Project::new()?;
-    project.write(SCENE, flat_scene([0.9, 0.0, 0.0]))?;
-    let running = start(ENGINE)?;
-    let size = running.engine.input(view(200, 200, 1.0));
-    running.open(&project)?;
-    running.load(SCENE)?;
-    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    project.write(SCENE, flat_scene([0.0, 0.9, 0.0]))?;
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
+    let app = App::with(&flat_scene([0.9, 0.0, 0.0]))?;
+    let drawing = app.draws()?;
+    let shows = |fits: Fits| drawing.wait_for((320, 200), "the colour", fits);
+    shows(is_red)?;
+    app.files.write(SCENE, flat_scene([0.0, 0.9, 0.0]))?;
+    shows(is_green)?;
     // A program can also stop in the middle of its work, and go on later.
-    project.write(SCENE, "#A\nbevy::Thing {")?;
+    app.files.write(SCENE, "#A\nbevy::Thing {")?;
     thread::sleep(Duration::from_millis(1500));
-    let same = running.engine.input(view(201, 201, 1.0));
-    running.wait_for_picture(same, |picture| is_green(middle(picture)))?;
-    fs::remove_file(project.path(SCENE))?;
-    project.write(SCENE, flat_scene([0.9, 0.0, 0.0]))?;
-    running.wait_for_picture(same, |picture| is_red(middle(picture)))?;
-    close(&running, SCENE)?;
-    Ok(())
+    drawing.wait_for_input(drawing.engine.input(view(641, 401, 1.0)))?;
+    shows(is_green)?;
+    fs::remove_file(app.files.path(SCENE))?;
+    app.files.write(SCENE, flat_scene([0.9, 0.0, 0.0]))?;
+    shows(is_red)
 }
 
 #[test]
@@ -206,12 +146,15 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
                 },
                 LONG,
             );
-            let question = LoadScene {
-                scene: scene("assets/deep.bsn"),
-            };
-            let loaded = running.engine.ask(question, LONG);
+            running.reads_from(project.root()?);
+            let pieces = running.pieces("assets/deep.bsn")?.into_iter();
+            let shown: Vec<_> = pieces
+                .map(|piece| running.engine.ask(piece, LONG))
+                .collect();
             opened.wait()?;
-            loaded.wait()?;
+            for piece in shown {
+                piece.wait()?;
+            }
             running.wait_for_picture(size, |picture| fits(middle(picture)))?;
         }
     }
@@ -318,44 +261,6 @@ fn what_is_wrong_with_the_files_of_a_scene_is_told() -> Outcome {
             "{content} of the project is in the log:\n{log}"
         );
     }
-    Ok(())
-}
-
-/// Dropping an answer takes the question back, and the next question gets its own.
-#[test]
-fn a_question_that_is_taken_back_does_not_hold_up_the_next() -> Outcome {
-    let project = Project::new()?;
-    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
-    project.write("assets/large.bsn", deep_scene(5000)?)?;
-    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
-    let running = start(ENGINE)?;
-    let size = running.engine.input(view(64, 64, 1.0));
-    running.open(&project)?;
-    let question = LoadScene {
-        scene: scene("assets/large.bsn"),
-    };
-    drop(running.engine.ask(question, LONG));
-    running.load("assets/green.bsn")?;
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    Ok(())
-}
-
-/// The app takes back `CloseProject` while the engine still reads a scene for another question.
-#[test]
-fn a_question_that_is_taken_back_while_it_waits_changes_nothing() -> Outcome {
-    let project = Project::new()?;
-    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
-    project.write("assets/large.bsn", deep_scene(5000)?)?;
-    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
-    let running = start(ENGINE)?;
-    running.open(&project)?;
-    let question = LoadScene {
-        scene: scene("assets/large.bsn"),
-    };
-    let large = running.engine.ask(question, LONG);
-    drop(running.engine.ask(CloseProject::default(), LONG));
-    large.wait()?;
-    running.load("assets/green.bsn")?;
     Ok(())
 }
 

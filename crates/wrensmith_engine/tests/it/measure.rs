@@ -168,6 +168,7 @@ fn a_picture_of_each_scene() -> Outcome {
         folder: project_folder,
     };
     running.engine.ask(question, LONG).wait()?;
+    running.reads_from(project);
     running.engine.input(view(640, 400, 1.0));
     for scene in scenes {
         let began = Instant::now();

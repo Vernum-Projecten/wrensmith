@@ -14,7 +14,7 @@ use wrensmith_link::message::{
 use wrensmith_scene::{Document, Handover, MissingValue, ThingId, Types as _};
 
 use super::types::KnownTypes;
-use super::{Files, Scenes, ShownScene, shown};
+use super::{Files, ShownScene, shown};
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
@@ -23,7 +23,7 @@ use crate::tools;
 /// The most values that one question may have.
 const MOST_VALUES: usize = 10_000;
 
-/// The scene in the view, when the app holds it.
+/// The scene in the view. The app holds it and all the others.
 #[derive(Debug, Default, Resource)]
 pub(crate) struct SceneCopy {
     now: Option<Following>,
@@ -65,10 +65,9 @@ impl SceneCopy {
     }
 }
 
-/// Returns the scene in the view, whoever holds it.
+/// Returns the scene in the view.
 pub(crate) fn in_view(world: &World) -> Option<&PathInProject> {
-    let copy = world.resource::<SceneCopy>().shown();
-    copy.or_else(|| world.resource::<Scenes>().shown())
+    world.resource::<SceneCopy>().shown()
 }
 
 /// Finds a scene for a question about it.
@@ -76,17 +75,10 @@ pub(crate) fn document_of<'w>(
     world: &'w World,
     scene: &PathInProject,
 ) -> Result<&'w Document, Refusal> {
-    match &world.resource::<SceneCopy>().now {
-        Some(now) if now.path == *scene => Ok(&now.document),
-        // The app has it, and only the one in front is here.
-        Some(_) => Err(Refusal::NotInView),
-        None => {
-            let opened = world.resource::<Scenes>().get(scene);
-            opened
-                .map(|opened| opened.scene.document())
-                .ok_or(Refusal::SceneNotOpen)
-        }
-    }
+    let now = world.resource::<SceneCopy>().now.as_ref();
+    // The app has the others, and only the one in front is here.
+    let now = now.filter(|now| now.path == *scene);
+    now.map(|now| &now.document).ok_or(Refusal::NotInView)
 }
 
 /// Whether the scene in the view is a copy of the one in the app, in this version.
@@ -107,17 +99,14 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[Thing
     });
 }
 
-/// Makes some things of the copy again, because a file that they need was read. Returns false when no copy is in the
-/// view.
-pub(super) fn make_again(world: &mut World, things: &[ThingId]) -> bool {
+/// Makes some things of the scene in the view again, because a file that they need was read.
+pub(super) fn make_again(world: &mut World, things: &[ThingId]) {
     world.resource_scope(|world, copy: Mut<SceneCopy>| {
-        let Some(now) = &copy.now else {
-            return false;
-        };
-        shown::make_again(world, &now.path, &now.document, things);
-        world.resource_mut::<Redraw>().ask();
-        true
-    })
+        if let Some(now) = &copy.now {
+            shown::make_again(world, &now.path, &now.document, things);
+            world.resource_mut::<Redraw>().ask();
+        }
+    });
 }
 
 /// Takes a piece of a scene, and shows it when it is the last one. After a piece that is missing, the app has to
@@ -226,8 +215,16 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
     world.resource_mut::<Kept>().close(scene);
 }
 
-/// Empties the view when a copy is in it.
-pub(crate) fn hide(world: &mut World) {
+/// Forgets every scene, because their project closed.
+pub(crate) fn forget_all(world: &mut World) {
+    tools::let_go(world);
+    hide(world);
+    *world.resource_mut::<Selected>() = Selected::default();
+    *world.resource_mut::<Kept>() = Kept::default();
+}
+
+/// Empties the view.
+fn hide(world: &mut World) {
     let mut copy = world.resource_mut::<SceneCopy>();
     copy.coming = None;
     let was_shown = copy.now.take().is_some();

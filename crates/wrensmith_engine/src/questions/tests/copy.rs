@@ -19,8 +19,8 @@ use wrensmith_scene::{Author, Command, Edit, OpenScene, ThingId};
 
 use crate::desk::{Desk, LONG, Outcome, Room, scene};
 
-const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
-const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
+pub(super) const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+pub(super) const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
 /// The side of the app: a scene with its list of undo, and the version that the engine has.
 pub(super) struct Held {
@@ -96,7 +96,7 @@ impl Held {
 }
 
 /// Returns the names of the things in the world.
-fn names(desk: &mut Desk) -> Vec<String> {
+pub(super) fn names(desk: &mut Desk) -> Vec<String> {
     let world = desk.app.world_mut();
     let mut names = world.query_filtered::<&Name, With<Transform>>();
     let mut names: Vec<String> = names.iter(world).map(ToString::to_string).collect();
@@ -106,8 +106,8 @@ fn names(desk: &mut Desk) -> Vec<String> {
 
 #[test]
 fn the_view_follows_the_scene_of_the_app() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
     held.show(&mut desk)?;
     assert_eq!(names(&mut desk), ["Door"]);
@@ -127,8 +127,8 @@ fn the_view_follows_the_scene_of_the_app() -> Outcome {
 #[test]
 fn a_copy_with_another_version_asks_for_the_whole_scene() -> Outcome {
     let other = Err(AskError::Refused(Refusal::OtherVersion));
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
     let first = held.duplicate_first();
     assert_eq!(
@@ -157,8 +157,8 @@ fn a_copy_with_another_version_asks_for_the_whole_scene() -> Outcome {
 /// Whatever a system of a game does to the world, the scene of the app does not hear of it.
 #[test]
 fn what_a_game_does_to_its_world_does_not_break_the_copy() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let mut held = Held::new(&format!("#Door {TRANSFORM}\n--\n#Wall {TRANSFORM}\n"))?;
     held.show(&mut desk)?;
     let world = desk.app.world_mut();
@@ -174,8 +174,8 @@ fn what_a_game_does_to_its_world_does_not_break_the_copy() -> Outcome {
 
 #[test]
 fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let value = |part: &str, field: &str| ValueInside {
         parts: vec![part.into()],
         field: field.into(),
@@ -206,8 +206,8 @@ fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
 /// The app can fail to send one, and half a scene would look like a whole one.
 #[test]
 fn a_scene_without_one_of_its_pieces_is_not_shown() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let long = "x".repeat(400_000);
     let things: Vec<String> = (0..10)
         .map(|at| format!("#Thing{at} {TRANSFORM} village::Sign(\"{long}\")"))
@@ -245,8 +245,8 @@ fn a_scene_without_one_of_its_pieces_is_not_shown() -> Outcome {
 
 #[test]
 fn the_view_is_empty_after_its_project_closed() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
     held.show(&mut desk)?;
     desk.ask(CloseProject::default())?;
@@ -260,10 +260,10 @@ fn the_view_is_empty_after_its_project_closed() -> Outcome {
 /// Another thread reads it, and the thing that starts from it is made when it is there.
 #[test]
 fn a_scene_in_the_scene_of_the_app_is_shown_when_it_is_read() -> Outcome {
-    let room = Room::with("")?;
-    let nest = room.file().with_file_name("nest.bsn");
+    let room = Room::new()?;
+    let nest = room.game().join("assets/nest.bsn");
     fs::write(nest, format!("#Egg {TRANSFORM}"))?;
-    let mut desk = room.start_empty()?;
+    let mut desk = room.start()?;
     Held::new(&format!("#Top {TRANSFORM} {CHILDREN} [ :\"nest.bsn\" ]"))?.show(&mut desk)?;
     let start = Instant::now();
     while names(&mut desk) != ["Egg", "Top"] {

@@ -27,7 +27,7 @@ use wrensmith_loader::{BsnLoader, TooLarge, values};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
-use crate::scene::open::show_again;
+use crate::scene::copy::make_again;
 use crate::scene::source::Loader;
 
 /// Another scene that a thing starts from.
@@ -70,7 +70,7 @@ fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<Scen
     let mut things: Vec<ThingId> = things.map(|(thing, _)| *thing).collect();
     if !things.is_empty() {
         things.sort_unstable();
-        show_again(world, &things);
+        make_again(world, &things);
     }
 }
 

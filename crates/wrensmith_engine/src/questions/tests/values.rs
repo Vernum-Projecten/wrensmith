@@ -86,8 +86,8 @@ fn one(text: &str) -> ValueNow {
 
 #[test]
 fn a_thing_tells_every_value_with_what_its_file_leaves_out() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     desk.app.register_type::<village::House>();
     let held = Held::new(&format!(
         "#Door {PLACE} {{ translation: glam::Vec3 {{ x: 2.0 }} }} {HOUSE} {{ rooms: 3, floors: 2 }} \
@@ -134,8 +134,8 @@ fn a_thing_tells_every_value_with_what_its_file_leaves_out() -> Outcome {
 /// Bevy works out the place in the world after the edit, and the answer waits for that.
 #[test]
 fn the_values_after_an_edit_have_what_follows_from_it() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let mut held = Held::new(&format!("#Door {PLACE}\n"))?;
     held.show(&mut desk)?;
     let old = held.version;
@@ -159,8 +159,8 @@ fn the_values_after_an_edit_have_what_follows_from_it() -> Outcome {
 /// Bevy reads a file that failed again each time that somebody asks for it, and the person would hear of it each time.
 #[test]
 fn a_look_asks_for_no_file() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     let sprite = "bevy_sprite::sprite::Sprite";
     desk.app
         .register_type::<Sprite>()
@@ -241,8 +241,8 @@ fn set(part: &str, field: &str, value: &str) -> Edit {
 /// Each simple kind goes into the file, shows in the view, and comes back with undo.
 #[test]
 fn each_simple_value_changes_and_comes_back() -> Outcome {
-    let room = Room::with("")?;
-    let mut desk = room.start_empty()?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
     desk.app.register_type::<village::House>();
     let before = format!("#Door {HOUSE} // mine\n");
     let mut held = Held::new(&before)?;

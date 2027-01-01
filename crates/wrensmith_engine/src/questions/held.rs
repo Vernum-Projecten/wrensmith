@@ -11,6 +11,7 @@ use wrensmith_link::message::{
 };
 
 use super::{answer, viewing, wanted};
+use crate::scene::Files;
 use crate::{scene, tools, values};
 
 /// The question about a drag that waits for something new. The app has one at a time.
@@ -25,7 +26,12 @@ pub(super) struct Values(Vec<(ReadValues, Reply<ReadValues>)>);
 /// refused.
 pub(super) fn begin(world: &mut World, asked: Asked) {
     match asked {
-        Asked::ShowScene(question, reply) => answer(reply, || scene::show(world, question)),
+        Asked::ShowScene(question, reply) => answer(reply, || {
+            // Without the trusted folder nobody knows where its models and pictures come from.
+            let project = world.resource::<Files>().project();
+            project.ok_or(Refusal::NoProject)?;
+            scene::show(world, question)
+        }),
         Asked::ChangeShown(question, reply) => answer(reply, || scene::change(world, question)),
         Asked::ForgetScene(question, reply) => answer(reply, || {
             scene::forget(world, &question.scene);

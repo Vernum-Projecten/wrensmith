@@ -70,8 +70,8 @@ completion and errors ([ADR 0018](adr/0018-code-editor.md)). It starts
 The shell talks to it through a versioned protocol
 ([ADR 0012](adr/0012-process-protocol.md)). It is our own Bevy
 process without a window ([ADR 0013](adr/0013-own-engine.md)). It draws the 3D view and handles
-selection and the tools in the view. Today it also holds the open scenes with their lists of undo, and saves them. That
-moves into the app ([ADR 0048](adr/0048-scenes-in-the-app.md)). The shell sends it input and shows its frames. Only this crate
+selection and the tools in the view. It shows a copy of one scene and holds none: the scenes, their undo and their files
+are in the app ([ADR 0048](adr/0048-scenes-in-the-app.md)). The shell sends it input and shows its frames. Only this crate
 uses Bevy, so a new Bevy version has one place to land.
 
 This is what is built. It draws scenes and follows their edits. The mouse moves the camera, selects, and moves
@@ -90,12 +90,11 @@ things with handles. The app shows scenes, and has no screens for edits or the t
   gets it, and hears `Preparing` until the view is complete. On Windows the compiler for DirectX 12
   makes the difference ([ADR 0040](adr/0040-directx-compiler.md)). A picture that cannot be read is
   drawn again.
-- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). The engine writes none of them. Today it
-  reads the scene that the app opens, and reads it again when another program changes the file. The other way is built
-  and the app does not use it yet ([issue 347](https://github.com/Vernum-Projecten/wrensmith/issues/347)):
-  the app gives the engine the scene in front in pieces, and then each change with the version it is made for. An
-  engine that misses a piece or has another version says so, and gets the whole scene again. In both ways the view
-  makes only what is different again. Each project that opens has an
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). The engine opens and
+  writes no scene that somebody works on. The app gives it the scene in front in pieces, and then each change with the
+  version it is made for. An engine that misses a piece or has another version says so, and gets the whole scene again.
+  The view makes only what is different again. From the project the engine reads what it has to show: models, pictures
+  and the scenes inside that scene, all from the folder that the person trusted. Each project that opens has an
   asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
@@ -289,9 +288,8 @@ The crate `wrensmith_scene` does this for scenes, without Bevy
 thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). Each window has one, in
 `scenes/open` of the app, and a folder that takes the place of another one gets a new one. It opens a scene also while no engine
 runs. `engine/showing.rs` gives the one in front to the engine, which the desk then keeps up to date. No screen edits a
-scene yet. The engine refuses these questions with `NotUnderstood`. Two parts are still in the engine too, and nobody asks it for
-them: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
-(`disk/watch.rs`). A repair in one of the two belongs in the other as well. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
+scene yet. The engine has no part in this, and `scripts/checks/crate-borders.sh` fails when its code names `OpenScene` or the
+files of `wrensmith_scene`. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
 `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
 `ListSteps`. `SceneState` says how a scene stands, also when its file was written last, by whatever program.
 

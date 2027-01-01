@@ -5,9 +5,9 @@
 
 mod copy;
 mod drawing;
+mod folder;
 mod values;
 
-use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
@@ -15,19 +15,19 @@ use bevy::app::App;
 use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{
-    CameraMove, ChangeView, CloseProject, CloseScene, EditScene, HelperKind, LoadScene, MoveCamera,
-    OpenProject, PathInProject, ProjectFolder, Question, ReadSelection, ReadView, Refusal,
-    SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, Shading,
-    ThingNumber, Undo, UnsavedEdits, ViewChange, ViewSide,
+    CameraMove, ChangeView, CloseProject, HelperKind, MoveCamera, OpenProject, ProjectFolder,
+    Question, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ShowScene,
+    ThingNumber, UnsavedEdits, ViewChange, ViewSide,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
 
+use copy::{Held, TRANSFORM, names};
+
 use super::{Questions, work};
-use crate::desk::{self, LONG, Outcome, both_sides, scene};
-use crate::disk;
+use crate::desk::{self, LONG, Outcome, Room, both_sides, scene};
 use crate::pace::tests::{engine, round};
-use crate::scene::{Files, Scenes};
+use crate::scene::{self, Files};
 
 fn hear(link: &Link, app: &mut App) -> Outcome {
     match link.next_within(LONG) {
@@ -47,9 +47,10 @@ fn a_question_that_was_taken_back_while_it_waited_changes_nothing() -> Outcome {
     let closing = editor.ask(CloseProject::default(), LONG);
     hear(&link, &mut app)?;
     drop(closing);
-    let missing = PathInProject::try_from("assets/none.bsn".to_owned())?;
-    // It is behind the news that the first one was taken back, so the engine knows that now.
-    let loading = editor.ask(LoadScene { scene: missing }, LONG);
+    // It is behind the news that the first one was taken back, so the engine knows that now. Without a project it would
+    // be refused.
+    let piece = Held::new("#Door")?.pieces().remove(0);
+    let showing = editor.ask(piece, LONG);
     hear(&link, &mut app)?;
     let start = Instant::now();
     while app.world().resource::<Questions>().is_busy() {
@@ -57,8 +58,21 @@ fn a_question_that_was_taken_back_while_it_waited_changes_nothing() -> Outcome {
         work(app.world_mut());
         app.update();
     }
-    let answer = loading.wait();
-    assert_eq!(answer, Err(AskError::Refused(Refusal::SceneNotFound)));
+    assert!(!showing.wait()?.is_empty);
+    Ok(())
+}
+
+/// Dropping an answer takes the question back, and the next question gets its own.
+#[test]
+fn a_question_that_was_taken_back_does_not_hold_up_the_next() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    for name in ["One", "Two"] {
+        let scene = Held::new(&format!("#{name} {TRANSFORM}"))?;
+        desk.take_back(scene.pieces().remove(0));
+    }
+    Held::new(&format!("#Last {TRANSFORM}"))?.show(&mut desk)?;
+    assert_eq!(names(&mut desk), ["Last"]);
     Ok(())
 }
 
@@ -79,25 +93,6 @@ impl Asker {
         Ok(Self { app, editor, link })
     }
 
-    /// Works until the view shows what another program wrote. Returns how many pictures that costs.
-    fn wait_for_the_file(&mut self, text: &str) -> usize {
-        let (start, mut pictures) = (Instant::now(), 0);
-        let is_there = |app: &App| {
-            let scenes = app.world().resource::<Scenes>();
-            let opened = scenes.get(&scene());
-            opened.is_some_and(|opened| opened.scene.document().write() == text)
-        };
-        loop {
-            disk::work(self.app.world_mut());
-            let is_there = is_there(&self.app);
-            pictures += usize::from(round(&mut self.app));
-            if is_there {
-                return pictures;
-            }
-            assert!(start.elapsed() < LONG, "the change is never seen");
-        }
-    }
-
     /// Asks something, and returns how many pictures the view draws until it rests again.
     fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize> {
         let (pictures, answer) = self.asks(question)?;
@@ -112,7 +107,7 @@ impl Asker {
         let (start, mut pictures, mut still) = (Instant::now(), 0, 0);
         while still < 5 {
             assert!(start.elapsed() < LONG, "{} never rests", Q::NAME);
-            disk::work(self.app.world_mut());
+            scene::tell_about_the_folder(self.app.world_mut());
             work(self.app.world_mut());
             let draws = round(&mut self.app);
             pictures += usize::from(draws);
@@ -123,14 +118,18 @@ impl Asker {
     }
 }
 
-/// Makes a project with one scene, and opens it in the view.
+/// Opens a project, and a scene in the view.
 fn asks_about(around: &Path) -> Outcome<Asker> {
-    fs::create_dir_all(around.join("assets"))?;
-    let place = "bevy_transform::components::transform::Transform";
-    fs::write(around.join(desk::SCENE), format!("#Door {place}\n"))?;
     let mut asker = Asker::in_project(around)?;
-    assert!(asker.pictures(LoadScene { scene: scene() })? > 0);
+    assert!(asker.pictures(door()?)? > 0);
     Ok(asker)
+}
+
+/// A scene with a door, in one piece.
+fn door() -> Outcome<ShowScene> {
+    Ok(Held::new(&format!("#Door {TRANSFORM}\n"))?
+        .pieces()
+        .remove(0))
 }
 
 fn open_project(around: &Path) -> Outcome<OpenProject> {
@@ -153,37 +152,6 @@ fn a_question_that_only_reads_draws_nothing() -> Outcome {
         asker.pictures(ReadSelection { scene: scene() })?,
     ];
     assert_eq!(draws, [0; 2]);
-    Ok(())
-}
-
-/// The app has the scenes, their lists of undo and their files. Its own questions about them never come here.
-#[test]
-fn the_engine_edits_and_saves_nothing() -> Outcome {
-    let around = tempfile::tempdir()?;
-    let mut asker = asks_about(around.path())?;
-    let file = around.path().join(desk::SCENE);
-    let before = fs::read_to_string(&file)?;
-    let scene = scene();
-    let command = SceneCommand {
-        name: None,
-        author: SceneAuthor::Person,
-        edits: vec![SceneEdit::Remove { things: vec![DOOR] }],
-        gesture: None,
-    };
-    let edit = EditScene {
-        scene: scene.clone(),
-        command,
-    };
-    let refused = AskError::Refused(Refusal::NotUnderstood);
-    let (pictures, edited) = asker.asks(edit)?;
-    assert_eq!((pictures, edited.err()), (0, Some(refused.clone())));
-    let (pictures, undone) = asker.asks(Undo {
-        scene: scene.clone(),
-    })?;
-    assert_eq!((pictures, undone.err()), (0, Some(refused.clone())));
-    let (pictures, saved) = asker.asks(SaveScene { scene })?;
-    assert_eq!((pictures, saved.err()), (0, Some(refused)));
-    assert_eq!(fs::read_to_string(&file)?, before);
     Ok(())
 }
 
@@ -219,21 +187,9 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
     )?;
     let to = CameraMove::Side(ViewSide::Top);
     note("MoveCamera", asker.pictures(MoveCamera { to }))?;
-    let text = "#Gate\n";
-    fs::write(around.path().join(desk::SCENE), text)?;
-    note("a changed file", Ok(asker.wait_for_the_file(text)))?;
-    let unsaved = UnsavedEdits::ThrowAway;
-    note(
-        "CloseScene",
-        asker.pictures(CloseScene {
-            scene: scene(),
-            unsaved,
-        }),
-    )?;
-    note("LoadScene", asker.pictures(LoadScene { scene: scene() }))?;
-    note("CloseProject", asker.pictures(CloseProject { unsaved }))?;
+    note("CloseProject", asker.pictures(CloseProject::default()))?;
     asker.pictures(open_project(around.path())?)?;
-    asker.pictures(LoadScene { scene: scene() })?;
+    asker.pictures(door()?)?;
     // The scene of the project before goes out of the view.
     note("OpenProject", asker.pictures(open_project(around.path())?))?;
     let missing: Vec<_> = draws.iter().filter(|(_, draws)| !draws).collect();

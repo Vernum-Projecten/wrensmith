@@ -4,22 +4,21 @@
 //! What a system of a game does with the things in the world, while the scene has them as they are.
 
 use bevy::app::App;
-use bevy::ecs::change_detection::Mut;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::name::Name;
 use bevy::transform::components::Transform;
 use proptest::prelude::{ProptestConfig, prop, proptest};
 use wrensmith_scene::{Edit, Holder, Place, ThingId};
 
-use super::super::{ShownScene, stand_again};
+use super::super::ShownScene;
 use super::bases::Both;
 use super::{
     CHILDREN, LINK, Random, SPRITE, TRANSFORM, VISIBILITY, any_edit, app, check, check_models,
-    does, entity, named, path, run, text, things, time_is_over,
+    does, entity, named, open, path, run, text, things, time_is_over,
 };
 use crate::desk::Outcome;
-use crate::scene::open::show_again;
-use crate::scene::{Scenes, add, opened};
+use crate::scene::copy::make_again;
+use crate::scene::put_back;
 
 /// Does what a system of a game can do to the things in the world.
 fn plays(app: &mut App, random: &Random) {
@@ -60,11 +59,7 @@ fn plays(app: &mut App, random: &Random) {
 
 /// Puts all things back, as a press on them does.
 fn press_on(app: &mut App, things: &[ThingId]) {
-    app.world_mut()
-        .resource_scope(|world, scenes: Mut<Scenes>| {
-            let opened = scenes.get(&path()).expect("an open scene");
-            stand_again(world, &path(), opened.scene.document(), things);
-        });
+    put_back(app.world_mut(), &path(), things);
 }
 
 fn move_into(app: &mut App, thing: ThingId, owner: ThingId) {
@@ -85,7 +80,7 @@ fn three() -> App {
         "#One {TRANSFORM}\n--\n#Two {TRANSFORM} {CHILDREN} [ #Inner {TRANSFORM} ]\n--\n\
          #Three {TRANSFORM} {CHILDREN} [ #First {TRANSFORM} -- #Last {TRANSFORM} ]"
     );
-    add(app.world_mut(), opened(&path(), &text));
+    open(&mut app, &text);
     app
 }
 
@@ -168,7 +163,7 @@ fn deep() -> App {
     let text = format!(
         "#One {TRANSFORM}\n--\n#High {TRANSFORM} {CHILDREN} [ #Middle {TRANSFORM} {CHILDREN} [ #Low {TRANSFORM} ] ]"
     );
-    add(app.world_mut(), opened(&path(), &text));
+    open(&mut app, &text);
     app
 }
 
@@ -212,10 +207,7 @@ fn nothing_ends_up_in_itself_when_a_game_turned_the_order_around() {
 #[test]
 fn a_place_from_a_game_is_no_place_of_the_scene() {
     let mut app = app();
-    add(
-        app.world_mut(),
-        opened(&path(), &format!("#Door {LINK}(#Door)")),
-    );
+    open(&mut app, &format!("#Door {LINK}(#Door)"));
     let door = named(&app, "Door");
     let place = Transform::from_xyz(0.0, 3.0, 0.0);
     let entity = entity(&app, door);
@@ -241,7 +233,7 @@ fn another_scene_that_is_read_again_does_not_need_the_thing() -> Outcome {
     let top = named(&both.view, "Top");
     let gone = entity(&both.view, top);
     both.view.world_mut().entity_mut(gone).despawn();
-    show_again(both.view.world_mut(), &[top]);
+    make_again(both.view.world_mut(), &[top]);
     both.rest()?;
     press_on(&mut both.view, &[top]);
     both.rest()?;
@@ -272,7 +264,7 @@ proptest! {
             return Ok(());
         }
         let (mut app, mut anew) = (app(), app());
-        add(app.world_mut(), opened(&path(), &text()));
+        open(&mut app, &text());
         for (edit, game) in &steps {
             plays(&mut app, game);
             does(&mut app, edit);
