@@ -178,10 +178,10 @@ fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     wait_words("herd.bsn, Not saved yet", cx);
-    let old = "old.bsn, Not saved yet, and perhaps of another project";
+    let old = "old.bsn, Not saved yet. Perhaps from another project";
     wait_words(old, cx);
     choose(old, window, cx);
-    wait_words("They may belong to another project", cx);
+    wait_words("so they may come from a project that was here before", cx);
     go_to("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     fs::remove_file(folder.join("assets/island.bsn")).unwrap();
