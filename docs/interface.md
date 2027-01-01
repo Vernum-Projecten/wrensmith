@@ -131,6 +131,7 @@ of each.
 | C | Assets                                    |                |   |
 | - | folders | previews of every asset         |                |   |
 | A |                                           |                |   |
+| T |                                           |                |   |
 | C |                                           |                |   |
 | P |                                           | Add component  |   |
 +---+-------------------------------------------+----------------+---+
@@ -353,8 +354,10 @@ which place.
   reader says "Code, not saved yet".
 - To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
   arrow keys go through it. `F6` goes to the bar as to a panel.
-- A second click on an open panel hides it, and the view gets the room. An open panel has its name and a cross at its
+- A second click on an open panel hides it, and the view gets the room. An open panel has its name and a minus at its
   top. A click on the chosen place changes nothing.
+- **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the
+  tip "Hide", because they come back as they were. The tab of a file, a tab of the terminal and a window have an x.
 
 **In a place**
 
@@ -370,6 +373,15 @@ which place.
 - Materials and Effects have a small picture of your scene at the left, where you see a change on the thing that you
   came from. Without such a thing the picture is not there.
 - When nothing is open, the place says what belongs in it, with a button that makes one and the newest ones to open.
+
+**The terminal at the bottom** is your own shell in the folder of the project. It is planned for 0.5.0.
+
+- It is the same in every place, and its programs go on while it is hidden.
+- Each terminal has a tab, and the + makes another one. The x ends a terminal. When a program still runs in it, the app
+  asks first.
+- It opens only in a project that you trust, because a shell can run what the folder holds.
+- The AI tool keeps its own terminal in the Agent panel. The icon `>_` belongs to the terminal, and the console has the
+  icon with lines.
 
 **The scene has two tabs at the left**
 
@@ -391,6 +403,7 @@ which place.
 - A project without Git says "No Git". One whose folder is gone stays in the list with "Its folder is not there" or "Its
   disk is not connected". A long name or folder ends in dots and is whole in its tip.
 - The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
+  Below Pull, Commit and Push stands in small words what each one does.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
 and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
@@ -440,7 +453,7 @@ moves them.
   is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
-- **Panels at the bottom** are Assets, Console and Problems in every place. A place can have one of its own, such as the
+- **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own, such as the
   timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
   few words what each one is for. **Add** puts something in the scene.

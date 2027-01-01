@@ -38,7 +38,9 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
 6. **The bar shows icons, and each has its name in a tip.** "Show names" puts the names below them. Only the person
    changes the width of the bar.
 7. **The panels at the bottom open from the lower end of the same bar,** and the inspector and the agent from a narrow
-   bar at the right. So the bottom has no row of tabs, and a hidden panel leaves no empty strip.
+   bar at the right. So the bottom has no row of tabs, and a hidden panel leaves no empty strip. They are Assets,
+   Terminal, Console and Problems, and a place can add one. The terminal is the person's own shell. A panel hides with a
+   minus, because nothing of it ends. An x ends or closes something.
 8. **Home, the project and its branch stand at the top left,** in this order. The branch leaves the bar at the bottom.
 9. **In a window that is too narrow** the bars give way to one button at the top with the name of the place. Its menu
    has all of them.

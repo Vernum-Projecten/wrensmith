@@ -234,7 +234,7 @@ Planned for 0.4.0.
 | Item | For | Phase |
 | --- | --- | --- |
 | Check this computer | PRJ-3 | 1, in the app |
-| New terminal | AI-1 | 1 |
+| New terminal, your own shell in the folder of the project | AI-1 | 1, with 0.5.0 |
 | MCP server | AI-13 | 1 |
 | Missing files… | AST-3 | 1 |
 | Open in Blender | BLN-1 | 2 |
@@ -322,6 +322,7 @@ opens it at the chosen row with `Shift+F10` too.
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
 | A scene in the list | Open, Rename, Duplicate, Show in Finder or the file manager, Delete |
 | The bar with the places | Show names |
+| A tab of the terminal | New terminal, Rename, End |
 | A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
