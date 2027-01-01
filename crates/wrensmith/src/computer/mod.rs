@@ -21,6 +21,7 @@ use wrensmith_project::System;
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
+use crate::messages::{self, Topic};
 use crate::{home, tools};
 
 pub(crate) use view::{Page, rows, warning};
@@ -158,7 +159,13 @@ impl Computer {
                 let asked = cx.background_spawn(async move { programs.wait_for_environment() });
                 let is_complete = asked.await.is_complete();
                 // Fails when the app ends.
-                drop(this.update(cx, |this, _| this.knows_all = is_complete));
+                drop(this.update(cx, |this, cx| {
+                    this.knows_all = is_complete;
+                    if is_complete {
+                        // The person repaired it, so the message about it is not true any more.
+                        messages::withdraw(Topic::Environment, cx);
+                    }
+                }));
             }
             let checks: Vec<_> = wanted
                 .into_iter()
