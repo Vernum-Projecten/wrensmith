@@ -137,6 +137,33 @@ fn the_line_about_a_file_covers_no_button_of_the_card(cx: &mut TestAppContext) {
     assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
 }
 
+/// The view is narrow between its panels, so a button of the line goes below its words.
+#[gpui_kit::test]
+fn a_line_with_two_buttons_covers_no_button_of_the_card(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    click("view", cx);
+    press(window, "delete", cx);
+    wait_id("add-first", cx);
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "inspector" }),
+        cx,
+    );
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    fs::write(folder.join("assets/island.bsn"), "#Tower\n").unwrap();
+    wait_id("file-changed", cx);
+    let button = bounds("add-first", window, cx);
+    let line = bounds("file-changed", window, cx);
+    let save = bounds("save-again", window, cx);
+    assert!(save.top() > line.center().y, "{save:?} {line:?}");
+    assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
+}
+
 /// The file goes right before the person closes the tab. The desk can know that before the window does.
 #[gpui_kit::test]
 fn a_file_that_goes_right_before_its_tab_closes_is_in_the_question(cx: &mut TestAppContext) {

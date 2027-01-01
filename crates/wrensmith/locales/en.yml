@@ -1281,6 +1281,7 @@ scene_tree:
 things:
   find: "Find in this scene"
   one_is_hidden: "Something that is selected is hidden here. Show it first."
+  hidden_is_gone: "Something hidden was in it and is gone too."
   one_is_locked: "Something that is selected is locked here. Unlock it first."
   hide_or_show: "Hide or show"
   lock_or_unlock: "Lock or unlock"

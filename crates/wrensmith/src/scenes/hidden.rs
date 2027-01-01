@@ -3,15 +3,21 @@
 
 //! What the 3D view says about things that a person hid or locked.
 
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{AnyElement, App, Context, Entity, Window};
+use wrensmith_link::message::{PathInProject, StepNumber};
 
+use super::open::{OpenScenes, Opened};
 use super::reasons;
 use super::view::SceneView;
 use crate::engine::{Apart, Engine};
 use crate::language::Text;
+use crate::messages::{self, Message, Offer, Topic};
 use crate::pieces::{line, line_button};
 
 /// Says why the keys of the view leave the selection alone. What nobody sees is not changed there by accident.
@@ -36,6 +42,38 @@ pub(super) fn has_to_show_first(engine: &Entity<Engine>, window: &Window, cx: &m
         reasons::say_not_changed(why.into(), cx);
     }
     why.is_some()
+}
+
+/// Says that something hidden went with what a person removed, and offers to take that step back.
+pub(super) fn say_gone(
+    scenes: Entity<OpenScenes>,
+    scene: PathInProject,
+    step: StepNumber,
+    cx: &mut App,
+) {
+    let undo = move |cx: &mut App| {
+        messages::withdraw(Topic::NotChanged, cx);
+        scenes.update(cx, |scenes, cx| {
+            let opened = scenes.get(&scene);
+            if matches!(opened, Some(Opened::IsOpen(state)) if state.undo == Some(step)) {
+                scenes.undo(&scene, cx);
+            }
+        });
+    };
+    let message = Message {
+        // The next change takes it away.
+        topic: Topic::NotChanged,
+        kind: NotificationType::Info,
+        title: messages::words(Text::new("things.hidden_is_gone")),
+        lines: Vec::new(),
+        offers: vec![Offer {
+            id: "undo-gone",
+            name: Text::new("menu.edit.undo"),
+            act: Rc::new(undo),
+        }],
+        on_close: None,
+    };
+    messages::show(message, cx);
 }
 
 impl SceneView {

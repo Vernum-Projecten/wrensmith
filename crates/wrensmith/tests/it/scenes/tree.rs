@@ -619,7 +619,15 @@ fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {
     wait_rows("island.bsn *House Sun PointLight", cx);
     press(window, "h", cx);
     wait_rows("island.bsn *House, hidden Sun PointLight", cx);
-    for key in ["delete", keys("cmd-d", "ctrl-d"), keys("cmd-x", "ctrl-x")] {
+    // Copying changes nothing. A copy beside it would be in what nobody sees, when it is inside something hidden.
+    press(window, keys("cmd-c", "ctrl-c"), cx);
+    wait_so("the copy", cx, |cx| cx.read_from_clipboard().is_some());
+    for key in [
+        "delete",
+        keys("cmd-d", "ctrl-d"),
+        keys("cmd-x", "ctrl-x"),
+        keys("cmd-v", "ctrl-v"),
+    ] {
         press(window, key, cx);
         wait_words(
             "Something that is selected is hidden here. Show it first.",
@@ -634,6 +642,56 @@ fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {
     wait_rows("island.bsn *House, hidden and locked Sun PointLight", cx);
     press(window, "delete", cx);
     wait_rows("island.bsn *Sun PointLight", cx);
+    // It comes back as it was.
+    undo(window, cx);
+    wait_rows("island.bsn House, hidden and locked *Sun PointLight", cx);
+}
+
+/// A person who hid the door to look inside still wants to work on the house.
+#[gpui_kit::test]
+fn what_is_hidden_inside_goes_with_a_thing_and_a_message_says_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "right", cx);
+    wait_rows("island.bsn *House Door Window Sun PointLight", cx);
+    click_row("Door", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Door, hidden Window Sun PointLight", cx);
+    click("view", cx);
+    wait_rows("island.bsn *House Door, hidden Window Sun PointLight", cx);
+    press(window, "delete", cx);
+    wait_words("Something hidden was in it and is gone too.", cx);
+    wait_rows("island.bsn Sun PointLight", cx);
+    click("undo-gone", cx);
+    wait_rows("island.bsn House Door, hidden Window Sun PointLight", cx);
+    wait_for("no message", cx, |window| {
+        window.find_all("undo-gone").is_empty()
+    });
+}
+
+/// The desk closes with every scene, and counts its things anew when the person trusts the project again.
+#[gpui_kit::test]
+fn the_same_thing_is_hidden_after_the_trust_ended_and_came_back(cx: &mut TestAppContext) {
+    let (desk, window) = open(TEXT, cx);
+    let folder = desk.games().join("herd");
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *Sun PointLight", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_so("the file", cx, |_| {
+        let text = fs::read_to_string(folder.join("assets/island.bsn"));
+        !text.unwrap().contains("House")
+    });
+    click_row("PointLight", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn Sun *PointLight, hidden", cx);
+    wait_so("the list", cx, |_| {
+        closed_scenes(&desk).contains("PointLight")
+    });
+    act(window, "wrensmith::StopTrusting", cx);
+    click("decide", cx);
+    click("trust", cx);
+    wait_rows("island.bsn Sun PointLight, hidden", cx);
 }
 
 #[gpui_kit::test]

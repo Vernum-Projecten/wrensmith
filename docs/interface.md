@@ -248,12 +248,19 @@ Meanwhile only what it found can be chosen, so `Delete` and the other commands n
 apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
 
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
-it. Both show below the pointer, and always when they are on. The names of what is hidden along with a thing
-are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected. They change
-how you see a scene while you work: the file, the list of undo and the game have nothing of it. A hidden or locked thing
-can still be chosen in the tree, and it has no handles. The 3D view deletes, copies and moves nothing that is hidden, and says
-why. When you hid everything, a line at the bottom of the picture says so and has a button that shows it all. Everything is as you left it when you open the scene again. When a
-thing has another name or place by then, it shows and is not locked.
+it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
+a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.
+They change how you see a scene while you work: the file, the list of undo and the game have nothing of it. A hidden or
+locked thing can still be chosen in the tree, and it has no handles.
+
+The 3D view does not delete, cut, duplicate or move a thing that is hidden itself or sits in something hidden, and it
+pastes nothing beside one. It says why. Copy works. A thing that shows can have something hidden inside, and that goes
+along when you move or copy it. When you delete or cut it, a message says that something hidden is gone too, and has a
+button for undo.
+
+When you hid everything, a line at the bottom of the picture says so and has a button that shows it all. Everything is
+as you left it when you open the scene again. When a thing has another name or place by then, it shows and is not
+locked.
 
 Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
 comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
