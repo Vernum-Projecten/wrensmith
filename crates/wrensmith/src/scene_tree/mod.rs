@@ -307,7 +307,8 @@ impl SceneTree {
                 .items(name(&scene).into(), &open, self.found.as_deref())
         });
         let ids: Vec<_> = self.chosen.iter().map(|thing| rows::id(*thing)).collect();
-        let is_scene_chosen = self.is_scene_chosen && ids.is_empty();
+        // A search does not find the scene itself, and choosing it there would fill the rows again without end.
+        let is_scene_chosen = self.is_scene_chosen && ids.is_empty() && self.found.is_none();
         self.tree.update(cx, |tree, cx| {
             tree.set_items(items.into_iter().collect::<Vec<_>>(), cx);
             let mut places: Vec<_> = ids.iter().filter_map(|id| tree.index_of(id)).collect();

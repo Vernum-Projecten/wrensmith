@@ -415,6 +415,25 @@ fn the_search_finds_things_wherever_they_are(cx: &mut TestAppContext) {
     wait_rows("island.bsn House Sun PointLight", cx);
 }
 
+/// The row of the scene is the first one, and a search does not find it.
+#[gpui_kit::test]
+fn a_search_begins_while_the_scene_itself_is_chosen(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("island.bsn", Modifiers::default(), window, cx);
+    wait_rows("*island.bsn House Sun PointLight", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("win", window, cx);
+    wait_rows("island.bsn House Window", cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn House *Window", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    press(window, "escape", cx);
+    press(window, "home", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("sun", window, cx);
+    wait_rows("island.bsn Sun", cx);
+}
+
 /// Opens the scene and searches in it.
 fn search(text: &str, words: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
     let (desk, window) = open(text, cx);
