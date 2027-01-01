@@ -5,11 +5,11 @@ use std::io;
 use std::thread::{self, JoinHandle};
 
 use tracing::error;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{Question, ReasonCode, Refusal};
 
 use crate::scene::Files;
-use crate::trouble::Trouble;
 
 /// The stack of a thread that reads. The reader of scenes calls itself for each bracket.
 const STACK: usize = 16 * 1024 * 1024;

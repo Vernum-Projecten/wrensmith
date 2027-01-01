@@ -679,8 +679,15 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
-  start cannot pass its token on, and the system may only mark the window.
+  start cannot pass its token on, and the system may only mark the window. `org.freedesktop.Application`
+  over D-Bus gives the app the same token, so it changes nothing. Read again on 2026-12-31.
   <https://wayland.app/protocols/xdg-activation-v1>
+- On Linux `open_url` of GPUI 0.3.0 starts `xdg-open` or the next program of the crate `open` 5.4.5, with the token of
+  the last click, and asks the desktop over D-Bus only when none works. `reveal_path` asks over D-Bus first. The
+  program gets the environment of the app. Our AppImage finds its libraries with `rpath` and sets no
+  `LD_LIBRARY_PATH`, so a browser gets only variables such as `APPIMAGE` and `APPDIR` from it. GPUI Kit 1.2.0 also
+  opens addresses by itself: `Link::href`, `link` of a menu, a link in a `TextView` without `on_link_click`, and the
+  pop-ups of its editor. Read in the sources on 2026-12-31, not tried in an AppImage.
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -2684,6 +2691,11 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
   a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
   `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
+  `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
+  what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
+  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.
 - **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public

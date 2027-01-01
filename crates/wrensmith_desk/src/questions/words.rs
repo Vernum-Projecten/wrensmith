@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! From the words of the link to those of `wrensmith_scene`, and back.
+//! From the words of the app and an agent to those of `wrensmith_scene`, and back.
 //!
-//! The link speaks to an app of another version, and the scene does not. So each has its own.
+//! An agent can be of another version, and the scene is not. So each has its own.
 
+use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,
     SceneText, StepInfo, StepNumber, Text, ThingContent, ThingHolder, ThingInfo, ThingNumber,
@@ -16,8 +17,7 @@ use wrensmith_scene::{
     StepView, ThingId, ThingView,
 };
 
-use crate::scene::explain_mistake;
-use crate::trouble::Trouble;
+use crate::read::explain_mistake;
 
 /// A part of a command that this version does not know, or that says nothing.
 type Refused = (usize, Trouble);
@@ -40,7 +40,7 @@ pub(super) fn count(length: usize) -> u32 {
 
 pub(super) fn command(asked: SceneCommand) -> Result<Command, Refusal> {
     let unknown = |edit| {
-        let text = "The engine does not know this kind of edit.";
+        let text = "This version does not know this kind of edit.";
         refuse((edit, Trouble::new(ReasonCode::NothingNamed, text)))
     };
     let author = author(&asked.author).ok_or_else(|| unknown(0))?;
@@ -58,18 +58,6 @@ pub(super) fn command(asked: SceneCommand) -> Result<Command, Refusal> {
         command = command.during(Gesture(gesture));
     }
     Ok(command)
-}
-
-/// Returns who makes a command. A file that changes outside comes from the disk and not from here.
-pub(super) fn author(author: &SceneAuthor) -> Option<Author> {
-    match author {
-        SceneAuthor::Person => Some(Author::Person),
-        SceneAuthor::Agent { tool, task } => Some(Author::Agent {
-            tool: Foreign::from(tool.as_str()),
-            task: Foreign::from(task.as_str()),
-        }),
-        _ => None,
-    }
 }
 
 /// Returns nothing for an edit of a newer app.
@@ -316,4 +304,16 @@ pub(super) fn step(view: &StepView) -> StepInfo {
 
 pub(super) fn numbers(things: &[ThingId]) -> Vec<ThingNumber> {
     things.iter().copied().map(number).collect()
+}
+
+/// Returns who makes a command. A file that changes outside comes from the disk and not from here.
+pub(super) fn author(author: &SceneAuthor) -> Option<Author> {
+    match author {
+        SceneAuthor::Person => Some(Author::Person),
+        SceneAuthor::Agent { tool, task } => Some(Author::Agent {
+            tool: Foreign::from(tool.as_str()),
+            task: Foreign::from(task.as_str()),
+        }),
+        _ => None,
+    }
 }

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::{self, Thread};
 use std::time::{Duration, SystemTime};
 
+use bevy::ecs::resource::Resource;
 use tracing::error;
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::ProjectPath;
@@ -25,13 +26,15 @@ const ROUND: Duration = Duration::from_millis(500);
 /// What a look at a file found.
 pub(super) struct Seen {
     pub(super) path: PathInProject,
+    /// Where the file is on the disk. Another project can have one with the same path.
+    pub(super) place: ProjectPath,
     /// What the scene knew of its file then.
     pub(super) known: Known,
     pub(super) look: Result<Look, ReadError>,
 }
 
 /// The thread that looks. It rests while no scene is open.
-#[derive(Default)]
+#[derive(Default, Resource)]
 pub(super) struct Watch {
     watched: Arc<Mutex<Vec<Watched>>>,
     running: Option<Running>,
@@ -85,15 +88,17 @@ impl Watch {
             return;
         }
         let was_empty = watched.is_empty();
-        watched.retain(|file| scenes.get(&file.path).is_some());
+        watched.retain(|file| {
+            let opened = scenes.get(&file.path);
+            opened.is_some_and(|opened| opened.place == file.place)
+        });
         for opened in scenes.iter() {
             let known = opened.scene.known();
             match watched.iter_mut().find(|file| file.path == opened.path) {
-                Some(file) if file.known == known && file.place == opened.place => {}
+                Some(file) if file.known == known => {}
                 Some(file) => {
                     // What differed before can be right now, and the other way round.
                     (file.known, file.looked) = (known, None);
-                    file.place = opened.place.clone();
                 }
                 None => watched.push(Watched {
                     path: opened.path.clone(),
@@ -161,7 +166,13 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, files: &Files)
         drop(list);
         for (path, place, known) in to_look.into_iter().flatten() {
             let look = look(&place, &known);
-            if tell.send(Seen { path, known, look }).is_err() {
+            let seen = Seen {
+                path,
+                place,
+                known,
+                look,
+            };
+            if tell.send(seen).is_err() {
                 return;
             }
             files.have_news();
@@ -195,7 +206,8 @@ fn round(watched: &Mutex<Vec<Watched>>) -> Option<ToLook> {
     let mut watched = watched.lock().unwrap_or_else(PoisonError::into_inner);
     let mut to_look = Vec::new();
     for ((path, place), state) in files.into_iter().zip(states) {
-        let Some(file) = watched.iter_mut().find(|file| file.path == path) else {
+        let mut watched = watched.iter_mut();
+        let Some(file) = watched.find(|file| file.path == path && file.place == place) else {
             continue;
         };
         let is_still = file.last.replace(state) == Some(state);

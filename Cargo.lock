@@ -12417,6 +12417,7 @@ dependencies = [
  "wrensmith_process",
  "wrensmith_project",
  "wrensmith_test_disks",
+ "wrensmith_ui_open",
  "wrensmith_update",
 ]
 
@@ -12472,6 +12473,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_desk"
+version = "0.0.0"
+dependencies = [
+ "async-channel",
+ "tempfile",
+ "tracing",
+ "wrensmith_bsn",
+ "wrensmith_link",
+ "wrensmith_project",
+ "wrensmith_scene",
+]
+
+[[package]]
 name = "wrensmith_desktop"
 version = "0.0.0"
 dependencies = [
@@ -12501,7 +12515,6 @@ dependencies = [
  "libproc",
  "percent-encoding",
  "proptest",
- "serde",
  "serde_json",
  "sysinfo 0.40.5",
  "tempfile",
@@ -12509,6 +12522,7 @@ dependencies = [
  "tracing-subscriber",
  "wgpu 30.0.2",
  "wrensmith_bsn",
+ "wrensmith_desk",
  "wrensmith_link",
  "wrensmith_loader",
  "wrensmith_project",
@@ -12667,8 +12681,8 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "unicode-width",
- "url",
  "wrensmith_process",
+ "wrensmith_ui_open",
  "zeroize",
 ]
 
@@ -12677,6 +12691,15 @@ name = "wrensmith_test_disks"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+]
+
+[[package]]
+name = "wrensmith_ui_open"
+version = "0.0.0"
+dependencies = [
+ "gpui-kit",
+ "tracing",
+ "url",
 ]
 
 [[package]]

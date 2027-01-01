@@ -12,6 +12,7 @@ const EACH: usize = 128;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Weight {
     pub(crate) bytes: usize,
+    pub(crate) things: usize,
     /// The things and their parts together, as the reader counts them.
     pub(crate) parts: usize,
     /// How many brackets stand inside each other.
@@ -23,6 +24,7 @@ impl Weight {
     pub(crate) fn and(self, other: Self) -> Self {
         Self {
             bytes: self.bytes.saturating_add(other.bytes),
+            things: self.things.saturating_add(other.things),
             parts: self.parts.saturating_add(other.parts),
             depth: self.depth.max(other.depth),
         }
@@ -31,6 +33,7 @@ impl Weight {
     pub(crate) const fn without(self, other: Self) -> Self {
         Self {
             bytes: self.bytes.saturating_sub(other.bytes),
+            things: self.things.saturating_sub(other.things),
             parts: self.parts.saturating_sub(other.parts),
             depth: self.depth,
         }
@@ -60,8 +63,8 @@ impl Tree {
         let things = self.children(list).map(|thing| (thing, depth)).collect();
         self.weigh_all(things).and(Weight {
             bytes: tail,
-            parts: 0,
             depth,
+            ..Weight::default()
         })
     }
 
@@ -103,6 +106,7 @@ pub(super) fn weigh_frame(thing: &Thing) -> Weight {
     let texts = texts.iter().map(|text| text.len()).sum::<usize>();
     Weight {
         bytes: texts.saturating_add(if frame.separator { 2 } else { 0 }),
+        things: 1,
         parts: 1,
         depth: 0,
     }
@@ -117,6 +121,7 @@ pub(super) fn own_weight(part: &Part) -> Weight {
             .len()
             .saturating_add(part.text.len())
             .saturating_add(close),
+        things: 0,
         parts: 1,
         depth: large(part.depth),
     }

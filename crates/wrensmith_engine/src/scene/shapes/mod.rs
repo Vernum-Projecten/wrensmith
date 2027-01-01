@@ -31,10 +31,10 @@ use bevy::render::render_resource::{
 use bevy::render::renderer::RenderDevice;
 use bevy::sprite::Sprite;
 use bevy::sprite_render::ColorMaterial;
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use super::problems::{Problems, file_of};
-use crate::trouble::Trouble;
 
 pub(super) fn add_to(app: &mut App) {
     // The things of a model are there by now, and the lights of Bevy use the pictures after this.

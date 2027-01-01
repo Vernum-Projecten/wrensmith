@@ -15,7 +15,10 @@ use bevy::ecs::observer::On;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
-use bevy::reflect::{PartialReflect, TypePath as _, TypeRegistration, TypeRegistry};
+use bevy::reflect::{
+    FromReflect as _, PartialReflect, TypePath as _, TypeRegistration, TypeRegistry,
+};
+use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene};
@@ -99,6 +102,7 @@ impl<'a> Builder<'a> {
         let Some(view) = self.document.thing(thing) else {
             return;
         };
+        shown.places.remove(&thing);
         if let Err(limit) = shown.bring_base(world, self.document, &view) {
             self.left_out.add_limit(&view, limit);
         }
@@ -108,6 +112,7 @@ impl<'a> Builder<'a> {
         for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
             self.insert(world, shown, thing, kind, &parts);
         }
+        shown.note_place(world, thing);
         name(world, shown, &view);
     }
 
@@ -134,6 +139,13 @@ impl<'a> Builder<'a> {
             keys,
             kinds: &kinds,
         };
+        if shown.place_of(thing).is_none()
+            && let Some(entity) = shown.entity_of(thing)
+            && let Ok(mut entity) = world.get_entity_mut(entity)
+        {
+            // A game gave it this one, and a component that comes now would find it in place of its own.
+            entity.remove_with_requires::<Transform>();
+        }
         let mut gone = kinds.clone();
         for (kind, parts) in self.components(world, shown, &view, wanted) {
             if self.insert(world, shown, thing, kind, &parts) {
@@ -141,6 +153,7 @@ impl<'a> Builder<'a> {
             }
         }
         if gone.is_empty() {
+            shown.note_place(world, thing);
             name(world, shown, &view);
             return;
         }
@@ -276,6 +289,11 @@ impl<'a> Builder<'a> {
         let Some(made) = made else {
             return false;
         };
+        if kind.type_id() == TypeId::of::<Transform>()
+            && let Some(place) = Transform::from_reflect(&*made)
+        {
+            shown.places.insert(thing, place);
+        }
         let entity = shown.things.get(&thing);
         if let Some(component) = kind.data::<ReflectComponent>()
             && let Some(entity) = entity

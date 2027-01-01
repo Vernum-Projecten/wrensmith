@@ -155,9 +155,9 @@ Added on 2026-12-30 with saving.
   be measured.
 - **What changed outside** goes into the scene as a step, or the app hears that the person has to choose
   (`SceneFile::Changed`). ADR 0042 has the rules.
-- **Unsaved edits are kept for a crash** in the folder that the app names (`KeepWork`), one second after the last
-  edit, and after five seconds while edits go on. So a crash loses at most five seconds. When the app is
-  gone, the graphics card is lost or the engine ends, the last ones are kept at once. A save or closing
+- **Unsaved edits are kept for a crash** in the data folder of the user, one second after the last
+  edit, and after five seconds while edits go on. So a crash loses at most five seconds. `wrensmith_desk` does this in the
+  app ([ADR 0048](0048-scenes-in-the-app.md)), so the end of the engine loses none. A save or closing
   the scene removes them.
 - **Before a save** they are kept too, when the last ones are older than the save. So after a crash they are
   never older than the file.

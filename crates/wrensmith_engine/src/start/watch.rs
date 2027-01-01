@@ -14,11 +14,11 @@ use std::time::{Duration, Instant};
 use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{info, warn};
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 
 use crate::scene::{Loading, SLOW, Signal, Stuck};
-use crate::trouble::Trouble;
 
 /// Lowers the limit for the memory of the engine, in MiB. It cannot raise it.
 const LOWER: &str = "WRENSMITH_ENGINE_MEMORY";
@@ -393,8 +393,30 @@ mod tests {
         assert_eq!(resident_and_swapped(""), 0);
     }
 
+    /// The test starts itself once more, because other tests in this process take and give memory too.
+    #[expect(clippy::disallowed_types, reason = "a test starts itself once more")]
     #[test]
     fn the_system_tells_about_this_process() {
+        const INSIDE: &str = "WRENSMITH_TEST_MEMORY";
+        if std::env::var_os(INSIDE).is_some() {
+            return look_at_this_process();
+        }
+        let name = std::thread::current().name().expect("a test").to_owned();
+        let program = std::env::current_exe().expect("this program");
+        let ended = std::process::Command::new(program)
+            .args([name.as_str(), "--exact"])
+            .env(INSIDE, "")
+            .output()
+            .expect("a second process");
+        let said = String::from_utf8_lossy(&ended.stdout);
+        assert!(
+            ended.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&ended.stderr)
+        );
+    }
+
+    fn look_at_this_process() {
         let mut memory = Memory::new().expect("a system that tells");
         let own = memory.look();
         assert!(own.engine > MEBIBYTE, "{} bytes", own.engine);
@@ -404,17 +426,14 @@ mod tests {
             memory.look();
         }
         println!("100 looks took {:?}", start.elapsed());
-        // Other tests in this process can give memory back in the same moment, so one of many counts.
-        let mut seen = Vec::new();
-        let is_seen = (0..100).any(|_| {
-            let before = memory.look().engine;
-            // The compiler would leave out what nobody reads.
-            let more = black_box(vec![1_u8; 100 * 1024 * 1024]);
-            let grown = memory.look().engine.saturating_sub(before);
-            drop(more);
-            seen.push(grown);
-            (80 * MEBIBYTE..120 * MEBIBYTE).contains(&grown)
-        });
-        assert!(is_seen, "{seen:?} bytes");
+        let before = memory.look().engine;
+        // The compiler would leave out what nobody reads.
+        let more = black_box(vec![1_u8; 100 * 1024 * 1024]);
+        let grown = memory.look().engine.saturating_sub(before);
+        drop(more);
+        assert!(
+            (80 * MEBIBYTE..120 * MEBIBYTE).contains(&grown),
+            "{grown} bytes"
+        );
     }
 }
