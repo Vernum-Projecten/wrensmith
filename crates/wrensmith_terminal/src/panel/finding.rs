@@ -198,10 +198,21 @@ fn icon_button(
     off: Option<Words>,
     cx: &App,
 ) -> Button {
-    // `ghost` of GPUI Kit has the colours of a chosen item of a menu under the mouse.
+    let theme = cx.theme();
+    // As `flat` of the app: `ghost` of GPUI Kit is blue under the mouse when a chosen item of a menu is.
+    let fill = if theme.accent == theme.list_active {
+        theme.list_hover
+    } else {
+        theme.accent
+    };
+    let fill = if theme.is_dark() {
+        fill.opacity(0.5)
+    } else {
+        fill
+    };
     let look = ButtonCustomVariant::new(cx)
-        .hover(cx.theme().list_hover)
-        .active(cx.theme().secondary_active);
+        .hover(fill)
+        .active(theme.secondary_active);
     let mut button = Button::new(id)
         .custom(look)
         .small()
