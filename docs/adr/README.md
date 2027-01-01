@@ -66,5 +66,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0053](0053-wrensmith-on-arm.md) | Wrensmith on ARM: Apple Silicon now, Windows and Linux with 0.17.0 | Accepted |
 | [0054](0054-releases-and-updates-the-github-way.md) | The app asks GitHub for new versions, and one workflow makes a release | Accepted |
 | [0055](0055-look-of-the-system.md) | The look follows the system, and says where the system does not tell | Accepted |
+| [0057](0057-places-at-the-left.md) | Each kind of work has its own place, in a bar at the left | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

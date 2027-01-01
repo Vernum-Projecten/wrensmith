@@ -45,7 +45,7 @@ cp -R "$root/site/fonts" "$dist/"
 # The software window of a Linux desktop asks for these.
 cp -R "$root/site/pictures" "$dist/"
 cp "$root/docs/design/brand/icon.svg" "$root/docs/design/brand/social-preview.jpg" "$dist/img/"
-for name in scene several-things review-pictures code scene-2d terrain light-and-sky animation; do
+for name in scene agent review-pictures code scene-2d terrain light-and-sky animation; do
   cp "$root/docs/design/$name.jpg" "$dist/img/"
 done
 # The app links to this page, and every package has the same one.

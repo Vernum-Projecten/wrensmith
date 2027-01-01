@@ -27,7 +27,7 @@ Found on 2026-12-29 with every component in our theme. No theme and no style cha
 - The bar of a `Slider` is thinner than in the pictures, and the empty part is a pale form of
   its colour.
 - The chosen part of a segmented `TabBar` is only a little lighter than its bar in the dark.
-  `ToggleGroup` comes closer to the switch between Scene and Code.
+  `ToggleGroup` comes closer to the switch between 3D and 2D.
 - A `NumberInput` puts its number in the middle.
 - A menu or a list that opens has a thin and pale edge, also with strong contrast.
 
@@ -43,6 +43,8 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 ## The frame
 
+- **The bar at the left** is `Sidebar` once its icons grow with the text, and a column of its buttons before that
+  ([ADR 0057](../adr/0057-places-at-the-left.md)).
 - **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
 - **Windows and Linux:** the project name stands in the middle of the room between the menus and
   the window buttons. In a narrow window it goes first.
@@ -53,8 +55,6 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - **Scene tree:** only the arrow of a row opens it. `Tree` opens a row with a click on it too, so
   the row takes the click first. Its right-click menu is that of `Tree`, which has shortcuts.
-- **Message box:** a `Popover` closes when you click outside it. Here you click in the 3D view
-  to add a thing, so only Escape and the cross close it.
 - **Add window:** the left and right arrow go between groups and pictures, and typing starts the
   search from anywhere in it. Escape first clears the search, and then closes.
 - **Axes:** X is `#df2a2a`, Y is `#4ade80` and Z is `#3072f0`, and an older picture that still shows another
@@ -107,16 +107,17 @@ line when it has the focus. With strong contrast every field has an edge of more
 - **Errors of Git** show in full in a window that you can copy from, with our advice above.
 - **Two versions of code:** `Diff` of GPUI Kit knows conflicts and shows two sides. The three
   columns are ours. In a narrow window the result stands below.
-- **Every AI tool:** the button names the tool that you chose, such as "Ask Codex to propose".
+- **Every AI tool:** the button is "Ask about this…" and puts the conflict into the prompt of the tool that you chose.
   It is not there without one.
 - **Counts:** the numbers behind Pull and Push come from the last fetch, and the
   tooltip says when that was.
 
 ## Agent, code and messages
 
-- **Agent:** we cannot read the vendor's program reliably (ADR 0003). The steps and the
-  question come from our own MCP tools. Without them you see
-  [that the AI waits](agent-waiting.jpg), with a button to its terminal.
+- **Agent:** the terminal shows what the program of the vendor draws, and we draw nothing in it. That a tool waits comes
+  from the tool itself, and about a tool that does not say it we say nothing.
+- **The line above the terminal** keeps its height with and without a selection, because a terminal that changes its
+  size draws its whole screen again.
 - **Code:** the editor has no buttons inside a line. "Ask about this" is our own button over
   the editor.
 - **Build error:** the message stands below the code, and the bar in the 3D view is an `Alert`
@@ -125,9 +126,7 @@ line when it has the focus. With strong contrast every field has an edge of more
   with their features. So do pictures of projects, because nothing makes one yet.
 - **MCP server:** the title and the server buttons stay, and the rest scrolls. Without
   connections it says that a tool connects by itself when it starts in the project.
-- **Make a model:** the remove button of a picture shows only under the mouse in `Attachment`.
-  We add a visible way.
-- **Draw:** "Add a thing from the scene" is the way without a mouse.
+- **A model to look at** is not in the project before "Put it in the game".
 - **Profiler and systems:** a `Chart` has no clicks and no keyboard. Buttons go to the slow
   frame before and after, and the same numbers stand in a table.
 - **Languages:** `DataTable` has no key to change a cell. Enter opens it, Enter keeps it and
@@ -144,7 +143,7 @@ line when it has the focus. With strong contrast every field has an edge of more
 | Recovery | Bring my changes back | The choice comes back at the next start |
 | Compare with the file | Keep both, or the first thing to choose | Nothing is written |
 | Connect an AI tool | Add and connect | Not now |
-| The game gets ready to share | Hide | Hide, and never Stop |
+| The export runs | Hide | Hide, and never Stop |
 | Update | What changed | Later |
 
 "Throw away" in Git asks first, because it cannot be undone.
@@ -169,5 +168,5 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
-- Sharing the game when it fails.
+- An export that fails.
 - Missing files with hundreds of rows.

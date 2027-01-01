@@ -5,6 +5,7 @@
 
 Status: accepted, 2026-12-29. Replaces [ADR 0016](0016-agent-first.md).
 [ADR 0033](0033-open-what-you-change.md) replaces the modes.
+[ADR 0057](0057-places-at-the-left.md) replaces the message box of point 3: you write in the prompt of the tool itself.
 
 ## Context
 

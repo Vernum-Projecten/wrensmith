@@ -31,6 +31,17 @@ version = ["--version"]
 A tool that can report what it is doing shows as working, waiting for you, or finished.
 Other tools show as running or ended.
 
+## Talk to it
+
+This is planned for 0.5.0. You write in the prompt of the tool itself, in the Agent panel. Wrensmith has no text field of
+its own for an AI, and it never presses Enter for you.
+
+- What you selected goes along with your prompt, such as a creature in the scene or three lines of code. A line above the
+  tool says what that is, and an x leaves it out. A tool that cannot take it has no such line.
+- "Ask about this…" beside an error or in a right-click menu puts a short text into the prompt. You read it, go
+  on typing and send it.
+- "Stop" ends the access of the tool to your scene and your game at once.
+
 ## See what is connected
 
 The planned button at the bottom right of the window shows how many AI tools are connected to

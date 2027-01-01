@@ -12,8 +12,6 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
-The pictures of editing a scene are the newest. Others can still show an older window: "Build the game…" where "Share the game…" now stands, no arrow beside Play, the tree under the name "Scene", two bars with tools above the view, or the button that brings a value back at the right of the field.
-
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 
@@ -107,9 +105,45 @@ The window belongs to the desktop, and this is how a software store can show us.
 
 ### Scene
 
-The tree "In this scene" with the list "Scenes" behind it, 3D view, inspector, assets, and the message box on a selection. One bar above the view has the tools, the axes and the steps. The eye on a row of the tree hides a thing only while you work, and players still see it. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
+The bar at the left has the places, with a line above Git, and below them the panels for the bottom. Its names come as tips, and "Show names" in the right-click menu puts them below the icons. At the top left stand Home, the project and the branch, and Checkpoints beside undo. The inspector and the agent open from the bar at the right. The tree "In this scene" has the list "Scenes" behind it. One bar above the view has the tools, the axes and the steps. The eye on a row of the tree hides a thing only while you work, and players still see it. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, DSK-7.
 
-![Scene screen: the tree with an eye on the chosen row, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
+![Scene screen: the bar with the places, the tree with an eye on the chosen row, 3D view, inspector and assets](scene.jpg)
+
+With a click on the open panel in the bar it goes away, and the view gets the room.
+
+![The same window with the bottom hidden: the 3D view is larger](view-large.jpg)
+
+### The places with their names
+
+The names are hidden at first. This is the light look on Linux, with the names shown. Requirements: DSK-7.
+
+![The bars with the names below the icons: Scene, Materials, Effects, Animation, Menus, Sound, Code, and Git below a line](bar-names.jpg)
+
+### The list of scenes
+
+Every scene of the game, where the game starts, and what is not saved. Requirements: SCN-42.
+
+![The list of scenes: each with its name, its folder or what you need to know](scenes.jpg)
+
+![Every state of the list: no scene yet, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
+
+### The menu of the project
+
+Change to another game, or open and make one. The badge has the same letters and colour as on the start screen. Requirements: PRJ-2, DSK-5.
+
+![The menu of the project: a search field, the open projects, the ones opened before, and All projects](project-menu.jpg)
+
+### The cog
+
+Settings, the look, the text size and the layout in one menu. Each entry also stands in one of the menus. Requirements: DSK-7, DSK-8.
+
+![The menu of the cog: settings, project settings, shortcuts, AI tools, theme, text size, layout and the check for updates](cog.jpg)
+
+### The terminal
+
+Your own shell in the folder of the project, the same in every place. The x ends a terminal, and the minus only hides the panel. Requirements: DSK-17.
+
+![The terminal at the bottom, with two tabs](terminal.jpg)
 
 ### How large a step is
 
@@ -194,9 +228,9 @@ A simple shape has its own colour, right below "Mesh". A click opens the colour 
 
 ### Why you cannot see something
 
-When a chosen thing cannot be seen and the app knows why, one line at the top of the inspector says it, with a button that repairs it. Without a reason there is no line. The crossed eye in the tree says "Hidden here. Players still see it". Requirements: SCN-12, SCN-37.
+When a chosen thing cannot be seen and the app knows why, one line at the bottom of the inspector says it, with a button that repairs it. No value moves for it. Without a reason there is no line. The crossed eye in the tree says "Hidden here. Players still see it". Requirements: SCN-12, SCN-37.
 
-![Why you cannot see something screen: the group Creatures is hidden, and the inspector says so, with the button Show it](why-unseen.jpg)
+![Why you cannot see something screen: the group Creatures is hidden, and the last line of the inspector says so, with the button Show it](why-unseen.jpg)
 
 ### Rare kinds of value
 
@@ -208,13 +242,13 @@ Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
 
 The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
 
-![Code screen: the built-in code editor, with the running game beside it](code.jpg)
+![Code screen: the built-in code editor with the button Ask about this, and the running game beside it](code.jpg)
 
 ### Play
 
-The running game, the console and the agent's changes. The arrow beside Play is off while the game plays. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
+The running game and the console. Yellow dots mark what the agent changed. The arrow beside Play is off while the game plays. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
 
-![Play screen: the running game, the console and the agent's changes](play.jpg)
+![Play screen: the running game and the console, and a bar that asks to keep two changed values](play.jpg)
 
 ### Ways to play
 
@@ -280,7 +314,7 @@ A card while the graphics card gets ready, which on Windows can happen at each s
 
 ### Material
 
-Material values with a live preview. Requirements: SCN-17.
+Material values with a live preview, in the place Materials. The row below the tabs leads back to the thing that you came from. Requirements: SCN-17.
 
 ![Material screen: material values with a live preview](material.jpg)
 
@@ -312,15 +346,27 @@ A model that changed in Blender. Requirements: BLN-2, BLN-5.
 
 ### Agent
 
-A task under way, with a question. Requirements: TSK-1 to TSK-4, AI-9.
+The real terminal of your AI tool, here Claude Code with a question. The line above it says what goes along with your prompt. Yellow dots and the bar over the view say what it changed. The text is an example. Requirements: TSK-1 to TSK-4, CTL-1, AI-1, AI-9.
 
-![Agent screen: a task under way, with a question](agent.jpg)
+![Agent screen: the terminal of Claude Code beside the scene, with the line With your prompt: Kestrel 41 in island.bsn](agent.jpg)
 
-### The AI waits
+### The agent in Code
 
-Only the terminal of the AI tool knows the question. Requirements: AI-9, TSK-3.
+The lines that you chose go along with the prompt. Requirements: CTL-1, COD-1.
 
-![The AI waits screen: only the terminal of the AI tool knows the question](agent-waiting.jpg)
+![The agent beside the code: three chosen lines, and the line With your prompt: energy.rs, lines 29 to 31](agent-code.jpg)
+
+### Another tool
+
+Every tool works in the same way, with a tab for each session. The text is an example. Requirements: AI-2, AI-8, AI-12.
+
+![The terminal of Codex in the same panel](agent-other-tool.jpg)
+
+### The agent large
+
+For a long talk. At the right stands what really changed, as Wrensmith measured it. Requirements: CTL-6, TSK-7.
+
+![The Agent panel over the whole window, with the view and the changes at the right](agent-large.jpg)
 
 ### Review
 
@@ -348,27 +394,27 @@ Search the scene, assets and commands. Requirements: DSK-6.
 
 ![Find screen: search the scene, assets and commands](find.jpg)
 
-### Share the game
+### Export the game
 
 Choose the system, the name and the folder. Your own system is made on this computer, and the others by your GitHub. "How to sign it" opens the guide, because signing is up to you. Requirements: SHP-1 to SHP-4, SHP-9.
 
-![Share the game screen: this computer makes the game for macOS, and your GitHub makes it for Windows and Linux](build-game.jpg)
+![Export the game screen: this computer makes the game for macOS, and your GitHub makes it for Windows and Linux](build-game.jpg)
 
-Without GitHub you can still share the game for your own system.
+Without GitHub you can still export the game for your own system.
 
-![Share the game screen without GitHub: the cards of Windows and Linux say to connect GitHub first](build-game-no-github.jpg)
+![Export the game screen without GitHub: the cards of Windows and Linux say to connect GitHub first](build-game-no-github.jpg)
 
-### The game gets ready to share
+### The export runs
 
 The steps, which you can hide. Requirements: SHP-1, DSK-10.
 
-![The game gets ready to share screen: a bar and four steps, with buttons to stop and to hide](building.jpg)
+![The export runs screen: a bar and four steps, with buttons to stop and to hide](building.jpg)
 
-### The game is ready to share
+### The game is exported
 
 Show the folder, and read how to give it to a friend. Requirements: SHP-1, SHP-3.
 
-![The game is ready to share screen: all steps are done, with a link about giving it to a friend and the button Show the folder](build-done.jpg)
+![The game is exported screen: all steps are done, with a link about giving it to a friend and the button Show the folder](build-done.jpg)
 
 ### Editor settings
 
@@ -430,15 +476,15 @@ The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ### The smallest window
 
-What stays when the window is 800 by 500 pixels. Requirements: DSK-7.
+What stays when the window is 800 by 500 pixels. The last places go behind the three dots. Requirements: DSK-7.
 
 ![The smallest window screen: what stays when the window is 800 by 500 pixels](small-window.jpg)
 
 ### Large text
 
-The editor with its text at 200%. Requirements: DSK-15.
+The editor in the smallest window with its text at 200%. One button at the top has every place with its name. Requirements: DSK-7, DSK-15.
 
-![Large text screen: the editor with its text at 200%](large-text.jpg)
+![Large text screen: the smallest window with text at 200%, and the open menu with the places](large-text.jpg)
 
 ### The Wrensmith menu on macOS
 
@@ -550,7 +596,7 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
 
-![Add while you search screen: two letters leave shapes, a camera, files of the project and the agent](add-search.jpg)
+![Add while you search screen: two letters leave shapes, a camera, files of the project, and Ask the agent](add-search.jpg)
 
 ### Create
 
@@ -566,7 +612,7 @@ Actions for the thing under the pointer, in the tree as in the 3D view. Requirem
 
 ### Several things
 
-Four things selected, with their shared values. Requirements: SCN-21, CTL-1.
+Four things selected, with the values that they share. A change goes to all four. Requirements: SCN-21.
 
 ![Several things screen: four things selected, with their shared values](several-things.jpg)
 
@@ -598,7 +644,7 @@ What makes the game slow. Requirements: SCN-16.
 
 ### Activity
 
-Background work and messages. Requirements: DSK-10, TSK-3.
+Background work and messages. An AI tool that says that it waits has a line with "Show", and you answer in its terminal. Requirements: DSK-10, TSK-3.
 
 ![Activity screen: background work and messages](activity.jpg)
 
@@ -607,6 +653,12 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 The list is the same in every window, so each line of a build names its project. Work that stops says "Stopping…" and has no button any more. What ended has the reason and one button that helps.
 
 ![The list with two builds and an update that run, and with a failed, a stopped and a finished build below them](work-states.jpg)
+
+#### Scenes that take long
+
+A scene that takes longer than 3 seconds to open or to save has a line too. Opening can be stopped. Saving cannot, because a file is saved whole or not at all. "Show" leads to the tab with the reason.
+
+![The list with a scene that opens and one that is saved, and below them scenes that were stopped, not opened, open, saved and not saved](work-scenes.jpg)
 
 #### Background work in light
 
@@ -654,9 +706,9 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 
 ### Changed elsewhere
 
-Another program changed the file of a scene, and you have work in it that is not saved. A bar above the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
+Another program changed the file of a scene, and you have work in it that is not saved. A bar over the bottom of the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
 
-![Changed elsewhere screen: a bar above the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
+![Changed elsewhere screen: a bar over the bottom of the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
 
 ![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, the smallest window, and large text with one button and a list](changed-elsewhere-states.jpg)
 
@@ -674,7 +726,7 @@ Another program changed the file of a scene, and you have work in it that is not
 
 Another program moved or deleted the file of an open scene. The app has the last copy, keeps the picture, and writes the file again when you want that. Requirements: SAV-2, SAV-4.
 
-![A bar above the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
+![A bar over the bottom of the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
 
 ![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
@@ -707,6 +759,30 @@ A busy computer or a slow disk can need more time than the look at the settings 
 A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.
 
 ![A question that shows one new line in Cargo.toml and one in src/main.rs](add-lines.jpg)
+
+### The newer library of a game
+
+A game loads its scenes with our library, and `Cargo.toml` names the version of it. When a game comes from an older Wrensmith, the page of the game says so, and Problems names it too. "Not now" changes nothing, and the page does not ask again for the same version. The version numbers are examples. Requirements: Q-13.
+
+![The page of a game from an older Wrensmith: a note with See the change and Not now, and the same words in the problems](library-older.jpg)
+
+You see the line before and after. Nothing is written before you choose "Change the line".
+
+![A question that shows the line of the library in Cargo.toml with the old and the new version](library-question.jpg)
+
+When the file changed while you looked, nothing is written, and you see the line as it is now.
+
+![The same question with a red line that says that Cargo.toml has changed and nothing was written](library-changed.jpg)
+
+After that, a button goes back to the version from before.
+
+![The page says that the game has the new version now, with a button to go back to the old one](library-given.jpg)
+
+A game from a newer Wrensmith is left alone.
+
+![The page says that a newer Wrensmith fits this game, with a button to check for updates](library-newer.jpg)
+
+![Every state of the note and the question in the dark and the light, also narrow](library-states.jpg)
 
 ### Unsaved work
 
@@ -897,11 +973,11 @@ Three results of one idea beside each other. Requirements: TSK-11, AI-8.
 
 ![Versions screen: three results of one idea beside each other](versions.jpg)
 
-### Make a model
+### A model to look at
 
-An agent makes a model in Blender. Requirements: BLN-4, BLN-5.
+A tool hands in a model that it made in Blender. You see it from all sides, beside the others or in the island, with the numbers that Wrensmith measured. It is in the game only when you put it there. Requirements: BLN-4, BLN-5.
 
-![Make a model screen: an agent makes a model in Blender](make-model.jpg)
+![A model to look at screen: a blue animal in an empty room, its triangles, height, parts and bones, and the buttons Open in Blender, Throw away and Put it in the game](model-to-look-at.jpg)
 
 ### First steps
 
@@ -962,9 +1038,15 @@ trademark check (issue #11), and the logo belongs in that check.
 
 ### Changes in Git
 
-Changed files, the parts of one file, and a commit message. Requirements: GIT-1, GIT-2, GIT-9, GIT-11.
+Git is a place of its own in the bar at the left, with the number of changed files. Changed files, the parts of one file, and a commit message. Requirements: GIT-1, GIT-2, GIT-9, GIT-11.
 
 ![Changes in Git screen: changed files, the parts of one file, and a commit message](git.jpg)
+
+### A project without Git
+
+One button to start. Requirements: GIT-1.
+
+![The place Git in a project without Git: what it is good for, and the button Start using Git](git-none.jpg)
 
 ### History
 

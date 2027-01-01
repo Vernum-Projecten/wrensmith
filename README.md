@@ -28,7 +28,7 @@
 
 </div>
 
-![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
+![Design of the main window: a bar with the places at the left, the scene tree, a 3D view of an island with creatures, the inspector and the assets](docs/design/scene.jpg)
 
 > [!IMPORTANT]
 > Version 0.1.0 is out. [Install it](docs/guide/install.md) on macOS, Windows or Linux, open your Bevy game, look around
@@ -44,7 +44,8 @@ work beside you in the same project, with your own subscription.
 
 - **A full editor.** Build scenes by hand with handles, an inspector and an asset
   browser. Everything works without AI.
-- **Select it and say it.** Click anything in the game and write what should change.
+- **Select it and say it.** Click anything in the game and tell your AI tool what should change. It knows what you
+  clicked.
 - **Proof, and a way back.** The agent plays the game and shows pictures, tests and
   changes. You keep the result or go back to the checkpoint before it.
 - **Real Rust.** Your game is an ordinary Cargo project. It builds and runs without
@@ -61,7 +62,7 @@ is very welcome.
 | | |
 | --- | --- |
 | ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review-pictures.jpg)<br>**Review** what an agent changed |
-| ![Design of the main window with four animals selected and a message box beside them](docs/design/several-things.jpg)<br>**Select** things and say what should change | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
+| ![Design of the main window with four animals selected, and the values that they share](docs/design/several-things.jpg)<br>**Select** several things and change them together | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
 | ![Design of a 2D scene: tunnels under the ground with a red creature](docs/design/scene-2d.jpg)<br>**2D scenes** in the same project | ![Design of the terrain tool: a brush raises the ground of an island](docs/design/terrain.jpg)<br>**Terrain** as a tool in the 3D view |
 
 See [all the screens](docs/design/README.md), or

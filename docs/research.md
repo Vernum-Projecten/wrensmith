@@ -914,6 +914,48 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
   little idea of what is inside.
   <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
 
+Read on 1 January 2027, for the places at the left and the project and branch at the top
+([#451](https://github.com/Vernum-Projecten/wrensmith/issues/451)):
+
+- Renzora, another editor made with Bevy, at `a5f4e40c`. It has five places: Scene, Scripting, Animation,
+  Materials and Particles. Blueprints, Debug and UI were places too, and are taken out of older saved layouts. The
+  menus of a game went into the scene.
+  <https://github.com/renzora/engine/blob/a5f4e40c/crates/renzora_shell/src/dock.rs>
+  Its code says that a document that you open brings its place, and that a place brings back the document that you
+  had open there last. That memory ends with the session.
+  <https://github.com/renzora/engine/blob/a5f4e40c/crates/renzora_shell/src/documents.rs>
+- RustRover 2026.3: the top of the window has the project and then the Git branch. The project switches to a recent
+  one, makes a new one or opens one. The branch switches, updates, commits and pushes, and took the place of the one
+  at the bottom. The same page still names a branch in the bar at the bottom. The bars at the sides have icons.
+  <https://www.jetbrains.com/help/rust/guided-tour-around-the-user-interface.html>
+- IntelliJ IDEA: a right-click on a bar at the side has "Show Tool Window Names". The page does not say whether the
+  names show from the start, and we found no such page for RustRover.
+  <https://www.jetbrains.com/help/idea/tool-windows.html>
+
+How other engines name the making of a finished game, read on 1 January 2027:
+
+- Godot: "Export", with the buttons "Export Project" and "Export All".
+  <https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html>
+- Unity 6: "Build", in the window Build Profiles of the File menu.
+  <https://docs.unity3d.com/6000.1/Documentation/Manual/build-profiles-reference.html>
+- Unreal Engine: "Package Project", in the menu Platforms.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/packaging-your-project>
+- GameMaker: "Create Executable". <https://manual.gamemaker.io/monthly/en/Introduction/Compiling.htm>
+
+How an AI tool says that it waits for the person, read on 1 January 2027:
+
+- Claude Code: the hook `Notification` with kinds such as `permission_prompt`, `idle_prompt` and `elicitation_dialog`, and the
+  hook `PermissionRequest`. <https://code.claude.com/docs/en/hooks>
+  It also tells a terminal with "OSC 7501" whether a session works, waits or is done, without a setting. We found no
+  description of that protocol itself. <https://code.claude.com/docs/en/terminal-config>
+- Codex: the hook `PermissionRequest`. <https://learn.chatgpt.com/docs/hooks>
+  Its screen can send OSC 9 or the bell for `approval-requested` and `agent-turn-complete`. A setting says whether it does
+  that always or only without the focus.
+  <https://learn.chatgpt.com/docs/config-file/config-advanced>
+- Antigravity: no hook for waiting. `Stop` says that it ended. <https://antigravity.google/docs/hooks>
+  The setting `notifications` rings the bell when it needs an approval or an answer, or ends its turn. It is off at first.
+  <https://antigravity.google/docs/cli/settings>
+
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a

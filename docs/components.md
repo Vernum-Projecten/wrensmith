@@ -62,10 +62,8 @@ Six things to know for every component:
 | Code editor | `Editor` | Completion, errors and hover are ready to fill. Lines of our own inside the code are not possible |
 | Changed code, and merging it | `Diff`, `DiffFile::parse_conflicts` | It scrolls itself, so it never stands in another scrolling area |
 | A few lines of code with a message | `DiffFile::excerpts` | |
-| Questions of an agent through our MCP server | `Questionnaire` | The talk itself is in the terminal (ADR 0003) |
-| The message box beside a selection | `Popover` with `InputGroup` | The selected things can be tokens in the text |
-| Pictures sent along | `Attachment` | Its remove button shows only under the mouse |
-| Tables, such as languages and add-ons | `DataTable` | Row heights do not follow the text size, so we pass one. `cell_label` and `cell_text` are ours |
+| The line above the terminal of the agent | A row with an icon, text and a ghost `Button` | It says what goes along with the prompt. Its height never changes |
+|| Tables, such as languages and add-ons | `DataTable` | Row heights do not follow the text size, so we pass one. `cell_label` and `cell_text` are ours |
 | Short fixed tables | `Table` | |
 | Names with values, only to read | `DescriptionList` | |
 | Lines and bars that you look at | `Chart` | No clicks and no keyboard |
