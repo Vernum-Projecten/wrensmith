@@ -17,7 +17,7 @@ use wrensmith_project::trust::FolderMark;
 use super::{
     AnyQuestion, Event, Input, Key, LoadScene, MOST_PIXELS, NamedKey, PathInProject,
     PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Reason, ReasonCode,
-    Refusal, Text, ViewSize,
+    Refusal, SceneFile, SceneState, Text, UnixMillis, ViewSize,
 };
 use crate::handshake::{Greeting, Welcome};
 use crate::wire::{read_body, write_body};
@@ -290,6 +290,31 @@ fn an_older_app_reads_a_problem_with_a_reason() -> Outcome {
     };
     let OldEvent::Problem { file, text } = read_as(&event).ok_or("not readable")?;
     assert_eq!((file, text.as_str()), (None, "too large"));
+    Ok(())
+}
+
+/// Before `saved_at` nobody told when a scene was saved.
+#[test]
+fn a_scene_from_before_its_time_was_told_still_reads() -> Outcome {
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct OldState {
+        revision: u64,
+        is_unsaved: bool,
+        file: SceneFile,
+    }
+    let old = OldState {
+        revision: 4,
+        is_unsaved: true,
+        file: SceneFile::Known,
+    };
+    let state: SceneState = read_as(&old).ok_or("not readable")?;
+    assert_eq!((state.revision, state.saved_at), (4, None));
+    let new = SceneState {
+        saved_at: Some(UnixMillis(5)),
+        ..state
+    };
+    let old: OldState = read_as(&new).ok_or("not readable by an older side")?;
+    assert!(old.revision == 4 && old.is_unsaved && old.file == SceneFile::Known);
     Ok(())
 }
 

@@ -15,7 +15,7 @@ use tracing::error;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, FileAnswer, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdited,
-    SceneFile, SceneState, StepNumber, Text,
+    SceneFile, SceneState, StepNumber, Text, UnixMillis,
 };
 use wrensmith_project::{SaveError, WrongFolder};
 #[cfg(test)]
@@ -32,8 +32,8 @@ use crate::room::Room;
 use keep::Keeper;
 pub(crate) use keep::{Came, look_for_work, name_of};
 use watch::{Seen, Watch};
-pub(crate) use worker::Wait;
 use worker::{Finished, Job, Worker};
+pub(crate) use worker::{Wait, saved_at};
 
 /// The two threads for the files of scenes.
 pub(crate) struct Disk {
@@ -266,9 +266,9 @@ impl Room {
     pub(crate) fn is_saved(
         &mut self,
         path: &PathInProject,
-        result: Result<Saved, SaveSceneError>,
+        result: Result<(Saved, Option<UnixMillis>), SaveSceneError>,
     ) -> Result<SceneState, Refusal> {
-        let saved = result.map_err(|error| match error {
+        let (saved, saved_at) = result.map_err(|error| match error {
             SaveSceneError::ChangedOutside => Refusal::FileChanged,
             SaveSceneError::Unknown(ReadError::System { source, .. })
             | SaveSceneError::Save(SaveError::Lookup { source, .. })
@@ -301,6 +301,7 @@ impl Room {
         })?;
         let noted = self.edit(path, |opened| {
             opened.scene.was_saved(saved);
+            opened.saved_at = saved_at;
             opened.file = SceneFile::Known;
             opened.came_back = opened.came_back && opened.scene.has_unsaved_edits();
             Ok::<_, ()>((opened.state(), Done::default()))
@@ -325,6 +326,7 @@ impl Room {
             number,
             known,
             look,
+            saved_at: None,
         });
     }
 
@@ -335,12 +337,17 @@ impl Room {
             number,
             known,
             look,
+            saved_at,
         } = seen;
         let mut refused = None;
         self.edit(&path, |opened| {
             // The scene was saved meanwhile, or this one is of another project. The watch looks again.
             if opened.number != number || opened.scene.known() != known {
                 return Ok::<_, ()>(((), Done::default()));
+            }
+            // Without an answer of the disk, what it said last is the best that anybody knows.
+            if look.is_ok() {
+                opened.saved_at = saved_at;
             }
             let (file, done) = match look {
                 Ok(Look::Same) => (SceneFile::Known, Done::default()),

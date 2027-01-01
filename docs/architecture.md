@@ -285,7 +285,7 @@ scene in the app today. The engine refuses these questions with `NotUnderstood`.
 use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
 (`disk/watch.rs`). A repair in one of the two belongs in the other as well. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
 `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
-`ListSteps`.
+`ListSteps`. `SceneState` says how a scene stands, also when its file was written last, by whatever program.
 
 - **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
   the text in one place.

@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 
 use tracing::error;
-use wrensmith_link::message::{PathInProject, SceneState};
+use wrensmith_link::message::{PathInProject, SceneState, UnixMillis};
 use wrensmith_project::{ProjectPath, SaveError};
 use wrensmith_scene::file::{Recovery, SaveSceneError, Saved, ToSave};
 
@@ -42,7 +42,7 @@ pub(super) enum Job {
 pub(super) enum Finished {
     Saved {
         path: PathInProject,
-        result: Result<Saved, SaveSceneError>,
+        result: Result<(Saved, Option<UnixMillis>), SaveSceneError>,
         reply: Reply<SceneState>,
     },
     Kept {
@@ -150,6 +150,11 @@ impl Wait {
     }
 }
 
+/// Asks the system when a file was written last.
+pub(crate) fn saved_at(place: &ProjectPath) -> Option<UnixMillis> {
+    UnixMillis::of(place.about().ok()?.changed?)
+}
+
 fn begin(bell: &Bell) -> Option<Running> {
     let (jobs, wanted) = channel::<Job>();
     let (tell, finished) = channel();
@@ -166,7 +171,7 @@ fn begin(bell: &Bell) -> Option<Running> {
                     to_save,
                     reply,
                 } => Finished::Saved {
-                    result: to_save.save(&place),
+                    result: to_save.save(&place).map(|saved| (saved, saved_at(&place))),
                     path,
                     reply,
                 },

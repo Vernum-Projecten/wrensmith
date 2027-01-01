@@ -58,7 +58,7 @@ pub use scene::{
     RelatedInfo, SaveScene, SceneAuthor, SceneBytes, SceneChanges, SceneCommand, SceneEdit,
     SceneEdited, SceneFile, SceneState, SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt,
     ThingContent, ThingHolder, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, Undo,
-    ValueInside, WorkFolder,
+    UnixMillis, ValueInside, WorkFolder,
 };
 pub use text::{Text, TextTooLong};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};

@@ -18,7 +18,7 @@ use std::time::Instant;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
     AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
-    SceneEdited, SceneFile,
+    SceneEdited, SceneFile, UnixMillis,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::file::{Look, look};
@@ -149,6 +149,8 @@ struct ReadScene {
     scene: OpenScene,
     came: Came,
     trouble: Option<Trouble>,
+    /// When the file was written last.
+    saved_at: Option<UnixMillis>,
 }
 
 impl Room {
@@ -447,12 +449,15 @@ impl Room {
             let place = read::find(&path, &project)?;
             let work = folder.map(|folder| disk::look_for_work(&folder, &place));
             let (back, came, trouble) = work.unwrap_or_default();
+            // Asked before the file is read: when another program writes now, the watch finds both.
+            let saved_at = disk::saved_at(&place);
             let scene = back.map_or_else(|| read::read(&place), Ok)?;
             Ok(ReadScene {
                 place,
                 scene,
                 came,
                 trouble,
+                saved_at,
             })
         };
         let reading = Reading::start(question, reply, &self.bell, read);
@@ -474,6 +479,7 @@ impl Room {
             came_back: read.came == Came::Back && read.scene.has_unsaved_edits(),
             scene: read.scene,
             file: SceneFile::Known,
+            saved_at: read.saved_at,
         });
         self.view.show(path);
         self.tell_changes(path, SceneChanges::everything());

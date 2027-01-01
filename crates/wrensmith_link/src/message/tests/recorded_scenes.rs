@@ -11,7 +11,7 @@ use super::super::{
     RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
     SceneFile, SceneState, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent,
     ThingHolder, ThingInfo, ThingMove, ThingNumber, ThingParts, ThingPlace, Things, Undo,
-    ValueInside, WorkFolder,
+    UnixMillis, ValueInside, WorkFolder,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -317,6 +317,10 @@ fn from_the_engine() -> Vec<Sample> {
         things: 214,
         ..SceneState::new(9)
     };
+    let saved = SceneState {
+        saved_at: Some(UnixMillis(1_767_225_600_123)),
+        ..SceneState::new(9)
+    };
     let files = [
         SceneFile::Known,
         SceneFile::Changed,
@@ -338,6 +342,7 @@ fn from_the_engine() -> Vec<Sample> {
     vec![
         sample("scene_changed", Kind::Event, &event(changes, state)),
         sample("scene_came", Kind::Event, &everything),
+        sample("scene_saved", Kind::Answer, &saved),
         sample("files_of_scenes", Kind::Event, &files.to_vec()),
         sample("no_such_thing", Kind::Refusal, &Refusal::NoSuchThing),
         sample("edit_refused", Kind::Refusal, &refused),

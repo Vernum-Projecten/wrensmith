@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{SceneText, StepNumber, ThingNumber};
+use super::{SceneText, StepNumber, ThingNumber, UnixMillis};
 use crate::message::PathInProject;
 
 /// Asks how a scene that is open stands.
@@ -68,6 +68,12 @@ pub struct SceneState {
     /// Whether its unsaved edits came back after a crash, until they are saved.
     #[serde(default)]
     pub came_back: bool,
+    /// When its file was written last, by whatever program, as the system says.
+    ///
+    /// It is nothing when there is no file or the disk tells no time. [`SceneFile::Gone`] says which. The
+    /// clock of a disk on the network can be another one, so this can also be a moment that did not come yet.
+    #[serde(default)]
+    pub saved_at: Option<UnixMillis>,
 }
 
 impl SceneState {
@@ -82,6 +88,7 @@ impl SceneState {
             redo: None,
             file: SceneFile::Known,
             came_back: false,
+            saved_at: None,
         }
     }
 }

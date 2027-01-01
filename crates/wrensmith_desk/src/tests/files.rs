@@ -5,11 +5,12 @@
 
 use std::fs;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_link::message::{
     AnswerFileChange, EditScene, FileAnswer, ForgetWork, LoadScene, PathInProject, ReasonCode,
     Redo, Refusal, SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo,
+    UnixMillis,
 };
 use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::{Known, Recovery, SaveSceneError};
@@ -383,6 +384,59 @@ fn a_file_that_goes_and_comes_back_asks_nobody() -> Outcome {
     place.write(door(8))?;
     app.wait("the question", |state| state.file == SceneFile::Changed)?;
     assert_eq!(app.text(), door(7), "the person decides");
+    Ok(())
+}
+
+/// Gives the file of the scene another time, as a program does that unpacks or copies it.
+fn touch(place: &Place, time: SystemTime) -> Outcome<Option<UnixMillis>> {
+    let file = fs::File::options().write(true).open(place.file())?;
+    file.set_modified(time)?;
+    written(place)
+}
+
+/// Asks the system when the file of the scene was written.
+fn written(place: &Place) -> Outcome<Option<UnixMillis>> {
+    Ok(UnixMillis::of(fs::metadata(place.file())?.modified()?))
+}
+
+#[test]
+fn a_scene_says_when_its_file_was_written() -> Outcome {
+    const DAY: Duration = Duration::from_hours(24);
+    let place = Place::with(TEXT)?;
+    let now = SystemTime::now();
+    let old = touch(&place, now - 30 * DAY)?;
+    let app = place.start()?;
+    assert!(
+        old.is_some() && app.state()?.saved_at == old,
+        "before it was opened"
+    );
+    size(&app, "2")?;
+    assert_eq!(app.state()?.saved_at, old, "an edit is no save");
+    let state = app.ask(SaveScene { scene: scene() })?;
+    assert!(state.saved_at > old && state.saved_at == written(&place)?);
+
+    // Another program saves, and the app hears of it by itself.
+    app.changes();
+    place.write(door(5))?;
+    let other = touch(&place, now - 10 * DAY)?;
+    app.wait("the other save", |state| state.saved_at == other)?;
+    assert_eq!(app.text(), door(5));
+    let heard = app.changes();
+    assert!(
+        heard.iter().any(|(_, state)| state.saved_at == other),
+        "{heard:?}"
+    );
+
+    // The clock of another computer can be ahead. The app decides what it says then.
+    let ahead = touch(&place, now + DAY)?;
+    app.wait("a time to come", |state| state.saved_at == ahead)?;
+    assert_eq!(app.state()?.file, SceneFile::Known);
+
+    fs::remove_file(place.file())?;
+    app.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(app.state()?.saved_at, None);
+    let state = app.ask(SaveScene { scene: scene() })?;
+    assert!(state.saved_at.is_some() && state.saved_at == written(&place)?);
     Ok(())
 }
 
