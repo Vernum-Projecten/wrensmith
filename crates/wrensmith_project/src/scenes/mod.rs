@@ -24,7 +24,7 @@ pub const ASSETS: &str = "assets";
 /// The ending of the name of a scene, without the dot.
 pub const ENDING: &str = "bsn";
 
-/// The endings of the name of a model that Bevy reads, without the dot.
+/// The endings of the name of a model that Bevy reads, without the dot. It knows them only in small letters.
 const MODELS: [&str; 2] = ["glb", "gltf"];
 
 /// The scenes and models of a game.
@@ -103,7 +103,7 @@ pub fn is_scene(file: &Path) -> bool {
 
 fn is_model(file: &Path) -> bool {
     let ending = file.extension();
-    ending.is_some_and(|ending| MODELS.iter().any(|it| ending.eq_ignore_ascii_case(it)))
+    ending.is_some_and(|ending| MODELS.iter().any(|it| ending == *it))
 }
 
 #[cfg(test)]
@@ -137,7 +137,8 @@ mod tests {
             "assets/levels/deep/cave.BSN",
             "assets/levels/beach.bsn",
             "assets/models/tree.gltf",
-            "assets/models/Stone.GLB",
+            "assets/models/stone.glb",
+            "assets/models/Loud.GLTF",
             "assets/models/tree.bin",
             "assets/.village.bsn",
             "assets/.trash/old.bsn",
@@ -149,7 +150,7 @@ mod tests {
             found,
             Found {
                 scenes,
-                models: paths(&["models/Stone.GLB", "models/tree.gltf"]),
+                models: paths(&["models/stone.glb", "models/tree.gltf"]),
                 ..Found::default()
             }
         );

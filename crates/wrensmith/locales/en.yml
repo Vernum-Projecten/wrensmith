@@ -1237,6 +1237,7 @@ add:
     title: "Nothing was added"
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
     scene: "The scene did not take it. Try again."
+    circle: "The scene that you chose has this scene in it, and a scene cannot be inside itself."
 
 # The tools for the handles in the 3D view.
 tools:

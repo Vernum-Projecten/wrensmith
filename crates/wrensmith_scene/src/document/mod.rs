@@ -10,9 +10,9 @@ mod tree;
 mod view;
 mod weight;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, not_yet};
+use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, PartKind, not_yet};
 
 pub use change::{Broken, Changes, PartsChanged};
 pub use tree::ThingId;
@@ -83,6 +83,20 @@ impl Document {
     pub fn thing(&self, thing: ThingId) -> Option<ThingView<'_>> {
         let is_here = self.tree.is_here(thing);
         ThingView::new(&self.tree, thing).filter(|_| is_here)
+    }
+
+    /// Returns the files of the other scenes that things start from, such as `:"tree.bsn"`, as they are written.
+    #[must_use]
+    pub fn other_scenes(&self) -> BTreeSet<String> {
+        let things = self.all_things();
+        let things = things.into_iter().filter_map(|thing| self.thing(thing));
+        let files = things.flat_map(|thing| {
+            thing.parts().filter_map(|part| match part.read()?.kind {
+                PartKind::Scene { file, .. } => Some(file.into_owned()),
+                _ => None,
+            })
+        });
+        files.collect()
     }
 
     /// Finds what the reader of Bevy 0.21 refuses in this scene, with the lines.

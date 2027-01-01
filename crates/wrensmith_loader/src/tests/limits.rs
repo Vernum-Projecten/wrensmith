@@ -4,6 +4,7 @@
 //! Scenes from somebody else that ask for too much, or for what is not theirs.
 
 use super::*;
+use crate::BsnLoaderError;
 
 /// What a scene has that only wants to be large.
 fn refused(files: &[(String, String)], first: &str) -> Result<String, Box<dyn std::error::Error>> {
@@ -30,6 +31,12 @@ fn scenes_in_a_circle_are_refused() -> Answer {
         .resource::<AssetServer>()
         .load_state(&scene);
     assert!(format!("{state:?}").contains("Circle"), "{state:?}");
+    // A person sees the path in the project, without the source that an editor has for it.
+    let circle = BsnLoaderError::Circle("project-1://levels/b.bsn".into());
+    assert_eq!(
+        circle.to_string(),
+        "the scene levels/b.bsn is inside itself"
+    );
     Ok(())
 }
 

@@ -106,6 +106,30 @@ fn a_model_and_a_scene_of_the_project_come_into_an_empty_scene(cx: &mut TestAppC
     });
 }
 
+/// Each would need the other one first, and the game would show neither.
+#[gpui_kit::test]
+fn a_scene_that_has_this_one_in_it_is_refused_with_a_reason(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn", "town.bsn"]);
+    write(
+        &folder.join("assets/town.bsn"),
+        "#Town Children [ #Herd :\"herd.bsn\" ]",
+    )
+    .unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    open_add(window, cx);
+    wait_without("still looks for the files", cx);
+    for key in ["t", "o", "w", "n"] {
+        press(window, key, cx);
+    }
+    wait_words("town.bsn", cx);
+    press(window, "enter", cx);
+    wait_words("a scene cannot be inside itself", cx);
+    wait_without("herd.bsn, Not saved yet", cx);
+}
+
 /// People know these things by other names.
 #[gpui_kit::test]
 fn the_search_knows_the_names_of_other_programs(cx: &mut TestAppContext) {

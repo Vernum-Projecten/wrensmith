@@ -74,7 +74,8 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 ## Add
 
 What you add stands where you look, and is selected. The + in the tree "In this scene" opens a window
-with the same things in groups, with pictures and a search field. It offers what fits the scene.
+with the same things in groups, with pictures and a search field. It offers what fits the scene. The list with the
+search field is built, and the groups with pictures come in 0.3.0.
 
 | Item | For | Phase |
 | --- | --- | --- |

@@ -34,6 +34,7 @@ use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
 use crate::palette;
 use crate::project::Project;
+use crate::tasks;
 use crate::theme::{TextSizes, scaled};
 use files::{File, Files};
 use things::{Ground, Group, Thing};
@@ -123,9 +124,8 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     let files = cx.new(|_| None);
     if let Some(game) = project.read(cx).game_folder() {
         let (of, found) = (scene.clone(), files.downgrade());
-        let look = cx
-            .background_executor()
-            .spawn(async move { files::find(&game, &of) });
+        let look = move || files::find(&game, &of);
+        let look = tasks::on_own_thread("files to add", look, cx);
         cx.spawn(async move |cx| {
             let now = look.await;
             // Fails when the list closed in the meantime.
@@ -318,6 +318,18 @@ async fn bring_and_edit(chosen: &Chosen, target: &Target, cx: &AsyncApp) -> Resu
         if let Err(error) = brought {
             tracing::warn!(%error, "the shapes did not get into the project");
             return Err(Text::new("add.failed.file"));
+        }
+    }
+    if let Chosen::File(file) = chosen
+        && let Some(game) = target.project.read_with(cx, |it, _| it.game_folder())
+    {
+        let (file, scene) = (file.clone(), target.scene.clone());
+        let look = move || file.has_in_it(&game, &scene);
+        if cx
+            .update(|cx| tasks::on_own_thread("scenes in a scene", look, cx))
+            .await
+        {
+            return Err(Text::new("add.failed.circle"));
         }
     }
     let opened = target

@@ -181,7 +181,8 @@ Save, Undo and Redo are in the menus, in the bar at the top, and on their usual 
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
 fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. A file that is no scene any more has that button too. "Save all" in the File menu writes every open
+writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
+too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
 
 A tab with unsaved work has a dot before its name. Before such a tab, its project, the app or a restart for a new
@@ -346,12 +347,13 @@ bottom.
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
   them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
   and a tool for tiles takes the place of terrain.
-- **The add window** has groups at the left and pictures at the right. It keeps its size,
-  however much there is to add. Typing turns it into one list of matches.
-  Today it is that list, with a heading for each group: eight shapes, three lights, a camera, and the models and other
-  scenes of the project. They are for a scene in 3D. Enter puts the thing where the middle of the view meets the ground,
+- **The add window** opens with groups at the left and pictures at the right. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
+  The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
+  scenes of the project. They are for a scene in 3D. A scene that has the open one in it is refused with the reason,
+  because no scene can be inside itself. Enter puts the thing where the middle of the view meets the ground,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
-  button that opens the list. The pictures come with the assets panel, which makes them.
+  button that opens the list.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
