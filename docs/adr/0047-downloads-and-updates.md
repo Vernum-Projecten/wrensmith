@@ -311,6 +311,9 @@ shows a bar without a button then, so a person cannot stop it.
   no longer be installed, and an old entry stays in the list of apps. The next version is then installed and
   works, but `msiexec` ends with 1603, as if it had failed, because it cannot remove that entry. So a 1603 alone
   does not say that the old version is still there. Nothing of ours runs that late.
+- **Both programs have their version inside.** Windows Installer would otherwise go by the dates of the installed files,
+  and could keep an old engine beside a new app. [Releasing](../releasing.md#the-number-of-a-version) says how a version
+  is counted.
 - **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
   installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
   checks our signature first. Who downloads by hand has only the checksum until the package is signed

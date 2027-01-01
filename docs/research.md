@@ -1582,6 +1582,13 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   the signature of the whole package has to do it (issue 31).
   <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
   <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- During an update, Windows Installer keeps an installed file without a version when it was modified after it was
+  made. A file with a version replaces one without, and a higher version a lower one. A companion file is left out
+  only when the installed parent has a higher version. The version of a file is four numbers up to 65,535, and the one
+  of a package has three that count, up to 255, 255 and 65,535.
+  <https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/productversion>
+  <https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource> (2027-01-01)
 - An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
   deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
 - GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
