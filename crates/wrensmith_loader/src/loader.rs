@@ -7,11 +7,12 @@ use std::any::TypeId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, AssetPath, AssetServer, LoadContext, ReflectAsset, ReflectHandle};
 use bevy::ecs::reflect::AppTypeRegistry;
+use bevy::ecs::resource::Resource;
 use bevy::ecs::world::{FromWorld, World};
 use bevy::reflect::TypePath;
 use bevy::scene::ScenePatch;
@@ -28,11 +29,25 @@ use crate::values::Files;
 /// Files stand at most so deep inside each other.
 const DEEPEST: usize = 64;
 
+/// The asset server, for those that it holds itself, such as a loader. With the server in them, both would stay when
+/// their `App` goes.
+#[derive(Resource)]
+struct Server(Arc<AssetServer>);
+
+/// Returns the asset server for something that the server holds. It is gone when its `App` is.
+pub fn server_of(world: &mut World) -> Weak<AssetServer> {
+    if world.get_resource::<Server>().is_none() {
+        let server = world.resource::<AssetServer>().clone();
+        world.insert_resource(Server(Arc::new(server)));
+    }
+    Arc::downgrade(&world.resource::<Server>().0)
+}
+
 /// Loads a `.bsn` file as a [`ScenePatch`].
 #[derive(TypePath)]
 pub struct BsnLoader {
     registry: AppTypeRegistry,
-    server: AssetServer,
+    server: Weak<AssetServer>,
     keeps_unknown_lists: bool,
     stays_in_the_source: bool,
 }
@@ -59,12 +74,18 @@ impl BsnLoader {
         self
     }
 
-    fn files_of(&self, scene: &AssetPath<'static>) -> Files {
-        if self.stays_in_the_source {
-            Files::in_source(self.server.clone(), scene.source().clone_owned())
+    fn files_of(&self, scene: &AssetPath<'static>) -> Result<Files, BsnLoaderError> {
+        let server = self.server()?;
+        Ok(if self.stays_in_the_source {
+            Files::in_source(server, scene.source().clone_owned())
         } else {
-            Files::new(self.server.clone())
-        }
+            Files::new(server)
+        })
+    }
+
+    fn server(&self) -> Result<AssetServer, BsnLoaderError> {
+        let server = self.server.upgrade().ok_or(BsnLoaderError::Over)?;
+        Ok((*server).clone())
     }
 }
 
@@ -78,7 +99,7 @@ impl FromWorld for BsnLoader {
     fn from_world(world: &mut World) -> Self {
         Self {
             registry: world.resource::<AppTypeRegistry>().clone(),
-            server: world.resource::<AssetServer>().clone(),
+            server: server_of(world),
             keeps_unknown_lists: false,
             stays_in_the_source: false,
         }
@@ -107,6 +128,9 @@ pub enum BsnLoaderError {
     /// With the scenes in it, it is more than a program can hold.
     #[error(transparent)]
     TooLarge(#[from] TooLarge),
+    /// The `App` is gone.
+    #[error("the program ended")]
+    Over,
 }
 
 impl AssetLoader for BsnLoader {
@@ -124,10 +148,10 @@ impl AssetLoader for BsnLoader {
         reader.read_to_end(&mut bytes).await?;
         let path = context.path().clone_owned();
         let sources = self.read_all(&path, bytes, context).await?;
-        let no_loader = self.kinds_without_loader().await;
+        let no_loader = self.kinds_without_loader().await?;
         let flat = {
             let registry = self.registry.read();
-            Flat::of(&path, &sources, &registry, self.files_of(&path), no_loader)?
+            Flat::of(&path, &sources, &registry, self.files_of(&path)?, no_loader)?
         };
         tell(&path, &flat.left_out);
         Ok(ScenePatch {
@@ -186,12 +210,13 @@ impl BsnLoader {
             if sources.contains_key(&base) {
                 continue;
             }
+            let files = self.files_of(&base)?;
             let read = self.read_other(&base, context).await;
             let source = read.unwrap_or_else(|(problem, is_missing)| {
                 let left_out = LeftOut {
                     file,
                     line,
-                    what: self.files_of(&base).as_written(&base).to_string(),
+                    what: files.as_written(&base).to_string(),
                     why: Why::Scene(problem),
                     times: 1,
                 };
@@ -213,7 +238,8 @@ impl BsnLoader {
     }
 
     /// Finds the kinds of files that nothing in this program loads. Bevy ends a program that asks for one.
-    async fn kinds_without_loader(&self) -> HashSet<TypeId> {
+    async fn kinds_without_loader(&self) -> Result<HashSet<TypeId>, BsnLoaderError> {
+        let server = self.server()?;
         let asked: BTreeSet<TypeId> = {
             let registry = self.registry.read();
             let handles = registry.iter_with_data::<ReflectHandle>();
@@ -224,12 +250,12 @@ impl BsnLoader {
         };
         let mut missing = HashSet::new();
         for kind in asked {
-            let loader = self.server.get_asset_loader_with_asset_type_id(kind);
+            let loader = server.get_asset_loader_with_asset_type_id(kind);
             if loader.await.is_err() {
                 missing.insert(kind);
             }
         }
-        missing
+        Ok(missing)
     }
 
     /// Reads a scene in a scene. A problem comes with whether the file itself did not come.
@@ -251,7 +277,7 @@ impl BsnLoader {
             path,
             text,
             &registry,
-            &self.files_of(path),
+            &self.files_of(path)?,
             self.keeps_unknown_lists,
         )?)
     }

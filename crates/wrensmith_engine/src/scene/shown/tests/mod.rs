@@ -10,7 +10,8 @@ mod places;
 use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Once, OnceLock};
+use std::sync::{Arc, Once, OnceLock};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use bevy::app::App;
@@ -20,7 +21,7 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
-use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::reflect::Reflect;
@@ -251,6 +252,23 @@ fn named(app: &App, name: &str) -> ThingId {
 
 fn entity(app: &App, thing: ThingId) -> Entity {
     app.world().resource::<ShownScene>().things[&thing]
+}
+
+/// A test makes thousands of engines, and each one that stayed took half a megabyte.
+#[test]
+fn nothing_is_left_when_an_engine_goes() {
+    let mut app = app();
+    add(app.world_mut(), opened(&path(), &text()));
+    app.update();
+    let registry = app.world().resource::<AppTypeRegistry>();
+    let registry = Arc::downgrade(&registry.internal);
+    drop(app);
+    let begun = Instant::now();
+    // A thread can still be at the end of its work.
+    while registry.strong_count() > 0 {
+        assert!(begun.elapsed() < desk::LONG, "something keeps the engine");
+        thread::sleep(Duration::from_millis(1));
+    }
 }
 
 #[test]
