@@ -33,12 +33,16 @@ environment. The updater verifies a signature made with a separate key.
 | Do the `.dmg`, the app and both programs have our signature and the time of Apple? | Yes, `codesign` |
 | Did Apple look at it, and is the ticket in the `.dmg`, in the app and in the app of the `.tar.gz`? | Yes, `spctl` and `stapler` |
 | Does Gatekeeper take it with the mark of a download? | Yes, "Notarized Developer ID" |
-| Which entitlements does the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) need? | None to start the app and to draw scenes |
+| Which entitlements does the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) need? | None, also not to build a game and play it |
 | Does the app start in a folder with a space and "ü"? | Yes |
 | Does the signed engine draw there? | Yes, 18 of our engine tests used it |
 
-A person still has to look at the window of the `.dmg`, at what macOS says at the first double-click on a Mac that
-never saw the app, and at a game that the signed app builds and plays. The last one can still need an entitlement.
+The game came a day later: a [trial release](https://github.com/Vernum-Projecten/wrensmith/actions/runs/53074253384) of
+`46f8af11` signed the app without an entitlement. On a computer of GitHub that app opened a new project, built its game
+and played it.
+
+A person still has to look at the window of the `.dmg`, and at what macOS says at the first double-click on a Mac that
+never saw the app.
 
 ## Consequences
 
