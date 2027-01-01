@@ -208,6 +208,20 @@ pub enum ThingPlace {
     LastIn(ThingHolder),
 }
 
+/// Puts things in another place of the tree, as one step of undo. They stay where they are in the world, so going into
+/// another thing needs the 3D view.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PlaceThings {
+    /// The file of the scene.
+    pub scene: PathInProject,
+    /// The things. One that is in another one of them goes along with that one.
+    pub things: Vec<ThingNumber>,
+    /// Where they go.
+    pub place: ThingPlace,
+    /// Who does it.
+    pub author: SceneAuthor,
+}
+
 /// What can hold things.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

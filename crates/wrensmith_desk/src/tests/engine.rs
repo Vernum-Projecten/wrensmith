@@ -121,6 +121,16 @@ impl FakeEngine {
     }
 }
 
+/// Selects things when the copy has all of them.
+fn select(what: SelectWhat, copy: &Copy) -> Option<Selection> {
+    let (_, _, document) = copy.shown.as_ref()?;
+    let has = |thing: &ThingNumber| document.thing(ThingId::from_number(thing.0)).is_some();
+    match what {
+        SelectWhat::Things(things) if things.iter().all(has) => Some(Selection::new(things)),
+        _ => None,
+    }
+}
+
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
     let (mut kept, mut held) = (Vec::new(), Vec::new());
     let (mut ends_held, mut follows) = (Vec::new(), None);
@@ -189,17 +199,20 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                     reply.refuse(Refusal::OtherVersion);
                 }
             }
-            Asked::Select(question, reply) => {
-                let document = copy.shown.as_ref().map(|(_, _, document)| document);
-                let has = |thing: &ThingNumber| {
-                    document.is_some_and(|it| it.thing(ThingId::from_number(thing.0)).is_some())
-                };
-                match question.what {
-                    SelectWhat::Things(things) if things.iter().all(has) => {
-                        reply.give(Selection::new(things));
-                    }
-                    _ => reply.refuse(Refusal::NoSuchThing),
-                }
+            Asked::Select(question, reply) => match select(question.what, &copy) {
+                Some(selected) => reply.give(selected),
+                None => reply.refuse(Refusal::NoSuchThing),
+            },
+            Asked::FindPlacesIn(question, reply) => {
+                let places = question.things.iter().map(|thing| ThingAt {
+                    thing: *thing,
+                    translation: Some([5.0, 0.0, 0.0]),
+                    rotation: None,
+                    scale: None,
+                });
+                let mut found = FoundPlaces::default();
+                found.places = places.collect();
+                reply.give(found);
             }
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),
             Asked::CompleteValues(question, reply) => {

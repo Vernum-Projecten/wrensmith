@@ -34,7 +34,7 @@ use crate::project::{Asker, Opened, ProjectNumber, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
 use edits::{Asking, Editing};
-use moving::Moving;
+use moving::{Moving, Wanted};
 use reading::{Read, Reading};
 
 /// Something that somebody wants, with the project that is meant.
@@ -327,7 +327,12 @@ impl Room {
             }
             Asked::MoveThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
-                    self.go_on_moving(Moving::new(question, reply));
+                    self.go_on_moving(Moving::new(Wanted::By(question), reply));
+                }
+            }
+            Asked::PlaceThings(question, reply) => {
+                if let Some(reply) = wanted(reply) {
+                    self.go_on_moving(Moving::new(Wanted::To(question), reply));
                 }
             }
             Asked::Undo(question, reply) => answer(reply, || {
@@ -348,6 +353,9 @@ impl Room {
             }
             Asked::ReadThing(question, reply) => {
                 answer(reply, || looks::read_thing(&self.scenes, &question));
+            }
+            Asked::ReadTree(question, reply) => {
+                answer(reply, || looks::read_tree(&self.scenes, &question));
             }
             Asked::CopyThings(question, reply) => {
                 answer(reply, || looks::copy_things(&self.scenes, &question));
@@ -544,6 +552,7 @@ const fn only_looks(wish: &Wish) -> bool {
             Asked::LookAtScene(..)
                 | Asked::ListThings(..)
                 | Asked::ReadThing(..)
+                | Asked::ReadTree(..)
                 | Asked::CopyThings(..)
                 | Asked::ListSteps(..)
         )

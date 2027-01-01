@@ -31,7 +31,7 @@ pub(super) fn things(numbers: &[ThingNumber]) -> Vec<ThingId> {
     numbers.iter().copied().map(thing).collect()
 }
 
-const fn number(thing: ThingId) -> ThingNumber {
+pub(super) const fn number(thing: ThingId) -> ThingNumber {
     ThingNumber(thing.number())
 }
 
@@ -144,7 +144,7 @@ fn way(field: &SceneText) -> Result<FieldPath, Trouble> {
     })
 }
 
-fn place(wanted: ThingPlace) -> Option<Place> {
+pub(super) fn place(wanted: ThingPlace) -> Option<Place> {
     Some(match wanted {
         ThingPlace::Before(before) => Place::Before(thing(before)),
         ThingPlace::After(after) => Place::After(thing(after)),

@@ -4,8 +4,8 @@
 //! Looks into the scenes that are open. All of it works with memory.
 
 use wrensmith_link::message::{
-    CopiedThings, CopyThings, ListSteps, ListThings, PathInProject, ReadThing, Refusal, SceneState,
-    Steps, ThingContent, ThingHolder, ThingNumber, Things,
+    CopiedThings, CopyThings, ListSteps, ListThings, PathInProject, ReadThing, ReadTree, Refusal,
+    SceneState, Steps, ThingContent, ThingHolder, ThingInTree, ThingNumber, Things,
 };
 use wrensmith_scene::{Document, ThingView};
 
@@ -55,6 +55,27 @@ pub(super) fn list_things(scenes: &Scenes, question: &ListThings) -> Result<Thin
 pub(super) fn read_thing(scenes: &Scenes, question: &ReadThing) -> Result<ThingContent, Refusal> {
     let document = opened(scenes, &question.scene)?.scene.document();
     find(document, question.thing).map(|view| words::content(&view))
+}
+
+pub(super) fn read_tree(scenes: &Scenes, question: &ReadTree) -> Result<Vec<ThingInTree>, Refusal> {
+    let document = opened(scenes, &question.scene)?.scene.document();
+    let mut tree = Vec::new();
+    // Without a call in a call, because a file can have its things very deep.
+    let mut waiting: Vec<_> = document.things().map(|view| (0, view)).collect();
+    waiting.reverse();
+    while let Some((depth, view)) = waiting.pop() {
+        let info = words::info(&view);
+        tree.push(ThingInTree { depth, info });
+        let first = waiting.len();
+        for list in view.lists() {
+            let inside = list.things().map(|view| (depth.saturating_add(1), view));
+            waiting.extend(inside);
+        }
+        if let Some(inside) = waiting.get_mut(first..) {
+            inside.reverse();
+        }
+    }
+    Ok(tree)
 }
 
 pub(super) fn copy_things(scenes: &Scenes, question: &CopyThings) -> Result<CopiedThings, Refusal> {

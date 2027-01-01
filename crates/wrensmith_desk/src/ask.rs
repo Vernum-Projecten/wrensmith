@@ -8,8 +8,8 @@ use std::fmt;
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
     AnswerFileChange, CopiedThings, CopyThings, Done, EditScene, ForgetWork, GoToStep, ListSteps,
-    ListThings, LoadScene, Loaded, LookAtScene, MoveThings, ReadThing, Redo, Refusal, SaveScene,
-    SceneEdited, SceneState, Steps, ThingContent, Things, Undo,
+    ListThings, LoadScene, Loaded, LookAtScene, MoveThings, PlaceThings, ReadThing, ReadTree, Redo,
+    Refusal, SaveScene, SceneEdited, SceneState, Steps, ThingContent, ThingInTree, Things, Undo,
 };
 
 use crate::project::UnsavedScene;
@@ -190,6 +190,7 @@ questions! {
     LoadScene => Loaded,
     EditScene => SceneEdited,
     MoveThings => SceneEdited,
+    PlaceThings => SceneEdited,
     Undo => SceneEdited,
     Redo => SceneEdited,
     GoToStep => SceneEdited,
@@ -198,6 +199,7 @@ questions! {
     AnswerFileChange => SceneEdited,
     ListThings => Things,
     ReadThing => ThingContent,
+    ReadTree => Vec<ThingInTree>,
     CopyThings => CopiedThings,
     ListSteps => Steps,
     ForgetWork => Done,

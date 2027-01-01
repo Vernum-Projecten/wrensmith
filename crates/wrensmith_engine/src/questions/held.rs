@@ -7,8 +7,10 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
-    Asked, Done, FindPlaces, FollowDrag, FoundPlaces, ReadValues, Refusal,
+    Asked, Done, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ReadValues, Refusal,
+    ThingNumber,
 };
+use wrensmith_scene::ThingId;
 
 use super::{answer, viewing, wanted};
 use crate::scene::Files;
@@ -57,6 +59,7 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
             Ok(Done::new())
         }),
         Asked::FindPlaces(question, reply) => answer(reply, || find_places(world, &question)),
+        Asked::FindPlacesIn(question, reply) => answer(reply, || find_places_in(world, &question)),
         // The main loop answers `End`.
         asked => asked.refuse(Refusal::NotUnderstood),
     }
@@ -96,5 +99,16 @@ pub(crate) fn find_places(
     )?;
     let mut found = FoundPlaces::default();
     found.places = group.places(by);
+    Ok(found)
+}
+
+fn find_places_in(world: &World, question: &FindPlacesIn) -> Result<FoundPlaces, Refusal> {
+    if !scene::has_version(world, &question.scene, question.version) {
+        return Err(Refusal::OtherVersion);
+    }
+    let id = |thing: &ThingNumber| ThingId::from_number(thing.0);
+    let things: Vec<_> = question.things.iter().map(id).collect();
+    let mut found = FoundPlaces::default();
+    found.places = tools::places_in(world, &things, question.inside.as_ref().map(id));
     Ok(found)
 }

@@ -46,6 +46,22 @@ pub struct ThingInfo {
     pub lists: Vec<RelatedInfo>,
 }
 
+/// Asks for everything in a scene at once, for its tree.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ReadTree {
+    /// The file of the scene.
+    pub scene: PathInProject,
+}
+
+/// A thing in the tree of its scene.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ThingInTree {
+    /// How many things it is in. It is in the last one before it that has one less.
+    pub depth: u32,
+    /// The thing.
+    pub info: ThingInfo,
+}
+
 /// A list of things that belong to another thing.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RelatedInfo {

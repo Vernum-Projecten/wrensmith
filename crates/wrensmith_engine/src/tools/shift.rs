@@ -264,6 +264,46 @@ impl Start {
     }
 }
 
+/// Returns the places that things need inside another one, or at the top, to stay where they are in the world. What
+/// changes nothing is left out.
+///
+/// A turned thing in one that is scaled unevenly only comes near to it, because `Transform` of Bevy has no slanted
+/// edges.
+pub(crate) fn places_in(
+    world: &World,
+    things: &[ThingId],
+    inside: Option<ThingId>,
+) -> Vec<ThingAt> {
+    let shown = world.resource::<ShownScene>();
+    let aside = Aside::new();
+    let standing = Standing {
+        shown,
+        aside: &aside,
+    };
+    // What has no place of its own, such as a thing that only holds others, moves nothing.
+    let inside = inside.and_then(|inside| standing.global(inside));
+    let inside = inside.unwrap_or_default();
+    let places = things.iter().filter_map(|thing| {
+        // One that is in another one of them goes along with that one.
+        let mut around = standing.around(*thing).skip(1);
+        if around.any(|owner| things.contains(&owner)) {
+            return None;
+        }
+        let now = standing.place(*thing)?;
+        let new = standing.global(*thing)?.reparented_to(&inside);
+        let place = ThingAt {
+            thing: ThingNumber(thing.number()),
+            translation: (!new.translation.abs_diff_eq(now.translation, 1e-5))
+                .then(|| tidy(new.translation).to_array()),
+            rotation: (new.rotation.angle_between(now.rotation) > 1e-3)
+                .then(|| new.rotation.to_array()),
+            scale: (!new.scale.abs_diff_eq(now.scale, 1e-5)).then(|| tidy(new.scale).to_array()),
+        };
+        new.is_finite().then_some(place)
+    });
+    places.collect()
+}
+
 /// Leaves out the noise of the arithmetic, such as in 0.50000006. A hundredth of a millimetre is
 /// far below what the view can show.
 fn tidy(value: Vec3) -> Vec3 {

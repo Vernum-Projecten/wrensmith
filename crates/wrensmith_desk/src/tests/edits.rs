@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, ListSteps, ListThings, ReadThing, Reason, ReasonCode, Redo,
-    Refusal, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text, ThingHolder, ThingNumber,
-    ThingPlace, Undo,
+    CopyThings, EditScene, GoToStep, ListSteps, ListThings, PlaceThings, ReadThing, ReadTree,
+    Reason, ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text,
+    ThingHolder, ThingNumber, ThingPlace, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
@@ -294,5 +294,50 @@ fn long_lists_come_in_pieces() -> Outcome {
         }
     }
     assert_eq!(found, 2500);
+    Ok(())
+}
+
+/// Returns the names in the tree, each with a dot for each thing that it is in.
+fn tree(app: &App) -> Outcome<Vec<String>> {
+    let things = app.ask(ReadTree { scene: scene() })?.into_iter();
+    let names = things.map(|thing| {
+        let name = thing.info.name;
+        let name = name.map(wrensmith_link::message::SceneText::into_string);
+        let dots = ".".repeat(usize::try_from(thing.depth).expect("a few"));
+        format!("{dots}{}", name.unwrap_or_default())
+    });
+    Ok(names.collect())
+}
+
+#[test]
+fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [house, door, window, sun] = [0, 1, 2, 3].map(|at| all[at].info.thing);
+    let goes = |things: &[ThingNumber], place| PlaceThings {
+        scene: scene(),
+        things: things.to_vec(),
+        place,
+        author: SceneAuthor::Person,
+    };
+    assert_eq!(tree(&app)?, ["House", ".Door", ".Window", "Sun"]);
+    // Another order changes no place, so nobody asks the engine.
+    app.ask(goes(&[window], ThingPlace::Before(door)))?;
+    assert_eq!(tree(&app)?, ["House", ".Window", ".Door", "Sun"]);
+    let into = goes(&[sun], ThingPlace::LastIn(children(house)));
+    let (_, code, _) = refused(app.ask(into.clone()));
+    assert_eq!(code, ReasonCode::ViewHasToRun);
+
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    app.ask(into)?;
+    assert_eq!(tree(&app)?, ["House", ".Window", ".Door", ".Sun"]);
+    assert!(app.text().contains("x: 5.0"), "{}", app.text());
+    app.ask(Undo { scene: scene() })?;
+    assert_eq!(tree(&app)?, ["House", ".Window", ".Door", "Sun"]);
+    assert!(!app.text().contains("x: 5.0"));
+    let (_, code, _) = refused(app.ask(goes(&[house], ThingPlace::LastIn(children(door)))));
+    assert_eq!(code, ReasonCode::IntoItself);
     Ok(())
 }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Moving things together, as the handles do. Where they come to stand depends on what they are in, and
-//! only the engine knows that.
+//! Moving things together, as the handles do, and putting them into another thing. Where they come to stand depends on
+//! what they are in, and only the engine knows that.
 
 use std::task::{Poll, Waker};
 use std::time::Instant;
@@ -11,9 +11,10 @@ use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    FindPlaces, MoveThings, ReasonCode, Refusal, SceneEdited, Text, ThingAt,
+    FindPlaces, FindPlacesIn, FoundPlaces, MoveThings, PathInProject, PlaceThings, Reason,
+    ReasonCode, Refusal, SceneAuthor, SceneEdited, Text,
 };
-use wrensmith_scene::{Command, CommandError, Gesture};
+use wrensmith_scene::{Command, CommandError, Document, Edit, Gesture, Holder, Place, ThingId};
 
 use super::edits::answer;
 use super::words;
@@ -25,10 +26,71 @@ use crate::view::Places;
 /// How often the engine is asked. The first time its copy can be old, or the scene changes meanwhile.
 const TRIES: u8 = 2;
 
+/// What somebody wants with things.
+#[derive(Debug)]
+pub(super) enum Wanted {
+    By(MoveThings),
+    To(PlaceThings),
+}
+
+impl Wanted {
+    const fn scene(&self) -> &PathInProject {
+        match self {
+            Self::By(question) => &question.scene,
+            Self::To(question) => &question.scene,
+        }
+    }
+
+    const fn author(&self) -> &SceneAuthor {
+        match self {
+            Self::By(question) => &question.author,
+            Self::To(question) => &question.author,
+        }
+    }
+
+    /// Returns what makes one step of undo out of several moves, such as a key that stays down.
+    const fn gesture(&self) -> Option<u64> {
+        match self {
+            Self::By(question) => question.gesture,
+            Self::To(_) => None,
+        }
+    }
+
+    /// Returns the edit that puts the things somewhere else, and what they are in then.
+    fn goes(&self, document: &Document) -> Result<Option<(Edit, Option<ThingId>)>, Refusal> {
+        let Self::To(question) = self else {
+            return Ok(None);
+        };
+        let place = words::place(question.place.clone()).ok_or(Refusal::NotUnderstood)?;
+        let inside = match &place {
+            Place::Before(thing) | Place::After(thing) => owner(document, *thing),
+            Place::FirstIn(Holder::Thing { thing, .. })
+            | Place::LastIn(Holder::Thing { thing, .. }) => Some(*thing),
+            Place::FirstIn(Holder::Top) | Place::LastIn(Holder::Top) => None,
+        };
+        let things = words::things(&question.things);
+        Ok(Some((Edit::Move { things, place }, inside)))
+    }
+
+    /// Whether the things only get another order, which needs no engine.
+    fn stays_in_its_list(&self, room: &Room) -> bool {
+        let Some(opened) = room.scenes.get(self.scene()) else {
+            return false;
+        };
+        let document = opened.scene.document();
+        matches!(self.goes(document), Ok(Some((Edit::Move { things, .. }, inside)))
+            if things.iter().all(|thing| owner(document, *thing) == inside))
+    }
+}
+
+fn owner(document: &Document, thing: ThingId) -> Option<ThingId> {
+    Some(document.thing(thing)?.owner()?.0)
+}
+
 /// Things that move as soon as the engine says where to.
 #[derive(Debug)]
 pub(super) struct Moving {
-    question: MoveThings,
+    question: Wanted,
     reply: Reply<SceneEdited>,
     /// The places on their way, for this version of the scene.
     asked: Option<(Places, u64)>,
@@ -38,7 +100,7 @@ pub(super) struct Moving {
 }
 
 impl Moving {
-    pub(super) fn new(question: MoveThings, reply: Reply<SceneEdited>) -> Self {
+    pub(super) fn new(question: Wanted, reply: Reply<SceneEdited>) -> Self {
         Self {
             question,
             reply,
@@ -51,6 +113,12 @@ impl Moving {
     /// Goes on as far as it can. Returns this again while the engine works.
     pub(super) fn look(mut self, room: &mut Room, bell: &Waker) -> Option<Self> {
         if self.reply.is_cancelled() {
+            return None;
+        }
+        // Another order in the same list changes no place.
+        if self.asked.is_none() && self.question.stays_in_its_list(room) {
+            let done = run(room, &self.question, &FoundPlaces::default());
+            self.reply.send(done.map_err(Into::into));
             return None;
         }
         loop {
@@ -74,14 +142,14 @@ impl Moving {
                 Poll::Ready(answer) => answer,
             };
             let shown = room.view.shown();
-            let is_new = shown == Some((&self.question.scene, *version));
+            let is_new = shown == Some((self.question.scene(), *version));
             self.asked = None;
             match answer {
                 // A file changed, or the person moved something.
                 Ok(_) if !is_new && self.tries < TRIES => {}
                 Ok(found) if is_new => {
                     self.reply
-                        .send(move_to(room, &self.question, &found.places).map_err(Into::into));
+                        .send(run(room, &self.question, &found).map_err(Into::into));
                     return None;
                 }
                 Err(AskError::Refused(Refusal::OtherVersion)) if self.tries < TRIES => {}
@@ -106,24 +174,31 @@ impl Moving {
 
     /// Asks the engine as soon as it has every change. Returns whether it is asked.
     fn ask(&mut self, room: &Room) -> Result<bool, Refusal> {
-        let question = &self.question;
-        room.scenes
-            .get(&question.scene)
-            .ok_or(Refusal::SceneNotOpen)?;
+        let scene = self.question.scene();
+        let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
         let (shown, version) = room.view.shown().ok_or(Refusal::NotInView)?;
-        if *shown != question.scene {
+        if shown != scene {
             return Err(Refusal::NotInView);
         }
         if room.view.engine().is_some() && !room.view.has_sent_all() {
             return Ok(false);
         }
-        let asked = room.view.find(FindPlaces {
-            scene: question.scene.clone(),
-            version,
-            things: question.things.clone(),
-            by: question.by,
-            space: question.space,
-        });
+        let goes = self.question.goes(opened.scene.document())?;
+        let asked = match &self.question {
+            Wanted::By(question) => room.view.find(FindPlaces {
+                scene: scene.clone(),
+                version,
+                things: question.things.clone(),
+                by: question.by,
+                space: question.space,
+            }),
+            Wanted::To(question) => room.view.find(FindPlacesIn {
+                scene: scene.clone(),
+                version,
+                things: question.things.clone(),
+                inside: goes.and_then(|(_, inside)| inside).map(words::number),
+            }),
+        };
         self.asked = Some((asked.ok_or_else(view_has_to_run)?, version));
         self.since = Instant::now();
         self.tries = self.tries.saturating_add(1);
@@ -131,16 +206,22 @@ impl Moving {
     }
 }
 
-fn move_to(
-    room: &mut Room,
-    question: &MoveThings,
-    places: &[ThingAt],
-) -> Result<SceneEdited, Refusal> {
-    let author = words::author(&question.author).ok_or(Refusal::NotUnderstood)?;
-    let done = room.edit(&question.scene, |opened| {
-        let edits = drag::edits(opened.scene.document(), places);
+fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneEdited, Refusal> {
+    if !found.lost.is_empty() {
+        let problem =
+            "It cannot stay where it is in there, because something is scaled to nothing.";
+        return Err(refused_because(ReasonCode::NoPlaceInside, problem));
+    }
+    let scene = question.scene();
+    let author = words::author(question.author()).ok_or(Refusal::NotUnderstood)?;
+    let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
+    let goes = question.goes(opened.scene.document())?;
+    let mut edits: Vec<Edit> = goes.into_iter().map(|(edit, _)| edit).collect();
+    let gesture = question.gesture();
+    let done = room.edit(scene, |opened| {
+        edits.extend(drag::edits(opened.scene.document(), &found.places));
         let command = Command::new(author, edits);
-        let command = match question.gesture {
+        let command = match gesture {
             Some(gesture) => command.during(Gesture(gesture)),
             None => command,
         };
@@ -148,14 +229,20 @@ fn move_to(
         Ok::<_, CommandError>((answer(&opened.scene, &done), done))
     });
     let done = done.ok_or(Refusal::SceneNotOpen)?;
-    done.map_err(|error| words::refused(&error))
+    let mut edited = done.map_err(|error| words::refused(&error))?;
+    edited.note = (!found.slanted.is_empty()).then(|| Reason::new(ReasonCode::ShapeChanged));
+    Ok(edited)
 }
 
 /// Says that the same edit works when an engine runs.
 fn view_has_to_run() -> Refusal {
     let problem = "The 3D view has to run for this. Only the view knows where things stand in the \
                    world.";
-    let trouble = Trouble::new(ReasonCode::ViewHasToRun, problem);
+    refused_because(ReasonCode::ViewHasToRun, problem)
+}
+
+fn refused_because(code: ReasonCode, problem: &str) -> Refusal {
+    let trouble = Trouble::new(code, problem);
     Refusal::EditRefused {
         edit: 0,
         problem: Text::shortened(&trouble.text),
