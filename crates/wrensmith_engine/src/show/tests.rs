@@ -24,8 +24,8 @@ use super::{AXES, Shown};
 use crate::desk;
 use crate::pace::tests::round;
 use crate::questions::change_view;
-use crate::scene::{Files, add, opened};
-use crate::tools::table::{Table, camera, thing};
+use crate::scene::Files;
+use crate::tools::table::{Held, Table, camera, thing};
 use crate::tools::{darker, lighter};
 use crate::view::ViewCamera;
 
@@ -167,7 +167,7 @@ fn nothing_new_shows_beside_a_sample() {
     type Change = fn(&mut World);
     let changes: [(&str, Change); 6] = [
         ("another scene", |world| {
-            add(world, opened(&desk::scene(), "#Thing"));
+            Held::new("#Thing").show(world, &desk::scene());
         }),
         ("the camera moves", |world| {
             let mut eyes = world.query_filtered::<&mut Transform, With<ViewCamera>>();
