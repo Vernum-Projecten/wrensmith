@@ -300,7 +300,11 @@ impl Repository {
         if self.last(watch)?.is_some() {
             return Ok(Word::fixed("HEAD"));
         }
-        // Git knows the empty folder without storing it, by a number that depends on the repository.
+        self.empty_tree(watch)
+    }
+
+    /// Returns the empty folder. Git knows it without storing it, by a number that depends on the repository.
+    pub(crate) fn empty_tree(&self, watch: &Watch<'_>) -> Result<Word, GitError> {
         let order = Order::look(&["hash-object", "-t", "tree", "--stdin"]);
         let empty = CommitId::read(&self.line(order, watch)?).ok_or(Problem::StrangeAnswer)?;
         Ok(empty.word())

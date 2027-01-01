@@ -37,7 +37,7 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 
 - The computers of GitHub have no such graphics card, so they cannot show the fault of point 2. A person with a Snapdragon computer can help us, and nothing waits for it.
 - Without those parts of Bevy the processor has more to do for each picture on that hardware.
-- Our compiler for DirectX 12 needs a second build, with the same proof ([ADR 0040](0040-directx-compiler.md)).
+- Our compiler for DirectX 12 needs a second build, with the installer for ARM ([ADR 0040](0040-directx-compiler.md)).
 - One night adds about 10 jobs, and about 70 minutes of computers when they are as fast as the present ones.
 
 ## Alternatives

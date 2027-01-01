@@ -38,8 +38,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
    fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
-   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 comes along
-   once the question at the end of ADR 0040 is answered. The AppImage brings the three libraries for the keyboard that not every desktop
+   that needs a DLL of anybody else, and our own build of the compiler for DirectX 12 lies beside the
+   engine (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
 4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
    30 December 2026. We build there, because a program asks for the C library of the computer that built

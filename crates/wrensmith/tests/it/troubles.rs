@@ -421,6 +421,8 @@ fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
     // This keeps the project and its game, so only the end of the app can end the program.
     let window = wait_id("project", cx);
     let kept = cx.update_window(window, |view, _, _| view).unwrap();
+    // No background thread of GPUI has time before the end of the app.
+    cx.executor().set_block_on_ticks(0..=0);
     cx.quit();
     // NOTE: this proves that the app ends the game, and not how soon. A busy computer needs a moment.
     crate::playing::wait_for_the_end(&folder, cx);
