@@ -505,7 +505,9 @@ fn judged(parts: &[&'static Tried], planted: &'static [(Tried, &str)]) -> ExitCo
     let usual: Usual = usual.into_iter().collect();
     for (part, finds) in planted {
         let became = try_it(part, None, &usual);
-        if let Became::NotTried(why) = &became {
+        if let Became::NotTried(why) = &became
+            && !has_to_follow_rays()
+        {
             println!(
                 "a planted mistake was not tried, because {why}: {}",
                 part.ty
@@ -527,9 +529,11 @@ fn judged(parts: &[&'static Tried], planted: &'static [(Tried, &str)]) -> ExitCo
             Became::NotTried(why) => {
                 not_tried += 1;
                 println!("not tried, because {why}: {ty}");
-                if !NOT_TRIED.contains(ty) {
+                if !may_stay_out(ty) {
                     wrong += 1;
-                    eprintln!("wrong, {ty}: nobody said in `not_tried` that this one may stay out");
+                    eprintln!(
+                        "wrong, {ty}: nobody said in `prove.toml` that this one may stay out here"
+                    );
                 }
             }
             Became::Wrong(why) => {
@@ -547,6 +551,16 @@ fn judged(parts: &[&'static Tried], planted: &'static [(Tried, &str)]) -> ExitCo
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// Says whether somebody wrote down that this part may stay untried on this computer.
+fn may_stay_out(ty: &str) -> bool {
+    NOT_TRIED.contains(&ty) || (ONLY_WITH_RAYS.contains(&ty) && !has_to_follow_rays())
+}
+
+/// Says whether this computer is known to have a graphics card, or a driver, that follows rays.
+fn has_to_follow_rays() -> bool {
+    env::var_os("PROVE_HAS_RAYS").is_some()
 }
 
 /// Does this for each of them, with a few programs at once.

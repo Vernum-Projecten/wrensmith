@@ -26,12 +26,10 @@ fn main() {
     let (parts, computers) = (table(&list, "part"), table(&list, "computer"));
     let places = table(&ours, "places");
     let all = places.values().filter_map(Value::as_array).flatten();
-    let all = all.chain(
-        ours.get("not_tried")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten(),
-    );
+    let untried = ["not_tried", "only_with_rays"]
+        .iter()
+        .filter_map(|name| ours.get(*name)?.as_array());
+    let all = all.chain(untried.flatten());
     for ty in all.filter_map(Value::as_str) {
         assert!(
             parts.contains_key(ty),
@@ -115,6 +113,8 @@ fn main() {
     writeln!(out, "const FOR_RAYS: Needed = {rays};").expect("a text");
     let not_tried = words(&ours, "not_tried");
     writeln!(out, "pub static NOT_TRIED: &[&str] = &{not_tried:?};").expect("a text");
+    let with_rays = words(&ours, "only_with_rays");
+    writeln!(out, "pub static ONLY_WITH_RAYS: &[&str] = &{with_rays:?};").expect("a text");
     let folder = env::var_os("OUT_DIR").expect("Cargo says where");
     fs::write(Path::new(&folder).join("parts.rs"), out).expect("a place for the code");
 }

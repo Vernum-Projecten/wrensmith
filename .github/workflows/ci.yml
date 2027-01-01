@@ -684,6 +684,8 @@ jobs:
         env:
           SHARE: ${{ matrix.share }}
           SHARES: ${{ strategy.job-total }}
+          # The driver there follows rays. When it does not any more, somebody has to know.
+          PROVE_HAS_RAYS: "1"
         run: cargo run --locked --bin prove share "$SHARE" "$SHARES"
 
   # Licences and security notices (deny.toml), and the borders between the crates.

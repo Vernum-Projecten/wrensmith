@@ -55,7 +55,8 @@ found this about Bevy 0.20.1:
      and something in Bevy reads the part on that thing. `tools/bevy-values/prove.toml` has what it needs for that: the
      thing that gets each part, a value where Bevy has none for other programs, what Bevy says when nobody did what
      `before` asks, and why a part is not tried. A reason that is no longer true fails too, and so does a part that is
-     not tried without standing in `not_tried`. A part with lines of code is tried without them as well, and then it
+     not tried without standing in `not_tried`. Parts for rays may stay out where a graphics card cannot do it, and not
+     in the job at GitHub, whose driver can. A part with lines of code is tried without them as well, and then it
      may not work. Before all that, it starts some games with a mistake, and it has to find each one.
    - Each system tells Bevy what it reads, and `prove` asks for that. Bevy hides it for a system that brings parts to
      the drawing side, and for an observer. For those `prove.toml` names the system in `read_by`, and `prove` only sees
@@ -66,8 +67,8 @@ found this about Bevy 0.20.1:
    which Bevy says nothing when it is missing, and a picture that is wrong. A system can also read a part on a thing
    where a person still sees nothing of it, such as a colour without a shape. On 1 January 2027 we put each part of a
    thing that needs no code on up to four other things, 508 times in all. Of those, 141 still passed, with 45 parts.
-   Almost all of them work anywhere or bring along what they need, such as a lamp. For the others `beside` has to say
-   it. `alone` in `prove.toml` marks the parts that nothing reads in such a game. The tool has every feature on, so
+   Many of them work anywhere or bring along what they need, such as a lamp. Others are only read there, and a person
+   sees nothing. We looked at those by hand and wrote `beside` for the ones that we found. `alone` in `prove.toml` marks the parts that nothing reads in such a game. The tool has every feature on, so
    only `check` sees that one is missing in `needs`. What needs a graphics card that the computer lacks is not tried.
    DLSS is never built, because of its SDK. Both programs run when the list or the version of Bevy changes, and not in
    every pull request.

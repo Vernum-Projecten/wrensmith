@@ -21,13 +21,17 @@
 # alone: why nothing in Bevy asks for the part before it is there. Without it, `prove` says that its code is missing
 # untried: why nobody tries it, or why nobody tries it with what `before` asks
 
-# The parts that may stay untried. Another one makes `prove` fail. Those for rays need a graphics card that can do it.
+# The parts that may stay untried. Another one makes `prove` fail.
 not_tried = [
     "bevy_anti_alias::Dlss",
     "bevy_anti_alias::DlssProjectId",
     "bevy_light::probe::IrradianceVolume",
     "bevy_pbr::lightmap::Lightmap",
     "bevy_pbr::meshlet::MeshletMesh3d",
+]
+# These may stay out as well, where the graphics card cannot follow rays. With the variable PROVE_HAS_RAYS, which the
+# job at GitHub sets, they may not. So nobody loses them without a word when a driver changes.
+only_with_rays = [
     "bevy_solari::pathtracer::Pathtracer",
     "bevy_solari::realtime::SolariLighting",
     "bevy_solari::scene::types::RaytracingMesh3d",
@@ -541,6 +545,7 @@ beside = ["EditableText"]
 value = "bevy::text::TextCursorStyle::default()"
 
 [part."bevy_picking::mesh_picking::ray_cast::SimplifiedMesh"]
+beside = ["Mesh3d"]
 value = "bevy::picking::mesh_picking::ray_cast::SimplifiedMesh(world.resource_mut::<Assets<Mesh>>().add(Cuboid::default()))"
 
 [part."bevy_state::DespawnOnExit"]
@@ -581,6 +586,7 @@ alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 value = "changed::<bevy::gltf::DefaultGltfImageSampler>(|it| it.set(&default()))"
 
 [part."bevy_camera_controller::PanOrbitCamera"]
+beside = ["Camera3d"]
 value = "bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera::default()"
 
 [part."bevy_camera_controller::FreeCamera"]
@@ -593,6 +599,7 @@ value = "bevy::camera_controller::pan_camera::PanCamera::default()"
 value = "bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator::default()"
 
 [part."bevy_camera_controller::IndependentSkybox"]
+beside = ["Camera3d"]
 value = "bevy::camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox::new(layers(world, 6), 500.0, default())"
 
 [part."bevy_camera_controller::LookTo"]
@@ -782,7 +789,7 @@ beside = ["Mesh3d"]
 read_by = "extract_morphs"
 
 [part."bevy_pbr::contact_shadows::ContactShadows"]
-read_by = "contact_shadows::ContactShadows"
+read_by = "extract_components<bevy_pbr::contact_shadows::ContactShadows"
 beside = ["Camera3d"]
 
 [part."bevy_pbr::fog::DistanceFog"]
@@ -875,6 +882,7 @@ beside = ["Slider"]
 
 [part."bevy_input_focus::tab_navigation::TabIndex"]
 beside = ["Node"]
+# This system stands for the whole plugin. What reads the part begins with the press of a key, and only in a window.
 read_by = "setup_tab_navigation"
 
 [part."bevy_input_focus::tab_navigation::TabGroup"]
@@ -938,3 +946,18 @@ beside = ["Camera3d"]
 [part."bevy_gizmos::skinned_mesh_bounds::ShowSkinnedMeshBoundsGizmo"]
 ready_place = "shape whose box follows its bones"
 silent = "There is no box, and the log says nothing."
+
+[part."bevy_pbr::wireframe::Wireframe"]
+beside = ["Mesh3d"]
+
+[part."bevy_pbr::wireframe::WireframeLineWidth"]
+beside = ["Mesh3d"]
+
+[part."bevy_pbr::wireframe::WireframeTopology"]
+beside = ["Mesh3d"]
+
+[part."bevy_pbr::wireframe::WireframeXray"]
+beside = ["Mesh3d"]
+
+[part."bevy_picking::cursor::EntityCursor"]
+beside = ["Mesh3d"]

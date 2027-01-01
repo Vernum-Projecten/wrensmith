@@ -3034,7 +3034,7 @@ use = "add"
 needs = ["bevy_solari"]
 code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
 runs_on = "rays"
-before = "Switch off \"Smooth edges\" of the camera, and give it \"Bright colours stay bright\" first. Then give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices. Otherwise Bevy ends the whole game."
+before = "Switch off \"Smooth edges\" of the camera, and give it \"Bright colours stay bright\" first. Then give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. Otherwise Bevy ends the whole game. Bevy leaves out a shape without normals, places for pictures, tangents or U32 indices."
 first = [
     ["max_bounces", "How often light bounces"],
     ["restir", "Less noise, more work"],
@@ -3062,7 +3062,7 @@ code = [
     "app.add_plugins(bevy::solari::pathtracer::PathtracingPlugin);",
 ]
 runs_on = "rays"
-before = "Switch off \"Smooth edges\" of the camera, and give it \"Bright colours stay bright\" first. Then give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices. Otherwise Bevy ends the whole game."
+before = "Switch off \"Smooth edges\" of the camera, and give it \"Bright colours stay bright\" first. Then give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. Otherwise Bevy ends the whole game. Bevy leaves out a shape without normals, places for pictures, tangents or U32 indices."
 first = [
     ["reset", "Begin again"],
 ]
