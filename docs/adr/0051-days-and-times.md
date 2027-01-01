@@ -74,7 +74,7 @@ make data for our own languages alone, but then each new language needs a step i
 ## Consequences
 
 - A year before 1 is written as -3761-06-30 in every language. `icu_datetime` 2.4.0 cannot write all of them.
-- `wrensmith_console` gets a second call to Windows ([ADR 0044](0044-one-crate-with-unsafe.md)).
+- `wrensmith_windows` gets a module for the regional format ([ADR 0044](0044-one-crate-with-unsafe.md)).
 - English in a region without an English of its own, such as Brazil, has the American order from the Unicode
   project. The clock is still the one of the person.
 - A calendar that the Unicode project does not write, such as the one of Korea on Windows, gives the usual one of

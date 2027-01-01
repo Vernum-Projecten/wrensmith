@@ -1177,11 +1177,25 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
-- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in its own session on Linux and in a job object on Windows. Without it we
-  would need `unsafe` code for both. Its source shows that the job gets
-  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
-  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0) puts a program into a job object on Windows after it started
+  it stopped, as its source shows. We used it until we named the job for the start itself.
+  <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- **A program that stays when the app ends,** tried on 31 December 2026 on Windows Server 2025 at GitHub with `ping.exe`. A small app
+  started four programs at a time without a pause and was killed after 60 to 100 ms, for 4 minutes in each way. With `process-wrap`,
+  as our app used it, 46 of 81 apps left a program for more than 5 seconds. With `PROC_THREAD_ATTRIBUTE_JOB_LIST` in our own call it
+  was none of 2,537. An app that ended itself right after the start left one 5 of 5 times, and with our call never. It says that the
+  gap is real, and not how often a person meets it.
+- Windows takes a list of jobs for a new program with `PROC_THREAD_ATTRIBUTE_JOB_LIST`, since Windows 10 and Windows
+  Server 2016, and a list of the files that it inherits with `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. A batch file needs
+  `cmd.exe` and `/c`, and the variables stand in the order of their names. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute>,
+  <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw>
+- `windows-spawn` 0.1.0 (2026-08-03) and `win-custody` 0.1.7 (2026-12-20), both MIT or Apache-2.0, can start a program in
+  a job. `process-wrap`, `win32job` 2.1.0 and `winsafe` 0.0.29 cannot. The standard library of Rust 1.101.0 can on nightly
+  only. Read on 2026-12-31. <https://github.com/rust-lang/rust/issues/114854>
+- `alacritty_terminal` 0.26.0 is the newest version, from 2026-04-06. Its start on Windows makes room for one attribute,
+  the pseudo-console, and its options name no other one. Its source on GitHub is the same on 2026-12-31.
+  <https://github.com/alacritty/alacritty/blob/master/alacritty_terminal/src/tty/windows/conpty.rs>
 - `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
   Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
   no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
@@ -1199,7 +1213,7 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   a form of our own would need its own rules for quoting. Replacing them is one file.
 - `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
   the other crates. No event holds an argument, a variable or output of a program.
-- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+- `nix` 0.32.0 (MIT, by the `nix` project) starts programs on macOS and Linux. Its
   `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
   such as those of a company network. It can wait for a server there, so our time limit covers
   it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
@@ -1241,6 +1255,11 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
   has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
   as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- Linux has `POSIX_SPAWN_SETSID` since glibc 2.26, and `libc` 0.2.192 names it with the value 128. Read
+  on 2026-12-31. <https://man7.org/linux/man-pages/man3/posix_spawn.3.html>
+- Linux can end a child when its parent dies (`PR_SET_PDEATHSIG`). It means the thread that started the
+  child, and the setting has to be made in the child, which needs `unsafe` code. So we do not use it.
+  Read on 2026-12-31. <https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html>
 - macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
   We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
   not be read without a browser, so its text is not checked here.
@@ -1390,7 +1409,7 @@ What other terminals let a program do, by their own documentation:
   test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
 - We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
   only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
-  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  `wrensmith_windows` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
   or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
   ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
@@ -1879,6 +1898,20 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
 | [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
+
+**The start of a game for a phone,** read on 2026-12-31 in Bevy 0.20.1:
+
+- [`#[bevy_main]`](https://docs.rs/bevy/0.20.1/bevy/prelude/attr.bevy_main.html) adds the function that Android calls,
+  and changes nothing on other systems. The function has to be called `main`.
+- Bevy's [example for phones](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) has it in `src/lib.rs`, and a
+  `src/main.rs` that uses it, which is the start on iOS.
+- The example also has `crate-type = ["lib", "cdylib"]`. Our templates leave it out, because each build on a computer would then
+  link the game twice. [`cargo rustc --crate-type`](https://doc.rust-lang.org/cargo/commands/cargo-rustc.html) can ask for it in a
+  build for Android. We have not tried that.
+- [Subsecond](https://docs.rs/subsecond/0.7.10/subsecond/) 0.7.10 cannot replace the code of such a game while it runs: "Crate setups that
+  have a `main.rs` importing a `lib.rs` won't patch sensibly".
+- Cargo 1.100.1 builds a library for `cargo run` and `cargo check` of the program beside it, also when its only type is `cdylib`. Tried on
+  macOS with `-v`.
 
 Who owns a repository, read on 2026-12-30 in the source of
 [Git 2.98.0](https://github.com/git/git/tree/v2.98.0) and in the documentation of

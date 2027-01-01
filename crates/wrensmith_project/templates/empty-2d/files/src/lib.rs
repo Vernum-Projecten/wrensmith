@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 
-fn main() {
+/// Starts the game. A phone calls this too, and it has no `main.rs`.
+#[bevy_main]
+pub fn main() {
     App::new()
         .add_plugins(DefaultPlugins)
         .add_plugins(wrensmith_loader::BsnPlugin)

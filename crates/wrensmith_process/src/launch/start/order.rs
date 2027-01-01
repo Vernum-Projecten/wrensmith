@@ -149,7 +149,6 @@ mod tests {
         assert_eq!(Order::read(&written[..]).expect("an order"), example());
         assert_eq!((READY, UNKNOWN), (b'R', b'V'));
         assert_eq!(crate::guard::BECOMES, "--wrensmith-becomes-program");
-        #[cfg(target_os = "macos")]
         assert_eq!(
             (super::super::starter::ORDER, super::super::starter::ANSWER),
             (3, 4)

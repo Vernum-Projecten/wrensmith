@@ -3,7 +3,7 @@
 
 //! Input and output, also of a program that never stops to write.
 
-use std::io::{Read as _, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::time::Duration;
 
 use wrensmith_process::{Ended, Input, Output, UserChoice, Word};
@@ -65,6 +65,37 @@ fn a_protocol_reads_and_writes_directly() -> Answer {
     output.read_exact(&mut answer)?;
     assert_eq!(&answer, b"ping\n");
     drop(input);
+    assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
+    Ok(())
+}
+
+#[test]
+fn a_program_that_reads_slowly_gets_everything() -> Answer {
+    // No pipe holds this much, so the program waits for us, and we wait for the program.
+    let sent: Vec<u8> = (0..=u8::MAX).cycle().take(1_000_000).collect();
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("copy"))
+        .input(Input::Open)
+        .output(Output::Direct);
+    let mut running = programs.start(start)?;
+    let mut input = running.take_input().ok_or("no input")?;
+    let mut output = running.take_output().ok_or("no output")?;
+    let mut came = Vec::new();
+    std::thread::scope(|threads| {
+        let writer = threads.spawn(|| {
+            let written = input.write_all(&sent);
+            drop(input);
+            written
+        });
+        output.read_to_end(&mut came)?;
+        writer
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("the writer stopped")))
+    })?;
+    assert!(came == sent, "{} of {} bytes came", came.len(), sent.len());
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
     Ok(())
 }
