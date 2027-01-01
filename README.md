@@ -73,7 +73,7 @@ See [all the screens](docs/design/README.md), or
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
-| 0.1.0 | Open a project and see its scenes | Being built |
+| 0.1.0 | Open a project and see its scenes | Built: the first version |
 | 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
 | 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
 | 0.12.0 to 0.15.0 | Finished games for Windows, macOS and Linux, and then for the browser, Android, iPhone and iPad | Planned |
@@ -101,9 +101,9 @@ What is in the code today:
 - Checks on Windows, macOS and Linux for every change.
 
 You cannot edit a scene yet, and there is no AI tool in it. The
-[issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
-being worked on. To see the window for yourself, follow
-[CONTRIBUTING.md](CONTRIBUTING.md) and start the app from its code.
+[milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) show what is being worked on.
+To try the app, [install it](docs/guide/install.md). To start it from its code, follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Read more
 
