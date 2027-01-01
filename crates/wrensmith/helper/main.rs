@@ -99,7 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 reply.give(Loaded::new(false));
             }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
-            FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view_of(shown.as_ref())),
+            FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
             FromApp::Asked(Asked::Select(question, _)) => {
                 add_line(&program, "selected", &format!("{:?}", question.what))?;
             }
@@ -144,8 +144,11 @@ fn add_line(program: &Path, name: &str, line: &str) -> io::Result<()> {
     open_list(program, name)?.write_all(format!("{line}\n").as_bytes())
 }
 
-/// Looks at the ground at 3, 0, 0.
-fn view_of(scene: Option<&PathInProject>) -> ViewState {
+/// Looks at the ground at 3, 0, 0. The name `ponders` keeps the answer until the test lets it go on.
+fn view(scene: Option<&PathInProject>, program: &Path) -> ViewState {
+    if scene.is_some_and(|scene| scene.as_str().contains("ponders")) {
+        wait(&program.with_file_name("goes-on"));
+    }
     let mut state = ViewState::default();
     state.is_flat = scene.is_some_and(|scene| scene.as_str().contains("flat"));
     let place = |x, y, z| Position::new(x, y, z).unwrap_or_default();

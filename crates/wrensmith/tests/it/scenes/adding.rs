@@ -40,6 +40,27 @@ fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContex
     assert_eq!(text(), HUT);
 }
 
+/// The view takes its time, and the person presses again meanwhile.
+#[gpui_kit::test]
+fn two_presses_open_one_list(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["ponders.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("ponders.bsn", window, cx);
+    wait_for("the picture", cx, draws("ponders.bsn"));
+    for _ in 0..2 {
+        press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
+    }
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    wait_id("add", cx);
+    press(window, "escape", cx);
+    wait_so("the end of the list", cx, |cx| {
+        look(window, cx, |window| window.find_all("add").is_empty()) == Some(true)
+    });
+    // It opens again afterwards.
+    open_add(window, cx);
+}
+
 #[gpui_kit::test]
 fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["flat.bsn"]);

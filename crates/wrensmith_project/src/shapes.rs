@@ -9,6 +9,8 @@ use std::path::Path;
 use crate::{Access, PathError, ProjectRoot, SaveError, save_in_project};
 
 /// Where the file stands in the folder `assets` of a game, as a scene names it.
+///
+/// A later version with more shapes needs another name, because an existing file is never replaced.
 pub const FILE_IN_ASSETS: &str = "models/shapes.gltf";
 
 const SHAPES: &[u8] = include_bytes!("shapes.gltf");

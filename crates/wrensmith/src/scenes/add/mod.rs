@@ -5,6 +5,7 @@
 
 mod things;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,8 +16,8 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, App, AppContext, AsyncApp, Entity, Focusable, InteractiveElement, ParentElement,
-    SharedString, Styled, Window, actions, div,
+    Action, App, AppContext, AsyncApp, Entity, Focusable, Global, InteractiveElement,
+    ParentElement, SharedString, Styled, Window, WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -75,6 +76,12 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     })
 }
 
+/// The windows whose list waits for the view.
+#[derive(Default)]
+struct OnItsWay(BTreeSet<WindowId>);
+
+impl Global for OnItsWay {}
+
 /// Where a new thing goes.
 struct Target {
     project: Entity<Project>,
@@ -89,6 +96,10 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
         return;
     };
     let link = engine.link();
+    let id = window.window_handle().window_id();
+    if !cx.default_global::<OnItsWay>().0.insert(id) {
+        return;
+    }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
     let project = project.clone();
     window
@@ -99,6 +110,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
             };
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
+                cx.default_global::<OnItsWay>().0.remove(&id);
                 let target = Target {
                     project,
                     scene,
