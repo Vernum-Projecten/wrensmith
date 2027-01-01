@@ -247,6 +247,32 @@ fn a_commit_is_copied_to_a_branch_without_commits() -> Answer {
     Ok(())
 }
 
+/// Git notes any number as the place where such a row began. It can be that of a commit of another branch.
+/// <https://github.com/git/git/blob/v2.56.1/sequencer.c>
+#[test]
+fn leaving_never_goes_to_a_branch_where_the_row_did_not_begin() -> Answer {
+    for is_first_done in [false, true] {
+        let app = App::new()?;
+        let game = app.game()?;
+        to_nothing(&game, "main~2..main")?;
+        let main = game.git(&["rev-parse", "main"])?;
+        game.write(".git/sequencer/head", format!("{main}\n"))?;
+        let repository = game.open()?;
+        game.write("a", "both\n")?;
+        let mut stays = "";
+        if is_first_done {
+            commit(&repository, "B", &["a"])?;
+            stays = "B";
+        }
+        leave(&repository, true, &Everything).map_err(|error| told(&error))?;
+        assert_eq!(repository.state(&quiet())?.going_on, None);
+        // Git knows no commit of a branch that has none.
+        let titles = game.git(&["log", "--format=%s", "new"]);
+        assert_eq!(titles.unwrap_or_default(), stays);
+    }
+    Ok(())
+}
+
 /// Something commits right before each commit of the app.
 #[test]
 #[cfg(unix)]

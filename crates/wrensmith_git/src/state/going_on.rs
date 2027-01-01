@@ -13,7 +13,7 @@ use super::plan::{Began, OpenStep, Step, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
-use crate::run::Watch;
+use crate::run::{Order, Watch};
 
 /// What Git is in the middle of. It waits for the person to go on or to leave it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -178,7 +178,36 @@ pub(crate) fn before(
         }
         None => true,
     };
+    if files == ["sequencer/head"] && !is_a_beginning(repository, to.as_ref(), watch)? {
+        // Git would go to a wrong commit by itself, or say no.
+        return Ok(Before {
+            to: None,
+            by_itself: false,
+        });
+    }
     Ok(Before { to, by_itself })
+}
+
+/// Says whether copying commits can have begun at this one.
+///
+/// On a branch without commits, Git notes whatever number is in its memory. That can be a commit of another branch.
+/// <https://github.com/git/git/blob/v2.56.1/sequencer.c>
+fn is_a_beginning(
+    repository: &Repository,
+    to: Option<&CommitId>,
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let Some(last) = repository.last(watch)? else {
+        return Ok(false);
+    };
+    let Some(to) = to else {
+        // A single commit has no such note.
+        return Ok(!repository.inside().join("sequencer/head").exists());
+    };
+    let order = Order::look(&["merge-base"])
+        .word(to.word())
+        .word(last.word());
+    Ok(repository.run(order, watch)?.ended.went_well())
 }
 
 /// Reads one short line. Git can remove such a file at any moment.
