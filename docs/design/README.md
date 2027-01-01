@@ -119,6 +119,10 @@ The names are hidden at first. This is the light look on Linux, with the names s
 
 ![The bars with the names below the icons: Scene, Materials, Effects, Animation, Menus, Sound, Code, and Git below a line](bar-names.jpg)
 
+One icon in the bars is blue: the part where you work. What is open besides is grey.
+
+![The same window four times: work in the tree and in the 3D view with Scene in blue, work in the assets with Assets in blue, and work in the inspector with Inspector in blue](blue-icon.jpg)
+
 ### The list of scenes
 
 Every scene of the game, where the game starts, and what is not saved. Requirements: SCN-42.
@@ -753,6 +757,18 @@ You trusted the project before, and since then the settings of its repository na
 A busy computer or a slow disk can need more time than the look at the settings of Git has. Nothing is broken then, so the app names no file and asks for no repair. It uses no Git in the project until a look has finished, and you can look again. Requirements: PRJ-4.
 
 ![A question that says that Wrensmith could not check Git here yet, with the buttons to cancel and to look again](git-late.jpg)
+
+### A folder that does not open
+
+The app looks into a folder before it opens it. When it cannot finish, it says why and what helps, and never that a game is not there. There can be too much in the folder, this computer can be too busy, or another program can have a file open for a moment. Requirements: PRJ-2, PRJ-4.
+
+![The small window in the dark and the light with three reasons: too much in the folder, a look that took too long, and a file that could not be read, each with Close and a button that helps](folder-not-opened.jpg)
+
+### The game page when a look was not finished
+
+The project is open and everything else works. The app uses no Git until it has looked at what Git would start, and "Look at Git" looks again. About the files for AI tools it only tells you, because you start the tool yourself. Requirements: PRJ-4.
+
+![The page of a game with two notes: the look at Git is not finished, with the button Look at Git, and the look at the files for AI tools is not finished](look-not-finished.jpg)
 
 ### Lines that the app adds to a project
 
