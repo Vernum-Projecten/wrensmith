@@ -150,6 +150,8 @@ struct Holder {
     owner: String,
     /// The program `hdiutil`, or the one that stands in for it in a test.
     hdiutil: PathBuf,
+    /// How many seconds to wait before `hdiutil` is asked once more.
+    pause: &'static str,
 }
 
 #[cfg(target_os = "macos")]
@@ -157,10 +159,14 @@ struct Holder {
 impl Holder {
     /// Gives these words to `hdiutil attach`. The last one is the image.
     fn attach(words: &[&OsStr]) -> Result<Self, Box<dyn Error>> {
-        Self::attach_with(Path::new("/usr/bin/hdiutil"), words)
+        Self::attach_with(Path::new("/usr/bin/hdiutil"), "0.5", words)
     }
 
-    fn attach_with(hdiutil: &Path, words: &[&OsStr]) -> Result<Self, Box<dyn Error>> {
+    fn attach_with(
+        hdiutil: &Path,
+        pause: &'static str,
+        words: &[&OsStr],
+    ) -> Result<Self, Box<dyn Error>> {
         use std::io::{BufRead as _, BufReader};
         use std::os::unix::process::CommandExt as _;
         use std::process::{Command, Stdio};
@@ -187,13 +193,14 @@ impl Holder {
                 1) exit 0 ;;
                 *) end=2 ;;
               esac
-              sleep 0.5
+              sleep "$pause"
             done
             exit $end"#;
         let mut process = Command::new("/bin/sh")
             .args(["-c", &format!("{OWNER_OF}{HOLDS}"), "holder"])
             .args(words)
             .env("hdiutil", hdiutil)
+            .env("pause", pause)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -222,6 +229,7 @@ impl Holder {
             device,
             owner,
             hdiutil,
+            pause,
         })
     }
 
@@ -232,13 +240,14 @@ impl Holder {
             for _ in $(seq 10); do
               is_ours "$1" "$2"
               case $? in 0) exit 0 ;; 1) echo "$now"; exit 1 ;; esac
-              sleep 0.5
+              sleep "$pause"
             done
             exit 2"#;
         let done = std::process::Command::new("/bin/sh")
             .args(["-c", &format!("{OWNER_OF}{ASKS}"), "owner"])
             .args([&self.device, &self.owner])
             .env("hdiutil", &self.hdiutil)
+            .env("pause", self.pause)
             .output()?;
         let (device, ours) = (&self.device, &self.owner);
         let said = String::from_utf8_lossy(&done.stdout);

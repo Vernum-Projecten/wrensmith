@@ -318,7 +318,8 @@ fn a_proxy_in_the_environment_is_asked() -> Answer {
     world.publish(&[release]);
     let described = world.description().replace(&world.server.address, NOBODY);
     for (proxy, wanted) in [
-        ("http://127.0.0.8:9", "NoAnswer"),
+        // macOS has only the first address of its own, and waits 15 seconds for an answer of another one.
+        ("http://127.0.0.1:9", "NoAnswer"),
         (&*world.server.address, "Ready"),
     ] {
         let mut command = std::process::Command::new(std::env::current_exe()?);
