@@ -4,7 +4,7 @@
 //! The things of the small game to which `prove` adds a part, by the words in `prove.toml`.
 
 use bevy::camera::visibility::DynamicSkinnedMeshBounds;
-use bevy::camera::{CameraMainTextureUsages, RenderTarget};
+use bevy::camera::{CameraMainTextureUsages, Hdr, RenderTarget};
 use bevy::camera_controller::free_camera::FreeCamera;
 use bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera;
 use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
@@ -188,9 +188,10 @@ pub fn place(name: &str, world: &mut World) -> Entity {
             world.spawn(DirectionalLight::default());
             let view = view(world);
             if name == "camera for rays" {
+                // Vulkan has no such use for a picture without `Hdr`, and then the game ends.
                 let usages = CameraMainTextureUsages::default();
                 let usages = usages.with(TextureUsages::STORAGE_BINDING);
-                world.entity_mut(view).insert((Msaa::Off, usages));
+                world.entity_mut(view).insert((Msaa::Off, Hdr, usages));
             }
             view
         }
