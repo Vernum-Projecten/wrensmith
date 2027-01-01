@@ -93,7 +93,7 @@ search field is built, and the groups with pictures come in 0.3.0.
 | Picture (2D scene) | SCN-46 | 1 |
 | Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
-| Component to the selection… | SCN-8 | 1 |
+| Add component… (to the selection) | SCN-8 | 1, in the app |
 | Ask the agent…, which shows the Agent panel. Only with an AI tool | TSK-1 | 1 |
 | Template, New template from the selection | SCN-11 | 2 |
 | Collision shape | SCN-24 | 2 |

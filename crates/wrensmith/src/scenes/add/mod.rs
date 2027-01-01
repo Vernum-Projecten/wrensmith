@@ -96,6 +96,8 @@ impl Global for OnItsWay {}
 enum Chosen {
     Thing(Thing),
     File(File),
+    /// A camera for a scene without depth.
+    FlatCamera,
 }
 
 impl Chosen {
@@ -104,6 +106,7 @@ impl Chosen {
         match self {
             Self::Thing(thing) => thing.written(on, has_camera),
             Self::File(file) => file.written(on),
+            Self::FlatCamera => "bevy_camera::components::Camera2d".into(),
         }
     }
 }
@@ -365,17 +368,7 @@ fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     let target = Arc::clone(target);
     cx.spawn(async move |cx| {
         if let Err(why) = bring_and_edit(&chosen, &target, cx).await {
-            cx.update(|cx| {
-                let message = Message {
-                    topic: Topic::NotAdded,
-                    kind: NotificationType::Error,
-                    title: words(Text::new("add.failed.title")),
-                    lines: vec![Rc::new(move || why.clone())],
-                    offers: Vec::new(),
-                    on_close: None,
-                };
-                messages::show(message, cx);
-            });
+            cx.update(|cx| tell(why, cx));
         }
     })
     .detach();
@@ -398,6 +391,42 @@ pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -
         return Err(Text::new("add.failed.file"));
     }
     Ok(())
+}
+
+fn tell(why: SharedString, cx: &mut App) {
+    let message = Message {
+        topic: Topic::NotAdded,
+        kind: NotificationType::Error,
+        title: words(Text::new("add.failed.title")),
+        lines: vec![Rc::new(move || why.clone())],
+        offers: Vec::new(),
+        on_close: None,
+    };
+    messages::show(message, cx);
+}
+
+/// Puts a camera where the person looks, for a part that belongs on one.
+pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, cx: &mut AsyncApp) {
+    let link = project.read_with(cx, |project, cx| project.engine().read(cx).link());
+    let view = match &link {
+        Some(link) => link.ask(ReadView {}, ANSWERS).await.ok(),
+        None => None,
+    };
+    let is_flat = view.as_ref().is_some_and(|view| view.is_flat);
+    let target = Target {
+        project: project.downgrade(),
+        scene,
+        link,
+        ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+    };
+    let camera = if is_flat {
+        Chosen::FlatCamera
+    } else {
+        Chosen::Thing(Thing::Camera)
+    };
+    if let Err(why) = bring_and_edit(&camera, &target, cx).await {
+        cx.update(|cx| tell(why, cx));
+    }
 }
 
 /// Returns why it did not work.

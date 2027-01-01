@@ -38,7 +38,7 @@ impl LeftOut {
         for left_out in scene.left_out() {
             let name = left_out.what.clone();
             match &left_out.why {
-                Why::UnknownType => drop(self.unknown.insert(name)),
+                Why::UnknownType | Why::Feature(_) => drop(self.unknown.insert(name)),
                 Why::NoComponent | Why::OfTheGame => drop(self.no_components.insert(name)),
                 Why::Template => drop(self.templates.insert(name)),
                 Why::Scene(_) => drop(self.scenes.insert(name)),

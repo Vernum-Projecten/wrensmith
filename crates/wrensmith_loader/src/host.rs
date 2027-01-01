@@ -92,8 +92,9 @@ impl LoadedScene {
         self.0.things.first()?.name.as_deref()
     }
 
-    /// Makes everything that is in the first thing, which is `first` here. It gets no component.
-    pub fn spawn_inside(&self, world: &mut World, first: Entity) -> Inside {
+    /// Makes everything that is in the first thing, which is `first` here. It gets no component, and
+    /// no thing gets one of the kinds in `without`.
+    pub fn spawn_inside(&self, world: &mut World, first: Entity, without: &[TypeId]) -> Inside {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         let flat = &*self.0;
@@ -103,8 +104,17 @@ impl LoadedScene {
             *place = Some(first);
         }
         let inside = 1..flat.things.len();
-        spawn(world, &registry, flat, inside.clone(), &mut entities);
-        point(world, &registry, flat, inside, &entities, |_, _| true);
+        spawn(
+            world,
+            &registry,
+            flat,
+            inside.clone(),
+            &mut entities,
+            without,
+        );
+        point(world, &registry, flat, inside, &entities, |_, kind| {
+            !without.contains(&kind)
+        });
         Inside { entities }
     }
 

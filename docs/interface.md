@@ -849,12 +849,34 @@ These rules hold for every component:
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
   readable as a whole, without their parts. We write fields for the ones people need.
 - **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with
-  rays (Solari) and the endless grid. The window "Add component" shows them like the others. Adding one shows
-  the line that `Cargo.toml` gets, and adds the part and the line as steps that you can undo. When the game
-  needs lines in its code too, the same question shows them, exactly as they have to stand in `main`.
+  rays (Solari) and the endless grid. The window "Add component" shows them like the others. The 3D view is built
+  without some of them, and then the window says that the part shows in the game alone. A part that needs a shape
+  first cannot be added there yet: the shape for light with rays, and the one with very many triangles. DLSS of NVIDIA
+  cannot either, because a game with it builds only with their SDK (#439). A group without a box comes with the menus
+  of a game. Before a part is added, a question shows the line that `Cargo.toml` gets, with the feature such as
+  `bevy_solari`. When the `wrensmith_loader` of the game is from an older Wrensmith, the question leads to the newer one first and writes
+  nothing itself. When its line is a fork, a branch or another choice of the person, the app shows what to do.
+  Undo takes back the component only, and the question says that the lines stay. One too many breaks nothing, and a
+  scene on the disk or the code of the game can need it. When the game needs lines in its code too,
+  the same question shows them with a button that copies them, exactly as they have to stand in `main`. Those are
+  for the person, because nobody else knows where they belong.
   Single values can need more of Bevy as well, such as the soft shadow of a lamp, and ask in the same way.
-- **Needs another computer:** a part such as light with rays says before you add it that this graphics card
-  cannot show it, and what it needs. You can add it all the same, for players with another computer. For some
+- **On a camera only:** a part such as Bloom does nothing on a lamp. When the selected thing is no camera, the
+  question asks which camera of the scene gets it, and leaves out those that have it. In a scene without one, a
+  button adds a camera there.
+- **Not now:** what the thing has already stays in the list with a mark. So does what neither the 3D view nor our list can write yet,
+  and what needs a value first that the app cannot give. Below the list stands why, and a screen reader says it
+  with the name. Without a 3D view nothing can be added, because only the view knows what it can read.
+- **Not yet, for a whole group:** the menus of a game, sound and the states of a game come later. Their groups
+  stand below the others, and one sentence above the list says what they wait for.
+- **More than one thing:** when several things are selected, all of them get the component in one step of undo, and
+  the title says how many they are. Those that have it already stay as they are. When only some can take it, such as
+  the cameras among them, the app says so before it comes.
+- **Used lately:** the last eight components that the person added, in any project, are the first group.
+- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`. Without them,
+  the first words of Bevy stand there.
+- **Needs another computer:** a part such as light with rays says before you add it that not every computer can
+  show it, and what it needs. You can add it all the same, for players with another computer. For some
   parts Bevy ends the whole game on a computer without it, and the text says so.
 - **Feathers is left out:** Bevy has buttons, colour pickers and lists of its own for editors
   (`bevy_feathers`), and says that they are not meant for the menus of a game. We offer the parts of

@@ -4,7 +4,6 @@
 //! The panel with everything about the thing that is selected: its name, its transform and all its parts.
 //!
 //! - `content`: what it shows of a thing, without a window
-//! - `names`: our names for the parts of Bevy
 //! - `texts`: values as a file has them, and as a person reads and types them
 //! - `reading`: finds the thing, and asks the desk and the engine about it
 //! - `editing`: the fields that a person can change, and their edits
@@ -21,7 +20,6 @@ mod dragged;
 mod editing;
 mod first;
 mod live;
-mod names;
 mod reading;
 #[cfg(test)]
 mod sample;

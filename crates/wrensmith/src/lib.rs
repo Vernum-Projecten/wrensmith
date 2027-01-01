@@ -7,6 +7,7 @@ mod about;
 mod already_open;
 mod app;
 pub mod bars;
+mod bevy_names;
 mod computer;
 mod editor_settings;
 mod engine;

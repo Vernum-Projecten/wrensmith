@@ -85,6 +85,38 @@ fn what_is_no_scene_is_refused() -> Outcome {
     still_works(&running)
 }
 
+/// Bevy ends the program for some of these on a camera, and a scene that works in the game can have them. Only an
+/// engine that draws shows it.
+#[test]
+fn a_camera_with_a_sky_and_clear_things_is_shown() -> Outcome {
+    let project = Project::new()?;
+    let camera = [
+        "bevy_camera::components::Camera3d",
+        "bevy_core_pipeline::oit::OrderIndependentTransparencySettings",
+        "bevy_light::probe::AtmosphereEnvironmentMapLight",
+        "bevy_pbr::atmosphere::AtmosphereSettings",
+        "bevy_post_process::effect_stack::lens_distortion::LensDistortion",
+        "bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox",
+    ];
+    let scene = format!(
+        "#Sky bevy_light::atmosphere::Atmosphere
+        --
+        #Sun bevy_light::directional_light::DirectionalLight bevy_light::directional_light::SunDisk
+        --
+        #Camera {}",
+        camera.join(" ")
+    );
+    project.write("assets/sky.bsn", scene)?;
+    project.write("assets/outer.bsn", "#Outer :\"sky.bsn\"")?;
+    let running = open(&project)?;
+    for scene in ["assets/sky.bsn", "assets/outer.bsn"] {
+        running.load(scene)?;
+        running.settle()?;
+        still_works(&running)?;
+    }
+    Ok(())
+}
+
 /// Such a file can name itself, hold resources and hold types that are no components.
 #[test]
 fn a_world_of_bevy_stays_out_of_the_view() -> Outcome {

@@ -23,7 +23,7 @@ mod build;
 mod card;
 mod ended;
 mod folder;
-mod library;
+pub(crate) mod library;
 mod notes;
 mod page;
 mod play;
@@ -263,6 +263,11 @@ impl Project {
 
     pub(crate) const fn engine(&self) -> &Entity<Engine> {
         &self.engine
+    }
+
+    /// Returns the game, once the app looked at the folder.
+    pub(crate) const fn game(&self) -> Option<&Game> {
+        self.game.as_ref()
     }
 
     /// Returns the folder with the `Cargo.toml` of the game, once the app looked at it.

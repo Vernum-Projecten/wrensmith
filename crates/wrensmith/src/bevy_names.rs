@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Our own names for the parts of Bevy and what they need, from `data/bevy`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+use serde::Deserialize;
+use wrensmith_project::features::Wanted;
+use wrensmith_project::loader::CRATE;
+
+/// The list as it was when the app was built. `tools/bevy-values` holds it against Bevy.
+static NAMES: LazyLock<Names> = LazyLock::new(|| {
+    let list = include_str!("../../../data/bevy/parts.toml");
+    let mut names: Names = toml::from_str(list).unwrap_or_else(|error| {
+        tracing::error!(%error, "the names of the parts cannot be read");
+        Names::default()
+    });
+    let headings = list.lines().filter_map(|line| {
+        let kind = line.strip_prefix("[part.\"")?.strip_suffix("\"]")?;
+        Some(kind.to_owned())
+    });
+    names.order = headings.collect();
+    names
+});
+
+/// The parts that each part brings along, as Bevy says it.
+static BROUGHT: LazyLock<BTreeMap<String, Brings>> = LazyLock::new(|| {
+    let list = include_str!("../../../data/bevy/0.20.1.json");
+    match serde_json::from_str::<OfBevy>(list) {
+        Ok(OfBevy {
+            mut types,
+            unlisted,
+        }) => {
+            types.extend(unlisted);
+            types
+        }
+        Err(error) => {
+            tracing::error!(%error, "what the parts bring along cannot be read");
+            BTreeMap::new()
+        }
+    }
+});
+
+#[derive(Deserialize)]
+struct OfBevy {
+    types: BTreeMap<String, Brings>,
+    /// The parts that Bevy leaves out of its own list. These have the last name of each part only.
+    unlisted: BTreeMap<String, Brings>,
+}
+
+#[derive(Deserialize)]
+struct Brings {
+    #[serde(default)]
+    brings: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Names {
+    /// The groups of the window "Add component", in order: the key and our name.
+    groups: Vec<(String, String)>,
+    part: BTreeMap<String, PartName>,
+    /// The parts in the order of the file, with the usual ones of a group first.
+    #[serde(skip)]
+    order: Vec<String>,
+    /// What Bevy keeps for itself.
+    inside_bevy: BTreeSet<String>,
+    /// What a computer has to have, by the word in `runs_on`.
+    computer: BTreeMap<String, Computer>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Computer {
+    say: String,
+}
+
+/// What we say about one part.
+#[derive(Debug, Deserialize)]
+pub(crate) struct PartName {
+    pub(crate) name: String,
+    /// What it does, in our own words.
+    pub(crate) says: Option<String>,
+    /// The key of its group.
+    pub(crate) group: String,
+    /// Where a person meets it.
+    #[serde(rename = "use")]
+    place: String,
+    /// What it belongs on, when it does nothing on other things.
+    #[serde(default)]
+    on: Option<String>,
+    /// How a scene file reads it, when that is not the usual way.
+    #[serde(default)]
+    read: Option<String>,
+    /// The features of Bevy that the game gets with it.
+    #[serde(default)]
+    pub(crate) needs: Vec<String>,
+    /// The features of `wrensmith_loader` that read it in the game.
+    #[serde(default)]
+    pub(crate) loader: Vec<String>,
+    /// The lines that the code of the game has to have as well.
+    #[serde(default)]
+    pub(crate) code: Vec<String>,
+    /// What a computer has to have.
+    #[serde(default)]
+    runs_on: Option<String>,
+    /// What a person has to do first.
+    #[serde(default)]
+    pub(crate) before: Option<String>,
+    /// The values that a person has to give before the part is added.
+    #[serde(default)]
+    choose: Vec<String>,
+    /// The values that show first: the way to it, our name, and sometimes the unit.
+    #[serde(default)]
+    first: Vec<Vec<String>>,
+}
+
+/// What we say about one value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ValueName<'n> {
+    pub(crate) name: &'n str,
+    pub(crate) unit: Option<&'n str>,
+}
+
+/// Returns what we say about a part, when Bevy has it.
+pub(crate) fn part(kind: &str) -> Option<&'static PartName> {
+    NAMES.part.get(kind)
+}
+
+/// Whether a person has nothing to do with a part, or meets it in another place of the window.
+pub(crate) fn is_hidden(kind: &str) -> bool {
+    // The field above the parts has the name, and the tree of the scene has the others.
+    let elsewhere = [
+        "bevy_ecs::name::Name",
+        "bevy_ecs::hierarchy::ChildOf",
+        "bevy_ecs::hierarchy::Children",
+    ];
+    elsewhere.contains(&kind) || NAMES.inside_bevy.contains(kind)
+}
+
+/// Returns the groups of the window "Add component", in order: the key and our name.
+pub(crate) fn groups() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let all = NAMES.groups.iter();
+    all.map(|(key, name)| (key.as_str(), name.as_str()))
+}
+
+/// Returns every part that a person adds, by its whole name in Bevy, with the usual ones of a group first.
+pub(crate) fn to_add() -> impl Iterator<Item = (&'static str, &'static PartName)> {
+    let all = NAMES.order.iter();
+    let all = all.filter_map(|kind| Some((kind.as_str(), NAMES.part.get(kind)?)));
+    all.filter(|(_, part)| part.place == "add")
+}
+
+/// Returns our names of what a part brings along. What Bevy keeps for itself is not among them.
+pub(crate) fn brings(kind: &str) -> Vec<&'static str> {
+    let brought = BROUGHT.get(kind).map_or(&[][..], |part| &part.brings);
+    let names = brought.iter().filter_map(|one| {
+        let by_last_name = || {
+            let mut all = NAMES.part.iter();
+            all.find(|(kind, _)| short(kind) == one)
+        };
+        let known = NAMES.part.get(one).or_else(|| Some(by_last_name()?.1));
+        Some(known?.name.as_str())
+    });
+    names.collect()
+}
+
+impl PartName {
+    /// Whether it belongs on a camera and does nothing on other things.
+    pub(crate) fn is_for_camera(&self) -> bool {
+        self.group == "effects" || self.on.as_deref() == Some("camera")
+    }
+
+    /// Returns the features that the crates of the game need for it.
+    pub(crate) fn wanted(&self) -> Vec<Wanted> {
+        let all = [
+            Wanted {
+                of: "bevy",
+                features: self.needs.clone(),
+                may_be_missing: false,
+            },
+            // A game without the loader gets its line in another question.
+            Wanted {
+                of: CRATE,
+                features: self.loader.clone(),
+                may_be_missing: true,
+            },
+        ];
+        let all = all.into_iter().filter(|one| !one.features.is_empty());
+        all.collect()
+    }
+
+    /// Says what a computer has to have, when that is more than usual.
+    pub(crate) fn computer(&self) -> Option<&'static str> {
+        let computer = NAMES.computer.get(self.runs_on.as_deref()?)?;
+        Some(&computer.say)
+    }
+
+    /// Whether a game with it builds only after the person set up something of another maker.
+    pub(crate) fn is_not_built(&self) -> bool {
+        self.read.as_deref() == Some("not-built")
+    }
+
+    /// Whether the game has it only after it gets more of Bevy. The 3D view then may not know it.
+    pub(crate) fn needs_more(&self) -> bool {
+        !(self.needs.is_empty() && self.loader.is_empty())
+    }
+
+    /// Returns our names for the values that a person has to give first.
+    pub(crate) fn to_choose(&self) -> Vec<&str> {
+        let all = self.choose.iter();
+        all.map(|way| {
+            self.value(way)
+                .map_or(way.as_str(), |(_, value)| value.name)
+        })
+        .collect()
+    }
+
+    /// Returns our name for a value and its place in our order.
+    pub(crate) fn value(&self, way: &str) -> Option<(usize, ValueName<'_>)> {
+        let all = self.first.iter().enumerate();
+        let found = all.filter_map(|(at, value)| match &value[..] {
+            [known, name, unit @ ..] if known == way => {
+                let unit = unit.first().map(String::as_str);
+                Some((at, ValueName { name, unit }))
+            }
+            _ => None,
+        });
+        found.take(1).next()
+    }
+}
+
+/// Makes words of a name in the code, such as `Leg length` of `leg_length`.
+pub(crate) fn in_words(name: &str) -> String {
+    let words = name.trim_matches('_').replace('_', " ");
+    let mut letters = words.chars();
+    let first = letters.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(letters).collect()
+}
+
+/// Returns the last name of a type, such as `Mesh3d` of `bevy_mesh::components::Mesh3d`.
+pub(crate) fn short(kind: &str) -> &str {
+    let outer = kind.split('<').next().unwrap_or(kind);
+    outer.rsplit("::").next().unwrap_or(outer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_of_bevy_has_our_names() {
+        let place = part("bevy_transform::components::transform::Transform").unwrap();
+        assert_eq!(place.name, "Transform");
+        let (at, turn) = place.value("rotation").unwrap();
+        assert_eq!((at, turn.name, turn.unit), (1, "Rotation", Some("deg")));
+        assert_eq!(place.value("nothing"), None);
+        assert!(is_hidden(
+            "bevy_transform::components::global_transform::GlobalTransform"
+        ));
+        assert!(!is_hidden("village::House"));
+    }
+
+    #[test]
+    fn a_part_says_what_it_brings_and_needs() {
+        let fog = "bevy_light::volumetric::FogVolume";
+        assert_eq!(brings(fog), ["Shown", "Transform"]);
+        // Bevy does not list this one.
+        assert_eq!(brings("bevy_ui_widgets::ListBoxMultiSelect"), [""; 0]);
+        let camera = part("bevy_camera_controller::free_camera::FreeCamera").unwrap();
+        let wanted = camera.wanted();
+        let of: Vec<&str> = wanted.iter().map(|one| one.of).collect();
+        assert_eq!(of, ["bevy", "wrensmith_loader"]);
+        assert!(wanted.iter().all(|one| one.features == ["free_camera"]));
+        let rays = part("bevy_solari::realtime::SolariLighting").unwrap();
+        assert_eq!(rays.needs, ["bevy_solari"]);
+        assert!(rays.is_for_camera() && rays.computer().is_some());
+        let picture = part("bevy_light::spot_light::SpotLightTexture").unwrap();
+        assert_eq!(picture.to_choose(), ["Picture"]);
+    }
+
+    /// What a part brings along comes from the Bevy of the app.
+    #[test]
+    fn the_list_is_of_the_bevy_that_we_support() {
+        let list = include_str!("../../../data/bevy/0.20.1.json");
+        let list: serde_json::Value = serde_json::from_str(list).unwrap();
+        let version = wrensmith_project::bevy::SUPPORTED.to_string();
+        assert_eq!(list["bevy"], version);
+        assert!(to_add().all(|(kind, _)| BROUGHT.contains_key(kind)));
+        let to_add_at_all = NAMES.part.values().filter(|part| part.place == "add");
+        assert_eq!(to_add().count(), to_add_at_all.count());
+        let groups: BTreeSet<_> = groups().map(|(key, _)| key).collect();
+        assert!(to_add().all(|(_, part)| groups.contains(part.group.as_str())));
+    }
+
+    #[test]
+    fn a_name_of_the_code_becomes_words() {
+        assert_eq!(in_words("leg_length"), "Leg length");
+        assert_eq!(in_words("_x"), "X");
+        assert_eq!(in_words(""), "");
+        assert_eq!(short("a::b::Choice<c::d::Inner>"), "Choice");
+    }
+}

@@ -12,8 +12,8 @@ use wrensmith_link::message::{
     ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
 
-use super::names::{self, PartName};
 use super::texts::{self, Number};
+use crate::bevy_names::{self as names, PartName};
 use crate::language::Text;
 
 const MESH: &str = "bevy_mesh::components::Mesh3d";
@@ -55,6 +55,8 @@ pub(super) struct Part {
 pub(super) enum Note {
     NoValues,
     UnknownType,
+    /// A part of Bevy that the 3D view is built without.
+    OnlyInGame,
     NoPart,
     Template,
     Unknown,
@@ -159,6 +161,7 @@ pub(super) fn content(
     parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
     parts.extend(values.left_out.iter().map(|left| {
         let note = match left.why {
+            WhyLeftOut::UnknownType if needs_more(left.name.as_str()) => Note::OnlyInGame,
             WhyLeftOut::UnknownType => Note::UnknownType,
             WhyLeftOut::NoPart => Note::NoPart,
             WhyLeftOut::Template => Note::Template,
@@ -174,6 +177,11 @@ pub(super) fn content(
         parts,
         misfits: values.misfits.iter().map(raw).collect(),
     }
+}
+
+/// Whether a part is one of Bevy that only some games have, so the name is no mistake.
+fn needs_more(kind: &str) -> bool {
+    names::part(kind).is_some_and(names::PartName::needs_more)
 }
 
 /// Puts the material below the mesh that it is for, and gives the one of a simple shape a colour.

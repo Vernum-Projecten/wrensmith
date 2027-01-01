@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::snapshot::Snapshot;
 
@@ -95,9 +95,20 @@ pub struct Part {
     /// Where a person meets it.
     #[serde(rename = "use")]
     pub place: Place,
+    /// What it does, in our own words.
+    #[serde(default)]
+    #[expect(dead_code, reason = "the app reads it, and it is no fact of Bevy")]
+    pub says: Option<String>,
     /// How we read it. Without this, Bevy lists it.
     #[serde(default)]
     pub read: Read,
+    /// What it belongs on, when it does nothing on other things.
+    #[serde(default)]
+    #[expect(dead_code, reason = "the app reads it, and a wrong word fails here")]
+    pub on: Option<On>,
+    /// The features that `wrensmith_loader` needs for a part that it adds.
+    #[serde(default)]
+    pub loader: Vec<String>,
     /// What adds it, when no other part in Bevy brings it along.
     #[serde(default)]
     pub by: Option<String>,
@@ -128,6 +139,14 @@ pub struct Part {
     pub first: Vec<Vec<String>>,
 }
 
+/// What a part belongs on.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum On {
+    /// A camera.
+    Camera,
+}
+
 /// Where a person meets a part.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
@@ -143,7 +162,7 @@ pub enum Place {
 }
 
 /// How we get its values.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Read {
     /// Bevy lists it.
@@ -207,9 +226,21 @@ impl Parts {
             if let Some(other) = names.insert((&part.name, part.place == Place::Scene), ty) {
                 out.push(format!("two parts are called {}: {other}, {ty}", part.name));
             }
-            let listed = bevy.types.contains_key(ty);
-            if listed != (part.read == Read::Listed) {
+            let in_loader = bevy.types.get(ty).and_then(|it| it.read);
+            let listed = bevy.types.contains_key(ty) && in_loader.is_none();
+            if listed != (part.read == Read::Listed) || in_loader.is_some_and(|it| it != part.read)
+            {
                 out.push(format!("`read` is wrong: {ty}"));
+            }
+            // The loader has a feature for a whole crate of Bevy, or for the piece of one that the part needs.
+            let whole = ty.split("::").next().unwrap_or_default();
+            let needs = bevy.types.get(ty).map(|it| it.needs.as_slice());
+            let is_right = match in_loader {
+                Some(_) => part.loader == [whole] || needs == Some(&part.loader[..]),
+                None => part.loader.is_empty(),
+            };
+            if !is_right {
+                out.push(format!("`loader` is wrong: {ty}"));
             }
             let role = bevy.types.get(ty).map(|it| &it.role);
             let role = role.or_else(|| bevy.unlisted.get(ty).map(|it| &it.role));
@@ -421,6 +452,20 @@ mod tests {
             part("choose = [\"glow\", \"blue\"]"),
             ["no value blue to give: a::Lamp"]
         );
+    }
+
+    /// A new Bevy can list a part that the loader adds until then.
+    #[test]
+    fn a_part_that_bevy_lists_itself_leaves_the_loader() {
+        let part = "runs_on = \"rays\"\nneeds = [\"rays\"]\nread = \"own\"\nloader = [\"rays\"]";
+        assert_eq!(wrong_with(r#""read": "own","#, part), [""; 0]);
+        let other = ["`read` is wrong: a::Lamp"];
+        assert_eq!(wrong_with(r#""read": "we-list","#, part), other);
+        let now = ["`read` is wrong: a::Lamp", "`loader` is wrong: a::Lamp"];
+        assert_eq!(wrong(part), now);
+        let without = part.replace("loader = [\"rays\"]", "");
+        let none = ["`loader` is wrong: a::Lamp"];
+        assert_eq!(wrong_with(r#""read": "own","#, &without), none);
     }
 
     #[test]

@@ -8,14 +8,6 @@ use wrensmith_place::ProjectRoot;
 use super::{Proposal, TextChange, WriteError};
 
 impl TextChange {
-    /// Returns the lines that are new, as a person reads them before the file changes.
-    #[must_use]
-    pub fn new_lines(&self) -> Vec<&str> {
-        let old: Vec<&str> = self.before.lines().collect();
-        let new = self.after.lines().filter(|line| !old.contains(line));
-        new.map(str::trim).collect()
-    }
-
     /// Returns the change that takes this one back.
     #[must_use]
     pub fn back(&self) -> Self {

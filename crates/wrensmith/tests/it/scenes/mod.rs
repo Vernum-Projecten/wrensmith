@@ -10,6 +10,7 @@
 )]
 
 mod adding;
+mod components;
 mod held;
 mod inspector;
 mod kept;

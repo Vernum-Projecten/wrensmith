@@ -10,12 +10,13 @@ use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
 use bevy::pbr::experimental::meshlet::MeshletPlugin;
 use bevy::prelude::*;
 use bevy::reflect::enums::VariantInfo;
-use bevy::reflect::{ReflectRef, TypeInfo};
+use bevy::reflect::{ReflectRef, TypeInfo, TypeRegistration};
 use bevy::render::settings::WgpuFeatures;
 use bevy::solari::SolariPlugins;
 use bevy::winit::WinitPlugin;
 
 use crate::features::Cargo;
+use crate::parts::Read;
 use crate::snapshot::{Field, Kind, Snapshot, in_crate, short};
 use crate::source::Crate;
 
@@ -163,6 +164,12 @@ fn shape(info: &TypeInfo, value: Option<&dyn PartialReflect>) -> Kind {
     kind
 }
 
+/// Returns the name of a type, and whether Bevy says that a thing can have it.
+fn name_and_part(kind: &TypeRegistration) -> (&'static str, bool) {
+    let name = kind.type_info().type_path();
+    (name, kind.data::<ReflectComponent>().is_some())
+}
+
 /// Starts Bevy without a window and writes down what it has.
 ///
 /// # Errors
@@ -172,6 +179,9 @@ pub fn ask(cargo: &Cargo) -> Result<Snapshot, String> {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.build().disable::<WinitPlugin>());
     let registry = app.world().resource::<AppTypeRegistry>().clone();
+    // What Bevy says alone, before the parts that we add.
+    let of_bevy: BTreeMap<&str, bool> = registry.read().iter().map(name_and_part).collect();
+    wrensmith_loader::parts::add_to(&mut app);
     let registry = registry.read();
     let mut snapshot = Snapshot {
         bevy: cargo.version.clone(),
@@ -190,6 +200,10 @@ pub fn ask(cargo: &Cargo) -> Result<Snapshot, String> {
             let components = app.world().components();
             if let Some(about) = components.get_info(id) {
                 kind.fixed = !about.mutable();
+                if of_bevy.get(info.type_path()) != Some(&true) {
+                    let is_own = about.name().starts_with("wrensmith_loader::");
+                    kind.read = Some(if is_own { Read::Own } else { Read::WeList });
+                }
                 kind.brings = about
                     .required_components()
                     .iter_ids()

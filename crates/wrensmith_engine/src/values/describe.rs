@@ -21,12 +21,11 @@ use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
 use bevy::reflect::attributes::CustomAttributes;
 use bevy::reflect::enums::VariantInfo;
-use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField};
 use wrensmith_link::message::{
     self, ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, SceneText, ValueKind, ValueLimits,
 };
-use wrensmith_loader::values::{Files, inner_of_option};
+use wrensmith_loader::values::{Files, default_of, inner_of_option};
 
 use super::Teller;
 use crate::scene;
@@ -68,7 +67,7 @@ fn describe_one(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> message::TypeInfo {
-    let start = kind.data::<ReflectDefault>().map(ReflectDefault::default);
+    let start = default_of(kind);
     let nobody = |_| None;
     let mut teller = Teller::new(registry, files, &nobody);
     message::TypeInfo {

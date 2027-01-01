@@ -152,6 +152,17 @@ A check that no part of the editor is in a finished game therefore has to allow 
   - A game that names parts of a file of its own kind, with `#`, has to call `register_asset_reflect` for the kind when
     that has `Reflect`. Otherwise it is left out.
   - A loader that only the `.meta` file beside a file names is not found, because Bevy reads that file later.
+- **Parts that Bevy does not list** stand in `src/parts/` of the library, for games and the view alike. Each is behind a
+  feature with the name of the one of Bevy, such as `bevy_post_process` for `LensDistortion`. Cargo tells a library nothing
+  about the features that Bevy has in the same game, so Wrensmith writes the feature into the line of the library when
+  a person adds such a part in the window "Add component". For a part that comes into a scene in another way, and for a
+  game that gets the line of the library first, it is planned
+  ([#295](https://github.com/Vernum-Projecten/wrensmith/issues/295)). When the feature is missing, the log of the game
+  names it. None is on by itself, and a game without them builds nothing more. `parts.toml` names the feature with
+  `loader`, and `tools/bevy-values` fails when Bevy lists such a part itself.
+- **The view leaves out a few parts of a camera**, such as `OrderIndependentTransparencySettings`, with which Bevy ends
+  the whole program when the camera has smooth edges, and the ready cameras, which would move like the one of the view.
+  The inspector shows their values from the scene, and the game has them.
 - **A model goes with its component.** Bevy replaces the things of a model when another one comes, and forgets them when
   the component goes, so they would stay. So the library removes them when the changed file has no model there any more,
   and what the game put inside a part of the model goes with it.

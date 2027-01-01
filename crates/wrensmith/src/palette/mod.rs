@@ -7,7 +7,7 @@
 //! that has nothing to act on is in the list too, in grey, so that a person learns it exists.
 
 mod reasons;
-mod search;
+pub(crate) mod search;
 #[cfg(test)]
 mod tests;
 
@@ -57,7 +57,33 @@ const ROW_ABOVE: f32 = 0.375;
 const ROW_BESIDE: f32 = 0.5;
 /// The room at the end of a row for the scroll bar. GPUI Kit 1.2.0 lays the bar over the rows, and has no setting
 /// for it.
-const BAR: f32 = 1.;
+pub(crate) const BAR: f32 = 1.;
+
+/// Marks the chosen row of such a list. The row has to be `relative`.
+///
+/// GPUI Kit draws the chosen row in the grey of a menu, also below the scroll bar. This lies over that row, up to
+/// its edges.
+pub(crate) fn chosen_row(cx: &App) -> gpui_kit::Div {
+    div()
+        .absolute()
+        .top(-rems(ROW_ABOVE))
+        .bottom(-rems(ROW_ABOVE))
+        .inset_s(-rems(ROW_BESIDE), cx)
+        .inset_e(-rems(ROW_BESIDE), cx)
+        .bg(cx.theme().popover)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .inset_s(rems(0.), cx)
+                .inset_e(rems(BAR), cx)
+                .rounded(cx.theme().radius)
+                .bg(cx.theme().list_active)
+                .edge_of_choice(true, cx)
+                .edge_of_choice(true, cx),
+        )
+}
 
 /// One command.
 struct Entry {
@@ -241,30 +267,7 @@ impl Palette {
                 .when(!is_available, |this| {
                     this.text_color(cx.theme().muted_foreground)
                 })
-                // GPUI Kit draws the chosen row without an edge, also below the scroll bar. This lies over that
-                // row, up to its edges.
-                .when(selected.get() == index, |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .top(-rems(ROW_ABOVE))
-                            .bottom(-rems(ROW_ABOVE))
-                            .inset_s(-rems(ROW_BESIDE), cx)
-                            .inset_e(-rems(ROW_BESIDE), cx)
-                            .bg(cx.theme().popover)
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .inset_s(rems(0.), cx)
-                                    .inset_e(rems(BAR), cx)
-                                    .rounded(cx.theme().radius)
-                                    .bg(cx.theme().list_active)
-                                    .edge_of_choice(true, cx),
-                            ),
-                    )
-                })
+                .when(selected.get() == index, |this| this.child(chosen_row(cx)))
                 .child(
                     div()
                         .flex()

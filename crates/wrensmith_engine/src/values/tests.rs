@@ -244,6 +244,8 @@ fn every_part_of_bevy_can_be_described() {
         "bevy_camera::camera::CameraMainTextureUsages",
         "bevy_camera::camera::Exposure",
         "bevy_render::camera::CameraRenderGraph",
+        // When a `PanOrbitCamera` began to move.
+        "bevy_platform::time::Instant",
         "wgpu_types::BlendState",
         "&str",
         "bevy_platform::hash::Hashed<alloc::borrow::Cow<str>, bevy_platform::hash::FixedHasher>",

@@ -24,7 +24,8 @@ use super::colour::colour_in;
 use super::content::{Field, OneNumber, Part, Row};
 use super::texts;
 pub(super) use super::texts::NoValue;
-use super::{Inspector, Shows, names};
+use super::{Inspector, Shows};
+use crate::bevy_names as names;
 
 /// Which field it is: its part, the way to its value, and which one of several beside each other. The name of the
 /// thing has no part.

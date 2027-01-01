@@ -31,6 +31,7 @@ use wrensmith_loader::{BsnLoader, TooLarge, values};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
+use super::build::stays_out;
 use crate::scene::Files;
 use crate::scene::copy::{self, make_again};
 use crate::scene::source::Loader;
@@ -228,7 +229,7 @@ impl ShownScene {
         let mut inside = Inside::default();
         if let Some(scene) = &scene {
             self.size_of_bases = self.size_of_bases.with(size);
-            inside = scene.spawn_inside(world, *entity);
+            inside = scene.spawn_inside(world, *entity, &stays_out());
             // They stand before the things of the document, as in the game.
             let first: Vec<Entity> = children(world, *entity, &inside).collect();
             world.entity_mut(*entity).insert_children(0, &first);

@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::parts::Read;
+
 /// Everything we keep about one version of Bevy.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Snapshot {
@@ -57,6 +59,9 @@ pub struct Kind {
     /// `component`, `resource`, `asset`, or nothing for a value inside another.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
+    /// Who makes it a part that a file can name, when Bevy does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<Read>,
     /// The fields by name. A field of a choice is `Choice.field`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Field>,

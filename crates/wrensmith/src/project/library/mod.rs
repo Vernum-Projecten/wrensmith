@@ -18,7 +18,7 @@ use crate::language::Text;
 use crate::menus::{self, Item, MenuName, Menus, Name, Place};
 use crate::{projects, tasks, tools};
 
-pub(super) use question::ask;
+pub(crate) use question::ask;
 
 /// The group of these commands in the menu Game.
 const GROUP: u16 = 40;
@@ -187,7 +187,7 @@ impl Known {
 
 impl Project {
     /// Looks at the line in `Cargo.toml` in the background, for a project that the person trusts.
-    pub(super) fn look_at_the_library(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn look_at_the_library(&mut self, cx: &mut Context<Self>) {
         if self.library.is_writing {
             return;
         }

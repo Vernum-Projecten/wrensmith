@@ -30,9 +30,10 @@ use super::live::with_drag;
 use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
-use crate::pieces::{Flat, WithTip, mark, muted, text, tip};
+use crate::pieces::{Flat, WithTip, button_with_icon, mark, muted, text, tip};
 use crate::scenes::commands::{self, Save};
 use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::parts::AddComponent;
 use crate::theme::TextSizes;
 use crate::window::reading;
 
@@ -118,6 +119,7 @@ impl Render for Inspector {
                     .children(notes(shown, cx))
                     .children(parts)
                     .children(misfits(&shown.content.misfits, cx))
+                    .children(shown.has_engine.then(|| add_component(cx)))
                     .child(div().flex_shrink_0().h(room));
                 let page = reading::page(parts, window, cx);
                 panel
@@ -128,6 +130,19 @@ impl Render for Inspector {
             }
         }
     }
+}
+
+fn add_component(cx: &App) -> impl IntoElement {
+    div().p_2().child(
+        button_with_icon(
+            "add-component-button",
+            IconName::Plus,
+            Text::new("add_component.command"),
+            cx,
+        )
+        .w_full()
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddComponent), cx)),
+    )
 }
 
 /// Says why there is nothing to see.
@@ -676,6 +691,7 @@ fn words_of(note: Note) -> Text {
     match note {
         Note::NoValues => Text::new("inspector.note.no_values"),
         Note::UnknownType => Text::new("inspector.note.unknown_type"),
+        Note::OnlyInGame => Text::new("inspector.note.only_in_game"),
         Note::NoPart => Text::new("inspector.note.no_part"),
         Note::Template => Text::new("inspector.note.template"),
         Note::Unknown => Text::new("inspector.note.unknown"),

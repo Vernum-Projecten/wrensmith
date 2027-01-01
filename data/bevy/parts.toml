@@ -7,11 +7,18 @@
 #      with   beside another part that brings it along
 #      scene  in the settings of the scene
 #      play   while the game plays
+# says: what it does, in our own words. Without it, the app shows what Bevy says
+# on: camera  it does nothing on other things, so the app asks which camera gets it. Every part in the group
+#               "effects" is so without this
 # by:  what adds a part with `with` when no other part in Bevy brings it along
 # read: we-list  Bevy can read it, and we add it to the list of types. A part with a type of
 #                the game in it, such as MaterialNode, is added for each of those types
 #       own      Bevy cannot read it, so we write its fields ourselves
 #       not-built  Bevy lists it, with a feature that our tool cannot build
+#       The loader in a game reads the same ones, and the name of the part is the whole one then
+# loader: the features that `wrensmith_loader` needs for a part that it adds. Without it, nothing reads a part with
+#       `read` yet. The view does not show AudioPlayer and CameraMovement, because the engine has no sound and no
+#       interface of games. That holds for every part of bevy_audio, bevy_ui and bevy_ui_widgets
 # needs: the features of Bevy that a project gets with it, beside the usual ones
 # code: the lines that `main` of the game has to have as well, exactly as a person gets them. `prove` builds a
 #       program with each of them, and starts it. A plugin of `DefaultPlugins` is there already
@@ -26,9 +33,8 @@
 # `cargo run --manifest-path tools/bevy-values/Cargo.toml -- check` holds this file against Bevy.
 
 groups = [
-    ["place", "Transform and name"],
-    ["look", "Shapes and pictures"],
     ["light", "Light"],
+    ["look", "Shapes and pictures"],
     ["camera", "Camera"],
     ["effects", "Look of a camera"],
     ["sound", "Sound"],
@@ -40,6 +46,7 @@ groups = [
     ["states", "Parts of the game"],
     ["time", "Time"],
     ["window", "Window"],
+    ["place", "Transform and name"],
     ["scenes", "Scenes from files"],
     ["model", "From a model"],
     ["tests", "See how it works"],
@@ -604,6 +611,13 @@ inside_bevy = [
 
 # People could use these, and the app does not offer them.
 [[not_offered]]
+because = "A scene file of Bevy has no way to write a list, and these parts show nothing without their list of numbers. A game can add them in its code."
+parts = [
+    "bevy_dev_tools::DiagnosticsOverlay",
+    "bevy_dev_tools::DiagnosticsOverlayStyle",
+]
+
+[[not_offered]]
 because = "Bevy made these buttons, fields and lists for editors, and says that they are not meant for the menus of a game. For a game, take the parts under \"Buttons and fields\"."
 parts = [
     "bevy_feathers::ColorInputSettings",
@@ -791,6 +805,7 @@ first = [
 
 [part."bevy_camera::visibility::render_layers::RenderLayers"]
 name = "Layers"
+says = "Puts a thing on one or more layers. A camera shows only things that share a layer with it, such as a map that only one camera sees."
 group = "place"
 use = "add"
 first = [
@@ -799,6 +814,7 @@ first = [
 
 [part."bevy_camera::visibility::range::VisibilityRange"]
 name = "Shown between distances"
+says = "Shows a thing only while the camera is between two distances. Use it to show a simple shape from far away and a detailed one up close."
 group = "place"
 use = "add"
 first = [
@@ -814,6 +830,7 @@ by = "the switch beside the name of a thing"
 
 [part."bevy_mesh::components::Mesh3d"]
 name = "Mesh"
+says = "The shape of a thing in 3D. It needs a material before you can see it."
 group = "look"
 use = "add"
 first = [
@@ -822,6 +839,7 @@ first = [
 
 [part."bevy_mesh::components::Mesh2d"]
 name = "Flat shape"
+says = "A flat shape in a 2D scene. It needs a flat material before you can see it."
 group = "look"
 use = "add"
 first = [
@@ -830,6 +848,7 @@ first = [
 
 [part."bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>"]
 name = "Material"
+says = "What the surface of a shape looks like: its colour, how rough it is and how it reflects light."
 group = "look"
 use = "add"
 first = [
@@ -838,6 +857,7 @@ first = [
 
 [part."bevy_sprite_render::mesh2d::material::MeshMaterial2d<bevy_sprite_render::mesh2d::color_material::ColorMaterial>"]
 name = "Flat material"
+says = "The colour or the picture on a flat shape."
 group = "look"
 use = "add"
 first = [
@@ -846,6 +866,7 @@ first = [
 
 [part."bevy_sprite::sprite::Sprite"]
 name = "Picture"
+says = "A picture in a 2D scene."
 group = "look"
 use = "add"
 first = [
@@ -867,6 +888,7 @@ first = [
 
 [part."bevy_sprite_render::tilemap_chunk::TilemapChunk"]
 name = "Tiles"
+says = "A rectangle of tiles that is drawn as one piece, for the ground of a 2D game."
 group = "look"
 use = "add"
 before = "Choose \"Tiles\" and \"Size\", and let the code of the game add `TilemapChunkTileData` with one entry for each tile. Bevy draws nothing without it, and ends the whole game when the size is 0."
@@ -902,6 +924,7 @@ by = "the model"
 
 [part."bevy_mesh::morph::MorphWeights"]
 name = "Face shapes"
+says = "How strongly each prepared form of a model counts, such as a smile or closed eyes."
 group = "look"
 use = "add"
 first = [
@@ -919,11 +942,13 @@ first = [
 
 [part."bevy_camera::visibility::DynamicSkinnedMeshBounds"]
 name = "Outer box follows the bones"
+says = "Keeps the outer box around a moving figure. Use it when a figure disappears at the edge of the picture while a part of it should still be there."
 group = "look"
 use = "add"
 
 [part."bevy_pbr::lightmap::Lightmap"]
 name = "Baked light"
+says = "Light that was worked out before the game runs, as a picture on a shape."
 group = "look"
 use = "add"
 before = "Have a file with baked light for it, and a second set of places for pictures on the shape. Bevy draws with errors without them."
@@ -935,26 +960,31 @@ first = [
 
 [part."bevy_light::NotShadowCaster"]
 name = "Makes no shadow"
+says = "This shape throws no shadow on other things."
 group = "look"
 use = "add"
 
 [part."bevy_light::NotShadowReceiver"]
 name = "Gets no shadow"
+says = "Shadows of other things do not show on this shape."
 group = "look"
 use = "add"
 
 [part."bevy_light::TransmittedShadowReceiver"]
 name = "Shadow shines through"
+says = "Shadows show through thin things, such as a leaf or a curtain with the light behind it."
 group = "look"
 use = "add"
 
 [part."bevy_camera::visibility::NoFrustumCulling"]
 name = "Always drawn"
+says = "Draws the thing even when Bevy thinks that it is outside the picture. Use it when something disappears too early."
 group = "look"
 use = "add"
 
 [part."bevy_mesh::components::MeshTag"]
 name = "Number for your own shader"
+says = "A number that your own shader can read, to tell this shape from the others."
 group = "look"
 use = "add"
 first = [
@@ -963,6 +993,7 @@ first = [
 
 [part."bevy_light::cluster::ClusteredDecal"]
 name = "Decal"
+says = "Puts a picture on everything inside a box, such as a stain or a sign on a wall."
 group = "look"
 use = "add"
 needs = ["pbr_clustered_decals"]
@@ -989,21 +1020,26 @@ first = [
     ["0", "Method"],
 ]
 
-[part."bevy_pbr::ForwardDecal"]
+[part."bevy_pbr::decal::forward::ForwardDecal"]
 name = "Decal with soft edges"
+says = "Puts a picture on the ground or a wall, such as a stain, and lets its edges fade where it meets the surface."
 group = "look"
 use = "add"
 read = "we-list"
+loader = ["bevy_pbr"]
 before = "Give each camera that sees it \"Depth for effects\" first, and the decal a `ForwardDecalMaterial` in the code of the game."
 
-[part."bevy_camera::NoAutoAabb"]
+[part."bevy_camera::visibility::NoAutoAabb"]
 name = "Outer box set by hand"
+says = "Lets your game say itself how large the box around a shape is. Bevy uses that box to skip what is outside the picture."
 group = "look"
 use = "add"
 read = "we-list"
+loader = ["bevy_camera"]
 
 [part."bevy_light::point_light::PointLight"]
 name = "Lamp"
+says = "Light that goes in all directions from one point, like a bulb."
 group = "light"
 use = "add"
 first = [
@@ -1016,6 +1052,7 @@ first = [
 
 [part."bevy_light::spot_light::SpotLight"]
 name = "Spotlight"
+says = "Light that goes in one direction as a cone, like a torch."
 group = "light"
 use = "add"
 first = [
@@ -1029,6 +1066,7 @@ first = [
 
 [part."bevy_light::directional_light::DirectionalLight"]
 name = "Sun"
+says = "Light from very far away, like the sun or the moon. Turning it changes where the light comes from. Its position does not matter."
 group = "light"
 use = "add"
 first = [
@@ -1039,6 +1077,7 @@ first = [
 
 [part."bevy_light::rect_light::RectLight"]
 name = "Surface light"
+says = "Light from a rectangle, like a window or a screen. It makes no shadows."
 group = "light"
 use = "add"
 needs = ["area_light_luts"]
@@ -1052,8 +1091,10 @@ first = [
 
 [part."bevy_light::ambient_light::AmbientLight"]
 name = "Light from everywhere, for one camera"
+says = "Lights everything equally, so that shadows are not black. On a camera it takes the place of the setting for the whole scene."
 group = "light"
 use = "add"
+on = "camera"
 before = "Add it to a camera. On another thing Bevy makes a second camera that draws nothing."
 first = [
     ["color", "Colour"],
@@ -1062,6 +1103,7 @@ first = [
 
 [part."bevy_light::probe::EnvironmentMapLight"]
 name = "Light from a picture of the sky"
+says = "Lights and mirrors with two pictures of the surroundings that you made before."
 group = "light"
 use = "add"
 before = "Choose both pictures first, each with the six sides of a sky. Without them Bevy ends the whole game."
@@ -1075,6 +1117,7 @@ first = [
 
 [part."bevy_light::probe::GeneratedEnvironmentMapLight"]
 name = "Light from the sky picture, made for you"
+says = "Lights and mirrors with one picture of the surroundings. Bevy works out the rest while the game runs."
 group = "light"
 use = "add"
 first = [
@@ -1085,6 +1128,7 @@ first = [
 
 [part."bevy_light::probe::LightProbe"]
 name = "Area with its own light"
+says = "A box with light of its own for everything inside it, such as a room. It also needs a picture of the surroundings or baked light."
 group = "light"
 use = "add"
 first = [
@@ -1093,6 +1137,7 @@ first = [
 
 [part."bevy_light::probe::IrradianceVolume"]
 name = "Baked light in an area"
+says = "Soft light that was worked out before the game runs, for the things inside a box."
 group = "light"
 use = "add"
 before = "Have a file with baked light for it, such as one from Blender. Bevy draws with errors until it is chosen."
@@ -1103,6 +1148,7 @@ first = [
 
 [part."bevy_light::probe::ParallaxCorrection"]
 name = "Reflections fit the room"
+says = "Makes the reflections in a room fit its walls. Without it they look as if everything is far away."
 group = "light"
 use = "add"
 first = [
@@ -1111,6 +1157,7 @@ first = [
 
 [part."bevy_light::point_light::PointLightTexture"]
 name = "Picture in the light of a lamp"
+says = "Gives the light of a lamp a pattern, such as the shadow of a lampshade."
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
@@ -1124,6 +1171,7 @@ first = [
 
 [part."bevy_light::spot_light::SpotLightTexture"]
 name = "Picture in the light of a spotlight"
+says = "Gives the light of a spotlight a pattern, such as the shadow of a window."
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
@@ -1134,6 +1182,7 @@ first = [
 
 [part."bevy_light::directional_light::DirectionalLightTexture"]
 name = "Picture in the sunlight"
+says = "Gives the sunlight a pattern, such as the shadows of clouds or leaves."
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
@@ -1158,11 +1207,13 @@ first = [
 
 [part."bevy_light::volumetric::VolumetricLight"]
 name = "Beams in fog"
+says = "Lets you see the beams of the sun in fog. The sun has to make shadows, and the camera needs the fog that light shines through."
 group = "light"
 use = "add"
 
 [part."bevy_light::volumetric::FogVolume"]
 name = "Fog in an area"
+says = "Fog inside a box. You see it when the camera has the fog that light shines through, and the sun has beams in fog."
 group = "light"
 use = "add"
 first = [
@@ -1198,18 +1249,14 @@ first = [
     ["size", "Sharpness", "px"],
 ]
 
-[part."bevy_light::Atmosphere"]
+[part."bevy_light::atmosphere::Atmosphere"]
 name = "Sky of real air"
+says = "A sky like the one of the earth. It is blue at noon and turns red when the sun is low. One is enough for a scene."
 group = "light"
 use = "add"
 read = "own"
-start = [
-    ["medium", "ScatteringMedium::default()"],
-    ["inner_radius", "6360000.0"],
-    ["outer_radius", "6460000.0"],
-    ["ground_albedo", "Vec3::splat(0.3)"],
-]
-before = "Give the camera \"Quality of the real sky\" too. Without it nobody sees this sky."
+loader = ["bevy_light"]
+before = "Give the camera \"Quality of the real sky\" too. Without it nobody sees this sky. The thing is the middle of the planet, so take its \"Transform\" away, and it stands below the scene. Or move it down by the size of the planet."
 first = [
     ["medium", "Air"],
     ["inner_radius", "Size of the planet", "m"],
@@ -1217,21 +1264,27 @@ first = [
     ["ground_albedo", "Colour of the ground"],
 ]
 
-[part."bevy_light::SunDisk"]
+[part."bevy_light::directional_light::SunDisk"]
 name = "The sun in the sky"
+says = "How large and how bright the sun itself looks in the sky of real air. It belongs on the light of the sun."
 group = "light"
 use = "add"
 read = "own"
+loader = ["bevy_light"]
 first = [
     ["angular_size", "Size", "deg"],
     ["intensity", "Strength"],
 ]
 
-[part."bevy_light::AtmosphereEnvironmentMapLight"]
+[part."bevy_light::probe::AtmosphereEnvironmentMapLight"]
 name = "Light from the real sky"
+says = "Lets the sky of real air light the scene and show in shiny things."
 group = "light"
 use = "add"
+before = "Give the same camera \"Quality of the real sky\", and the scene a \"Sky of real air\". The camera has to be switched on from the start, because Bevy ends the whole game otherwise."
+on = "camera"
 read = "own"
+loader = ["bevy_light"]
 first = [
     ["intensity", "Strength"],
     ["size", "Sharpness", "px"],
@@ -1239,6 +1292,7 @@ first = [
 
 [part."bevy_camera::camera::Camera"]
 name = "Camera"
+says = "Shows the scene in the window of the game. The camera for 3D or 2D brings it along."
 group = "camera"
 use = "add"
 first = [
@@ -1250,11 +1304,13 @@ first = [
 
 [part."bevy_camera::components::Camera2d"]
 name = "Camera for 2D"
+says = "Shows a flat scene, seen from the front."
 group = "camera"
 use = "add"
 
 [part."bevy_camera::components::Camera3d"]
 name = "Camera for 3D"
+says = "Shows a scene with depth."
 group = "camera"
 use = "add"
 
@@ -1311,13 +1367,17 @@ first = [
 
 [part."bevy_camera::components::Hdr"]
 name = "Bright colours stay bright"
+says = "Lets the camera work with very bright light, so that lamps and the sun can glow."
 group = "camera"
 use = "add"
+on = "camera"
 
 [part."bevy_camera::components::CompositingSpace"]
 name = "How colours mix"
+says = "How colours mix where you see one thing through another."
 group = "camera"
 use = "add"
+on = "camera"
 before = "Add it to a camera for flat pictures. On another one it does nothing."
 first = [
     ["0", "Mixes as"],
@@ -1333,12 +1393,15 @@ first = [
 ]
 
 [part."bevy_camera::camera::ShadowLodOrigin"]
-name = "Shadows are sharpest near this"
+name = "Distances for shadows count from here"
+says = "For a game with more than one camera in its window. Shapes that only show between two distances then make their shadows as seen from here."
 group = "camera"
 use = "add"
+on = "camera"
 
 [part."bevy_light::probe::Skybox"]
 name = "Sky picture"
+says = "A picture of the sky around the whole scene. It gives no light by itself."
 group = "effects"
 use = "add"
 first = [
@@ -1349,6 +1412,7 @@ first = [
 
 [part."bevy_pbr::fog::DistanceFog"]
 name = "Fog in the distance"
+says = "Things fade into fog the further away they are."
 group = "effects"
 use = "add"
 first = [
@@ -1359,6 +1423,7 @@ first = [
 
 [part."bevy_light::volumetric::VolumetricFog"]
 name = "Fog that light shines through"
+says = "Lets the camera show beams of light and areas with fog."
 group = "effects"
 use = "add"
 first = [
@@ -1369,6 +1434,7 @@ first = [
 
 [part."bevy_post_process::bloom::settings::Bloom"]
 name = "Glow"
+says = "Very bright places glow and shine over their edges."
 group = "effects"
 use = "add"
 first = [
@@ -1379,6 +1445,7 @@ first = [
 
 [part."bevy_post_process::dof::DepthOfField"]
 name = "Blur far away"
+says = "Only things at one distance are sharp, as with the lens of a real camera."
 group = "effects"
 use = "add"
 first = [
@@ -1389,6 +1456,7 @@ first = [
 
 [part."bevy_post_process::motion_blur::MotionBlur"]
 name = "Blur when moving"
+says = "Things that move fast become blurred, as in a film."
 group = "effects"
 use = "add"
 first = [
@@ -1398,6 +1466,7 @@ first = [
 
 [part."bevy_post_process::auto_exposure::settings::AutoExposure"]
 name = "Eyes get used to the light"
+says = "The picture gets lighter in dark places and darker in bright ones, like your own eyes."
 group = "effects"
 use = "add"
 code = ["app.add_plugins(bevy::post_process::auto_exposure::AutoExposurePlugin);"]
@@ -1420,6 +1489,7 @@ first = [
 
 [part."bevy_post_process::effect_stack::vignette::Vignette"]
 name = "Dark corners"
+says = "Makes the corners of the picture darker, so that people look at the middle."
 group = "effects"
 use = "add"
 first = [
@@ -1430,6 +1500,7 @@ first = [
 
 [part."bevy_post_process::effect_stack::chromatic_aberration::ChromaticAberration"]
 name = "Colour edges"
+says = "Gives things coloured edges, as with a cheap lens. Games use it for a hit or an explosion."
 group = "effects"
 use = "add"
 first = [
@@ -1438,6 +1509,7 @@ first = [
 
 [part."bevy_pbr::ssao::ScreenSpaceAmbientOcclusion"]
 name = "Soft shadows in corners"
+says = "Darkens corners and cracks, where less light comes."
 group = "effects"
 use = "add"
 before = "Switch off \"Smooth edges\" of the camera first."
@@ -1448,6 +1520,7 @@ first = [
 
 [part."bevy_pbr::ssr::ScreenSpaceReflections"]
 name = "Reflections of what you see"
+says = "Smooth floors and water mirror what is in the picture. What is outside the picture is not mirrored."
 group = "effects"
 use = "add"
 first = [
@@ -1457,6 +1530,7 @@ first = [
 
 [part."bevy_pbr::transmission::ScreenSpaceTransmission"]
 name = "Glass shows what is behind it"
+says = "How well glass and other clear things show what is behind them. Better costs more time."
 group = "effects"
 use = "add"
 first = [
@@ -1466,6 +1540,7 @@ first = [
 
 [part."bevy_pbr::contact_shadows::ContactShadows"]
 name = "Small shadows where things touch"
+says = "Adds the small shadows where things touch the ground."
 group = "effects"
 use = "add"
 first = [
@@ -1475,6 +1550,7 @@ first = [
 
 [part."bevy_light::ShadowFilteringMethod"]
 name = "Softness of shadows"
+says = "How the edges of shadows are made soft."
 group = "effects"
 use = "add"
 first = [
@@ -1483,6 +1559,7 @@ first = [
 
 [part."bevy_anti_alias::fxaa::Fxaa"]
 name = "Smooth edges, fast"
+says = "Smooths the steps in slanted edges. It is fast, and the picture gets a little softer."
 group = "effects"
 use = "add"
 first = [
@@ -1492,6 +1569,7 @@ first = [
 
 [part."bevy_anti_alias::smaa::Smaa"]
 name = "Smooth edges, sharp"
+says = "Smooths the steps in slanted edges and keeps the picture sharp."
 group = "effects"
 use = "add"
 first = [
@@ -1500,12 +1578,14 @@ first = [
 
 [part."bevy_anti_alias::taa::TemporalAntiAliasing"]
 name = "Smooth edges over time"
+says = "Smooths edges with the help of the pictures before. It also calms flickering, and fast things can leave a trace."
 group = "effects"
 use = "add"
 before = "Switch off \"Smooth edges\" of the camera first."
 
 [part."bevy_anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening"]
 name = "Sharper picture"
+says = "Makes the picture sharper again after edges were smoothed."
 group = "effects"
 use = "add"
 first = [
@@ -1515,6 +1595,7 @@ first = [
 
 [part."bevy_render::camera::MipBias"]
 name = "Sharpness of pictures"
+says = "Makes the pictures on shapes sharper or softer."
 group = "effects"
 use = "add"
 first = [
@@ -1523,62 +1604,74 @@ first = [
 
 [part."bevy_core_pipeline::prepass::DepthPrepass"]
 name = "Depth for effects"
+says = "Works out how far away everything is first. Some effects need it, and bring it along themselves."
 group = "effects"
 use = "add"
 
 [part."bevy_core_pipeline::prepass::NormalPrepass"]
 name = "Directions for effects"
+says = "Works out which way each surface faces first. Some effects need it, and bring it along themselves."
 group = "effects"
 use = "add"
 
 [part."bevy_core_pipeline::prepass::MotionVectorPrepass"]
 name = "Movement for effects"
+says = "Works out how everything moves first. Some effects need it, and bring it along themselves."
 group = "effects"
 use = "add"
 
 [part."bevy_core_pipeline::prepass::DeferredPrepass"]
 name = "Deferred rendering"
+says = "Draws surfaces first and their light afterwards. It is for materials that are drawn this way."
 group = "effects"
 use = "add"
 
 [part."bevy_render::occlusion_culling::OcclusionCulling"]
 name = "Skip what is hidden"
+says = "Does not draw things that are hidden behind others. This can make a full scene faster."
 group = "effects"
 use = "add"
 before = "Give the camera \"Depth for effects\" first."
 
 [part."bevy_core_pipeline::prepass::background_motion_vectors::NoBackgroundMotionVectors"]
 name = "No blur in the background"
+says = "Keeps the background out of effects that look at movement, such as blur."
 group = "effects"
 use = "add"
 
-[part."bevy_post_process::LensDistortion"]
+[part."bevy_post_process::effect_stack::lens_distortion::LensDistortion"]
 name = "Bent like a lens"
+says = "Bends the picture outwards or inwards, as through a very wide lens or a peephole."
 group = "effects"
 use = "add"
 read = "we-list"
+loader = ["bevy_post_process"]
 first = [
     ["intensity", "Strength"],
     ["scale", "Size"],
     ["center", "Middle"],
 ]
 
-[part."bevy_pbr::AtmosphereSettings"]
+[part."bevy_pbr::atmosphere::AtmosphereSettings"]
 name = "Quality of the real sky"
+says = "Lets this camera show the sky of real air, and says how finely it is drawn. Finer costs more time."
 group = "effects"
 use = "add"
 read = "we-list"
+loader = ["bevy_pbr"]
 first = [
     ["rendering_method", "Way"],
     ["sky_max_samples", "Quality"],
     ["aerial_view_lut_max_distance", "Haze until", "m"],
 ]
 
-[part."bevy_core_pipeline::OrderIndependentTransparencySettings"]
+[part."bevy_core_pipeline::oit::OrderIndependentTransparencySettings"]
 name = "Glass behind glass"
+says = "Draws several clear things behind each other in the right order, such as glasses on a table. It needs more memory."
 group = "effects"
 use = "add"
 read = "we-list"
+loader = ["bevy_core_pipeline"]
 before = "Switch off \"Smooth edges\" of the camera first. Bevy ends the whole game otherwise."
 first = [
     ["fragments_per_pixel_average", "Layers"],
@@ -1615,11 +1708,13 @@ first = [
     ["0", "1 m sounds as", "m"],
 ]
 
-[part."bevy_audio::AudioPlayer"]
+[part."bevy_audio::audio::AudioPlayer<bevy_audio::audio_source::AudioSource>"]
 name = "Sound file"
+says = "Plays a sound or music from a file as soon as the thing is there."
 group = "sound"
 use = "add"
 read = "we-list"
+loader = ["bevy_audio"]
 choose = ["0"]
 first = [
     ["0", "File"],
@@ -1627,6 +1722,7 @@ first = [
 
 [part."bevy_animation::AnimationPlayer"]
 name = "Animation player"
+says = "Plays the animations of a model."
 group = "animation"
 use = "add"
 first = [
@@ -1644,6 +1740,7 @@ first = [
 
 [part."bevy_animation::transition::AnimationTransitions"]
 name = "Soft change between clips"
+says = "Lets one animation go over into the next, such as walking into running. It belongs beside the animation player."
 group = "animation"
 use = "add"
 
@@ -1657,6 +1754,7 @@ first = [
 
 [part."bevy_sprite::text2d::Text2d"]
 name = "Text in a 2D scene"
+says = "Text in a 2D scene, among the other things. It moves with the scene."
 group = "text"
 use = "add"
 first = [
@@ -1665,6 +1763,7 @@ first = [
 
 [part."bevy_text::text::TextSpan"]
 name = "Part of a text"
+says = "A piece of a longer text with a look of its own. It has to stand inside a thing with a text."
 group = "text"
 use = "add"
 before = "Put the thing under one that has a text. It shows nothing by itself."
@@ -1719,6 +1818,7 @@ first = [
 
 [part."bevy_text::text::TextBackgroundColor"]
 name = "Colour behind the text"
+says = "The colour behind a text."
 group = "text"
 use = "add"
 first = [
@@ -1727,6 +1827,7 @@ first = [
 
 [part."bevy_text::text::UnderlineColor"]
 name = "Colour of the underline"
+says = "The colour of the line below a text. Without it, the line has the colour of the text."
 group = "text"
 use = "add"
 first = [
@@ -1735,6 +1836,7 @@ first = [
 
 [part."bevy_text::text::StrikethroughColor"]
 name = "Colour of the line through it"
+says = "The colour of the line through a text. Without it, the line has the colour of the text."
 group = "text"
 use = "add"
 first = [
@@ -1743,6 +1845,7 @@ first = [
 
 [part."bevy_text::bounds::TextBounds"]
 name = "Box of a text in 2D"
+says = "How wide and high a text may be. Longer text goes on in the next line, and what does not fit is cut off."
 group = "text"
 use = "add"
 first = [
@@ -1752,6 +1855,7 @@ first = [
 
 [part."bevy_sprite::text2d::Text2dShadow"]
 name = "Shadow of a text in 2D"
+says = "A shadow behind a text in a 2D scene."
 group = "text"
 use = "add"
 first = [
@@ -1787,17 +1891,21 @@ first = [
     ["height", "Height", "px"],
 ]
 
-[part."bevy_text::Underline"]
+[part."bevy_text::text::Underline"]
 name = "Underlined"
+says = "Draws a line below the text."
 group = "text"
 use = "add"
 read = "we-list"
+loader = ["bevy_text"]
 
-[part."bevy_text::Strikethrough"]
+[part."bevy_text::text::Strikethrough"]
 name = "Line through the text"
+says = "Draws a line through the text."
 group = "text"
 use = "add"
 read = "we-list"
+loader = ["bevy_text"]
 
 [part."bevy_ui::ui_node::Node"]
 name = "Box"
@@ -1957,6 +2065,7 @@ first = [
 name = "Camera for the menus"
 group = "menus"
 use = "add"
+on = "camera"
 
 [part."bevy_ui::widget::viewport::ViewportNode"]
 name = "Camera picture in a menu"
@@ -1984,6 +2093,7 @@ first = [
 name = "Smooth edges of boxes"
 group = "menus"
 use = "add"
+on = "camera"
 first = [
     ["0", "On"],
 ]
@@ -1992,6 +2102,7 @@ first = [
 name = "Quality of shadows"
 group = "menus"
 use = "add"
+on = "camera"
 first = [
     ["0", "Quality"],
 ]
@@ -2026,6 +2137,7 @@ first = [
     ["0", "Material"],
 ]
 
+# Comes with the interface of games in the view, #208.
 [part."bevy_a11y::AccessibilityNode"]
 name = "What a screen reader says"
 group = "menus"
@@ -2300,11 +2412,13 @@ first = [
     ["cursor_width", "Width of the cursor"],
 ]
 
-[part."bevy_text::TextCursorStyle"]
+[part."bevy_text::cursor::TextCursorStyle"]
 name = "Cursor and selection in a text field"
+says = "The colours of the cursor and of selected text in a field that people type in."
 group = "controls"
 use = "add"
 read = "own"
+loader = ["bevy_text"]
 first = [
     ["color", "Cursor"],
     ["selection_color", "Selection"],
@@ -2319,12 +2433,14 @@ first = [
     ["0", "Can be"],
 ]
 
+# Comes with the interface of games in the view, #208.
 [part."bevy_ui_widgets::ListBox"]
 name = "List to choose from"
 group = "controls"
 use = "add"
 read = "own"
 
+# Comes with the interface of games in the view, #208.
 [part."bevy_ui_widgets::ListBoxMultiSelect"]
 name = "More than one can be chosen"
 group = "controls"
@@ -2332,6 +2448,7 @@ use = "add"
 read = "own"
 before = "Write in the game what a second choice does. This Bevy has the word and does nothing with it."
 
+# Comes with the interface of games in the view, #208.
 [part."bevy_ui::Selectable"]
 name = "Can be chosen"
 group = "controls"
@@ -2347,6 +2464,7 @@ read = "own"
 
 [part."bevy_picking::Pickable"]
 name = "Can be clicked"
+says = "Says whether the mouse finds this thing, and whether it also finds what is behind it."
 group = "input"
 use = "add"
 first = [
@@ -2356,6 +2474,7 @@ first = [
 
 [part."bevy_window::cursor::CursorIcon"]
 name = "Shape of the mouse in the window"
+says = "The shape of the mouse in a window of the game."
 group = "input"
 use = "add"
 first = [
@@ -2364,6 +2483,7 @@ first = [
 
 [part."bevy_picking::cursor::EntityCursor"]
 name = "Shape of the mouse over it"
+says = "The shape of the mouse while it is over this thing, such as a hand."
 group = "input"
 use = "add"
 code = ["app.add_plugins(bevy::picking::cursor::CursorIconPlugin);"]
@@ -2378,8 +2498,10 @@ use = "add"
 
 [part."bevy_picking::mesh_picking::MeshPickingCamera"]
 name = "Only here clicks find shapes"
+says = "Marks the camera in which the mouse finds shapes. It only counts when your game asks for such a mark."
 group = "input"
 use = "add"
+on = "camera"
 code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 before = "Switch on \"Only marked things\" of \"Clicks on shapes\" in the settings of the scene. Without it clicks count for every camera."
 
@@ -2387,22 +2509,26 @@ before = "Switch on \"Only marked things\" of \"Clicks on shapes\" in the settin
 name = "Only here clicks find pictures"
 group = "input"
 use = "add"
+on = "camera"
 before = "Switch on \"Only marked things\" of \"Clicks on pictures\" in the settings of the scene. Without it clicks count for every camera."
 
 [part."bevy_ui::picking_backend::UiPickingCamera"]
 name = "Only here clicks find menus"
 group = "input"
 use = "add"
+on = "camera"
 before = "Switch on \"Only marked things\" of \"Clicks on menus\" in the settings of the scene. Without it clicks count for every camera."
 
 [part."bevy_picking::mesh_picking::ray_cast::RayCastBackfaces"]
 name = "Clicks find the back too"
+says = "The mouse finds the back of a surface too, and not only its front."
 group = "input"
 use = "add"
 code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
 
 [part."bevy_picking::mesh_picking::ray_cast::SimplifiedMesh"]
 name = "Simple shape for clicks"
+says = "A simpler shape that the mouse uses in place of the real one. It is faster for shapes with very many triangles."
 group = "input"
 use = "add"
 code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
@@ -2566,6 +2692,7 @@ first = [
 
 [part."bevy_world_serialization::components::WorldAssetRoot"]
 name = "Things from a file"
+says = "Puts everything from a file below this thing, such as a whole model."
 group = "scenes"
 use = "add"
 first = [
@@ -2574,6 +2701,7 @@ first = [
 
 [part."bevy_world_serialization::components::DynamicWorldRoot"]
 name = "Things from a saved world"
+says = "Puts everything from a saved world below this thing."
 group = "scenes"
 use = "add"
 first = [
@@ -2664,6 +2792,7 @@ first = [
 name = "Show what a camera sees"
 group = "tests"
 use = "add"
+on = "camera"
 first = [
     ["color", "Colour"],
 ]
@@ -2929,11 +3058,14 @@ use = "scene"
 read = "own"
 app = "The app calls `set` on the value that is there. The reader of models holds on to that one, so a new value in its place does nothing."
 
-[part."bevy_camera_controller::PanOrbitCamera"]
+[part."bevy_camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera"]
 name = "Camera that turns around a point"
+says = "The player drags with the mouse to look at something from all sides, slides the picture and zooms with the wheel."
 group = "camera"
 use = "add"
+on = "camera"
 read = "we-list"
+loader = ["pan_orbit_camera"]
 needs = ["pan_orbit_camera"]
 code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
 first = [
@@ -2943,11 +3075,14 @@ first = [
     ["enabled_motion", "What the mouse can do"],
 ]
 
-[part."bevy_camera_controller::FreeCamera"]
+[part."bevy_camera_controller::free_camera::FreeCamera"]
 name = "Camera that flies"
+says = "The player flies through the scene with the keys and looks around with the mouse. It is handy for looking at your own level."
 group = "camera"
 use = "add"
+on = "camera"
 read = "own"
+loader = ["free_camera"]
 needs = ["free_camera"]
 code = ["app.add_plugins(bevy::camera_controller::free_camera::FreeCameraPlugin);"]
 first = [
@@ -2965,11 +3100,14 @@ read = "own"
 needs = ["free_camera"]
 code = ["app.add_plugins(bevy::camera_controller::free_camera::FreeCameraPlugin);"]
 
-[part."bevy_camera_controller::PanCamera"]
+[part."bevy_camera_controller::pan_camera::PanCamera"]
 name = "Camera that slides over a 2D world"
+says = "The player moves over a flat world with the keys or the mouse, and zooms in and out, as on a map."
 group = "camera"
 use = "add"
+on = "camera"
 read = "own"
+loader = ["pan_camera"]
 needs = ["pan_camera"]
 code = ["app.add_plugins(bevy::camera_controller::pan_camera::PanCameraPlugin);"]
 first = [
@@ -2980,11 +3118,14 @@ first = [
     ["mouse_pan_settings", "Drag with the mouse"],
 ]
 
-[part."bevy_camera_controller::AnchorIndicator"]
+[part."bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator"]
 name = "Show the point that the camera turns around"
+says = "Shows a small mark at the point that the camera turns around, while the player drags. It belongs beside the camera that turns around a point."
 group = "camera"
 use = "add"
+on = "camera"
 read = "we-list"
+loader = ["pan_orbit_gizmo"]
 needs = ["pan_orbit_gizmo"]
 code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
 first = [
@@ -3013,11 +3154,13 @@ first = [
     ["animation_duration", "Time", "s"],
 ]
 
-[part."bevy_camera_controller::IndependentSkybox"]
+[part."bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox"]
 name = "Sky picture with a lens of its own"
+says = "A picture of the sky that stays the same size when the camera zooms. It belongs beside the camera that turns around a point."
 group = "effects"
 use = "add"
 read = "we-list"
+loader = ["pan_orbit_camera"]
 needs = ["pan_orbit_camera"]
 code = ["app.add_plugins(bevy::camera_controller::pan_orbit_camera::DefaultPanOrbitCameraPlugins);"]
 first = [
@@ -3031,6 +3174,7 @@ first = [
 name = "Light that bounces, with rays"
 group = "light"
 use = "add"
+on = "camera"
 needs = ["bevy_solari"]
 code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
 runs_on = "rays"
@@ -3048,6 +3192,7 @@ use = "add"
 needs = ["bevy_solari"]
 code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
 runs_on = "rays"
+choose = ["0"]
 first = [
     ["0", "Shape"],
 ]
@@ -3056,6 +3201,7 @@ first = [
 name = "Perfect light, very slow"
 group = "tests"
 use = "add"
+on = "camera"
 needs = ["bevy_solari"]
 code = [
     "app.add_plugins(bevy::solari::SolariPlugins);",
@@ -3075,6 +3221,7 @@ needs = ["meshlet"]
 code = ["app.add_plugins(bevy::pbr::experimental::meshlet::MeshletPlugin { cluster_buffer_slots: 8192 });"]
 runs_on = "meshlets"
 before = "Switch off \"Smooth edges\" of the camera, and turn the model into this kind of shape first."
+choose = ["0"]
 first = [
     ["0", "Shape"],
 ]
@@ -3144,6 +3291,7 @@ first = [
 name = "Show how a camera draws"
 group = "tests"
 use = "add"
+on = "camera"
 needs = ["render_dev_tools"]
 first = [
     ["enabled", "On"],
@@ -3182,41 +3330,16 @@ read = "own"
 needs = ["bevy_dev_tools"]
 code = ["app.add_plugins(bevy::dev_tools::picking_debug::DebugPickingPlugin);"]
 
-[part."bevy_dev_tools::DiagnosticsOverlay"]
-name = "Show measured numbers"
-group = "tests"
-use = "add"
-read = "own"
-needs = ["render_dev_tools"]
-code = ["app.add_plugins(bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayPlugin);"]
-first = [
-    ["title", "Title"],
-    ["items", "Numbers"],
-]
-
-[part."bevy_dev_tools::DiagnosticsOverlayStyle"]
-name = "Letters of the measured numbers"
-group = "tests"
-use = "scene"
-read = "own"
-needs = ["render_dev_tools"]
-code = ["app.add_plugins(bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayPlugin);"]
-first = [
-    ["title_font_size", "Size of the title", "px"],
-    ["item_font_size", "Size of the numbers", "px"],
-]
-
-[part."bevy_dev_tools::CameraMovement"]
+[part."bevy_dev_tools::easy_camera::CameraMovement"]
 name = "Moves the camera on its own"
+says = "Lets the camera glide to another place and direction by itself, and stop there."
 group = "tests"
 use = "add"
+on = "camera"
 read = "own"
+loader = ["bevy_dev_tools"]
 needs = ["bevy_dev_tools"]
 code = ["app.add_plugins(bevy::dev_tools::EasyCameraMovementPlugin::default());"]
-start = [
-    ["translation", "Vec3::ZERO"],
-    ["rotation", "Quat::IDENTITY"],
-]
 first = [
     ["translation", "Position", "m"],
     ["rotation", "Rotation", "deg"],

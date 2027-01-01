@@ -8,6 +8,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use bevy::asset::io::AssetSourceId;
+use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator;
+use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
+use bevy::core_pipeline::oit::OrderIndependentTransparencySettings;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
@@ -15,6 +18,7 @@ use bevy::ecs::observer::On;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
+use bevy::pbr::AtmosphereSettings;
 use bevy::reflect::{
     FromReflect as _, PartialReflect, TypePath as _, TypeRegistration, TypeRegistry,
 };
@@ -22,6 +26,8 @@ use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene, Nowhere};
+use wrensmith_loader::parts::camera::{free::FreeCamera, pan::PanCamera};
+use wrensmith_loader::parts::light::AtmosphereEnvironmentMapLight;
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
 use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
@@ -298,7 +304,8 @@ impl<'a> Builder<'a> {
             shown.places.insert(thing, place);
         }
         let entity = shown.things.get(&thing);
-        if let Some(component) = kind.data::<ReflectComponent>()
+        if !stays_out().contains(&kind.type_id())
+            && let Some(component) = kind.data::<ReflectComponent>()
             && let Some(entity) = entity
             && let Ok(mut entity) = world.get_entity_mut(*entity)
         {
@@ -333,6 +340,23 @@ impl<'a> Builder<'a> {
         self.left_out.misfits.extend(maker.misfits.into_keys());
         made
     }
+}
+
+/// The parts that the view goes without. The inspector has their values from the scene, and the game has them.
+pub(super) fn stays_out() -> [TypeId; 7] {
+    [
+        // Bevy panics for it on a camera with smooth edges, and every new camera has those.
+        TypeId::of::<OrderIndependentTransparencySettings>(),
+        // Bevy panics for a sky that lights something while no camera draws the sky, and a camera of the scene
+        // never draws here. Its pictures can also be larger than the graphics card takes.
+        TypeId::of::<AtmosphereSettings>(),
+        TypeId::of::<AtmosphereEnvironmentMapLight>(),
+        // These would move the camera of the scene like the one of the view.
+        TypeId::of::<PanOrbitCamera>(),
+        TypeId::of::<AnchorIndicator>(),
+        TypeId::of::<FreeCamera>(),
+        TypeId::of::<PanCamera>(),
+    ]
 }
 
 /// Removes what a model brought into a thing. Bevy forgets that it belongs together when the

@@ -21,6 +21,27 @@ serde_json = "1"
 syn = { version = "3", features = ["full"] }
 toml = "1"
 
+# The parts that Bevy does not list and that we add, all of them.
+[dependencies.wrensmith_loader]
+path = "../../crates/wrensmith_loader"
+features = [
+    "bevy_audio",
+    "bevy_camera",
+    "bevy_core_pipeline",
+    "bevy_dev_tools",
+    "bevy_light",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_text",
+    "free_camera",
+    "pan_camera",
+    "pan_orbit_camera",
+    "pan_orbit_gizmo",
+]
+
+[dev-dependencies]
+tempfile = "3"
+
 [build-dependencies]
 toml = "1"
 

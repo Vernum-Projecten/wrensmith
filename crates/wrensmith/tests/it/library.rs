@@ -40,7 +40,7 @@ fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bo
     look(window, cx, |window| !window.find_all(id).is_empty()) == Some(true)
 }
 
-fn wait_gone(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(crate) fn wait_gone(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     wait_so(&format!("the end of {id}"), cx, |cx| !has(id, window, cx));
 }
 

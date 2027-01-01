@@ -154,13 +154,13 @@ fn begin(world: &mut World, flat: &Arc<Flat>, entity: Entity) {
     {
         let registry = registry.read();
         know_relationships(world, &registry);
-        dress(world, &registry, flat, 0, entity);
+        dress(world, &registry, flat, 0, entity, &[]);
         // The other relationships of the first thing are ours.
         let mut at = 1;
         while let Some(thing) = flat.things.get(at) {
             let end = end_of(flat, at);
             if !is_child(thing.owner) {
-                spawn(world, &registry, flat, at..end, &mut entities);
+                spawn(world, &registry, flat, at..end, &mut entities, &[]);
             }
             at = end;
         }
@@ -188,9 +188,16 @@ fn go_on(world: &mut World, flat: &Arc<Flat>, at: usize, entity: Entity) {
     }
     {
         let registry = registry.read();
-        dress(world, &registry, flat, at, entity);
+        dress(world, &registry, flat, at, entity, &[]);
         let inside = at.saturating_add(1)..end_of(flat, at);
-        spawn(world, &registry, flat, inside, &mut spawn_of_all.entities);
+        spawn(
+            world,
+            &registry,
+            flat,
+            inside,
+            &mut spawn_of_all.entities,
+            &[],
+        );
     }
     spawn_of_all.left = spawn_of_all.left.saturating_sub(1);
     let mut unfinished = world.resource_mut::<Unfinished>();
@@ -218,13 +225,14 @@ pub(crate) fn end_of(flat: &Flat, at: usize) -> usize {
     behind.next().map_or(flat.things.len(), |(end, _)| end)
 }
 
-/// Spawns some things that are in things that are there.
+/// Spawns some things that are in things that are there, `without` some kinds of components.
 pub(crate) fn spawn(
     world: &mut World,
     registry: &TypeRegistry,
     flat: &Flat,
     things: Range<usize>,
     entities: &mut [Option<Entity>],
+    without: &[TypeId],
 ) {
     for at in things {
         let owner = flat.things.get(at).and_then(|thing| thing.owner);
@@ -235,7 +243,7 @@ pub(crate) fn spawn(
         {
             error!("{}: a thing stands on its own: {problem}", flat.path);
         }
-        dress(world, registry, flat, at, entity);
+        dress(world, registry, flat, at, entity, without);
         if let Some(place) = entities.get_mut(at) {
             *place = Some(entity);
         }
@@ -243,7 +251,14 @@ pub(crate) fn spawn(
 }
 
 /// Gives a thing its name and its components.
-fn dress(world: &mut World, registry: &TypeRegistry, flat: &Flat, at: usize, entity: Entity) {
+fn dress(
+    world: &mut World,
+    registry: &TypeRegistry,
+    flat: &Flat,
+    at: usize,
+    entity: Entity,
+    without: &[TypeId],
+) {
     let Some(thing) = flat.things.get(at) else {
         return;
     };
@@ -252,7 +267,8 @@ fn dress(world: &mut World, registry: &TypeRegistry, flat: &Flat, at: usize, ent
     {
         entity.insert(Name::new(name.to_string()));
     }
-    for component in &thing.components {
+    let wanted = |it: &&FlatComponent| !without.contains(&it.kind);
+    for component in thing.components.iter().filter(wanted) {
         insert(world, registry, entity, component);
     }
 }
