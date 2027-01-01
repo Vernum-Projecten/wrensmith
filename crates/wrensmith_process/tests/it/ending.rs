@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use wrensmith_process::{Ended, Folder, Program, Start, StartError, UserChoice, Word};
+use wrensmith_process::{Ended, StartError, Word};
 
 use crate::support::{Answer, App, HELPER, LONG, is_freed, is_gone, is_held};
 
@@ -154,7 +154,7 @@ fn a_program_that_the_system_cannot_start_is_said() -> Answer {
 #[test]
 fn a_folder_that_is_closed_is_not_told_as_a_broken_program() -> Answer {
     use std::os::unix::fs::PermissionsExt as _;
-    use wrensmith_process::StartError;
+    use wrensmith_process::{Folder, Program, Start, UserChoice};
 
     let app = App::new()?;
     let programs = app.open()?;
