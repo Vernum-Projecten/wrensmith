@@ -451,7 +451,7 @@ settings.
 `moments` in the app writes every day and time, with `wrensmith_moment` ([ADR 0051](adr/0051-days-and-times.md)).
 Until the system answered, a day has the form of no region. The app asks for the region, the clock, the
 calendar and the time zone on a thread of its own: at the start, each minute, and when a window comes to the
-front. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
+front. At the start it first takes what needs no desktop. On GNOME only the clock can change after that. A view that reads a moment is drawn again each minute. What the About window copies keeps 2026-12-30.
 
 ### Opening, making and building a project
 

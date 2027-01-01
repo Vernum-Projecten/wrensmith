@@ -29,6 +29,14 @@ pub struct Writing {
 }
 
 impl Writing {
+    /// Asks the system for what it knows by itself, which is all but the clock on GNOME.
+    fn without_the_desktop() -> Self {
+        Self {
+            wishes: Wishes::without_the_desktop(),
+            zone: TimeZone::system(),
+        }
+    }
+
     /// Asks the system. It can wait for the disk and for the desktop.
     fn of_the_system() -> Self {
         Self {
@@ -47,12 +55,15 @@ impl Default for Writing {
     }
 }
 
+/// A question to the system, for a thread of its own.
+type Ask = fn() -> Writing;
+
 /// Writes every day and time of the app.
 pub(crate) struct Moments {
     writing: Writing,
     writer: Writer,
-    /// Whether the system says how to write. Otherwise it stays as it is.
-    asks_the_system: bool,
+    /// What asks the system how to write. Otherwise it stays as it is.
+    system: Option<Ask>,
     asking: Option<Task<()>>,
 }
 
@@ -71,7 +82,7 @@ pub(crate) fn connect(cx: &mut App) {
         Moments {
             writer: writer(&writing),
             writing,
-            asks_the_system: false,
+            system: None,
             asking: None,
         }
     });
@@ -84,8 +95,7 @@ pub(crate) fn open(writing: Option<Writing>, cx: &mut App) {
         if let Some(writing) = writing {
             this.write_as(writing, cx);
         } else {
-            this.asks_the_system = true;
-            this.ask(cx);
+            this.follow(Writing::without_the_desktop, Writing::of_the_system, cx);
         }
         cx.spawn(async |this, cx| {
             loop {
@@ -144,21 +154,37 @@ impl Moments {
         cx.notify();
     }
 
+    /// Begins with an answer that comes at once, so that no day changes its form in front of the person.
+    fn follow(&mut self, at_once: Ask, everything: Ask, cx: &mut Context<Self>) {
+        self.system = Some(everything);
+        self.ask_each(vec![at_once, everything], cx);
+    }
+
     fn ask(&mut self, cx: &mut Context<Self>) {
-        if !self.asks_the_system || self.asking.is_some() {
+        if let Some(everything) = self.system {
+            self.ask_each(vec![everything], cx);
+        }
+    }
+
+    /// Asks one after the other, and writes with each answer.
+    fn ask_each(&mut self, questions: Vec<Ask>, cx: &mut Context<Self>) {
+        if self.asking.is_some() {
             return;
         }
-        let answer = tasks::on_own_thread("days", Writing::of_the_system, cx);
         self.asking = Some(cx.spawn(async move |this, cx| {
-            let writing = answer.await;
+            for question in questions {
+                let answer = cx.update(|cx| tasks::on_own_thread("days", question, cx));
+                let writing = answer.await;
+                // Fails when the app ends.
+                drop(this.update(cx, |this, cx| {
+                    let is_known = this.writing.wishes == writing.wishes;
+                    if !is_known || this.writing.zone != writing.zone {
+                        this.write_as(writing, cx);
+                    }
+                }));
+            }
             // Fails when the app ends.
-            drop(this.update(cx, |this, cx| {
-                this.asking = None;
-                let is_known = this.writing.wishes == writing.wishes;
-                if !is_known || this.writing.zone != writing.zone {
-                    this.write_as(writing, cx);
-                }
-            }));
+            drop(this.update(cx, |this, _| this.asking = None));
         }));
     }
 }
@@ -167,12 +193,15 @@ impl Moments {
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::Duration;
 
     use gpui_kit::TestAppContext;
     use jiff::tz::{TimeZone, offset};
     use wrensmith_moment::Wishes;
 
-    use super::{MINUTE, Writing, day, open, the};
+    use super::{MINUTE, Writing, day, open, the, when};
 
     #[gpui_kit::test]
     fn everything_with_a_moment_is_told_each_minute(cx: &mut TestAppContext) {
@@ -198,5 +227,50 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(told.get(), minutes);
         }
+    }
+
+    /// The answer of a desktop that takes long, which this test holds back.
+    static ANSWERS: AtomicBool = AtomicBool::new(false);
+
+    fn like(tag: &str) -> Writing {
+        Writing {
+            wishes: Wishes::like(tag).unwrap(),
+            zone: TimeZone::UTC,
+        }
+    }
+
+    fn wait_until(cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
+        for _ in 0..4_000 {
+            cx.run_until_parked();
+            if is_so(cx) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("it never came");
+    }
+
+    #[gpui_kit::test]
+    fn a_day_has_the_order_of_the_region_before_the_desktop_answers(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::start);
+        let then = "2027-01-30T14:05:00Z".parse().unwrap();
+        let words = |cx: &mut TestAppContext| cx.update(|cx| when(then, then, cx).full);
+        cx.update(|cx| {
+            assert_eq!(day(then, cx), "January 30, 2027", "nobody was asked yet");
+            let desktop = || {
+                while !ANSWERS.load(Ordering::Relaxed) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                like("en-NL-u-hc-h12")
+            };
+            the(cx).update(cx, |this, cx| this.follow(|| like("en-NL"), desktop, cx));
+        });
+        wait_until(cx, |cx| cx.update(|cx| day(then, cx)) == "30 January 2027");
+        let before = words(cx);
+        assert!(before.contains("14:05"), "{before}");
+        ANSWERS.store(true, Ordering::Relaxed);
+        wait_until(cx, |cx| words(cx) != before);
+        assert_eq!(cx.update(|cx| day(then, cx)), "30 January 2027");
     }
 }
