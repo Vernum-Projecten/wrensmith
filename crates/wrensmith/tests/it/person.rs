@@ -14,7 +14,7 @@ use gpui_kit::{
     Point, Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
 };
 use wrensmith::Outside;
-use wrensmith::theme::told;
+use wrensmith::theme::{look as look_of, told};
 use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, readable};
@@ -39,6 +39,22 @@ pub(crate) const TRAP: &str = r#"fn main() {
 
 pub(crate) fn new_desk() -> Desk {
     Desk::new(env!("CARGO_BIN_EXE_wrensmith").into()).unwrap()
+}
+
+/// Changes the size of the text in the settings file, as a person does. The app reads that file again at times, so a
+/// size that is only in the window does not stay. It follows the file while a window is in front.
+pub(crate) fn size_text(
+    percent: u16,
+    desk: &Desk,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
+    crate::scenes::activate(window, cx);
+    let file = desk.folders().unwrap().settings().join("settings.toml");
+    write(&file, &format!("interface.text_size = {percent}\n")).unwrap();
+    wait_so("the size of the text", cx, |cx| {
+        cx.update(|cx| look_of(cx).size.percent() == percent)
+    });
 }
 
 pub(crate) fn start(desk: &Desk, cx: &mut TestAppContext) {

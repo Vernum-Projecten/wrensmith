@@ -7,7 +7,6 @@
 use super::kept::wait_without;
 use super::*;
 use gpui_kit::{Bounds, Pixels};
-use wrensmith::theme::{InterfaceSize, Look, set_look};
 
 const NOT_SAVED: &str = "valued.bsn, Not saved yet";
 
@@ -662,7 +661,7 @@ fn places(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, Boun
 /// Only the width of the panel and the size of the text move something.
 #[gpui_kit::test]
 fn a_change_moves_nothing(cx: &mut TestAppContext) {
-    let (_desk, _, window) = open("valued.bsn", cx);
+    let (desk, _, window) = open("valued.bsn", cx);
     // A narrow window has room for one side.
     act(window, "panel::ToggleLeftSide", cx);
     for (width, height, text) in [
@@ -671,11 +670,7 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         (1440., 900., 200),
         (800., 500., 200),
     ] {
-        let look_of_text = Look {
-            size: InterfaceSize::new(text),
-            ..Look::default()
-        };
-        cx.update(|cx| set_look(look_of_text, cx));
+        size_text(text, &desk, window, cx);
         cx.simulate_window_resize(window, size(px(width), px(height)));
         for _ in 0..3 {
             step(cx);
