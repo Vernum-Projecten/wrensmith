@@ -18,7 +18,7 @@ use wrensmith_desktop::run::Run;
 use wrensmith_desktop::start::First;
 use wrensmith_update::Next;
 
-use super::parts;
+use super::{again, later, parts};
 use crate::scenes::open::write_the_rest;
 use crate::window::places;
 use crate::{layouts, preferences, tasks, tools, updates};
@@ -36,6 +36,8 @@ pub(super) struct Kept {
     pub(super) first: Option<First>,
     pub(super) run: Option<Arc<Run>>,
     pub(super) logs: Option<Logs>,
+    /// Where the projects stand that open again after a restart.
+    pub(super) again: Option<PathBuf>,
 }
 
 impl Global for Kept {}
@@ -68,13 +70,20 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
     if !cx.has_global::<Kept>() {
         return None;
     }
-    let Kept { first, run, logs } = cx.remove_global::<Kept>();
+    let Kept {
+        first,
+        run,
+        logs,
+        again,
+    } = cx.remove_global::<Kept>();
+    let again = again.filter(|_| ending == Ending::Restart);
     let scenes = write_the_rest(cx);
     let last = [
         preferences::save_the_rest(cx),
         places::save_the_rest(cx),
         layouts::save_the_rest(cx),
         tools::end_all(cx),
+        again.and_then(|file| again::save_the_open_ones(file, cx)),
     ];
     // All begin now, each on its own thread, so a slow disk holds up only what needs it. The background threads of
     // GPUI can all be busy, so none of them has a part in this.
@@ -157,6 +166,7 @@ pub(super) fn quit_for_the_system(cx: &mut App) {
 /// Ends the app, puts the version that is ready in its place, and starts it.
 pub(crate) fn restart(cx: &mut App) {
     cx.set_global(Quitting::Person);
+    later::allow_the_next_one_to_come_forward();
     // Only the updater knows where the app stands, which an AppImage does not say itself. On Windows its
     // script starts the new version.
     if let Some(program) = end(Ending::Restart, cx) {

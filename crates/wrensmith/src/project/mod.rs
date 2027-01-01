@@ -250,6 +250,11 @@ impl Project {
         self.agreed.as_ref().map(|agreed| &agreed.project)
     }
 
+    /// Returns the name of the game as its package has it, once the app looked at the folder.
+    pub(crate) fn game_name(&self) -> Option<String> {
+        self.game.as_ref().map(|game| game.name.raw().clone())
+    }
+
     /// Returns the name of the game, or else of the folder.
     pub(crate) fn name(&self) -> SharedString {
         match &self.game {
@@ -300,7 +305,7 @@ impl Project {
     /// Looks at the folder again, and asks what has to be asked.
     pub(crate) fn ask_again(&self, cx: &mut Context<Self>) {
         let folder = self.root.folder().to_owned();
-        let game = self.game.as_ref().map(|game| game.name.raw().clone());
+        let game = self.game_name();
         let project = cx.entity();
         cx.defer(move |cx| opening::ask_again(folder, game, &project, cx));
     }

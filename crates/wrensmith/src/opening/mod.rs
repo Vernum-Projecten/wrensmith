@@ -36,6 +36,7 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Global,
     PathPromptOptions, ScrollHandle, SharedString, Task, WeakEntity, actions,
 };
+use serde::{Deserialize, Serialize};
 use wrensmith_project::create::Created;
 use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::look::Game;
@@ -157,6 +158,28 @@ pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
     the(cx).update(cx, |this, cx| this.add(request, cx));
 }
 
+/// A project that was open before the app restarted.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct Again {
+    pub(crate) folder: PathBuf,
+    pub(crate) game: Option<String>,
+    pub(crate) is_trusted: bool,
+}
+
+/// Opens the projects of before a restart. One that nobody trusted opens so again.
+pub(crate) fn open_after_restart(projects: Vec<Again>, cx: &mut App) {
+    the(cx).update(cx, |this, cx| {
+        for project in projects {
+            let request = Request {
+                game: project.game,
+                without_trust: !project.is_trusted,
+                ..Request::new(project.folder)
+            };
+            this.add(request, cx);
+        }
+    });
+}
+
 /// Returns the game that a project of the list had the last time, by the real folder of it.
 fn last_game(folder: &Path, cx: &mut App) -> Option<String> {
     let projects = projects::the(cx);
@@ -209,6 +232,10 @@ pub(crate) fn ask_about_git(project: &Entity<Project>, cx: &mut App) {
 
 /// One folder that somebody wants to open.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing about the request, and any two can be true"
+)]
 struct Request {
     folder: PathBuf,
     /// The game to take when the folder has several.
@@ -220,6 +247,8 @@ struct Request {
     created: Option<Created>,
     wants_git: bool,
     only_git: bool,
+    /// The person opened it so before the restart, and nobody asks again.
+    without_trust: bool,
     /// Something went wrong before there was a folder.
     refusal: Option<Refusal>,
 }
@@ -234,6 +263,7 @@ impl Request {
             created: None,
             wants_git: false,
             only_git: false,
+            without_trust: false,
             refusal: None,
         }
     }
@@ -490,6 +520,7 @@ impl Opening {
         };
         now.stage = Stage::Looking;
         let (created, only_git) = (now.request.created.clone(), now.request.only_git);
+        let without_trust = now.request.without_trust;
         let stop = Arc::clone(&now.stop);
         let work = cx.spawn(async move |this, cx| {
             let (own, file) = match (own.await, file) {
@@ -515,6 +546,8 @@ impl Opening {
             };
             // Fails when the app ends.
             drop(this.update(cx, |this, cx| match answer {
+                // First, because the folder can have an answer of long ago.
+                Ok(answer) if without_trust => this.open(answer.without_trust(), cx),
                 Err(refusal) => this.show(number, Stage::Refused(refusal), cx),
                 Ok(look::Answer::Trusted(found, not_kept)) => {
                     if let Some(why) = not_kept {

@@ -29,6 +29,7 @@ press() {
   tell 'set frontmost of (first process whose name is "wrensmith") to true' || echo "the app did not come to the front"
   for key in "$@"; do sleep 1; tell "key code $key"; done
 }
+in_front() { tell 'name of front window of (first process whose frontmost is true)' 2> /dev/null || true; }
 files() { (cd "$project" && find . -type f -exec shasum -a 256 {} + | sort -k 2); }
 
 cp "$settings" "$pictures/settings-before.toml"
@@ -73,10 +74,11 @@ echo "after: $now"
 [[ "$now" = "wrensmith $version" ]] || fail "the app is still $now"
 sleep 10
 runs || fail "the new version did not start"
-wait_for_window
-sleep 10
+# Nobody helps it to the front.
+for _ in $(seq 60); do [[ "$(in_front)" = "played - Wrensmith" ]] && break; sleep 1; done
 picture after
+[[ "$(in_front)" = "played - Wrensmith" ]] || fail "in front is \"$(in_front)\", and not the project of before"
 cmp "$settings" "$pictures/settings-before.toml" || fail "the settings are others"
 grep -qF "$project" "$recent" || fail "the project is not in the list any more"
 files | diff "$pictures/files-before.txt" - || fail "a file of the project changed"
-echo "the real app became $version, with its settings and the project"
+echo "the real app became $version, with its settings, and the project is open again"

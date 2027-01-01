@@ -6,6 +6,7 @@
 //! [`begin`] does what has to happen before the first window. When a step fails, a person can
 //! still work, so the app goes on and [`troubles`] says what is missing.
 
+pub(crate) mod again;
 mod asked;
 mod end;
 mod handed;
@@ -81,6 +82,7 @@ pub(crate) struct Begun {
     preferences: Option<preferences::Before>,
     places: Option<places::Before>,
     layouts: Option<layouts::Before>,
+    again: Option<again::Before>,
     troubles: Vec<Trouble>,
     panics: Panics,
     heard: Receiver<Option<PathBuf>>,
@@ -122,6 +124,7 @@ pub(crate) fn begin_when(
         preferences: None,
         places: None,
         layouts: None,
+        again: None,
         troubles: Vec::new(),
         panics,
         heard,
@@ -170,6 +173,7 @@ pub(crate) fn begin_when(
     begun.places = Some(places);
     begun.layouts = Some(layouts::Before::read(folders));
     begun.preferences = Some(preferences::Before::read(folders));
+    begun.again = again::Before::read(folders);
     Beginning::First(Box::new(begun))
 }
 
@@ -233,6 +237,7 @@ impl Begun {
             preferences,
             places,
             layouts,
+            again,
             troubles,
             panics,
             heard,
@@ -250,8 +255,12 @@ impl Begun {
         if let Some(before) = layouts {
             layouts::connect(before, cx);
         }
+        let again_file = folders.as_ref().map(again::path);
         if let Some(folders) = folders {
             projects::connect(&folders, cx);
+        }
+        if let Some(before) = again {
+            cx.set_global(before);
         }
         asked::open(&request, cx);
         later::listen(later, cx);
@@ -261,7 +270,13 @@ impl Begun {
         if let Some(run) = &run {
             recovery::look(Arc::clone(run), cx);
         }
-        end::connect(end::Kept { first, run, logs }, cx);
+        let kept = end::Kept {
+            first,
+            run,
+            logs,
+            again: again_file,
+        };
+        end::connect(kept, cx);
     }
 }
 

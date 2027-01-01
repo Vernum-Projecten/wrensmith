@@ -482,7 +482,8 @@ settings.
   every other program ended. That happens when a person quits or restarts. When the system ends the app, the
   version waits for the next end, because the system gives only seconds.
 - **Restarting.** The window first names each game and build that a restart ends. When the new version cannot
-  take its place, the old one starts again and says so.
+  take its place, the old one starts again and says so. The app that ends writes down which projects are open,
+  and the next one opens them, with the trust that they had.
 - **No window at all.** The app counts starts that showed no window. A start while another one is still
   opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
 

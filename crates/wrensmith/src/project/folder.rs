@@ -31,7 +31,7 @@ pub(super) struct Follows {
     _work: Option<[Task<()>; 2]>,
 }
 
-/// Looks at the folder of a project each time that its window comes to the front.
+/// Each time that the window of a project comes to the front, looks at the folder and remembers the window.
 pub(crate) fn look_again_with<V: 'static>(
     project: &Entity<Project>,
     window: &mut Window,
@@ -39,9 +39,12 @@ pub(crate) fn look_again_with<V: 'static>(
 ) -> Subscription {
     let project = project.clone();
     cx.observe_window_activation(window, move |_, window, cx| {
-        if window.is_window_active()
-            && let Some(look) = &project.read(cx).follows.look
-        {
+        if !window.is_window_active() {
+            return;
+        }
+        let handle = window.window_handle();
+        projects::the(cx).update(cx, |projects, _| projects.is_used(handle));
+        if let Some(look) = &project.read(cx).follows.look {
             look.at_once();
         }
     })

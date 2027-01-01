@@ -21,6 +21,7 @@ use crate::layouts::{self, Known};
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::palette::{self, OpenPalette};
 use crate::panels::{self, PanelKind};
+use crate::process::again;
 use crate::project::{self, Project};
 use crate::projects::{self, Projects};
 use crate::scenes::{add, commands};
@@ -135,6 +136,9 @@ impl MainWindow {
                 // Nothing of this holds up the window.
                 tools::open(cx);
                 updates::open(cx);
+                if opened.is_ok() {
+                    again::open(cx);
+                }
             });
             opened
         })
