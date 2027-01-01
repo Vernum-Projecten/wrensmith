@@ -49,7 +49,11 @@ pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     if matches!(error, DeskError::OtherProject | DeskError::Closed) {
         return;
     }
-    let why = not_changed(error);
+    say_not_changed(not_changed(error), cx);
+}
+
+/// Says in the corner why nothing was changed.
+pub(super) fn say_not_changed(why: SharedString, cx: &mut App) {
     let message = Message {
         topic: Topic::NotChanged,
         kind: NotificationType::Error,

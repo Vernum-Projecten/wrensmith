@@ -109,8 +109,8 @@ things with handles. The app shows scenes, and has no screens for edits or the t
   ([ADR 0024](adr/0024-bevy-first.md)). A handle moves things in the picture only, and the app
   makes one step of undo of the whole drag. The selection and the camera belong to an open scene and are not saved. After a crash the app
   sends the camera back with `CameraMove::Return`. Everything that the mouse does
-  is a message too: `MoveCamera`, `ChangeView` and `Select`. The app hears
-  `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
+  is a message too: `MoveCamera`, `ChangeView` and `Select`. `HideAndLock` names what a person hid
+  or locked, which no scene has. The app hears `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes

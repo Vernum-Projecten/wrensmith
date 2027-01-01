@@ -164,6 +164,7 @@ shows them with their keys. They come with the first panel.
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
 | Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
+| Hide or show, lock or unlock what is selected | `H` and `L` in the 3D view and the tree | SCN-12 |
 | Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
@@ -302,11 +303,15 @@ same. The name is that of the key context in the code.
 | `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
 | `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneTree && !Input` | `h` | Hides what is selected while you work, or shows it again |
+| `SceneTree && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneTree && !Input` | `backspace` | The same |
 | `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
 | `SceneView && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneView && !Input` | `h` | Hides what is selected while you work, or shows it again |
+| `SceneView && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneView && !Input` | `backspace` | The same |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |

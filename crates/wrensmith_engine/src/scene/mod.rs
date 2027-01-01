@@ -45,7 +45,7 @@ pub(crate) use shown::ShownScene;
 pub(crate) use source::Loader;
 
 use crate::gaze::Kept;
-use crate::select::Selected;
+use crate::select::{HiddenOrLocked, Selected};
 
 /// Returns where the paths in a scene lead now.
 pub(crate) fn files_now(world: &World) -> wrensmith_loader::values::Files {
@@ -78,6 +78,7 @@ impl Plugin for ScenePlugin {
         app.init_resource::<SceneCopy>()
             .init_resource::<ShownScene>()
             .init_resource::<Selected>()
+            .init_resource::<HiddenOrLocked>()
             .init_resource::<Kept>();
         problems::add_to(app);
         refused::add_to(app);

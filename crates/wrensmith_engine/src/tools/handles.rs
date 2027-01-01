@@ -175,7 +175,9 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
         let selected = world.resource::<Selected>();
         let scene = scene::in_view(world);
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
-        (!things.is_empty())
+        // The mouse leaves hidden and locked ones alone.
+        let is_free = |thing: &_| !select::is_hidden_or_locked(world, *thing);
+        (!things.is_empty() && things.iter().all(is_free))
             .then(|| Group::of(world, &things, &preview::aside(world)))
             .flatten()
     } else {

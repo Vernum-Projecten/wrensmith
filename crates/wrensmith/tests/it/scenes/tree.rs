@@ -384,6 +384,7 @@ fn the_keys_for_the_chosen_things_count_in_the_view_too(cx: &mut TestAppContext)
     press(window, keys("cmd-d", "ctrl-d"), cx);
     wait_rows("island.bsn hu *hu2 Sun PointLight", cx);
     undo(window, cx);
+    wait_rows("island.bsn hu Sun PointLight", cx);
     click("view", cx);
     wait_rows("island.bsn *hu Sun PointLight", cx);
     press(window, "delete", cx);
@@ -508,6 +509,181 @@ fn a_search_and_the_choice_tell_the_same(cx: &mut TestAppContext) {
     wait_rows("other.bsn Hut", cx);
 }
 
+/// Returns how many rows say that they are hidden and that they are locked.
+fn marks(window: &Window) -> [usize; 2] {
+    let buttons = window.find_all_by_role(Role::Button);
+    let count = |says: &str| {
+        let says = |label: &str| label.contains(says);
+        let said = buttons.iter().filter_map(|button| button.label());
+        said.filter(|label| says(label)).count()
+    };
+    [count(" is hidden here"), count(" is locked")]
+}
+
+/// Clicks on the first mark that says this.
+fn click_mark(says: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let at = look(window, cx, |window| {
+        let buttons = window.find_all_by_role(Role::Button);
+        let mut marks = buttons.iter().filter(|button| {
+            let label = button.label();
+            label.is_some_and(|label| label.contains(says))
+        });
+        marks.next().map(|mark| mark.bounds().center())
+    });
+    click_at(window, at.flatten().unwrap(), cx);
+}
+
+#[gpui_kit::test]
+fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["other.bsn"]);
+    let file = folder.join("assets/island.bsn");
+    write(&file, TEXT).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the tree", cx, |window| !rows(window).is_empty());
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_for("one that is hidden", cx, |window| marks(window) == [1, 0]);
+    press(window, "right", cx);
+    // What is inside is hidden along with it, and the eye stays where a click shows it all again.
+    let says = |window: &Window, says: &str| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        rows.iter().any(|row| row.label() == Some(says))
+    };
+    wait_for("what is in it", cx, |window| says(window, "Window, hidden"));
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "l", cx);
+    wait_for("one that is locked", cx, |window| marks(window) == [1, 1]);
+    click_mark("House is hidden here", window, cx);
+    wait_for("nothing that is hidden", cx, |window| {
+        marks(window) == [0, 1] && says(window, "Window")
+    });
+    // The name of the other one still fits after an edit before it.
+    click_row("Window", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_for("the other one", cx, |window| marks(window) == [1, 1]);
+    click_row("Door", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_for("the edit", cx, |window| !rows(window).contains("Door"));
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_so("the file", cx, |_| {
+        !fs::read_to_string(&file).unwrap().contains("Door")
+    });
+    wait_so("the list", cx, |_| {
+        closed_scenes(&desk).contains("[[0, \"House\", 0, \"Window\"]]")
+    });
+    cx.quit();
+
+    fs::remove_file(desk.path("programs/inputs")).unwrap();
+    let cx = &mut cx.new_app();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    // The tab of the scene comes back too.
+    let window = wait_id("view", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    // The engine hears it before it gets the scene, so nobody sees for a moment what is hidden.
+    let hears = || {
+        let all = inputs(&desk).into_iter();
+        let all = all.filter(|line| line.contains("island.bsn") && line.contains("hidden: [Th"));
+        all.map(|line| line.ends_with("is shown: false"))
+            .collect::<Vec<_>>()
+    };
+    wait_for("the marks", cx, |window| marks(window) == [0, 1]);
+    assert_eq!(hears(), [true]);
+    let list = serde_json::json!({ "tab": "scenes" });
+    activate(window, cx);
+    go_to("island.bsn", window, cx);
+    act(window, "panel::CloseTab", cx);
+    wait_for("no tab", cx, |window| {
+        let tabs = window.find_all_by_role(Role::Tab);
+        !tabs.iter().any(|tab| tab.label() == Some("island.bsn"))
+    });
+    act_with(window, "panel::Open", list.clone(), cx);
+    choose("other.bsn", window, cx);
+    wait_for("the other picture", cx, draws("other.bsn"));
+    act_with(window, "panel::Open", list, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    wait_for("the marks", cx, |window| marks(window) == [0, 1]);
+    wait_so("the engine hears it again", cx, |_| hears().len() == 2);
+    assert_eq!(hears(), [true, true]);
+}
+
+/// Nobody changes in the 3D view what they do not see there.
+#[gpui_kit::test]
+fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn *House, hidden Sun PointLight", cx);
+    for key in ["delete", keys("cmd-d", "ctrl-d"), keys("cmd-x", "ctrl-x")] {
+        press(window, key, cx);
+        wait_words(
+            "Something that is selected is hidden here. Show it first.",
+            cx,
+        );
+        press(window, "escape", cx);
+    }
+    wait_rows("island.bsn *House, hidden Sun PointLight", cx);
+    // In the tree a person sees what goes.
+    click_row("House, hidden", Modifiers::default(), window, cx);
+    press(window, "l", cx);
+    wait_rows("island.bsn *House, hidden and locked Sun PointLight", cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn the_arrows_leave_alone_what_is_locked(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click("view", cx);
+    let can_undo = |cx: &mut TestAppContext| {
+        let dead = unhandled(window, cx).unwrap();
+        !dead.contains(&"Undo".to_owned())
+    };
+    press(window, "w", cx);
+    press(window, "l", cx);
+    wait_rows("island.bsn *House, locked Sun PointLight", cx);
+    let locked = "Something that is selected is locked here. Unlock it first.";
+    press(window, "right", cx);
+    wait_words(locked, cx);
+    assert!(!can_undo(cx), "nothing moved");
+    press(window, "escape", cx);
+    act(window, "palette::OpenPalette", cx);
+    type_text("axis", window, cx);
+    wait_words(locked, cx);
+    // The first one empties the field.
+    press(window, "escape", cx);
+    press(window, "escape", cx);
+    press(window, "l", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, "right", cx);
+    wait_so("the step", cx, can_undo);
+}
+
+#[gpui_kit::test]
+fn an_empty_view_says_that_everything_is_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open("#House\n--\n#Sun\n", cx);
+    click_row("House", Modifiers::default(), window, cx);
+    click_row("Sun", more(), window, cx);
+    let place = |cx: &mut TestAppContext| look(window, cx, |window| window.find("view").bounds());
+    let before = place(cx).unwrap();
+    press(window, "h", cx);
+    wait_words(
+        "Everything in this scene is hidden here. Players still see it.",
+        cx,
+    );
+    assert_eq!(place(cx).unwrap(), before, "the line moves nothing");
+    click("show-all", cx);
+    wait_rows("island.bsn *House *Sun", cx);
+    wait_for("no line", cx, |window| {
+        window.find_all("show-all").is_empty()
+    });
+}
+
 /// Carries a row to a place in another one, and lets it go there.
 fn carry(row: &str, to: (&str, f32), window: AnyWindowHandle, cx: &mut TestAppContext) {
     let from = place(row, 0.5, window, cx);
@@ -565,7 +741,16 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     person.simulate_mouse_down(at, MouseButton::Right, none);
     person.simulate_mouse_up(at, MouseButton::Right, none);
     wait_rows("island.bsn House *Sun PointLight", cx);
-    let wanted = ["Cut", "Copy", "Paste", "Duplicate", "Rename", "Delete"];
+    let wanted = [
+        "Cut",
+        "Copy",
+        "Paste",
+        "Duplicate",
+        "Hide or show",
+        "Lock or unlock",
+        "Rename",
+        "Delete",
+    ];
     let items = wait_for("the menu", cx, |window| {
         let items = window.find_all_by_role(Role::MenuItem);
         // The names in the menu bar of the window have the same role.
@@ -580,7 +765,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..5 {
+    for _ in 0..7 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);

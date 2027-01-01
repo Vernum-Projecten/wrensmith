@@ -8,10 +8,11 @@ use wrensmith_link::message::{
     HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use crate::engine::{Engine, steps_of};
+use crate::engine::{Apart, Engine, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::scenes::view::KEY_CONTEXT;
+use crate::scenes::{hidden, reasons};
 
 actions!(
     scene,
@@ -123,6 +124,17 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
     is_step.then(|| Text::new("tools.why_no_step"))
 }
 
+/// Says why a step leaves what is selected where it is.
+fn why_still(engine: &Engine) -> Option<Text> {
+    hidden::why_not(engine, &[Apart::Hidden, Apart::Locked])
+}
+
+/// Says why a step that the window hears does nothing.
+pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
+    let is_step = all().iter().any(|step| step.action.partial_eq(action));
+    is_step.then(|| why_still(engine)).flatten()
+}
+
 /// Returns what a step does with a tool. Nothing for one that changes nothing.
 fn by(tool: HandleTool, way: Way, steps: SnapSteps) -> Option<ThingMove> {
     let (tool, way) = match way {
@@ -168,6 +180,9 @@ pub(super) fn handle<E: InteractiveElement>(
             let Some(scene) = engine.scene_in_view().cloned() else {
                 return;
             };
+            if let Some(why) = why_still(engine) {
+                return reasons::say_not_changed(why.into(), cx);
+            }
             let gesture = engine.gesture(cx);
             let question = MoveThings {
                 things: engine.selected(&scene).to_vec(),

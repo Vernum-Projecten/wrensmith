@@ -6,13 +6,16 @@ use std::time::{Duration, Instant};
 
 use bevy::asset::{Asset, AssetServer, Assets, Handle};
 use bevy::camera::Projection;
-use bevy::camera::visibility::{DynamicSkinnedMeshBounds, RenderLayers, Visibility};
+use bevy::camera::visibility::{
+    DynamicSkinnedMeshBounds, InheritedVisibility, RenderLayers, Visibility,
+};
 use bevy::color::{Color, Luminance as _};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
 use bevy::ecs::system::In;
 use bevy::ecs::world::{EntityWorldMut, World};
+use bevy::gizmos::transform_gizmo::TransformGizmoFocus;
 use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
 use bevy::mesh::skinning::SkinnedMesh;
@@ -22,12 +25,12 @@ use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
-    Button, CameraMove, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat,
-    ViewChange, ViewSide,
+    Button, CameraMove, HandleTool, HelperKind, HideAndLock, NamedKey, Point, Refusal, Select,
+    SelectHow, SelectWhat, ThingNumber, ViewChange, ViewSide,
 };
 use wrensmith_scene::Edit;
 
-use super::{Bodies, COLOUR, EDGE, Marks, Twin};
+use super::{Bodies, COLOUR, EDGE, HiddenOrLocked, Marks, Twin};
 use crate::pace::tests::round;
 use crate::questions::{change_view, move_camera, select_things};
 use crate::scene;
@@ -284,6 +287,76 @@ fn a_hidden_thing_is_not_found() {
     assert_eq!(table.selected(), ["Back"]);
     table.drag(Button::Left, &[Vec2::splat(2.0), SIZE - 2.0]);
     assert_eq!(table.selected(), ["Back"]);
+}
+
+/// Hides and locks things by their names.
+fn hide_and_lock(table: &mut Table, hidden: &[&str], locked: &[&str]) {
+    let numbers = |names: &[&str]| {
+        let things = names.iter().map(|name| table.thing(name).number());
+        things.map(ThingNumber).collect()
+    };
+    let question = HideAndLock {
+        scene: table.path.clone(),
+        hidden: numbers(hidden),
+        locked: numbers(locked),
+    };
+    let world = table.app.world_mut();
+    world.resource_mut::<HiddenOrLocked>().set(question);
+    table.rounds(2);
+}
+
+#[test]
+fn what_a_person_hides_or_locks_is_not_found_until_they_take_it_back() {
+    let sees = "bevy_camera::visibility::Visibility::Visible";
+    let inside = format!("{} {sees}", thing("Inside", [0.0, 0.0, 0.2], ""));
+    let things = [
+        camera(),
+        thing("Front", [0.0; 3], &inside),
+        thing("Back", [0.0, 0.0, -3.0], ""),
+        format!("{} {LAMP}", thing("Lamp", [-3.0, 2.0, 0.0], "")),
+        thing("Empty", [3.0, 2.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["Front", "Inside", "Back"]);
+    let before = table.text();
+    let middle = SIZE / 2.0;
+    let everything = [Vec2::splat(2.0), SIZE - 2.0];
+    let all = ["Back", "Empty", "Front", "Inside", "Lamp"];
+    let found = |table: &mut Table| {
+        table.drag(Button::Left, &everything);
+        let mut found = table.selected();
+        found.sort();
+        found
+    };
+    assert_eq!(found(&mut table), all);
+    hide_and_lock(&mut table, &["Front", "Lamp", "Empty"], &[]);
+    click(&mut table, middle);
+    assert_eq!(table.selected(), ["Back"], "what is inside is hidden too");
+    assert_eq!(found(&mut table), ["Back"]);
+    hide_and_lock(&mut table, &["Lamp"], &["Front", "Empty"]);
+    click(&mut table, middle);
+    assert_eq!(table.selected(), ["Back"]);
+    assert_eq!(found(&mut table), ["Back"]);
+    for name in ["Front", "Inside"] {
+        let entity = table.entity(table.thing(name));
+        let visible = table.app.world().get::<InheritedVisibility>(entity);
+        assert!(visible.is_some_and(|visible| visible.get()), "{name} shows");
+    }
+    // The tree of the scene can choose what is locked, and the mouse gets no handles for it.
+    let world = table.app.world_mut();
+    change_view(world, &[ViewChange::Tool(HandleTool::Move)]).expect("a tool");
+    let handles = |table: &mut Table| {
+        table.select(&["Inside"]);
+        table.rounds(2);
+        let world = table.app.world_mut();
+        let mut handles = world.query_filtered::<(), With<TransformGizmoFocus>>();
+        handles.iter(world).count()
+    };
+    assert_eq!(handles(&mut table), 0);
+    hide_and_lock(&mut table, &[], &[]);
+    assert_eq!(handles(&mut table), 1);
+    assert_eq!(found(&mut table), all);
+    assert_eq!(table.text(), before, "the scene knows nothing of it");
+    table.rest();
 }
 
 /// Begins to read a file, which comes when the test sends it and fails when the test lets go.

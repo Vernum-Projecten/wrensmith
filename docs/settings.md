@@ -148,7 +148,7 @@ These files stand in the folder for window places and other things. You can dele
 | --- | --- | --- |
 | `windows.toml` | Where your windows were | They open where they like |
 | `recent.toml` | The last 100 projects that you opened, and for each the version of our library that you did not want | The list starts empty |
-| `scenes.toml` | The scenes that stay closed because they ended the 3D view | They open again with their project |
+| `scenes.toml` | The scenes that stay closed because they ended the 3D view, and what you hid or locked in each scene | The scenes open again with their project, with everything to see |
 | `trust.toml` | The projects that you trust | The app asks again for each one |
 
 `trust.toml` has the folder and the id of each project, the number that the disk gave to the folder,

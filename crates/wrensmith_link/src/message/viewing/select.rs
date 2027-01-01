@@ -75,3 +75,17 @@ impl Selection {
         Self { things }
     }
 }
+
+/// Hides and locks things in the view while a person works, with everything inside them. What was hidden or locked in
+/// this scene before and is not named here is neither any more.
+///
+/// The scene and its list of undo have nothing of it, and the game shows everything.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HideAndLock {
+    /// The file of the scene. It can open later.
+    pub scene: PathInProject,
+    /// The things that the view does not show, and that the mouse does not find.
+    pub hidden: Vec<ThingNumber>,
+    /// The things that the view shows and the mouse does not find. They have no handles.
+    pub locked: Vec<ThingNumber>,
+}

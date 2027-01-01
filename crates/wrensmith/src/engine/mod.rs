@@ -21,6 +21,7 @@
 //! - `viewing`: the tool in its view, and what is selected
 //! - `values`: what the inspector asks it
 
+mod apart;
 mod blame;
 mod closed;
 mod ended;
@@ -43,12 +44,14 @@ use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize};
 use wrensmith_project::look::Game;
+use wrensmith_project::scenes::HiddenOrLocked;
 use wrensmith_project::trust::TrustedProject;
 
 use crate::preferences::{self, Preferences};
 use crate::scenes::open::{OpenScenes, Opened};
+use apart::{OfScene, Unsaved};
 use blame::{Ends, Refusals};
-use closed::Closed;
+use closed::{Closed, Known};
 use folder::Misses;
 use problems::Problems;
 use running::Stage;
@@ -57,6 +60,7 @@ use tries::Tries;
 use trusted::Trusted;
 use viewing::Viewing;
 
+pub(crate) use apart::Apart;
 pub(crate) use folder::LacksTheFolder;
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
@@ -86,6 +90,11 @@ pub(crate) struct Engine {
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
     /// The last choice from here in each scene, until the engine answered it.
     own_selects: BTreeMap<PathInProject, viewing::OwnSelect>,
+    /// What is hidden or locked in each scene with a tab, once that is known.
+    apart: BTreeMap<PathInProject, OfScene>,
+    /// What the data folder has of that, for every scene.
+    kept_apart: BTreeMap<PathInProject, HiddenOrLocked>,
+    unsaved_apart: Unsaved,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -157,6 +166,9 @@ impl Engine {
             changes_asked: 0,
             selected: BTreeMap::new(),
             own_selects: BTreeMap::new(),
+            apart: BTreeMap::new(),
+            kept_apart: BTreeMap::new(),
+            unsaved_apart: Unsaved::new(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),
@@ -174,7 +186,10 @@ impl Engine {
             pictures: None,
             _changes: [
                 cx.subscribe(&scenes, |this, _, heard, cx| this.hear_of_scenes(heard, cx)),
-                cx.observe(&scenes, |_, _, cx| cx.notify()),
+                cx.observe(&scenes, |this, _, cx| {
+                    this.follow_apart(cx);
+                    cx.notify();
+                }),
                 cx.observe_global::<Preferences>(Self::use_snap),
             ],
             scenes,
@@ -314,6 +329,7 @@ impl Engine {
         self.not_taken.remove(scene);
         self.of_scenes.forget(scene);
         self.selected.remove(scene);
+        self.apart.remove(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;
             self.looking = None;
@@ -448,9 +464,13 @@ impl Engine {
     }
 
     /// Leaves these scenes closed, and says whether the engine is still needed.
-    fn take_left_closed(&mut self, found: BTreeSet<PathInProject>, cx: &mut Context<Self>) -> bool {
+    fn take_known(&mut self, found: Known, cx: &mut Context<Self>) -> bool {
         self.knows_left_closed = true;
-        for scene in found {
+        self.kept_apart = found.apart;
+        if let Some(front) = self.front.clone() {
+            self.find_apart(&front, cx);
+        }
+        for scene in found.left_closed {
             self.left_closed.entry(scene).or_insert(None);
         }
         let is_wanted = self.is_wanted();

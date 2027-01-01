@@ -19,8 +19,8 @@ use wrensmith_link::message::{
 
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
-use super::{reasons, view};
-use crate::engine::Engine;
+use super::{hidden, reasons, view};
+use crate::engine::{Apart, Engine};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::panels::documents::Open;
@@ -38,6 +38,10 @@ actions!(
         Delete,
         /// Goes to the field that finds a thing by its name.
         FindThing,
+        /// Hides the selected things while a person works, or shows them again.
+        HideOrShow,
+        /// Lets the mouse go past the selected things in the 3D view, or not any more.
+        LockOrUnlock,
         /// The same as Rename, without a key beside it in the menu of a Mac.
         RenameFromMenu,
         /// The same as Delete, without a key beside it in the menu of a Mac.
@@ -53,6 +57,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.shortcut("mod-d", Box::new(Duplicate), part);
         menus.shortcut("mod-f", Box::new(FindThing), part);
         menus.shortcut("f2", Box::new(Rename), part);
+        menus.shortcut("h", Box::new(HideOrShow), part);
+        menus.shortcut("l", Box::new(LockOrUnlock), part);
         menus.shortcut("delete", Box::new(Delete), part);
         // The large key of a Mac is this one.
         menus.shortcut("backspace", Box::new(Delete), part);
@@ -61,6 +67,16 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Place(MenuName::Edit, 45, 5),
         Text::new("things.find"),
         FindThing,
+    );
+    menus.command(
+        Place(MenuName::Edit, 45, 50),
+        Text::new("things.hide_or_show"),
+        HideOrShow,
+    );
+    menus.command(
+        Place(MenuName::Edit, 45, 60),
+        Text::new("things.lock_or_unlock"),
+        LockOrUnlock,
     );
     let place = |order| Place(MenuName::Edit, 25, order);
     menus.item(place(10), Text::new("things.duplicate"), Duplicate);
@@ -81,7 +97,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
-    let all: [&dyn Action; 3] = [&Duplicate, &Rename, &Delete];
+    let all: [&dyn Action; 5] = [&Duplicate, &Rename, &Delete, &HideOrShow, &LockOrUnlock];
     let is_ours = all.iter().any(|own| own.partial_eq(action));
     if action.partial_eq(&FindThing) {
         return Some(Text::new("scene_tree.no_scene"));
@@ -136,6 +152,12 @@ impl Selected {
             });
         })
         .detach();
+    }
+
+    fn turn(self, how: Apart, cx: &mut App) {
+        self.engine.update(cx, |engine, cx| {
+            engine.turn_apart(&self.scene, self.things, how, cx);
+        });
     }
 
     fn copy(self, is_cut: bool, cx: &App) {
@@ -206,7 +228,13 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
     };
     let paste = on(Selected::paste);
     let copy = on(|it, cx| it.copy(false, cx));
+    let engine = selected.engine.clone();
     let cut = on(|it, cx| it.copy(true, cx));
+    let cut = move |window: &Window, cx: &mut App| {
+        if !hidden::has_to_show_first(&engine, window, cx) {
+            cut(window, cx);
+        }
+    };
     element
         .on_action(move |_: &Paste, window, cx| paste(window, cx))
         .when(has_things, |element| {
@@ -235,15 +263,23 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         }
     };
     let find = on(|it, window, cx| ask_the_tree(Wants::ToFind, it.engine, window, cx));
-    let duplicate = on(|it, _, cx| {
+    let duplicate = on(|it, window, cx| {
+        if hidden::has_to_show_first(&it.engine, window, cx) {
+            return;
+        }
         let things = it.things.clone();
         it.change(None, SceneEdit::Duplicate { things }, cx);
     });
-    let delete = on(|it, _, cx| {
+    let delete = on(|it, window, cx| {
+        if hidden::has_to_show_first(&it.engine, window, cx) {
+            return;
+        }
         let things = it.things.clone();
         it.change(None, SceneEdit::Remove { things }, cx);
     });
     let delete_too = delete.clone();
+    let hide = on(|it, _, cx| it.turn(Apart::Hidden, cx));
+    let lock = on(|it, _, cx| it.turn(Apart::Locked, cx));
     let rename = on(|it, window, cx| ask_the_tree(Wants::ToRename, it.engine, window, cx));
     let rename_too = rename.clone();
     element
@@ -251,6 +287,8 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         .when(has_things, |element| {
             element
                 .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
+                .on_action(move |_: &HideOrShow, window, cx| hide(window, cx))
+                .on_action(move |_: &LockOrUnlock, window, cx| lock(window, cx))
                 .on_action(move |_: &Delete, window, cx| delete(window, cx))
                 .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
                 .on_action(move |_: &Rename, window, cx| rename(window, cx))

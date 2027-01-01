@@ -1259,6 +1259,19 @@ scene_tree:
   no_match: "Nothing here has this name."
   # A thing without a name that says nothing about itself.
   no_name: "Thing"
+  # The eye and the lock of a row. They change only what a person sees and clicks while they work.
+  hide: "Hide this in the 3D view. Players still see it"
+  hidden: "Hidden here. Players still see it"
+  lock: "Lock this, so a click in the 3D view goes past it"
+  locked: "Locked. A click in the 3D view goes past it"
+  # The same for a screen reader.
+  hide_it: "Hide %{name} in the 3D view. Players still see it"
+  hidden_it: "%{name} is hidden here. Players still see it"
+  lock_it: "Lock %{name}, so a click in the 3D view goes past it"
+  locked_it: "%{name} is locked. A click in the 3D view goes past it"
+  row_hidden: "%{name}, hidden"
+  row_locked: "%{name}, locked"
+  row_both: "%{name}, hidden and locked"
   move_up: "Move up in the scene"
   move_down: "Move down in the scene"
   move_in: "Move into the thing above"
@@ -1267,6 +1280,10 @@ scene_tree:
 # The commands for the selected things of a scene, in the menu Edit and in the tree.
 things:
   find: "Find in this scene"
+  one_is_hidden: "Something that is selected is hidden here. Show it first."
+  one_is_locked: "Something that is selected is locked here. Unlock it first."
+  hide_or_show: "Hide or show"
+  lock_or_unlock: "Lock or unlock"
   duplicate: "Duplicate"
   rename: "Rename"
   delete: "Delete"
@@ -1471,6 +1488,10 @@ unsaved:
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  # While everything in a scene is hidden. Players see it all.
+  all_hidden:
+    text: "Everything in this scene is hidden here. Players still see it."
+    show: "Show everything"
   not_changed:
     title: "Nothing was changed"
     try_again: "The scene did not take it. Try again."

@@ -11,15 +11,15 @@ use bevy::transform::components::Transform;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{
     Amount, CameraMove, CameraPlace, CameraStand, Event, HandleSpace, HandleTool, HelperKind,
-    PathInProject, Point, Position, ReadSelection, Refusal, Select, SelectWhat, Selection, Shading,
-    ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
+    HideAndLock, PathInProject, Point, Position, ReadSelection, Refusal, Select, SelectWhat,
+    Selection, Shading, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
 };
 use wrensmith_scene::ThingId;
 
 use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, now, turn_of};
 use crate::pace::Redraw;
 use crate::scene::{self, ShownScene};
-use crate::select::{self, Bodies, Selected};
+use crate::select::{self, Bodies, HiddenOrLocked, Selected};
 use crate::show::Shown;
 use crate::tools::{self, Aside, Group, Shift, Tools};
 use crate::view::{self, ViewCamera};
@@ -321,7 +321,7 @@ pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, R
             select::select(world, scene, things, question.how);
         }
         SelectWhat::All => {
-            let things = document.all_things();
+            let things = select::all(world, scene, document);
             select::select(world, scene, things, question.how);
         }
         SelectWhat::At(at) => {
@@ -335,6 +335,12 @@ pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, R
         _ => return Err(Refusal::NotUnderstood),
     }
     Ok(world.resource::<Selected>().message(scene))
+}
+
+/// Hides and locks these things of a scene and nothing else in it.
+pub(super) fn hide_and_lock(world: &mut World, question: HideAndLock) {
+    world.resource_mut::<HiddenOrLocked>().set(question);
+    world.resource_mut::<Redraw>().ask();
 }
 
 /// Returns a place in the view in units of the interface.
