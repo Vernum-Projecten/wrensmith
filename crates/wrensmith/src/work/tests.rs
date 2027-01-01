@@ -6,7 +6,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, VisualContext};
 
 use super::*;
 
@@ -28,6 +28,7 @@ fn describe(title: &'static str) -> Begin {
         stopped_by_person: say("you stopped it"),
         stopped: say("stopped"),
         of: Some("herd".into()),
+        told_in: None,
         stop: Rc::new(|_| {}),
     }
 }
@@ -45,7 +46,7 @@ fn fail(running: Running, cx: &mut TestAppContext) {
     let end = End::Failed {
         title: say("failed"),
         why: say("Try again."),
-        way: (Text::new("build.again"), Rc::new(|_| {})),
+        way: Way::to(Text::new("build.again"), Rc::new(|_| {})),
     };
     cx.update(|cx| running.end(end, cx));
 }
@@ -190,6 +191,54 @@ fn what_is_done_at_once_leaves_no_trace(cx: &mut TestAppContext) {
     assert_eq!(says(cx), Says::Running(1));
     fail(failing, cx);
     assert_eq!(titles(cx).1, ["failed", "stopped"]);
+}
+
+/// A build has a line that says what it waits for, so the check that it waits for has none.
+#[gpui_kit::test]
+fn work_that_other_work_stands_for_is_left_out(cx: &mut TestAppContext) {
+    let first = begin("first", cx);
+    cx.executor().advance_clock(LATE);
+    let second = begin("second", cx);
+    let numbers = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let work = the(cx);
+            let running = work.read(cx).running();
+            running.map(|job| job.read(cx).number()).collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(numbers(cx), [1, 2]);
+    cx.update(|cx| first.cover(true, cx));
+    assert_eq!(titles(cx).0, ["second"]);
+    cx.update(|cx| first.cover(false, cx));
+    assert_eq!(numbers(cx), [1, 2], "each keeps its number and its place");
+    cx.update(|cx| first.cover(true, cx));
+    let_go(first, cx);
+    assert_eq!(titles(cx), (vec!["second".into()], Vec::new()));
+    let_go(second, cx);
+    let last = begin("last", cx);
+    assert_eq!(numbers(cx), [3], "no number comes twice");
+    let_go(last, cx);
+}
+
+#[gpui_kit::test]
+fn a_window_that_says_it_by_itself_hears_no_news(cx: &mut TestAppContext) {
+    let (here, other) = (
+        cx.add_empty_window().window_handle(),
+        cx.add_empty_window().window_handle(),
+    );
+    let told = Begin {
+        told_in: Some(Rc::new(move |window, _| window == here)),
+        ..describe("work")
+    };
+    let _running = cx.update(|cx| Running::begin(told, now("begins"), cx));
+    cx.update(|cx| {
+        let news = the(cx).read(cx).news().1.cloned().unwrap();
+        assert_eq!(news.words_in(here, cx), None);
+        assert!(
+            news.words_in(other, cx)
+                .is_some_and(|it| it.contains("work"))
+        );
+    });
 }
 
 /// The app can end in the seconds before late work comes into the list.

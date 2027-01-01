@@ -36,7 +36,7 @@ use crate::projects::{self, last_place, words};
 use crate::tasks;
 use crate::theme::TextSizes;
 use crate::window::reading;
-use crate::work::{Begin, End, Now, Running};
+use crate::work::{Begin, End, Now, Running, Way};
 
 actions!(
     wrensmith,
@@ -469,6 +469,7 @@ fn begins(name: &str) -> Begin {
         stopped_by_person: title(),
         stopped: title(),
         of: None,
+        told_in: None,
         stop: Rc::new(|_| {}),
     }
 }
@@ -492,7 +493,7 @@ fn failed(name: String, why: SharedString) -> End {
     End::Failed {
         title: Rc::new(move || Text::new("work.new_project.failed").with(&[("name", &name)])),
         why: Rc::new(move || why.clone()),
-        way: (
+        way: Way::to(
             Text::new("work.new_project.again"),
             Rc::new(|cx| super::show(super::Page::New, cx)),
         ),

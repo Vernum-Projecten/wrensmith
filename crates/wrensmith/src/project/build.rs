@@ -269,6 +269,10 @@ impl Project {
                 running.is_stopping = true;
             }
             Stage::Checking | Stage::PartsMissing => {
+                // It ends at once, and the list says that a person wanted it.
+                if let Some(report) = &self.report {
+                    report.stopping(cx);
+                }
                 self.work = None;
                 self.stage = Stage::Stopped;
             }

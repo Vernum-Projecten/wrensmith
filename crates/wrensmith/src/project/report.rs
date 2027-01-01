@@ -10,10 +10,11 @@ use wrensmith_build::Failure;
 
 use super::build::AtWork;
 use super::{Project, Stage, card, problems, words};
+use crate::computer::Computer;
 use crate::language::Text;
 use crate::messages::{self, Act, Words};
 use crate::panels::documents::Open;
-use crate::work::{Begin, End, Now, Running};
+use crate::work::{Begin, End, Now, Running, ToldIn, Way};
 use crate::{opening, projects};
 
 impl Project {
@@ -27,6 +28,11 @@ impl Project {
 
     /// Brings the list up to date. Call it when anything of the project changed.
     pub(super) fn report(&mut self, cx: &mut Context<Self>) {
+        let waits = self.report.is_some() && matches!(self.stage, Stage::Checking);
+        if waits != self.covers_the_check.is_some() {
+            let computer = self.computer.clone();
+            self.covers_the_check = waits.then(|| computer.update(cx, Computer::cover));
+        }
         let is_stopping = match &self.stage {
             Stage::Checking => false,
             Stage::Building(build) => build.is_stopping,
@@ -75,11 +81,24 @@ impl Project {
             stopped_by_person: messages::words(Text::new("work.build.stopped_by_person")),
             stopped: messages::words(Text::new("build.title.cut_off")),
             of: Some(self.name()),
+            told_in: Some(Self::told_in(cx)),
             stop: Rc::new(move |cx| {
                 // The build ended with its window.
                 drop(project.update(cx, Self::stop_build));
             }),
         }
+    }
+
+    /// The page says each step by itself, as long as it is in front.
+    fn told_in(cx: &Context<Self>) -> ToldIn {
+        let project = cx.weak_entity();
+        Rc::new(move |window, cx| {
+            let projects = projects::the(cx);
+            project.upgrade().is_some_and(|project| {
+                project.read(cx).is_page_seen
+                    && projects.read(cx).window_of(&project) == Some(window)
+            })
+        })
     }
 
     fn ended(&self, cx: &Context<Self>) -> End {
@@ -115,7 +134,7 @@ impl Project {
         End::Failed {
             title: messages::words(title),
             why,
-            way: (Text::new("work.show"), self.shows(cx)),
+            way: Way::to(Text::new("work.show"), self.shows(cx)),
         }
     }
 

@@ -75,10 +75,12 @@ mod tests {
     use std::rc::Rc;
     use std::time::SystemTime;
 
+    use super::super::Way;
     use super::*;
 
     fn finished(of: Option<&'static str>, end: End) -> SharedString {
         let one = Finished {
+            number: 1,
             title: Rc::new(|| "title".into()),
             of: of.map(Into::into),
             end,
@@ -94,7 +96,7 @@ mod tests {
         let failed = |why: &'static str| End::Failed {
             title: title(),
             why: Rc::new(move || why.into()),
-            way: (Text::new("work.show"), Rc::new(|_| {})),
+            way: Way::to(Text::new("work.show"), Rc::new(|_| {})),
         };
         for (of, end, expected) in [
             (

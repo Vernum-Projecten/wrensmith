@@ -11,8 +11,8 @@ use wrensmith_update::{Offer, Problem, State, Step};
 
 use super::{Updating, window, words};
 use crate::language::Text;
-use crate::messages::{self, Act, Words};
-use crate::work::{Begin, End, Now, Running};
+use crate::messages::{self, Words};
+use crate::work::{Begin, End, Now, Running, Way};
 
 impl Updating {
     /// Brings the list up to date. Call it when anything about new versions changed.
@@ -96,6 +96,7 @@ fn begins(offer: &Arc<Offer>, cx: &Context<Updating>) -> Begin {
         stopped_by_person: Rc::clone(&stopped),
         stopped,
         of: None,
+        told_in: None,
         stop: Rc::new(move |cx| {
             // Fails when the app ends.
             drop(updating.update(cx, |updating, _| updating.act(|it| it.stop())));
@@ -121,20 +122,32 @@ fn why(problem: &Arc<Problem>, offer: Option<&Arc<Offer>>) -> Words {
 }
 
 /// Tries again when that can help by itself. The window has more to say about everything else.
-fn way(problem: &Problem, cx: &Context<Updating>) -> (Text, Act) {
+fn way(problem: &Problem, cx: &Context<Updating>) -> Way {
     let updating = cx.weak_entity();
+    let now = updating.clone();
     match problem {
         Problem::NoAnswer(_)
         | Problem::DiskFull(_)
         | Problem::NotWhole(_)
         | Problem::TooSlow(_)
-        | Problem::AnotherInstallation(_) => (
-            Text::new("updates.try_again"),
-            Rc::new(move |cx| {
+        | Problem::AnotherInstallation(_) => Way {
+            name: Text::new("updates.try_again"),
+            act: Rc::new(move |cx| {
                 // Fails when the app ends.
                 drop(updating.update(cx, |updating, _| updating.act(|it| it.download())));
             }),
-        ),
-        _ => (Text::new("work.show"), Rc::new(|cx| cx.defer(window::show))),
+            // A later try can be on its way or done, and then this one is over.
+            can_help: Rc::new(move |cx| {
+                now.upgrade().is_some_and(|updating| {
+                    matches!(
+                        updating.read(cx).state,
+                        State::Offered(_)
+                            | State::Declined(_)
+                            | State::Failed { offer: Some(_), .. }
+                    )
+                })
+            }),
+        },
+        _ => Way::to(Text::new("work.show"), Rc::new(|cx| cx.defer(window::show))),
     }
 }

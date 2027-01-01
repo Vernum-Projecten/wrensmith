@@ -20,10 +20,9 @@ use gpui_kit::{
     div, rems,
 };
 
-use super::{End, Finished, Job, Says, Work, the, words};
+use super::{End, Finished, Job, Says, Way, Work, the, words};
 use crate::bars::{self, Spot};
 use crate::language::Text;
-use crate::messages::Act;
 use crate::moments;
 use crate::pieces::{WithTip, button, button_with_icon, heading, muted, text};
 use crate::theme::{TextSizes, bottom_bar_height};
@@ -57,7 +56,11 @@ pub(crate) fn add(cx: &mut App) {
             let work = the(cx);
             let heard = work.read(cx).news().0;
             let button = (window.window_handle(), cx.weak_entity());
-            work.update(cx, |work, _| work.buttons.push(button));
+            work.update(cx, |work, _| {
+                // The other ones are of windows that closed.
+                work.buttons.retain(|(_, button)| button.is_upgradable());
+                work.buttons.push(button);
+            });
             InTheBar {
                 _changes: cx.observe_in(&work, window, |this, work, window, cx| {
                     this.hears(&work, window, cx);
@@ -80,7 +83,6 @@ pub(super) fn show(cx: &mut App) {
     cx.defer(|cx| {
         let front = cx.active_window();
         let found = the(cx).update(cx, |work, _| {
-            work.buttons.retain(|(_, button)| button.is_upgradable());
             let mut buttons = work.buttons.iter();
             let in_front = buttons.find(|(window, _)| Some(*window) == front);
             in_front.or(work.buttons.last()).cloned()
@@ -102,8 +104,9 @@ impl InTheBar {
         if number != self.heard {
             self.heard = number;
             // Every window has this button, and one of them is enough.
-            if window.is_window_active() {
-                self.says = news;
+            let news = news.filter(|_| window.is_window_active()).cloned();
+            if let Some(words) = news.and_then(|it| it.words_in(window.window_handle(), cx)) {
+                self.says = words;
             }
         }
         if self.is_open {
@@ -306,7 +309,8 @@ fn spinner(cx: &App) -> Spinner {
 
 /// Puts the parts of one row beside each other: a sign, the words, and at most one button.
 fn row(
-    id: (&'static str, usize),
+    id: (&'static str, u64),
+    place: usize,
     sign: impl IntoElement,
     words: impl IntoElement,
     way: Option<Button>,
@@ -324,7 +328,7 @@ fn row(
         .child(div().flex_shrink_0().pt_1().child(sign))
         .child(words)
         .children(way.map(|way| div().flex_shrink_0().child(way)));
-    with_line(row, id.1 > 0, cx).into_any_element()
+    with_line(row, place > 0, cx).into_any_element()
 }
 
 /// Draws a line above it, from one side of the list to the other.
@@ -339,6 +343,7 @@ fn with_line<E: Styled>(element: E, has_line: bool, cx: &App) -> E {
 }
 
 fn going_on(place: usize, job: &Job, cx: &App) -> AnyElement {
+    let number = job.number();
     let title = (job.begin().title)();
     let busy = cx
         .background_executor()
@@ -346,7 +351,7 @@ fn going_on(place: usize, job: &Job, cx: &App) -> AnyElement {
         .saturating_duration_since(job.since());
     let what = words::going_on(job, busy);
     let bar = (!job.is_stopping()).then(|| {
-        let progress = Progress::new(("work-bar", place))
+        let progress = Progress::new(("work-bar", number))
             .xsmall()
             .accessibility_label(title.clone());
         match job.now().percent {
@@ -358,7 +363,7 @@ fn going_on(place: usize, job: &Job, cx: &App) -> AnyElement {
     let stop = can_stop.then(|| {
         let act = Rc::clone(&job.begin().stop);
         let stop = Text::new("work.stop");
-        button_with_icon(("stop-work", place), IconName::Square, stop, cx)
+        button_with_icon(("stop-work", number), IconName::Square, stop, cx)
             .small()
             .described(title.clone())
             .on_click(move |_, _, cx| act(cx))
@@ -369,7 +374,8 @@ fn going_on(place: usize, job: &Job, cx: &App) -> AnyElement {
         .child(text("title", title).font_semibold())
         .child(muted("what", what, cx).text_small())
         .children(bar.map(|bar| div().w_full().pt_1().child(bar)));
-    row(("work-row", place), spinner(cx), words, stop, cx)
+    let id = ("work-row", number);
+    row(id, place, spinner(cx), words, stop, cx)
 }
 
 fn earlier(place: usize, one: &Finished, this: &Entity<InTheBar>, cx: &App) -> AnyElement {
@@ -380,7 +386,7 @@ fn earlier(place: usize, one: &Finished, this: &Entity<InTheBar>, cx: &App) -> A
     };
     let title = (one.title)();
     let way = match &one.end {
-        End::Failed { way, .. } => Some(helps(place, way, &title, this)),
+        End::Failed { way, .. } if (way.can_help)(cx) => Some(helps(one.number, way, &title, this)),
         _ => None,
     };
     let ago = moments::when_by_the_system(one.at, SystemTime::now(), cx).words;
@@ -390,18 +396,14 @@ fn earlier(place: usize, one: &Finished, this: &Entity<InTheBar>, cx: &App) -> A
         .child(text("title", title).font_semibold())
         .child(muted("what", words::earlier(one, ago), cx).text_small());
     let sign = Icon::new(icon).small().text_color(colour);
-    row(("earlier-row", place), sign, words, way, cx)
+    let id = ("earlier-row", one.number);
+    row(id, place, sign, words, way, cx)
 }
 
 /// Makes the button that helps after a failure. It leads somewhere else, so the list goes away.
-fn helps(
-    place: usize,
-    (name, act): &(Text, Act),
-    title: &SharedString,
-    this: &Entity<InTheBar>,
-) -> Button {
-    let (act, closes) = (Rc::clone(act), this.downgrade());
-    button(("work-way", place), *name)
+fn helps(number: u64, way: &Way, title: &SharedString, this: &Entity<InTheBar>) -> Button {
+    let (act, closes) = (Rc::clone(&way.act), this.downgrade());
+    button(("work-way", number), way.name)
         .small()
         .described(title.clone())
         .on_click(move |_, _, cx| {

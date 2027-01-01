@@ -12,6 +12,7 @@ mod view;
 mod words;
 
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui_kit::{
@@ -51,6 +52,8 @@ const MOST_FINISHED: usize = 100;
 /// From here on a person wonders what the app does. Work that is often done at once only comes into the list then.
 pub(crate) const LATE: Duration = Duration::from_secs(3);
 
+pub(crate) type ToldIn = Rc<dyn Fn(AnyWindowHandle, &mut App) -> bool>;
+
 /// What a person sees of work that begins.
 pub(crate) struct Begin {
     pub(crate) title: Words,
@@ -60,6 +63,8 @@ pub(crate) struct Begin {
     pub(crate) stopped: Words,
     /// The name of the project that it belongs to.
     pub(crate) of: Option<SharedString>,
+    /// Whether a window says by itself how the work goes. A screen reader would hear it twice there.
+    pub(crate) told_in: Option<ToldIn>,
     /// Asks the work to end. It tells by itself when it did.
     pub(crate) stop: Act,
 }
@@ -84,15 +89,39 @@ pub(crate) enum End {
         title: Words,
         /// What went wrong and what helps.
         why: Words,
-        /// The one button that helps, with its name.
-        way: (Text, Act),
+        /// The one button that helps.
+        way: Way,
     },
+}
+
+/// A button that helps after a failure.
+pub(crate) struct Way {
+    pub(crate) name: Text,
+    pub(crate) act: Act,
+    /// Whether it still does something. The work can have gone well at a later try.
+    pub(crate) can_help: Rc<dyn Fn(&App) -> bool>,
+}
+
+impl Way {
+    /// Makes a button that leads to a place, and such a place is always there.
+    pub(crate) fn to(name: Text, act: Act) -> Self {
+        Self {
+            name,
+            act,
+            can_help: Rc::new(|_| true),
+        }
+    }
 }
 
 /// Work that goes on.
 pub(crate) struct Job {
     begin: Begin,
-    is_listed: bool,
+    /// Its number in the list, from the first time that it stood there.
+    number: Option<u64>,
+    /// Whether it goes on for so long that a person wants to know it.
+    is_due: bool,
+    /// Whether other work in the list stands for it.
+    is_covered: bool,
     since: Instant,
     now: Now,
     is_stopping: bool,
@@ -101,6 +130,8 @@ pub(crate) struct Job {
 
 /// Work that ended.
 pub(crate) struct Finished {
+    /// The number that it had while it ran.
+    pub(crate) number: u64,
     pub(crate) title: Words,
     pub(crate) of: Option<SharedString>,
     pub(crate) end: End,
@@ -114,6 +145,8 @@ pub(crate) struct Finished {
 pub(crate) struct Work {
     /// In the order in which it began.
     running: Vec<WeakEntity<Job>>,
+    /// So much work stood in the list until now. The next one gets a number that no other one had.
+    count: u64,
     finished: VecDeque<Finished>,
     /// So many failures came since somebody looked at the list.
     unseen: usize,
@@ -123,8 +156,13 @@ pub(crate) struct Work {
     buttons: Vec<(AnyWindowHandle, WeakEntity<InTheBar>)>,
 }
 
-/// A title, and the project that it belongs to.
-type News = (Words, Option<SharedString>);
+/// Something that began or ended.
+#[derive(Clone)]
+struct News {
+    title: Words,
+    of: Option<SharedString>,
+    told_in: Option<ToldIn>,
+}
 
 /// What the button for the list says.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,7 +195,7 @@ impl Running {
     /// Puts work in the list.
     pub(crate) fn begin(begin: Begin, now: Now, cx: &mut App) -> Self {
         let running = Self::unlisted(begin, now, cx);
-        the(cx).update(cx, |work, cx| work.add(&running.0, cx));
+        running.list(cx);
         running
     }
 
@@ -169,9 +207,8 @@ impl Running {
             cx.background_executor().timer(LATE).await;
             // Fails when the app ended meanwhile.
             drop(work.update(cx, |work, cx| {
-                // Somebody can have put it there already.
-                if let Some(job) = job.upgrade().filter(|job| !job.read(cx).is_listed) {
-                    work.add(&job, cx);
+                if let Some(job) = job.upgrade() {
+                    work.becomes_due(&job, cx);
                 }
             }));
         })
@@ -183,7 +220,9 @@ impl Running {
         let since = cx.background_executor().now();
         Self(cx.new(|_| Job {
             begin,
-            is_listed: false,
+            number: None,
+            is_due: false,
+            is_covered: false,
             since,
             now,
             is_stopping: false,
@@ -191,15 +230,17 @@ impl Running {
         }))
     }
 
-    /// Whether a person can see it in the list.
-    pub(crate) fn is_listed(&self, cx: &App) -> bool {
-        self.0.read(cx).is_listed
-    }
-
     /// Puts it in the list now, such as a failure that nobody else tells.
     pub(crate) fn list(&self, cx: &mut App) {
-        if !self.is_listed(cx) {
-            the(cx).update(cx, |work, cx| work.add(&self.0, cx));
+        the(cx).update(cx, |work, cx| work.becomes_due(&self.0, cx));
+    }
+
+    /// Says whether other work in the list stands for this one, such as a build that waits for it. Then it has no line
+    /// of its own, also not when it ends.
+    pub(crate) fn cover(&self, is_covered: bool, cx: &mut App) {
+        if self.0.read(cx).is_covered != is_covered {
+            self.0.update(cx, |job, _| job.is_covered = is_covered);
+            the(cx).update(cx, |work, cx| work.place(&self.0, cx));
         }
     }
 
@@ -225,7 +266,30 @@ impl Running {
     }
 }
 
+impl News {
+    /// Returns what a screen reader says about it in this window, or nothing when the window says it by itself.
+    fn words_in(&self, window: AnyWindowHandle, cx: &mut App) -> Option<SharedString> {
+        if self.told_in.as_ref().is_some_and(|is| is(window, cx)) {
+            return None;
+        }
+        let title = (self.title)();
+        Some(match &self.of {
+            Some(name) => Text::new("work.news").with(&[("name", name), ("title", &title)]),
+            None => title,
+        })
+    }
+}
+
 impl Job {
+    /// Returns what tells this work apart from all other work, as long as the app runs.
+    pub(crate) fn number(&self) -> u64 {
+        self.number.unwrap_or_default()
+    }
+
+    const fn belongs_in_the_list(&self) -> bool {
+        self.is_due && !self.is_covered
+    }
+
     pub(crate) const fn begin(&self) -> &Begin {
         &self.begin
     }
@@ -244,20 +308,45 @@ impl Job {
 }
 
 impl Work {
-    fn add(&mut self, job: &Entity<Job>, cx: &mut Context<Self>) {
-        job.update(cx, |job, _| job.is_listed = true);
-        self.running.push(job.downgrade());
-        let begin = &job.read(cx).begin;
-        self.tell((begin.title.clone(), begin.of.clone()));
-        cx.observe(job, |_, _, cx| cx.notify()).detach();
+    fn becomes_due(&mut self, job: &Entity<Job>, cx: &mut Context<Self>) {
+        job.update(cx, |job, _| job.is_due = true);
+        self.place(job, cx);
+    }
+
+    /// Puts work in the list or takes it out, as it has to be now.
+    fn place(&mut self, job: &Entity<Job>, cx: &mut Context<Self>) {
         let id = job.entity_id();
+        let is_listed = self.running.iter().any(|one| one.entity_id() == id);
+        let belongs = job.read(cx).belongs_in_the_list();
+        if is_listed == belongs {
+            return;
+        }
+        cx.notify();
+        if !belongs {
+            self.running.retain(|running| running.entity_id() != id);
+            return;
+        }
+        self.running.push(job.downgrade());
+        // The order is the one in which it began, also for work that was left out for a while.
+        self.running
+            .sort_by_key(|job| job.upgrade().map(|job| job.read(cx).since));
+        let begin = &job.read(cx).begin;
+        self.tell(begin.title.clone(), begin);
+        if job.read(cx).number.is_some() {
+            return;
+        }
+        self.count = self.count.wrapping_add(1);
+        let number = self.count;
+        job.update(cx, |job, _| job.number = Some(number));
+        cx.observe(job, |_, _, cx| cx.notify()).detach();
         cx.observe_release(job, move |this, job, cx| {
             this.running.retain(|running| running.entity_id() != id);
-            this.finish(job, cx.background_executor().now());
+            if job.belongs_in_the_list() {
+                this.finish(job, cx.background_executor().now());
+            }
             cx.notify();
         })
         .detach();
-        cx.notify();
     }
 
     fn finish(&mut self, job: &mut Job, now: Instant) {
@@ -271,8 +360,9 @@ impl Work {
             self.unseen = self.unseen.saturating_add(1);
         }
         let title = title.clone();
-        self.tell((title.clone(), job.begin.of.clone()));
+        self.tell(title.clone(), &job.begin);
         self.finished.push_front(Finished {
+            number: job.number(),
             title,
             of: job.begin.of.clone(),
             took: now.saturating_duration_since(job.since),
@@ -292,18 +382,18 @@ impl Work {
         self.finished.iter()
     }
 
-    fn tell(&mut self, news: News) {
+    fn tell(&mut self, title: Words, begin: &Begin) {
+        let news = News {
+            title,
+            of: begin.of.clone(),
+            told_in: begin.told_in.clone(),
+        };
         self.news = (self.news.0.wrapping_add(1), Some(news));
     }
 
     /// Returns the last thing that began or ended, with a number that is another one for each.
-    fn news(&self) -> (u64, SharedString) {
-        let (number, news) = &self.news;
-        let says = news.as_ref().map(|(title, of)| match of {
-            Some(name) => Text::new("work.news").with(&[("name", name), ("title", &title())]),
-            None => title(),
-        });
-        (*number, says.unwrap_or_default())
+    const fn news(&self) -> (u64, Option<&News>) {
+        (self.news.0, self.news.1.as_ref())
     }
 
     pub(crate) fn says(&self) -> Says {

@@ -5,14 +5,30 @@
 
 use std::rc::Rc;
 
-use gpui_kit::Context;
+use gpui_kit::{AppContext, Context, Entity};
 
 use super::Computer;
 use crate::language::Text;
 use crate::messages;
 use crate::work::{Begin, End, Now, Running};
 
+/// Stands for a build that waits for the check. The build tells about the check as long as this is there.
+pub(crate) struct Cover;
+
 impl Computer {
+    /// Leaves the check out of the list until the answer of this is dropped.
+    pub(crate) fn cover(&mut self, cx: &mut Context<Self>) -> Entity<Cover> {
+        let cover = cx.new(|_| Cover);
+        self.covers = self.covers.saturating_add(1);
+        cx.observe_release(&cover, |this, _, cx| {
+            this.covers = this.covers.saturating_sub(1);
+            this.report(cx);
+        })
+        .detach();
+        self.report(cx);
+        cover
+    }
+
     /// Brings the list up to date. Call it when anything of the check changed.
     pub(super) fn report(&mut self, cx: &mut Context<Self>) {
         if !self.is_checking() {
@@ -42,6 +58,9 @@ impl Computer {
         } else {
             self.report = Some(Running::begin_unseen(begins(cx), now, cx));
         }
+        if let Some(report) = &self.report {
+            report.cover(self.covers > 0, cx);
+        }
     }
 }
 
@@ -53,6 +72,7 @@ fn begins(cx: &Context<Computer>) -> Begin {
         stopped_by_person: Rc::clone(&stopped),
         stopped,
         of: None,
+        told_in: None,
         stop: Rc::new(move |cx| {
             // Fails when the app ends.
             drop(computer.update(cx, Computer::stop));

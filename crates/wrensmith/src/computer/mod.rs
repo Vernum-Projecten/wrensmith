@@ -32,6 +32,7 @@ use crate::messages::{self, Topic};
 use crate::work::{LATE, Running};
 use crate::{home, tasks, tools};
 
+pub(crate) use report::Cover;
 pub(crate) use view::{Page, rows, warning};
 pub(crate) use words::{chosen_does_not_start, state};
 
@@ -54,6 +55,8 @@ pub(crate) struct Computer {
     was_stopped: bool,
     /// Stands in the list of background work when the check takes long.
     report: Option<Running>,
+    /// So many builds wait for the check, and each of them has a line that says so.
+    covers: usize,
     /// Whether the app has all the variables that a terminal of the person has.
     knows_all: bool,
 }
@@ -143,6 +146,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Computer> {
         checks: None,
         was_stopped: false,
         report: None,
+        covers: 0,
         knows_all: true,
     });
     computer.update(cx, |_, cx| cx.observe_self(Computer::report).detach());

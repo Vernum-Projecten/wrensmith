@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, TestAppContext, WindowId};
+use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, WindowId};
 use wrensmith_update::{Problem, Step};
 
 use crate::desk::{Desk, write};
@@ -45,15 +45,27 @@ fn turn_list(window: AnyWindowHandle, cx: &mut TestAppContext) {
     step(cx);
 }
 
-/// Clicks a button of one row, such as the second one that stops something.
+/// Returns the numbers of the work that has this button, the oldest first.
+///
+/// On a busy computer the look at the tools comes into the list too, so no test knows a number before.
+fn numbers(button: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<u64> {
+    let found = look(window, cx, |window| {
+        let has = |number: &u64| !window.find_all((button, *number)).is_empty();
+        (1..20).filter(has).collect()
+    });
+    found.unwrap()
+}
+
+/// Clicks a button of one row, such as the second one that stops something. The oldest work is the first.
 fn click_in_row(
     button: &'static str,
     row: usize,
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) {
+    let number = *numbers(button, window, cx).get(row).unwrap();
     let place = look(window, cx, |window| {
-        window.find((button, row)).bounds().center()
+        window.find((button, number)).bounds().center()
     });
     click_at(window, place.unwrap(), cx);
 }
@@ -64,6 +76,22 @@ fn says(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
 
 fn wait_says(window: AnyWindowHandle, text: &str, cx: &mut TestAppContext) {
     wait_so(text, cx, |cx| says(window, cx).contains(text));
+}
+
+/// Returns what the list tells a screen reader in this window without being open.
+fn news(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+    let place = |said: &str| said.contains("herd: ") || said.contains("flock: ");
+    words(window, cx)
+        .into_iter()
+        .filter(|it| place(it))
+        .collect()
+}
+
+/// Brings a window to the front. Only the one in front says news, and a test has none there by itself.
+fn to_the_front(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
 }
 
 /// The list is the same in every window, so work can be stopped from each of them.
@@ -87,6 +115,8 @@ fn the_build_of_another_window_can_be_stopped(cx: &mut TestAppContext) {
     wait_says(first, "The build is stopped", cx);
     wait_says(second, "You stopped the build", cx);
     wait_says(second, "Background work, 1 running", cx);
+    // Only the page of the other window says it, and that one is not in front.
+    assert!(news(second, cx).contains("You stopped the build"));
     assert!(!says(second, cx).contains("The build is stopped"));
 
     fs::write(flock.join("go"), "").unwrap();
@@ -115,8 +145,12 @@ fn a_failure_waits_until_somebody_looks_and_leads_to_its_place(cx: &mut TestAppC
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
-    let window = wait_work("The build failed", cx);
+    let window = wait_id("project", cx);
+    to_the_front(window, cx);
+    wait_work("The build failed", cx);
     wait_says(window, "Background work, 1 failed", cx);
+    // The page in front says it, and a screen reader hears it only from there.
+    assert_eq!(news(window, cx), "");
     turn_list(window, cx);
     let said = says(window, cx);
     assert!(
@@ -138,6 +172,29 @@ fn a_failure_waits_until_somebody_looks_and_leads_to_its_place(cx: &mut TestAppC
     turn_list(home, cx);
     click_in_row("work-way", 0, home, cx);
     wait_id("project", cx);
+}
+
+/// The page of the game can be hidden, and then the list is the only one that says it.
+#[gpui_kit::test]
+fn the_list_says_what_a_hidden_page_cannot_say(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let (herd, window) = build_that_waits("herd", &desk, cx);
+    to_the_front(window, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let hides = serde_json::json!({ "panel": "game" });
+        let action = cx.build_action("panel::Toggle", Some(hides)).unwrap();
+        window.dispatch_action(action, cx);
+    })
+    .unwrap();
+    wait_so("the page goes away", cx, |cx| {
+        look(window, cx, |window| window.find_all("project").is_empty()) == Some(true)
+    });
+    fs::write(herd.join("go"), "").unwrap();
+    wait_so("the news", cx, |cx| {
+        news(window, cx).contains("The game is built")
+    });
 }
 
 /// A build with its window goes away without an order of a person.
@@ -172,10 +229,10 @@ fn a_new_version_stands_in_the_list_from_its_download_on(cx: &mut TestAppContext
 
     updater.becomes(&preparing());
     wait_says(home, "Checking the download", cx);
-    let stops = look(home, cx, |window| {
-        window.find_all(("stop-work", 0_usize)).len()
-    });
-    assert_eq!(stops, Some(0), "it ends by itself");
+    assert!(
+        numbers("stop-work", home, cx).is_empty(),
+        "it ends by itself"
+    );
     updater.becomes(&ready());
     wait_says(home, "ready", cx);
     updater.becomes(&failed(Step::Download, Problem::NoAnswer("no".into())));
@@ -188,4 +245,86 @@ fn a_new_version_stands_in_the_list_from_its_download_on(cx: &mut TestAppContext
     wait_says(home, "Wrensmith 0.3.0 was not downloaded", cx);
     click_in_row("work-way", 0, home, cx);
     assert_eq!(updater.wanted(), ["download"]);
+
+    // A later try went well, so there is nothing to try again.
+    updater.becomes(&ready());
+    turn_list(home, cx);
+    wait_says(home, "was not downloaded", cx);
+    assert_eq!(numbers("work-way", home, cx).len(), 0);
+}
+
+/// Goes on with the Tab key until the only or the oldest button of this kind has the focus.
+fn tab_to(button: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let number = *numbers(button, window, cx).first().unwrap();
+    wait_so("the focus on the button", cx, |cx| {
+        let has_focus = look(window, cx, |window| {
+            window.find((button, number)).focused() == Some(true)
+        });
+        if has_focus != Some(true) {
+            press(window, "tab", cx);
+        }
+        has_focus == Some(true)
+    });
+}
+
+/// A row can go away while the keyboard is on its button. The next row must not get what was meant for it.
+#[gpui_kit::test]
+fn the_keyboard_never_stops_other_work(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let (herd, first) = build_that_waits("herd", &desk, cx);
+    act(first, "wrensmith::ShowProjects", cx);
+    let (_flock, second) = build_that_waits("flock", &desk, cx);
+    wait_says(second, "Background work, 2 running", cx);
+    turn_list(second, cx);
+    tab_to("stop-work", second, cx);
+    fs::write(herd.join("go"), "").unwrap();
+    wait_says(second, "herd, in ", cx);
+    step(cx);
+    press(second, "enter", cx);
+    step(cx);
+    let said = says(second, cx);
+    assert!(
+        said.contains("Background work, 1 running") && !said.contains("It is stopping"),
+        "{said}"
+    );
+
+    // The focus stays in the list, so the keyboard goes on from there, also after a button that goes away.
+    tab_to("stop-work", second, cx);
+    press(second, "enter", cx);
+    wait_says(second, "You stopped the build", cx);
+    press(second, "escape", cx);
+    assert!(!says(second, cx).contains("You stopped the build"));
+}
+
+/// The build stands for the look at the tools that it waits for.
+#[gpui_kit::test]
+fn a_build_that_waits_for_the_tools_is_one_line(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    desk.system = wrensmith_project::System::Linux;
+    desk.write("os-release", "ID=ubuntu\n").unwrap();
+    desk.script("tools/pkg-config", "exit 0").unwrap();
+    desk.script("tools/ldconfig", "echo libxkbcommon-x11.so.0")
+        .unwrap();
+    let hang = desk.path("hang");
+    fs::write(&hang, "").unwrap();
+    let waits = format!(
+        "n=0; while [ -f '{}' ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done\nexec /usr/bin/cc \"$@\"",
+        hang.display()
+    );
+    desk.script("tools/cc", &waits).unwrap();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_id("project", cx);
+    wait_says(window, "Still waiting for: C compiler", cx);
+    wait_says(window, "Background work, 1 running", cx);
+    turn_list(window, cx);
+    assert_eq!(numbers("stop-work", window, cx).len(), 1);
+    click_in_row("stop-work", 0, window, cx);
+    wait_says(window, "You stopped the build", cx);
+    // Nobody waits for the look any more, so it has a line of its own now.
+    wait_says(window, "Background work, 1 running", cx);
+    fs::remove_file(hang).unwrap();
 }

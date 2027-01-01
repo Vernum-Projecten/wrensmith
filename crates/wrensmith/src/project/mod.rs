@@ -39,7 +39,7 @@ use wrensmith_project::look::{Game, Support};
 use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
 use wrensmith_project::{Foreign, ProjectRoot};
 
-use crate::computer::{self, Computer};
+use crate::computer::{self, Computer, Cover};
 use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -111,7 +111,13 @@ pub(crate) fn add_items(menus: &mut Menus) {
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.game");
     panels::add(
-        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new),
+        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new).heard_by(
+            |is_seen, window, cx| {
+                if let Some(project) = projects::of_window(window, cx) {
+                    project.update(cx, |project, _| project.is_page_seen = is_seen);
+                }
+            },
+        ),
         cx,
     );
     let title = Text::new("panel.problems");
@@ -162,6 +168,10 @@ pub(crate) struct Project {
     work: Option<Task<()>>,
     /// Stands in the list of background work while the build runs.
     report: Option<Running>,
+    /// Keeps the look at the tools out of that list while the build waits for it.
+    covers_the_check: Option<Entity<Cover>>,
+    /// Whether the page about the game is in front in its window.
+    is_page_seen: bool,
     computer: Entity<Computer>,
     follows: folder::Follows,
     _changes: [Subscription; 3],
@@ -181,6 +191,8 @@ impl Project {
             no_repository: None,
             work: None,
             report: None,
+            covers_the_check: None,
+            is_page_seen: false,
             follows: folder::Follows::default(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
