@@ -24,6 +24,7 @@ path = [
     "packaging/windows/compiler/release.md",
     "packaging/tests/*.json",
     "scripts/checks/file-length-allow.txt",
+    "site/pictures/*.png",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Wrensmith contributors"
