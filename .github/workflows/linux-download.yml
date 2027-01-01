@@ -226,6 +226,7 @@ jobs:
           name: pictures-desktop-${{ matrix.os }}
           path: pictures
           retention-days: 3
+          overwrite: true # When the job runs again.
 
   refuse:
     name: refuse an older system
