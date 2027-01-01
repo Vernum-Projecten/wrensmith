@@ -21,6 +21,7 @@ done < <(cd "$root" && git ls-files --cached --others --exclude-standard 'docs/*
 [[ "$missing" -eq 0 ]] || exit 1
 
 cp -R "$root/docs" "$work/docs"
+cp "$root/CHANGELOG.md" "$work/docs/changelog.md"
 cp "$root/site/book/book.toml" "$root/site/book/wrensmith.css" "$work/"
 # Links that leave the documents go to the file on GitHub.
 while IFS= read -r file; do

@@ -22,6 +22,7 @@ Closes #NNN
 - [ ] Shell and workflow files are clean: `shellcheck --severity=style`, `actionlint`, `zizmor --min-severity=low .github/`.
 - [ ] The committed guards pass: `scripts/checks/comment-style.sh --all`, `scripts/checks/file-length.sh`, `scripts/checks/bash-compat.sh`, `scripts/checks/script-modes.sh`, and the `--self-test` of every `scripts/` program the change touched.
 - [ ] A changed decision has its record in `docs/adr/`.
+- [ ] A `feat` or a `fix` has its file in [`changelog.d/`](../changelog.d/README.md).
 - [ ] Docs are updated, if behaviour changed.
 - [ ] "Where it stands" in the README is updated, if a person can now use something new.
 - [ ] No token, credential or personal data in a fixture, test, or example.

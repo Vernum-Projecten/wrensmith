@@ -42,6 +42,8 @@ Comment on an issue before you start, so two people do not do the same work.
 - Fill in the AI statement, also when you used no AI. The
   [AI policy](AI_POLICY.md) has the format. You are responsible for what you
   submit.
+- A `feat` or a `fix` adds one small file for people who use the app. See [`changelog.d/`](changelog.d/README.md).
+  A change that they do not notice has another type, such as `refactor` or `test`.
 - The `conclusion` and `ai-statement` checks have to pass. Pull requests are squashed when merged.
 
 To build and start the app, install [Rust](https://rustup.rs) and run
