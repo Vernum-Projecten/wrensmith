@@ -120,8 +120,6 @@ pub(super) fn wait_for_the_picture(scene: &mut Scene) -> Made {
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     folders(to)?;
-    #[cfg(target_os = "macos")]
-    disks(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -450,6 +448,11 @@ fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> 
 
 fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
     let window = scene.window().ok_or("no window")?;
+    // A window behind another one tells nobody that the focus went.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    scene.cx.run_until_parked();
     scene.cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         does(window, cx);
@@ -584,7 +587,7 @@ fn folders(to: &Path) -> Made {
 
 /// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
 #[cfg(target_os = "macos")]
-fn disks(to: &Path) -> Made {
+pub(crate) fn disks(to: &Path) -> Made {
     use wrensmith_test_disks::{Disk, Kind};
 
     let (desk, usual) = game("wrensmith_stand_in", &[])?;

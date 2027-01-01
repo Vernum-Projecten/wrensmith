@@ -15,8 +15,10 @@
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
 //! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
-//! with `work` only those of adding and saving. These need the engine:
-//! `cargo build -p wrensmith_engine`.
+//! with `work` only those of adding and saving, with `tree` those of the tree and with `gone` those of a file that went.
+//! These need the engine: `cargo build -p wrensmith_engine`.
+//!
+//! Only `disks` connects a test disk to this computer, on macOS, and nothing else draws those pictures.
 
 mod contrast;
 mod desk;
@@ -98,6 +100,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("scenes") => return scenes::draw_all(&folder),
         Some("work") => return scenes::work(&folder),
         Some("gone") => return scenes::gone(&folder),
+        #[cfg(target_os = "macos")]
+        Some("disks") => return scenes::disks(&folder),
         Some("tree") => return scenes::tree(&folder),
         Some("add-component") => return inspector::add_component(&folder),
         Some("inspector") => return inspector::draw_all(&folder),
