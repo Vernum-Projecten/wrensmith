@@ -46,7 +46,7 @@ impl SceneView {
         let scenes = self.engine.read(cx).scenes().read(cx);
         let words: SharedString = match scenes.saving(&self.scene) {
             Some(Saving::IsOnItsWay { .. }) => Text::new("scene.file_gone.saving").into(),
-            Some(Saving::Worked) => {
+            Some(Saving::Worked { .. }) => {
                 Text::new("scene.file_gone.saved").with(&[("name", &name(&self.scene))])
             }
             Some(Saving::Failed(_)) | None => SharedString::default(),

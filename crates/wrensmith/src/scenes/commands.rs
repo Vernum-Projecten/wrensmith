@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::PathInProject;
 
-use super::open::{OpenScenes, Opened, has_work};
+use super::open::{OpenScenes, Opened, has_work, send_typed};
 use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
@@ -70,7 +70,7 @@ impl Can {
         let (scenes, scene) = (engine.scenes().read(cx), engine.scene_in_view()?);
         match scenes.get(scene)? {
             Opened::IsOpen(state) => Some(Self {
-                save: has_work(state),
+                save: has_work(state) || scenes.has_typed(scene),
                 // Undo takes a drag back too, and the first one of a scene is no step yet.
                 undo: state.undo.is_some() || scenes.dragged(scene).is_some(),
                 redo: state.redo.is_some(),
@@ -146,6 +146,41 @@ fn act(
     }
 }
 
+/// Saves a scene with what still stands in a field.
+pub(crate) fn save(
+    scenes: &Entity<OpenScenes>,
+    scene: &PathInProject,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    send_typed(scenes, Some(window), cx);
+    scenes.update(cx, |scenes, cx| scenes.save_shown(scene, cx));
+}
+
+/// Saves every scene with work, also those without a tab.
+fn save_all(scenes: &Entity<OpenScenes>, window: &mut Window, cx: &mut App) {
+    // A text that was sent is in no field any more, and the news of its edit comes later.
+    let all: Vec<_> = scenes.read(cx).unsaved_now().cloned().collect();
+    send_typed(scenes, Some(window), cx);
+    scenes.update(cx, |scenes, cx| {
+        for scene in all {
+            scenes.save_shown(&scene, cx);
+        }
+    });
+}
+
+fn save_in_view(project: &Entity<Project>) -> impl Fn(&mut Window, &mut App) + 'static {
+    let project = project.clone();
+    move |window, cx| {
+        let engine = project.read(cx).engine().read(cx);
+        let Some(scene) = engine.scene_in_view().cloned() else {
+            return;
+        };
+        let scenes = engine.scenes().clone();
+        save(&scenes, &scene, window, cx);
+    }
+}
+
 /// Whether a text has the focus.
 ///
 /// NOTE: gpui-base 1.2.0, `InputBaseState::undo`: a text without a step hands undo on to the window.
@@ -161,18 +196,20 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
 ) -> E {
     let scenes = project.read(cx).engine().read(cx).scenes().clone();
     let element = element.when(can_save_all(project, cx), |it| {
-        it.on_action(move |_: &SaveAll, _, cx| {
-            scenes.update(cx, OpenScenes::save_all);
+        it.on_action(move |_: &SaveAll, window, cx| {
+            save_all(&scenes, window, cx);
         })
     });
     let Some(can) = Can::of(project, cx) else {
         return element;
     };
-    let save = act(project, OpenScenes::save_shown);
+    let save = save_in_view(project);
     let undo = act(project, OpenScenes::undo);
     let redo = act(project, OpenScenes::redo);
     element
-        .when(can.save, |it| it.on_action(move |_: &Save, _, cx| save(cx)))
+        .when(can.save, |it| {
+            it.on_action(move |_: &Save, window, cx| save(window, cx))
+        })
         .when(can.undo, |it| {
             it.on_action(move |_: &Undo, window, cx| {
                 if !is_in_text(window) {
@@ -230,7 +267,7 @@ impl Render for EditBar {
                 Some(_) => button.off_because(off),
             }
         };
-        let save = act(project, OpenScenes::save_shown);
+        let save = save_in_view(project);
         let undo = act(project, OpenScenes::undo);
         let redo = act(project, OpenScenes::redo);
         let off = |can: bool, why| (!can).then_some(why);
@@ -244,7 +281,7 @@ impl Render for EditBar {
                     &Save,
                     off(can.save, Text::new("scene.all_saved")),
                 )
-                .on_click(move |_, _, cx| save(cx)),
+                .on_click(move |_, window, cx| save(window, cx)),
             )
             .child(
                 button(

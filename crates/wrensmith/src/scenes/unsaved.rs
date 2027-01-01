@@ -31,7 +31,7 @@ use wrensmith_project::Foreign;
 
 use super::gone;
 use super::name;
-use super::open::{Deciding, NotSaved, OpenScenes, Opened};
+use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, mark, muted, text};
@@ -42,6 +42,10 @@ use crate::theme::{TextSizes, scaled};
 
 /// How long the work may take to go.
 const GOES: Duration = Duration::from_secs(5);
+
+/// How long the last edits have to come into their scenes before the question. The answer about the work does not wait
+/// for a slow disk, and this does.
+const COMES: Duration = Duration::from_secs(2);
 
 /// What happens when nothing unsaved is left.
 type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
@@ -152,7 +156,7 @@ pub(crate) fn restart(cx: &mut App) {
 
 fn end(closes: Closes, go: fn(&mut App), cx: &mut App) {
     let mut open_ones = projects::the(cx).read(cx).all_open();
-    open_ones.retain(|(project, _)| has_work(project, &closes, cx));
+    open_ones.retain(|(project, _)| can_have_work(project, &closes, cx));
     let front = cx.active_window();
     let has = |window: &AnyWindowHandle| open_ones.iter().any(|(_, its)| its == window);
     let first = open_ones.first().map(|(_, window)| *window);
@@ -175,9 +179,10 @@ fn scenes_of(project: &Entity<Project>, cx: &App) -> Entity<OpenScenes> {
     project.read(cx).engine().read(cx).scenes().clone()
 }
 
-fn has_work(project: &Entity<Project>, closes: &Closes, cx: &App) -> bool {
+/// Whether a scene is open that can have work. Only the desk knows of an edit that is still on its way.
+fn can_have_work(project: &Entity<Project>, closes: &Closes, cx: &App) -> bool {
     let scenes = scenes_of(project, cx).read(cx);
-    scenes.unsaved_now().any(|scene| closes.has(scene))
+    scenes.all_open().any(|(scene, _)| closes.has(scene))
 }
 
 fn open(
@@ -187,11 +192,18 @@ fn open(
     cx: &mut App,
     then: Then,
 ) {
+    let own = window.window_handle();
+    let all_open = projects::the(cx).read(cx).all_open().into_iter();
+    let here = all_open.into_iter().find(|(_, window)| *window == own);
+    let here = here.map(|(project, _)| project);
     let with_work = projects.into_iter().filter_map(|project| {
-        if !has_work(&project, &closes, cx) {
+        if !can_have_work(&project, &closes, cx) {
             return None;
         }
         let scenes = scenes_of(&project, cx);
+        // A field in this window can say something, and gives the focus back.
+        let is_here = here.as_ref() == Some(&project);
+        send_typed(&scenes, is_here.then_some(&mut *window), cx);
         let deciding = scenes.read(cx).deciding()?;
         Some(Asked {
             project,
@@ -231,6 +243,7 @@ fn open(
     });
     window
         .spawn(cx, async move |cx| {
+            finish_edits(&question, cx).await;
             let rows = look(&question.downgrade(), cx).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
@@ -247,6 +260,24 @@ fn let_go(asked: Vec<Asked>, cx: &App) {
     cx.background_executor()
         .spawn(async move { drop(deciding) })
         .detach();
+}
+
+/// Waits until the last edits are in their scenes.
+async fn finish_edits(question: &Entity<Question>, cx: &AsyncWindowContext) {
+    let all = question.read_with(cx, |this, _| {
+        let all = this.asked.iter().map(|asked| asked.deciding.finish_edits());
+        all.collect::<Vec<_>>()
+    });
+    let clock = cx.background_executor().clone();
+    let done = async {
+        for one in all {
+            // A desk that is closed has none any more.
+            drop(one.answer().await);
+        }
+    };
+    if done.with_timeout(COMES, &clock).await.is_err() {
+        tracing::warn!("the last edits did not come into their scenes in time");
+    }
 }
 
 /// Asks the desks what is unsaved now.

@@ -19,6 +19,9 @@ use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::scenes::reasons;
 
+/// What the scenes call the field for a name.
+pub(super) const FIELDS: &str = "the tree";
+
 /// The key context of the panel.
 pub(super) const KEY_CONTEXT: &str = "SceneTree";
 /// Where its keys count. In the field for a name they belong to the text.
@@ -95,9 +98,10 @@ impl SceneTree {
                 this.rename(cx);
                 this.tree.focus_handle(cx).focus(window, cx);
             }
+            InputEvent::Change => this.tell_typed(cx),
             // As in the file managers of the systems, a click elsewhere keeps the name.
             InputEvent::Blur => this.rename(cx),
-            InputEvent::Change | InputEvent::Focus => {}
+            InputEvent::Focus => {}
         });
         input.focus_handle(cx).focus(window, cx);
         // The first letter then replaces the old name.
@@ -111,20 +115,39 @@ impl SceneTree {
     }
 
     pub(super) fn rename(&mut self, cx: &mut Context<Self>) {
-        let Some(Renaming { thing, input, .. }) = self.renaming.take() else {
+        let Some(renaming) = self.renaming.take() else {
             return;
         };
         cx.notify();
-        let name = input.read(cx).value();
-        let name = Some(name.trim()).filter(|name| !name.is_empty());
-        if name != self.rows.own_name(thing) {
-            let name = name.map(Into::into);
-            self.edit(SceneEdit::Rename { thing, name }, |_, _, _| {}, cx);
+        if let Some(edit) = self.edit_of(&renaming, cx) {
+            self.edit(edit, |_, _, _| {}, cx);
         }
+        self.tell_typed(cx);
+    }
+
+    /// Returns what the typed name changes, when it is another one. A thing can have none.
+    fn edit_of(&self, renaming: &Renaming, cx: &App) -> Option<SceneEdit> {
+        let thing = renaming.thing;
+        let name = renaming.input.read(cx).value();
+        let name = Some(name.trim()).filter(|name| !name.is_empty());
+        (name != self.rows.own_name(thing)).then(|| SceneEdit::Rename {
+            thing,
+            name: name.map(Into::into),
+        })
+    }
+
+    /// Lets a save and a close know of a name that is still typed.
+    pub(super) fn tell_typed(&self, cx: &mut Context<Self>) {
+        let renaming = self.renaming.as_ref();
+        let typed = renaming.and_then(|it| self.edit_of(it, cx));
+        let scene = self.scene.clone().filter(|_| typed.is_some());
+        self.scenes
+            .update(cx, |scenes, cx| scenes.is_typed_for(FIELDS, scene, cx));
     }
 
     pub(super) fn stop_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.renaming = None;
+        self.tell_typed(cx);
         self.tree.focus_handle(cx).focus(window, cx);
         cx.notify();
     }

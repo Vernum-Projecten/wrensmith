@@ -156,9 +156,9 @@ impl Slot {
         self.follows = Some(follow(Rc::new(changed), cx));
     }
 
-    /// Returns who asks before unsaved work goes with this tab.
+    /// Returns who asks before unsaved work goes with this tab. Some of it can still be on its way.
     pub(super) fn before_close(&self) -> Option<BeforeClose> {
-        self.before_close.clone().filter(|_| self.is_unsaved)
+        self.before_close.clone()
     }
 
     /// Notes whether the panel is the one in front of its tabs, and in a part that is open.

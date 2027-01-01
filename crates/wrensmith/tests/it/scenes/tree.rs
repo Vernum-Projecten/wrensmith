@@ -119,6 +119,84 @@ fn the_tree_and_the_view_choose_the_same_things(cx: &mut TestAppContext) {
     wait_rows("island.bsn *House Door Window Sun PointLight", cx);
 }
 
+/// Opens the scene and types a name for the sun, and does not finish it.
+fn open_and_type_a_name(cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text("moon", window, cx);
+    (desk, window)
+}
+
+fn wait_for_the_name_in_the_file(window: AnyWindowHandle, desk: &Desk, cx: &mut TestAppContext) {
+    let file = desk.games().join("herd/assets/island.bsn");
+    wait_so("the name in the file", cx, |_| {
+        fs::read_to_string(&file).unwrap().contains("#moon")
+    });
+    wait_rows("island.bsn House *moon PointLight", cx);
+    // The rows have the keys again.
+    press(window, "up", cx);
+    wait_rows("island.bsn *House moon PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn a_save_takes_the_name_along_that_is_still_typed(cx: &mut TestAppContext) {
+    let (desk, window) = open_and_type_a_name(cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_for_the_name_in_the_file(window, &desk, cx);
+}
+
+#[gpui_kit::test]
+fn save_all_takes_the_name_along_that_is_still_typed(cx: &mut TestAppContext) {
+    let (desk, window) = open_and_type_a_name(cx);
+    act(window, "scene::SaveAll", cx);
+    wait_for_the_name_in_the_file(window, &desk, cx);
+}
+
+/// The question comes, and after Escape the name is a step like any other.
+fn is_asked_about_the_name(closes: &str, cx: &mut TestAppContext) {
+    let (_desk, window) = open_and_type_a_name(cx);
+    act(window, closes, cx);
+    wait_id("unsaved-question", cx);
+    press(window, "escape", cx);
+    wait_rows("island.bsn House *moon PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn closing_a_project_asks_about_a_name_that_is_still_typed(cx: &mut TestAppContext) {
+    is_asked_about_the_name("wrensmith::CloseProject", cx);
+}
+
+#[gpui_kit::test]
+fn the_end_of_the_app_asks_about_a_name_that_is_still_typed(cx: &mut TestAppContext) {
+    is_asked_about_the_name("wrensmith::Quit", cx);
+}
+
+/// The button of the mouse is still down.
+#[gpui_kit::test]
+fn closing_asks_about_what_a_person_still_drags(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click("view", cx);
+    press(window, "w", cx);
+    super::tools::begin_a_drag(window, cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+}
+
+/// Nothing waits for the answer of the desk before the tab closes.
+#[gpui_kit::test]
+fn closing_asks_about_an_edit_that_is_on_its_way(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+}
+
 #[gpui_kit::test]
 fn a_thing_gets_another_name_as_one_step_of_undo(cx: &mut TestAppContext) {
     let (_desk, window) = open(TEXT, cx);

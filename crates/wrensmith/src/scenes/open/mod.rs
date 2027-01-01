@@ -8,6 +8,7 @@
 
 #[cfg(test)]
 pub(crate) mod tests;
+mod typed;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
+pub(crate) use self::typed::send_typed;
 use super::reasons;
 use crate::messages::{self, Topic};
 use crate::{tasks, tools};
@@ -57,9 +59,14 @@ pub(crate) enum NotSaved {
 
 /// A save that a person asked for.
 pub(crate) enum Saving {
-    IsOnItsWay { _task: Task<()> },
+    IsOnItsWay {
+        _task: Task<()>,
+    },
     Failed(NotSaved),
-    Worked,
+    Worked {
+        /// The state that the file has.
+        revision: u64,
+    },
 }
 
 /// What the scenes tell the engine of their window.
@@ -103,6 +110,7 @@ pub(crate) struct OpenScenes {
     /// The scenes that were open since the last look began. The desk says how those stand.
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
+    typed: typed::Typed,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
@@ -118,6 +126,11 @@ pub(crate) struct Deciding {
 }
 
 impl Deciding {
+    /// Is answered when every edit that the person made before is in its scene, also what they still drag.
+    pub(crate) fn finish_edits(&self) -> Pending<()> {
+        self.project.finish_edits()
+    }
+
     pub(crate) fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
         self.project.unsaved()
     }
@@ -202,6 +215,9 @@ pub(crate) struct LastWrites(Vec<Writes>);
 pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
     let scenes = cx.default_global::<Desks>().scenes.clone();
     for scenes in scenes {
+        if let Some(scenes) = scenes.upgrade() {
+            send_typed(&scenes, None, cx);
+        }
         // Fails when that window is gone, and its desk closes already.
         drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
     }
@@ -604,7 +620,9 @@ impl OpenScenes {
             let saved = saved.await;
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                let how = saved.map_or_else(Saving::Failed, |_state| Saving::Worked);
+                let how = saved.map_or_else(Saving::Failed, |state| Saving::Worked {
+                    revision: state.revision,
+                });
                 this.saving.insert(path, how);
                 cx.notify();
             }));
@@ -666,18 +684,11 @@ impl OpenScenes {
         .detach();
     }
 
-    /// Returns the scenes whose unsaved edits the app knows of.
+    /// Returns the scenes whose unsaved edits the app knows of, and the one that a text in a field is for.
     pub(crate) fn unsaved_now(&self) -> impl Iterator<Item = &PathInProject> {
-        let unsaved = self.all_open().filter(|(_, state)| has_work(state));
-        unsaved.map(|(scene, _)| scene)
-    }
-
-    /// Saves every scene with work, also those without a tab.
-    pub(crate) fn save_all(&mut self, cx: &mut Context<Self>) {
-        let all: Vec<_> = self.unsaved_now().cloned().collect();
-        for scene in all {
-            self.save_shown(&scene, cx);
-        }
+        let is_unsaved = |scene, state| has_work(state) || self.has_typed(scene);
+        let unsaved = self.all_open();
+        unsaved.filter_map(move |(scene, state)| is_unsaved(scene, state).then_some(scene))
     }
 
     /// Returns what a question about unsaved work needs, or nothing while no project is open.
@@ -694,7 +705,10 @@ impl OpenScenes {
         let has_work = has_work(state);
         let is_over = match self.saving.get(scene) {
             Some(Saving::Failed(_)) => !has_work,
-            Some(Saving::Worked) => has_work,
+            // The news of an edit can come after the answer of the save that has it.
+            Some(Saving::Worked { revision }) => {
+                state.file == SceneFile::Gone || (has_work && state.revision > *revision)
+            }
             Some(Saving::IsOnItsWay { .. }) | None => false,
         };
         if is_over {

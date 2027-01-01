@@ -688,3 +688,16 @@ fn closing_waits_for_the_last_places_of_a_drag() -> Outcome {
     assert!(is_at(&table.place.start()?.text(), "4.5"));
     Ok(())
 }
+
+/// Before a question about unsaved work, the last edit comes into its scene, also while the button is still down.
+#[test]
+fn what_the_person_still_drags_is_an_edit_when_they_close() -> Outcome {
+    let table = Table::new()?;
+    table.press(false);
+    table.drags(&at(&[DOOR], 3.0))?;
+    assert_eq!(table.app.project.unsaved().wait()?, []);
+    table.app.project.finish_edits().wait()?;
+    assert_eq!(table.app.project.unsaved().wait()?.len(), 1);
+    assert!(is_at(&table.app.text(), "3.0"));
+    Ok(())
+}

@@ -17,7 +17,7 @@ use gpui_kit::{
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
 use super::inputs::{self, Held};
-use super::open::{Opened, has_work};
+use super::open::{Opened, has_work, send_typed};
 use super::unsaved::{self, Closes};
 use super::{name, things, tools};
 use crate::engine::{Engine, Status};
@@ -94,6 +94,8 @@ impl SceneView {
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
+                    let scenes = engine.read(cx).scenes().clone();
+                    send_typed(&scenes, None, cx);
                     engine.update(cx, |engine, cx| engine.close(scene, cx));
                 }),
             ],
@@ -161,7 +163,9 @@ impl Focusable for SceneView {
 impl Document for SceneView {
     fn is_unsaved(&self, cx: &App) -> bool {
         let scenes = self.engine.read(cx).scenes().read(cx);
-        matches!(scenes.get(&self.scene), Some(Opened::IsOpen(state)) if has_work(state))
+        let is_unsaved =
+            matches!(scenes.get(&self.scene), Some(Opened::IsOpen(state)) if has_work(state));
+        is_unsaved || scenes.has_typed(&self.scene)
     }
 
     fn before_close(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {

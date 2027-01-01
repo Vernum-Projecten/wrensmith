@@ -96,6 +96,19 @@ impl SceneTree {
         let tree = cx.new(|cx| TreeState::new(cx).multiple(true));
         let chosen = tree.read(cx).selection_events().clone();
         let focus = cx.focus_handle();
+        let own = cx.weak_entity();
+        scenes.update(cx, |scenes, _| {
+            scenes.fields_are_sent_by(commands::FIELDS, move |window, cx| {
+                // Fails when the panel is gone, and its field with it.
+                drop(own.update(cx, |this, cx| {
+                    let keeps_the_keys = window.filter(|_| this.renaming.is_some());
+                    this.rename(cx);
+                    if let Some(window) = keeps_the_keys {
+                        this.tree.focus_handle(cx).focus(window, cx);
+                    }
+                }));
+            });
+        });
         let search = cx.new(|cx| {
             let field = InputState::new(window, cx).clean_on_escape();
             field.placeholder(Text::new("scene_tree.search"))
@@ -211,6 +224,7 @@ impl SceneTree {
         let is_gone = |it: &Renaming| !self.rows.has(it.thing);
         if self.renaming.as_ref().is_some_and(is_gone) {
             self.renaming = None;
+            self.tell_typed(cx);
         }
         if is_new {
             self.search_shows_the_choice(window, cx);
