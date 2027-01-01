@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
@@ -39,7 +40,7 @@ pub(super) struct SceneList {
     listens: Option<Task<()>>,
     /// Asks for a look again and again, while the window is in front.
     repeats: Option<Task<()>>,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 impl SceneList {
@@ -49,13 +50,17 @@ impl SceneList {
         cx: &mut Context<Self>,
     ) -> Self {
         let rows = Rows::default();
+        let scenes = project.read(cx).engine().read(cx).scenes().clone();
         let mut this = Self {
             _changes: [
                 cx.observe_in(&project, window, |this, project, window, cx| {
                     if this.folder != project.read(cx).game_folder() {
                         this.begin(window, cx);
                     }
+                    // The folder can be away.
+                    this.fill(window, cx);
                 }),
+                cx.observe_in(&scenes, window, |this, _, window, cx| this.fill(window, cx)),
                 // The person comes back from another program, which can have made a scene.
                 cx.observe_window_activation(window, |this, window, cx| {
                     if let Some(look) = &this.look
@@ -119,32 +124,56 @@ impl SceneList {
     }
 
     fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
+        self.found = Some(found);
+        self.fill(window, cx);
+        cx.notify();
+    }
+
+    /// Lists what the disk has and what is open in the app, which can have a scene whose file is gone.
+    fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(found) = &self.found else {
+            return;
+        };
+        let on_the_disk = found.scenes.iter().map(|scene| (scene.clone(), false));
+        let mut all: BTreeMap<_, _> = on_the_disk.collect();
+        let project = self.project.read(cx);
+        // While the folder is away, the window says that in another place.
+        if project.gone().is_none() {
+            let scenes = project.engine().read(cx).scenes().read(cx);
+            let open = scenes.all_open();
+            all.extend(open.map(|(scene, is_gone)| (scene.clone(), is_gone)));
+        }
+        let rows = all.into_iter();
+        let all: Vec<_> = rows
+            .map(|(scene, is_gone)| Row { scene, is_gone })
+            .collect();
+        if self.list.read(cx).delegate().all == all {
+            return;
+        }
         let had_focus = self.focus_handle(cx).contains_focused(window, cx);
         self.list.update(cx, |list, cx| {
             let rows = list.delegate_mut();
             let chosen = rows.chosen().cloned();
-            rows.take(&found.scenes);
+            rows.take(all);
             // The list of GPUI Kit keeps the place, and a new scene can stand there now.
             let place = chosen.and_then(|scene| rows.place_of(&scene));
             list.set_selected_index(place, window, cx);
             cx.notify();
         });
-        self.found = Some(found);
         if had_focus {
             self.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
 
-    fn has_list(&self) -> bool {
-        let found = self.found.as_ref();
-        found.is_some_and(|found| !found.scenes.is_empty())
+    fn has_list(&self, cx: &App) -> bool {
+        !self.list.read(cx).delegate().all.is_empty()
     }
 }
 
 impl Focusable for SceneList {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        if self.has_list() {
+        if self.has_list(cx) {
             self.list.focus_handle(cx)
         } else {
             self.focus.clone()
@@ -179,7 +208,7 @@ impl Render for SceneList {
                 .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
                 .child(text("what", Text::new("scenes.incomplete")))
         });
-        if found.scenes.is_empty() {
+        if !self.has_list(cx) {
             let nothing = v_flex()
                 .id("no-scenes")
                 .test_support()
@@ -204,32 +233,40 @@ impl Render for SceneList {
     }
 }
 
+/// One scene in the list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Row {
+    scene: PathInProject,
+    /// Only the app still has it.
+    is_gone: bool,
+}
+
 /// The rows that the search leaves.
 #[derive(Default)]
 struct Rows {
-    all: Vec<PathInProject>,
-    shown: Vec<PathInProject>,
+    all: Vec<Row>,
+    shown: Vec<Row>,
     query: String,
     selected: Option<IndexPath>,
 }
 
 impl Rows {
-    fn take(&mut self, scenes: &[PathInProject]) {
-        scenes.clone_into(&mut self.all);
+    fn take(&mut self, all: Vec<Row>) {
+        self.all = all;
         self.filter();
     }
 
     fn filter(&mut self) {
-        let fits = |scene: &&PathInProject| scene.as_str().to_lowercase().contains(&self.query);
+        let fits = |row: &&Row| row.scene.as_str().to_lowercase().contains(&self.query);
         self.shown = self.all.iter().filter(fits).cloned().collect();
     }
 
     fn chosen(&self) -> Option<&PathInProject> {
-        self.shown.get(self.selected?.row)
+        Some(&self.shown.get(self.selected?.row)?.scene)
     }
 
     fn place_of(&self, scene: &PathInProject) -> Option<IndexPath> {
-        let place = self.shown.iter().position(|other| other == scene)?;
+        let place = self.shown.iter().position(|row| row.scene == *scene)?;
         Some(IndexPath::new(place))
     }
 
@@ -265,11 +302,11 @@ impl ListDelegate for Rows {
     }
 
     fn item_accessibility_label(&self, index: IndexPath, _: &App) -> Option<SharedString> {
-        let scene = self.shown.get(index.row)?;
-        Some(match Self::folder(scene) {
-            Some(folder) => format!("{}, {folder}", name(scene)).into(),
-            None => name(scene).into(),
-        })
+        let Row { scene, is_gone } = self.shown.get(index.row)?;
+        let folder = Self::folder(scene).map(|folder| folder.to_string());
+        let gone = is_gone.then(|| SharedString::from(Text::new("scenes.gone")).to_string());
+        let parts = [Some(name(scene)), folder, gone].into_iter().flatten();
+        Some(parts.collect::<Vec<_>>().join(", ").into())
     }
 
     fn render_item(
@@ -278,7 +315,14 @@ impl ListDelegate for Rows {
         _: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let scene = self.shown.get(index.row)?;
+        let Row { scene, is_gone } = self.shown.get(index.row)?;
+        let gone = is_gone.then(|| {
+            h_flex()
+                .flex_row_dir(cx)
+                .gap_1()
+                .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
+                .child(text("gone", Text::new("scenes.gone")).text_small())
+        });
         let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
         Some(
             ListItem::new(SharedString::from(scene.as_str().to_owned())).child(
@@ -299,7 +343,8 @@ impl ListDelegate for Rows {
                             .min_w_0()
                             .text_normal()
                             .child(text("name", name(scene)))
-                            .children(folder),
+                            .children(folder)
+                            .children(gone),
                     ),
             ),
         )

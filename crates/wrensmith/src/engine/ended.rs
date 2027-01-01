@@ -9,12 +9,12 @@ use gpui_kit::Context;
 use wrensmith_link::app::{Gone, LastState};
 use wrensmith_link::message::Leaving;
 
+use super::Engine;
 use super::blame::{LONG_WORK, With};
 use super::problems::Problem;
 use super::process::Why;
 use super::running::Stage;
 use super::tries::Tries;
-use super::{Engine, Scene};
 
 impl Engine {
     /// Goes on after the engine ended without being asked.
@@ -72,8 +72,7 @@ impl Engine {
         }
         match scene.filter(|scene| self.refusals.closes(scene)) {
             Some(scene) => {
-                self.scenes
-                    .insert(scene.clone(), Scene::LeftClosed(Some(fault)));
+                self.left_closed.insert(scene.clone(), Some(fault));
                 self.tries = Tries::default();
             }
             None => self.gave_up(Some(Why::Card(fault)), cx),
@@ -101,7 +100,7 @@ impl Engine {
             if why.as_ref().is_none_or(Problem::can_be_the_scene) {
                 self.remember(scene, true, cx);
             }
-            self.scenes.insert(scene.clone(), Scene::LeftClosed(why));
+            self.left_closed.insert(scene.clone(), why);
             // The others get all their tries.
             self.tries = Tries::default();
         }

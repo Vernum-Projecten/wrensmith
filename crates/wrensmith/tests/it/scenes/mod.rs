@@ -10,6 +10,7 @@
 )]
 
 mod held;
+mod kept;
 mod refused;
 
 use std::fs::{self, File, TryLockError};
@@ -26,6 +27,23 @@ use sysinfo::{Pid, ProcessesToUpdate, System};
 use crate::desk::{Desk, write};
 use crate::person::*;
 
+/// A scene whose last line is not finished.
+const MISTAKE: &str = "#Hut\n\nvillage::Size(";
+
+/// A scene with one thing.
+pub(crate) const HUT: &str = "#Hut\n";
+
+/// Returns what stands in the file of a scene, by its name.
+fn text_of(scene: &str) -> &'static str {
+    if scene.contains("mistake") {
+        MISTAKE
+    } else if scene.contains("empty") {
+        ""
+    } else {
+        HUT
+    }
+}
+
 /// Makes a computer with this engine and a game with these scenes.
 pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     let mut desk = new_desk();
@@ -33,7 +51,7 @@ pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     desk.has_engine(stand_in, stand_in).unwrap();
     let folder = desk.game("herd", MAIN).unwrap();
     for scene in scenes {
-        write(&folder.join("assets").join(scene), "").unwrap();
+        write(&folder.join("assets").join(scene), text_of(scene)).unwrap();
     }
     (desk, folder)
 }
@@ -75,10 +93,10 @@ impl Engine {
         }
     }
 
-    /// Whether it wrote down that it refused a scene.
-    fn has_refused(&self, desk: &Desk) -> bool {
-        let refused = fs::read_to_string(desk.path("programs/refused")).unwrap_or_default();
-        refused.lines().any(|run| run == self.run)
+    /// Whether it wrote down that the app has no scene for it.
+    fn has_no_scene(&self, desk: &Desk) -> bool {
+        let without = fs::read_to_string(desk.path("programs/without")).unwrap_or_default();
+        without.lines().any(|run| run == self.run)
     }
 
     /// Ends it, as the system does it.
@@ -98,7 +116,7 @@ impl Engine {
 fn two_engines_with_the_same_number_are_told_apart() {
     let desk = new_desk();
     write(&desk.path("programs/starts"), "0 952\n1 952\n").unwrap();
-    write(&desk.path("programs/refused"), "0\n").unwrap();
+    write(&desk.path("programs/without"), "0\n").unwrap();
     for run in ["0", "1"] {
         write(&desk.path("programs/runs").join(run), "").unwrap();
     }
@@ -107,7 +125,7 @@ fn two_engines_with_the_same_number_are_told_apart() {
     let now = starts(&desk);
     assert_eq!([&now[0], &now[1]].map(Engine::is_running), [false, true]);
     assert_eq!(
-        [&now[0], &now[1]].map(|it| it.has_refused(&desk)),
+        [&now[0], &now[1]].map(|it| it.has_no_scene(&desk)),
         [true, false]
     );
     drop(lives);
@@ -248,7 +266,7 @@ fn a_mistake_in_a_scene_is_told_with_its_line(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("mistake.bsn", window, cx);
-    wait_words("in line 3 of its file: a bracket is missing", cx);
+    wait_words("in line 3 of its file: The file ends too early", cx);
 }
 
 #[gpui_kit::test]
@@ -436,7 +454,7 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     go_to("z.bsn", window, cx);
     wait_for("the picture", cx, draws("z.bsn"));
     // Another program makes it while this window is in front.
-    write(&folder.join("assets/a.bsn"), "").unwrap();
+    write(&folder.join("assets/a.bsn"), HUT).unwrap();
     wait_words("a.bsn", cx);
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
@@ -454,10 +472,15 @@ fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext
     let window = open_and_trust(&folder, cx);
     choose("empty.bsn", window, cx);
     wait_words("This scene is empty", cx);
-    // The person writes something into the file, and here it breaks.
-    fs::remove_file(folder.join("assets/empty.bsn")).unwrap();
+    // The person writes something into the file, and the app sees it by itself.
+    fs::write(folder.join("assets/empty.bsn"), HUT).unwrap();
+    wait_for("the picture", cx, draws("empty.bsn"));
+    fs::write(folder.join("assets/empty.bsn"), "").unwrap();
+    wait_words("This scene is empty", cx);
+    // Then the file breaks.
+    fs::write(folder.join("assets/empty.bsn"), MISTAKE).unwrap();
     click("open-again", cx);
-    wait_words("Its file is gone", cx);
+    wait_words("The file ends too early", cx);
 }
 
 #[gpui_kit::test]
@@ -731,7 +754,7 @@ fn the_list_follows_the_files_of_a_game_that_had_none(cx: &mut TestAppContext) {
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
     wait_words("This game has no scenes yet", cx);
-    write(&folder.join("assets/caves/deep.bsn"), "").unwrap();
+    write(&folder.join("assets/caves/deep.bsn"), HUT).unwrap();
     wait_words("deep.bsn, caves", cx);
     fs::rename(folder.join("assets/caves"), folder.join("assets/holes")).unwrap();
     wait_words("deep.bsn, holes", cx);

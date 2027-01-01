@@ -5,16 +5,20 @@
 //!
 //! - `list`: the panel with every scene of the game
 //! - `look`: finds the scenes on the disk
+//! - `open`: the scenes that are open, with the desk that holds them
 //! - `view`: the tab of one scene
 //! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
+//! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
 mod card;
+mod gone;
 mod inputs;
 mod list;
 mod look;
+pub(crate) mod open;
 pub(crate) mod reasons;
 mod view;
 mod words;
@@ -37,6 +41,7 @@ pub(crate) fn add_panels(cx: &mut App) {
         PanelKind::of_project("scenes", title, Side::Left, 20, build),
         cx,
     );
+    gone::add(cx);
     documents::add(
         SCENE,
         |file, window, cx| {

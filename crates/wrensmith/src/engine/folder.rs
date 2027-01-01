@@ -4,14 +4,12 @@
 //! The folder that the engine gets, and how it goes on when that is not there or is another one.
 
 use gpui_kit::{Context, EventEmitter};
-use wrensmith_link::app::{AskError, Pending};
-use wrensmith_link::message::{
-    Input, LoadScene, Loaded, OpenProject, PathInProject, ProjectFolder, Refusal, UnsavedEdits,
-};
+use wrensmith_link::app::AskError;
+use wrensmith_link::message::{OpenProject, ProjectFolder, Refusal, UnsavedEdits};
 
 use super::Engine;
 use super::process::Why;
-use super::running::{ANSWERS, Stage};
+use super::running::{ANSWERS, Has, Stage};
 
 /// How often the engine may miss a folder that is right, before another one starts.
 const MOST_MISSES: u8 = 3;
@@ -32,53 +30,41 @@ pub(super) struct Misses {
 impl EventEmitter<LacksTheFolder> for Engine {}
 
 impl Engine {
-    /// Asks the engine for a scene, right after a look at the folder. The first time it opens
-    /// the project too.
-    pub(super) fn hand_over(
-        &mut self,
-        folder: ProjectFolder,
-        scene: &PathInProject,
-        cx: &mut Context<Self>,
-    ) -> Option<Pending<Loaded>> {
+    /// Opens the project in the engine when it runs, right after a look at the folder.
+    pub(super) fn open_the_project(&mut self, folder: ProjectFolder, cx: &mut Context<Self>) {
         let Stage::Runs(running) = &mut self.stage else {
-            return None;
+            return;
         };
         match &running.opens {
-            Some((given, _)) if *given != folder => {
-                self.begin_with_another_mark(cx);
-                return None;
-            }
-            Some(_) => {}
-            None => {
-                let question = OpenProject {
-                    folder: folder.clone(),
-                    unsaved: UnsavedEdits::Keep,
-                };
-                let opened = running.link.ask(question, ANSWERS);
-                let opens = cx.spawn(async move |this, cx| {
-                    let answer = opened.await;
-                    drop(this.update(cx, |this, cx| match answer {
-                        Err(AskError::Refused(why)) if is_about_the_folder(&why) => {
-                            this.lack_the_folder(cx);
-                        }
-                        Err(AskError::Refused(_) | AskError::TimedOut) => {
-                            this.gave_up(Some(Why::Project), cx);
-                        }
-                        // A lost engine says so by itself.
-                        _ => {}
-                    }));
-                });
-                running.opens = Some((folder, opens));
-            }
+            Some((given, _)) if *given != folder => return self.begin_with_another_mark(cx),
+            Some(_) => return,
+            None => {}
         }
-        let scene = scene.clone();
-        let answer = running.link.ask(LoadScene { scene }, ANSWERS);
-        // What went down over the scene before never goes up over this one.
-        running.link.input(Input::AllReleased {});
-        if let Some(loading) = &mut self.loading {
-            loading.is_asked = true;
-        }
-        Some(answer)
+        let question = OpenProject {
+            folder: folder.clone(),
+            unsaved: UnsavedEdits::Keep,
+        };
+        let opened = running.link.ask(question, ANSWERS);
+        let opens = cx.spawn(async move |this, cx| {
+            let answer = opened.await;
+            drop(this.update(cx, |this, cx| match answer {
+                Ok(_) => {
+                    if let Stage::Runs(running) = &mut this.stage {
+                        running.has = Has::Project;
+                    }
+                    this.draw(cx);
+                }
+                Err(AskError::Refused(why)) if is_about_the_folder(&why) => {
+                    this.lack_the_folder(cx);
+                }
+                Err(AskError::Refused(_) | AskError::TimedOut) => {
+                    this.gave_up(Some(Why::Project), cx);
+                }
+                // A lost engine says so by itself.
+                _ => {}
+            }));
+        });
+        running.opens = Some((folder, opens));
     }
 
     /// Takes over why a look gave no folder.
@@ -113,18 +99,22 @@ impl Engine {
                 self.misses.count = 0;
                 self.gave_up(Some(Why::Project), cx);
             }
-            Stage::Rests => self.go_on(cx),
+            Stage::Rests => {
+                self.load(cx);
+                self.go_on(cx);
+            }
             Stage::Runs(_) if self.misses.count > MOST_MISSES => {
                 self.misses.count = 0;
                 self.begin_with_another_mark(cx);
             }
-            // The scene in front asks for the folder, and that shows whether its mark is still the same.
-            Stage::Runs(_) => self.load(cx),
             Stage::GaveUp(Some(Why::SilentDisk)) => {
                 self.stage = Stage::Rests;
+                self.load(cx);
                 self.go_on(cx);
             }
-            Stage::Starts { .. } | Stage::GaveUp(_) => {}
+            // The scene in front asks for the folder, and that shows whether its mark is still the same. It opens
+            // without an engine too.
+            Stage::Runs(_) | Stage::Starts { .. } | Stage::GaveUp(_) => self.load(cx),
         }
         cx.notify();
     }

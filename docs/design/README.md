@@ -513,6 +513,14 @@ Another program changed a file you are working on. Requirements: SAV-4.
 
 ![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
 
+### A scene whose file is gone
+
+Another program moved or deleted the file of an open scene. The app has the last copy, keeps the picture, and writes the file again when you want that. Requirements: SAV-2, SAV-4.
+
+![A bar above the picture: island.bsn is not on the disk any more and Wrensmith still has it, with a button to save it again](scene-gone.jpg)
+
+![Every state of the bar in the dark and the light: gone, being saved, could not be saved with the reason, a narrow tab with large text, and the row in the list of scenes](scene-gone-states.jpg)
+
 ### Another folder in the place of a project
 
 Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that, and lets you save your scenes somewhere else. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.

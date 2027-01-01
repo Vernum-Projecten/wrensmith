@@ -148,7 +148,7 @@ impl Says {
 impl SceneView {
     /// Says why there is no picture, or only an old one, and what a person can do.
     pub(super) fn card(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let status = self.engine.read(cx).status(&self.scene);
+        let status = self.engine.read(cx).status(&self.scene, cx);
         let gone = self.project.read(cx).gone();
         let says = Says::of(status, gone, self.is_live(cx))?;
         let spinner = says.is_busy.then(|| Spinner::new().small());

@@ -180,9 +180,10 @@ fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -
     for times in 1..=times {
         wait_so("the next engine", cx, |_| starts(&desk).len() == times);
         let last = starts(&desk).pop().unwrap();
-        // Until it refused the scene, the card is still the one from the engine before.
-        wait_so("its answer", cx, |_| last.has_refused(&desk));
-        wait_words("a bracket is missing", cx);
+        wait_so("the engine without a scene", cx, |_| {
+            last.has_no_scene(&desk)
+        });
+        wait_words("A bracket can be missing", cx);
         cx.executor().advance_clock(work);
         click("open-again", cx);
         wait_so("the end of the engine", cx, |_| !last.is_running());
@@ -246,7 +247,7 @@ fn an_engine_that_never_opens_its_project_has_an_end(cx: &mut TestAppContext) {
 
 /// The engine crashes right after it said so. Without the reason, the app would start it again and again.
 ///
-/// The answer about the scene is there, so the app waits for nothing else. Then some news wake it, and it
+/// Some news wake the app, and it
 /// finds the end right behind them, before it comes to the answer about the project.
 #[gpui_kit::test]
 fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppContext) {
@@ -255,7 +256,7 @@ fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppConte
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("island.bsn", window, cx);
-    wait_words("Its file is gone", cx);
+    wait_so("the question", cx, |_| desk.path("programs/asked").exists());
     write(&desk.path("programs/goes-on"), "").unwrap();
     let engine = starts(&desk).remove(0);
     while engine.is_running() {
@@ -317,21 +318,29 @@ fn the_card_of_a_refused_scene_says_when_the_3d_view_stopped(cx: &mut TestAppCon
     choose("mistake.bsn", window, cx);
     wait_words(REFUSED, cx);
     assert_eq!(times(REFUSED, window, cx), 2);
+    // The app says it before the engine runs.
+    wait_so("the engine", cx, |_| {
+        starts(&desk)
+            .first()
+            .is_some_and(|it| it.has_no_scene(&desk))
+    });
     write(&desk.path("programs/dies"), "").unwrap();
     starts(&desk)[0].end();
     wait_words(STOPPED, cx);
     assert_eq!(times(STOPPED, window, cx), 2);
     assert_eq!(times(REFUSED, window, cx), 1);
-    wait_words("in line 3 of its file: a bracket is missing", cx);
+    wait_words("in line 3 of its file: The file ends too early", cx);
     assert!(
         !has("open-again", window, cx),
         "it could not open the scene now"
     );
     fs::remove_file(desk.path("programs/dies")).unwrap();
     click("start-again", cx);
-    assert_eq!(times("Starting the 3D view", window, cx), 2);
-    // The new engine gets the scene without another click, and finds the same mistake.
+    // The scene gets another try without another click, and has the same mistake.
     wait_id("open-again", cx);
+    wait_so("the next engine", cx, |_| {
+        starts(&desk).last().is_some_and(Engine::is_running)
+    });
     assert_eq!(times(REFUSED, window, cx), 2);
     assert!(!has("start-again", window, cx));
 }

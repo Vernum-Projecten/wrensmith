@@ -112,6 +112,9 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ShaderRefused => Text::new("reason.shader_refused"),
         ReasonCode::GraphicsNotOpened => Text::new("reason.graphics_not_opened"),
         ReasonCode::SystemRefused => Text::new("reason.system_refused"),
+        ReasonCode::DiskFull => Text::new("reason.disk_full"),
+        ReasonCode::MayNotWrite => Text::new("reason.may_not_write"),
+        ReasonCode::NotWritten => Text::new("reason.not_written"),
         _ => return None,
     })
 }

@@ -21,6 +21,7 @@ icon_assets!(
         House,
         Keyboard,
         RefreshCw,
+        Save,
         SlidersHorizontal,
         SquareTerminal,
         Terminal,

@@ -155,10 +155,9 @@ sequenceDiagram
   The app forgets them when the scene comes into the view again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
-- **When the engine dies,** every open question ends at once. The app knows which project and
-  scenes were open. The next engine opens the scenes again one after the other, each after a
-  picture of the one before, with the edits that were kept for a crash. When the app uses `wrensmith_desk`, no edit and
-  no step of undo goes with an engine, and it draws only the scene in front. So a scene that crashes it again is known,
+- **When the engine dies,** every open question ends at once. The open scenes are in the
+  app, so no edit and no step of undo goes with an engine, and no file is read again. The next engine gets the scene in
+  front, and no other one. So a scene that crashes it again is known,
   and the user can leave it closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
@@ -280,9 +279,11 @@ palette and the MCP tools come from the same register.
 
 The crate `wrensmith_scene` does this for scenes, without Bevy
 ([ADR 0042](adr/0042-scene-document.md)). `wrensmith_desk` is built, and holds the open scenes in the app with it, on a
-thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). No screen uses that crate yet, so nobody can edit a
-scene in the app today. The engine refuses these questions with `NotUnderstood`. Two parts are in both until the screens
-use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
+thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). Each window has one, in
+`scenes/open` of the app, and a folder that takes the place of another one gets a new one. It opens a scene also while no engine
+runs. `engine/showing.rs` gives the one in front to the engine, which the desk then keeps up to date. No screen edits a
+scene yet. The engine refuses these questions with `NotUnderstood`. Two parts are still in the engine too, and nobody asks it for
+them: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and the watch of its file
 (`disk/watch.rs`). A repair in one of the two belongs in the other as well. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
 `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
 `ListSteps`. `SceneState` says how a scene stands, also when its file was written last, by whatever program.
@@ -302,6 +303,8 @@ use the desk: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine
 - **A crash** loses at most the edits of the last five seconds. The desk writes the others as recovery data, in the
   data folder of the user. A crash of the engine loses none.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
+- **A file that is gone** leaves the app with the last copy, so the scene counts as not saved. Closing its tab keeps it
+  open, the list of scenes still shows it, and it closes by itself when the file is back.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
 with it too. `wrensmith_loader` is what the game uses, until Bevy can load a `.bsn` file itself. A project gets

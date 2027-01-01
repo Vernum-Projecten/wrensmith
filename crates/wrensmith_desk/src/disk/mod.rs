@@ -11,6 +11,8 @@ mod keep;
 mod watch;
 mod worker;
 
+use std::io::ErrorKind;
+
 use tracing::error;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
@@ -292,7 +294,12 @@ impl Room {
             }
             error => {
                 let why = describe(&error);
-                let trouble = Trouble::new(ReasonCode::FileRefused, why.clone()).with(&why);
+                let code = why_not_written(&error);
+                let trouble = Trouble::new(code, why.clone());
+                let trouble = match code {
+                    ReasonCode::NotWritten => trouble.with(&why),
+                    _ => trouble,
+                };
                 Refusal::NotSaved {
                     problem: Text::shortened(&why),
                     reason: Some(trouble.into_reason()),
@@ -439,5 +446,25 @@ impl Room {
             Ok((edited, taken))
         });
         done.unwrap_or(Err(Refusal::SceneNotOpen))
+    }
+}
+
+/// Names what a person can do something about, when the system says it clearly enough.
+fn why_not_written(error: &SaveSceneError) -> ReasonCode {
+    let SaveSceneError::Save(error) = error else {
+        return ReasonCode::NotWritten;
+    };
+    let source = match error {
+        SaveError::ReadOnly(_) => return ReasonCode::MayNotWrite,
+        SaveError::Folder { source, .. }
+        | SaveError::Lookup { source, .. }
+        | SaveError::Write { source, .. }
+        | SaveError::Replace { source, .. } => source,
+        _ => return ReasonCode::NotWritten,
+    };
+    match source.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => ReasonCode::DiskFull,
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => ReasonCode::MayNotWrite,
+        _ => ReasonCode::NotWritten,
     }
 }

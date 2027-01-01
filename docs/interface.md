@@ -155,6 +155,10 @@ While there is no picture, a card in the tab says why:
 | The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
+When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
+again". When that fails, the reason stands there. The scene stays in the list with "Not on the disk", also after its tab
+closed, and the bar at the bottom names it. All of it goes when the file is back.
+
 The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
 that a key, a menu or an agent can do the same.
 

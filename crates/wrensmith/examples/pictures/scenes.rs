@@ -15,6 +15,10 @@ use super::projects::{Made, Scene, new_desk};
 use super::sample;
 
 const GAME: &str = "fn main() { bevy::run() }\n";
+/// A scene with one thing.
+const HUT: &str = "#Hut\n";
+/// The bracket in its third line has no end.
+const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
 /// Returns a program that the build put beside the examples.
 fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
@@ -90,17 +94,46 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("open-again")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
+    gone(to)?;
     waits(to)?;
     right_to_left(to)?;
     faults_of_the_card(to)?;
     troubles(to)
 }
 
+/// The file of an open scene goes, and the save of it fails at first.
+fn gone(to: &Path) -> Made {
+    let cubes = sample::deep_scene(49)?;
+    let scenes = [("creatures/herd.bsn", HUT), ("island.bsn", cubes.as_str())];
+    let (desk, folder) = game("wrensmith_engine", &scenes)?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    fs::remove_file(folder.join("assets/island.bsn"))?;
+    scene.wait_for("file-gone")?;
+    scene.has_view = true;
+    scene.draw("scene-file-gone", to)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let assets = folder.join("assets");
+        let usual = fs::metadata(&assets)?.permissions();
+        fs::set_permissions(&assets, fs::Permissions::from_mode(0o500))?;
+        scene.click("save-again")?;
+        scene.wait_for("save-failed")?;
+        scene.draw("scene-file-gone-failed", to)?;
+        fs::set_permissions(&assets, usual)?;
+    }
+    Ok(())
+}
+
 /// A project whose folder goes, and then another one in its place.
 fn folders(to: &Path) -> Made {
     let (desk, folder) = game(
         "wrensmith_stand_in",
-        &[("island.bsn", ""), ("herd.bsn", "")],
+        &[("island.bsn", HUT), ("herd.bsn", HUT)],
     )?;
     let other = game("wrensmith_stand_in", &[])?;
     let mut scene = open(desk, &folder)?;
@@ -197,7 +230,7 @@ fn waits(to: &Path) -> Made {
         let name = file.trim_end_matches(".bsn");
         scene.draw(&format!("scene-{name}"), to)?;
     }
-    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", HUT)])?;
     desk::write(&desk.path("programs/mute"), "")?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
@@ -206,7 +239,7 @@ fn waits(to: &Path) -> Made {
 }
 
 fn right_to_left(to: &Path) -> Made {
-    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", ""), ("empty.bsn", "")])?;
+    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", HUT), ("empty.bsn", "")])?;
     desk.speak("ar-XB")?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "odd.bsn")?;
@@ -220,7 +253,7 @@ fn right_to_left(to: &Path) -> Made {
 /// A fault of the graphics card, while the app tries again and after it gave up.
 fn faults_of_the_card(to: &Path) -> Made {
     for fault in ["card", "shader"] {
-        let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+        let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", HUT)])?;
         desk::write(&desk.path("programs/ends"), &format!("{fault} ").repeat(5))?;
         let starts = desk.path("programs/starts");
         let mut scene = open(desk, &folder)?;
@@ -236,14 +269,17 @@ fn faults_of_the_card(to: &Path) -> Made {
 }
 
 fn troubles(to: &Path) -> Made {
-    for (file, words) in [("crash.bsn", "left-closed"), ("mistake.bsn", "refused")] {
-        let (desk, folder) = game("wrensmith_stand_in", &[(file, "")])?;
+    for (file, text, words) in [
+        ("crash.bsn", HUT, "left-closed"),
+        ("mistake.bsn", MISTAKE, "refused"),
+    ] {
+        let (desk, folder) = game("wrensmith_stand_in", &[(file, text)])?;
         let mut scene = open(desk, &folder)?;
         show(&mut scene, file)?;
         scene.wait_for("open-again")?;
         scene.draw(&format!("scene-{words}"), to)?;
     }
-    let (desk, folder) = game("wrensmith_stand_in", &[("mistake.bsn", "")])?;
+    let (desk, folder) = game("wrensmith_stand_in", &[("mistake.bsn", MISTAKE)])?;
     // It ends at the second look at the mistake, and no other one comes.
     desk::write(&desk.path("programs/ends"), "later")?;
     let dies = desk.path("programs/dies");
@@ -254,12 +290,12 @@ fn troubles(to: &Path) -> Made {
     scene.click("open-again")?;
     scene.wait_for("start-again")?;
     scene.draw("scene-refused-and-gave-up", to)?;
-    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", "")])?;
+    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", HUT)])?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "odd.bsn")?;
     wait_for_the_picture(&mut scene)?;
     scene.draw("scene-problems", to)?;
-    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", HUT)])?;
     desk::write(&desk.path("programs/dies"), "")?;
     let mut scene = Scene::open(desk)?;
     scene.open_folder(&folder)?;

@@ -10,10 +10,11 @@ use gpui_kit::{Context, Task};
 use wrensmith_link::app::{Engine as Link, News};
 use wrensmith_link::message::{End, Event, Input, ProjectFolder};
 
+use super::Engine;
 use super::closed::Closed;
 use super::problems::Problem;
 use super::process::{Process, Why};
-use super::{Engine, Scene};
+use super::showing::NotTaken;
 use crate::tools;
 
 /// How long the engine may take for a question. A large scene waits for the disk.
@@ -34,6 +35,16 @@ pub(super) enum Stage {
     GaveUp(Option<Why>),
 }
 
+/// What the engine got so far.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Has {
+    Nothing,
+    /// The project is open in it.
+    Project,
+    /// It gets the scene in front too, and every change of it.
+    Scene,
+}
+
 pub(super) struct Running {
     pub(super) link: Arc<Link>,
     pub(super) since: Instant,
@@ -43,6 +54,7 @@ pub(super) struct Running {
     pub(super) is_preparing: bool,
     /// The folder that it got, and what waits until it is open. Nothing before the first scene.
     pub(super) opens: Option<(ProjectFolder, Task<()>)>,
+    pub(super) has: Has,
     /// Dropping it ends the process.
     _process: Process,
 }
@@ -115,9 +127,9 @@ impl Engine {
             while let Some(news) = link.next_news().await {
                 if matches!(news, News::Gone { .. }) {
                     // The link ends each question before it says this, so what the engine still told about
-                    // the project and the scene comes first, such as a mistake in it.
-                    let answers = this.update(cx, |this, _| this.last_answers());
-                    for answer in answers.into_iter().flatten().flatten() {
+                    // the project comes first.
+                    let answer = this.update(cx, |this, _| this.last_answer());
+                    if let Ok(Some(answer)) = answer {
                         answer.await;
                     }
                 }
@@ -147,23 +159,24 @@ impl Engine {
             is_silent: false,
             is_preparing: false,
             opens: None,
+            has: Has::Nothing,
             _process: process,
         });
         self.problems.forget_the_engine();
-        self.load(cx);
+        // A look that goes on hands over to this engine too.
+        if self.looking.is_none() {
+            self.load(cx);
+        }
         self.look(cx);
         cx.notify();
     }
 
-    /// Takes what still waits for an answer of the engine about the project, and then about the scene.
-    pub(super) fn last_answers(&mut self) -> [Option<Task<()>>; 2] {
-        let opens = match &mut self.stage {
+    /// Takes what still waits for the answer of the engine about the project.
+    fn last_answer(&mut self) -> Option<Task<()>> {
+        match &mut self.stage {
             Stage::Runs(running) => running.opens.take().map(|(_, opens)| opens),
             _ => None,
-        };
-        // A look at the folder says nothing about this engine, and the next one needs a look of its own.
-        let loading = self.loading.take().filter(|loading| loading.is_asked);
-        [opens, loading.map(|loading| loading.task)]
+        }
     }
 
     /// Takes the pictures of the engine, as long as somebody sees them.
@@ -241,12 +254,13 @@ impl Engine {
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.work = None;
-        self.loading = None;
         self.pictures = None;
         self.stage = Stage::Rests;
-        // The next engine opens them anew. What was wrong with a file stays wrong.
-        self.scenes
-            .retain(|_, scene| matches!(scene, Scene::Refused(_) | Scene::LeftClosed(_)));
-        self.screen.update(cx, |screen, _| screen.clear());
+        // The desk has the engine too, which ends only when nobody has it.
+        self.scenes.read(cx).draw_with(None);
+        // The next engine gets them anew. What it would refuse again stays refused.
+        self.not_taken
+            .retain(|_, why| matches!(why, NotTaken::Refused(_)));
+        self.clear_the_view(cx);
     }
 }

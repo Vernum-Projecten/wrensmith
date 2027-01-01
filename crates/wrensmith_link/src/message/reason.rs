@@ -232,6 +232,12 @@ pub enum ReasonCode {
     ViewHasToRun,
     /// A component has too many values. Its value is the limit.
     TooManyValues,
+    /// The disk is full, so a file was not written.
+    DiskFull,
+    /// Nobody may write the file, or its disk is read-only.
+    MayNotWrite,
+    /// A file was not written for another reason. Its value is what the system said.
+    NotWritten,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

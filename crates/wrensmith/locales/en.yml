@@ -1061,6 +1061,9 @@ reason:
   graphics_failed: "The graphics card refused to draw this scene, so the 3D view stopped. Your files did not change."
   graphics_not_opened: "The graphics card did not open. Close other programs that use it, update its driver, and start the 3D view again. Your files did not change."
   shader_refused: "The driver of the graphics card could not prepare a part of the 3D view, so the 3D view stopped. Try it again. If it happens again, update the driver. Your files did not change."
+  disk_full: "The disk is full. Make room, and try again."
+  may_not_write: "You may not write in its folder, or the disk is read-only. Change that, and try again."
+  not_written: "The system said: %{value}. Try again."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:
     one: "%{names} and %{count} more"
@@ -1072,6 +1075,8 @@ scenes:
   loading: "Looking for scenes…"
   no_match: "No scene has this name."
   incomplete: "A folder could not be read, so a scene can be missing here."
+  # Below the name of a scene that only the app still has.
+  gone: "Not on the disk"
   none:
     title: "This game has no scenes yet"
     text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
@@ -1083,6 +1088,18 @@ scene:
   away: "Is its disk connected? The scene opens when the folder is back."
   # Below the words that Wrensmith cannot look into the folder of the project.
   closed: "Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
+  # The file of the scene went away, and the app has the last copy.
+  file_gone:
+    text: "%{name} is not on the disk any more. Wrensmith still has it."
+    save: "Save it again"
+    saving: "Saving…"
+    is_saving: "The scene is being saved."
+    # The reason is one or more whole sentences.
+    failed: "%{name} could not be saved. %{reason} Wrensmith still has it."
+    made_again: "Another program made its file again, and nothing was overwritten."
+    no_answer: "The disk gives no answer. Check whether it is connected, and try again."
+    unclear: "Wrensmith does not know why. Try again."
+    status: "%{name} is not on the disk"
   starts: "Starting the 3D view"
   opens: "Opening the scene"
   busy:

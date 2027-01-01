@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt;
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
+use super::gone::Saving;
 use super::inputs::{self, Held};
 use super::name;
 use crate::engine::{Engine, Status};
@@ -34,6 +35,7 @@ pub(super) struct SceneView {
     /// The picture on the screen. It stays while the engine starts again.
     picture: Option<Arc<RenderImage>>,
     pub(super) held: Held,
+    pub(super) saving: Option<Saving>,
     _changes: Vec<Subscription>,
 }
 
@@ -46,6 +48,7 @@ impl SceneView {
     ) -> Self {
         let engine = project.read(cx).engine().clone();
         let screen = engine.read(cx).screen().clone();
+        let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
         Self {
@@ -59,6 +62,7 @@ impl SceneView {
                 cx.observe_in(&screen, window, |this, _, window, cx| {
                     this.take_picture(window, cx);
                 }),
+                cx.observe(&scenes, Self::hear_of_the_file),
                 // The project can be trusted while this tab is open.
                 cx.observe(&project, |_, _, cx| cx.notify()),
                 cx.observe_window_visibility(window, |this, _, window, cx| {
@@ -85,6 +89,7 @@ impl SceneView {
             is_in_front: false,
             picture: None,
             held: Held::default(),
+            saving: None,
         }
     }
 
@@ -127,7 +132,7 @@ impl SceneView {
     pub(super) fn is_live(&self, cx: &App) -> bool {
         let engine = self.engine.read(cx);
         self.picture.is_some()
-            && matches!(engine.status(&self.scene), Status::IsOpen { .. })
+            && matches!(engine.status(&self.scene, cx), Status::IsOpen { .. })
             && engine.screen().read(cx).shows(&self.scene)
     }
 }
@@ -174,12 +179,15 @@ impl Render for SceneView {
             },
         );
         let card = self.card(window, cx);
-        div()
+        let gone = self.file_is_gone(cx);
+        let view = div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
-            .size_full()
+            .flex_1()
+            .w_full()
+            .min_h_0()
             .relative()
             .bg(cx.theme().tab_bar)
             .child(
@@ -194,7 +202,8 @@ impl Render for SceneView {
                     // An old picture is no scene that a person can work in.
                     .when(!is_live, |view| view.opacity(0.35)),
             )
-            .children(card)
+            .children(card);
+        v_flex().size_full().children(gone).child(view)
     }
 }
 

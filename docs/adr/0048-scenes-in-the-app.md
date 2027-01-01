@@ -3,8 +3,8 @@
 
 # 0048: The app holds the open scenes, and the engine follows
 
-Status: accepted, 2026-12-31. The desk and the copy in the engine are built, and the app does not use them yet. The
-engine has no edits, no undo and no saves any more.
+Status: accepted, 2026-12-31. The desk and the copy in the engine are built, and the app opens and
+shows every scene with them. No screen edits a scene yet. The engine has no edits, no undo and no saves any more.
 Changes point 2 of [ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
 
 ## Context

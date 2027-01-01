@@ -629,6 +629,38 @@ fn a_new_text_that_is_no_scene_is_refused_with_its_line() -> Outcome {
     Ok(())
 }
 
+/// What a person can repair has a code of its own, and for everything else the words of the system stand there.
+#[test]
+fn a_save_that_failed_says_what_a_person_can_do() -> Outcome {
+    use std::io::ErrorKind;
+
+    use wrensmith_project::SaveError;
+
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    for (kind, code, values) in [
+        (ErrorKind::StorageFull, ReasonCode::DiskFull, 0),
+        (ErrorKind::PermissionDenied, ReasonCode::MayNotWrite, 0),
+        (ErrorKind::ReadOnlyFilesystem, ReasonCode::MayNotWrite, 0),
+        (ErrorKind::TimedOut, ReasonCode::NotWritten, 1),
+    ] {
+        let path = place.file();
+        let refusal = app.look(move |room| {
+            let error = SaveError::Write {
+                path,
+                source: kind.into(),
+            };
+            room.is_saved(&scene(), Err(SaveSceneError::Save(error)))
+        });
+        let Err(Refusal::NotSaved { reason, .. }) = refusal else {
+            return Err(format!("{refusal:?}").into());
+        };
+        let reason = reason.ok_or("a reason")?;
+        assert_eq!((reason.code, reason.values.len()), (code, values));
+    }
+    Ok(())
+}
+
 /// The view of an empty scene shows nothing, and the app says why.
 #[test]
 fn a_scene_says_whether_anything_stands_in_it() -> Outcome {
