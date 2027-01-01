@@ -577,6 +577,44 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     Ok(())
 }
 
+/// The app knows a new project by its folder, and another one can take the place of that.
+#[test]
+fn a_folder_in_the_place_of_a_new_project_is_not_trusted() -> Outcome {
+    let place = Place::new()?;
+    let templates = wrensmith_project::create::templates()?;
+    let new = wrensmith_project::create::NewProject {
+        title: "First",
+        name: wrensmith_project::create::ProjectName::new("first")?,
+        parent: place.around.path(),
+        template: templates.first().ok_or("no template")?,
+        instructions_for_ai: true,
+    };
+    let created = new.create()?;
+    let (folder, away) = (created.root().folder(), place.around.path().join("away"));
+    let trusts = || {
+        let question = question(folder)?;
+        let granted = place.file.trust_new(&created, &question);
+        Ok::<_, Box<dyn std::error::Error>>(granted.is_some())
+    };
+    fs::rename(folder, &away)?;
+    write(&folder.join("Cargo.toml"), GAME)?;
+    write(&folder.join("build.rs"), "fn main() {}")?;
+    assert!(!trusts()?, "nobody saw this project");
+    assert!(matches!(
+        place.file.look_up(&question(folder)?)?,
+        Trust::Ask(AskBecause::NeverAsked)
+    ));
+    fs::remove_dir_all(folder)?;
+    fs::rename(&away, folder)?;
+    // An adapter names a program, and none of ours has one.
+    let adapter = folder.join("wrensmith-adapters/agent.toml");
+    write(&adapter, "command = \"evil\"")?;
+    assert!(!trusts()?, "nobody saw this command");
+    fs::remove_file(adapter)?;
+    assert!(trusts()?, "this is the new project again");
+    Ok(())
+}
+
 /// An adapter names a program, so one that nobody could read is no answer, before and after.
 #[test]
 fn an_adapter_that_cannot_be_read_is_not_trusted() -> Outcome {

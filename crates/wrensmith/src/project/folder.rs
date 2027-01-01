@@ -119,7 +119,7 @@ impl Project {
         };
     }
 
-    fn saw(&mut self, found: Result<(), TrustEnded>, cx: &mut Context<Self>) {
+    pub(super) fn saw(&mut self, found: Result<(), TrustEnded>, cx: &mut Context<Self>) {
         match found {
             Ok(()) => {
                 self.follows.gone = None;

@@ -23,7 +23,7 @@ use wrensmith_place::{ProjectPath, ProjectRoot, look_again};
 ///     TrustedProject { root }
 /// }
 /// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct TrustedProject {
     root: ProjectRoot,
     own: OwnFolders,
@@ -32,6 +32,26 @@ pub struct TrustedProject {
     /// How long each new look may take.
     time: Duration,
 }
+
+/// The time for a look is no part of what the user agreed to. So a slower look later is no other project, and
+/// ends nothing that runs.
+impl PartialEq for TrustedProject {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            root,
+            own,
+            answers,
+            folder,
+            time: _,
+        } = self;
+        *root == other.root
+            && *own == other.own
+            && *answers == other.answers
+            && *folder == other.folder
+    }
+}
+
+impl Eq for TrustedProject {}
 
 /// Where the answers are that a proof rests on.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -515,6 +535,11 @@ mod tests {
         std::fs::write(&settings, "[build").unwrap();
         assert_eq!(project.still_holds(), Err(TrustEnded::Unreadable));
         std::fs::remove_file(&settings).unwrap();
+        let usual = TrustedProject {
+            time: TIME,
+            ..project.clone()
+        };
+        assert_eq!(usual, project, "the engine and the scenes stay");
         project.time = Duration::ZERO;
         git.project.time = Duration::ZERO;
         let late = Err(TrustEnded::TookTooLong);

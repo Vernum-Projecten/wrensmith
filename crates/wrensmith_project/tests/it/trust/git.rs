@@ -690,7 +690,8 @@ fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
             true
         };
         let question = TrustQuestion::about_while(&look, &own, TIME, &goes_on).ok_or("stopped")?;
-        Ok::<_, Box<dyn std::error::Error>>((place.file.look_up(&question)?, question.late))
+        let answer = place.file.look_up(&question)?;
+        Ok::<_, Box<dyn std::error::Error>>((answer, question))
     };
     let steps = std::cell::Cell::new(0);
     let count = || {
@@ -698,15 +699,19 @@ fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
         true
     };
     let whole = TrustQuestion::about_while(&look, &own, Duration::MAX, &count);
-    assert!(whole.is_some_and(|question| !question.late));
-    let mut late_for_git = 0;
+    assert!(whole.is_some_and(|question| !question.late && !question.ai_files_late));
+    let (mut late_for_git, mut late_for_ai) = (0, 0);
     for step in 1..=steps.get() {
-        let (answer, is_late) = cut_off_at(step)?;
-        assert!(is_late, "{step}");
+        let (answer, question) = cut_off_at(step)?;
+        assert!(question.late, "{step}");
         match answer {
             Trust::Trusted(trusted) => match trusted.git {
                 GitTrust::TookTooLong => late_for_git += 1,
-                GitTrust::Trusted(_) => {}
+                // Git was seen, so only these files are left.
+                GitTrust::Trusted(_) => {
+                    assert!(question.ai_files_late, "{step}");
+                    late_for_ai += 1;
+                }
                 other => return Err(format!("{step}: {other:?}").into()),
             },
             Trust::Ask(AskBecause::Unreadable) => {}
@@ -714,6 +719,7 @@ fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
         }
     }
     assert!(late_for_git > 0, "no look ended at a file of Git");
+    assert!(late_for_ai > 0, "no look ended at the files for AI tools");
     assert!(!asks_for_git(&place.trusted()?));
     Ok(())
 }

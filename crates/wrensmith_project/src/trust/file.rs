@@ -422,12 +422,15 @@ impl TrustFile {
     ///
     /// A folder above it can still name programs, for example in `.cargo/config.toml`. Then nothing comes back,
     /// and the user has to answer as for any other project. That is also so when the question is about another
-    /// folder, or its look did not get to these files. When only Git would start something there, the project is
+    /// folder, also one that took the place of the new one, when it has an adapter, or when its look did not get
+    /// to these files. When only Git would start something there, the project is
     /// trusted and [`Granted::git`] says that the question about Git is open.
     #[must_use]
     pub fn trust_new(&self, created: &Created, question: &TrustQuestion) -> Option<Granted> {
-        let is_about = question.root.folder() == created.root().folder();
-        let may = is_about && question.program_settings.is_empty();
+        let is_about = question.root.folder() == created.root().folder()
+            && created.is_marked(question.folder.as_ref());
+        let names_nothing = question.program_settings.is_empty() && question.adapters.is_empty();
+        let may = is_about && names_nothing;
         may.then(|| self.trust(question, question.git_settings.is_empty()).ok())?
     }
 

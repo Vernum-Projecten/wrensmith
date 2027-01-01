@@ -149,6 +149,9 @@ pub struct TrustQuestion {
     pub git_refuses: Option<GitRefuses>,
     /// Files that AI tools read by themselves.
     pub ai_files: Vec<AiFile>,
+    /// Whether the time was over before all of those were found. They start nothing by themselves, so a project that
+    /// is trusted opens all the same. Tell the user.
+    pub ai_files_late: bool,
     /// Adapters for AI tools, from [`ADAPTERS`]. Show the command of each.
     pub adapters: Vec<Foreign<PathBuf>>,
     /// The toolchain that the project asks `rustup` for, such as `1.97` or `nightly`.
@@ -241,6 +244,7 @@ impl TrustQuestion {
             git_refuses: repository.refuses,
             git_settings: repository.programs,
             code: look.code.clone(),
+            ai_files_late: !all_of_them && budget.is_late(),
             ai_files,
             fingerprint: fingerprint(&programs.files, &adapters),
             program_settings: programs.settings,

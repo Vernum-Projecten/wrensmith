@@ -322,6 +322,7 @@ fn a_new_project_on_a_slow_disk_opens_when_it_gets_more_time() {
     let around = tempfile::tempdir().unwrap();
     let templates = wrensmith_project::create::templates().unwrap();
     let created = wrensmith_project::create::NewProject {
+        title: "First",
         name: wrensmith_project::create::ProjectName::new("first").unwrap(),
         parent: around.path(),
         template: &templates[0],

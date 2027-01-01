@@ -55,6 +55,10 @@ impl Project {
                 cx,
             ));
         }
+        if agreed.question.ai_files_late {
+            let words = Text::new("project.ai_files_late").into();
+            notes.push(note("note-ai-files-late", words, None, cx));
+        }
         if !agreed.new_ai_files.is_empty() {
             let count = u64::try_from(agreed.new_ai_files.len()).unwrap_or(u64::MAX);
             let names = agreed.new_ai_files.iter().take(MOST_NAMES);
@@ -195,5 +199,78 @@ fn no_repository(why: RepositoryError) -> Text {
         RepositoryError::NoGit => Text::new("project.no_repository.no_git"),
         RepositoryError::AnotherOwner => Text::new("project.no_repository.another_owner"),
         _ => Text::new("project.no_repository.no_answer"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AppContext, TestAppContext, VisualTestContext, WindowOptions};
+    use wrensmith_project::look::look_while;
+    use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
+    use wrensmith_project::{Build, Folders};
+
+    use crate::messages::tests::{has, settle};
+    use crate::project::page::Page;
+    use crate::project::{Agreed, Git, Project, Stage, status};
+
+    /// A new file for an AI tool can be among those that nobody saw.
+    #[gpui_kit::test]
+    fn a_late_look_at_the_files_for_ai_tools_is_told(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::current()));
+        let look = look_while(&game, Duration::MAX, &|| true).unwrap().unwrap();
+        let own = OwnFolders::default();
+        let question = TrustQuestion::about_while(&look, &own, Duration::MAX, &|| true).unwrap();
+        let root = question.root.clone();
+        cx.executor().allow_parking();
+        cx.update(crate::start);
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let shown = project.clone();
+        cx.update(|cx| {
+            let opening = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+                cx.new(|cx| Page::new(shown, window, cx))
+            });
+            opening.detach();
+        });
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        for is_late in [false, true] {
+            let mut question = question.clone();
+            question.ai_files_late = is_late;
+            let agreed = Agreed {
+                project: file.user_trusts(&question).unwrap().project,
+                git: Git::NoAnswer,
+                question: Arc::new(question),
+                new_ai_files: Vec::new(),
+            };
+            project.update(cx, |project, cx| {
+                project.agreed = Some(agreed);
+                project.stage = Stage::Built;
+                cx.notify();
+            });
+            settle(cx);
+            assert!(has("note-git", window, cx));
+            assert_eq!(has("note-ai-files-late", window, cx), is_late);
+        }
+        VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
+        let words = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.debug_a11y_tree_json()
+        });
+        let words = words.unwrap().unwrap();
+        assert!(words.contains("did not finish its look at the files for AI tools"));
+        // The bar at the bottom says why nothing starts now.
+        project.update(cx, |project, cx| {
+            project.saw(Err(TrustEnded::TookTooLong), cx);
+            let words = status::state(project).unwrap();
+            assert_eq!(words, "Wrensmith could not look at all of this project yet");
+        });
     }
 }

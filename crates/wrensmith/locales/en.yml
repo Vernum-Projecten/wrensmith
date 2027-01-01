@@ -967,6 +967,7 @@ project:
   new_ai_files:
     one: "There is %{count} new file for AI tools that can start programs: %{names}. Look at it before you use an AI tool here."
     other: "There are %{count} new files for AI tools that can start programs: %{names}. Look at them before you use an AI tool here."
+  ai_files_late: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at the files for AI tools. Look at them yourself before you use an AI tool here, or open the project again later."
   bevy:
     test_version: "This game uses a test version of Bevy. Wrensmith works with the released version, so some things can fail."
     not_published: "This game uses its own copy of Bevy. Wrensmith works with the released version, so some things can fail."
