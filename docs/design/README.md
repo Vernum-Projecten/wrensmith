@@ -171,6 +171,12 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### The 3D view stopped, and the scene was refused
+
+One card says both. What you can do something about first stands first, and its button also opens the scene again. Requirements: Q-12.
+
+![A card in the place of the picture: the 3D view does not run, with a button to start it again, and below a line the scene that cannot be opened, with the mistake in its file](view-and-scene.jpg)
+
 ### The folder of the project is away
 
 The folder was moved, or its disk is not connected. The app asks nothing and opens the scene when the folder is back. Requirements: PRJ-4.

@@ -7,7 +7,7 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
     Window, div, rems,
@@ -35,6 +35,8 @@ struct Says {
     title: Text,
     more: Option<SharedString>,
     way: Option<Way>,
+    /// What stands below it, which a person can only do something about after that.
+    below: Option<(Text, SharedString)>,
     /// It goes on by itself.
     is_busy: bool,
 }
@@ -45,6 +47,7 @@ impl Says {
             title,
             more: None,
             way: None,
+            below: None,
             is_busy: true,
         }
     }
@@ -54,6 +57,7 @@ impl Says {
             title,
             more: Some(more.into()),
             way: Some(way),
+            below: None,
             is_busy: false,
         }
     }
@@ -87,6 +91,14 @@ impl Says {
                 words::refusal(why),
                 Way::OpenAgain,
             ),
+            Status::RefusedAndGaveUp(refusal, why) => Self {
+                below: Some((Text::new("scene.refused.title"), words::refusal(refusal))),
+                ..Self::stands(
+                    Text::new("scene.gave_up.title"),
+                    words::gave_up(why),
+                    Way::StartAgain,
+                )
+            },
             Status::TookTooLong => Self::stands(
                 Text::new("scene.too_long.title"),
                 Text::new("scene.too_long.text"),
@@ -142,11 +154,18 @@ impl SceneView {
         let spinner = says.is_busy.then(|| Spinner::new().small());
         let more = says.more.map(|more| text("what", more));
         let way = says.way.map(|way| at_start(Self::button(way, cx), cx));
-        let card = card(cx)
-            .id("scene-card")
-            .test_support()
-            .max_w(rems(32.))
-            .m_auto()
+        let below = says.below.map(|(title, more)| {
+            v_flex()
+                .w_full()
+                .p_4()
+                .gap_3()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .child(text("title-below", title).font_semibold())
+                .child(text("what-below", more))
+        });
+        let says = v_flex()
+            .w_full()
             .p_4()
             .gap_3()
             .child(
@@ -165,6 +184,13 @@ impl SceneView {
             )
             .children(more)
             .children(way);
+        let card = card(cx)
+            .id("scene-card")
+            .test_support()
+            .max_w(rems(32.))
+            .m_auto()
+            .child(says)
+            .children(below);
         let page = v_flex().id("scene-page").p_4().child(card);
         Some(
             div()

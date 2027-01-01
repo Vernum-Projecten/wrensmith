@@ -167,6 +167,8 @@ pub(crate) enum Status<'a> {
     /// could sometimes say why.
     LeftClosed(Option<&'a Problem>),
     Refused(&'a Refusal),
+    /// It did not open, and by now the engine gave up too. Starting that one opens the scene anew.
+    RefusedAndGaveUp(&'a Refusal, Option<&'a Why>),
     TookTooLong,
     /// The engine does not start by itself any more. There is a reason, or it ended too often.
     GaveUp(Option<&'a Why>),
@@ -361,6 +363,12 @@ impl Engine {
     /// Ends the engine when it still runs, and starts it anew.
     pub(crate) fn start_again(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
+        // The new engine gets this one again.
+        if let Some(scene) = &self.front
+            && matches!(self.scenes.get(scene), Some(Scene::Refused(_)))
+        {
+            self.scenes.remove(scene);
+        }
         self.tries = Tries::default();
         self.ends = Ends::default();
         self.refusals = Refusals::default();
@@ -376,6 +384,9 @@ impl Engine {
         let state = self.scenes.get(scene);
         match (state, &self.stage) {
             (Some(Scene::LeftClosed(why)), _) => Status::LeftClosed(why.as_ref()),
+            (Some(Scene::Refused(why)), Stage::GaveUp(stopped)) => {
+                Status::RefusedAndGaveUp(why, stopped.as_ref())
+            }
             (Some(Scene::Refused(why)), _) => Status::Refused(why),
             (Some(Scene::TookTooLong), _) => Status::TookTooLong,
             (_, Stage::GaveUp(why)) => Status::GaveUp(why.as_ref()),

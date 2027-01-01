@@ -243,6 +243,17 @@ fn troubles(to: &Path) -> Made {
         scene.wait_for("open-again")?;
         scene.draw(&format!("scene-{words}"), to)?;
     }
+    let (desk, folder) = game("wrensmith_stand_in", &[("mistake.bsn", "")])?;
+    // It ends at the second look at the mistake, and no other one comes.
+    desk::write(&desk.path("programs/ends"), "later")?;
+    let dies = desk.path("programs/dies");
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "mistake.bsn")?;
+    scene.wait_for("open-again")?;
+    desk::write(&dies, "")?;
+    scene.click("open-again")?;
+    scene.wait_for("start-again")?;
+    scene.draw("scene-refused-and-gave-up", to)?;
     let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", "")])?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "odd.bsn")?;
