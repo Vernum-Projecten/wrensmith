@@ -19,7 +19,7 @@ a project can run its code.
 Add shapes, lights and models, and drag them to their place. Every value of the selected
 thing is in the inspector. Each step can be undone.
 
-![Drawing of the main window with an island](../design/scene.jpg)
+![Drawing of the main window with an island, and a bar with the places at the left](../design/scene.jpg)
 
 ## 3. Play
 
@@ -30,8 +30,10 @@ choose afterwards whether to keep it.
 
 ## 4. Ask for a change, if you like
 
-Select something and write what should change, such as "make this one run away from the red
-ones". A checkpoint is made, and your AI tool starts.
+Select something and write in the prompt of your AI tool what should change, such as "make this one run away from the red
+ones". The tool knows what you selected. A checkpoint is made before its first change.
+
+![Drawing of the AI tool in its own terminal beside the scene](../design/agent.jpg)
 
 ## 5. Look at the proof
 
@@ -43,5 +45,5 @@ what the AI says.
 
 ## 6. Keep it, or go back
 
-Accept the change, ask for another one, or go back to the checkpoint. Only you can go back.
+Accept the change, ask for another one in the prompt, or go back to the checkpoint. Only you can go back.
 An AI tool can only suggest it.
