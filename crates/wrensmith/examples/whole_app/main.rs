@@ -319,6 +319,9 @@ fn wait(process: &mut Child, name: &str) -> Result<bool, Box<dyn Error>> {
     let start = Instant::now();
     while start.elapsed() < LIMIT {
         if let Some(status) = process.try_wait()? {
+            if !status.success() {
+                eprintln!("{name}: {status}");
+            }
             return Ok(status.success());
         }
         thread::sleep(STEP);

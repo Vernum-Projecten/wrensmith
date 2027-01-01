@@ -15,7 +15,8 @@ use super::told;
 
 /// Is there while the app listens.
 struct Listening {
-    _following: Option<Following>,
+    /// Nothing once the app ends.
+    following: Option<Following>,
     motion: Option<Motion>,
 }
 
@@ -32,9 +33,16 @@ pub(crate) fn follow(cx: &mut App) {
         .inspect_err(|error| tracing::warn!(%error, "no change of the system is heard"))
         .ok();
     cx.set_global(Listening {
-        _following: following,
+        following,
         motion: None,
     });
+    // NOTE: gpui_platform_windows 0.3.0, `Drop for WindowsPlatform`: it ends COM before the globals go, and an
+    // object of Windows has to be given back before that.
+    cx.on_app_quit(|cx| {
+        drop(cx.global_mut::<Listening>().following.take());
+        async {}
+    })
+    .detach();
     ask_again(cx);
     cx.spawn(async move |cx| {
         while let Ok(look) = changes.recv().await {
