@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0044: One small crate calls Windows for Ctrl+C
+# 0044: One small crate calls Windows
 
-Status: accepted, 2026-12-30. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open
+Status: accepted, 2026-12-30. The call for the regional format is from 2026-12-31. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open
 for a call to the system without a safe library. The tests in CI on Windows have to confirm that it is
 enough.
 
@@ -18,19 +18,24 @@ for this reason. The [research](../research.md#the-terminal) has the places.
 
 In Rust that call is `unsafe`, and we found no library on crates.io with a safe function for it.
 
+The app also has to know the region, the clock and the calendar of the person
+([ADR 0051](0051-days-and-times.md)). Windows tells them with
+[`GetLocaleInfoEx`](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex), which
+is `unsafe` in Rust too. `winsafe` 0.0.29 does not have it.
+
 ## Decision
 
-1. **The crate `wrensmith_console` holds this call and nothing else.** Its one function is safe to call, and
-   returns the error of Windows. It uses `windows-sys`, which other libraries bring along already. On macOS
+1. **The crate `wrensmith_console` holds these calls and nothing else.** Each function is safe to call, and
+   returns the error of Windows. The crate uses `windows-sys`, which other libraries bring along already. On macOS
    and Linux it is empty.
-2. **`wrensmith_process` calls it right before each program in a terminal.** Microsoft says that a process
+2. **`wrensmith_process` asks for Ctrl+C right before each program in a terminal.** Microsoft says that a process
    can change this at any time, and that programs which run already do not notice. So the order is right
    whatever else in the app changed it, and an app without a terminal is left as it was started.
 3. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
-   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a second user of this crate.
+   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a third user of this crate.
    `cargo deny` checks the last one too.
 
-## What it changes for the rest
+## What Ctrl+C changes for the rest
 
 The mark belongs to the whole process, so it holds from the first terminal on:
 
@@ -53,5 +58,5 @@ The mark belongs to the whole process, so it holds from the first terminal on:
 
 ## Consequences
 
-- Another call without a safe library needs its own decision. It does not go into this crate.
-- When a library offers the call in a safe way, this crate goes away.
+- Another call without a safe library needs its own decision, in this record.
+- When a library offers the calls in a safe way, this crate goes away.

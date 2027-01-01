@@ -5,6 +5,8 @@
 //! second start, an orderly end, a start at the same place, a second start with a project, a
 //! crash and the start after it.
 //!
+//! On Windows it takes the mouse and the keyboard for a few seconds, to use the menus.
+//!
 //! CI runs this on Windows, macOS and Linux, because only a real process shows how each
 //! system ends an app and where it puts a window.
 #![expect(
@@ -13,6 +15,8 @@
 )]
 #![expect(clippy::print_stderr, reason = "a failed check says what went wrong")]
 
+#[cfg(windows)]
+mod hands;
 mod home;
 mod later;
 mod place;
@@ -83,6 +87,8 @@ fn check() -> Checked {
 
     place::check(&home)?;
     later::check(&home, PROJECT)?;
+    #[cfg(windows)]
+    hands::use_the_menus(&home, PROJECT)?;
 
     #[cfg(windows)]
     windows_can_end_it(&home)?;

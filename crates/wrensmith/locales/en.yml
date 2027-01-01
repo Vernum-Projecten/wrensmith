@@ -181,10 +181,11 @@ palette:
 
 about:
   title: "About Wrensmith"
+  check_for_updates: "Check for updates"
   tagline: "Make games with Bevy, by hand and with your own AI"
   failed: "The About window could not be opened. Try again."
   version: "Version"
-  # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
+  # The version and the day on which it was made, such as "0.1.0, 12 January 2027".
   version_of: "%{version}, %{day}"
   commit: "Commit"
   # The app was made from this commit and from changes that are in no commit.
@@ -327,6 +328,8 @@ editor_settings:
   look_for_versions: "Look for new versions"
   look_for_versions_what: "Once a day. It is the only thing that Wrensmith asks the internet by itself."
   last_checked: "Last checked"
+  # The tip of the button beside it, such as "Last checked: 30 January 2027 at 14:05".
+  last_checked_at: "Last checked: %{when}"
   check_now: "Check now"
   shortcuts: "Shortcuts"
   find_by_name: "Search by name"
@@ -486,14 +489,11 @@ projects:
     minutes:
       one: "Opened %{count} minute ago"
       other: "Opened %{count} minutes ago"
-    hours:
-      one: "Opened %{count} hour ago"
-      other: "Opened %{count} hours ago"
-    days:
-      one: "Opened %{count} day ago"
-      other: "Opened %{count} days ago"
-    # The day is written as 2026-12-30 in every language.
-    on: "Opened on %{day}"
+    # The time is written as the person has it, such as 14:05.
+    today: "Opened today at %{time}"
+    yesterday: "Opened yesterday"
+    # Such as "Opened 12 December", and with its year when that is another one.
+    on: "Opened %{day}"
   not_kept:
     title: "The list of projects was not saved"
     newer: "A newer Wrensmith wrote it, so this version leaves it as it is."
@@ -518,12 +518,9 @@ updates:
     minutes:
       one: "Wrensmith %{version}. Checked %{count} minute ago."
       other: "Wrensmith %{version}. Checked %{count} minutes ago."
-    hours:
-      one: "Wrensmith %{version}. Checked %{count} hour ago."
-      other: "Wrensmith %{version}. Checked %{count} hours ago."
-    days:
-      one: "Wrensmith %{version}. Checked %{count} day ago."
-      other: "Wrensmith %{version}. Checked %{count} days ago."
+    today: "Wrensmith %{version}. Checked today at %{time}."
+    yesterday: "Wrensmith %{version}. Checked yesterday at %{time}."
+    on: "Wrensmith %{version}. Checked on %{day}."
   # There can be a new version, and no download of it for this system.
   nothing_here:
     title: "No new version for this computer"
@@ -583,12 +580,8 @@ updates:
     minutes:
       one: "%{count} minute ago"
       other: "%{count} minutes ago"
-    hours:
-      one: "%{count} hour ago"
-      other: "%{count} hours ago"
-    days:
-      one: "%{count} day ago"
-      other: "%{count} days ago"
+    today: "Today at %{time}"
+    yesterday: "Yesterday at %{time}"
   problem:
     title: "The update did not work"
     check: "Wrensmith could not look for a new version"

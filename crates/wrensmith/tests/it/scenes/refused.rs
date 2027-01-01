@@ -152,7 +152,7 @@ fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppC
     click_the_view(window, cx);
     key_down("x", window, cx);
     let last = starts(desk).pop().unwrap();
-    wait_so("the end of the engine", cx, |_| !is_running(last));
+    wait_so("the end of the engine", cx, |_| !last.is_running());
 }
 
 /// Nothing is in the view, so there is no scene to close.
@@ -183,14 +183,11 @@ fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -
         wait_so("the next engine", cx, |_| starts(&desk).len() == times);
         let last = starts(&desk).pop().unwrap();
         // Until it refused the scene, the card is still the one from the engine before.
-        wait_so("its answer", cx, |_| {
-            let refused = fs::read_to_string(desk.path("programs/refused")).unwrap_or_default();
-            refused.lines().any(|engine| engine == last.to_string())
-        });
+        wait_so("its answer", cx, |_| last.has_refused(&desk));
         wait_words("a bracket is missing", cx);
         cx.executor().advance_clock(work);
         click("open-again", cx);
-        wait_so("the end of the engine", cx, |_| !is_running(last));
+        wait_so("the end of the engine", cx, |_| !last.is_running());
     }
     desk
 }
@@ -262,8 +259,8 @@ fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppConte
     choose("island.bsn", window, cx);
     wait_words("Its file is gone", cx);
     write(&desk.path("programs/goes-on"), "").unwrap();
-    let engine = starts(&desk)[0];
-    while is_running(engine) {
+    let engine = starts(&desk).remove(0);
+    while engine.is_running() {
         std::thread::sleep(Duration::from_millis(5));
     }
     // The threads of the connection hear both, while the app does nothing.

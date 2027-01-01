@@ -46,8 +46,8 @@ exceptions = [
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
-# Our one crate with unsafe code is only for the crate that starts programs (ADR 0044).
-deny = [{ crate = "wrensmith_console", wrappers = ["wrensmith_process"] }]
+# Our one crate with unsafe code is only for the crate that starts programs and the one for days (ADR 0044).
+deny = [{ crate = "wrensmith_console", wrappers = ["wrensmith_moment", "wrensmith_process"] }]
 
 [sources]
 unknown-registry = "deny"

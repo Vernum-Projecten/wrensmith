@@ -22,7 +22,7 @@ pub(super) struct Facts {
     /// Whether the source had changes that are in no commit.
     is_changed: bool,
     /// The day on which the app was made.
-    day: Option<SharedString>,
+    day: Option<Timestamp>,
     bevy: Option<SharedString>,
     gpui_kit: Option<SharedString>,
     /// Nothing until it was read.
@@ -37,7 +37,7 @@ impl Facts {
             version: env!("CARGO_PKG_VERSION").into(),
             commit: option_env!("WRENSMITH_COMMIT").map(Into::into),
             is_changed: option_env!("WRENSMITH_CHANGED").is_some(),
-            day: option_env!("WRENSMITH_BUILD_TIME").and_then(day),
+            day: option_env!("WRENSMITH_BUILD_TIME").and_then(moment),
             bevy: option_env!("WRENSMITH_BEVY").map(Into::into),
             gpui_kit: option_env!("WRENSMITH_GPUI_KIT").map(Into::into),
             system: None,
@@ -53,14 +53,17 @@ impl Facts {
         }
     }
 
-    /// Returns each name with its value, in the order of the window.
-    pub(super) fn rows(&self) -> [(SharedString, SharedString); 6] {
+    /// Returns each name with its value, in the order of the window. The caller writes the day.
+    pub(super) fn rows(
+        &self,
+        write: impl FnOnce(Timestamp) -> String,
+    ) -> [(SharedString, SharedString); 6] {
         let known = |value: &Option<SharedString>| {
             value
                 .clone()
                 .unwrap_or_else(|| Text::new("about.not_known").into())
         };
-        let version = match &self.day {
+        let version = match self.day.map(write) {
             Some(day) => {
                 let values = [("version", self.version.as_str()), ("day", day.as_str())];
                 Text::new("about.version_of").with(&values)
@@ -84,10 +87,10 @@ impl Facts {
         ]
     }
 
-    /// Returns the facts as text for a report.
+    /// Returns the facts as text for a report. It has the day in the form that every language knows.
     pub(super) fn text(&self) -> String {
         let mut text = APP_NAME.to_owned();
-        for (name, value) in self.rows() {
+        for (name, value) in self.rows(plain_day) {
             let line = [("name", name.as_str()), ("value", value.as_str())];
             text.push('\n');
             text.push_str(&Text::new("about.copied_line").with(&line));
@@ -96,16 +99,19 @@ impl Facts {
     }
 }
 
-/// Turns seconds since 1970 into a day in universal time, as every language writes it.
-fn day(seconds: &str) -> Option<SharedString> {
-    let moment = Timestamp::from_second(seconds.parse().ok()?).ok()?;
-    let text = moment.to_string();
-    text.split_once('T').map(|(day, _)| day.to_owned().into())
+/// Reads seconds since 1970.
+fn moment(seconds: &str) -> Option<Timestamp> {
+    Timestamp::from_second(seconds.parse().ok()?).ok()
+}
+
+/// Writes a day in universal time, such as 2026-12-30.
+fn plain_day(moment: Timestamp) -> String {
+    moment.strftime("%Y-%m-%d").to_string()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Computer, Facts, day};
+    use super::{Computer, Facts, moment, plain_day};
 
     #[test]
     fn a_day_is_read_from_the_seconds() {
@@ -116,7 +122,8 @@ mod tests {
             ("yesterday", None),
             ("", None),
         ] {
-            assert_eq!(day(seconds).as_deref(), expected, "{seconds}");
+            let day = moment(seconds).map(plain_day);
+            assert_eq!(day.as_deref(), expected, "{seconds}");
         }
     }
 
@@ -126,7 +133,7 @@ mod tests {
             version: "1.2.3".into(),
             commit: Some("0123456".into()),
             is_changed: false,
-            day: Some("2026-12-29".into()),
+            day: moment("1798588799"),
             bevy: Some("0.20.1".into()),
             gpui_kit: Some("1.2.0".into()),
             system: Some("Ubuntu 26.04, X11, x86-64".into()),
