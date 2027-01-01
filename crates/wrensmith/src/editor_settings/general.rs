@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The page "General": how the app looks, and its language.
+//! The page "General": how the app looks, its language, and how the camera of the 3D view turns.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
@@ -11,6 +11,7 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::setting::{SettingGroup, SettingPage};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, rems,
@@ -57,6 +58,17 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool, cx: &App) -> Setti
         is_wide: false,
         is_divided: !is_searching,
     };
+    let up_is_down = Row {
+        setting: Name::UpIsDown,
+        id: "up-is-down",
+        name: Text::new("editor_settings.up_is_down"),
+        what: Some(Text::new("editor_settings.up_is_down_what")),
+        is_wide: false,
+        is_divided: false,
+    };
+    let view = SettingGroup::new()
+        .variant(card)
+        .item(up_is_down.item(turns_around));
     let look = SettingGroup::new()
         .variant(card)
         .item(theme.item(themes))
@@ -72,7 +84,16 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool, cx: &App) -> Setti
     SettingPage::new(Text::new("editor_settings.general"))
         .icon(IconName::SlidersHorizontal)
         .group(look)
+        .group(view)
         .group(privacy)
+}
+
+fn turns_around(cx: &App) -> AnyElement {
+    Switch::new("turns-around")
+        .accessibility_label(Text::new("editor_settings.up_is_down"))
+        .checked(preferences::current(cx).up_is_down)
+        .on_change(|on, _, cx| preferences::change(Edit::UpIsDown(*on), cx))
+        .into_any_element()
 }
 
 const THEMES: [(Theme, &str, Text); 3] = [

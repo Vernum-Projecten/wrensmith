@@ -183,6 +183,18 @@ fn a_theme_counts_at_once_says_who_chose_it_and_goes_back(cx: &mut TestAppContex
     assert!(!has("source", settings, cx));
 }
 
+#[gpui_kit::test]
+fn a_switch_turns_up_and_down_around(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    click("turns-around", settings, cx);
+    assert!(read(around.path()).contains("up_is_down = true"));
+    let name = "Put back: Turn up and down around in the 3D view";
+    click_name(name, settings, cx);
+    assert!(!read(around.path()).contains("up_is_down"));
+}
+
 /// The contrast leaves light and dark as they are.
 #[gpui_kit::test]
 fn strong_contrast_goes_with_the_theme(cx: &mut TestAppContext) {

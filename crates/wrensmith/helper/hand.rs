@@ -84,6 +84,11 @@ impl Hand {
                         ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
                         ViewChange::Steps(steps) => self.state.steps = *steps,
                         ViewChange::Shading(shading) => self.state.shading = *shading,
+                        ViewChange::UpIsDown(is) => {
+                            if let Ok(program) = std::env::current_exe() {
+                                drop(super::add_line(&program, "up_is_down", &is.to_string()));
+                            }
+                        }
                         _ => {}
                     }
                 }

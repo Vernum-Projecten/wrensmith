@@ -172,10 +172,7 @@ impl Engine {
             has_focus: false,
             view: None,
             in_view: None,
-            viewing: {
-                let chosen = preferences::current(cx);
-                Viewing::new(chosen.snap, chosen.show)
-            },
+            viewing: Viewing::new(&preferences::current(cx)),
             changes_asked: 0,
             selected: BTreeMap::new(),
             own_selects: BTreeMap::new(),

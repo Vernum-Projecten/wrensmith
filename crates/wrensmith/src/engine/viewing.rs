@@ -18,6 +18,7 @@ use crate::preferences;
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fact of its own")]
 pub(super) struct Viewing {
     tool: HandleTool,
     space: HandleSpace,
@@ -25,6 +26,8 @@ pub(super) struct Viewing {
     /// The key is down that does the opposite of the switch.
     is_other_way: bool,
     looks: Looks,
+    /// The camera looks down when the pointer goes up while it flies.
+    up_is_down: bool,
     /// A flat scene has no handles.
     is_flat: bool,
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
@@ -61,11 +64,12 @@ const fn shown(show: Show) -> [(HelperKind, bool); 4] {
 }
 
 impl Viewing {
-    pub(super) fn new(snap: Snap, show: Show) -> Self {
+    pub(super) fn new(chosen: &preferences::Values) -> Self {
         Self {
-            snap,
+            snap: chosen.snap,
+            up_is_down: chosen.up_is_down,
             looks: Looks {
-                show,
+                show: chosen.show,
                 ..Looks::default()
             },
             ..Self::default()
@@ -180,7 +184,12 @@ impl Engine {
 
     /// Takes what the person chose for the view, in this window or in another one.
     pub(super) fn use_preferences(&mut self, cx: &mut Context<Self>) {
-        let show = preferences::current(cx).show;
+        let chosen = preferences::current(cx);
+        let (show, up_is_down) = (chosen.show, chosen.up_is_down);
+        if self.viewing.up_is_down != up_is_down {
+            self.viewing.up_is_down = up_is_down;
+            self.change_view(ViewChange::UpIsDown(up_is_down), cx);
+        }
         let old = std::mem::replace(&mut self.viewing.looks.show, show);
         for ((kind, shown), (_, before)) in shown(show).into_iter().zip(shown(old)) {
             if shown != before {
@@ -227,6 +236,7 @@ impl Engine {
             space,
             snap,
             looks,
+            up_is_down,
             ..
         } = self.viewing;
         let mut changes = vec![
@@ -234,6 +244,7 @@ impl Engine {
             ViewChange::Space(space),
             ViewChange::Steps(steps_of(snap)),
             ViewChange::Snaps(self.viewing.goes_in_steps()),
+            ViewChange::UpIsDown(up_is_down),
         ];
         // The engine refuses all of them when its card cannot draw the edges.
         if looks.shading != Shading::Wireframe || looks.has_wireframe {

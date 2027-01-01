@@ -506,11 +506,21 @@ fn two_buttons_say_how_the_view_shows_a_scene(cx: &mut TestAppContext) {
     click("show", cx);
     assert!(!is_marked("Grid", window, cx));
     press(window, "escape", cx);
+    let says_up_is_down = |last: &str| {
+        let said = fs::read_to_string(desk.path("programs/up_is_down"));
+        said.is_ok_and(|said| said.trim_end().ends_with(last))
+    };
+    assert!(says_up_is_down("false"));
+    let text = fs::read_to_string(&settings).unwrap();
+    let text = text.replace("[view]\n", "[view]\nup_is_down = true\n");
+    fs::write(&settings, text).unwrap();
+    wait_so("the other way", cx, |_| says_up_is_down("true"));
     // A new engine shows it in the same way.
     starts(&desk).last().unwrap().end();
     wait_so("another engine", cx, |_| starts(&desk).len() == 2);
     wait_for("the picture", cx, draws("island.bsn"));
     wait_words("How the surfaces look: Unlit", cx);
+    assert!(says_up_is_down("true\ntrue"));
 }
 
 #[gpui_kit::test]

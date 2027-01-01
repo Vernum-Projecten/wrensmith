@@ -352,6 +352,9 @@ editor_settings:
   size: "%{percent}%"
   language: "Language"
   language_what: "The menus and buttons"
+  # The camera of the 3D view, while the right mouse button is down.
+  up_is_down: "Turn up and down around in the 3D view"
+  up_is_down_what: "When you look around and move the mouse up, the camera looks down"
   privacy: "Privacy"
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"

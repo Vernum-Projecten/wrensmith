@@ -106,6 +106,7 @@ fn the_last_level_with_a_good_value_wins() {
 fn the_names_and_reach_of_settings_are_permanent() {
     use super::{
         CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SHOW, SNAP, TEST_VERSIONS, THEME,
+        UP_IS_DOWN,
     };
     let named = [
         (THEME.name(), THEME.reach()),
@@ -118,6 +119,7 @@ fn the_names_and_reach_of_settings_are_permanent() {
         (CARGO.name(), CARGO.reach()),
         (SNAP.name(), SNAP.reach()),
         (SHOW.name(), SHOW.reach()),
+        (UP_IS_DOWN.name(), UP_IS_DOWN.reach()),
         // The table of the shortcuts, which a project may not have.
         (super::shortcuts::TABLE, Reach::UserOnly),
     ];
@@ -132,6 +134,7 @@ fn the_names_and_reach_of_settings_are_permanent() {
         ("programs.cargo", Reach::UserOnly),
         ("view.snap", Reach::UserOnly),
         ("view.show", Reach::UserOnly),
+        ("view.up_is_down", Reach::UserOnly),
         ("shortcuts", Reach::UserOnly),
     ];
     assert_eq!(named, permanent);
