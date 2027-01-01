@@ -64,6 +64,33 @@ third_start() {
   echo "the third start asked, went on, and the count is back at 0"
 }
 
+# Started as Finder does it, with the small PATH of macOS, the app has to find tools that only the shell of this user knows.
+finds_tools() {
+  local mine="$HOME/tools of mine" logs="$HOME/Library/Logs/Wrensmith" begin="$HOME/begin" found="" file=.bash_profile
+  # Nothing else has these versions, so only the shell can have named the folder.
+  mkdir "$mine"
+  printf '#!/bin/sh\nprintf "git version 2.77.7\\n"\n' > "$mine/git"
+  printf '#!/bin/sh\nprintf "release: 1.987.0\\nhost: aarch64-apple-darwin\\n"\n' > "$mine/rustc"
+  printf '#!/bin/sh\nprintf "cargo 1.987.0\\n"\n' > "$mine/cargo"
+  chmod +x "$mine"/*
+  if dscl . -read "/Users/$(id -un)" UserShell | tee /dev/stderr | grep -q zsh; then file=.zprofile; fi
+  echo "export PATH=\"$mine:\$PATH\"" >> "$HOME/$file"
+  touch "$begin"
+  open "$app"
+  for _ in $(seq 60); do
+    found="$(find "$logs" -name '*.log' -newer "$begin" -exec cat {} + | grep -F "a tool was found" || true)"
+    if grep -qF 'part=Git version="2.77.7"' <<< "$found" && grep -qF 'part=Rust version="1.987.0"' <<< "$found" \
+      && grep -qF part=AppleTools <<< "$found"; then
+      echo "$found"
+      picture tools
+      return
+    fi
+    sleep 1
+  done
+  find "$logs" -name '*.log' -newer "$begin" -exec tail -40 {} + >&2
+  fail "the app does not find the tools of the shell"
+}
+
 [[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
 before="$(cd "$project" && find . -type f | sort)"
 place="$(mktemp -d)"
@@ -122,6 +149,8 @@ quit() {
 }
 quit
 third_start
+quit
+finds_tools
 quit
 rm -r "$app"
 after="$(cd "$project" && find . -path ./target -prune -o -type f -print | sort)"

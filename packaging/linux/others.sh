@@ -6,7 +6,8 @@
 #   others.sh paths <program>    with library paths of a person, and small programs that stand for Git and Cargo
 #   others.sh ready <program>    the check of a new version opens no window and leaves nothing behind
 #   others.sh starts <program> <picture>    after two starts without a window, the third one asks the person
-# It needs xvfb and the tools of dbus, and the last one also zenity, jq, xdotool and imagemagick.
+#   others.sh finds <program or .desktop file>    started by the desktop, it finds tools that only the shell of a person knows
+# It needs xvfb and the tools of dbus. `starts` also needs zenity, jq, xdotool and imagemagick, and `finds` needs gio.
 set -euo pipefail
 
 if [[ -z "${TRY_INSIDE:-}" ]]; then
@@ -133,9 +134,45 @@ starts() {
   echo "the third start asked, went on, and the count is back at 0"
 }
 
+# stand_in <name> <what it says>
+stand_in() {
+  printf '#!/bin/sh\nprintf "%s"\n' "$2" > "$mine/$1"
+  chmod +x "$mine/$1"
+}
+
+finds() {
+  local mine="$work/tools of mine" logs="$HOME/.local/state/wrensmith/logs" found="" start=("$1") number
+  # Nothing else has these versions, so only the shell can have named the folder.
+  mkdir "$mine"
+  stand_in git 'git version 2.77.7\n'
+  stand_in cargo 'cargo 1.987.0\n'
+  stand_in rustc 'release: 1.987.0\nhost: x86_64-unknown-linux-gnu\n'
+  echo "the shell is $(getent passwd "$(id -u)" | cut -d: -f7)"
+  echo "export PATH=\"$mine:\$PATH\"" | tee "$HOME/.bash_profile" > "$HOME/.zprofile"
+  if [[ "$1" = *.desktop ]]; then start=(gio launch "$1"); fi
+  # What a desktop gives a program that somebody clicks, and nothing of this shell.
+  env -i HOME="$HOME" DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-}" PATH=/usr/bin:/bin "${start[@]}" > "$work/said" 2>&1 &
+  for _ in $(seq 60); do
+    found="$(cat "$logs"/*.log 2> /dev/null | grep -F "a tool was found" || true)"
+    if grep -qF 'part=Git version="2.77.7"' <<< "$found" && grep -qF 'part=Rust version="1.987.0"' <<< "$found" \
+      && grep -qF part=CCompiler <<< "$found"; then
+      echo "$found"
+      number="$(pgrep -n -x wrensmith)"
+      kill "$number"
+      for _ in $(seq 30); do kill -0 "$number" 2> /dev/null || return 0; sleep 1; done
+      echo "the app does not end" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "the app does not find the tools of the shell. It wrote:" >&2
+  tail -40 "$logs"/*.log "$work/said" >&2
+  exit 1
+}
+
 case "${1:-}" in
   ready) ready "${2:?which program}" ;;
   starts) starts "${2:?which program}" "${3:?which picture}" ;;
-  words | paths) "$1" "${2:?which program}" ;;
-  *) echo "usage: others.sh words|paths|ready|starts <program> [<picture>]" >&2; exit 2 ;;
+  words | paths | finds) "$1" "${2:?which program}" ;;
+  *) echo "usage: others.sh words|paths|ready|finds|starts <program> [<picture>]" >&2; exit 2 ;;
 esac

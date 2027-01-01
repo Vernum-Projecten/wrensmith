@@ -179,7 +179,9 @@ jobs:
           dpkg-query --search /usr/lib/wrensmith/deb-package
           packaging/linux/try.sh pictures/deb.png wrensmith
           packaging/linux/others.sh ready wrensmith
-          sudo apt-get install -y --no-install-recommends zenity jq
+          sudo apt-get install -y --no-install-recommends zenity jq libglib2.0-bin
+          env -u APPIMAGE_EXTRACT_AND_RUN packaging/linux/others.sh finds "$(echo "$PWD"/made/*.AppImage)"
+          packaging/linux/others.sh finds /usr/share/applications/eu.wrensmith.Wrensmith.desktop
           packaging/linux/others.sh starts wrensmith pictures/third-start.png
           [ -f /usr/share/doc/wrensmith/licences/index.html ]
           sudo apt-get remove -y wrensmith
