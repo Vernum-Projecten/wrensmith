@@ -242,6 +242,12 @@ So without the view such a move stays undone, and the panel gives the reason bel
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
 
+`Delete` right behind a click in the view is for what that click chose. Until the view says what that is, everything that
+a person does to a scene waits, and then it goes in its order. When the view does not say it within two seconds, a
+command for the chosen things does nothing and a message says so, until the person chooses something again. A click on a
+dim view is the same. What was pressed behind that command does not happen
+either, such as undo, but a save always does. Closing waits in the same way before it asks about unsaved work.
+
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,

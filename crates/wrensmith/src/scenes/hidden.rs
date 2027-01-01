@@ -13,16 +13,14 @@ use gpui_kit::{AnyElement, App, Context, Entity, Window};
 use wrensmith_link::message::{PathInProject, StepNumber};
 
 use super::open::{OpenScenes, Opened};
-use super::reasons;
 use super::view::SceneView;
-use crate::engine::{Apart, Engine};
+use crate::engine::{Apart, Engine, refuse};
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic};
 use crate::pieces::{line, line_button};
 
 /// Says why the keys of the view leave the selection alone. What nobody sees is not changed there by accident.
-pub(super) fn why_not(engine: &Engine, how: &[Apart]) -> Option<Text> {
-    let scene = engine.scene_in_view()?;
+pub(super) fn why_not(engine: &Engine, scene: &PathInProject, how: &[Apart]) -> Option<Text> {
     let things = engine.selected(scene);
     let has = |apart| how.contains(&apart) && engine.has_one_apart(scene, things, apart);
     if has(Apart::Hidden) {
@@ -31,15 +29,22 @@ pub(super) fn why_not(engine: &Engine, how: &[Apart]) -> Option<Text> {
     has(Apart::Locked).then(|| Text::new("things.one_is_locked"))
 }
 
-/// Whether a command waits until everything shows, and says so. In the tree a person sees what they change.
-pub(super) fn has_to_show_first(engine: &Entity<Engine>, window: &Window, cx: &mut App) -> bool {
+/// Whether a command does nothing until everything shows, and says so. In the tree a person sees what they change.
+///
+/// Ask it when it is the turn of the command, because a click right before it can choose something else.
+pub(super) fn has_to_show_first(
+    engine: &Entity<Engine>,
+    scene: &PathInProject,
+    window: &Window,
+    cx: &mut App,
+) -> bool {
     let is_in_tree = |context: &gpui_kit::KeyContext| context.contains("SceneTree");
     if window.context_stack().iter().any(is_in_tree) {
         return false;
     }
-    let why = why_not(engine.read(cx), &[Apart::Hidden]);
+    let why = why_not(engine.read(cx), scene, &[Apart::Hidden]);
     if let Some(why) = why {
-        reasons::say_not_changed(why.into(), cx);
+        refuse(engine, why, cx);
     }
     why.is_some()
 }

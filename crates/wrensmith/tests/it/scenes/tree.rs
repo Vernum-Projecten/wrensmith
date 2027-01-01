@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use gpui_kit::{Pixels, Point};
 
+use super::tools::can_undo;
 use super::*;
 use crate::menus::unhandled;
 
@@ -29,6 +30,15 @@ fn open(text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
 }
 
 fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, _, window) = open_with_its_file(scene, text, cx);
+    (desk, window)
+}
+
+fn open_with_its_file(
+    scene: &str,
+    text: &str,
+    cx: &mut TestAppContext,
+) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&["other.bsn"]);
     write(&folder.join("assets").join(scene), text).unwrap();
     start(&desk, cx);
@@ -37,7 +47,7 @@ fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindow
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
     wait_for("the tree", cx, |window| !rows(window).is_empty());
-    (desk, window)
+    (desk, folder.join("assets").join(scene), window)
 }
 
 /// Returns the rows as a person reads them. A chosen one has a star.
@@ -183,7 +193,7 @@ fn closing_asks_about_what_a_person_still_drags(cx: &mut TestAppContext) {
     press(window, "w", cx);
     wait_for("move", cx, super::tools::is_chosen("move"));
     super::tools::begin_a_drag(window, cx);
-    wait_for("the drag", cx, super::tools::can_undo);
+    wait_for("the drag", cx, can_undo);
     act(window, "panel::CloseTab", cx);
     wait_id("unsaved-question", cx);
 }
@@ -398,6 +408,278 @@ fn a_click_in_the_view_counts_after_a_choice_in_the_tree(cx: &mut TestAppContext
     click_row("Sun", Modifiers::default(), window, cx);
     click("view", cx);
     wait_rows("island-gap.bsn *House Sun PointLight", cx);
+}
+
+fn can_redo(window: &Window) -> bool {
+    let redo = window.find_all("bar-redo");
+    redo.iter().any(|it| it.disabled() != Some(true))
+}
+
+/// Chooses the sun, then clicks on the house in the view, and presses a key before the engine said what that chose.
+fn quick(key: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_for("the sun", cx, |window| rows(window).contains("*Sun"));
+    click("view", cx);
+    press(window, key, cx);
+}
+
+#[gpui_kit::test]
+fn a_key_right_after_a_click_is_for_what_the_click_chose(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    // Nothing is chosen before.
+    click("view", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+
+    quick("delete", window, cx);
+    wait_rows("island-lazy.bsn Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+
+    quick(keys("cmd-d", "ctrl-d"), window, cx);
+    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+
+    quick(keys("cmd-c", "ctrl-c"), window, cx);
+    wait_so("the copy", cx, |cx| cx.read_from_clipboard().is_some());
+    quick(keys("cmd-v", "ctrl-v"), window, cx);
+    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+    quick(keys("cmd-x", "ctrl-x"), window, cx);
+    wait_rows("island-lazy.bsn Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun PointLight", cx);
+
+    // Undo comes behind what waits for the click. This copy leaves nothing to do again.
+    quick(keys("cmd-d", "ctrl-d"), window, cx);
+    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+    quick("delete", window, cx);
+    undo(window, cx);
+    wait_for("the step to do again", cx, can_redo);
+    let now = look(window, cx, rows).unwrap().replace('*', "");
+    assert_eq!(now, "island-lazy.bsn House House2 Sun PointLight");
+}
+
+#[gpui_kit::test]
+fn an_arrow_right_after_a_click_moves_what_the_click_chose(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("island-lazy.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, super::tools::is_chosen("move"));
+    quick("right", window, cx);
+    wait_for("the step", cx, can_undo);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_so("the file", cx, |_| {
+        fs::read_to_string(&file).unwrap().contains("translation")
+    });
+    let text = fs::read_to_string(&file).unwrap();
+    let (house, sun) = text.split_once("#Sun").unwrap();
+    assert!(house.contains("translation"), "{text}");
+    assert!(!sun.contains("translation"), "{text}");
+}
+
+/// What was pressed behind the key that did nothing does nothing either, but a save always saves.
+#[gpui_kit::test]
+fn nothing_goes_when_the_view_does_not_say_what_a_click_chose(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("island-numb.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island-numb.bsn House Sun *Sun2 PointLight", cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    undo(window, cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_words("The 3D view was too busy to say what you clicked on", cx);
+    wait_so("the save", cx, |_| {
+        fs::read_to_string(&file).unwrap().contains("#Sun2")
+    });
+    let now = look(window, cx, rows).unwrap().replace('*', "");
+    assert_eq!(now, "island-numb.bsn House Sun Sun2 PointLight");
+}
+
+/// The save shows that nothing waits any more.
+#[gpui_kit::test]
+fn a_key_long_after_an_unclear_click_takes_nothing_else(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("island-lazy-numb.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island-lazy-numb.bsn House Sun *Sun2 PointLight", cx);
+    click("view", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_so("the save", cx, |_| {
+        fs::read_to_string(&file).unwrap().contains("#Sun2")
+    });
+    press(window, "delete", cx);
+    wait_words("The 3D view was too busy to say what you clicked on", cx);
+    wait_rows("island-lazy-numb.bsn House Sun *Sun2 PointLight", cx);
+    // A new choice counts again, also of the row that is blue already.
+    click_row("Sun2", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island-lazy-numb.bsn House Sun *PointLight", cx);
+}
+
+/// The picture is an old one or not there, so nobody knows what is below the pointer.
+#[gpui_kit::test]
+fn a_click_on_a_dim_view_chooses_nothing_and_delete_says_so(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["other.bsn"]);
+    write(&folder.join("assets/island-waits.bsn"), TEXT).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    choose("island-waits.bsn", window, cx);
+    wait_rows("island-waits.bsn House Sun PointLight", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_rows("island-waits.bsn House *Sun PointLight", cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    wait_words("The 3D view was too busy to say what you clicked on", cx);
+    wait_rows("island-waits.bsn House *Sun PointLight", cx);
+}
+
+/// All of these wait for the click, and go together.
+#[gpui_kit::test]
+fn quick_keys_each_count_for_what_the_one_before_left(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    press(window, "delete", cx);
+    press(window, "delete", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House House2 House3 Sun PointLight", cx);
+    click("view", cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    press(window, keys("cmd-v", "ctrl-v"), cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    press(window, "delete", cx);
+    wait_rows("island-lazy.bsn House2 House3 Sun PointLight House", cx);
+}
+
+/// The step makes the desk slower than the view, so the copy comes after the answer about the click.
+#[gpui_kit::test]
+fn a_click_counts_more_than_a_copy_from_before_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy-behind.bsn", TEXT, cx);
+    step_and_copy(window, cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    wait_for("the copy alone", cx, |window| {
+        rows(window).replace('*', "") == "island-lazy-behind.bsn House2 Sun PointLight"
+    });
+}
+
+/// Chooses the house, moves it with a key and makes a copy.
+fn step_and_copy(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    click("view", cx);
+    press(window, keys("cmd-c", "ctrl-c"), cx);
+    wait_so("the answer about the click", cx, |cx| {
+        cx.read_from_clipboard().is_some()
+    });
+    press(window, "w", cx);
+    wait_for("move", cx, super::tools::is_chosen("move"));
+    press(window, "right", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+}
+
+/// The desk waits ten seconds for the step, and Delete would take the original meanwhile.
+#[gpui_kit::test]
+fn delete_behind_a_copy_that_takes_too_long_says_so(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-stuck.bsn", TEXT, cx);
+    step_and_copy(window, cx);
+    press(window, keys("cmd-v", "ctrl-v"), cx);
+    press(window, "delete", cx);
+    wait_words("The scene did not take it. Try again.", cx);
+    let now = look(window, cx, rows).unwrap();
+    assert!(now.contains("House"), "{now}");
+}
+
+#[gpui_kit::test]
+fn undo_behind_cut_takes_only_the_cut_back(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island-lazy.bsn House Sun *Sun2 PointLight", cx);
+    undo(window, cx);
+    wait_for("no copy", cx, |window| !rows(window).contains("Sun2"));
+    press(window, keys("cmd-shift-z", "ctrl-shift-z"), cx);
+    wait_for("the copy", cx, |window| rows(window).contains("Sun2"));
+    click("view", cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    undo(window, cx);
+    wait_for("the step to do again", cx, can_redo);
+    let now = |cx: &mut TestAppContext| look(window, cx, rows).unwrap().replace('*', "");
+    assert_eq!(now(cx), "island-lazy.bsn House Sun Sun2 PointLight");
+    undo(window, cx);
+    wait_for("no copy", cx, |window| !rows(window).contains("Sun2"));
+    press(window, keys("cmd-shift-z", "ctrl-shift-z"), cx);
+    wait_for("the copy", cx, |window| rows(window).contains("Sun2"));
+}
+
+#[gpui_kit::test]
+fn paste_right_behind_copy_has_the_new_text(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-c", "ctrl-c"), cx);
+    wait_so("the sun", cx, |cx| cx.read_from_clipboard().is_some());
+    click("view", cx);
+    press(window, keys("cmd-c", "ctrl-c"), cx);
+    press(window, keys("cmd-v", "ctrl-v"), cx);
+    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+}
+
+/// The person does not wait for the key before they go to another tab.
+#[gpui_kit::test]
+fn a_key_works_in_its_scene_also_when_another_tab_comes(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    quick("delete", window, cx);
+    go_to("other.bsn", window, cx);
+    wait_rows("other.bsn Hut", cx);
+    go_to("island-lazy.bsn", window, cx);
+    wait_rows("island-lazy.bsn Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn closing_asks_about_a_key_that_waits_for_a_click(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    quick("delete", window, cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+}
+
+#[gpui_kit::test]
+fn undo_is_heard_behind_the_very_first_edit(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    undo(window, cx);
+    wait_for("the step to do again", cx, can_redo);
+    wait_for("no copy", cx, |window| !rows(window).contains("House2"));
+}
+
+#[gpui_kit::test]
+fn a_row_chosen_right_behind_a_click_counts(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click("view", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island-lazy.bsn House *PointLight", cx);
+}
+
+/// The news about the click can overtake the answer to the choice that the app made itself before.
+#[gpui_kit::test]
+fn a_click_counts_after_a_choice_that_the_app_made(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-hush.bsn", TEXT, cx);
+    click("view", cx);
+    wait_rows("island-hush.bsn *House Sun PointLight", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island-hush.bsn House *House2 Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-hush.bsn House Sun PointLight", cx);
+    click("view", cx);
+    wait_rows("island-hush.bsn *House Sun PointLight", cx);
 }
 
 #[gpui_kit::test]
@@ -645,6 +927,35 @@ fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {
     // It comes back as it was.
     undo(window, cx);
     wait_rows("island.bsn House, hidden and locked *Sun PointLight", cx);
+}
+
+/// The view answers only after the key. What counts is the thing that the click chose, and not the one before it.
+#[gpui_kit::test]
+fn a_key_right_behind_a_click_asks_whether_that_thing_is_hidden(cx: &mut TestAppContext) {
+    const SAYS: &str = "Something that is selected is hidden here. Show it first.";
+    let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_rows("island-lazy.bsn House *Sun, hidden PointLight", cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    wait_rows("island-lazy.bsn Sun, hidden PointLight", cx);
+    undo(window, cx);
+    wait_rows("island-lazy.bsn House Sun, hidden PointLight", cx);
+
+    // Hide is for what the click chose too. Undo behind a key that did nothing changes no older work.
+    click_row("PointLight", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island-lazy.bsn House *Sun, hidden", cx);
+    click("view", cx);
+    press(window, "h", cx);
+    wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
+    click_row("Sun, hidden", Modifiers::default(), window, cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    undo(window, cx);
+    wait_words(SAYS, cx);
+    wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
 }
 
 /// A person who hid the door to look inside still wants to work on the house.

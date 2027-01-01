@@ -198,9 +198,12 @@ pub(super) fn row(
         })
         .on_mouse_down(MouseButton::Right, move |_, _, cx| {
             // The menu is about what is chosen.
-            if !is_chosen && let Some(thing) = thing {
+            if let Some(thing) = thing {
                 right.update(cx, |tree, cx| {
-                    if tree.can_choose(thing) {
+                    if is_chosen {
+                        // It is clear again what is chosen, also behind a click in a view that gave no answer.
+                        tree.tell(tree.chosen.clone(), cx);
+                    } else if tree.can_choose(thing) {
                         tree.choose(vec![thing], cx);
                     }
                 });

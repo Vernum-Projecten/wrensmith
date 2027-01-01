@@ -22,6 +22,7 @@ use wrensmith_link::message::PathInProject;
 
 use super::open::{OpenScenes, Opened, has_work, send_typed};
 use crate::bars::{self, Spot};
+use crate::engine::{Needs, in_order, in_order_with};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
@@ -85,6 +86,17 @@ impl Can {
             _ => None,
         }
     }
+
+    /// What the keys and the menus can do. What waits for a click can become a step, and only then the keys behind it
+    /// count too. The buttons do not light up for that moment.
+    fn heard(project: &Entity<Project>, cx: &App) -> Option<Self> {
+        let is_waiting = project.read(cx).engine().read(cx).is_waiting();
+        Self::of(project, cx).map(|can| Self {
+            save: is_waiting || can.save,
+            undo: is_waiting || can.undo,
+            redo: is_waiting || can.redo,
+        })
+    }
 }
 
 /// Whether an open scene is in the view.
@@ -95,7 +107,7 @@ pub(super) fn has_scene(project: &Entity<Project>, cx: &App) -> bool {
 /// Whether any open scene of the project has unsaved work.
 fn can_save_all(project: &Entity<Project>, cx: &App) -> bool {
     let engine = project.read(cx).engine().read(cx);
-    engine.scenes().read(cx).unsaved_now().next().is_some()
+    engine.is_waiting() || engine.scenes().read(cx).unsaved_now().next().is_some()
 }
 
 /// Says why a command can do nothing now.
@@ -120,7 +132,7 @@ pub(crate) fn follow<V: 'static>(
     let engine = project.read(cx).engine().clone();
     let scenes = engine.read(cx).scenes().clone();
     let look = || {
-        let can = |project: &_, cx: &App| (Can::of(project, cx), can_save_all(project, cx));
+        let can = |project: &_, cx: &App| (Can::heard(project, cx), can_save_all(project, cx));
         let last = Cell::new(can(project, cx));
         let project = project.clone();
         move |cx: &mut Context<V>| {
@@ -144,12 +156,14 @@ fn act(
 ) -> impl Fn(&mut App) + 'static {
     let project = project.clone();
     move |cx| {
-        let engine = project.read(cx).engine().read(cx);
-        let Some(scene) = engine.scene_in_view().cloned() else {
+        let engine = project.read(cx).engine().clone();
+        let Some(scene) = engine.read(cx).scene_in_view().cloned() else {
             return;
         };
-        let scenes = engine.scenes().clone();
-        scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
+        let scenes = engine.read(cx).scenes().clone();
+        in_order(&engine, Needs::TheOneBefore, cx, move |cx| {
+            scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
+        });
     }
 }
 
@@ -203,12 +217,14 @@ fn save_all(scenes: &Entity<OpenScenes>, window: &mut Window, cx: &mut App) {
 fn save_in_view(project: &Entity<Project>) -> impl Fn(&mut Window, &mut App) + 'static {
     let project = project.clone();
     move |window, cx| {
-        let engine = project.read(cx).engine().read(cx);
-        let Some(scene) = engine.scene_in_view().cloned() else {
+        let engine = project.read(cx).engine().clone();
+        let Some(scene) = engine.read(cx).scene_in_view().cloned() else {
             return;
         };
-        let scenes = engine.scenes().clone();
-        save(&scenes, &scene, window, cx);
+        let scenes = engine.read(cx).scenes().clone();
+        in_order_with(&engine, Needs::Nothing, window, cx, move |window, cx| {
+            save(&scenes, &scene, window, cx);
+        });
     }
 }
 
@@ -236,13 +252,16 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     project: &Entity<Project>,
     cx: &App,
 ) -> E {
-    let scenes = project.read(cx).engine().read(cx).scenes().clone();
+    let engine = project.read(cx).engine().clone();
     let element = element.when(can_save_all(project, cx), |it| {
         it.on_action(move |_: &SaveAll, window, cx| {
-            save_all(&scenes, window, cx);
+            let scenes = engine.read(cx).scenes().clone();
+            in_order_with(&engine, Needs::Nothing, window, cx, move |window, cx| {
+                save_all(&scenes, window, cx);
+            });
         })
     });
-    let Some(can) = Can::of(project, cx) else {
+    let Some(can) = Can::heard(project, cx) else {
         return element;
     };
     let save = save_in_view(project);

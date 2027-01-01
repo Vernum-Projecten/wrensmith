@@ -11,6 +11,7 @@
 //! - `blame`: which scene ends it
 //! - `ended`: what happens then
 //! - `folder`: the folder that it gets, and what happens when that is not there
+//! - `order`: what waits until it says what a click chose
 //! - `problems`: what it says about the scenes
 //! - `process`: the program, from its start to its end
 //! - `running`: how the app joins it, listens to it and lets it go
@@ -26,6 +27,7 @@ mod blame;
 mod closed;
 mod ended;
 mod folder;
+mod order;
 mod problems;
 mod process;
 mod running;
@@ -62,6 +64,7 @@ use viewing::Viewing;
 
 pub(crate) use apart::Apart;
 pub(crate) use folder::LacksTheFolder;
+pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
@@ -95,6 +98,7 @@ pub(crate) struct Engine {
     /// What the data folder has of that, for every scene.
     kept_apart: BTreeMap<PathInProject, HiddenOrLocked>,
     unsaved_apart: Unsaved,
+    row: order::Row,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -169,6 +173,7 @@ impl Engine {
             apart: BTreeMap::new(),
             kept_apart: BTreeMap::new(),
             unsaved_apart: Unsaved::new(),
+            row: order::Row::default(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),

@@ -52,8 +52,14 @@ pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     say_not_changed(not_changed(error), cx);
 }
 
+/// Nobody knows what the person clicked on.
+pub(crate) const CLICK_UNCLEAR: Text = Text::new("scene.not_changed.click_unclear");
+
+/// What came before a key took too long.
+pub(crate) const TOO_SLOW: Text = Text::new("scene.not_changed.try_again");
+
 /// Says in the corner why nothing was changed.
-pub(super) fn say_not_changed(why: SharedString, cx: &mut App) {
+pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {
     let message = Message {
         topic: Topic::NotChanged,
         kind: NotificationType::Error,

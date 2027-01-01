@@ -15,6 +15,7 @@ use gpui_kit::{
 use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
 use super::view::SceneView;
+use crate::engine::{Needs, in_order};
 
 /// What the engine believes about the pointer and the keys.
 #[derive(Debug, Default)]
@@ -80,6 +81,8 @@ impl SceneView {
             }
         } else if let Some(press) = self.held.drag.take() {
             scenes.drag_ends(press);
+            self.engine
+                .update(cx, |engine, cx| engine.click_goes(&self.scene, cx));
         }
     }
 
@@ -259,6 +262,12 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                     view.snap(event.modifiers, cx);
                     view.held.modifiers = event.modifiers;
                     view.press(event.button, true, cx);
+                } else if event.button == MouseButton::Left {
+                    // The engine never hears of a click on an old picture.
+                    let (engine, scene) = (view.engine.clone(), view.scene.clone());
+                    in_order(&view.engine, Needs::Nothing, cx, move |cx| {
+                        engine.update(cx, |engine, cx| engine.click_is_lost(scene, cx));
+                    });
                 }
             });
         }

@@ -1496,6 +1496,8 @@ scene:
   not_changed:
     title: "Nothing was changed"
     try_again: "The scene did not take it. Try again."
+    # After a key that came right behind a click.
+    click_unclear: "The 3D view was too busy to say what you clicked on. Click on it again."
   save_all: "Save all"
   # Why a command can do nothing now.
   no_scene: "Open a scene first."

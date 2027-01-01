@@ -29,7 +29,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 
-use crate::engine::{Apart, Engine};
+use crate::engine::{Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::pieces::muted;
@@ -442,9 +442,12 @@ impl SceneTree {
 
     fn tell(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
         self.chosen.clone_from(&things);
-        if let Some(scene) = &self.scene {
-            self.engine
-                .update(cx, |engine, cx| engine.select(scene, things, cx));
+        if let Some(scene) = self.scene.clone() {
+            let engine = self.engine.clone();
+            // The later choice counts, also when a click in the view has no answer yet.
+            in_order(&self.engine, Needs::Nothing, cx, move |cx| {
+                engine.update(cx, |engine, cx| engine.select(&scene, things, cx));
+            });
         }
     }
 }
@@ -501,8 +504,10 @@ impl Render for SceneTree {
                 .border_color(cx.theme().warning)
                 .child(LiveRegion::new("why", why).assertive())
         });
+        let can_be_chosen = |scene| self.engine.read(cx).can_be_chosen(scene);
+        let has_things = !self.chosen.is_empty() || self.scene.as_ref().is_some_and(can_be_chosen);
         things::handle_clipboard(panel, &self.project, cx)
-            .when(!self.chosen.is_empty(), |panel| {
+            .when(has_things, |panel| {
                 let rename = commands::hears(&this, Self::begin_to_rename);
                 let delete = commands::hears(&this, |this, _, cx| this.delete(cx));
                 let (rename_too, delete_too) = (rename.clone(), delete.clone());
