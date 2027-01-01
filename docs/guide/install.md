@@ -22,8 +22,9 @@ To make games you also need Rust and a few tools. The app looks which ones you h
 2. Open Wrensmith there. The first time, macOS
    [asks whether you are sure](https://support.apple.com/en-us/102445), because the app comes from the internet.
 
-Apple looked at each version, so macOS does not say that it cannot check the app. When it does say that, you have
-another file. Delete it, and download it again from our page.
+Apple looked at each version, so the question also says "Apple checked it for malicious software and none was detected".
+When macOS says something else, such as that it cannot check the app, you have another file. Delete it, and download it
+again from our page.
 
 An app that still runs from the `.dmg` cannot update itself. Move it to Applications first.
 
@@ -54,8 +55,8 @@ Open the `.deb` with a double-click, or install it in a terminal:
 sudo apt install ./wrensmith_*_amd64.deb
 ```
 
-The software window can say that the file comes from somebody it does not know. That is right, because it does not come
-from Ubuntu or Debian. The app tells you when there is a new `.deb`, and you install that in the same way.
+The software window shows little about the file, and can say that it comes from somebody it does not know. That is
+right, because it does not come from Ubuntu or Debian. The app tells you when there is a new `.deb`, and you install that in the same way.
 
 ## Another Linux
 
