@@ -1426,8 +1426,9 @@ Read on 29 December 2026 in Ollama's documentation. Nothing was run.
 
 ## Signing on Windows
 
-Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
-Nothing is set up.
+Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. Nothing is set up.
+[Issue 31](https://github.com/Vernum-Projecten/wrensmith/issues/31) has the advice, more sellers with their
+prices, and the answers for the form of SignPath.
 
 Signing puts a proven name on a program. Windows then shows who made it, and that nobody
 changed it. SmartScreen also looks at how often a program or its maker was seen before.
@@ -1436,8 +1437,9 @@ changed it. SmartScreen also looks at how often a program or its maker was seen 
 | --- | --- | --- | --- |
 | [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), MSIX package | Free, Microsoft signs | Worldwide | No warning |
 | [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) from Microsoft | About $9.99 a month | Organisations in the EU and several other countries. Private persons only in the USA and Canada | Can warn |
-| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released. The foundation is shown as the maker | Not stated there |
-| Normal (OV) certificate | $150 to $300 a year | Worldwide | Can warn |
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released and that others know. The foundation is shown as the maker | Not stated there |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | €49 a year | Private persons. It shows "Open Source Developer" and the name | Can warn |
+| Normal (OV) certificate | $150 to $700 a year | Worldwide | Can warn |
 | Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
 | No signature | Free | Everyone | Strong warning |
 
@@ -1456,6 +1458,14 @@ A warning goes away as more people install the program. Microsoft
 this can take several weeks and hundreds of installs, with no exact number. Signing every
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
+
+More facts of 1 January 2027:
+
+- SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
+- A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
+- [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
+  is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
+  that somebody just built. Our signature does not change that.
 
 ## Licences of the libraries
 
@@ -2471,6 +2481,19 @@ has the decision.
   <https://bevy.org/learn/errors/b0004/>
 - The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
   not show within 4 seconds. So only one of our tests uses the real watcher.
+- A watcher can lose changes, and each system says that the program then has to look at everything again: macOS with
+  `kFSEventStreamEventFlagMustScanSubDirs` (`FSEvents.h` of the SDK), Linux with `IN_Q_OVERFLOW`
+  ([inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html)). Bevy does not do that. Looked at on 2027-01-01:
+  - `notify` 8.2.2, which Bevy 0.20.1 uses, hands both on as an event of the kind `Other` with `Flag::Rescan`.
+    [`file_watcher.rs`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/file/file_watcher.rs)
+    passes over that kind, and `AssetSourceEvent` has none for it. The main branch of Bevy does the same.
+  - On Windows that version makes no such event for a full buffer
+    ([#1092](https://github.com/notify-rs/notify/issues/1092)). `notify` 9 does.
+  - We let every event on macOS arrive with that flag, with a changed copy of `notify`. Our loader then showed no change
+    in 241 seconds, and with the events as they are it took 1.4 seconds.
+- A busy Mac is also late without that flag. With `notify` 8.2.2, macOS 27.2 and a load of one minute between 14 and 50 on 2027-01-01,
+  one file was swapped every 8 seconds, 25 times. In 3 of these times nothing came, and in the others the first news
+  took up to 7 seconds. The flag never came. News can belong to an earlier swap, so this does not say which ones were lost.
 - Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
   <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
 
