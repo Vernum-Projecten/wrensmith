@@ -26,7 +26,7 @@ use crate::process::tests::{folders, start_app};
 use crate::theme::{InterfaceSize, Look, set_look, title_bar_height};
 use crate::window::single::{Single, needs};
 use crate::window::{largest_frame, make_room, smallest};
-use crate::{About, CloseWindow, EditorSettings};
+use crate::{About, CloseWindow, EditorSettings, MainWindow};
 
 fn saved(around: &Path) -> WindowPlaces {
     WindowFile::new(&folders(around)).read().unwrap()
@@ -390,6 +390,28 @@ fn a_window_fits_on_the_screen_that_is_there(cx: &mut TestAppContext) {
             "never below the smallest"
         );
     });
+}
+
+/// The app raises a size that is too small, so it has to leave the smallest one as it is.
+#[gpui_kit::test]
+fn the_smallest_window_opens_again_with_the_same_size(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let wanted = MainWindow::smallest_size();
+    let bounds_then = rect(200., 220., wanted.width.into(), wanted.height.into());
+    save(
+        around.path(),
+        &Which::Main,
+        bounds_then,
+        WindowMode::Normal,
+        cx,
+    );
+    let before = saved(around.path());
+    let window = start_app(around.path(), cx);
+    assert_eq!(bounds(window, cx).size, wanted);
+    cx.simulate_window_resize(window, wanted);
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    assert_eq!(saved(around.path()), before);
 }
 
 #[gpui_kit::test]

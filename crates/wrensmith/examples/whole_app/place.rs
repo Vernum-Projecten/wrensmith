@@ -75,7 +75,9 @@ pub(crate) fn open(resizes: bool) {
         cx.spawn(async move |cx: &mut AsyncApp| {
             let mut place = until_still(cx).await;
             if resizes && let Some(first) = place {
-                let small = size(px(820.), px(520.));
+                // Nobody can make it smaller than the smallest size. In CI no window manager holds to that.
+                let more = size(px(20.), px(20.));
+                let small = wrensmith::MainWindow::smallest_size() + more;
                 cx.update(|cx| {
                     for window in cx.windows() {
                         drop(window.update(cx, |_, window, _| window.resize(small)));
