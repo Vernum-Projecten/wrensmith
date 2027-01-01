@@ -216,9 +216,11 @@ impl Render for SceneView {
         let engine = self.engine.read(cx);
         let has_handles = is_live && engine.tool(&self.scene).is_some();
         let tools = has_handles.then(|| engine.tools());
-        let card = self.card(window, cx);
-        let file = self.about_the_file(window, cx);
-        let hidden = self.about_the_hidden(window, cx);
+        // Two of them would cover a small view.
+        let line = self
+            .about_the_file(window, cx)
+            .or_else(|| self.about_the_hidden(window, cx));
+        let card = self.card(line.is_some(), window, cx);
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
@@ -256,8 +258,7 @@ impl Render for SceneView {
                     .bottom_0()
                     .left_0()
                     .w_full()
-                    .children(hidden)
-                    .children(file),
+                    .children(line),
             );
         v_flex()
             .relative()

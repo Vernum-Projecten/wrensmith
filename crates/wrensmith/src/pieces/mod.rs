@@ -37,6 +37,9 @@ const TIP: f32 = 20.;
 /// A window with less room than this, in root sizes, is tight.
 const TIGHT: f32 = 40.;
 
+/// The most room that a [`line`] in a tight window takes, in root sizes.
+pub(crate) const LINE: f32 = 3.75;
+
 /// Makes the words of a tip, which continue on the next line when they are long.
 pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
     Tooltip::new(words.into()).max_w(rems(TIP))
