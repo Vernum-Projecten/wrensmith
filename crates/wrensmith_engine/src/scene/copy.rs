@@ -107,6 +107,19 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[Thing
     });
 }
 
+/// Makes some things of the copy again, because a file that they need was read. Returns false when no copy is in the
+/// view.
+pub(super) fn make_again(world: &mut World, things: &[ThingId]) -> bool {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        let Some(now) = &copy.now else {
+            return false;
+        };
+        shown::make_again(world, &now.path, &now.document, things);
+        world.resource_mut::<Redraw>().ask();
+        true
+    })
+}
+
 /// Takes a piece of a scene, and shows it when it is the last one. After a piece that is missing, the app has to
 /// begin anew.
 pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Refusal> {

@@ -3,6 +3,9 @@
 
 //! The app holds the scene, and the view follows a copy of it.
 
+use std::fs;
+use std::time::Instant;
+
 use bevy::ecs::entity::Entity;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
@@ -14,9 +17,10 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
-use crate::desk::{Desk, Outcome, Room, scene};
+use crate::desk::{Desk, LONG, Outcome, Room, scene};
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
 /// The side of the app: a scene with its list of undo, and the version that the engine has.
 pub(super) struct Held {
@@ -234,5 +238,21 @@ fn the_view_is_empty_after_its_project_closed() -> Outcome {
     let change = held.duplicate_first();
     let other = Err(AskError::Refused(Refusal::OtherVersion));
     assert_eq!(desk.ask(change).map(drop), other);
+    Ok(())
+}
+
+/// Another thread reads it, and the thing that starts from it is made when it is there.
+#[test]
+fn a_scene_in_the_scene_of_the_app_is_shown_when_it_is_read() -> Outcome {
+    let room = Room::with("")?;
+    let nest = room.file().with_file_name("nest.bsn");
+    fs::write(nest, format!("#Egg {TRANSFORM}"))?;
+    let mut desk = room.start_empty()?;
+    Held::new(&format!("#Top {TRANSFORM} {CHILDREN} [ :\"nest.bsn\" ]"))?.show(&mut desk)?;
+    let start = Instant::now();
+    while names(&mut desk) != ["Egg", "Top"] {
+        assert!(start.elapsed() < LONG, "only {:?}", names(&mut desk));
+        desk.round();
+    }
     Ok(())
 }

@@ -12,7 +12,7 @@ use wrensmith_project::ProjectPath;
 use wrensmith_scene::{Changes, OpenScene, ThingId};
 
 use super::problems::Problems;
-use super::shown;
+use super::{copy, shown};
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
@@ -91,6 +91,9 @@ pub(crate) fn show_open(world: &mut World, path: &PathInProject) -> bool {
 
 /// Makes some things of the scene in the view again, because a file that they need was read.
 pub(super) fn show_again(world: &mut World, things: &[ThingId]) {
+    if copy::make_again(world, things) {
+        return;
+    }
     world.resource_scope(|world, scenes: Mut<Scenes>| {
         let shown = scenes.shown.as_ref().and_then(|path| scenes.get(path));
         if let Some(opened) = shown {
