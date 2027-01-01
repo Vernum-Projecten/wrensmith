@@ -569,7 +569,13 @@ mod bar {
         let before = shown(window, cx);
         let mut wanted = before.iter().filter(|row| !row.is_grey);
         let mut reached = 0;
-        let seen = walk(window, cx);
+        // Nothing in the menu can do something, such as in Add without a scene. Then the keys choose nothing.
+        let seen = if before.iter().all(|row| row.is_grey) {
+            assert_eq!(chosen(window, cx), None);
+            Vec::new()
+        } else {
+            walk(window, cx)
+        };
         assert!(
             seen.iter().eq(wanted.by_ref().map(|row| &row.name)),
             "{seen:?}"

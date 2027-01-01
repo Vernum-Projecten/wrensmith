@@ -381,8 +381,12 @@ impl OpenScenes {
                 let goes_on = this.update(cx, |this, cx| {
                     if matches!(new, News::Dragged | News::DragOver) {
                         // Only after a look the desk says that there is more.
-                        this.dragged = news.dragged();
-                        cx.notify();
+                        let now = news.dragged();
+                        // Every click is a drag for the desk, and mostly one that moved nothing.
+                        if this.dragged != now {
+                            this.dragged = now;
+                            cx.notify();
+                        }
                     } else {
                         this.hear(new, cx);
                     }

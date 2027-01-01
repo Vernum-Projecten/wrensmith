@@ -10,7 +10,8 @@ use std::time::Duration;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     Event, ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
-    ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, ThingMove, ThingNumber, Undo,
+    ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, Select, SelectHow, SelectWhat,
+    ThingMove, ThingNumber, Undo,
 };
 use wrensmith_scene::{Author, Broken, Command, CommandError, Edit};
 
@@ -70,6 +71,39 @@ fn the_engine_follows_each_edit() -> Outcome {
     engine.wait_for(Some(&app.text()))?;
     app.throw_away()?;
     engine.wait_for(None)
+}
+
+/// A person adds something, and the app selects it as soon as the desk answers.
+#[test]
+fn the_engine_has_a_new_thing_before_the_answer_comes() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    let app = place.start()?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    for round in 0..20 {
+        // The desk has more to do than this one, and the engine can still take all of it at once.
+        let mut edits: Vec<_> = (0..8)
+            .map(|_| {
+                let edit = SceneEdit::Duplicate { things: vec![DOOR] };
+                app.project.ask(command(scene(), vec![edit]))
+            })
+            .collect();
+        let edited = edits.remove(0).wait()?;
+        let select = Select {
+            scene: scene(),
+            what: SelectWhat::Things(edited.things.clone()),
+            how: SelectHow::Only,
+        };
+        let selected = engine.app.ask(select, LONG).wait();
+        let selected = selected.map(|it| it.things);
+        assert_eq!(selected, Ok(edited.things), "{round}");
+        for edit in edits {
+            edit.wait()?;
+        }
+        engine.wait_for(Some(&app.text()))?;
+    }
+    Ok(())
 }
 
 /// The engine runs the code of the game, so it can end in the middle of everything.

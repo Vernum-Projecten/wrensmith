@@ -4,7 +4,7 @@
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
 use gpui_kit::Context;
-use wrensmith_link::app::{AskError, Engine as Link};
+use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
     ChangeView, HandleTool, PathInProject, Select, SelectHow, SelectWhat, ThingNumber, ViewChange,
     ViewState,
@@ -28,25 +28,45 @@ impl Engine {
         has_handles.then_some(self.viewing.tool)
     }
 
-    /// Takes another tool. The engine says when it has it.
-    pub(crate) fn take_tool(&self, tool: HandleTool) {
-        if let Stage::Runs(running) = &self.stage {
-            ask_for(tool, &running.link);
-        }
+    /// Takes another tool. It counts at once, because the next key can come before the engine answers.
+    pub(crate) fn take_tool(&mut self, tool: HandleTool, cx: &mut Context<Self>) {
+        let Stage::Runs(running) = &self.stage else {
+            return;
+        };
+        let answer = ask_for(tool, &running.link);
+        self.viewing.tool = tool;
+        self.tools_asked = self.tools_asked.saturating_add(1);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            drop(this.update(cx, |this, cx| {
+                this.tools_asked = this.tools_asked.saturating_sub(1);
+                if let Ok(state) = answer {
+                    this.hear_of_the_view(&state, cx);
+                }
+            }));
+        })
+        .detach();
     }
 
     /// Gives a new engine the tool of the one before.
     pub(super) fn give_tool(&self, link: &Link) {
         if self.viewing.tool != HandleTool::default() {
-            ask_for(self.viewing.tool, link);
+            ask_for(self.viewing.tool, link).let_go();
         }
     }
 
     /// Notes how the view stands. While the camera moves this comes with every picture, and mostly nothing of it
     /// is new here.
     pub(super) fn hear_of_the_view(&mut self, state: &ViewState, cx: &mut Context<Self>) {
+        // What it said before it heard of the newest tool is old.
+        let is_old = self.tools_asked > 0;
         let now = Viewing {
-            tool: state.tool,
+            tool: if is_old {
+                self.viewing.tool
+            } else {
+                state.tool
+            },
             is_flat: state.is_flat,
         };
         if self.viewing != now {
@@ -118,7 +138,7 @@ impl Engine {
     }
 }
 
-fn ask_for(tool: HandleTool, link: &Link) {
+fn ask_for(tool: HandleTool, link: &Link) -> Pending<ViewState> {
     let changes = vec![ViewChange::Tool(tool)];
-    link.ask(ChangeView { changes }, ANSWERS).let_go();
+    link.ask(ChangeView { changes }, ANSWERS)
 }

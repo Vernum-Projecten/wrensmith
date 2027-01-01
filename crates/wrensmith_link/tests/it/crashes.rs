@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, MeetError, News, Pulse};
-use wrensmith_link::message::{Input, Loaded, PixelSize, ViewSize};
+use wrensmith_link::message::{Input, PixelSize, ViewSize};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::{Game, scene, show};
@@ -107,6 +107,7 @@ fn is_hanging(engine: &Engine) -> bool {
 #[cfg(unix)]
 #[test]
 fn an_engine_that_the_system_stopped_is_silent_and_goes_on_later() -> Outcome {
+    use wrensmith_link::message::Loaded;
     let pulse = Pulse {
         every: Duration::from_millis(5),
         patience: Duration::from_millis(500),

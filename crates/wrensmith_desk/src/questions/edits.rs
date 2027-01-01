@@ -63,6 +63,7 @@ impl Editing {
                 return None;
             }
             Some(Ok(edited)) => {
+                room.tell_the_view();
                 self.reply.give(edited);
                 return None;
             }

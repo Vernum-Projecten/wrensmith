@@ -116,7 +116,8 @@ pub(super) fn handle<E: InteractiveElement>(
             if this.held.is_busy() {
                 cx.propagate();
             } else {
-                this.engine.read(cx).take_tool(tool.does);
+                this.engine
+                    .update(cx, |engine, cx| engine.take_tool(tool.does, cx));
             }
         });
         element.on_boxed_action(tool.action.as_ref(), move |_, window, cx| {
@@ -141,7 +142,8 @@ pub(super) fn bar(now: HandleTool, cx: &Context<SceneView>) -> impl IntoElement 
             .aria_selected(is_chosen)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                this.engine.read(cx).take_tool(tool.does);
+                this.engine
+                    .update(cx, |engine, cx| engine.take_tool(tool.does, cx));
                 if !event.is_keyboard() {
                     // The next key belongs to the view.
                     this.focus.focus(window, cx);

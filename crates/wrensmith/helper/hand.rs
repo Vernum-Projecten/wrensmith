@@ -7,7 +7,7 @@
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
+    PathInProject, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
 };
 
 /// The thing that each click selects.
@@ -56,11 +56,6 @@ impl Hand {
                 }
                 self.tell(None, link)?;
                 reply.give(self.state);
-            }
-            FromApp::Asked(Asked::Select(question, reply)) => {
-                if let SelectWhat::Things(things) = question.what {
-                    reply.give(Selection::new(things));
-                }
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);
