@@ -6,7 +6,8 @@
 Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1. The owner decided on
 2026-12-30 that it is code of our own ([ADR 0041](0041-no-jackdaw.md)). `wrensmith_scene` has the commands and the list for scenes, and
 [ADR 0042](0042-scene-document.md) says how. [ADR 0048](0048-scenes-in-the-app.md) changed point 2 on
-2026-12-30: the app runs them, and the engine does no more. `wrensmith_desk` does it for every scene that the app opens, and no screen edits one yet.
+2026-12-30: the app runs them, and the engine does no more. `wrensmith_desk` does it for every scene that the app opens.
+Since 2027-01-01 the 3D view edits scenes this way, for 0.2.0.
 
 ## Context
 
