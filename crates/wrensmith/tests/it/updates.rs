@@ -581,9 +581,11 @@ fn the_buttons_stay_below_a_long_problem_in_large_text(cx: &mut TestAppContext) 
         assert!(button.bottom() <= px(484.), "{id} is at {button:?}");
     }
     let before = place("why", cx);
-    press(window, "pagedown", cx);
-    step(cx);
-    assert!(place("why", cx).top() < before.top(), "the words scroll");
+    // The dialog can take the focus a moment after its words are there.
+    wait_so("the words scroll", cx, |cx| {
+        press(window, "pagedown", cx);
+        place("why", cx).top() < before.top()
+    });
 }
 
 /// Somebody who can put a file in the place of ours is the one that we have to hear of.

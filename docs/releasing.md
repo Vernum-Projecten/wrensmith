@@ -61,7 +61,7 @@ number from 1 to 999. Only a version that ends with 0 has them: a repair such as
 A version is three numbers, such as 0.1.0. The first two go up to 255, and the third stays below 50,000. A trial has 0.0.N.
 
 Windows compares three numbers and no words. So a test version has another number there, at the end of the version
-before it, which [number.rs](../crates/wrensmith/build/number.rs) makes:
+before it, which `crates/wrensmith/build/number.rs` makes:
 
 | Version | For Windows |
 | --- | --- |
