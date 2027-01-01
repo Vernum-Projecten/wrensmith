@@ -20,11 +20,14 @@ pub(crate) mod words;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, Global, SharedString, Window};
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext, Entity, Global, SharedString, Subscription, Window,
+};
 use wrensmith_project::Folders;
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::trust::TrustFile;
 
+use crate::language::LanguageChanged;
 use crate::menus::Menus;
 use crate::project::Project;
 use open::Opened;
@@ -50,6 +53,7 @@ pub(crate) struct Projects {
     /// What the menus show now, so that they only change when that does.
     listed: Option<Vec<lists::Listed>>,
     home: Option<PathBuf>,
+    _language: Subscription,
 }
 
 #[derive(Clone)]
@@ -85,7 +89,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
     if let Some(TheProjects(projects)) = cx.try_global::<TheProjects>() {
         return projects.clone();
     }
-    let projects = cx.new(|_| Projects {
+    let projects = cx.new(|cx| Projects {
         files: None,
         recent: Recent::NoHome,
         read_after: 0,
@@ -95,6 +99,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
         stopped_build: None,
         listed: None,
         home: None,
+        _language: cx.observe_global::<LanguageChanged>(Projects::language_changed),
     });
     cx.set_global(TheProjects(projects.clone()));
     projects

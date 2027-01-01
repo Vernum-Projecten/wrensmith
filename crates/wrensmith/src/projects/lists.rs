@@ -155,6 +155,13 @@ pub(crate) fn is_missing(place: Option<ProjectPlace>) -> bool {
 }
 
 impl Projects {
+    /// Writes the lists outside the window again, which hold their words.
+    pub(super) fn language_changed(&mut self, cx: &mut Context<Self>) {
+        if self.listed.take().is_some() {
+            self.show_lists(cx);
+        }
+    }
+
     /// Brings the menus up to date with the list.
     pub(super) fn show_lists(&mut self, cx: &mut Context<Self>) {
         let listed = listed(&self.recent);
@@ -167,7 +174,12 @@ impl Projects {
         cx.defer(move |cx| {
             show_in_menu(&listed, cx);
             match SYSTEM {
-                OperatingSystem::Mac => show_in_dock(&listed, cx),
+                OperatingSystem::Mac => {
+                    let items = for_the_dock(&listed);
+                    #[cfg(test)]
+                    tests::note(&items, cx);
+                    cx.set_dock_menu(items);
+                }
                 OperatingSystem::Windows => {
                     let entries = for_the_jump_list(&listed);
                     let entries = entries.into_iter().map(|one| [one].into_iter().collect());
@@ -177,7 +189,10 @@ impl Projects {
                     //
                     // Windows says which ones the person took out of its list, and refuses a
                     // list that has them again.
-                    let removed = cx.update_jump_list(beginnings(), entries);
+                    let items = beginnings();
+                    #[cfg(test)]
+                    tests::note(&items, cx);
+                    let removed = cx.update_jump_list(items, entries);
                     let task = cx.spawn(async move |cx| {
                         for folder in removed.await.into_iter().flatten() {
                             cx.update(|cx| {
@@ -217,10 +232,6 @@ fn show_in_menu(listed: &[Listed], cx: &mut App) {
             }
         }
     });
-}
-
-fn show_in_dock(listed: &[Listed], cx: &App) {
-    cx.set_dock_menu(for_the_dock(listed));
 }
 
 fn for_the_dock(listed: &[Listed]) -> Vec<MenuItem> {
@@ -278,11 +289,41 @@ pub(crate) fn last_place(recent: &Recent) -> Option<&Path> {
 mod tests {
     use std::path::PathBuf;
 
-    use gpui_kit::{Action, MenuItem, TestAppContext, VisualTestContext};
+    use gpui_kit::{Action, App, Global, MenuItem, TestAppContext, VisualTestContext};
 
     use super::{Listed, OpenRecent, WISHES, beginnings, for_the_dock, for_the_jump_list};
     use crate::MainWindow;
     use crate::opening::OpenProject;
+
+    /// The words that the Dock menu or the jump list got last. GPUI's stand-in for the system keeps neither.
+    struct Shown(Vec<String>);
+
+    impl Global for Shown {}
+
+    /// Notes what the system gets, right before it gets it.
+    pub(super) fn note(items: &[MenuItem], cx: &mut App) {
+        let words = items.iter().filter_map(|item| match item {
+            MenuItem::Action { name, .. } => Some(name.to_string()),
+            _ => None,
+        });
+        cx.set_global(Shown(words.collect()));
+    }
+
+    /// Linux has no such list, and a release does not have the test language.
+    #[cfg(all(debug_assertions, any(target_os = "macos", windows)))]
+    #[gpui_kit::test]
+    fn the_dock_and_the_jump_list_follow_the_language_at_once(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        crate::process::tests::start_app(around.path(), cx);
+        let shown = |cx: &mut TestAppContext| cx.read(|cx| cx.global::<Shown>().0.clone());
+        assert_eq!(shown(cx), ["New project…", "Open project…"]);
+        cx.update(|cx| crate::language::set_language("en-XA", cx))
+            .unwrap();
+        cx.run_until_parked();
+        let new = shown(cx);
+        assert_eq!(new.len(), 2, "{new:?}");
+        assert!(new.iter().all(|words| words.starts_with('[')), "{new:?}");
+    }
 
     fn listed(folder: &str, name: &'static str, is_missing: bool) -> Listed {
         Listed {

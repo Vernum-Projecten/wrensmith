@@ -330,8 +330,7 @@ fn a_new_project_goes_into_the_folder_that_was_chosen(cx: &mut TestAppContext) {
     start(&desk, cx);
     click("new-project", cx);
     click("choose", cx);
-    let answer = chosen.clone();
-    cx.simulate_path_prompt_response(move |_| Some(vec![answer]));
+    choose_in_the_dialog(&chosen, cx);
     wait_words("بازی", cx);
     wait_for("the button", cx, |window| {
         window

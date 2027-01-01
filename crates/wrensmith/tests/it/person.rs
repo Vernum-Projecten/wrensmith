@@ -268,9 +268,15 @@ pub(crate) fn act(window: AnyWindowHandle, name: &str, cx: &mut TestAppContext) 
 pub(crate) fn open_folder(folder: &Path, cx: &mut TestAppContext) {
     let home = wait_id("home", cx);
     act(home, "wrensmith::OpenProject", cx);
-    let folder = folder.to_owned();
-    cx.simulate_path_prompt_response(move |_| Some(vec![folder]));
+    choose_in_the_dialog(folder, cx);
     cx.run_until_parked();
+}
+
+/// Answers the dialog of the system. It comes when the app has a window in front.
+pub(crate) fn choose_in_the_dialog(path: &Path, cx: &mut TestAppContext) {
+    wait_so("the dialog", cx, |cx| cx.did_prompt_for_paths());
+    let path = path.to_owned();
+    cx.simulate_path_prompt_response(move |_| Some(vec![path]));
 }
 
 /// Returns the items of the File menu, also those in "Open recent".

@@ -331,8 +331,7 @@ fn a_question_has_the_start_screen_and_not_another_project(cx: &mut TestAppConte
     let one = wait_id("project", cx);
     wait_so("one window", cx, |cx| cx.windows().len() == 1);
     act(one, "wrensmith::OpenProject", cx);
-    let second = folders[1].clone();
-    cx.simulate_path_prompt_response(move |_| Some(vec![second]));
+    choose_in_the_dialog(&folders[1], cx);
     let asks = wait_id("trust", cx);
     assert_ne!(asks, one);
     // The start screen came for the question only.

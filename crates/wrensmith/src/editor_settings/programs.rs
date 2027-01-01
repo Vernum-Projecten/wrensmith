@@ -15,9 +15,9 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, prelude::FluentBuilder, rems,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
+    prelude::FluentBuilder, rems,
 };
 use wrensmith_build::computer::{Part, State, WhyUnknown};
 use wrensmith_process::{FindError, Program};
@@ -28,6 +28,7 @@ use super::row::{problem, put_back};
 use crate::language::Text;
 use crate::pieces::button;
 use crate::preferences::{self, Edit, Name};
+use crate::window::chooser;
 use crate::{computer, projects, tasks, tools};
 
 /// The two programs, by their name in a terminal.
@@ -108,23 +109,16 @@ impl Programs {
 
     /// Asks the system for the file of a program.
     fn choose(&mut self, setting: Name, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(Text::new("editor_settings.choose_file").into()),
-        });
+        let button = Text::new("editor_settings.choose_file");
+        let chosen = chooser::ask_for_file(button, cx);
         self.asks = Some(cx.spawn_in(window, async move |this, cx| {
-            let (words, file) = match chosen.await {
-                Ok(Ok(Some(files))) => {
-                    let file = files.first().and_then(|file| FullPath::new(file));
-                    (Text::new("editor_settings.not_as_text"), file)
-                }
+            let (words, file) = match chosen.recv().await {
+                Ok(Ok(Some(file))) => (
+                    Text::new("editor_settings.not_as_text"),
+                    FullPath::new(&file),
+                ),
                 Ok(Ok(None)) | Err(_) => return,
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, "the system shows no dialog for a file");
-                    (Text::new("editor_settings.no_dialog"), None)
-                }
+                Ok(Err(chooser::NoDialog)) => (Text::new("editor_settings.no_dialog"), None),
             };
             // Fails when the window closed.
             drop(this.update_in(cx, |_, window, cx| match (file, setting) {

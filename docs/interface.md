@@ -583,9 +583,13 @@ stand there, with a tooltip.
   connected. "…" has "Remove from the list", which touches no file of the project.
 - File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The Dock and the jump
   list also have "New project…" and "Open project…", which come to the front and do the same as in the File menu. When
-  a question is open at that moment, it stays in front of the page for a new project and keeps the keyboard. The jump
-  list cannot mark a missing one. It still stands there, and opening it says what is wrong. When you remove one from
-  the jump list, it also leaves the list of the app, because Windows refuses a list that brings it back at once.
+  a question is open at that moment, it stays in front of the page for a new project and keeps the keyboard. Both have
+  the words of a new language at once. There is one dialog for a folder at a time, and one for a file, such as Git in
+  the editor settings: when you ask again, the open one comes to the front, and what you choose goes to the place
+  where you asked last and that you did not leave. On Linux the dialog belongs to the desktop, which decides whether
+  it comes to the front. The jump list cannot mark a missing one. It still stands there, and opening it says what is
+  wrong. When you remove one from the jump list, it also leaves the list of the app, because Windows refuses a list
+  that brings it back at once.
 - Opening a project closes the start screen. Closing the last project window brings it back, with
   the button of the system, "Close window" or "Close project" alike. Closing the start screen ends the
   app, on all three systems. Apple leaves that choice to an app.

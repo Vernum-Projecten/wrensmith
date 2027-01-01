@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Global,
-    PathPromptOptions, ScrollHandle, SharedString, Task, WeakEntity, actions,
+    ScrollHandle, SharedString, Task, WeakEntity, actions,
 };
 use serde::{Deserialize, Serialize};
 use wrensmith_project::create::Created;
@@ -45,7 +45,8 @@ use wrensmith_project::{ProjectRoot, readable};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::project::{Found, Project};
-use crate::{MainWindow, home, process, projects, tasks, tools};
+use crate::window::chooser;
+use crate::{MainWindow, home, projects, tasks, tools};
 use look::{Asked, Looked};
 use refusal::Refusal;
 
@@ -80,28 +81,20 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 pub(crate) fn connect(cx: &mut App) {
     cx.on_action(|_: &OpenProject, cx| {
-        // The Dock menu asks while another app is in front.
-        process::come_forward(cx);
         choose_folder(cx);
     });
 }
 
 /// Asks the system for a folder, and opens it.
 pub(crate) fn choose_folder(cx: &mut App) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some(Text::new("opening.choose").into()),
-    });
+    let chosen = chooser::ask_for_folder(cx);
     let task = cx.spawn(async move |cx| {
-        // The person closed the dialog of the system, or there is none on this Linux.
-        let answer = chosen.await;
+        let answer = chosen.recv().await;
         cx.update(|cx| match answer {
-            Ok(Ok(Some(folders))) => open_all(folders, cx),
+            Ok(Ok(Some(folder))) => open_all(vec![folder], cx),
+            // The person closed the dialog of the system, or somebody else asked for a folder after this.
             Ok(Ok(None)) | Err(_) => {}
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "the system shows no dialog for a folder");
+            Ok(Err(chooser::NoDialog)) => {
                 the(cx).update(cx, |this, cx| {
                     this.add(Request::new(PathBuf::new()).refused(Refusal::NoDialog), cx);
                 });
