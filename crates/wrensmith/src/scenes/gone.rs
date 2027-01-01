@@ -20,7 +20,7 @@ use super::view::SceneView;
 use super::{name, reasons};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{WithTip, button, button_with_icon, mark};
+use crate::pieces::{WithTip, button, button_with_icon, mark, spoken};
 use crate::project::Project;
 use crate::projects;
 use crate::window::reading;
@@ -51,10 +51,7 @@ impl SceneView {
             }
             Some(Saving::Failed(_)) | None => SharedString::default(),
         };
-        LiveRegion::new("save-news", words)
-            .absolute()
-            .size_0()
-            .overflow_hidden()
+        spoken("save-news", words)
     }
 
     /// Says above the picture what is wrong with the file, or with the last save, and has the buttons for it.

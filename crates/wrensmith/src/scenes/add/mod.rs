@@ -13,12 +13,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, App, AppContext, AsyncApp, Entity, Focusable, Global, InteractiveElement,
+    Action, App, AppContext, AsyncApp, Div, Entity, Focusable, Global, InteractiveElement,
     ParentElement, SharedString, Styled, WeakEntity, Window, WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
@@ -29,16 +30,17 @@ use wrensmith_link::message::{
 use wrensmith_project::{scenes, shapes};
 
 use super::commands::has_scene;
+use super::look::Missing;
 use super::reasons;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
 use crate::palette;
+use crate::pieces::{button, spoken, text};
 use crate::project::Project;
-use crate::tasks;
 use crate::theme::{TextSizes, scaled};
-use files::{File, Files};
+use files::{File, Shelf};
 use things::{Ground, Group, Thing};
 
 actions!(
@@ -124,21 +126,12 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
     // A large project takes longer than the view, so the list shows the files when they are there.
-    let files = cx.new(|_| None);
-    if let Some(game) = project.read(cx).game_folder() {
-        let (of, found) = (scene.clone(), files.downgrade());
-        let look = move || files::find(&game, &of);
-        let look = tasks::on_own_thread("files to add", look, cx);
-        cx.spawn(async move |cx| {
-            let now = look.await;
-            // Fails when the list closed in the meantime.
-            drop(found.update(cx, |found, cx| {
-                *found = Some(now);
-                cx.notify();
-            }));
-        })
-        .detach();
-    }
+    let game = project.read(cx).game_folder();
+    let files = cx.new(|cx| {
+        let mut shelf = Shelf::new(game, scene.clone());
+        shelf.look(cx);
+        shelf
+    });
     let project = project.downgrade();
     window
         .spawn(cx, async move |cx| {
@@ -163,7 +156,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
 
 fn show(
     target: Target,
-    files: Entity<Option<Files>>,
+    files: Entity<Shelf>,
     view: Option<ViewState>,
     window: &mut Window,
     cx: &mut App,
@@ -173,7 +166,7 @@ fn show(
     let list = cx.new(|cx| CommandState::new(window, cx));
     let target = Arc::new(target);
     let before = window.focused(cx);
-    let field = list.clone();
+    let field = list.downgrade();
     window.open_dialog(cx, move |dialog, window, cx| {
         let (list, files, target) = (list.clone(), files.clone(), Arc::clone(&target));
         dialog
@@ -188,13 +181,17 @@ fn show(
             })
     });
     // The dialog takes the focus when it is there.
-    window.on_next_frame(move |window, cx| field.focus_handle(cx).focus(window, cx));
+    window.on_next_frame(move |window, cx| {
+        if let Some(field) = field.upgrade() {
+            field.focus_handle(cx).focus(window, cx);
+        }
+    });
 }
 
 /// Builds the list with a heading for each group. GPUI Kit searches in it, also by the name of a group.
 fn command(
     list: &Entity<CommandState>,
-    files: &Entity<Option<Files>>,
+    files: &Entity<Shelf>,
     is_flat: bool,
     target: Arc<Target>,
     window: &Window,
@@ -214,7 +211,7 @@ fn command(
         });
         CommandGroup::new().label(group.name()).items(items)
     });
-    let found = files.read(cx).as_ref().filter(|_| !is_flat);
+    let found = files.read(cx).found.as_ref().filter(|_| !is_flat);
     let from_project = found.map(|found| {
         let items = found.all.iter().map(|file| {
             CommandItem::new()
@@ -226,11 +223,19 @@ fn command(
             .label(Text::new("add.from_project"))
             .items(items)
     });
-    let about_files = match files.read(cx) {
+    let missing = found.and_then(|found| found.missing);
+    let about_files = match found {
         _ if is_flat => None,
         None => Some(Text::new("add.looks")),
-        Some(found) => found.is_incomplete.then(|| Text::new("add.incomplete")),
+        Some(_) => missing.map(|missing| files::about(Some(missing))),
     };
+    let news = files.read(cx).news.map_or_default(SharedString::from);
+    let looks_again = matches!(missing, Some(Missing::TookTooLong { .. })).then(|| files.clone());
+    // The list keeps its line below, so that line does not keep the list.
+    let field = list.downgrade();
+    // What is said below the list needs room too, also with large text in a small window.
+    let said = scaled(if missing.is_some() { 90. } else { 0. }, cx);
+    let height = (palette::height(window, cx) - said).max(scaled(40., cx));
     let files = files.clone();
     let command = Command::new(list)
         .large()
@@ -239,12 +244,12 @@ fn command(
         .highlight_matches(true)
         .placeholder(Text::new("add.placeholder"))
         .aria_label(Text::new("add.placeholder"))
-        .max_h(palette::height(window, cx))
+        .max_h(height)
         .on_confirm(move |index, window, cx| {
             let chosen = match Group::ALL.get(index.section) {
                 Some(group) => of(*group).nth(index.row).map(Chosen::Thing),
                 // The files stand below the groups of the app.
-                None => files.read(cx).as_ref().and_then(|files| {
+                None => files.read(cx).found.as_ref().and_then(|files| {
                     let file = files.all.get(index.row)?;
                     Some(Chosen::File(file.clone()))
                 }),
@@ -268,10 +273,10 @@ fn command(
         })
         .footer(move |_, _, cx| {
             let words = [Text::new("add.arrows"), Text::new("add.enter")];
-            let words = words.into_iter().chain(about_files);
             h_flex()
                 .flex_wrap()
                 .gap_x_4()
+                .gap_y_2()
                 .px_4()
                 .py_2()
                 .border_t_1()
@@ -279,9 +284,37 @@ fn command(
                 .text_small()
                 .text_color(cx.theme().muted_foreground)
                 .children(words.map(SharedString::from))
+                .children(about_files.map(|words| text("about-files", words)))
+                .children(
+                    looks_again
+                        .clone()
+                        .map(|files| look_again(files, &field, cx)),
+                )
+                .child(spoken("files-news", news.clone()))
         });
     let groups = groups.into_iter().chain(from_project);
     groups.fold(command, Command::group)
+}
+
+/// Makes the button for another look at the files.
+fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) -> Div {
+    let looks = files.read(cx).looks;
+    let field = field.clone();
+    let again = move |window: &mut Window, cx: &mut App| {
+        files.update(cx, Shelf::look);
+        // This button goes, and the person goes on with the list.
+        if let Some(field) = field.upgrade() {
+            field.focus_handle(cx).focus(window, cx);
+        }
+    };
+    let presses = again.clone();
+    let button = button("look-again", Text::new("opening.look_again"))
+        .loading(looks)
+        .on_click(move |_, window, cx| again(window, cx));
+    // The list takes Enter for the chosen row, also while the button has the focus.
+    div()
+        .on_action(move |_: &Confirm, window, cx| presses(window, cx))
+        .child(button)
 }
 
 /// Puts a thing into the scene and selects it.
@@ -382,4 +415,130 @@ async fn bring_and_edit(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::time::{Duration, Instant};
+
+    use gpui_kit::component::WindowExt;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+    use wrensmith_link::message::PathInProject;
+    use wrensmith_project::ProjectRoot;
+
+    use super::files::{Files, Shelf};
+    use super::{Ground, Missing, Target, show};
+    use crate::MainWindow;
+    use crate::messages::tests::{click, has, live_words, nodes, settle};
+    use crate::project::Project;
+
+    fn wait(files: &Entity<Shelf>, cx: &mut TestAppContext) {
+        let begun = Instant::now();
+        while files.read_with(cx, |files, _| files.looks) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it never ends");
+            std::thread::sleep(Duration::from_millis(10));
+            cx.run_until_parked();
+        }
+        cx.run_until_parked();
+    }
+
+    /// A busy computer is no folder that cannot be read, and the next look finds the rest.
+    #[gpui_kit::test]
+    fn a_look_for_files_that_took_too_long_says_so_and_looks_again(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        fs::create_dir_all(around.path().join("assets")).unwrap();
+        fs::write(around.path().join("assets/stone.glb"), "").unwrap();
+        cx.executor().allow_parking();
+        cx.update(crate::start);
+        // A dialog that moves stays until it is out of sight.
+        cx.update(|cx| cx.set_reduce_motion(true));
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let scene = PathInProject::try_from("assets/a.bsn".to_owned()).unwrap();
+        let root = ProjectRoot::open(around.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let game = Some(around.path().to_owned());
+        let files = cx.new(|_| Shelf::new(game, scene.clone()));
+        let target = Target {
+            project: project.downgrade(),
+            scene,
+            link: None,
+            ground: Ground::default(),
+        };
+        let shown = files.clone();
+        cx.update_window(window, |_, window, cx| {
+            show(target, shown, None, window, cx);
+        })
+        .unwrap();
+        for (missing, says) in [
+            (Missing::NotRead, "A folder could not be read"),
+            (Missing::TooMuch, "There is too much in the folder assets"),
+        ] {
+            files.update(cx, |files, cx| {
+                files.found = Some(Files {
+                    all: Vec::new(),
+                    missing: Some(missing),
+                });
+                cx.notify();
+            });
+            assert!(!has("look-again", window, cx));
+            let words = format!("{:?}", nodes(window, cx));
+            assert!(words.contains(says), "{says}: {words}");
+            let is_unread = words.contains("could not be read");
+            assert_eq!(is_unread, missing == Missing::NotRead, "{words}");
+        }
+        files.update(cx, |files, cx| {
+            files.found = None;
+            files.patience.first = Duration::ZERO;
+            files.look(cx);
+        });
+        wait(&files, cx);
+        let too_long = "Wrensmith did not finish its look at the files";
+        let words = format!("{:?}", nodes(window, cx));
+        assert!(words.contains(too_long), "{words}");
+        assert!(!words.contains("could not be read"), "{words}");
+        let heard = |cx: &mut TestAppContext| live_words(window, cx).join(" ");
+        assert!(!heard(cx).contains(too_long), "nobody asked for it");
+        click("look-again", window, cx);
+        wait(&files, cx);
+        assert!(heard(cx).contains(too_long));
+        files.update(cx, |files, _| {
+            files.patience.first = Duration::from_secs(60);
+        });
+        // The button has the focus, and Enter is for it and not for the chosen row.
+        let mut visual = VisualTestContext::from_window(window, cx);
+        let has_focus = |visual: &mut VisualTestContext| {
+            visual.update(|window, cx| {
+                window.render_frame(cx);
+                window.find("look-again").focused() == Some(true)
+            })
+        };
+        let tabs = (0..20).find(|_| {
+            visual.simulate_keystrokes("tab");
+            has_focus(&mut visual)
+        });
+        assert!(tabs.is_some(), "the keyboard does not reach the button");
+        visual.simulate_keystrokes("enter");
+        wait(&files, cx);
+        assert!(has("add", window, cx), "Enter added the chosen thing");
+        files.read_with(cx, |files, _| {
+            let found = files.found.as_ref().unwrap();
+            assert_eq!((found.missing, found.all.len()), (None, 1));
+        });
+        assert!(!has("look-again", window, cx));
+        assert!(heard(cx).contains("found all files"));
+        // A look ends when its list is gone, so nothing holds the files any longer.
+        let held = files.downgrade();
+        drop(files);
+        cx.update_window(window, |_, window, cx| window.close_dialog(cx))
+            .unwrap();
+        settle(cx);
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        held.assert_released();
+    }
 }

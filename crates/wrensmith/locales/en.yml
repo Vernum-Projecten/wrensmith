@@ -1350,7 +1350,12 @@ scenes:
   search: "Search scenes"
   loading: "Looking for scenes…"
   no_match: "No scene has this name."
+  # Only a screen reader says the next two, after "Look again".
+  looks: "Wrensmith looks for the scenes again."
+  complete: "Wrensmith found all scenes."
   incomplete: "A folder could not be read, so a scene can be missing here."
+  too_long: "Wrensmith did not finish its look at the scenes, because this computer was busy or its disk is slow. One can be missing here."
+  too_much: "There is too much in the folder assets to look at all of it, so a scene can be missing here."
   # Below the name of a scene that only the app still has.
   gone: "Not on the disk"
   # Below one that the app has newer than the disk.
@@ -1371,7 +1376,11 @@ add:
   # The models and scenes in the folder of the game.
   from_project: "From this project"
   looks: "Wrensmith still looks for the files of this project."
+  # Only a screen reader says this, after "Look again".
+  complete: "Wrensmith found all files."
   incomplete: "A folder could not be read, so a file can be missing."
+  too_long: "Wrensmith did not finish its look at the files, because this computer was busy or its disk is slow. One can be missing."
+  too_much: "There is too much in the folder assets to look at all of it, so a file can be missing."
   cube: "Cube"
   ball: "Ball"
   capsule: "Capsule"

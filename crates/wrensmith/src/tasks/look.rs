@@ -38,11 +38,12 @@ pub(crate) struct Look {
 impl Look {
     /// Looks now, and tells what it finds each time when that is different.
     ///
-    /// `find` gets what the last look found. `is_cut_off` says whether a look stopped before its end, because it
+    /// `find` gets what the last look found, and a question that says no when nobody waits for its answer any more.
+    /// `is_cut_off` says whether a look stopped before its end, because it
     /// took too long.
     pub(crate) fn begin<T: Clone + PartialEq + Send + 'static>(
         name: &str,
-        find: impl FnMut(Option<&T>) -> T + Send + 'static,
+        find: impl FnMut(Option<&T>, &dyn Fn() -> bool) -> T + Send + 'static,
         is_cut_off: fn(&T) -> bool,
         cx: &App,
     ) -> (Self, Receiver<T>) {
@@ -89,7 +90,7 @@ fn pause(took: Duration, cut_off: u32) -> Duration {
 }
 
 fn run<T: Clone + PartialEq>(
-    mut find: impl FnMut(Option<&T>) -> T,
+    mut find: impl FnMut(Option<&T>, &dyn Fn() -> bool) -> T,
     is_cut_off: fn(&T) -> bool,
     asked: &Receiver<()>,
     woken: &mpsc::Receiver<()>,
@@ -100,7 +101,7 @@ fn run<T: Clone + PartialEq>(
     let mut cut_off: u32 = 0;
     while asked.recv_blocking().is_ok() {
         let start = Instant::now();
-        let found = find(last.as_ref());
+        let found = find(last.as_ref(), &|| !tells.is_closed());
         let took = start.elapsed();
         cut_off = if is_cut_off(&found) {
             cut_off.saturating_add(1)
@@ -135,7 +136,7 @@ mod tests {
         let (_wakes, woken) = mpsc::sync_channel(1);
         let mut disk = ["a", "a", "b", "a"].into_iter();
         // What stands there now, and how many differences there were.
-        let find = move |last: Option<&(&'static str, u32)>| {
+        let find = move |last: Option<&(&'static str, u32)>, _: &dyn Fn() -> bool| {
             let now = disk.next().unwrap();
             match last {
                 Some((before, count)) if *before != now => (now, count + 1),
@@ -173,7 +174,7 @@ mod tests {
         // Slow for seven looks, then fine, and slow once more.
         let mut disk = [true, true, true, true, true, true, true, false, true].into_iter();
         let looks = disk.len();
-        let find = move |_: Option<&bool>| disk.next().unwrap();
+        let find = move |_: Option<&bool>, _: &dyn Fn() -> bool| disk.next().unwrap();
         thread::scope(|scope| {
             scope.spawn(move || {
                 let note = |_, cut_off| {
@@ -197,6 +198,29 @@ mod tests {
         assert_eq!(pause(quick, 1), pause(quick, 0));
     }
 
+    /// A look can take minutes, and nobody hears its answer when its window closed.
+    #[test]
+    fn a_look_ends_when_nobody_waits_for_it() {
+        let (asks, asked) = async_channel::bounded(1);
+        let (tells, told) = async_channel::bounded(1);
+        let (_wakes, woken) = mpsc::sync_channel(1);
+        let (begins, begun) = mpsc::channel();
+        thread::scope(|scope| {
+            let find = move |_: Option<&u32>, goes_on: &dyn Fn() -> bool| {
+                begins.send(()).unwrap();
+                while goes_on() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                0
+            };
+            let pause = |_, _| Duration::ZERO;
+            scope.spawn(move || run(find, |_| false, &asked, &woken, &tells, pause));
+            asks.send_blocking(()).unwrap();
+            begun.recv().unwrap();
+            drop(told);
+        });
+    }
+
     #[test]
     fn a_person_who_comes_back_does_not_wait_for_the_pause() {
         const PAUSE: Duration = Duration::from_secs(60);
@@ -205,7 +229,7 @@ mod tests {
         let (wakes, woken) = mpsc::sync_channel(1);
         let start = Instant::now();
         thread::scope(|scope| {
-            let find = |last: Option<&u32>| last.map_or(0, |last| last + 1);
+            let find = |last: Option<&u32>, _: &dyn Fn() -> bool| last.map_or(0, |last| last + 1);
             scope.spawn(move || run(find, |_| false, &asked, &woken, &tells, |_, _| PAUSE));
             asks.send_blocking(()).unwrap();
             assert_eq!(told.recv_blocking(), Ok(0));

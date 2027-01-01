@@ -11,6 +11,7 @@ mod file;
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::is_folder;
@@ -34,10 +35,19 @@ pub struct Found {
     pub scenes: Vec<PathBuf>,
     /// The same for the models.
     pub models: Vec<PathBuf>,
-    /// Whether something could not be read or was too much, so that a file can be missing.
+    /// Whether something could not be read, so that a file can be missing.
     pub incomplete: bool,
-    /// Whether it stopped before the end, because it took too long or there was too much.
-    pub cut_short: bool,
+    /// Why it stopped before the end, so that a file can be missing too.
+    pub stopped: Option<Stopped>,
+}
+
+/// Why a look for the files of a game stopped. Nothing is wrong with them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stopped {
+    /// The time was over, on a busy computer or a slow disk. More time can help.
+    TookTooLong,
+    /// There is more than anyone looks at.
+    TooMuch,
 }
 
 /// Finds the scenes and models of a game in the folder with its `Cargo.toml`.
@@ -47,7 +57,13 @@ pub struct Found {
 /// left out, because editors keep their own copies there.
 #[must_use]
 pub fn find(game: &ProjectRoot) -> Found {
-    let budget = Budget::new(TIME, &|| true);
+    find_while(game, TIME, &|| true).unwrap_or_default()
+}
+
+/// Finds the same as [`find`], and stops after this time. It returns nothing when it ended because `goes_on` said no.
+#[must_use]
+pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool) -> Option<Found> {
+    let budget = Budget::new(time, goes_on);
     let mut found = Found::default();
     let mut seen = BTreeSet::new();
     let mut waiting = vec![PathBuf::from(ASSETS)];
@@ -87,11 +103,17 @@ pub fn find(game: &ProjectRoot) -> Found {
             }
         }
     }
-    found.cut_short = budget.is_spent();
-    found.incomplete |= found.cut_short;
+    if budget.is_stopped() {
+        return None;
+    }
+    found.stopped = if budget.is_late() {
+        Some(Stopped::TookTooLong)
+    } else {
+        budget.is_spent().then_some(Stopped::TooMuch)
+    };
     found.scenes.sort();
     found.models.sort();
-    found
+    Some(found)
 }
 
 /// Says whether a file is a scene by its name.
@@ -110,8 +132,9 @@ fn is_model(file: &Path) -> bool {
 mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
 
-    use super::{Found, find};
+    use super::{Found, Stopped, find, find_while};
     use wrensmith_place::ProjectRoot;
 
     fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
@@ -154,6 +177,18 @@ mod tests {
                 ..Found::default()
             }
         );
+    }
+
+    /// A busy computer reads each folder, only too late.
+    #[test]
+    fn a_look_that_ran_out_of_time_calls_nothing_unreadable() {
+        let (_around, root) = game(&["assets/village.bsn"]);
+        let found = find_while(&root, Duration::ZERO, &|| true).unwrap();
+        assert_eq!(found.stopped, Some(Stopped::TookTooLong));
+        assert!(!found.incomplete);
+        let found = find_while(&root, Duration::MAX, &|| true).unwrap();
+        assert_eq!((found.stopped, found.scenes.len()), (None, 1));
+        assert_eq!(find_while(&root, Duration::MAX, &|| false), None);
     }
 
     #[test]
