@@ -20,11 +20,11 @@ use wrensmith_project::window_place::{
 };
 
 use super::remembered::QUIET;
-use super::{Before, Remembered, Which, connect, restore, screens};
+use super::{Before, Remembered, Which, connect, grew, restore, screens};
 use crate::menus::SYSTEM;
 use crate::process::tests::{folders, start_app};
 use crate::theme::title_bar_height;
-use crate::window::{add_the_frame, smallest};
+use crate::window::{grow_by_the_frame, smallest};
 use crate::{About, CloseWindow, EditorSettings};
 
 fn saved(around: &Path) -> WindowPlaces {
@@ -125,7 +125,7 @@ fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) 
         cx.update_window(window, |_, window, cx| {
             // GPUI Kit does this by itself on Linux only.
             window.set_client_inset(px(20.));
-            add_the_frame(window, cx);
+            grow_by_the_frame(window, cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -137,8 +137,46 @@ fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) 
         grows_by(Decorations::Client { tiling }, cx),
         size(px(40.), px(40.) + bar)
     );
+    // The system chose the size of a window against an edge.
+    let tiling = Tiling {
+        left: true,
+        ..Tiling::default()
+    };
+    let none = size(px(0.), px(0.));
+    assert_eq!(grows_by(Decorations::Client { tiling }, cx), none);
     // The system draws the frame around the window.
     assert_eq!(grows_by(Decorations::Server, cx), size(px(0.), px(0.)));
+}
+
+/// About opens as large as its text needs, until a person gives it another size.
+#[gpui_kit::test]
+fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let about = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    let before = bounds(about, cx).size;
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(about, Decorations::Client { tiling });
+    let grown = cx.update_window(about, |_, window, cx| {
+        window.set_client_inset(px(20.));
+        let size = grow_by_the_frame(window, cx).unwrap();
+        grew(&Which::About, size, cx);
+        size
+    });
+    // A real system reports the new size, and the window of the test does not.
+    cx.simulate_window_resize(about, grown.unwrap());
+    let wait = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(QUIET * 2);
+        cx.run_until_parked();
+        saved(around.path()).get(WindowOwner::About).cloned()
+    };
+    assert_eq!(wait(cx), None);
+    assert!(bounds(about, cx).size.height > before.height);
+    cx.simulate_window_resize(about, size(px(700.), px(600.)));
+    assert!(wait(cx).is_some(), "a person made it larger");
 }
 
 #[gpui_kit::test]

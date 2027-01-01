@@ -182,6 +182,14 @@ pub(crate) fn restore(which: &Which, options: WindowOptions, cx: &App) -> Window
     }
 }
 
+/// Notes that the app itself gave a window another size, which is no choice of the person.
+pub(crate) fn grew(which: &Which, size: Size<Pixels>, cx: &mut App) {
+    let open = cx.try_global::<Places>().map(|places| places.open.clone());
+    for window in open.iter().flatten().filter_map(WeakEntity::upgrade) {
+        window.update(cx, |window, _| window.grew(which, size));
+    }
+}
+
 /// Saves a place in the background.
 fn save(which: Which, place: WindowPlace, cx: &mut App) -> Option<Task<()>> {
     if !cx.has_global::<Places>() {

@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    App, AppContext, Bounds, Context, Entity, OperatingSystem, Subscription, Task, Window,
-    WindowBounds,
+    App, AppContext, Bounds, Context, Entity, OperatingSystem, Pixels, Size, Subscription, Task,
+    Window, WindowBounds,
 };
 use wrensmith_project::window_place::{Rect, WindowMode, WindowPlace};
 
@@ -68,6 +68,22 @@ impl Remembered {
         Some(this)
     }
 
+    /// Counts a size that the app gave this window as one that it opened with.
+    pub(super) fn grew(&mut self, which: &Which, size: Size<Pixels>) {
+        if self.which != *which {
+            return;
+        }
+        let larger = self.opened.iter().filter_map(|place| {
+            let (x, y) = (place.bounds.x(), place.bounds.y());
+            Some(WindowPlace {
+                bounds: Rect::new(x, y, size.width.into(), size.height.into())?,
+                ..place.clone()
+            })
+        });
+        let larger: Vec<_> = larger.collect();
+        self.opened.extend(larger);
+    }
+
     /// Runs for every small step of a move, so it writes nothing.
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.latest = self.measure(window, cx).or(self.latest.take());
@@ -108,7 +124,7 @@ impl Remembered {
         }
         if let Some(place) = self.latest.clone() {
             // Coming to the front reports the place too.
-            if self.opened.contains(&place) {
+            if self.opened.iter().any(|opened| is_same(opened, &place)) {
                 return;
             }
             self.opened.clear();
@@ -149,6 +165,19 @@ impl Remembered {
             screen_bounds: screen.bounds,
         })
     }
+}
+
+/// Whether two places differ by no more than a system rounds a size to whole pixels.
+fn is_same(one: &WindowPlace, other: &WindowPlace) -> bool {
+    let sides = |place: &WindowPlace| {
+        let it = &place.bounds;
+        [it.x(), it.y(), it.width(), it.height()]
+    };
+    let near = |(a, b): (f32, f32)| (a - b).abs() <= 1.;
+    one.mode == other.mode
+        && one.screen_id == other.screen_id
+        && one.screen_bounds == other.screen_bounds
+        && sides(one).into_iter().zip(sides(other)).all(near)
 }
 
 /// Returns the size that makes the same window again.

@@ -164,20 +164,21 @@ pub(crate) fn smallest(system: OperatingSystem, room: Size<Pixels>) -> Size<Pixe
     }
 }
 
-/// Makes a new window larger by the frame that we draw on Linux, so that what is in it keeps its room.
+/// Makes a new window larger by the frame that we draw on Linux, so that what is in it keeps its room, and
+/// returns the size that it asked for.
 ///
-/// Wayland says who draws the frame only after the first picture. Do not call it for a window that opens where
-/// it was, because that size has the frame in it.
-pub(crate) fn grow_by_the_frame(window: &Window) {
-    window.on_next_frame(|window, cx| add_the_frame(window, cx));
-}
-
-fn add_the_frame(window: &mut Window, cx: &App) {
-    let (Decorations::Client { .. }, WindowBounds::Windowed(bounds)) =
+/// Wayland says who draws the frame only after the first picture, so call it then. Do not call it for a window
+/// that opens where it was, because that size has the frame in it.
+pub(crate) fn grow_by_the_frame(window: &mut Window, cx: &App) -> Option<Size<Pixels>> {
+    let (Decorations::Client { tiling }, WindowBounds::Windowed(bounds)) =
         (window.window_decorations(), window.window_bounds())
     else {
-        return;
+        return None;
     };
+    // The system chose the size of a window that stands against an edge.
+    if tiling.is_tiled() {
+        return None;
+    }
     let shadow = window_paddings(window);
     let frame = size(
         shadow.left + shadow.right,
@@ -185,7 +186,9 @@ fn add_the_frame(window: &mut Window, cx: &App) {
     );
     let wanted = bounds.size + frame;
     let screen = window.display(cx).map(|it| it.bounds().size);
-    window.resize(screen.map_or(wanted, |screen| wanted.min(&screen)));
+    let wanted = screen.map_or(wanted, |screen| wanted.min(&screen));
+    window.resize(wanted);
+    Some(wanted)
 }
 
 /// Keeps the title of the window in the language of the app.
@@ -215,6 +218,21 @@ pub(crate) fn keep_focus<V: 'static>(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[gpui_kit::test]
+    #[expect(clippy::disallowed_methods, reason = "GPUI Kit has it in pixels")]
+    fn the_shadow_of_gpui_kit_is_as_large_as_we_say(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| gpui_kit::Empty);
+        let tiling = gpui_kit::Tiling::default();
+        let decorations = gpui_kit::Decorations::Client { tiling };
+        cx.simulate_window_decorations_change(window.into(), decorations);
+        let shadow = window.update(cx, |_, window, _| super::window_paddings(window));
+        assert_eq!(
+            shadow.unwrap(),
+            gpui_kit::Edges::all(gpui_kit::px(super::SHADOW))
+        );
+    }
+
     use gpui_kit::{
         AppContext, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
         Subscription, TestAppContext, Window, WindowOptions, div,

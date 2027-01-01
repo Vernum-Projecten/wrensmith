@@ -46,7 +46,9 @@ fn open_on(
     cx: &mut App,
 ) -> Task<Result<(), crate::StartError>> {
     let opening = gpui_kit::open_window(options(system, cx), cx, move |window, cx| {
-        window::grow_by_the_frame(window);
+        window.on_next_frame(|window, cx| {
+            window::grow_by_the_frame(window, cx);
+        });
         cx.new(|cx| AlreadyOpenWindow::new(system, why, window, cx))
     });
     cx.spawn(async move |_| match opening.await {

@@ -68,7 +68,11 @@ pub(crate) fn open<V: Render>(
     let options = places::restore(&place, options, cx);
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         if is_new {
-            window::grow_by_the_frame(window);
+            window.on_next_frame(move |window, cx| {
+                if let Some(size) = window::grow_by_the_frame(window, cx) {
+                    places::grew(&place, size, cx);
+                }
+            });
         }
         let shown = Shown::Yes(window.window_handle());
         cx.global_mut::<Singles>().0.insert(which, shown);
