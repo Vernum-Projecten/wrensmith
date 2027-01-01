@@ -54,6 +54,11 @@ pub(crate) struct Row {
     pub(crate) is_checking: bool,
 }
 
+/// Whether nothing of this is surely missing, because the app only did not see it.
+pub(crate) fn is_only_not_seen(missing: &[&Row]) -> bool {
+    !missing.is_empty() && missing.iter().all(|row| row.is_not_seen())
+}
+
 struct TheComputer(Entity<Computer>);
 
 impl Global for TheComputer {}
@@ -151,7 +156,7 @@ impl Computer {
                 }
                 let programs = programs.clone();
                 let asked = cx.background_spawn(async move { programs.wait_for_environment() });
-                let is_complete = asked.await.problem.is_none();
+                let is_complete = asked.await.is_complete();
                 // Fails when the app ends.
                 drop(this.update(cx, |this, _| this.knows_all = is_complete));
             }
@@ -205,9 +210,11 @@ impl Computer {
         }
     }
 
-    /// Says that a part which counts as missing can be there, when that is so.
+    /// Says that a part can work in a terminal all the same, when that is so.
     pub(crate) fn doubt(&self) -> Option<Text> {
-        (!self.knows_all && !self.missing().is_empty()).then(|| {
+        // Git is not needed for a build, and it can be there unseen too.
+        let is_not_seen = self.parts.iter().any(Row::is_not_seen);
+        (is_not_seen || (!self.knows_all && !self.missing().is_empty())).then(|| {
             if cfg!(windows) {
                 Text::new("computer.doubt_on_windows")
             } else {
@@ -225,8 +232,8 @@ impl Computer {
         self.checks.is_none() && self.parts.iter().all(|row| row.found.is_some())
     }
 
-    /// Returns what is surely missing for a build. A part with an unknown answer can be there, so
-    /// it is not among them, and the build finds out.
+    /// Returns what a build cannot go on without. The build would not find it either. A part that gave no
+    /// answer can work, so it is not among them, and the build finds out.
     pub(crate) fn missing(&self) -> Vec<&Row> {
         let rows = self.parts.iter();
         rows.filter(|row| row.part.is_needed() && row.is_missing())
@@ -249,6 +256,9 @@ fn note(found: &Checked) {
         }
         State::TooOld { found, .. } => tracing::info!(?part, version = %found, "a tool is too old"),
         State::Missing(_) => tracing::info!(?part, "a tool is missing"),
+        State::NotSeen(_) => {
+            tracing::info!(?part, "a tool was not found, and not all folders are known");
+        }
         State::NotUsed => tracing::info!(?part, "a tool is not used"),
         State::Unknown(_) => tracing::info!(?part, "a tool gave no answer"),
     }
@@ -264,6 +274,7 @@ impl Row {
             self.state(),
             Some(
                 State::Missing(_)
+                    | State::NotSeen(_)
                     | State::TooOld { .. }
                     // The tool is there, and does nothing until the person did something.
                     | State::Unknown(
@@ -274,6 +285,11 @@ impl Row {
                     )
             )
         )
+    }
+
+    /// Whether it was not found, and can be there all the same.
+    pub(crate) fn is_not_seen(&self) -> bool {
+        matches!(self.state(), Some(State::NotSeen(_)))
     }
 
     /// Whether it is a program that the person chose, and that is gone or does not start.

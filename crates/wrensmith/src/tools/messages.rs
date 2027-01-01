@@ -60,7 +60,7 @@ pub(super) fn environment(programs: &Arc<Programs>, cx: &mut App) {
         let origin = origin.await;
         drop(late);
         cx.update(|cx| {
-            let is_complete = origin.problem.is_none();
+            let is_complete = origin.is_complete();
             computer::the(cx).update(cx, |computer, cx| computer.know_all(is_complete, cx));
             match origin.problem {
                 Some(problem) => {

@@ -315,13 +315,16 @@ fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
     // Nothing has to be installed when only a file that the person chose is gone.
     let is_chosen = is_only_chosen(missing.iter().map(|row| row.is_chosen_and_gone()));
+    let is_not_seen = computer::is_only_not_seen(&missing);
     let what = if is_chosen {
         Text::new("build.chosen_is_gone")
+    } else if is_not_seen {
+        Text::new("build.parts_not_seen")
     } else {
         Text::new("build.parts_missing")
     };
-    let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let doubt = project.computer.read(cx).doubt();
+    let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let mut middle = vec![text("what", what).into_any_element()];
     middle.extend(doubt.map(|words| computer::warning(words, cx)));
     middle.push(card(cx).children(rows).into_any_element());
@@ -335,7 +338,11 @@ fn parts_missing(project: &Project, cx: &App) -> Parts {
         vec![again.primary()]
     };
     Parts {
-        title: Text::new("build.title.parts_missing"),
+        title: if is_not_seen {
+            Text::new("build.title.parts_not_seen")
+        } else {
+            Text::new("build.title.parts_missing")
+        },
         middle,
         buttons,
     }

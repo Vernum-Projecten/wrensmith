@@ -323,7 +323,7 @@ impl Facts {
             Some(Text::new("editor_settings.cargo_gone").into())
         } else if is_gone {
             Some(Text::new("editor_settings.git_gone").into())
-        } else if file.is_none() && matches!(state, Some(State::Missing(_))) {
+        } else if file.is_none() && matches!(state, Some(State::Missing(_) | State::NotSeen(_))) {
             Some(Text::new("editor_settings.not_found").into())
         } else if let Some(checked) = &checked
             && is_chosen

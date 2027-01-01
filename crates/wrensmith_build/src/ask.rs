@@ -7,8 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use wrensmith_process::{
-    Ended, EnvironmentProblem, FindError, Folder, Output, Program, Programs, Running, ShellError,
-    Start, StartError, Word,
+    Ended, FindError, Folder, Output, Program, Programs, Running, Start, StartError, Word,
 };
 
 /// A program that takes longer than this for its version hangs.
@@ -30,6 +29,8 @@ pub(crate) enum Answer {
     },
     /// There is no such program.
     NotFound,
+    /// It was not found, and the app does not know all the folders of the person. So it can be there.
+    NotSeen,
     /// The user chose this file, and it does not start.
     ChosenDoesNotStart(PathBuf),
     /// It did not start, for this reason.
@@ -56,35 +57,28 @@ pub(crate) fn ask(
         .output(Output::Keep { bytes: MOST })
         .errors(Output::Keep { bytes: MOST });
     let started = programs.start(start);
-    if matches!(&started, Err(StartError::Find(FindError::NotInPath(_))))
-        && shell_was_too_slow(programs)
-    {
-        return Answer::TookTooLong;
-    }
+    let is_in_no_folder = matches!(
+        &started,
+        Err(StartError::Find(
+            FindError::NotInPath(_) | FindError::OnlyInProject(_)
+        ))
+    );
     match (answer(started), chosen) {
         (Answer::NotFound | Answer::NotStarted(_), Some(place)) => {
             Answer::ChosenDoesNotStart(place)
         }
+        (Answer::NotFound, None) if is_in_no_folder && !knows_all(programs) => Answer::NotSeen,
         (answer, _) => answer,
     }
 }
 
-/// Says whether the shell of the person took too long to read their start files.
+/// Says whether a program that is not found is surely not there.
 ///
-/// Only those say where some programs are, so a program that is not in `PATH` can be there all the same.
-pub(crate) fn shell_was_too_slow(programs: &Programs) -> bool {
-    is_a_slow_shell(programs.environment().and_then(|origin| origin.problem))
-}
-
-fn is_a_slow_shell(problem: Option<EnvironmentProblem>) -> bool {
-    matches!(
-        problem,
-        Some(
-            EnvironmentProblem::NoAnswer(why)
-            | EnvironmentProblem::StartFilesLeftOut(why)
-            | EnvironmentProblem::StillTheEarlierAnswer(why),
-        ) if matches!(*why, ShellError::TooSlow(_))
-    )
+/// Call it after the search, which waits for the environment of the person.
+pub(crate) fn knows_all(programs: &Programs) -> bool {
+    programs
+        .environment()
+        .is_none_or(|origin| origin.is_complete())
 }
 
 /// Waits for the answer of a program that keeps its output.
@@ -123,22 +117,37 @@ pub(crate) fn answer(started: Result<Running, StartError>) -> Answer {
     }
 }
 
-#[cfg(test)]
+// Windows asks the registry, which answers here.
+#[cfg(all(test, unix))]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
 mod tests {
-    use std::sync::Arc;
+    use wrensmith_process::{Environment, Setup};
 
     use super::*;
 
+    /// No computer has a tool with this name, so the answer is the same on each.
     #[test]
-    fn only_a_shell_without_time_leaves_it_open_where_a_tool_is() {
-        let slow = || Arc::new(ShellError::TooSlow(Duration::ZERO));
-        for problem in [
-            EnvironmentProblem::NoAnswer(slow()),
-            EnvironmentProblem::StartFilesLeftOut(slow()),
-            EnvironmentProblem::StillTheEarlierAnswer(slow()),
-        ] {
-            assert!(is_a_slow_shell(Some(problem)));
+    fn a_tool_is_only_missing_when_all_folders_are_known() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = tempfile::tempdir()?;
+        for asks_the_shell in [false, true] {
+            // Every start goes through the file of the app, and this one is gone. So the shell says nothing.
+            let gone = folder.path().join("gone");
+            let mut setup = Setup::new(Environment::default(), gone, folder.path().join("records"));
+            setup.asks_the_system = asks_the_shell;
+            let programs = Programs::open(setup)?;
+            let tool = Program::named("wrensmith-tool-that-nobody-has");
+            let answer = ask(&programs, tool, Folder::elsewhere(folder.path())?, &[]);
+            let is_right = if asks_the_shell {
+                matches!(answer, Answer::NotSeen)
+            } else {
+                matches!(answer, Answer::NotFound)
+            };
+            assert!(is_right, "{answer:?}");
         }
-        assert!(!is_a_slow_shell(None));
+        Ok(())
     }
 }

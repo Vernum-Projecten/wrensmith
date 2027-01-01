@@ -23,7 +23,7 @@ use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
-use crate::ask::{Answer, ask, shell_was_too_slow};
+use crate::ask::{Answer, ask, knows_all};
 pub use help::Help;
 
 /// Something that building a game needs, or that the app works with.
@@ -73,6 +73,9 @@ pub enum State {
     },
     /// These are missing, by the name that a tool or a library has.
     Missing(Vec<String>),
+    /// These were not found, and the app does not know all the folders of the person, for example because their
+    /// shell was too slow. Most often they are missing. Show how to get them, and that they can be there.
+    NotSeen(Vec<String>),
     /// The toolchain for Rust is one that does not use this part.
     NotUsed,
     /// The check gave no answer. It can be there or not.
@@ -190,7 +193,7 @@ pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
     };
     let help = match state {
         State::Found(_) | State::NotUsed => Vec::new(),
-        State::TooOld { .. } | State::Missing(_) | State::Unknown(_) => {
+        State::TooOld { .. } | State::Missing(_) | State::NotSeen(_) | State::Unknown(_) => {
             help::for_part(part, &state, places)
         }
     };
@@ -214,6 +217,7 @@ pub(crate) fn ask_there(
 fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
+        Answer::NotSeen => State::NotSeen(vec![name.to_owned()]),
         Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
         Answer::ChosenDoesNotStart(place) => {
             State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
@@ -293,7 +297,7 @@ fn rust(programs: &Programs, places: &Places) -> State {
     }
 }
 
-/// Returns what the check has to say when Git may not be started, because it is missing or because nobody knows.
+/// Returns what the check has to say when Git may not be started, because it was not found or because nobody knows.
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
 pub(crate) fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<State> {
@@ -302,9 +306,7 @@ pub(crate) fn in_the_way_of_git(programs: &Programs, places: &Places) -> Option<
         Ok(git) => git,
         // Asking it says which file it is, and opens no window.
         Err(FindError::ChosenIsNoProgram(_)) => return None,
-        Err(_) if shell_was_too_slow(programs) => {
-            return Some(State::Unknown(WhyUnknown::TookTooLong));
-        }
+        Err(_) if !knows_all(programs) => return Some(State::NotSeen(vec!["git".to_owned()])),
         Err(_) => return Some(missing()),
     };
     if places.system != System::MacOs || git.path().parent() != Some(&places.apple) {
@@ -382,7 +384,31 @@ fn of_the_system(path: &Path) -> Option<Program> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_version, whole_version};
+    use super::{Part, Places, State, first_version, help, whole_version};
+
+    /// Somebody whose shell never answers can really have no Rust. Without the help nobody tells them the way.
+    #[test]
+    fn a_tool_that_was_not_seen_has_the_help_of_a_missing_one() {
+        let mut places = Places::usual("/nowhere".into());
+        for system in [
+            wrensmith_project::System::Windows,
+            wrensmith_project::System::MacOs,
+            wrensmith_project::System::Linux,
+        ] {
+            places.system = system;
+            for part in super::parts(system) {
+                let help = |state| help::for_part(*part, &state, &places);
+                let names = || vec!["a tool".to_owned()];
+                assert_ne!(help(State::NotSeen(names())), [], "{part:?}");
+                assert_eq!(
+                    help(State::NotSeen(names())),
+                    help(State::Missing(names())),
+                    "{part:?}"
+                );
+            }
+        }
+        assert_eq!(super::parts(places.system).last(), Some(&Part::Git));
+    }
 
     #[test]
     fn a_short_version_is_a_version() {

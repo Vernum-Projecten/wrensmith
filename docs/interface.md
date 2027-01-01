@@ -363,8 +363,9 @@ A page scrolls to what gets the focus with the keyboard, with the bar of GPUI Ki
 
 **Setup** names each tool, what it is for, and a command to copy or a page to read. It looks again
 when you come back to the window. When a tool is missing for a build, the project says so in its own
-window, and the build starts when the tool is there. When your shell did not tell its variables, both say
-that an installed tool can count as missing, and to look at the start files first. A shell that takes
+window, and the build starts when the tool is there. When your shell did not tell all its variables, a tool that is
+not found can still be there. Then both say so, and to try it in the terminal first. The way to get the tool stays in
+sight, because it can be missing too. A shell that takes
 longer than 3 seconds is named in a message.
 
 ## The terminal
