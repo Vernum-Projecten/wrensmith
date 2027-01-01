@@ -369,6 +369,7 @@ fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext
     desk.set("PATH", desk.path("tools"));
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);
+    wait_words("Your terminal settings are not complete here", cx);
     wait_words("Wrensmith did not find something that a game needs", cx);
     act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
     wait_words("Wrensmith did not find everything", cx);
@@ -392,8 +393,13 @@ fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext
     assert!(!said.contains("Something is missing"), "{said}");
     // The person repairs the shell, which knows where Rust is, and comes back to the window.
     let cargo = std::path::Path::new(env!("CARGO")).parent().unwrap();
-    let rest = std::env::var("PATH").unwrap();
-    let knows = format!("export PATH='{}:{rest}'", cargo.display());
+    // The folder with the tools comes first. It has the libraries of Bevy on a Linux computer without them.
+    let (tools, rest) = (desk.path("tools"), std::env::var("PATH").unwrap());
+    let knows = format!(
+        "export PATH='{}:{}:{rest}'",
+        tools.display(),
+        cargo.display()
+    );
     desk.script(
         "shell",
         &format!("{knows}\nfor command; do :; done\neval \"$command\""),
@@ -402,6 +408,8 @@ fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     wait_work("The game is built", cx);
+    let said = all_words(cx).join(" ");
+    assert!(!said.contains("Your terminal settings"), "{said}");
 }
 
 #[gpui_kit::test]
