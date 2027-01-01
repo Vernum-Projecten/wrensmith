@@ -332,7 +332,7 @@ same.
 | Middle button, also with `Alt` | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
 | Click with the right button | Selects what is under the pointer, unless it is selected already, and opens the menu of the tree |
-| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and a switch in the editor settings turns up and down around |
+| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and the switch "Invert up and down in the 3D view" in the editor settings changes the direction |
 | `Escape` | Takes a box or the drag of a handle back |
 
 - Each selected thing has an orange line with a dark edge around it, also where something stands

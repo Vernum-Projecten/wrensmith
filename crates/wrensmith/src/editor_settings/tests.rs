@@ -190,7 +190,7 @@ fn a_switch_turns_up_and_down_around(cx: &mut TestAppContext) {
     let settings = open(cx);
     click("turns-around", settings, cx);
     assert!(read(around.path()).contains("up_is_down = true"));
-    let name = "Put back: Turn up and down around in the 3D view";
+    let name = "Put back: Invert up and down in the 3D view";
     click_name(name, settings, cx);
     assert!(!read(around.path()).contains("up_is_down"));
 }
