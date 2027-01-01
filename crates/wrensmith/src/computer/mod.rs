@@ -10,6 +10,8 @@
 //! - `view`: the page, and the same rows for a project that cannot be built
 //! - `words`: how the app names a part and what is wrong with it
 
+#[cfg(test)]
+mod tests;
 mod view;
 mod words;
 
@@ -184,6 +186,7 @@ impl Computer {
     }
 
     fn answer(&mut self, found: Checked, cx: &mut Context<Self>) {
+        note(&found);
         if let Some(row) = self.parts.iter_mut().find(|row| row.part == found.part) {
             row.found = Some(found);
             row.is_checking = false;
@@ -232,6 +235,22 @@ impl Computer {
 
     fn lacks_something(&self) -> bool {
         self.parts.iter().any(|row| !row.is_fine())
+    }
+}
+
+/// Writes down what a check found, for somebody who looks why a build does not work. A path can hold a name,
+/// so none goes into the log.
+fn note(found: &Checked) {
+    let part = found.part;
+    match &found.state {
+        State::Found(version) => {
+            let version = version.as_deref().unwrap_or("none");
+            tracing::info!(?part, version, "a tool was found");
+        }
+        State::TooOld { found, .. } => tracing::info!(?part, version = %found, "a tool is too old"),
+        State::Missing(_) => tracing::info!(?part, "a tool is missing"),
+        State::NotUsed => tracing::info!(?part, "a tool is not used"),
+        State::Unknown(_) => tracing::info!(?part, "a tool gave no answer"),
     }
 }
 

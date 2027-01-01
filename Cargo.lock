@@ -12417,6 +12417,7 @@ dependencies = [
  "wrensmith_process",
  "wrensmith_project",
  "wrensmith_test_disks",
+ "wrensmith_ui_open",
  "wrensmith_update",
 ]
 
@@ -12680,8 +12681,8 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "unicode-width",
- "url",
  "wrensmith_process",
+ "wrensmith_ui_open",
  "zeroize",
 ]
 
@@ -12690,6 +12691,15 @@ name = "wrensmith_test_disks"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+]
+
+[[package]]
+name = "wrensmith_ui_open"
+version = "0.0.0"
+dependencies = [
+ "gpui-kit",
+ "tracing",
+ "url",
 ]
 
 [[package]]

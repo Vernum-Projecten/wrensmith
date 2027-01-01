@@ -102,6 +102,7 @@ wrensmith_project = { path = "crates/wrensmith_project" }
 wrensmith_update = { path = "crates/wrensmith_update" }
 wrensmith_scene = { path = "crates/wrensmith_scene" }
 wrensmith_test_disks = { path = "crates/wrensmith_test_disks" }
+wrensmith_ui_open = { path = "crates/wrensmith_ui_open" }
 
 # ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every
 # warning into a failure.
