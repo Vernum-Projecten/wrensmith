@@ -135,13 +135,22 @@ impl SceneTree {
         let (Some(first), Some(last)) = (things.first(), things.last()) else {
             return;
         };
+        if let Some(found) = &self.found {
+            let next = self.rows.next_of(found, &things);
+            let next = next.into_iter().collect();
+            return self.remove(things, next, cx);
+        }
         let [_, behind] = self.rows.beside(*last);
         let [before, _] = self.rows.beside(*first);
         let next = behind
             .or(before)
             .or_else(|| self.rows.around(*first).next())
             .filter(|next| !things.contains(next));
-        let next: Vec<_> = next.into_iter().collect();
+        let next = next.into_iter().collect();
+        self.remove(things, next, cx);
+    }
+
+    fn remove(&mut self, things: Vec<ThingNumber>, next: Vec<ThingNumber>, cx: &mut Context<Self>) {
         self.edit(
             SceneEdit::Remove { things },
             move |this, _, cx| this.choose(next, cx),

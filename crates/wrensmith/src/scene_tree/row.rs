@@ -181,7 +181,11 @@ pub(super) fn row(
         .on_mouse_down(MouseButton::Right, move |_, _, cx| {
             // The menu is about what is chosen.
             if !is_chosen && let Some(thing) = thing {
-                right.update(cx, |tree, cx| tree.choose(vec![thing], cx));
+                right.update(cx, |tree, cx| {
+                    if tree.can_choose(thing) {
+                        tree.choose(vec![thing], cx);
+                    }
+                });
             }
         })
         .child(content)
@@ -308,6 +312,9 @@ impl SceneTree {
             return;
         }
         cx.stop_propagation();
+        if !thing.map_or(self.found.is_none(), |thing| self.can_choose(thing)) {
+            return;
+        }
         self.is_scene_chosen = thing.is_none();
         self.choose(thing.into_iter().collect(), cx);
         if event.click_count() == 2 && thing.is_some() {

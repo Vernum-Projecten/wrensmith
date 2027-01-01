@@ -324,15 +324,88 @@ fn the_search_finds_things_wherever_they_are(cx: &mut TestAppContext) {
     click("view", cx);
     press(window, keys("cmd-f", "ctrl-f"), cx);
     type_text("WIN", window, cx);
-    wait_rows("island.bsn *House Window", cx);
+    // The house was chosen, and the search only shows it as the place of the window.
+    wait_rows("island.bsn House Window", cx);
     press(window, "enter", cx);
     wait_rows("island.bsn House *Window", cx);
     press(window, keys("cmd-f", "ctrl-f"), cx);
     type_text("x", window, cx);
     wait_words("Nothing here has this name.", cx);
-    // What was found stays in sight in the whole tree.
     press(window, "escape", cx);
-    wait_rows("island.bsn House Door *Window Sun PointLight", cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+}
+
+/// Opens the scene and searches in it.
+fn search(text: &str, words: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, window) = open(text, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text(words, window, cx);
+    (desk, window)
+}
+
+#[gpui_kit::test]
+fn only_what_the_search_found_is_deleted(cx: &mut TestAppContext) {
+    let (_desk, window) = search(TEXT, "in", cx);
+    wait_rows("island.bsn House Window PointLight", cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn House *Window PointLight", cx);
+    // The next one that was found comes after it, and then none.
+    press(window, "delete", cx);
+    wait_rows("island.bsn *PointLight", cx);
+    press(window, "delete", cx);
+    wait_words("Nothing here has this name.", cx);
+    press(window, "delete", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    press(window, "escape", cx);
+    wait_rows("island.bsn House Sun", cx);
+}
+
+#[gpui_kit::test]
+fn select_all_takes_what_the_search_found(cx: &mut TestAppContext) {
+    let (_desk, window) = search(TEXT, "o", cx);
+    wait_rows("island.bsn *House Door Window PointLight", cx);
+    type_text("o", window, cx);
+    wait_rows("island.bsn House Door", cx);
+    press(window, "enter", cx);
+    press(window, keys("cmd-a", "ctrl-a"), cx);
+    wait_rows("island.bsn House *Door", cx);
+    // The keys and the mouse do not choose the house either.
+    press(window, "up", cx);
+    click_row("House", Modifiers::default(), window, cx);
+    wait_rows("island.bsn House *Door", cx);
+    press(window, "delete", cx);
+    wait_words("Nothing here has this name.", cx);
+    undo(window, cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    press(window, "escape", cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "right", cx);
+    wait_rows("island.bsn *House Door Window Sun PointLight", cx);
+}
+
+/// What the search hides is not chosen any more, and a click in the view on something else ends the search.
+#[gpui_kit::test]
+fn a_search_and_the_choice_tell_the_same(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    click_row("Sun", more(), window, cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("sun", window, cx);
+    wait_rows("island.bsn *Sun", cx);
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("sun", window, cx);
+    wait_rows("island.bsn Sun", cx);
+    press(window, "enter", cx);
+    press(window, "delete", cx);
+    wait_words("Nothing here has this name.", cx);
+    // Another scene has its own things, and nobody searched in them.
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    choose("other.bsn", window, cx);
+    wait_rows("other.bsn Hut", cx);
 }
 
 /// Carries a row to a place in another one, and lets it go there.

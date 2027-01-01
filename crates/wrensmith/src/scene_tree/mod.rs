@@ -108,7 +108,7 @@ impl SceneTree {
                             this.tree.focus_handle(cx).focus(window, cx);
                         }
                     }),
-                    cx.observe(&engine, |this, _, cx| this.look(cx)),
+                    cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                     cx.subscribe_in(&engine, window, |this, _, wants: &Wants, window, cx| {
                         match wants {
                             Wants::ToRename => this.begin_to_rename(window, cx),
@@ -120,7 +120,7 @@ impl SceneTree {
                         InputEvent::PressEnter { .. } => this.choose_the_first(window, cx),
                         InputEvent::Blur | InputEvent::Focus => {}
                     }),
-                    cx.observe(&scenes, |this, _, cx| this.look(cx)),
+                    cx.observe_in(&scenes, window, |this, _, window, cx| this.look(window, cx)),
                     cx.subscribe(&tree, |this, _, event, _| match event {
                         // The search opens everything itself.
                         _ if this.found.is_some() => {}
@@ -153,12 +153,12 @@ impl SceneTree {
                 says: None,
                 reading: None,
             };
-        this.look(cx);
+        this.look(window, cx);
         this
     }
 
     /// Takes over what is new about the scene in front and about what is chosen.
-    fn look(&mut self, cx: &mut Context<Self>) {
+    fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let engine = self.engine.read(cx);
         let scenes = self.scenes.read(cx);
         let revision = |scene: &PathInProject| match scenes.get(scene) {
@@ -174,33 +174,34 @@ impl SceneTree {
             self.scene = scene;
             (self.rows, self.revision, self.says) = (Rows::default(), None, None);
             (self.renaming, self.reading, self.chosen) = (None, None, Vec::new());
+            self.end_the_search(window, cx);
             self.fill(cx);
         }
         if self.revision != now {
             self.revision = now;
-            self.read(cx);
+            self.read(window, cx);
         }
-        self.hear_of_the_choice(cx);
+        self.hear_of_the_choice(window, cx);
     }
 
-    fn read(&mut self, cx: &Context<Self>) {
+    fn read(&mut self, window: &Window, cx: &Context<Self>) {
         let Some(scene) = self.scene.clone() else {
             return;
         };
         let things = self.scenes.read(cx).ask(ReadTree { scene });
         self.reading = things.map(|things| {
-            cx.spawn(async move |this, cx| {
+            cx.spawn_in(window, async move |this, cx| {
                 let Ok(things) = things.answer().await else {
                     return;
                 };
                 let rows = Rows::new(things);
                 // Fails when the panel closed in the meantime.
-                drop(this.update(cx, |this, cx| this.take(rows, cx)));
+                drop(this.update_in(cx, |this, window, cx| this.take(rows, window, cx)));
             })
         });
     }
 
-    fn take(&mut self, rows: Rows, cx: &mut Context<Self>) {
+    fn take(&mut self, rows: Rows, window: &mut Window, cx: &mut Context<Self>) {
         if self.rows == rows {
             return;
         }
@@ -212,8 +213,10 @@ impl SceneTree {
             self.renaming = None;
         }
         if is_new {
+            self.search_shows_the_choice(window, cx);
             self.show_the_choice(cx);
         } else {
+            self.keep_what_was_found(cx);
             self.fill(cx);
         }
     }
@@ -231,10 +234,43 @@ impl SceneTree {
 
     fn search(&mut self, cx: &mut Context<Self>) {
         if self.find(cx).is_some() {
+            self.keep_what_was_found(cx);
             self.fill(cx);
         } else {
             // What was chosen in the search stays in sight.
             self.show_the_choice(cx);
+        }
+    }
+
+    /// Whether a person can choose a thing. In a search that is only what it found, so nothing happens to a thing that
+    /// they do not see or did not look for.
+    fn can_choose(&self, thing: ThingNumber) -> bool {
+        let found = self.found.as_ref();
+        found.is_none_or(|found| found.contains(&thing))
+    }
+
+    /// Takes what the search does not find out of the choice, everywhere in the window.
+    fn keep_what_was_found(&mut self, cx: &mut Context<Self>) {
+        self.found = self.find(cx);
+        let stays = |thing: &&ThingNumber| !self.rows.has(**thing) || self.can_choose(**thing);
+        let chosen: Vec<_> = self.chosen.iter().filter(stays).copied().collect();
+        if chosen != self.chosen {
+            self.tell(chosen, cx);
+        }
+    }
+
+    fn end_the_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |search, cx| search.set_value("", window, cx));
+        self.found = None;
+    }
+
+    /// Ends the search when somebody chose something else in the view or pasted it.
+    fn search_shows_the_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.found = self.find(cx);
+        let mut chosen = self.chosen.iter();
+        if chosen.any(|thing| self.rows.has(*thing) && !self.can_choose(*thing)) {
+            self.end_the_search(window, cx);
         }
     }
 
@@ -248,7 +284,10 @@ impl SceneTree {
     /// Gives the rows to GPUI Kit, and chooses the same ones again.
     fn fill(&mut self, cx: &mut Context<Self>) {
         self.found = self.find(cx);
-        let items = self.scene.clone().map(|scene| {
+        // A search that finds nothing leaves no row, and the tree keeps the keyboard.
+        let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);
+        let scene = self.scene.clone().filter(|_| !finds_nothing);
+        let items = scene.map(|scene| {
             let open = self.open_rows().clone();
             self.rows
                 .items(name(&scene).into(), &open, self.found.as_deref())
@@ -267,7 +306,7 @@ impl SceneTree {
     }
 
     /// Takes over what somebody chose in the 3D view, and shows its row.
-    fn hear_of_the_choice(&mut self, cx: &mut Context<Self>) {
+    fn hear_of_the_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(scene) = &self.scene else {
             return;
         };
@@ -276,6 +315,7 @@ impl SceneTree {
             return;
         }
         self.chosen = chosen.to_vec();
+        self.search_shows_the_choice(window, cx);
         self.show_the_choice(cx);
     }
 
@@ -312,12 +352,42 @@ impl SceneTree {
         let is_seen = |thing: &&ThingNumber| tree.index_of(&rows::id(**thing)).is_some();
         let before: BTreeSet<_> = self.chosen.iter().filter(is_seen).copied().collect();
         let chosen: Vec<_> = ids.iter().filter_map(|id| rows::thing(id)).collect();
+        if ids.iter().any(|id| !self.can_choose_row(id)) {
+            let found = self.found_from(chosen, cx);
+            return self.choose(found, cx);
+        }
         self.is_scene_chosen = ids.iter().any(|id| id == SCENE);
         // New rows say so too, and then nothing else is chosen.
         if before != chosen.iter().copied().collect() {
             self.tell(chosen, cx);
         }
         cx.notify();
+    }
+
+    fn can_choose_row(&self, id: &SharedString) -> bool {
+        rows::thing(id).map_or(self.found.is_none(), |thing| self.can_choose(thing))
+    }
+
+    /// Returns what the search found of these things. When a key went to one that it did not find, the next one in that
+    /// direction counts, or else the choice stays.
+    fn found_from(&self, things: Vec<ThingNumber>, cx: &App) -> Vec<ThingNumber> {
+        let tree = self.tree.read(cx);
+        if let ([at], Some(last)) = (tree.selected_indices().as_slice(), self.chosen.last()) {
+            let before = tree.index_of(&rows::id(*last));
+            let hit = |place: usize| {
+                let thing = rows::thing(&tree.entry(place)?.item().id)?;
+                self.can_choose(thing).then_some(thing)
+            };
+            let next = if before.is_some_and(|before| before < *at) {
+                let count = self.rows.count().saturating_add(1);
+                (*at..count).find_map(hit)
+            } else {
+                (0..*at).rev().find_map(hit)
+            };
+            return next.map_or_else(|| self.chosen.clone(), |next| vec![next]);
+        }
+        let found = things.into_iter();
+        found.filter(|thing| self.can_choose(*thing)).collect()
     }
 
     /// Chooses these things and nothing else.
@@ -361,7 +431,8 @@ impl Render for SceneTree {
         .context_menu({
             let this = this.clone();
             move |_, entry, menu, _, cx| {
-                if rows::thing(&entry.item().id).is_none() {
+                let thing = rows::thing(&entry.item().id);
+                if !thing.is_some_and(|thing| this.read(cx).can_choose(thing)) {
                     return menu;
                 }
                 menu.action_context(this.read(cx).tree.focus_handle(cx))
@@ -418,12 +489,7 @@ impl Render for SceneTree {
                 let text = Text::new("scene_tree.no_match");
                 div().px_3().py_1().child(muted("no-match", text, cx))
             }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .when(!finds_nothing, |this| this.child(rows)),
-            )
+            .child(div().flex_1().min_h_0().child(rows))
             .children(says)
     }
 }

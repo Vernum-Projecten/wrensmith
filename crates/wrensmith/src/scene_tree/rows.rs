@@ -72,6 +72,24 @@ impl Rows {
         ]
     }
 
+    /// Returns the one of these things that comes behind others, or else before them. What is in the others does not count.
+    pub(super) fn next_of(
+        &self,
+        things: &[ThingNumber],
+        others: &[ThingNumber],
+    ) -> Option<ThingNumber> {
+        let last = others.iter().filter_map(|thing| Some(self.get(*thing)?.0));
+        let last = last.max()?;
+        let stays = |thing: &ThingNumber| {
+            let mut way = std::iter::once(*thing).chain(self.around(*thing));
+            !way.any(|thing| others.contains(&thing))
+        };
+        let things = things.iter().copied().filter(stays);
+        let (before, behind): (Vec<_>, Vec<_>) =
+            things.partition(|thing| self.get(*thing).is_some_and(|(at, _)| at < last));
+        behind.first().or(before.last()).copied()
+    }
+
     /// Returns these things in the order of the tree, without those that are in another one of them.
     pub(super) fn outer(&self, things: &[ThingNumber]) -> Vec<ThingNumber> {
         let things: HashSet<_> = things.iter().collect();
