@@ -64,7 +64,7 @@ objc2-metal.workspace = true
 [target.'cfg(windows)'.dependencies]
 winsafe.workspace = true
 
-# Puts the icon in the .exe. GPUI Kit builds with the same crate on Windows.
+# Puts the icon and the version in the .exe. GPUI Kit builds with the same crate on Windows.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true
 

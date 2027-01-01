@@ -3,3 +3,7 @@
 
 // GPUI loads the icon of the app by the number 1.
 1 ICON "../../docs/design/brand/icon.ico"
+
+#define NAME "wrensmith"
+#define TITLE "Wrensmith"
+#include "build/version.rc"

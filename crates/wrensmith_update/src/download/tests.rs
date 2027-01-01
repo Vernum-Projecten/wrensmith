@@ -107,7 +107,11 @@ fn answer(
             return Ok(());
         }
         Answer::Head(head) => {
-            return write!(stream, "HTTP/1.1 {head}\r\ncontent-length: 0\r\n\r\n");
+            // Without this word the next question can come on the same connection, just before it closes.
+            return write!(
+                stream,
+                "HTTP/1.1 {head}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+            );
         }
     };
     let rest = bytes.get(from..).unwrap_or_default();

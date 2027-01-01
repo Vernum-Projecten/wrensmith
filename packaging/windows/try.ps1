@@ -12,6 +12,8 @@ $new = '1.1.0'
 $newest = '1.2.0'
 $broken = '1.1.9'
 $hanging = '1.1.8'
+# It has other terms for the parts of Microsoft.
+$asking = '1.3.0'
 $place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
 $app = Join-Path $place 'wrensmith.exe'
 $engine = Join-Path $place 'wrensmith_engine.exe'
@@ -107,6 +109,9 @@ function Invoke-Case {
       Check 'who looks after the installed app' '' (Test-Keeper $place App)
       Check 'who looks after a copy of it' '' (Test-Keeper $Work Elsewhere)
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
+      # A program that restores a backup does this. Without a version in the file, Windows then keeps the old one:
+      # https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules
+      foreach ($program in $app, $engine) { (Get-Item $program).LastWriteTime = (Get-Date).AddHours(1) }
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
       Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
@@ -164,6 +169,16 @@ function Invoke-Case {
       Check 'after an update at the end of the app' 'nothing' (Update-Itself (Msi $newest) end $newest)
       Check-Version 'after it' $newest
       Check-Removed (Msi $newest)
+      return
+    }
+    # Test-Asks presses the keys: first Cancel, and then it agrees. The page starts the app, and so does the script of the updater.
+    'asks' {
+      Check 'after an update to whose terms nobody agreed' "wrensmith $old" (Update-Itself (Msi $asking) again $asking)
+      Check 'what msiexec says then' 1602 $script:ended
+      Check-Version 'after it' $old
+      Check 'after an update with other terms' "wrensmith $asking and wrensmith $asking" (Update-Itself (Msi $asking) again $asking)
+      Check-Version 'after it' $asking
+      Check-Removed (Msi $asking)
       return
     }
     'busy' {
@@ -255,13 +270,28 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
   [GC]::WaitForPendingFinalizers()
 }
 
+# Returns the resource of one of the real programs, with another version.
+function New-Resource([string] $Name, [string] $Version) {
+  $made = Join-Path $Work "$Name-$Version.res"
+  $major, $minor, $patch = $Version.Split('.')
+  $kit = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+  $compiler = Get-Item (Join-Path $kit 'bin\10.*\x64\rc.exe') | Select-Object -Last 1
+  # The compiler looks for the other files from the folder that it runs in.
+  Push-Location (Join-Path $PSScriptRoot "..\..\crates\$Name")
+  & $compiler /nologo /d "MAJOR=$major" /d "MINOR=$minor" /d "PATCH=$patch" /fo $made windows.rc | Out-Host
+  $ended = $LASTEXITCODE
+  Pop-Location
+  if ($ended -ne 0) { throw 'no resource' }
+  $made
+}
+
 function New-Packages {
-  foreach ($version in $old, $new, $newest, $broken, $hanging) {
+  foreach ($version in $old, $new, $newest, $broken, $hanging, $asking) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
     $env:STAND_IN = $version
     foreach ($name in 'wrensmith', 'wrensmith_engine') {
-      rustc -O --edition 2024 -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
+      rustc -O --edition 2024 -C "link-arg=$(New-Resource $name $version)" -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
       if ($LASTEXITCODE -ne 0) { throw 'no program to try' }
       # So large that a full disk matters.
       $bytes = [byte[]]::new(8MB)
@@ -277,8 +307,15 @@ function New-Packages {
       [IO.File]::ReadAllBytes("$env:SystemRoot\System32\$library") + [Text.Encoding]::ASCII.GetBytes($version))
     'one' | Set-Content "$programs\licences\$version.txt"
     'two' | Set-Content "$programs\licences\deep\two.txt"
+    Copy-Item (Join-Path $PSScriptRoot '..\..\site\licences\microsoft-runtime.txt') "$programs\licences"
+    if ($version -eq $asking) { '7. This is new.' | Add-Content "$programs\licences\microsoft-runtime.txt" }
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
   }
+  Check 'a package of programs with another version' 'refused' (Test-Refused "$Work\programs-$old")
+  $bare = Join-Path $Work 'programs-bare'
+  Copy-Item -Recurse "$Work\programs-$new" $bare
+  'no version' | Set-Content "$bare\wrensmith_engine.exe"
+  Check 'a package of a program without a version' 'refused' (Test-Refused $bare)
   $once = 'cmd.exe /c if not exist "%TEMP%\once" (echo once> "%TEMP%\once" & exit 1)'
   New-Failing early InstallFiles $once
   # Behind this only Windows itself works, and writes down what is installed.
@@ -290,6 +327,15 @@ function New-Packages {
   $cut = [byte[]]::new($half)
   [Array]::Copy($bytes, $cut, $half)
   [IO.File]::WriteAllBytes((Msi $new '-cut'), $cut)
+}
+
+# Says whether package.ps1 refuses programs because of the version in them.
+function Test-Refused([string] $Programs) {
+  try { & (Join-Path $PSScriptRoot 'package.ps1') $Programs "$Work\refused" $Tools $new | Out-Host } catch {
+    if ("$_" -match 'in its properties') { return 'refused' }
+    return "$_"
+  }
+  'taken'
 }
 
 # Runs one case as a new user.
@@ -364,17 +410,83 @@ function Save-Screen([string] $Name) {
   $seen.Count
 }
 
+function Wait-Page([int] $Seconds) {
+  for ($i = 0; $i -lt $Seconds; $i++) {
+    if ($keys.AppActivate('Install Wrensmith')) { Start-Sleep 2; return $true }
+    Start-Sleep 1
+  }
+  $false
+}
+# Returns what Windows tells a screen reader of the page: each part with its kind, its name, and whether it is on and
+# can be used. https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow
+function Get-Heard {
+  if (-not ('Try.Page' -as [type])) {
+    Add-Type -Namespace Try -Name Page -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr page, IntPtr last, string kind, string title);
+[DllImport("oleacc.dll")] public static extern int AccessibleObjectFromWindow(IntPtr part, uint what, ref Guid kind, [MarshalAs(UnmanagedType.IDispatch)] out object found);
+'@
+  }
+  $kinds = @{ 41 = 'text'; 42 = 'field'; 43 = 'button'; 44 = 'box' }
+  $page = [Try.Page]::FindWindow([NullString]::Value, 'Install Wrensmith')
+  $part = [IntPtr]::Zero
+  while (($part = [Try.Page]::FindWindowEx($page, $part, [NullString]::Value, [NullString]::Value)) -ne [IntPtr]::Zero) {
+    $found = $null
+    $kind = [guid]'618736e0-3c3d-11cf-810c-00aa00389b71'
+    # -4 is the inside of a window.
+    if ([Try.Page]::AccessibleObjectFromWindow($part, [uint32]4294967292, [ref] $kind, [ref] $found) -ne 0) { continue }
+    $ask = { param($what) [__ComObject].InvokeMember($what, [Reflection.BindingFlags]::GetProperty, $null, $found, @(0)) }
+    $state = [int](& $ask accState)
+    $role = [int](& $ask accRole)
+    if ($role -eq 42) { "inside | $(& $ask accValue)" }
+    "$($kinds[$role] ?? $role) | $(& $ask accName) | $(if ($state -band 0x10) { 'on' } else { 'off' }) | $(if ($state -band 1) { 'closed' } else { 'open' })"
+  }
+}
+# Agrees to the terms with the keyboard alone, and installs. Without the tick the button does nothing.
+function Send-Agreement([string] $Picture) {
+  Check 'the page shows something' True ((Save-Screen $Picture) -gt 100)
+  $heard = @(Get-Heard)
+  $heard | ForEach-Object { Write-Host "   heard: $($_ -replace '\s+', ' ')" }
+  foreach ($wanted in 'button | Install | off | closed', 'box | I agree to these terms | off | open', 'field | Terms for the parts of Microsoft in it: | off | open') {
+    Check "a screen reader hears `"$wanted`"" True ($heard -contains $wanted)
+  }
+  $null = $keys.AppActivate('Install Wrensmith')
+  $keys.SendKeys('{ENTER}')
+  Start-Sleep 3
+  Check 'and it can read the terms' True ([bool]($heard -like 'inside | *only as part of Wrensmith*without its window*'))
+  Check 'Enter without the tick installs nothing' True ($keys.AppActivate('Install Wrensmith'))
+  $keys.SendKeys('%a')
+  Start-Sleep 1
+  Check 'and then the box is on, and Install can be used' 2 @(Get-Heard | Where-Object { $_ -in 'button | Install | off | open', 'box | I agree to these terms | on | open' }).Count
+  $null = Save-Screen "$Picture-agreed"
+  $keys.SendKeys('{ENTER}')
+}
+
+# An update installs without a question. Only other terms open the page.
+function Test-Asks {
+  Write-Host '== asks'
+  $case = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$Work\try.ps1`" `"$Tools`" `"$Work`" `"$Work\updater.exe`" -Case asks"
+  $null = $case.Handle
+  $asked = Wait-Page 180
+  Check 'other terms open the page' True $asked
+  if ($asked) {
+    # Cancel asks whether it is meant, and "Yes" is Alt+Y there. The last page has only "Close".
+    foreach ($key in '{ESC}', '%y', '{ENTER}') { $keys.SendKeys($key); Start-Sleep 3 }
+    $asked = Wait-Page 180
+    Check 'and once more with the next try' True $asked
+  }
+  if ($asked) { Send-Agreement asks }
+  if (-not $case.WaitForExit(240000)) { Stop-Process -Id $case.Id }
+  Check 'the update with other terms' 0 $case.ExitCode
+}
+
 # Goes through the page with the keyboard. The app starts from it.
 function Test-Page([string] $Package) {
   Write-Host '== page'
   $installer = Start-Process msiexec -PassThru -ArgumentList "/i `"$Package`" /l*v `"$log`""
   $null = $installer.Handle
-  $keys = New-Object -ComObject WScript.Shell
-  for ($i = 0; $i -lt 60 -and -not $keys.AppActivate('Install Wrensmith'); $i++) { Start-Sleep 1 }
-  Start-Sleep 2
-  Check 'the page shows something' True ((Save-Screen page) -gt 100)
-  $null = $keys.AppActivate('Install Wrensmith')
-  $keys.SendKeys('{ENTER}')
+  Check 'the page comes' True (Wait-Page 60)
+  Send-Agreement page
   $null = $installer.WaitForExit(180000)
   Check 'the installer' 0 $installer.ExitCode
   Check 'the program is there' True (Test-Path $app)
@@ -391,6 +503,7 @@ function Test-Page([string] $Package) {
 }
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$keys = New-Object -ComObject WScript.Shell
 $Work = (New-Item -ItemType Directory $Work).FullName
 $Tools = (Resolve-Path $Tools).Path
 New-Item -ItemType Directory "$Work\pictures" | Out-Null
@@ -405,5 +518,6 @@ New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
 foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'busy', 'little', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
+Test-Asks
 Test-Page $(if ($Real) { $Compiler = (Resolve-Path $Compiler).Path; (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }

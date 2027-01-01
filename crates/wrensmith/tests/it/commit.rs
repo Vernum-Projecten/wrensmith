@@ -181,8 +181,9 @@ fn every_file_that_goes_into_the_app_counts() {
                 put_in(&entry.path(), &mut found);
             } else if name == "windows.rc" {
                 let text = fs::read_to_string(entry.path()).unwrap();
-                let icon = text.split('"').nth(1).unwrap();
-                found.push(folder.join(icon));
+                let quoted = text.split('"').skip(1).step_by(2);
+                let names = quoted.filter(|name| name.contains('/'));
+                found.extend(names.map(|name| entry.path().with_file_name(name)));
             }
             found.push(entry.path());
         }
@@ -193,6 +194,12 @@ fn every_file_that_goes_into_the_app_counts() {
     );
     assert!(
         found.iter().any(|file| file.ends_with("icon.ico")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|file| file.ends_with("../wrensmith/build/version.rc")),
         "{found:?}"
     );
     for file in found {
@@ -209,16 +216,18 @@ fn every_file_that_goes_into_the_app_counts() {
 }
 
 #[test]
-fn a_build_script_and_the_icon_count_as_a_change() {
+fn a_build_script_and_the_files_for_windows_count_as_a_change() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
     repository(root);
     let folder = root.join("crates/wrensmith");
     fs::create_dir_all(root.join("docs/design/brand")).unwrap();
+    fs::create_dir_all(folder.join("build")).unwrap();
     for name in [
         "build.rs",
         "windows.rc",
         "../../docs/design/brand/icon.ico",
+        "build/version.rc",
         "../../rust-toolchain.toml",
     ] {
         let file = folder.join(name);

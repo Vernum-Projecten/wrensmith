@@ -63,9 +63,9 @@ You open the download and drag the app to Applications. The app at the left and 
 
 ### Install on Windows
 
-One page, for the person who is signed in, so Windows does not ask for an administrator. Requirements: Q-2.
+One page, for the person who is signed in, so Windows does not ask for an administrator. "Install" is off until the person agrees to the terms for the parts of Microsoft. An update from the app does not show this page, except when these terms changed. Requirements: Q-2.
 
-![Install window on Windows: the logo, two choices and the button Install](install-windows.jpg)
+![Install window on Windows: the logo, two choices, the terms for the parts of Microsoft with a box to agree, and the button Install](install-windows.jpg)
 
 ### Install on Linux
 
