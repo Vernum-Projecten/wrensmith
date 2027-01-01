@@ -59,7 +59,7 @@ fn in_terminal(blueprint: &Blueprint, app: &App, terminal: &OwnedFd) -> io::Resu
     let id = child.id();
     // The order that this process gave away holds our copies of its files.
     drop(child);
-    hand_over(id, order, our_order, our_answer)?;
+    hand_over(id, app, order, our_order, our_answer)?;
     Ok(Process {
         id,
         input: None,

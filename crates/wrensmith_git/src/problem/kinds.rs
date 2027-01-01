@@ -9,7 +9,9 @@ use wrensmith_project::trust::TrustEnded;
 use wrensmith_project::{Foreign, SaveError};
 
 use crate::names::{AddressProblem, BranchName, CommitId, RepoPath};
-use crate::state::{GoingOn, OpenStep};
+use crate::state::{
+    GoingOn, {LostSteps, OpenStep},
+};
 
 /// What went wrong.
 ///
@@ -40,7 +42,7 @@ pub enum Problem {
     /// Git said nothing for a long time.
     #[error("Git gave no answer")]
     TookTooLong,
-    /// Git was found and did not start.
+    /// Git was found and did not start. With [`StartError::NoAnswer`] it took too long.
     #[error("Git did not start")]
     DidNotStart(#[source] StartError),
     /// Git said more than fits into memory.
@@ -73,6 +75,11 @@ pub enum Problem {
     /// [`Repository::go_on_after`](crate::Repository::go_on_after). Nothing changed.
     #[error("nobody knows whether a step of Git is done")]
     IsItDone(OpenStep),
+    /// No list of Git has these steps of a rebase any more, and Git goes on without them. Show both lists.
+    /// Offer [`Repository::leave`](crate::Repository::leave) first, and
+    /// [`Repository::go_on_without`](crate::Repository::go_on_without). Nothing changed.
+    #[error("steps of a rebase are in no list of Git any more")]
+    StepsAreLost(LostSteps),
     /// The repository has no commit yet.
     #[error("the repository has no commit yet")]
     NoCommit,
@@ -86,6 +93,10 @@ pub enum Problem {
     /// These files, or the repository, changed since the person saw them. Look again.
     #[error("something changed in the meantime")]
     ChangedMeanwhile(Vec<RepoPath>),
+    /// Another program made a commit before ours, several times in a row. Say that something commits here all the
+    /// time, and that the person has to stop it first.
+    #[error("another program commits all the time")]
+    OthersKeepCommitting,
 
     /// Nothing was chosen.
     #[error("nothing was chosen")]
@@ -113,9 +124,9 @@ pub enum Problem {
     /// The checkpoint does not have these files, so nothing would bring them back.
     #[error("the checkpoint does not have all of the files")]
     NotInCheckpoint(Vec<RepoPath>),
-    /// Somebody wrote into files while they were thrown away. What they wrote is in this folder of the
-    /// project now, and in no other place.
-    #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
+    /// Somebody wrote into files while they were thrown away, or made a new lock while the old one was looked
+    /// at. What was there is in this folder now, and in no other place.
+    #[error("files changed while they were moved away, and lie in {} now", .0.display())]
     KeptElsewhere(PathBuf),
     /// The app does not know whether it made this folder, or it is gone. Nothing changed.
     #[error("the app does not know the folder {}", .0.display())]
@@ -302,6 +313,8 @@ pub enum NextStep {
     LookAtLocks,
     /// Show the commits since then, and let the person say whether the step is done.
     SayIfItIsDone,
+    /// Show both lists, and offer to leave or to go on without the lost steps.
+    LeaveOrGoOnWithout,
     /// Wait for the other program and try again.
     TryAgain,
     /// Nothing special helps.
@@ -357,8 +370,11 @@ impl Problem {
             Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
             Self::DiskFull => NextStep::MakeRoom,
             Self::IsItDone(_) => NextStep::SayIfItIsDone,
+            Self::StepsAreLost(_) => NextStep::LeaveOrGoOnWithout,
             Self::Locked => NextStep::LookAtLocks,
-            Self::TookTooLong => NextStep::TryAgain,
+            Self::TookTooLong
+            | Self::OthersKeepCommitting
+            | Self::DidNotStart(StartError::NoAnswer(_)) => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
             Self::NoFiles
             | Self::Stopped

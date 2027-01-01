@@ -17,6 +17,11 @@ const WORKING: Duration = Duration::from_hours(1);
 /// The usual limit for an answer. A repository with 200,000 files says less.
 const MOST: usize = 128 * 1024 * 1024;
 
+/// Names a submodule that has another version, also when the project hides it with `ignore = all`.
+///
+/// <https://git-scm.com/docs/gitmodules#Documentation/gitmodules.txt-submoduleltnamegtignore>
+pub(crate) const SUBMODULES_TOO: &str = "--ignore-submodules=none";
+
 /// Holds the value of a setting for [`Order::not_into`].
 const DIRTY: &str = "WRENSMITH_GIT_DIRTY";
 

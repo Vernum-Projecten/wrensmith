@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeSet;
-use std::fs;
 
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
@@ -13,8 +12,8 @@ use crate::index::{Entry, PrivateIndex};
 use crate::names::{CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
-use crate::run::{Order, Watch, Words};
-use crate::state::{Change, ChangedFile, GoingOn, InIndex, State};
+use crate::run::{Order, SUBMODULES_TOO, Watch, Words};
+use crate::state::{Change, ChangedFile, GoingOn, InIndex, State, is_beside, step_waits};
 
 /// What a commit should be.
 #[derive(Clone, Debug)]
@@ -63,9 +62,6 @@ pub struct LastCommit {
     pub is_on_a_server: bool,
 }
 
-/// A message that Git proposes is short. More than this is no message.
-const LONGEST_MESSAGE: u64 = 1024 * 1024;
-
 impl Repository {
     /// Makes a commit from what the person chose.
     ///
@@ -76,19 +72,32 @@ impl Repository {
     ///
     /// Returns a [`GitError`] when there is no commit. The files and the index are as they were, except for
     /// what a hook changed, and for files that were chosen in the middle of a merge. With
-    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours.
+    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours. When that
+    /// happens several times in a row, it is [`Problem::OthersKeepCommitting`]. With
+    /// [`Problem::GoingOn`] in a rebase the next commit is one of Git, and [`Repository::go_on`] makes it.
     pub fn commit(&self, new: &NewCommit, watch: &Watch<'_>) -> Result<Committed, GitError> {
         if new.message.trim().is_empty() {
             return Err(Problem::NoMessage.into());
         }
         let state = self.state(watch)?;
         match &state.going_on {
+            Some(GoingOn::CherryPick | GoingOn::Revert)
+                if new.replaces.is_none()
+                    && is_beside(self, &chosen_of(&state, &new.what), watch)? =>
+            {
+                return self.commit_beside(new, &state, watch);
+            }
             Some(going_on) if going_on.ends_with_a_commit() => {
                 if new.replaces.is_some() {
                     return Err(Problem::GoingOn(going_on.clone()).into());
                 }
                 return self.commit_all(new, &state, watch);
             }
+            // The person can put commits of their own between two steps, and has to before Git goes on.
+            Some(GoingOn::Rebase { .. })
+                if new.replaces.is_none()
+                    && !state.files.iter().any(is_in_conflict)
+                    && !step_waits(self, &state.files, watch)? => {}
             Some(going_on @ (GoingOn::Rebase { .. } | GoingOn::Patches)) => {
                 return Err(Problem::GoingOn(going_on.clone()).into());
             }
@@ -126,7 +135,7 @@ impl Repository {
         let before = state.head.last();
         if self.last(watch)?.as_ref() != before {
             // The commit would undo what came in between.
-            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+            return Err(self.came_first().into());
         }
         // The command itself can be stopped, and what comes after it cannot.
         let _unfinished = self.runner().begin()?;
@@ -140,12 +149,67 @@ impl Repository {
             // Another one came after our last look, and ours holds the old versions of its files.
             left = Some(self.take_back(&made, &watch)?);
         }
+        self.nobody_came_first();
         let known = self.make_known(before, &made.commit, &watch);
         Ok(Committed {
             commit: made.commit,
             words: made.words,
             left: left.or(known.err()),
         })
+    }
+
+    /// Ends a step with what the index has, as Git does it: a copy has the author, the day and the message of its
+    /// commit, and one that undoes says of which.
+    ///
+    /// Git itself leaves out each line that begins with `#`, also when it is the title.
+    /// <https://git-scm.com/docs/git-commit>
+    pub(crate) fn commit_step(
+        &self,
+        commit: &CommitId,
+        undoes: bool,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let mut order = Order::work(&[
+            "commit",
+            "--quiet",
+            "--cleanup=whitespace",
+            "--allow-empty-message",
+        ]);
+        if self.inside().join("rebase-merge/signoff").exists() {
+            order = order.fixed("--signoff");
+        }
+        let order = if undoes {
+            let title = Order::look(&["show", "--no-patch", "--no-show-signature", "--format=%s"]);
+            let title = self.line(title.word(commit.word()), watch)?;
+            let message = format!("Revert \"{title}\"\n\nThis reverts commit {commit}.\n");
+            order.fixed("--file=-").input(message.into_bytes())
+        } else {
+            order.word(Word::behind(
+                "--reuse-message=",
+                &Foreign::<String>::from(commit.to_string()),
+            ))
+        };
+        self.make(order, Some(commit), watch).map(drop)
+    }
+
+    /// Puts what the index has into the last commit, for a step that joins commits.
+    pub(crate) fn commit_joined(
+        &self,
+        message: Vec<u8>,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let mut order = Order::work(&[
+            "commit",
+            "--amend",
+            "--quiet",
+            "--file=-",
+            "--cleanup=whitespace",
+            "--allow-empty-message",
+        ]);
+        if self.inside().join("rebase-merge/signoff").exists() {
+            order = order.fixed("--signoff");
+        }
+        self.make(order.input(message), None, watch).map(drop)
     }
 
     /// Ends a merge with a commit of everything in the index, as Git asks for.
@@ -189,13 +253,9 @@ impl Repository {
         self.person(watch)?;
         self.put_into_index(&entries, None, watch)?;
         let step = match state.going_on {
-            Some(GoingOn::CherryPick) => Some("CHERRY_PICK_HEAD"),
-            Some(GoingOn::Revert) => Some("REVERT_HEAD"),
+            Some(GoingOn::CherryPick) => self.commit_at(Word::fixed("CHERRY_PICK_HEAD"), watch)?,
+            Some(GoingOn::Revert) => self.commit_at(Word::fixed("REVERT_HEAD"), watch)?,
             _ => None,
-        };
-        let step = match step {
-            Some(name) => self.commit_at(Word::fixed(name), watch)?,
-            None => None,
         };
         // This is the index of the person, so it knows also what came in between.
         let made = self.make(commit_order(new), step.as_ref(), watch)?;
@@ -327,6 +387,7 @@ impl Repository {
     ) -> Result<Vec<RepoPath>, GitError> {
         let order = match old {
             Some(old) => Order::look(&["diff-tree", "-r", "-z", "--name-only", "--no-renames"])
+                .fixed(SUBMODULES_TOO)
                 .word(old.word()),
             None => Order::look(&["ls-tree", "-r", "-z", "--name-only"]),
         };
@@ -354,27 +415,6 @@ impl Repository {
             is_on_a_server,
         })
     }
-
-    /// Returns the message that Git proposes for the commit that ends a merge, or nothing.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Problem::Files`] when the file with it cannot be read.
-    pub fn proposed_message(&self) -> Result<Option<Foreign<String>>, GitError> {
-        let file = self.inside().join("MERGE_MSG");
-        match fs::metadata(&file) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-            Ok(file) if file.len() > LONGEST_MESSAGE => return Ok(None),
-            Ok(_) => {}
-        }
-        let text = fs::read(&file)?;
-        let text = String::from_utf8_lossy(&text);
-        // Git adds the names of the files with a conflict as a comment.
-        let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
-        let text = lines.join("\n").trim().to_owned();
-        Ok((!text.is_empty()).then(|| text.into()))
-    }
 }
 
 /// Splits names with a zero behind each.
@@ -384,6 +424,20 @@ pub(crate) fn as_paths(bytes: &[u8]) -> Vec<RepoPath> {
         .filter(|name| !name.is_empty())
         .map(RepoPath::from_git)
         .collect()
+}
+
+/// Returns the files that the person chose.
+fn chosen_of(state: &State, what: &[Choice]) -> Vec<ChangedFile> {
+    let paths: BTreeSet<&RepoPath> = what.iter().map(Choice::path).collect();
+    let files = state.files.iter();
+    files
+        .filter(|file| paths.contains(&file.path))
+        .cloned()
+        .collect()
+}
+
+fn is_in_conflict(file: &ChangedFile) -> bool {
+    matches!(file.change, Change::Conflict(_))
 }
 
 fn commit_order(new: &NewCommit) -> Order {
