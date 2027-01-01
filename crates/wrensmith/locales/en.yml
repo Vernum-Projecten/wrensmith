@@ -1108,6 +1108,7 @@ reason:
   no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
   values_around_unknown: "Wrensmith does not know the other values of this component, so it cannot write this one."
   view_has_to_run: "The 3D view has to run for this. Only the view knows where things stand in the world."
+  view_too_busy: "The 3D view was too busy to say where things stand in the world. Try again."
   into_itself: "A thing cannot move into itself."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."

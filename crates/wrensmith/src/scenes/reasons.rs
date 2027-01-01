@@ -161,6 +161,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NoSuchValue => Text::new("reason.no_such_value"),
         ReasonCode::ValuesAroundUnknown => Text::new("reason.values_around_unknown"),
         ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
+        ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
         ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),

@@ -185,7 +185,8 @@ writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file th
 too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
 
-A tab with unsaved work has a dot before its name. Before such a tab, its project, the app or a restart for a new
+A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
+count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
 version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
 only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
 gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
@@ -203,6 +204,8 @@ old one. `Delete` removes what is chosen, with everything in it.
 
 Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
 same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.
+While the view is busy, such a move or a step with an arrow key waits up to ten seconds, and then a message says that
+nothing was changed.
 So without the view such a move stays undone, and the panel gives the reason below the tree. It also says there when a
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
@@ -355,8 +358,8 @@ bottom.
 - **The add window** opens with groups at the left and pictures at the right. It keeps its size,
   however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
   The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
-  scenes of the project. They are for a scene in 3D. A scene that has the open one in it is refused with the reason,
-  because no scene can be inside itself. Enter puts the thing where the middle of the view meets the ground,
+  scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
+  is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline

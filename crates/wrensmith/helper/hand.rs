@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange,
-    ViewState,
+    Asked, Button, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool, Input,
+    InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove,
+    ThingNumber, ViewChange, ViewState,
 };
 
 /// The thing that each click selects.
@@ -34,6 +34,8 @@ pub(crate) struct Hand {
     asked: Option<(FollowDrag, Reply<FollowDrag>)>,
     /// Each `Select` of a scene with "gap" in its name, until the next click.
     unanswered: Vec<(Selection, Reply<Select>)>,
+    /// Each step in a scene with "stuck" in its name, which never gets an answer.
+    stuck: Vec<Reply<FindPlaces>>,
 }
 
 impl Hand {
@@ -95,6 +97,11 @@ impl Hand {
                     }
                     reply.give(Selection::new(things));
                 }
+            }
+            FromApp::Asked(Asked::FindPlaces(question, reply))
+                if question.scene.as_str().contains("stuck") =>
+            {
+                self.stuck.push(reply);
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);

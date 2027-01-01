@@ -122,9 +122,19 @@ pub(crate) struct Questions {
     open: Option<Answering>,
     /// Whether the desk closes, and nobody waits for the person any more.
     pub(crate) is_the_end: bool,
+    /// The end waits no longer than this for the engine, whatever still wants something from it.
+    pub(crate) until_the_end: Option<Instant>,
+    /// When the engine did not say in time where things come to stand, compared with the questions.
+    engine_was_busy_at: u64,
 }
 
 impl Questions {
+    /// Whether the desk closes and has waited long enough for the engine.
+    fn has_no_time_left(&self) -> bool {
+        self.until_the_end
+            .is_some_and(|until| until <= Instant::now())
+    }
+
     /// Whether one waits for the disk or for the engine.
     #[cfg(test)]
     pub(crate) const fn is_open(&self) -> bool {
@@ -307,11 +317,11 @@ impl Room {
                 reply,
             } => answer(reply, || edits::call_off(self, &scene, Gesture(gesture))),
             Wish::FinishEdits(reply) => reply.give(()),
-            Wish::Ask(asked) => self.answer_one(asked),
+            Wish::Ask(asked) => self.answer_one(asked, number),
         }
     }
 
-    fn answer_one(&mut self, asked: Asked) {
+    fn answer_one(&mut self, asked: Asked, number: u64) {
         match asked {
             Asked::LoadScene(question, reply) => self.load_scene(question, reply),
             Asked::ForgetWork(question, reply) => {
@@ -332,12 +342,12 @@ impl Room {
             }
             Asked::MoveThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
-                    self.go_on_moving(Moving::new(Wanted::By(question), reply));
+                    self.go_on_moving(Moving::new(Wanted::By(question), number, reply));
                 }
             }
             Asked::PlaceThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
-                    self.go_on_moving(Moving::new(Wanted::To(question), reply));
+                    self.go_on_moving(Moving::new(Wanted::To(question), number, reply));
                 }
             }
             Asked::Undo(question, reply) => answer(reply, || {

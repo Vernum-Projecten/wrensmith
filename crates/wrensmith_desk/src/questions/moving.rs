@@ -5,7 +5,6 @@
 //! what they are in, and only the engine knows that.
 
 use std::task::{Poll, Waker};
-use std::time::Instant;
 
 use tracing::warn;
 use wrensmith_link::Trouble;
@@ -19,7 +18,7 @@ use wrensmith_scene::{Command, CommandError, Document, Edit, Gesture, Holder, Pl
 use super::edits::answer;
 use super::words;
 use crate::ask::Reply;
-use crate::drag::{self, END};
+use crate::drag;
 use crate::room::Room;
 use crate::view::Places;
 
@@ -94,18 +93,18 @@ pub(super) struct Moving {
     reply: Reply<SceneEdited>,
     /// The places on their way, for this version of the scene.
     asked: Option<(Places, u64)>,
-    /// When the engine was asked last.
-    since: Instant,
+    /// When it came, compared with the moment when the engine was too slow for another one.
+    number: u64,
     tries: u8,
 }
 
 impl Moving {
-    pub(super) fn new(question: Wanted, reply: Reply<SceneEdited>) -> Self {
+    pub(super) const fn new(question: Wanted, number: u64, reply: Reply<SceneEdited>) -> Self {
         Self {
             question,
             reply,
             asked: None,
-            since: Instant::now(),
+            number,
             tries: 0,
         }
     }
@@ -134,8 +133,8 @@ impl Moving {
             };
             let answer = match asked.look(bell) {
                 // The app has no time for a busy engine when it ends.
-                Poll::Pending if room.questions.is_the_end && self.since.elapsed() >= END => {
-                    self.reply.refuse(view_has_to_run());
+                Poll::Pending if room.questions.has_no_time_left() => {
+                    self.reply.refuse(view_is_busy());
                     return None;
                 }
                 Poll::Pending => return Some(self),
@@ -163,6 +162,13 @@ impl Moving {
                     self.reply.refuse(Refusal::OtherVersion);
                     return None;
                 }
+                // Those that came meanwhile do not wait as long once more, and a save behind them has its turn.
+                Err(AskError::TimedOut) => {
+                    warn!("the engine is too busy to say where things come to stand");
+                    room.questions.engine_was_busy_at = room.count();
+                    self.reply.refuse(view_is_busy());
+                    return None;
+                }
                 Err(error) => {
                     warn!(%error, "the engine does not say where things come to stand");
                     self.reply.refuse(view_has_to_run());
@@ -183,6 +189,9 @@ impl Moving {
         if room.view.engine().is_some() && !room.view.has_sent_all() {
             return Ok(false);
         }
+        if self.number < room.questions.engine_was_busy_at {
+            return Err(view_is_busy());
+        }
         let goes = self.question.goes(opened.scene.document())?;
         let asked = match &self.question {
             Wanted::By(question) => room.view.find(FindPlaces {
@@ -200,7 +209,6 @@ impl Moving {
             }),
         };
         self.asked = Some((asked.ok_or_else(view_has_to_run)?, version));
-        self.since = Instant::now();
         self.tries = self.tries.saturating_add(1);
         Ok(true)
     }
@@ -239,6 +247,12 @@ fn view_has_to_run() -> Refusal {
     let problem = "The 3D view has to run for this. Only the view knows where things stand in the \
                    world.";
     refused_because(ReasonCode::ViewHasToRun, problem)
+}
+
+/// Says that it can work later.
+fn view_is_busy() -> Refusal {
+    let problem = "The 3D view was too busy to say where things stand in the world. Try again.";
+    refused_because(ReasonCode::ViewTooBusy, problem)
 }
 
 fn refused_because(code: ReasonCode, problem: &str) -> Refusal {

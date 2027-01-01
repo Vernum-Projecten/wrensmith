@@ -111,6 +111,10 @@ impl Asking {
             return None;
         }
         match self.values.look(bell) {
+            Poll::Pending if room.questions.has_no_time_left() => {
+                self.editing.reply.refuse(view_has_to_run(0));
+                None
+            }
             Poll::Pending => Some(self),
             Poll::Ready(Ok(completed)) => {
                 let mut editing = self.editing;

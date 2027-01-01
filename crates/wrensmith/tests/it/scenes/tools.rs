@@ -270,6 +270,19 @@ fn a_flight_that_ends_before_its_key_goes_up_takes_no_tool(cx: &mut TestAppConte
     wait_for("turn", cx, is_chosen("turn"));
 }
 
+/// It can work later, so the person has to hear it.
+#[gpui_kit::test]
+fn a_step_that_a_busy_view_does_not_take_says_so(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open_in("stuck.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    click("view", cx);
+    wait_for("the edit", cx, can_undo);
+    press(window, "right", cx);
+    wait_words("Nothing was changed", cx);
+    wait_words("The 3D view was too busy", cx);
+}
+
 #[gpui_kit::test]
 fn an_arrow_that_stays_down_is_one_step_of_undo(cx: &mut TestAppContext) {
     let (_desk, file, window) = open_in("island.bsn", cx);
