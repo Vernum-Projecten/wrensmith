@@ -2375,6 +2375,19 @@ has the decision.
   <https://bevy.org/learn/errors/b0004/>
 - The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
   not show within 4 seconds. So only one of our tests uses the real watcher.
+- A watcher can lose changes, and each system says that the program then has to look at everything again: macOS with
+  `kFSEventStreamEventFlagMustScanSubDirs` (`FSEvents.h` of the SDK), Linux with `IN_Q_OVERFLOW`
+  ([inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html)). Bevy does not do that. Looked at on 2027-01-01:
+  - `notify` 8.2.2, which Bevy 0.20.1 uses, hands both on as an event of the kind `Other` with `Flag::Rescan`.
+    [`file_watcher.rs`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/file/file_watcher.rs)
+    passes over that kind, and `AssetSourceEvent` has none for it. The main branch of Bevy does the same.
+  - On Windows that version makes no such event for a full buffer
+    ([#1092](https://github.com/notify-rs/notify/issues/1092)). `notify` 9 does.
+  - We let every event on macOS arrive with that flag, with a changed copy of `notify`. Our loader then showed no change
+    in 241 seconds, and with the events as they are it took 1.4 seconds.
+- A busy Mac is also late without that flag. With `notify` 8.2.2, macOS 27.2 and a load of one minute between 14 and 50 on 2027-01-01,
+  one file was swapped every 8 seconds, 25 times. In 3 of these times nothing came, and in the others the first news
+  took up to 7 seconds. The flag never came. News can belong to an earlier swap, so this does not say which ones were lost.
 - Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
   <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
 
