@@ -11,6 +11,7 @@
 //! - `look`: the contrast, the text size, and light or dark
 //! - `regional`: how the person writes a day and a time
 //! - `start`: a program that is in such a group from its first moment
+//! - `trash`: a file goes to the Recycle Bin
 
 #[cfg(windows)]
 mod console;
@@ -22,6 +23,8 @@ mod look;
 mod regional;
 #[cfg(windows)]
 mod start;
+#[cfg(windows)]
+mod trash;
 
 #[cfg(windows)]
 pub use console::hear_control_c;
@@ -33,3 +36,5 @@ pub use look::{ContrastColours, WindowsLook, WindowsLookChanges, windows_look};
 pub use regional::{Regional, regional};
 #[cfg(windows)]
 pub use start::{Files, Request, Started, start};
+#[cfg(windows)]
+pub use trash::move_to_trash;

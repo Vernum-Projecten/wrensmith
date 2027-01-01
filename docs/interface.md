@@ -238,7 +238,30 @@ at the next start.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
-that work.
+that work. "The game starts here" stands below the scene that the game opens first. Wrensmith reads that from
+`src/lib.rs` or `src/main.rs`, when the code opens one scene as our templates do. Else it says nothing.
+
+"New scene…" below the list, in the File menu and on `Mod+N` asks for a name, a folder in `assets`, and whether the scene
+starts in 3D, in 2D or empty. What the first scene of the game has is chosen already. The scene then opens. It never goes
+over a file that is there, and a name that one of the three systems cannot have is refused with the reason.
+
+A right click on a scene has Open, Rename, Duplicate, Delete and Show the file. `F2`, `Mod+D` and `Delete` do the same
+while the list has the focus. With a text in the search, `Delete` belongs to that text.
+
+- **Rename** is typed in the row. What is wrong with the name stands in a small box over the rows below, so none of them
+  moves. When scenes or code name this one, Enter asks once more: a tick changes the name in those scenes too, and it is on
+  from the start. All of it happens or nothing: when one of the files cannot be written, no name changes and a message
+  says why. An open scene keeps its steps of undo and its unsaved work. The code of the game stays as it is, and the
+  window names the files that have the old name. The old name given back does the same in the other direction.
+- **Duplicate** writes a copy beside it, such as `first-2.bsn`, also with what is not saved.
+- **Delete** moves the file to the trash of the system, and a message says so. It asks first when other scenes or the code
+  name it, when the game starts with it, or when it has unsaved work. With "Save and delete" the trash has that work too,
+  and without saving it gets the scene as it was saved last. When the system takes nothing into its trash, the file stays
+  and a message has the reason. The words are "Recycle Bin" on Windows and "Trash" on macOS and Linux, as those systems
+  write them.
+
+A scene with work from an earlier time has to open before its file can change, and one without a file has to be saved.
+None of this is a step of undo in a scene. You give the old name back, or put the file back from the trash.
 
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other

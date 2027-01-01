@@ -68,6 +68,10 @@ impl<Q, A, T: Send + 'static> Reading<Q, A, T> {
         }
     }
 
+    pub(super) const fn question(&self) -> &Q {
+        &self.question
+    }
+
     pub(super) fn look(mut self) -> Read<Q, A, T> {
         if self.reply.is_cancelled() {
             // The thread ends by itself, and nobody looks at what it read.

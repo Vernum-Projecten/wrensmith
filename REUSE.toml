@@ -10,6 +10,7 @@ path = [
     "crates/**/proptest-regressions/**",
     "crates/wrensmith/src/scenes/add/all.bsn",
     "crates/wrensmith_loader/src/tests/rock.gltf",
+    "crates/wrensmith/src/scenes/manage/*.bsn",
     ".claude/settings.json",
     ".mcp.json",
     "CHANGELOG.md",

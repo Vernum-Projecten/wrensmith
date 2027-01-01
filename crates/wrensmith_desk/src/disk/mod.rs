@@ -325,6 +325,10 @@ impl Room {
             look,
             saved_at,
         } = seen;
+        // It was found under a name that it loses now.
+        if self.is_renamed_now(&path) {
+            return;
+        }
         let mut refused = None;
         self.edit(&path, |opened| {
             // The scene was saved meanwhile, or this one is of another project. The watch looks again.

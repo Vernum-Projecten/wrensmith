@@ -3,7 +3,7 @@
 
 //! Looks for the scenes on the disk, again and again while somebody can see the list.
 //!
-//! It reads only the names in the folders.
+//! It reads the names in the folders, and in the code of the game which scene opens first.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -15,12 +15,15 @@ use wrensmith_link::message::PathInProject;
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::scenes::{self, Stopped};
 
+use super::manage;
 use crate::tasks::Look;
 
 /// What one look at the disk found.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Found {
     pub(super) scenes: Vec<PathInProject>,
+    /// The scene that the game starts with, when that is known.
+    pub(super) first: Option<PathInProject>,
     pub(super) missing: Option<Missing>,
 }
 
@@ -93,6 +96,7 @@ fn find(
 ) -> Found {
     let nothing = || Found {
         scenes: Vec::new(),
+        first: None,
         missing: Some(Missing::NotRead),
     };
     let Ok(game) = ProjectRoot::open(folder) else {
@@ -117,6 +121,7 @@ fn find(
     }
     Found {
         scenes,
+        first: manage::first(&game),
         missing: patience.judge(&found),
     }
 }

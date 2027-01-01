@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Another name for a scene, a copy of one, and who uses it.
+
+use std::fs;
+
+use wrensmith_link::message::{
+    LoadScene, PathInProject, Refusal, SaveScene, SceneEdit, ThingNumber, Undo,
+};
+
+use super::{App, Outcome, Place, command, scene, wait};
+use crate::DeskError;
+
+fn named(name: &str) -> Outcome<PathInProject> {
+    Ok(PathInProject::try_from(format!("assets/{name}"))?)
+}
+
+fn load(app: &App, scene: &PathInProject) -> Outcome {
+    let scene = scene.clone();
+    app.ask(LoadScene { scene })?;
+    Ok(())
+}
+
+fn rename_thing(app: &App, scene: &PathInProject, name: &str) -> Outcome {
+    let edit = SceneEdit::Rename {
+        thing: ThingNumber(1),
+        name: Some(name.into()),
+    };
+    app.ask(command(scene.clone(), vec![edit]))?;
+    Ok(())
+}
+
+#[test]
+fn an_open_scene_keeps_its_work_and_its_undo_under_another_name() -> Outcome {
+    let place = Place::with("#Island")?;
+    let app = place.start()?;
+    rename_thing(&app, &scene(), "Rock")?;
+    let beach = named("beach.bsn")?;
+    app.project
+        .rename_scene(scene(), beach.clone(), true)
+        .wait()?;
+    let file = place.file().with_file_name("beach.bsn");
+    assert!(!place.file().exists());
+    assert_eq!(fs::read_to_string(&file)?, "#Island");
+    assert_eq!(app.text_of(&beach), "#Rock");
+    // What is kept for a crash has the new name too.
+    app.finish();
+    assert_eq!(place.kept(), 1);
+    app.ask(SaveScene {
+        scene: beach.clone(),
+    })?;
+    assert_eq!(fs::read_to_string(&file)?, "#Rock");
+    app.ask(Undo {
+        scene: beach.clone(),
+    })?;
+    assert_eq!(app.text_of(&beach), "#Island");
+    Ok(())
+}
+
+#[test]
+fn the_scenes_that_use_it_follow_a_new_name() -> Outcome {
+    let place = Place::with("#Island")?;
+    let beside = |name: &str| place.file().with_file_name(name);
+    fs::write(beside("closed.bsn"), "// mine\n:\"a.bsn\" #One\n")?;
+    fs::write(
+        beside("open.bsn"),
+        "#Top Children [ :\"a.bsn\" -- @\"a.bsn\" ]",
+    )?;
+    fs::write(beside("busy.bsn"), ":\"a.bsn\" #Busy")?;
+    fs::write(beside("other.bsn"), ":\"gone.bsn\"")?;
+    let app = place.start()?;
+    let (open, busy) = (named("open.bsn")?, named("busy.bsn")?);
+    load(&app, &open)?;
+    load(&app, &busy)?;
+    rename_thing(&app, &busy, "Busier")?;
+    let uses = app.project.who_uses(scene()).wait()?;
+    assert_eq!(
+        uses.scenes,
+        [busy.clone(), named("closed.bsn")?, open.clone()]
+    );
+    app.project
+        .rename_scene(scene(), named("b.bsn")?, true)
+        .wait()?;
+    assert_eq!(
+        fs::read_to_string(beside("closed.bsn"))?,
+        "// mine\n:\"b.bsn\" #One\n"
+    );
+    wait("the save of the open scene", || {
+        let text = fs::read_to_string(beside("open.bsn"))?;
+        Ok(text == "#Top Children [ :\"b.bsn\" -- @\"b.bsn\" ]")
+    })?;
+    // Nobody saves the work of a person for them.
+    assert_eq!(app.text_of(&busy), ":\"b.bsn\" #Busier");
+    assert_eq!(fs::read_to_string(beside("busy.bsn"))?, ":\"a.bsn\" #Busy");
+    Ok(())
+}
+
+/// Half a rename would leave a game with a scene that is not there.
+#[test]
+fn nothing_is_renamed_when_a_scene_that_uses_it_cannot_be_written() -> Outcome {
+    let place = Place::with("#Island")?;
+    let beside = |name: &str| place.file().with_file_name(name);
+    let uses = ":\"a.bsn\" #One";
+    for name in ["c.bsn", "d.bsn"] {
+        fs::write(beside(name), uses)?;
+    }
+    let may_write = fs::metadata(beside("d.bsn"))?.permissions();
+    let mut may_read = may_write.clone();
+    may_read.set_readonly(true);
+    fs::set_permissions(beside("d.bsn"), may_read)?;
+    let app = place.start()?;
+    let renamed = app.project.rename_scene(scene(), named("b.bsn")?, true);
+    let why = match renamed.wait() {
+        Err(DeskError::Refused(Refusal::NotSaved { problem, .. })) => problem.as_str().to_owned(),
+        other => format!("{other:?}"),
+    };
+    fs::set_permissions(beside("d.bsn"), may_write)?;
+    assert!(why.contains("assets/d.bsn"), "{why}");
+    assert!(place.file().exists() && !beside("b.bsn").exists());
+    for name in ["c.bsn", "d.bsn"] {
+        assert_eq!(fs::read_to_string(beside(name))?, uses);
+    }
+    Ok(())
+}
+
+#[test]
+fn no_name_and_no_copy_goes_over_a_file() -> Outcome {
+    let place = Place::with("#Island")?;
+    let taken = place.file().with_file_name("taken.bsn");
+    fs::write(&taken, "#Taken")?;
+    let app = place.start()?;
+    rename_thing(&app, &scene(), "Rock")?;
+    let to = named("taken.bsn")?;
+    assert!(
+        app.project
+            .rename_scene(scene(), to.clone(), true)
+            .wait()
+            .is_err()
+    );
+    assert!(app.project.copy_scene(scene(), to).wait().is_err());
+    assert_eq!(fs::read_to_string(&taken)?, "#Taken");
+    assert_eq!(app.text(), "#Rock");
+    // A copy has what a person sees.
+    app.project.copy_scene(scene(), named("copy.bsn")?).wait()?;
+    let copy = place.file().with_file_name("copy.bsn");
+    assert_eq!(fs::read_to_string(copy)?, "#Rock");
+    assert_eq!(place.read()?, "#Island");
+    Ok(())
+}

@@ -42,7 +42,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Projects, the start screen | | FST-1 | 1, in the app |
 | Show the folder | | PRJ-2 | 1, in the app |
 | Stop trusting this project | | PRJ-4 | 1, in the app |
-| New scene | `Mod+N` | SCN-42 | 1 |
+| New scene… | `Mod+N` | SCN-42 | 1, in the app |
 | Open scene… | | SCN-42 | 1 |
 | Save, Save as…, Save all | `Mod+S` | SCN-2, SCN-42 | 1 |
 | Import files… | | AST-2 | 1 |
@@ -319,6 +319,10 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneView && !Input` | `backspace` | The same |
+| `SceneList > Input` | `mod-d` | Makes a copy of the chosen scene beside it |
+| `SceneList > Input` | `f2` | Lets you type another name for the chosen scene, in its row |
+| `SceneList > Input` | `delete` | Moves the chosen scene to the trash, while the search is empty |
+| `SceneList > Input` | `backspace` | The same |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
 | `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
 | `SceneTree && !Input` | `alt-right` | Moves them into the one above |

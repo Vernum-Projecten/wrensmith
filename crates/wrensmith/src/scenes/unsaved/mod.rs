@@ -62,6 +62,8 @@ type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Closes {
     Tab(PathInProject),
+    /// A scene that goes to the trash.
+    Delete(PathInProject),
     Project,
     App,
     /// The app, which then starts again with a new version.
@@ -72,7 +74,7 @@ impl Closes {
     /// Whether the question is about this scene.
     fn has(&self, scene: &PathInProject) -> bool {
         match self {
-            Self::Tab(own) => own == scene,
+            Self::Tab(own) | Self::Delete(own) => own == scene,
             _ => true,
         }
     }
@@ -201,7 +203,7 @@ fn open(
     let here = all_open.into_iter().find(|(_, window)| *window == own);
     let here = here.map(|(project, _)| project);
     let games: Vec<_> = match closes {
-        Closes::Tab(_) => Vec::new(),
+        Closes::Tab(_) | Closes::Delete(_) => Vec::new(),
         _ => projects.clone(),
     };
     let with_work = projects.into_iter().filter_map(|project| {
@@ -742,6 +744,14 @@ impl Render for Question {
         };
         let news = self.news.map_or_default(SharedString::from);
         let sentences = self.no_value.iter().chain(&self.not_taken);
+        let trash = matches!(self.closes, Closes::Delete(_)).then(|| {
+            let words = if cfg!(windows) {
+                Text::new("unsaved.trash_windows")
+            } else {
+                Text::new("unsaved.trash")
+            };
+            text("trash", words)
+        });
         v_flex()
             .id("unsaved-question")
             .test_support()
@@ -755,6 +765,7 @@ impl Render for Question {
                     .when(self.news.is_none(), Styled::absolute),
             )
             .children((!self.rows.is_empty()).then_some(list))
+            .children(trash)
             .children(
                 self.is_on_its_way
                     .then(|| text("on-its-way", Text::new("unsaved.on_its_way"))),

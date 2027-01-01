@@ -110,6 +110,22 @@ impl Scenes {
         is_open
     }
 
+    /// Gives an open scene another path, at its place among the others.
+    pub(crate) fn rename(
+        &mut self,
+        from: &PathInProject,
+        to: &PathInProject,
+        change: impl FnOnce(&mut Opened),
+    ) {
+        if let Some(opened) = self.get_mut(from) {
+            opened.path = to.clone();
+            change(opened);
+        }
+        if self.front.as_ref() == Some(from) {
+            self.front = Some(to.clone());
+        }
+    }
+
     /// Closes a scene with its unsaved edits, and returns it.
     pub(crate) fn close(&mut self, path: &PathInProject) -> Option<Opened> {
         let at = self.all.iter().position(|opened| opened.path == *path)?;

@@ -1407,6 +1407,9 @@ scenes:
   incomplete: "A folder could not be read, so a scene can be missing here."
   too_long: "Wrensmith did not finish its look at the scenes, because this computer was busy or its disk is slow. One can be missing here."
   too_much: "There is too much in the folder assets to look at all of it, so a scene can be missing here."
+  # Below the name of the scene that the game opens first.
+  first: "The game starts here"
+  open: "Open"
   # Below the name of a scene that only the app still has.
   gone: "Not on the disk"
   # Below one that the app has newer than the disk.
@@ -1414,8 +1417,55 @@ scenes:
   # Below one with kept changes, when its disk does not tell which project was in this folder then.
   perhaps_of_another: "Not saved yet. Perhaps from another project"
   none:
-    title: "This game has no scenes yet"
-    text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
+    title: "No scenes yet"
+    text: "A scene is a part of your game, such as a level."
+
+# Making, renaming, copying and deleting the files of scenes.
+scene_file:
+  new: "New scene…"
+  new_title: "New scene"
+  name: "Name"
+  folder: "Folder in assets"
+  # Below the fields: the path of the file in the project.
+  place: "The file is %{place}."
+  make: "Make the scene"
+  start:
+    deep: "3D, with a camera, the sun and a ground"
+    flat: "2D, with a camera"
+    empty: "Empty"
+  perhaps_used: "Not every scene could be read, so others can use it too."
+  rename:
+    title: "Rename “%{name}” to “%{new}”?"
+    # %{names} are one or more scenes that have this one in them.
+    follow: "Change the name in the scenes that use it too: %{names}"
+    # %{files} are files such as src/lib.rs.
+    code: "Your code has the old name, in %{files}. Wrensmith does not change your code, so write the new name there."
+    back: "To go back, give the scene its old name again. What follows now follows then too."
+    failed: "“%{name}” was not renamed"
+  copy_failed: "“%{name}” was not copied"
+  try_again: "It did not work, and the file is as it was. Try again."
+  works: "The disk is working."
+  not_trusted: "Wrensmith writes in this project when you trust it."
+  no_folder: "Wrensmith cannot use the folder of this project now. Check that it is there, and that you trust the project."
+  problem:
+    empty: "Give the scene a name."
+    too_long: "This name is too long. Take at most 80 letters."
+    sign: "A name has no / \\ : * ? \" < > | or #, and no dot or space at its start or end."
+    windows: "Windows keeps this name for itself. Take another one."
+    folder: "This folder does not work. Write it as in levels/caves."
+    taken: "There is a scene with this name already."
+  delete:
+    title: "Delete “%{name}”?"
+    used: "These scenes use it, and show nothing in its place then: %{names}."
+    first: "The game starts with this scene, and finds nothing then."
+    code: "Your code has its name, in %{files}, and finds nothing then."
+    done: "“%{name}” is in the Trash"
+    done_windows: "“%{name}” is in the Recycle Bin"
+    back: "You can put it back from there."
+    back_windows: "You can restore it from there."
+    failed: "“%{name}” was not deleted"
+    no_trash: "It could not go to the Trash, so it is still there. The system said: %{reason}"
+    no_trash_windows: "It could not go to the Recycle Bin, so it is still there. The system said: %{reason}"
 
 # The window with what a person can put into a scene.
 add:
@@ -1578,12 +1628,19 @@ tools:
 # The question before a tab, a project or the app closes with work that is not saved.
 unsaved:
   title: "Save before you close?"
+  # Before one scene goes to the trash.
+  title_delete: "Save before you delete?"
   title_quit: "Save before you quit?"
   title_restart: "Save before Wrensmith restarts?"
   save: "Save and close"
+  save_delete: "Save and delete"
   save_quit: "Save and quit"
   save_restart: "Save and restart"
   without: "Close without saving"
+  without_delete: "Delete without saving"
+  # Below the scene in the question before it is deleted.
+  trash: "“Save and delete” puts the scene into the Trash with all your work. Without saving, the Trash gets it as it was saved last, and what you did since then is gone."
+  trash_windows: "“Save and delete” puts the scene into the Recycle Bin with all your work. Without saving, the Recycle Bin gets it as it was saved last, and what you did since then is gone."
   without_quit: "Quit without saving"
   without_restart: "Restart without saving"
   # When nothing can get lost.

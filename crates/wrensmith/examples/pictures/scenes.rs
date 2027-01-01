@@ -228,6 +228,112 @@ pub(crate) fn work(to: &Path) -> Made {
     unsaved(to)
 }
 
+/// Making, renaming and deleting scenes.
+pub(crate) fn files(to: &Path) -> Made {
+    const STARTS: &str =
+        "#[cfg(any())]\nfn first() { queue_spawn_scene(bsn! { :\"island.bsn\" }); }\n";
+    const ALL: &str = if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    };
+    let scenes = [
+        ("island.bsn", HUT),
+        ("burrow.bsn", HUT),
+        ("first_winter.bsn", HUT),
+        ("levels/village.bsn", ":\"island.bsn\" #One"),
+        ("levels/caves.bsn", ":\"island.bsn\" #Two"),
+    ];
+    let (desk, folder) = game("wrensmith_engine", &scenes)?;
+    let trash = desk.path("trash");
+    desk::write(&folder.join("src/lib.rs"), STARTS)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "burrow.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    let window = scene.window().ok_or("no window")?;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    super::frame::type_keys(&mut scene.cx, window, "enter");
+    scene.wait("the edit", &|window| {
+        window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
+    })?;
+    let list = serde_json::json!({ "panel": "scenes" });
+    scene.run("panel::Toggle", Some(list))?;
+    scene.draw("scenes-list", to)?;
+    scene.draw_strong("scenes-list", to)?;
+    choose(&mut scene, "first_winter.bsn", MouseButton::Right)?;
+    scene.draw("scenes-menu", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down enter");
+    scene.wait_for("rename")?;
+    scene.draw("scenes-name", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "i s l a n d");
+    scene.wait_for("rename-problem")?;
+    scene.draw("scenes-name-taken", to)?;
+    scene.draw_strong("scenes-name-taken", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+
+    choose(
+        &mut scene,
+        "island.bsn, The game starts here",
+        MouseButton::Right,
+    )?;
+    super::frame::type_keys(&mut scene.cx, window, "down down enter");
+    scene.wait_for("rename")?;
+    super::frame::type_keys(&mut scene.cx, window, ALL);
+    super::frame::type_keys(&mut scene.cx, window, "b e a c h enter");
+    scene.wait_for("rename-question")?;
+    scene.draw("scenes-rename", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+    super::frame::type_keys(&mut scene.cx, window, "delete");
+    scene.wait("the question", &|window| window.try_find("ok").is_some())?;
+    scene.draw("scenes-delete", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+
+    choose(&mut scene, "burrow.bsn, Not saved yet", MouseButton::Right)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.wait_for("unsaved-question")?;
+    scene.draw("scenes-delete-unsaved", to)?;
+    // The first press behind a menu is for the window alone.
+    scene.click("save-and-close")?;
+    scene.click("save-and-close")?;
+    scene.wait("the end of the question", &|window| {
+        window.try_find("unsaved-question").is_none()
+    })?;
+    scene.wait("no tab", &|window| window.try_find("view").is_none())?;
+    scene.settle()?;
+    scene.draw("scenes-no-trash", to)?;
+    fs::create_dir_all(&trash)?;
+    choose(&mut scene, "burrow.bsn", MouseButton::Right)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.wait("the file in the trash", &|_| {
+        trash.join("burrow.bsn").exists()
+    })?;
+    scene.settle()?;
+    scene.draw("scenes-deleted", to)?;
+    scene.click("new-scene")?;
+    scene.wait_for("scene-form")?;
+    scene.draw("scenes-new", to)?;
+    scene.draw_strong("scenes-new", to)?;
+    drop(scene);
+    let (desk, folder) = game("wrensmith_engine", &[])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("no-scenes")?;
+    scene.draw("scenes-none", to)
+}
+
+/// Clicks on a row of the list of scenes.
+fn choose(scene: &mut Scene, row: &str, button: MouseButton) -> Made {
+    let row = place(scene, row)?;
+    pointer(scene, |window, cx| {
+        window.pointer_down(row, button, cx);
+        window.pointer_up(row, button, cx);
+    })
+}
+
 /// Leaves an edit of a scene that no file has, as a crash leaves it.
 fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
     let mut open = OpenScene::from_file(HUT)?;
@@ -457,10 +563,13 @@ fn group(scene: &mut Scene, to: &Path) -> Made {
 /// Returns the middle of a row.
 fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
     let place = |window: &Window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
+        let mut trees = window.find_all_by_role(Role::TreeItem);
         // A hidden or a locked one says so behind its name.
         let is_it = |label: &str| label.split(", ").next() == Some(row);
-        let row = rows.iter().find(|it| it.label().is_some_and(is_it));
+        trees.retain(|it| it.label().is_some_and(is_it));
+        let mut rows = window.find_all_by_role(Role::ListItem);
+        rows.retain(|it| it.label() == Some(row));
+        let row = trees.iter().chain(&rows).next();
         row.map(|row| row.bounds().center())
     };
     scene.wait(row, &|window| place(window).is_some())?;

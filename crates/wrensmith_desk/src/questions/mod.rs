@@ -4,6 +4,7 @@
 //! What the app and agents ask, answered once and in the order of asking.
 
 mod edits;
+mod files;
 mod inside;
 mod looks;
 mod moving;
@@ -32,10 +33,11 @@ use crate::desk::Seat;
 use crate::disk::{self, Came};
 use crate::drag::END;
 use crate::open;
-use crate::project::{Asker, Opened, ProjectNumber, Unsaved, UnsavedScene};
+use crate::project::{Asker, Opened, ProjectNumber, SceneUses, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
 use edits::{Asking, Editing};
+use files::{Renamed, Renaming};
 use inside::Uses;
 use moving::{Moving, Wanted};
 use reading::{Read, Reading};
@@ -76,6 +78,18 @@ pub(crate) enum Wish {
         unsaved: Unsaved,
         reply: Reply<()>,
     },
+    WhoUses(PathInProject, Reply<SceneUses>),
+    CopyScene {
+        from: PathInProject,
+        to: PathInProject,
+        reply: Reply<()>,
+    },
+    RenameScene {
+        from: PathInProject,
+        to: PathInProject,
+        follow: bool,
+        reply: Reply<()>,
+    },
     CallOff {
         scene: PathInProject,
         gesture: u64,
@@ -91,11 +105,13 @@ impl Wish {
     fn is_cancelled(&self) -> bool {
         match self {
             Self::OpenProject { reply, .. } => reply.is_cancelled(),
-            Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
-                reply.is_cancelled()
-            }
+            Self::CloseProject { reply, .. }
+            | Self::CloseScene { reply, .. }
+            | Self::CopyScene { reply, .. }
+            | Self::RenameScene { reply, .. }
+            | Self::FinishEdits(reply) => reply.is_cancelled(),
+            Self::WhoUses(_, reply) => reply.is_cancelled(),
             Self::CallOff { reply, .. } => reply.is_cancelled(),
-            Self::FinishEdits(reply) => reply.is_cancelled(),
             Self::Ask(asked) => asked.is_cancelled(),
         }
     }
@@ -103,11 +119,13 @@ impl Wish {
     pub(crate) fn refuse(self, error: DeskError) {
         match self {
             Self::OpenProject { reply, .. } => reply.refuse(error),
-            Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
-                reply.refuse(error);
-            }
+            Self::CloseProject { reply, .. }
+            | Self::CloseScene { reply, .. }
+            | Self::CopyScene { reply, .. }
+            | Self::RenameScene { reply, .. }
+            | Self::FinishEdits(reply) => reply.refuse(error),
+            Self::WhoUses(_, reply) => reply.refuse(error),
             Self::CallOff { reply, .. } => reply.refuse(error),
-            Self::FinishEdits(reply) => reply.refuse(error),
             Self::Ask(asked) => asked.refuse(error),
         }
     }
@@ -167,6 +185,9 @@ enum Answering {
     /// An edit that brings other scenes or a picture of the sky, until it is known what is in those.
     BringScenes(Box<Reading<(PathInProject, Command), SceneEdited, ()>>),
     MoveThings(Box<Moving>),
+    WhoUses(Reading<(), SceneUses, SceneUses>),
+    CopyScene(Reading<(), (), ()>),
+    RenameScene(Reading<Renaming, (), Renamed>),
 }
 
 /// A scene that was read.
@@ -260,9 +281,15 @@ impl Room {
             at = at.saturating_add(1);
         };
         let is_early = match &next.order.wish {
-            Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
+            Wish::CloseScene { scene, .. } | Wish::RenameScene { from: scene, .. } => {
+                self.disk.is_saving(Some(scene))
+            }
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
-            Wish::CallOff { .. } | Wish::FinishEdits(_) | Wish::Ask(_) => false,
+            Wish::WhoUses(..)
+            | Wish::CopyScene { .. }
+            | Wish::CallOff { .. }
+            | Wish::FinishEdits(_)
+            | Wish::Ask(_) => false,
         };
         if is_early {
             self.questions.closing = Some(next);
@@ -312,6 +339,14 @@ impl Room {
                     .then_some(())
                     .ok_or(DeskError::Refused(Refusal::SceneNotOpen))
             }),
+            Wish::WhoUses(scene, reply) => self.who_uses(scene, reply),
+            Wish::CopyScene { from, to, reply } => self.copy_scene(from, to, reply),
+            Wish::RenameScene {
+                from,
+                to,
+                follow,
+                reply,
+            } => self.rename_scene(from, to, follow, reply),
             Wish::CallOff {
                 scene,
                 gesture,
@@ -425,6 +460,30 @@ impl Room {
                     None
                 }
                 Read::Open(reading) => Some(Answering::AnswerFileChange(reading)),
+                Read::Answered => None,
+            },
+            Answering::WhoUses(reading) => match reading.look() {
+                Read::Done((), reply, uses) => {
+                    reply.give(uses);
+                    None
+                }
+                Read::Open(reading) => Some(Answering::WhoUses(reading)),
+                Read::Answered => None,
+            },
+            Answering::CopyScene(reading) => match reading.look() {
+                Read::Done((), reply, ()) => {
+                    reply.give(());
+                    None
+                }
+                Read::Open(reading) => Some(Answering::CopyScene(reading)),
+                Read::Answered => None,
+            },
+            Answering::RenameScene(reading) => match reading.look() {
+                Read::Done(question, reply, renamed) => {
+                    self.scene_is_renamed(&question, reply, renamed);
+                    None
+                }
+                Read::Open(reading) => Some(Answering::RenameScene(reading)),
                 Read::Answered => None,
             },
             Answering::EditScene(asking) => {
@@ -613,14 +672,15 @@ impl Room {
 const fn only_looks(wish: &Wish) -> bool {
     matches!(
         wish,
-        Wish::Ask(
-            Asked::LookAtScene(..)
-                | Asked::ListThings(..)
-                | Asked::ReadThing(..)
-                | Asked::ReadTree(..)
-                | Asked::CopyThings(..)
-                | Asked::ListSteps(..)
-        )
+        Wish::WhoUses(..)
+            | Wish::Ask(
+                Asked::LookAtScene(..)
+                    | Asked::ListThings(..)
+                    | Asked::ReadThing(..)
+                    | Asked::ReadTree(..)
+                    | Asked::CopyThings(..)
+                    | Asked::ListSteps(..)
+            )
     )
 }
 
@@ -637,14 +697,16 @@ fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
         | Wish::Ask(Asked::LoadScene(..)) => {
             return true;
         }
-        Wish::CloseScene { scene, .. } => scene,
+        Wish::CloseScene { scene, .. }
+        | Wish::CopyScene { from: scene, .. }
+        | Wish::RenameScene { from: scene, .. } => scene,
         Wish::Ask(Asked::Undo(question, _)) => &question.scene,
         Wish::Ask(Asked::Redo(question, _)) => &question.scene,
         Wish::Ask(Asked::GoToStep(question, _)) => &question.scene,
         Wish::Ask(Asked::SaveScene(question, _)) => &question.scene,
         Wish::Ask(Asked::AnswerFileChange(question, _)) => &question.scene,
         // An agent has no gesture of the person to call off.
-        Wish::CallOff { .. } | Wish::Ask(_) => return false,
+        Wish::WhoUses(..) | Wish::CallOff { .. } | Wish::Ask(_) => return false,
     };
     about == dragged
 }

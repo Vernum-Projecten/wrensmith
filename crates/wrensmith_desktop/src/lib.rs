@@ -11,7 +11,7 @@
 //!    limit.
 //! 4. [`crash::CrashReports`] writes a file when our code panics.
 //!
-//! While it runs, [`look`] says how the system wants an app to look.
+//! While it runs, [`look`] says how the system wants an app to look, and [`move_to_trash`] takes a file away.
 //!
 //! Everything stays on the computer. Nothing here sends anything.
 //!
@@ -29,6 +29,8 @@ pub mod logs;
 pub mod look;
 pub mod run;
 pub mod start;
+mod trash;
 
 pub use about::About;
 pub use clock::Clock;
+pub use trash::move_to_trash;

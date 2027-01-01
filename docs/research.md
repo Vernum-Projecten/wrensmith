@@ -598,7 +598,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
 | [`icu_datetime`](https://docs.rs/icu_datetime/2.4.0/icu_datetime/), [`icu_calendar`](https://docs.rs/icu_calendar/2.4.0/icu_calendar/) | 2.4.0 | Unicode-3.0 | Writes a day and a time in the language and calendar of the person. The Unicode project | One file in `wrensmith_moment` |
-| [`ashpd`](https://docs.rs/ashpd/0.14.3/ashpd/), [`async-io`](https://docs.rs/async-io/2.7.0/async_io/) | 0.14.3, 2.7.0 | MIT; MIT or Apache-2.0 | Asks GNOME for the clock of 12 or 24 hours, with a limit of time. GPUI brings both along | One function |
+| [`ashpd`](https://docs.rs/ashpd/0.14.3/ashpd/), [`async-io`](https://docs.rs/async-io/2.7.0/async_io/) | 0.14.3, 2.7.0 | MIT; MIT or Apache-2.0 | Asks GNOME for the clock of 12 or 24 hours, with a limit of time, and moves a file to the trash through the [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Trash.html). GPUI brings both along | Two functions |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
@@ -2940,6 +2940,16 @@ Read on 2026-12-30.
 - [Apple](https://developer.apple.com/design/human-interface-guidelines/settings): the item is
   "Settings" in the menu of the app, people expect Command and comma, and options of one document go
   in another menu.
+
+## Words for the trash
+
+Read on 2027-01-02. Each system has its own word for the place where a deleted file waits:
+
+| System | Word | Page |
+|---|---|---|
+| Windows | Recycle Bin | [`SHFILEOPSTRUCTW`](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw) |
+| macOS | Trash | [Delete files and folders on Mac](https://support.apple.com/guide/mac-help/delete-files-and-folders-on-mac-mchlp1093/mac) |
+| Linux with GNOME | Trash | [Delete files and folders](https://help.gnome.org/gnome-help/files-delete.html) |
 
 ## Names of games and packages
 

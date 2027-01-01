@@ -22,7 +22,7 @@ use super::add::Add;
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
 use super::tools::{FocusOnSelection, PutOnTheGround};
-use super::{hidden, reasons, view};
+use super::{hidden, list, reasons, view};
 use crate::engine::{Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -73,6 +73,10 @@ pub(crate) fn add_items(menus: &mut Menus) {
         // The large key of a Mac is this one.
         menus.shortcut("backspace", Box::new(Delete), part);
     }
+    menus.shortcut("mod-d", Box::new(Duplicate), list::KEYS);
+    menus.shortcut("f2", Box::new(Rename), list::KEYS);
+    menus.shortcut("delete", Box::new(Delete), list::KEYS);
+    menus.shortcut("backspace", Box::new(Delete), list::KEYS);
     menus.command(
         Place(MenuName::Edit, 45, 5),
         Text::new("things.find"),

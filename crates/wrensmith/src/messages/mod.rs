@@ -37,6 +37,8 @@ pub(crate) enum Topic {
     LayoutNotSaved,
     /// A scene did not take an edit.
     NotChanged,
+    /// The file of a scene went to the trash, or did not do what a person wanted.
+    SceneFile,
     /// A part of the app stopped, and the rest goes on.
     PartStopped,
     /// No other program can start, so nothing can be checked or built.

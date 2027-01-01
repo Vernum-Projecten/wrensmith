@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use async_channel::Receiver;
+use async_channel::{Receiver, Sender};
 use gpui_kit::{
     App, Context, EventEmitter, FutureExt as _, Global, SharedString, Task, WeakEntity,
 };
@@ -100,6 +100,11 @@ pub(crate) enum Heard {
 
 impl EventEmitter<Heard> for OpenScenes {}
 
+/// The app made, renamed or removed the file of a scene.
+pub(crate) struct FilesChanged;
+
+impl EventEmitter<FilesChanged> for OpenScenes {}
+
 /// The open scenes of one project.
 #[derive(Default)]
 pub(crate) struct OpenScenes {
@@ -129,6 +134,8 @@ pub(crate) struct OpenScenes {
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
     wanted: Option<PathInProject>,
+    /// Those who want the project itself as soon as it is open.
+    waits: Vec<Sender<Project>>,
 }
 
 /// The project while a person decides about unsaved work. No agent changes a scene or saves one until this is gone.
@@ -379,10 +386,7 @@ impl OpenScenes {
         scene: &PathInProject,
         cx: &mut Context<Self>,
     ) {
-        if self.held.as_ref().is_some_and(|held| held.folder != folder) {
-            self.let_go(cx);
-            self.look_for_kept(folder.path().to_owned(), cx);
-        }
+        self.leave_another_folder(&folder, cx);
         if self.asking.as_ref().is_some_and(|it| it.scene == *scene) {
             return;
         }
@@ -402,12 +406,69 @@ impl OpenScenes {
         cx.notify();
     }
 
+    fn leave_another_folder(&mut self, folder: &ProjectFolder, cx: &mut Context<Self>) {
+        if self
+            .held
+            .as_ref()
+            .is_some_and(|held| held.folder != *folder)
+        {
+            self.let_go(cx);
+            self.look_for_kept(folder.path().to_owned(), cx);
+        }
+    }
+
+    /// Gives the scenes of this folder as soon as they are there, also when none is open. The channel closes without
+    /// them when they do not open.
+    ///
+    /// Look at the folder right before, as for [`Self::load`].
+    pub(crate) fn desk(
+        &mut self,
+        folder: ProjectFolder,
+        cx: &mut Context<Self>,
+    ) -> Receiver<Project> {
+        self.leave_another_folder(&folder, cx);
+        let (give, take) = async_channel::bounded(1);
+        match self.held.as_ref().map(|held| held.project.clone()) {
+            Some(Some(project)) => drop(give.try_send(project)),
+            Some(None) => self.waits.push(give),
+            None => {
+                self.waits.push(give);
+                self.open(folder, cx);
+            }
+        }
+        take
+    }
+
+    /// Lets an open scene go on under another name, as the desk does.
+    pub(crate) fn is_renamed(
+        &mut self,
+        from: &PathInProject,
+        to: &PathInProject,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(opened) = self.scenes.remove(from) {
+            self.scenes.insert(to.clone(), opened);
+        }
+        if let Some(saving) = self.saving.remove(from) {
+            self.saving.insert(to.clone(), saving);
+        }
+        if self.left.remove(from) {
+            self.left.insert(to.clone());
+        }
+        if self.front.as_ref() == Some(from) {
+            self.front = Some(to.clone());
+        }
+        cx.emit(FilesChanged);
+        cx.notify();
+    }
+
     fn open(&mut self, folder: ProjectFolder, cx: &mut Context<Self>) {
         let recovery = tools::folders(cx).map(|folders| Recovery::folder(&folders));
         let desk = match Desk::open(recovery) {
             Ok(desk) => desk,
             Err(error) => {
                 tracing::error!(%error, "the system gives no thread for the scenes");
+                self.waits.clear();
                 self.wanted_did_not_open(Opened::Refused(Refusal::NotAnswered), cx);
                 return;
             }
@@ -449,6 +510,9 @@ impl OpenScenes {
         let Some(held) = &mut self.held else {
             return;
         };
+        for waits in self.waits.drain(..) {
+            drop(waits.try_send(project.clone()));
+        }
         held.project = Some(project);
         self.hears = Some(cx.spawn(async move |this, cx| {
             while let Some(new) = news.next().await {
@@ -784,6 +848,10 @@ impl OpenScenes {
         self.wanted.take_if(|wanted| wanted == scene);
         self.front.take_if(|front| front == scene);
         self.saving.remove(scene);
+        // It can have another name since, or be in the trash.
+        if !self.scenes.contains_key(scene) {
+            return;
+        }
         // The desk has the last word, and until then one with work stays in the list.
         if !matches!(self.scenes.get(scene), Some(Opened::IsOpen(state)) if state.is_unsaved) {
             self.scenes.remove(scene);
@@ -851,6 +919,7 @@ impl OpenScenes {
 
     fn write_and_close(&mut self, cx: &mut App) {
         (self.wanted, self.front) = (None, None);
+        self.waits.clear();
         (self.opening, self.asking, self.hears) = (None, None, None);
         self.dragged = None;
         let Some(held) = self.held.take() else {

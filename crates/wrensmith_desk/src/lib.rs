@@ -82,4 +82,4 @@ pub use copy::SceneCopy;
 pub use desk::{Desk, News};
 pub use drag::DragView;
 pub use kept::{Kept, kept_scenes};
-pub use project::{Opening, PersonDecides, Project, ProjectNews, Unsaved, UnsavedScene};
+pub use project::{Opening, PersonDecides, Project, ProjectNews, SceneUses, Unsaved, UnsavedScene};

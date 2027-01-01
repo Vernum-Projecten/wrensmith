@@ -14,7 +14,7 @@ impl Closes {
     /// Returns what ends the app, when that is what was asked for.
     pub(super) fn ends(&self) -> Option<fn(&mut App)> {
         match self {
-            Self::Tab(_) | Self::Project => None,
+            Self::Tab(_) | Self::Project | Self::Delete(_) => None,
             Self::App => Some(process::quit),
             Self::Restart => Some(process::restart),
         }
@@ -23,6 +23,7 @@ impl Closes {
     pub(super) const fn without(&self) -> Text {
         match self {
             Self::Tab(_) | Self::Project => Text::new("unsaved.without"),
+            Self::Delete(_) => Text::new("unsaved.without_delete"),
             Self::App => Text::new("unsaved.without_quit"),
             Self::Restart => Text::new("unsaved.without_restart"),
         }
@@ -55,6 +56,8 @@ impl Question {
     pub(super) const fn title(&self) -> Text {
         match (&self.closes, self.only_game) {
             (Closes::Tab(_) | Closes::Project, false) => Text::new("unsaved.title"),
+            // No game stops for it.
+            (Closes::Delete(_), _) => Text::new("unsaved.title_delete"),
             (Closes::App, false) => Text::new("unsaved.title_quit"),
             (Closes::Restart, false) => Text::new("unsaved.title_restart"),
             (Closes::Tab(_) | Closes::Project, true) => Text::new("unsaved.game.title"),
@@ -70,6 +73,11 @@ impl Question {
                 Text::new("unsaved.save"),
                 Text::new("unsaved.game.stop"),
                 Text::new("unsaved.close"),
+            ],
+            Closes::Delete(_) => [
+                Text::new("unsaved.save_delete"),
+                Text::new("things.delete"),
+                Text::new("things.delete"),
             ],
             Closes::App => [
                 Text::new("unsaved.save_quit"),
@@ -104,7 +112,7 @@ impl Question {
         let names = all_of(&names.collect::<Vec<_>>());
         let count = u64::try_from(playing.len()).unwrap_or(u64::MAX);
         let text = match self.closes {
-            Closes::Tab(_) | Closes::Project => Text::new("unsaved.game.runs"),
+            Closes::Tab(_) | Closes::Delete(_) | Closes::Project => Text::new("unsaved.game.runs"),
             Closes::App => Text::new("unsaved.game.runs_quit"),
             Closes::Restart => Text::new("unsaved.game.runs_restart"),
         };

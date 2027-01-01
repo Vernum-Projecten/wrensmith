@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The window before a scene gets another name, when other scenes or the code have the old one.
+
+use std::cell::Cell;
+
+use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::actions::{Cancel, Confirm};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::dialog::{DialogFooter, DialogId};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
+use gpui_kit::{
+    App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Task, Window,
+};
+use wrensmith_desk::{Project as Desk, SceneUses};
+use wrensmith_link::message::PathInProject;
+
+use super::{is_renamed, is_unsure, name_of, named, named_files, reason};
+use crate::language::Text;
+use crate::layouts::give_back;
+use crate::pieces::{WithTip, button, muted, text};
+use crate::project::Project;
+use crate::theme::{TextSizes, scaled};
+
+/// A scene, and the name that it gets.
+pub(super) struct Rename {
+    pub(super) from: PathInProject,
+    pub(super) to: PathInProject,
+    pub(super) desk: Desk,
+}
+
+/// Who has the old name.
+pub(super) struct Users {
+    /// Nothing when nobody knows it.
+    pub(super) scenes: Option<SceneUses>,
+    /// The files of the code.
+    pub(super) code: Vec<String>,
+}
+
+impl Users {
+    pub(super) fn are_none(&self) -> bool {
+        let scenes = self.scenes.as_ref();
+        let none = scenes.is_some_and(|uses| uses.scenes.is_empty() && !uses.is_incomplete);
+        none && self.code.is_empty()
+    }
+}
+
+pub(super) struct Question {
+    project: Entity<Project>,
+    rename: Rename,
+    users: Users,
+    /// Whether the scenes that use it get the new name too.
+    follow: bool,
+    /// Why the last try did not work.
+    failed: Option<SharedString>,
+    work: Option<Task<()>>,
+    go: FocusHandle,
+    dialog: Option<DialogId>,
+}
+
+impl Question {
+    pub(super) fn open(
+        project: Entity<Project>,
+        rename: Rename,
+        users: Users,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let [name, new] = [&rename.from, &rename.to].map(name_of);
+        let title = Text::new("scene_file.rename.title").with(&[("name", &name), ("new", &new)]);
+        let question = cx.new(|cx| Self {
+            project,
+            rename,
+            users,
+            follow: true,
+            failed: None,
+            work: None,
+            go: cx.focus_handle(),
+            dialog: None,
+        });
+        let buttons = cx.new(|cx| Buttons {
+            _changes: cx.observe(&question, |_, _, cx| cx.notify()),
+            question: question.clone(),
+        });
+        let (before, is_new) = (window.focused(cx), Cell::new(true));
+        let shown = question.clone();
+        let dialog = window.open_dialog(cx, move |dialog, window, cx| {
+            if is_new.replace(false) {
+                shown.read(cx).go.clone().focus(window, cx);
+            }
+            let goes = shown.clone();
+            dialog
+                .title(title.clone())
+                .width(scaled(480., cx))
+                .child(shown.clone())
+                .footer(buttons.clone())
+                .on_close(give_back(before.clone()))
+                .on_ok(move |_, window, cx| {
+                    goes.update(cx, |question, cx| question.rename(window, cx));
+                    // It closes when the disk is done.
+                    false
+                })
+        });
+        question.update(cx, |question, _| question.dialog = Some(dialog));
+    }
+
+    fn rename(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.work.is_some() {
+            return;
+        }
+        let Rename { from, to, desk } = &self.rename;
+        let (from, to) = (from.clone(), to.clone());
+        let renamed = desk.rename_scene(from.clone(), to.clone(), self.follow);
+        self.failed = None;
+        self.work = Some(cx.spawn_in(window, async move |this, cx| {
+            let renamed = renamed.answer().await;
+            // Fails when the window closed in the meantime.
+            drop(this.update_in(cx, |this, window, cx| match renamed {
+                Ok(()) => {
+                    if let Some(dialog) = this.dialog {
+                        window.close_dialog_by_id(dialog, cx);
+                    }
+                    is_renamed(&this.project, &from, &to, window, cx);
+                }
+                Err(error) => {
+                    (this.work, this.failed) = (None, Some(reason(&error)));
+                    cx.notify();
+                }
+            }));
+        }));
+        cx.notify();
+    }
+}
+
+impl Render for Question {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let scenes = self.users.scenes.as_ref();
+        let users = scenes.filter(|uses| !uses.scenes.is_empty());
+        let users = users.map(|uses| {
+            let words = Text::new("scene_file.rename.follow");
+            Checkbox::new("follow")
+                .label(words.with(&[("names", &named(&uses.scenes))]))
+                .checked(self.follow)
+                .on_change(cx.listener(|this, wants: &bool, _, cx| {
+                    this.follow = *wants;
+                    cx.notify();
+                }))
+        });
+        let perhaps =
+            is_unsure(scenes).then(|| text("perhaps", Text::new("scene_file.perhaps_used")));
+        let code = (!self.users.code.is_empty()).then(|| {
+            let files = named_files(&self.users.code);
+            let words = Text::new("scene_file.rename.code").with(&[("files", &files)]);
+            text("code", words)
+        });
+        let failed = self.failed.as_ref().map(|why| {
+            LiveRegion::new("failed", why.clone())
+                .assertive()
+                .text_color(cx.theme().danger)
+        });
+        v_flex()
+            .id("rename-question")
+            .test_support()
+            .text_normal()
+            .gap_4()
+            .children(users)
+            .children(perhaps)
+            .children(code)
+            .child(muted("back", Text::new("scene_file.rename.back"), cx))
+            .children(failed)
+    }
+}
+
+struct Buttons {
+    question: Entity<Question>,
+    _changes: Subscription,
+}
+
+impl Render for Buttons {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let question = self.question.read(cx);
+        let off = question.work.is_some();
+        let off = off.then(|| Text::new("scene_file.works"));
+        DialogFooter::new()
+            .flex_wrap()
+            .child(
+                button("cancel", Text::new("unsaved.cancel"))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Cancel), cx)),
+            )
+            .child(
+                button("go", Text::new("things.rename"))
+                    .primary()
+                    .track_focus(&question.go)
+                    .off_because(off)
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+                    }),
+            )
+    }
+}
