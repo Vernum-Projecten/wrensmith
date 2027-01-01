@@ -95,6 +95,36 @@ mod tests {
         assert_ne!(files.stamp(), before);
     }
 
+    /// Another file of the same size and time takes the name.
+    #[test]
+    fn a_file_like_the_one_before_is_another_one() {
+        use wrensmith_project::settings::SettingsFiles;
+        use wrensmith_project::{Build, Folders};
+
+        use super::Files;
+
+        let around = tempfile::tempdir().unwrap();
+        let folders = Folders::inside(around.path(), Build::Release);
+        let files = Files::new(SettingsFiles::new(&folders));
+        fs::create_dir_all(folders.settings()).unwrap();
+        let moment = SystemTime::now() - Duration::from_hours(1);
+        let write = |file: &std::path::Path, text: &str| {
+            fs::write(file, text).unwrap();
+            let times = fs::FileTimes::new().set_modified(moment);
+            #[cfg(windows)]
+            let times = std::os::windows::fs::FileTimesExt::set_created(times, moment);
+            let file = fs::File::options().write(true).open(file).unwrap();
+            file.set_times(times).unwrap();
+        };
+        let new = files.file().with_extension("new");
+        write(&files.file(), "# one");
+        write(&new, "# two");
+        let before = files.stamp();
+        assert_eq!(files.stamp(), before);
+        fs::rename(new, files.file()).unwrap();
+        assert_ne!(files.stamp(), before);
+    }
+
     /// Some disks keep the time in steps of two seconds, so two changes can have one stamp.
     #[test]
     fn a_file_that_just_changed_is_read_until_a_change_would_show() {

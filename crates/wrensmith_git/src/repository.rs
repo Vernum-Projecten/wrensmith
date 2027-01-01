@@ -7,6 +7,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use wrensmith_process::{Folder, Word};
 use wrensmith_project::trust::{GitPlace, GitTree, TrustedGit, both_sides};
@@ -15,6 +16,9 @@ use wrensmith_project::{Foreign, readable};
 use crate::names::{CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::run::{Done, Order, Runner, Watch};
+
+/// So many times in a row another commit can come first, before the person hears that this does not end.
+const TRIES: u32 = 2;
 
 /// The repository of a project that the person trusts.
 ///
@@ -26,6 +30,8 @@ pub struct Repository {
     git: TrustedGit,
     place: GitPlace,
     top: PathBuf,
+    /// How often in a row another commit came before ours.
+    others: Arc<AtomicU32>,
 }
 
 impl Repository {
@@ -51,6 +57,7 @@ impl Repository {
             git: git.clone(),
             place,
             top: readable(&top).into_owned(),
+            others: Arc::default(),
         })
     }
 
@@ -65,6 +72,19 @@ impl Repository {
     #[must_use]
     pub const fn trusted(&self) -> &TrustedGit {
         &self.git
+    }
+
+    /// Counts a commit of somebody else that came before ours, and returns what to say.
+    pub(crate) fn came_first(&self) -> Problem {
+        if self.others.fetch_add(1, Ordering::Relaxed) < TRIES {
+            Problem::ChangedMeanwhile(Vec::new())
+        } else {
+            Problem::OthersKeepCommitting
+        }
+    }
+
+    pub(crate) fn nobody_came_first(&self) {
+        self.others.store(0, Ordering::Relaxed);
     }
 
     /// Returns the folder that Git calls `GIT_DIR`.
