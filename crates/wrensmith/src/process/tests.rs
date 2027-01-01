@@ -279,11 +279,21 @@ fn a_start_knows_what_it_was_asked_to_begin_with() {
         (&["--dock-action", "0"][..], Some(Wish::NewProject)),
         (&["--dock-action", "1"], Some(Wish::OpenProject)),
         (&["--dock-action", "9"], Some(Wish::Unknown)),
-        (&["--dock-action", "x"], None),
-        (&["--dock-action"], None),
-        (&["0"], None),
+        (&["--dock-action", "-1"], Some(Wish::Unknown)),
+        (&["--dock-action", "x"], Some(Wish::Unknown)),
+        (&["--dock-action"], Some(Wish::Unknown)),
+        (&["--dock-action", "0", "game"], Some(Wish::Unknown)),
     ] {
-        assert_eq!(asked(arguments).wish(), wish, "{arguments:?}");
+        let request = asked(arguments);
+        assert_eq!(request.wish(), wish, "{arguments:?}");
+        assert_eq!(request.paths().count(), 0, "{arguments:?}");
+    }
+    for paths in [&["0"][..], &["game", "--dock-action"]] {
+        let request = asked(paths);
+        assert_eq!(
+            (request.wish(), request.paths().count()),
+            (None, paths.len())
+        );
     }
 }
 

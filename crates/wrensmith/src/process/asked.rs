@@ -28,17 +28,17 @@ pub(super) fn request(arguments: impl Iterator<Item = PathBuf>) -> Request {
 }
 
 fn wish(arguments: &[PathBuf]) -> Option<Wish> {
-    let [option, number] = arguments else {
+    let (option, rest) = arguments.split_first()?;
+    if option.as_os_str() != FROM_THE_JUMP_LIST {
         return None;
+    }
+    // An item that this version does not have brings the app to the front. Its words are no paths.
+    let number = match rest {
+        [number] => number.to_str().and_then(|number| number.parse().ok()),
+        _ => None,
     };
-    let number = (option.to_str()? == FROM_THE_JUMP_LIST).then_some(number)?;
-    // A list of a later version can have more items. Then the app comes to the front.
-    let wishes = projects::WISHES;
-    Some(
-        *wishes
-            .get(number.to_str()?.parse::<usize>().ok()?)
-            .unwrap_or(&Wish::Unknown),
-    )
+    let wish = number.and_then(|number: usize| projects::WISHES.get(number));
+    Some(wish.copied().unwrap_or(Wish::Unknown))
 }
 
 /// Opens what a start asked for. A path that is no project says so in the window.

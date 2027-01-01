@@ -172,7 +172,14 @@ impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.waits_for_keyboard && !window.has_active_dialog(cx) {
             self.waits_for_keyboard = false;
-            cx.defer_in(window, |this, window, cx| this.focus_page(window, cx));
+            cx.defer_in(window, |this, window, cx| {
+                // Another question can have come since then.
+                if window.has_active_dialog(cx) {
+                    this.waits_for_keyboard = true;
+                } else {
+                    this.focus_page(window, cx);
+                }
+            });
         }
         let is_narrow = window.viewport_size().width < window.rem_size() * NARROW;
         let bar = if is_narrow {
