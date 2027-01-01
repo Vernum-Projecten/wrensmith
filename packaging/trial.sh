@@ -37,6 +37,7 @@ answer() {
   "$here/version.sh" --test "$newer"
   for one in "$1"/*-not-signed.*; do if [[ -e "$one" ]]; then mv "$one" "${one/-not-signed/}"; fi; done
   UPDATE_PACKAGES_KEY="$(cat "$2")" "$here/release.sh" sign "$(cd "$1" && pwd)"
+  "$here/release.sh" whole "$(cd "$1" && pwd)"
   cd "$1"
   for one in *; do
     jq -n --arg name "$one" --argjson size "$(wc -c < "$one")" --arg url "$address/$one" \

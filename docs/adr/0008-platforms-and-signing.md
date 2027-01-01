@@ -18,7 +18,7 @@ unsigned or little-known programs.
 | --- | --- | --- |
 | macOS, Apple Silicon | `.dmg` | Developer ID signature and notarization |
 | Linux, x86-64 | AppImage and `.deb` | Signed checksums |
-| Windows, x86-64 | Installer | Code signing, planned for 0.3.0. The owner chooses the way and the publisher. The [research](../research.md#signing-on-windows) has the ways |
+| Windows, x86-64 | Installer | Code signing from 0.2.0, with a certificate of Certum under the owner's name, [see below](#signing-for-windows) |
 
 Releases are built in CI. Signing secrets live in a protected GitHub
 environment. The updater verifies a signature made with a separate key.
@@ -48,6 +48,25 @@ Three more things were seen there with the `.dmg` of that release, on macOS 26.7
   to open it
 
 A person with a Retina screen still has to see whether the window is sharp there. The `.dmg` has a picture for it.
+
+## Signing for Windows
+
+The owner chose [Certum Open Source Code Signing in the Cloud](https://shop.certum.eu/open-source-code-signing-on-simplysign.html)
+on 1 January 2027, for the first year. Windows shows "Open Source Developer" and the owner's name. Nothing is signed with
+it yet. The [research](../research.md#signing-on-windows) has the other ways.
+
+1. **[jsign](https://ebourg.github.io/jsign/) 7.7 signs both programs, the compiler for DirectX 12 and the `.msi`.** It asks
+   Certum's service and makes the code of the phone app itself. It also knows Microsoft Artifact Signing, so a move to
+   the company needs no other tool. `packaging/windows/sign.ps1` gets it by its hash, before a secret is there.
+2. **Its makers call the part for Certum a preview.** So `signtool` of Microsoft checks each signature, its time and the name.
+   When the secrets are there and one file is not signed right, the release stops. Without the secrets it goes on
+   unsigned and warns.
+3. **The first real signature is made in a trial,** with `release.yml` started by hand on `main`, and never in a release.
+4. **A job of its own signs for Windows,** because only Windows makes an `.msi` with WiX. Both it and the one for
+   macOS wait for the same jobs, so that one approval should let both begin. The trial shows whether it does.
+
+Not used: [ssign](https://github.com/Le-Syl21/ssign), which is half a year old and needs a second tool for an `.msi`, and
+Certum's own program, which wants a person with a phone.
 
 ## Consequences
 

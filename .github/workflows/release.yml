@@ -88,9 +88,83 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # The only job with a key. It starts nothing that was built.
+  # This job and the next are the only ones with a key, and they start nothing that was built. Both wait for the same jobs,
+  # so that one approval can let both begin.
+  sign-windows:
+    name: sign for Windows
+    needs: [windows, linux, macos]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+      signed: ${{ steps.there.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.programs }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.compiler }}
+          path: programs
+      - name: Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh packaging/windows/tools.ps1 'C:\wix'
+          pwsh packaging/windows/sign.ps1 -Fetch jsign.jar
+          MINISIGN="$(packaging/release.sh tool minisign)"
+          echo "MINISIGN=$PWD/$MINISIGN" >> "$GITHUB_ENV"
+          echo "VERSION=$(packaging/version.sh)" >> "$GITHUB_ENV"
+      - id: there
+        name: Is there a certificate?
+        shell: bash
+        env:
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: |
+          if [[ -n "$CERTUM_OTP" ]]; then echo "signed=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No certificate, so Windows will warn about this download"; fi
+      # When the certificate is there and this fails, the release stops.
+      - name: Sign the programs
+        if: steps.there.outputs.signed
+        shell: pwsh
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: packaging\windows\sign.ps1 -Tool jsign.jar programs\wrensmith.exe programs\wrensmith_engine.exe programs\dxcompiler.dll
+      - name: Package for Windows
+        shell: pwsh
+        run: packaging\windows\package.ps1 programs packages C:\wix $env:VERSION
+      - name: Sign the package
+        if: steps.there.outputs.signed
+        shell: pwsh
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: packaging\windows\sign.ps1 -Tool jsign.jar (Get-ChildItem packages\*.msi).FullName
+      - name: Sign it for installed apps
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
+        run: packaging/release.sh sign packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: packages-windows
+          path: packages
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   sign:
-    name: sign
+    name: sign for macOS and Linux
     needs: [windows, linux, macos]
     runs-on: macos-latest
     timeout-minutes: 60
@@ -109,9 +183,8 @@ jobs:
           path: programs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.windows.outputs.artifact }},${{ needs.linux.outputs.artifact }}
+          artifact-ids: ${{ needs.linux.outputs.artifact }}
           path: packages
-          merge-multiple: true
       # Before the keys come, so that nothing is fetched while they are there.
       - name: Tools
         run: |
@@ -136,7 +209,7 @@ jobs:
       - name: Forget the certificate
         if: always()
         run: packaging/macos/keychain.sh delete
-      - name: Sign all packages for installed apps
+      - name: Sign them for installed apps
         if: github.ref_type == 'tag'
         env:
           UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
@@ -180,10 +253,53 @@ jobs:
           path: pictures
           retention-days: 3
 
+  play-windows:
+    name: Windows / play the signed app
+    needs: sign-windows
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign-windows.outputs.artifact }}
+          path: made
+      # It only unpacks: https://learn.microsoft.com/en-us/windows/win32/msi/administrative-installation
+      - name: The package holds signed programs
+        if: needs.sign-windows.outputs.signed
+        shell: pwsh
+        run: |
+          $package = (Get-ChildItem made\*.msi).FullName
+          $ended = Start-Process msiexec -Wait -PassThru -ArgumentList "/a `"$package`" /qn TARGETDIR=`"$env:RUNNER_TEMP\inside`""
+          if ($ended.ExitCode -ne 0) { throw "msiexec ended with $($ended.ExitCode)" }
+          $inside = @(Get-ChildItem "$env:RUNNER_TEMP\inside" -Recurse -Include *.exe, *.dll)
+          if ($inside.Count -ne 3) { throw "$($inside.Count) programs are in the package, and not 3" }
+          $all = @($package) + $inside.FullName
+          packaging\windows\sign.ps1 -Check @all
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Install, open a new project and play it
+        shell: pwsh
+        run: |
+          $projects = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'projects')).FullName
+          cargo run --locked -p wrensmith_project --example new_project -- $projects
+          if ($LASTEXITCODE -ne 0) { throw 'no project' }
+          packaging\windows\play.ps1 (Get-ChildItem made\*.msi).FullName $projects pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-pictures-play-signed
+          path: pictures
+          retention-days: 3
+
   publish:
     name: publish
     if: github.ref_type == 'tag'
-    needs: [sign, play]
+    needs: [sign-windows, sign, play-windows, play]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -196,8 +312,15 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          artifact-ids: ${{ needs.sign-windows.outputs.artifact }},${{ needs.sign.outputs.artifact }}
           path: packages
+          merge-multiple: true
+      - name: All packages are there, with our signature
+        run: |
+          set -euo pipefail
+          MINISIGN="$(packaging/release.sh tool "$RUNNER_TEMP/minisign")"
+          export MINISIGN
+          packaging/release.sh whole packages
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: packages/SHA256SUMS

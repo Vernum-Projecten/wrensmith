@@ -16,6 +16,12 @@ on:
       artifact:
         description: The number of the artifact with the packages.
         value: ${{ jobs.package.outputs.artifact }}
+      programs:
+        description: The one with both programs and the licences.
+        value: ${{ jobs.build.outputs.artifact }}
+      compiler:
+        description: The one with the compiler for DirectX 12.
+        value: ${{ jobs.compiler.outputs.artifact }}
 
 permissions: {}
 
@@ -65,7 +71,7 @@ jobs:
           name: windows-programs
           path: programs
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
   # The compiler for DirectX 12 lies beside the engine (ADR 0040).
@@ -88,7 +94,7 @@ jobs:
           name: windows-compiler
           path: made/dxcompiler.dll
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           overwrite: true
 
   # The checks of a pull request use a saved build of this compiler. This one tests the very file that people get.

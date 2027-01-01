@@ -55,6 +55,7 @@ gh secret set NOTARY_KEY --env release < <the file>
 | `MACOS_CERTIFICATE` | The Developer ID Application certificate with its key, as a `.p12` in base64 | 29 January 2028 |
 | `MACOS_CERTIFICATE_PASSWORD` | The password of that file | |
 | `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | A Team Key of App Store Connect with the role Developer | When it is withdrawn at Apple |
+| `CERTUM_EMAIL`, `CERTUM_OTP` | The address of the account at Certum, and the secret in the QR code of SimplySign. Who has both can sign in the owner's name | With the certificate |
 | `UPDATE_PACKAGES_KEY` | The key of minisign for packages, without a password | Never. Without it no installed app accepts an update any more |
 
 [Apple's page](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) says how the
