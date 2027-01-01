@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Builds wrensmith.eu into site/dist: the front page, the documentation under /docs/, and the
-# licences of our libraries and fonts under /licences/. Needs mdBook, Cargo and cargo-about. Look at it with: python3 -m http.server --directory site/dist
+# licences of our libraries and fonts under /licences/. Needs mdBook, mdbook-mermaid, Cargo and cargo-about. Look at it with: python3 -m http.server --directory site/dist
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dist="$root/site/dist"
@@ -37,6 +37,8 @@ done < <(find "$work/docs" -name '*.md' ! -name SUMMARY.md)
 find "$work" -name .DS_Store -delete
 mkdir -p "$work/theme" "$dist/img"
 cp "$root/docs/design/brand/icon.svg" "$work/theme/favicon.svg"
+# Adds the program that draws the diagrams, mermaid.js, to this copy.
+mdbook-mermaid install "$work"
 mdbook build "$work" --dest-dir "$dist/docs"
 cp "$root/site/index.html" "$root/site/404.html" "$root/site/style.css" "$dist/"
 cp -R "$root/site/fonts" "$dist/"

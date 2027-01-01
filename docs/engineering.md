@@ -31,7 +31,7 @@ that people and AI follow while coding.
 ## Structure
 
 ```mermaid
-flowchart TB
+flowchart LR
   APP["wrensmith<br/>GPUI shell"]
   TERM["wrensmith_terminal"]
   OPEN["wrensmith_ui_open"]
@@ -55,63 +55,49 @@ flowchart TB
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
   LOAD["wrensmith_loader"]
-  OPEN["wrensmith_desk"]
+  ROOM["wrensmith_desk"]
   APP --> TERM
-  APP --> OPEN
   TERM --> OPEN
   APP --> AG
-  APP --> CHK
   APP --> TASK
   TASK --> CHK
   APP --> BL
-  APP --> LINK
   APP --> LSP
   APP --> DESK
-  DESK --> PRJ
   DESK --> CON
   APP --> UPD
   UPD --> PROC
-  UPD --> PRJ
   PRJ --> PLA
   DESK --> LINK
   LINK --> PRJ
-  LSP --> PRJ
   ENG --> LINK
   ENG --> SCENE
-  APP --> OPEN
-  OPEN --> LINK
-  OPEN --> SCENE
-  OPEN --> BSN
-  OPEN --> PRJ
+  APP --> ROOM
+  ROOM --> LINK
+  ROOM --> SCENE
   SCENE --> BSN
   ENG --> LOAD
   LOAD --> BSN
   SCENE --> PRJ
   MCP --> LINK
-  AG --> PRJ
   CHK --> PRJ
-  BL --> PRJ
   PROC --> PRJ
   PROC --> CON
   APP --> MOM
   MOM --> CON
-  APP --> PRJ
-  APP --> PROC
-  APP --> BUILD
   BUILD --> PROC
-  BUILD --> PRJ
   APP --> GIT
   GIT --> BUILD
   GIT --> LINK
-  GIT --> PROC
-  GIT --> PRJ
   TERM --> PROC
   AG --> PROC
   LSP --> PROC
   BL --> PROC
   TASK --> PROC
-  ENG --> PROC
 ```
+
+An arrow that follows from two others is left out. So `wrensmith` uses `wrensmith_project` too, and the drawing
+shows that only by the crates between them.
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` and `wrensmith_loader` use Bevy. The two sides never depend on each other.
