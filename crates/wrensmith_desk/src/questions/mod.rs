@@ -8,6 +8,7 @@ mod inside;
 mod looks;
 mod moving;
 mod reading;
+mod sky;
 mod words;
 
 #[cfg(test)]
@@ -163,7 +164,7 @@ enum Answering {
     LoadScene(Reading<LoadScene, Loaded, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, SceneEdited, Look>),
     EditScene(Box<Asking>),
-    /// An edit that brings other scenes, until it is known what is in those.
+    /// An edit that brings other scenes or a picture of the sky, until it is known what is in those.
     BringScenes(Box<Reading<(PathInProject, Command), SceneEdited, ()>>),
     MoveThings(Box<Moving>),
 }
@@ -433,11 +434,15 @@ impl Room {
     }
 
     fn edit_scene(&mut self, scene: PathInProject, command: Command, reply: Reply<SceneEdited>) {
-        let new = command.other_scenes();
-        let project = self.folder().filter(|_| !new.is_empty()).cloned();
+        let (new, pictures) = (command.other_scenes(), command.sky_pictures());
+        let reads_files = !new.is_empty() || !pictures.is_empty();
+        let project = self.folder().filter(|_| reads_files).cloned();
         self.questions.open = if let Some(project) = project {
-            let (uses, into) = (Uses::new(project, &self.scenes), scene.clone());
-            let check = move || uses.check(into, &new);
+            let (uses, into) = (Uses::new(project.clone(), &self.scenes), scene.clone());
+            let check = move || {
+                sky::check(&project, &pictures)?;
+                uses.check(into, &new)
+            };
             let reading = Reading::start((scene, command), reply, &self.bell, check);
             reading.map(|reading| Answering::BringScenes(Box::new(reading)))
         } else {
