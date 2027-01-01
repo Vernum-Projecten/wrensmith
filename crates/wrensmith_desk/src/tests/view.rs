@@ -381,6 +381,19 @@ fn the_view_is_right_again_after_a_change_that_failed() -> Outcome {
     Ok(())
 }
 
+/// The change behind the one that failed still waits in the desk.
+#[test]
+fn the_view_is_right_again_when_the_next_change_did_not_go_yet() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    engine.look(|copy| copy.skips = 1);
+    duplicate(&app)?;
+    engine.wait_for(Some(&app.text()))
+}
+
 /// The app can ask an engine too much at once, and then a piece of the scene does not arrive.
 #[test]
 fn a_scene_that_did_not_arrive_goes_again() -> Outcome {

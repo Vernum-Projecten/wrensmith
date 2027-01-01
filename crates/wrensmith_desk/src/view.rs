@@ -224,11 +224,11 @@ impl View {
                     self.pause = Instant::now().checked_add(PAUSE);
                     self.send_whole();
                 }
-                // Without this change its copy is old.
-                (
-                    Err(AskError::Refused(Refusal::OtherVersion) | AskError::TooLarge),
-                    Expected::Change(_),
-                ) => self.send_whole(),
+                // Without this change its copy is old, whatever the reason is.
+                (Err(error), Expected::Change(_)) => {
+                    warn!(%error, "the engine did not take a change, so it gets the whole scene");
+                    self.send_whole();
+                }
                 // A scene without one of its pieces is none.
                 (
                     Err(AskError::Refused(Refusal::OtherVersion)),
@@ -238,17 +238,15 @@ impl View {
                     self.lost = self.lost.saturating_add(1);
                     self.send_whole();
                 }
-                (Err(error), sent) => {
-                    warn!(%error, "the engine did not take a scene or a change");
+                (Err(error), _) => {
+                    warn!(%error, "the engine did not take a scene");
                     // Another try would end the same way, so a person decides about it.
                     if self.shown.as_ref() == Some(&done.scene) {
                         self.next.clear();
                     }
                     let scene = done.scene;
                     // The other pieces of this scene get the same answer, and nobody has to hear it again.
-                    if matches!(sent, Expected::Piece(_) | Expected::Scene(_)) {
-                        self.whole = self.whole.saturating_add(1);
-                    }
+                    self.whole = self.whole.saturating_add(1);
                     news.push(News::NotInView { scene, error });
                 }
             }
