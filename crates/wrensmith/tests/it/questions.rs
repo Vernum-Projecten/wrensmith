@@ -449,6 +449,8 @@ fn of_two_games_with_one_title_the_list_opens_the_last_one(cx: &mut TestAppConte
     start(&desk, cx);
     open_folder(&folder, cx);
     let window = wait_words("This folder has several games.", cx);
+    // A question takes no click before a person can have read it.
+    read(cx);
     let second = look(window, cx, |window| window.find(("game", 1_usize)).bounds());
     click_at(window, second.unwrap().center(), cx);
     click("open", cx);

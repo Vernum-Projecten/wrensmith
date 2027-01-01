@@ -92,8 +92,15 @@ fn a_test_version_comes_and_goes_with_the_wish_for_it() -> Answer {
     assert_eq!(world.installed()?, "0.1.0");
     drop(app);
 
-    wanted(true)?.update(Next::End)?;
-    assert_eq!(world.installed()?, "0.3.0-rc.1");
+    let app = wanted(true)?;
+    assert!(matches!(app.fetch()?, State::Ready(_)));
+    // The installer of Windows has tests of its own, in `installing`.
+    if cfg!(not(windows)) {
+        let next = app.updates.put_in_place(Next::End);
+        assert_eq!(next.map_err(|problem| problem.whole())?, None);
+        assert_eq!(world.installed()?, "0.3.0-rc.1");
+    }
+    drop(app);
     // Who has one and wants no more keeps it, and gets the finished one.
     let app = world.start("0.3.0-rc.1".parse()?)?;
     assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
