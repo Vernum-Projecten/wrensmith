@@ -95,5 +95,5 @@ and Linux, and `Get-FileHash <the file>` in PowerShell on Windows.
 | Ubuntu and Debian | `sudo apt remove wrensmith` |
 | AppImage | Delete the file |
 
-Your games stay as they are. Your settings and the checkpoints of your projects stay too, in
-[these folders](../settings.md). Delete those yourself when you want everything gone.
+Your games stay as they are. Your settings stay too, in [these folders](../settings.md). Delete those yourself when you
+want everything gone.
