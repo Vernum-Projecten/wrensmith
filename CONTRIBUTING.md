@@ -100,7 +100,8 @@ In code, a text is `Text::new("about.copy")`, with a key that names its purpose.
 when the English file lacks the key, or holds one that no code uses.
 
 The website is in `site/`, and its documentation is made from `docs/` with
-[mdBook](https://rust-lang.github.io/mdBook/). The page with the licences of the libraries needs
+[mdBook](https://rust-lang.github.io/mdBook/). [mdbook-mermaid](https://github.com/badboy/mdbook-mermaid) draws the
+diagrams, and the page with the licences of the libraries needs
 [cargo-about](https://embarkstudios.github.io/cargo-about/). To look at it:
 
 ```sh
