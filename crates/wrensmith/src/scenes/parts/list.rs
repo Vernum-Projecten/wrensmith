@@ -106,7 +106,7 @@ impl Entry {
     fn new(kind: &'static str, part: &'static PartName, target: &Target) -> Self {
         let group = group_name(&part.group);
         let of_bevy = bevy_names::short(kind);
-        let asks_for_a_camera = part.is_for_camera() && target.has_no_camera();
+        let asks_for_a_camera = part.is_for_camera() && target.has_no_camera(kind);
         let gets_none = target.getting(kind, part).is_empty() && !asks_for_a_camera;
         let why_not = if gets_none {
             Some(WhyNot::IsThere)
@@ -437,7 +437,9 @@ impl PartList {
         });
         let brings = bevy_names::brings(entry.kind).join(", ");
         let mut needs = Vec::new();
-        if part.is_for_camera() && self.target.has_no_camera() {
+        let missing = self.target.missing(entry.kind, part);
+        let missing = missing.filter(|_| entry.why_not.is_none());
+        if part.is_for_camera() && self.target.has_no_camera(entry.kind) {
             needs.push(Text::new("add_component.for_camera"));
         }
         if entry.why_not.is_none() && self.target.is_only_in_game(entry.kind, part) {
@@ -452,7 +454,8 @@ impl PartList {
         let others = self.target.who_not(entry.kind, part);
         let others = others.filter(|_| entry.why_not.is_none());
         let needs = needs.into_iter().map(SharedString::from);
-        let needs: Vec<_> = others.into_iter().chain(needs).collect();
+        let missing = missing.map(|it| it.says());
+        let needs: Vec<_> = others.into_iter().chain(missing).chain(needs).collect();
         let needs = needs.join(" ");
         let why_not = entry.reason(&self.target);
         let why_not = why_not.filter(|_| !self.is_said_above(entry));

@@ -11,6 +11,7 @@
 //! This crate knows no type of a game. Values are the text of the file and the tree that
 //! `wrensmith_bsn` makes of it. It works with memory, and only [`mod@file`] waits for the disk.
 
+mod belongs;
 mod command;
 mod document;
 mod edit;
@@ -20,6 +21,7 @@ mod history;
 mod reload;
 mod text;
 
+pub use belongs::{Misplaced, brought_by, misplaced, misplaced_in_file};
 pub use command::{Author, Command, CommandName, Edit, Gesture, Holder, Place};
 pub use document::{
     Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView,

@@ -1389,6 +1389,8 @@ inspector:
     too_much: "This value is too large to show here."
   # What a part says that shows no values.
   note:
+    # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+    belongs_on: "It does nothing here, because only %{thing} can use it."
     no_values: "This part has no values. Being there is what it does."
     unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
     only_in_game: "This shows in the game and not in the 3D view. Its values stay in the scene as they are."
@@ -1479,6 +1481,11 @@ add_component:
   # It stands below the list, for the chosen component.
   brings: "Brings along: %{parts}"
   for_camera: "It belongs on a camera, so the app asks which one gets it."
+  # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+  belongs_on: "Only %{thing} can use it."
+  belongs_on_others:
+    one: "Only %{thing} can use it, and %{count} of these things is something else."
+    other: "Only %{thing} can use it, and %{count} of these things are something else."
   only_in_game: "It shows in the game and not in the 3D view."
   needs_more: "Your game needs more of Bevy for it. The app shows what."
   needs_computer: "Not every computer can show it."
@@ -1502,6 +1509,8 @@ add_component:
   ask:
     title: "Add “%{name}”?"
     add: "Add it"
+    add_missing: "Also add what is missing: %{parts}"
+    missing_first: "Add this first: %{parts}"
     which_camera: "Which camera gets it?"
     why_camera: "Only a camera can use it, and you selected none."
     no_camera: "This scene has no camera yet, and only a camera can get this."

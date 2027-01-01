@@ -200,6 +200,12 @@ pub fn place(name: &str, world: &mut World) -> Entity {
             world.spawn(grid).id()
         }
         "text" => world.spawn(Text::new("a text")).id(),
+        "underlined text" => world
+            .spawn((Text::new("a text"), bevy::text::Underline))
+            .id(),
+        "struck text" => world
+            .spawn((Text::new("a text"), bevy::text::Strikethrough))
+            .id(),
         "flat text" => world.spawn(Text2d::new("a text")).id(),
         "box in a text" => {
             let text = world.spawn(Text::new("a text")).id();

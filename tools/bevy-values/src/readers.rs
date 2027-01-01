@@ -6,7 +6,8 @@
 //! Each system says which parts it reads, and which others the thing has to have or may not have. A part that stands
 //! on the wrong thing is never read, and then a game without a mistake proves nothing. Two kinds stay hidden: what a
 //! system reads that brings parts to the drawing side, and what an observer reads. `read_by` in `prove.toml` names
-//! those by hand, and Bevy has to know that name. `beside` names what the thing has to have as well.
+//! those by hand, and Bevy has to know that name. The thing in our list says what it has to
+//! have as well, and `beside` what only that system wants.
 
 use std::collections::BTreeSet;
 
@@ -51,15 +52,17 @@ fn reads(access: &FilteredAccess, part: ComponentId, has: &BTreeSet<ComponentId>
     })
 }
 
-/// Says whether the thing has all these parts too.
-pub fn has_beside(app: &App, beside: &[&str], place: Entity) -> bool {
+/// Says whether the thing has a part of each list too.
+pub fn has_beside(app: &App, beside: &[&[&str]], place: Entity) -> bool {
     let Ok(thing) = app.world().inspect_entity(place) else {
         return false;
     };
     let has: Vec<String> = thing
         .map(|(_, about)| about.name().shortname().to_string())
         .collect();
-    beside.iter().all(|it| has.iter().any(|has| has == it))
+    beside
+        .iter()
+        .all(|list| list.iter().any(|it| has.iter().any(|has| has == it)))
 }
 
 /// Returns the names of the systems and observers with this piece in them, also on the drawing side.

@@ -91,7 +91,7 @@ pub static PLANTED: &[(Tried, &str)] = &[
         Tried {
             on: Some("shape"),
             value: Some(|_| component(bevy::ui_render::UiAntiAlias::Off)),
-            beside: &["Camera3d"],
+            beside: &[&["Camera3d"]],
             read_by: Some("extract_ui_camera_view"),
             ..planted("planted::for_a_camera_on_a_shape::UiAntiAlias", |_| {})
         },

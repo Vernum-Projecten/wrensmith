@@ -33,6 +33,8 @@ pub struct Parts {
     pub not_offered: Vec<NotOffered>,
     /// What a computer has to have for some parts, by the word in `runs_on`.
     pub computer: BTreeMap<String, Computer>,
+    /// What a part belongs on, by the word in `on`.
+    pub thing: BTreeMap<String, Thing>,
     /// Parts that are there without a feature, and do nothing then.
     pub does_nothing: Vec<DoesNothing>,
 }
@@ -104,8 +106,7 @@ pub struct Part {
     pub read: Read,
     /// What it belongs on, when it does nothing on other things.
     #[serde(default)]
-    #[expect(dead_code, reason = "the app reads it, and a wrong word fails here")]
-    pub on: Option<On>,
+    pub on: Option<String>,
     /// The features that `wrensmith_loader` needs for a part that it adds.
     #[serde(default)]
     pub loader: Vec<String>,
@@ -140,11 +141,13 @@ pub struct Part {
 }
 
 /// What a part belongs on.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum On {
-    /// A camera.
-    Camera,
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    /// What a person reads, such as "a lamp".
+    pub say: String,
+    /// It has a part of each list.
+    pub has: Vec<Vec<String>>,
 }
 
 /// Where a person meets a part.
@@ -207,6 +210,7 @@ impl Parts {
             out.push(format!("no reason, not offered: {:?}", left.parts));
         }
         self.computers(about, &mut out);
+        self.things(&known, &mut out);
         for (without, ty) in self
             .does_nothing
             .iter()
@@ -329,6 +333,30 @@ impl Parts {
         }
     }
 
+    /// Holds what the parts belong on against Bevy.
+    fn things(&self, known: &BTreeSet<&String>, out: &mut Vec<String>) {
+        let used: BTreeSet<_> = self.part.values().filter_map(|it| it.on.as_ref()).collect();
+        for name in used.iter().filter(|it| !self.thing.contains_key(**it)) {
+            out.push(format!("no thing {name:?} for `on`"));
+        }
+        for (name, thing) in &self.thing {
+            if !used.contains(name) {
+                out.push(format!("no part belongs on the thing {name:?}"));
+            }
+            if thing.say.trim().is_empty()
+                || thing.has.is_empty()
+                || thing.has.iter().any(Vec::is_empty)
+            {
+                out.push(format!("the thing {name:?} says nothing"));
+            }
+            for part in thing.has.iter().flatten().filter(|it| !known.contains(it)) {
+                out.push(format!(
+                    "the thing {name:?} has a part that is not in Bevy: {part}"
+                ));
+            }
+        }
+    }
+
     /// Holds what we say about a computer against what Bevy asks from it.
     fn computers(&self, about: &About, out: &mut Vec<String>) {
         for (word, computer) in &self.computer {
@@ -417,7 +445,7 @@ mod tests {
                 "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
         let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
         let parts: Parts = toml::from_str(&format!(
-            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nnot_offered = []\ndoes_nothing = []\n\
+            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nnot_offered = []\ndoes_nothing = []\n\
              [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
              [part.\"a::Lamp\"]\nname = \"Lamp\"\ngroup = \"light\"\nuse = \"add\"\n{lines}"
         ))

@@ -482,3 +482,42 @@ fn an_answer_says_when_it_does_not_name_everything() -> Outcome {
     assert_eq!((edited.things.len(), edited.has_others), (1_001, false));
     Ok(())
 }
+
+/// An agent does not see that a component does nothing, so the answer to its edit says it.
+#[test]
+fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    const MESH: &str = "bevy_mesh::components::Mesh3d";
+    let place = Place::with("#Post\n--\n#Gate village::Gate\n")?;
+    let app = place.start()?;
+    let top = list(&app, ThingHolder::Top)?;
+    let [(post, _), (gate, _)] = top[..] else {
+        return Err(format!("{top:?}").into());
+    };
+    let add = |thing, part: &str| {
+        let edits = vec![SceneEdit::AddPart {
+            things: vec![thing],
+            part: part.into(),
+        }];
+        app.ask(EditScene {
+            scene: scene(),
+            command: SceneCommand {
+                name: None,
+                author: SceneAuthor::Person,
+                edits,
+                gesture: None,
+            },
+        })
+    };
+    let note = add(post, LINES)?.note.ok_or("no note")?;
+    assert_eq!(note.code, ReasonCode::Misplaced);
+    let values: Vec<_> = note.values.iter().map(Text::as_str).collect();
+    assert_eq!(values, [LINES, "a shape", MESH]);
+    assert_eq!(add(post, MESH)?.note, None);
+    assert_eq!(
+        add(gate, LINES)?.note,
+        None,
+        "the game knows what it brings"
+    );
+    Ok(())
+}

@@ -525,3 +525,38 @@ fn a_component_that_cannot_come_says_why(cx: &mut TestAppContext) {
     });
     assert_eq!(fs::read_to_string(&file).unwrap(), LAMP);
 }
+
+/// A component that needs a shape says so, and the shape comes in the same step.
+#[gpui_kit::test]
+fn what_is_missing_on_the_thing_comes_in_the_same_step(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select_in("#Post\n", cx);
+    let ask = |cx: &mut TestAppContext| {
+        act(window, "scene::AddComponent", cx);
+        wait_id("add-component", cx);
+        type_keys("meshtag", window, cx);
+        wait_words("Only a shape can use it.", cx);
+        press(window, "enter", cx);
+        wait_words("Also add what is missing: Mesh", cx);
+    };
+    ask(cx);
+    click("add-it", cx);
+    let text = save(&file, window, cx);
+    for part in [
+        "bevy_mesh::components::MeshTag",
+        "bevy_mesh::components::Mesh3d(\"",
+        "MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"",
+    ] {
+        assert_eq!(text.matches(part).count(), 1, "{part}: {text}");
+    }
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), "#Post\n");
+    // Code of the game can read it too, so a person may leave the shape out.
+    ask(cx);
+    click("add-missing", cx);
+    click("add-it", cx);
+    let text = save(&file, window, cx);
+    assert!(
+        text.contains("MeshTag") && !text.contains("Mesh3d"),
+        "{text}"
+    );
+}

@@ -283,7 +283,16 @@ impl Inspector {
             .gap_1()
             // The part cuts off the ring around its first field without it.
             .pt_1()
-            .children(part.note.map(|note| muted("note", words_of(note), cx)))
+            .children(part.belongs_on.map(|thing| {
+                let words = Text::new("inspector.note.belongs_on").with(&[("thing", thing)]);
+                text("belongs-on", words)
+            }))
+            // "Being there is what it does" would be wrong beside it.
+            .children(
+                part.note
+                    .filter(|_| part.belongs_on.is_none())
+                    .map(|note| muted("note", words_of(note), cx)),
+            )
             .children(rows)
             .children(more.map(|more| h_flex().flex_row_dir(cx).child(more)))
             .children(others.into_iter().flatten());
@@ -315,6 +324,15 @@ impl Inspector {
                                     .text_normal()
                                     .font_semibold()
                                     .child(title)
+                                    .when(part.belongs_on.is_some(), |title| {
+                                        let mark = Icon::new(IconName::TriangleAlert).small();
+                                        title
+                                            .flex()
+                                            .flex_row_dir(cx)
+                                            .items_center()
+                                            .gap_2()
+                                            .child(mark.text_color(cx.theme().warning))
+                                    })
                                     .when_some(help, |title, help| {
                                         title.tooltip(move |window, cx| {
                                             tip(foreign(&help)).build(window, cx)

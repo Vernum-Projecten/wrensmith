@@ -406,7 +406,7 @@ pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -
     Ok(())
 }
 
-fn tell(why: SharedString, cx: &mut App) {
+pub(super) fn tell(why: SharedString, cx: &mut App) {
     let message = Message {
         topic: Topic::NotAdded,
         kind: NotificationType::Error,

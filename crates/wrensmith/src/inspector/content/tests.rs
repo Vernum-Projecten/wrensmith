@@ -157,3 +157,22 @@ fn only_a_simple_shape_has_a_colour_below_its_mesh() {
     };
     assert_eq!(why, Some(Why::Material));
 }
+
+/// Nobody sees in the picture that a part does nothing.
+#[test]
+fn a_part_without_what_it_needs_is_marked() {
+    let (thing, mut values) = sample::thing(1);
+    let mut lines = values.parts[0].clone();
+    lines.name = "bevy_pbr::wireframe::Wireframe".into();
+    values.parts.push(lines);
+    let marked = |values: &ThingValues| {
+        let content = content(&thing, Some(values), &sample::types());
+        let marked = content.parts.into_iter();
+        let marked = marked.filter_map(|part| Some((part.kind, part.belongs_on?)));
+        marked.collect::<Vec<_>>()
+    };
+    assert_eq!(marked(&values), []);
+    values.parts.retain(|part| part.name.as_str() != MESH);
+    let lines = ("bevy_pbr::wireframe::Wireframe".to_owned(), "a shape");
+    assert_eq!(marked(&values), [(MATERIAL.to_owned(), "a shape"), lines]);
+}
