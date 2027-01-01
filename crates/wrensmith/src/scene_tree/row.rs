@@ -149,8 +149,8 @@ pub(super) fn row(
     };
     let marks = thing.filter(|_| is_free).map(|thing| {
         [
-            mark(tree, thing, Apart::Locked, cx),
-            mark(tree, thing, Apart::Hidden, cx),
+            mark(tree, thing, Apart::Locked, is_chosen, cx),
+            mark(tree, thing, Apart::Hidden, is_chosen, cx),
         ]
     });
     let count = (id == SCENE).then(|| {
@@ -209,12 +209,13 @@ pub(super) fn row(
         .child(content)
 }
 
-/// Makes the eye or the lock of a row. It shows below the pointer, and always when it is on. It is about the thing itself,
+/// Makes the eye or the lock of a row. It shows below the pointer, on a chosen row, and always when it is on. It is about the thing itself,
 /// so that a person sees which one hides what is in it.
 fn mark(
     tree: &Entity<SceneTree>,
     thing: ThingNumber,
     how: Apart,
+    is_chosen: bool,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let is_on = tree.read(cx).is_itself(thing, how, cx);
@@ -255,7 +256,7 @@ fn mark(
         .flex_shrink_0()
         .text_color(cx.theme().muted_foreground)
         .hover(|it| it.text_color(cx.theme().foreground))
-        .when(!is_on, |it| {
+        .when(!is_on && !is_chosen, |it| {
             it.invisible().group_hover(ROW, gpui_kit::Styled::visible)
         })
         .child(Icon::new(icon).small())

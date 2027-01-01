@@ -21,7 +21,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
+    Interactivity, IntoElement, ParentElement, Rems, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 
@@ -36,9 +36,6 @@ const TIP: f32 = 20.;
 
 /// A window with less room than this, in root sizes, is tight.
 const TIGHT: f32 = 40.;
-
-/// The most room that a [`line`] in a tight window takes, in root sizes.
-pub(crate) const LINE: f32 = 3.75;
 
 /// Makes the words of a tip, which continue on the next line when they are long.
 pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
@@ -437,6 +434,11 @@ fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
 /// Whether the window has so little room for its text that a line shows its buttons as pictures.
 fn is_tight(window: &Window) -> bool {
     window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
+}
+
+/// Returns the most room that a [`line`] takes. Between two panels a button can go below the words.
+pub(crate) fn line_room(window: &Window) -> Rems {
+    rems(if is_tight(window) { 3.75 } else { 5.75 })
 }
 
 /// Makes a button for a [`line`]. Its name is a tip where there is no room for it.

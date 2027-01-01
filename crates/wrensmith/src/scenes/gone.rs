@@ -8,8 +8,7 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription,
-    Window, div,
+    AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
 };
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{PathInProject, Refusal, SceneFile};

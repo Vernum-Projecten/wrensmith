@@ -4,8 +4,10 @@
 //! What a person hid or locked in a scene while they work.
 //!
 //! The scene and its list of undo have nothing of it. It stays while the engine starts again, and the data folder of the
-//! app keeps it for the next time. A thing is found again by its place and its name at each level. When these do not fit
-//! any more, it shows and can be clicked.
+//! app keeps it for the next time. A thing is found again by its place and its name at each level, and one
+//! without a name by its first part. When these do not fit any more, it shows and can be clicked. When another program
+//! changed the file while the app was closed, two things of one name can have changed places, and then the other one is
+//! hidden. Its eye shows that.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -38,6 +40,8 @@ pub(super) struct OfScene {
     /// What they hide and lock, with everything inside them.
     all_hidden: BTreeSet<ThingNumber>,
     all_locked: BTreeSet<ThingNumber>,
+    /// The things with something hidden inside them.
+    around_hidden: BTreeSet<ThingNumber>,
     /// Whether nothing at all shows.
     is_empty: bool,
     /// The revision of the scene for which the ways to them were found.
@@ -147,6 +151,15 @@ impl OfScene {
     /// Notes what is in what now, and returns the ways to keep.
     fn look(&mut self, tree: &[ThingInTree]) -> HiddenOrLocked {
         let mut now = HiddenOrLocked::default();
+        self.around_hidden.clear();
+        let mut around = Vec::new();
+        for row in tree {
+            around.truncate(depth(row));
+            if self.hidden.contains(&row.info.thing) {
+                self.around_hidden.extend(&around);
+            }
+            around.push(row.info.thing);
+        }
         for_each_way(tree, |thing, way| {
             if self.hidden.contains(&thing) {
                 now.hidden.push(way.clone());
@@ -185,7 +198,8 @@ fn depth(row: &ThingInTree) -> usize {
 fn for_each_way(tree: &[ThingInTree], mut does: impl FnMut(ThingNumber, &WayToThing)) {
     let mut way = WayToThing::new();
     for row in tree {
-        let name = row.info.name.as_ref().map_or("", SceneText::as_str);
+        let name = row.info.name.as_ref().or(row.info.parts.first());
+        let name = name.map_or("", SceneText::as_str);
         way.truncate(depth(row).saturating_add(1));
         if way.len() > depth(row)
             && let Some((before, last)) = way.last_mut()
@@ -228,6 +242,15 @@ impl Engine {
                 Apart::Locked => &it.all_locked,
             };
             things.iter().any(|thing| all.contains(thing))
+        })
+    }
+
+    /// Whether something hidden is in one of these things, which shows itself.
+    pub(crate) fn has_hidden_inside(&self, scene: &PathInProject, things: &[ThingNumber]) -> bool {
+        self.apart.get(scene).is_some_and(|it| {
+            let is_around =
+                |thing| it.around_hidden.contains(thing) && !it.all_hidden.contains(thing);
+            things.iter().any(is_around)
         })
     }
 
@@ -292,6 +315,10 @@ impl Engine {
 
     /// Keeps the new places of what is hidden or locked after an edit.
     pub(super) fn follow_apart(&mut self, cx: &Context<Self>) {
+        // The desk counts the things of a scene anew when it opens again, so the old numbers are for others then.
+        let scenes = self.scenes.read(cx);
+        self.apart
+            .retain(|scene, _| matches!(scenes.get(scene), Some(Opened::IsOpen(_))));
         let mut changed = Vec::new();
         for (scene, of_scene) in &mut self.apart {
             let opened = self.scenes.read(cx).get(scene);
@@ -335,7 +362,8 @@ impl Engine {
         tree: &[ThingInTree],
         cx: &mut Context<Self>,
     ) {
-        if !self.tabs.contains(scene) {
+        let opened = self.scenes.read(cx).get(scene);
+        if !self.tabs.contains(scene) || !matches!(opened, Some(Opened::IsOpen(_))) {
             return;
         }
         let kept = self.kept_apart.get(scene).cloned().unwrap_or_default();
@@ -358,7 +386,9 @@ impl Engine {
             Work::ShowAll => of_scene.hidden.clear(),
             Work::Find | Work::Keep => {}
         }
+        let was_empty = of_scene.is_empty;
         let things = of_scene.look(tree);
+        let is_other = of_scene.is_empty != was_empty;
         if let Some(game) = self
             .game
             .as_ref()
@@ -387,6 +417,8 @@ impl Engine {
                 // An engine gets it with the scene.
                 _ => self.draw(cx),
             }
+        }
+        if !is_edit || is_other {
             cx.notify();
         }
     }

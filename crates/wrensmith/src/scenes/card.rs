@@ -19,7 +19,7 @@ use super::view::SceneView;
 use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
-use crate::pieces::{LINE, at_start, button, card, text};
+use crate::pieces::{at_start, button, card, line_room, text};
 use crate::window::reading;
 
 /// What a person can do about it.
@@ -206,7 +206,11 @@ impl SceneView {
             .flex_shrink_0()
             .child(says)
             .children(below);
-        let line = rems(if has_line { LINE } else { 0. });
+        let line = if has_line {
+            line_room(window)
+        } else {
+            rems(0.)
+        };
         let room = |basis: Rems| div().flex_grow_1().flex_shrink_1().flex_basis(basis);
         let page = v_flex()
             .id("scene-page")

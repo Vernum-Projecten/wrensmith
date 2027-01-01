@@ -23,6 +23,7 @@ use super::{hidden, reasons, view};
 use crate::engine::{Apart, Engine};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
+use crate::messages::{self as corner, Topic};
 use crate::panels::documents::Open;
 use crate::project::Project;
 use crate::scene_tree;
@@ -130,7 +131,9 @@ impl Selected {
 
     /// Changes the scene as one step of undo, and selects what is new in it.
     fn change(self, name: Option<&str>, edit: SceneEdit, cx: &App) {
-        let leaves_something = !matches!(edit, SceneEdit::Remove { .. });
+        let removes = matches!(edit, SceneEdit::Remove { .. });
+        let engine = self.engine.read(cx);
+        let takes_hidden = removes && engine.has_hidden_inside(&self.scene, &self.things);
         let command = SceneCommand {
             name: name.map(message::Text::shortened),
             author: SceneAuthor::Person,
@@ -144,10 +147,16 @@ impl Selected {
         cx.spawn(async move |cx| {
             let changed = changed.answer().await;
             cx.update(|cx| match changed {
-                Ok(mut edited) => self.engine.update(cx, |engine, cx| {
-                    edited.things.retain(|_| leaves_something);
-                    engine.select(&self.scene, edited.things, cx);
-                }),
+                Ok(mut edited) => {
+                    edited.things.retain(|_| !removes);
+                    self.engine.update(cx, |engine, cx| {
+                        engine.select(&self.scene, edited.things, cx);
+                    });
+                    corner::withdraw(Topic::NotChanged, cx);
+                    if let Some(step) = edited.step.filter(|_| takes_hidden) {
+                        hidden::say_gone(self.scenes, self.scene, step, cx);
+                    }
+                }
                 Err(error) => reasons::tell_not_changed(&error, cx),
             });
         })
@@ -226,7 +235,13 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
             }
         }
     };
+    let engine = selected.engine.clone();
     let paste = on(Selected::paste);
+    let paste = move |window: &Window, cx: &mut App| {
+        if !hidden::has_to_show_first(&engine, window, cx) {
+            paste(window, cx);
+        }
+    };
     let copy = on(|it, cx| it.copy(false, cx));
     let engine = selected.engine.clone();
     let cut = on(|it, cx| it.copy(true, cx));
