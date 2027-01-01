@@ -96,10 +96,10 @@ $now = Get-Version
 Write-Host "after: $now"
 if ($now -ne "wrensmith $Version") { Stop-Here "the app is still $now" }
 # Nobody helps it to the front.
-for ($i = 0; $i -lt 90 -and [Trial.Front]::Title() -ne 'played - Wrensmith'; $i++) { Start-Sleep 1 }
+for ($i = 0; $i -lt 90 -and [Trial.Front]::Title() -ne 'Played - Wrensmith'; $i++) { Start-Sleep 1 }
 Save-Screen after
 $front = [Trial.Front]::Title()
-if ($front -ne 'played - Wrensmith') { throw "in front is `"$front`", and not the project of before" }
+if ($front -ne 'Played - Wrensmith') { throw "in front is `"$front`", and not the project of before" }
 if ((Get-FileHash $settings).Hash -ne $had.Hash) { throw 'the settings are others' }
 if (-not (Test-Listed)) { throw 'the project is not in the list any more' }
 if (Compare-Object $before @(Get-Files)) { throw 'a file of the project changed' }
