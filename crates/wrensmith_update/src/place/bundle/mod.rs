@@ -126,6 +126,8 @@ pub(super) fn check(
 impl Setup {
     /// Asks whether Apple vouches that this team made an app, and whether its notary looked at it.
     ///
+    /// It is public so that a test release asks the same about its own signed app.
+    ///
     /// # Errors
     ///
     /// [`Problem::NotTrusted`] when Apple does not, and another one when nobody knows.

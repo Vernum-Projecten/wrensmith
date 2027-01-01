@@ -23,6 +23,8 @@ impl Setup {
     /// Says whether our team signed an app. Only such an app replaces itself. One that somebody built has no team, or
     /// another one.
     ///
+    /// It is public so that a test release asks the same about its own signed app.
+    ///
     /// # Errors
     ///
     /// When nobody knows who signed it, as for an app without any signature.
