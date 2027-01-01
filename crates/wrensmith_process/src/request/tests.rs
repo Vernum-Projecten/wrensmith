@@ -10,9 +10,14 @@ use wrensmith_project::{Build, Folders, Foreign, PathError, ProjectRoot};
 use super::program::Which;
 use super::*;
 
-/// A folder that all tests here share, because they start nothing in it.
+thread_local! {
+    /// Goes away with the thread of the test.
+    static AROUND: tempfile::TempDir = tempfile::tempdir().expect("a folder");
+}
+
+/// The one project of a test.
 fn root() -> ProjectRoot {
-    let folder = std::env::temp_dir().join("wrensmith tests of requests/game");
+    let folder = AROUND.with(|around| around.path().join("game"));
     std::fs::create_dir_all(&folder).expect("a folder");
     ProjectRoot::open(folder).expect("a folder")
 }

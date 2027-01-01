@@ -211,6 +211,9 @@ mod tests {
 
     const ENDS: &str = "launch::spawn::tests::ends_before_the_order";
 
+    /// The variable with the script that stands in for the app. A program that ends at once cannot remove its own.
+    const SCRIPT: &str = "WRENSMITH_TEST_SCRIPT";
+
     fn sleeps() -> Blueprint {
         Blueprint {
             program: "/bin/sleep".into(),
@@ -230,8 +233,10 @@ mod tests {
     )]
     #[test]
     fn an_app_that_ends_between_the_start_and_the_order_leaves_nothing() {
+        let script = testing::app().expect("a script");
         let output = std::process::Command::new(std::env::current_exe().expect("this program"))
             .args(["--exact", ENDS, "--ignored", "--nocapture"])
+            .env(SCRIPT, &script)
             .output()
             .expect("an app");
         let said = String::from_utf8_lossy(&output.stdout);
@@ -257,14 +262,14 @@ mod tests {
     #[test]
     #[ignore = "the other test starts it"]
     fn ends_before_the_order() {
-        let file = testing::app().expect("a script");
+        let file = std::env::var_os(SCRIPT).expect("a script");
         let ends = |life: &Arc<Life>| {
             println!("process {}", life.id());
             std::process::exit(0);
         };
         drop(spawn(
             &sleeps(),
-            &App::at(&file),
+            &App::at(file.as_ref()),
             Box::new(|| {}),
             &ends,
             &|| true,

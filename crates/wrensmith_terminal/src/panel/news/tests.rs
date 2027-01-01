@@ -25,6 +25,8 @@ struct Talk {
     screen: Screen,
     cx: &'static mut VisualTestContext,
     last: Option<(String, String)>,
+    /// The programs of the app write here, a moment after they were opened too.
+    _own: tempfile::TempDir,
 }
 
 const SIZE: TerminalSize = TerminalSize {
@@ -73,6 +75,7 @@ impl Talk {
             screen: Screen::new(SIZE, look::for_tests()),
             cx,
             last: None,
+            _own: own,
         }
     }
 
