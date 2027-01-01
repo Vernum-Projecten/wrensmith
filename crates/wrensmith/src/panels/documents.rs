@@ -41,6 +41,11 @@ pub(crate) fn name(kind: &str, file: &str) -> SharedString {
     format!("{kind}{BETWEEN}{file}").into()
 }
 
+/// Returns the name of the panel about such a file, which is that of its kind.
+pub(crate) fn panel_about(name: &str) -> Option<&str> {
+    Some(name.split_once(BETWEEN)?.0)
+}
+
 /// Whether a name in a layout is that of a file, also of a kind that this app does not know.
 pub(crate) fn is_one(name: &str) -> bool {
     name.contains(BETWEEN)

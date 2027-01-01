@@ -149,7 +149,7 @@ fn act(
 /// Whether a text has the focus.
 ///
 /// NOTE: gpui-base 1.2.0, `InputBaseState::undo`: a text without a step hands undo on to the window.
-fn is_in_text(window: &Window) -> bool {
+pub(super) fn is_in_text(window: &Window) -> bool {
     window.context_stack().iter().any(|it| it.contains("Input"))
 }
 

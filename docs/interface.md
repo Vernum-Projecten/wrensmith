@@ -194,7 +194,7 @@ The list also shows scenes with work from an earlier time that nobody saved, suc
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
 that work.
 
-The panel "Scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
+The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
 a double click or the right-click menu changes a name. `Enter` or a click elsewhere keeps the new name, and `Escape` the
@@ -205,6 +205,11 @@ same. A thing keeps its place in the world when it goes into another one, and on
 So without the view such a move stays undone, and the panel gives the reason below the tree. It also says there when a
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
+
+Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
+comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
+scene. Other programs see the text of the copied things. When you open a scene, its tree comes before the other tabs
+beside it.
 
 A bar over the picture has the tools, in the corner where a line begins: Select, Move, Turn and Scale.
 `Q`, `W`, `E` and `R` choose them while the view has the focus, and the command palette has them too. While a

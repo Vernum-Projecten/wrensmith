@@ -17,6 +17,7 @@ mod rows;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::base::TestSupportExt;
+use gpui_kit::component::input::{Copy, Cut, Paste};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
 use gpui_kit::component::{ActiveTheme, SelectionChange, v_flex};
@@ -34,9 +35,15 @@ use crate::pieces::muted;
 use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened};
-use commands::{Delete, KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Rename, Renaming};
+use crate::scenes::things::{
+    Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu, WantsToRename,
+};
+use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
 use rows::{Rows, SCENE};
+
+/// The name of the panel. It is that of the tabs of scenes too, so the panel comes to the front with each of them.
+pub(crate) const PANEL: &str = "scene";
 
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.scene");
@@ -44,7 +51,7 @@ pub(crate) fn add_panels(cx: &mut App) {
         SceneTree::new(&project, window, cx)
     };
     panels::add(
-        PanelKind::of_project("scene", title, Side::Left, 30, build),
+        PanelKind::of_project(PANEL, title, Side::Left, 30, build),
         cx,
     );
 }
@@ -72,7 +79,7 @@ struct SceneTree {
     /// Why the last change did not work, or what came out of it in another way.
     says: Option<SharedString>,
     reading: Option<Task<()>>,
-    _changes: [Subscription; 5],
+    _changes: [Subscription; 6],
 }
 
 impl SceneTree {
@@ -90,6 +97,9 @@ impl SceneTree {
                     }
                 }),
                 cx.observe(&engine, |this, _, cx| this.look(cx)),
+                cx.subscribe_in(&engine, window, |this, _, _: &WantsToRename, window, cx| {
+                    this.begin_to_rename(window, cx);
+                }),
                 cx.observe(&scenes, |this, _, cx| this.look(cx)),
                 cx.subscribe(&tree, |this, _, event, _| match event {
                     TreeEvent::Expanded(id) => {
@@ -169,12 +179,18 @@ impl SceneTree {
         if self.rows == rows {
             return;
         }
+        let last = self.chosen.last();
+        let is_new = last.is_some_and(|last| !self.rows.has(*last) && rows.has(*last));
         self.rows = rows;
         let is_gone = |it: &Renaming| !self.rows.has(it.thing);
         if self.renaming.as_ref().is_some_and(is_gone) {
             self.renaming = None;
         }
-        self.fill(cx);
+        if is_new {
+            self.show_the_choice(cx);
+        } else {
+            self.fill(cx);
+        }
     }
 
     fn open_rows(&mut self) -> &mut BTreeSet<SharedString> {
@@ -211,6 +227,11 @@ impl SceneTree {
             return;
         }
         self.chosen = chosen.to_vec();
+        self.show_the_choice(cx);
+    }
+
+    /// Opens the tree so far that a person sees what was chosen last.
+    fn show_the_choice(&mut self, cx: &mut Context<Self>) {
         if let Some(last) = self.chosen.last().copied() {
             let around: Vec<_> = self.rows.around(last).map(rows::id).collect();
             self.open_rows().insert(SCENE.into());
@@ -295,8 +316,13 @@ impl Render for SceneTree {
                     return menu;
                 }
                 menu.action_context(this.read(cx).tree.focus_handle(cx))
-                    .menu(Text::new("scene_tree.rename"), Box::new(Rename))
-                    .menu(Text::new("scene_tree.delete"), Box::new(Delete))
+                    .menu(Text::new("menu.edit.cut"), Box::new(Cut))
+                    .menu(Text::new("menu.edit.copy"), Box::new(Copy))
+                    .menu(Text::new("menu.edit.paste"), Box::new(Paste))
+                    .menu(Text::new("things.duplicate"), Box::new(Duplicate))
+                    .separator()
+                    .menu(Text::new("things.rename"), Box::new(Rename))
+                    .menu(Text::new("things.delete"), Box::new(Delete))
             }
         });
         let says = self.says.clone().map(|why| {
@@ -312,6 +338,7 @@ impl Render for SceneTree {
             .when(!self.chosen.is_empty(), |panel| {
                 let rename = commands::hears(&this, Self::begin_to_rename);
                 let delete = commands::hears(&this, |this, _, cx| this.delete(cx));
+                let (rename_too, delete_too) = (rename.clone(), delete.clone());
                 let up = commands::hears(&this, |this, _, cx| this.move_up(cx));
                 let down = commands::hears(&this, |this, _, cx| this.move_down(cx));
                 let inside = commands::hears(&this, |this, _, cx| this.move_in(cx));
@@ -319,6 +346,8 @@ impl Render for SceneTree {
                 panel
                     .on_action(move |_: &Rename, window, cx| rename(window, cx))
                     .on_action(move |_: &Delete, window, cx| delete(window, cx))
+                    .on_action(move |_: &RenameFromMenu, window, cx| rename_too(window, cx))
+                    .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
                     .on_action(move |_: &MoveUp, window, cx| up(window, cx))
                     .on_action(move |_: &MoveDown, window, cx| down(window, cx))
                     .on_action(move |_: &MoveIn, window, cx| inside(window, cx))

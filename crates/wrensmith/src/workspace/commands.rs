@@ -19,7 +19,7 @@ use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
-use crate::panels::documents::Open;
+use crate::panels::documents::{self, Open};
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
 };
@@ -70,6 +70,22 @@ impl Workspace {
             });
         }
         self.bring(tab, window, cx);
+        self.uncover_panel_about(tab, window, cx);
+    }
+
+    /// Brings the panel about a file before the others in its group. It opens nothing that the person closed, and
+    /// covers no file.
+    fn uncover_panel_about(&self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = documents::panel_about(tab);
+        let Some((name, group)) = panel.and_then(|name| Some((name, self.group_of(name, cx)?)))
+        else {
+            return;
+        };
+        let covers = group.panels.iter().any(|slot| slot.read(cx).is_document());
+        if let Some(slot) = self.slots.get(name).filter(|_| !covers) {
+            self.area
+                .update(cx, |area, cx| area.select_panel(id(&slot), window, cx));
+        }
     }
 
     /// Hides a panel, which keeps its place.

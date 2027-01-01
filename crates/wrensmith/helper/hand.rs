@@ -10,7 +10,7 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
+    PathInProject, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
 };
 
 /// The thing that each click selects.

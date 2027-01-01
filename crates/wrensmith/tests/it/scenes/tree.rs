@@ -32,12 +32,10 @@ fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindow
     let (desk, folder) = prepare(&["other.bsn"]);
     write(&folder.join("assets").join(scene), text).unwrap();
     start(&desk, cx);
-    let window = open_and_trust(&folder, cx);
+    let window = open_with_the_tree(&folder, cx);
     activate(window, cx);
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
-    let tab = serde_json::json!({ "tab": "scene" });
-    act_with(window, "panel::Open", tab, cx);
     wait_for("the tree", cx, |window| !rows(window).is_empty());
     (desk, window)
 }
@@ -253,6 +251,51 @@ fn late_news_of_an_engine_brings_no_old_choice_back(cx: &mut TestAppContext) {
     }
 }
 
+#[gpui_kit::test]
+fn copied_things_come_behind_what_is_chosen_also_in_another_scene(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island.bsn House *House2 Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+    click_row("House", Modifiers::default(), window, cx);
+    click_row("Sun", more(), window, cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    wait_rows("island.bsn PointLight", cx);
+    // The tree of a scene comes to the front with the scene.
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    choose("other.bsn", window, cx);
+    wait_rows("other.bsn Hut", cx);
+    // The 3D view has the keyboard now, and the command works there too.
+    press(window, keys("cmd-v", "ctrl-v"), cx);
+    wait_rows("other.bsn Hut *House *Sun", cx);
+    undo(window, cx);
+    wait_rows("other.bsn Hut", cx);
+    go_to("island.bsn", window, cx);
+    undo(window, cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn the_keys_for_the_chosen_things_count_in_the_view_too(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    // The stand-in selects its first thing with each click.
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    // In a text these keys are for the text.
+    type_text("hut", window, cx);
+    press(window, "backspace", cx);
+    press(window, "enter", cx);
+    wait_rows("island.bsn *hu Sun PointLight", cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn Sun PointLight", cx);
+}
+
 /// Carries a row to a place in another one, and lets it go there.
 fn carry(row: &str, to: (&str, f32), window: AnyWindowHandle, cx: &mut TestAppContext) {
     let from = place(row, 0.5, window, cx);
@@ -310,7 +353,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     person.simulate_mouse_down(at, MouseButton::Right, none);
     person.simulate_mouse_up(at, MouseButton::Right, none);
     wait_rows("island.bsn House *Sun PointLight", cx);
-    let wanted = ["Rename", "Delete"];
+    let wanted = ["Cut", "Copy", "Paste", "Duplicate", "Rename", "Delete"];
     let items = wait_for("the menu", cx, |window| {
         let items = window.find_all_by_role(Role::MenuItem);
         let names: Vec<_> = items.iter().filter_map(|item| item.label()).collect();
@@ -324,7 +367,9 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    press(window, "down", cx);
+    for _ in 0..5 {
+        press(window, "down", cx);
+    }
     press(window, "enter", cx);
     wait_id("rename", cx);
 }

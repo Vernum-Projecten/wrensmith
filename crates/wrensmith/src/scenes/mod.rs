@@ -26,6 +26,7 @@ mod list;
 mod look;
 pub(crate) mod open;
 pub(crate) mod reasons;
+pub(crate) mod things;
 pub(crate) mod tools;
 pub(crate) mod unsaved;
 mod view;

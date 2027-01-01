@@ -61,7 +61,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Undo, Redo | `Mod+Z`, `Mod+Shift+Z` | SAV-1 | 1 |
 | Undo history | | SAV-6 | 2 |
 | Cut, Copy, Paste | System | SCN-43 | 1 |
-| Duplicate, Delete | `Mod+D` | SCN-7 | 1 |
+| Duplicate, Rename, Delete | `Mod+D`, `F2`, `Delete`. The menu bar of macOS has the last two without their keys, because a text needs those | SCN-7 | 1, in the app |
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
@@ -143,7 +143,7 @@ shows them with their keys. They come with the first panel.
 | Use a layout, one command for each | | DSK-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
-| Rename or delete the chosen things in the scene, or move them up, down, in or out | `F2`, `Delete`, and `Alt` with the arrows | SCN-4, SCN-7 |
+| Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
 
@@ -274,9 +274,14 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
-| `SceneTree && !Input` | `f2` | Changes the name of the thing that was chosen last |
-| `SceneTree && !Input` | `delete` | Deletes the chosen things, with what is in them |
+| `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneTree && !Input` | `backspace` | The same |
+| `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
+| `SceneView && !Input` | `backspace` | The same |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
 | `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
 | `SceneTree && !Input` | `alt-right` | Moves them into the one above |
@@ -296,7 +301,7 @@ opens it at the chosen row with `Shift+F10` too.
 | On | Items |
 | --- | --- |
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
-| A thing in the scene | Rename, Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
+| A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |

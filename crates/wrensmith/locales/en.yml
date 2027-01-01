@@ -96,7 +96,7 @@ panel:
   scenes: "Scenes"
   # The tab of a file with work that is not saved. The dot stands before its name.
   unsaved: "● %{name}"
-  scene: "Scene"
+  scene: "In this scene"
   game: "Game"
   problems: "Problems"
   next: "Go to the next panel"
@@ -179,7 +179,7 @@ palette:
   not_now_because: "%{name}, not possible now. %{reason}"
   # Why a command can do nothing now. Some of these reasons stand at the part that they are about.
   why:
-    no_text: "This works while you type in a text."
+    no_text: "This works while you type in a text, or with something chosen in a scene."
     no_project: "Open a project first."
 
 about:
@@ -1177,15 +1177,18 @@ scene_tree:
   no_scene: "Open a scene to see what is in it."
   # A thing without a name that says nothing about itself.
   no_name: "Thing"
-  rename: "Rename"
-  delete: "Delete"
   move_up: "Move up in the scene"
   move_down: "Move down in the scene"
   move_in: "Move into the thing above"
   move_out: "Move out of the thing around it"
-  not_changed: "The scene did not change. Try again."
+
+# The commands for the selected things of a scene, in the menu Edit and in the tree.
+things:
+  duplicate: "Duplicate"
+  rename: "Rename"
+  delete: "Delete"
   # Why one of these commands can do nothing now.
-  why_not: "Choose a thing in the panel \"Scene\" first."
+  why_not: "Choose a thing in the scene first."
 
 # The list of the scenes of a game.
 scenes:

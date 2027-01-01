@@ -22,17 +22,13 @@ use crate::scenes::reasons;
 /// The key context of the panel.
 pub(super) const KEY_CONTEXT: &str = "SceneTree";
 /// Where its keys count. In the field for a name they belong to the text.
-const KEYS: &str = "SceneTree && !Input";
+pub(crate) const KEYS: &str = "SceneTree && !Input";
 
 const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
 actions!(
     scene_tree,
     [
-        /// Gives the chosen thing another name.
-        Rename,
-        /// Removes the chosen things, with everything in them.
-        Delete,
         /// Puts the chosen things before the one above them.
         MoveUp,
         /// Puts the chosen things behind the one below them.
@@ -45,10 +41,6 @@ actions!(
 );
 
 pub(crate) fn add_items(menus: &mut Menus) {
-    menus.shortcut("f2", Box::new(Rename), KEYS);
-    menus.shortcut("delete", Box::new(Delete), KEYS);
-    // The large key of a Mac is this one.
-    menus.shortcut("backspace", Box::new(Delete), KEYS);
     menus.shortcut("alt-up", Box::new(MoveUp), KEYS);
     menus.shortcut("alt-down", Box::new(MoveDown), KEYS);
     menus.shortcut("alt-right", Box::new(MoveIn), KEYS);
@@ -58,10 +50,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
     }
 }
 
-fn all() -> [(Text, Box<dyn Action>); 6] {
+fn all() -> [(Text, Box<dyn Action>); 4] {
     [
-        (Text::new("scene_tree.rename"), Box::new(Rename)),
-        (Text::new("scene_tree.delete"), Box::new(Delete)),
         (Text::new("scene_tree.move_up"), Box::new(MoveUp)),
         (Text::new("scene_tree.move_down"), Box::new(MoveDown)),
         (Text::new("scene_tree.move_in"), Box::new(MoveIn)),
@@ -72,7 +62,7 @@ fn all() -> [(Text, Box<dyn Action>); 6] {
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     let is_ours = all().iter().any(|(_, own)| own.partial_eq(action));
-    is_ours.then(|| Text::new("scene_tree.why_not"))
+    is_ours.then(|| Text::new("things.why_not"))
 }
 
 /// A name that a person types.
@@ -275,7 +265,7 @@ impl SceneTree {
 pub(super) fn hears(
     tree: &Entity<SceneTree>,
     does: fn(&mut SceneTree, &mut Window, &mut Context<SceneTree>),
-) -> impl Fn(&mut Window, &mut App) + 'static {
+) -> impl Fn(&mut Window, &mut App) + Clone + 'static {
     let tree = tree.clone();
     move |window, cx| tree.update(cx, |tree, cx| does(tree, window, cx))
 }

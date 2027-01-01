@@ -62,6 +62,16 @@ pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
 }
 
 pub(crate) fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
+    let window = open_with_the_tree(folder, cx);
+    // The list of scenes then stays in front. The first time brings the tree to the front, and the second hides it.
+    for _ in 0..2 {
+        let tree = serde_json::json!({ "panel": "scene" });
+        act_with(window, "panel::Toggle", tree, cx);
+    }
+    window
+}
+
+pub(crate) fn open_with_the_tree(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     open_folder(folder, cx);
     click("trust", cx);
     wait_id("project", cx)

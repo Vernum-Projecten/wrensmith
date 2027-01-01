@@ -356,7 +356,10 @@ fn every_grey_command_in_the_list_says_why() {
         ("Stop the build", "No build runs now."),
         ("Undo", "There is nothing to undo."),
         ("Save", "Open a scene first."),
-        ("Cut", "This works while you type in a text."),
+        (
+            "Cut",
+            "This works while you type in a text, or with something chosen in a scene.",
+        ),
     ] {
         let listed = in_the_list(name, window, cx);
         assert!(listed.contains(&not_now(name, why)), "{listed:?}");

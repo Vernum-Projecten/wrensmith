@@ -78,6 +78,22 @@ impl Menus {
         self.push(place, name.into(), Does::Action(Box::new(action)), true);
     }
 
+    /// Adds an item whose keys the menu bar of a Mac may not take, because a text needs them. It runs `in_the_bar` there,
+    /// which has no keys.
+    pub(crate) fn item_without_keys(
+        &mut self,
+        place: Place,
+        name: impl Into<Name>,
+        action: impl Action,
+        in_the_bar: impl Action,
+    ) {
+        self.item(place, name, action);
+        let item = self.items.iter_mut().find(|item| item.place == place);
+        if let Some(item) = item.filter(|_| self.system == OperatingSystem::Mac) {
+            item.in_the_bar = Some(Box::new(in_the_bar));
+        }
+    }
+
     /// Adds an item to a menu inside a menu. Those of one name stand together, in one group.
     pub(crate) fn item_in(
         &mut self,
@@ -195,6 +211,7 @@ impl Menus {
             does,
             state: State::default(),
             is_in_menu,
+            in_the_bar: None,
         });
         self.items.sort_by_key(|item| item.place);
     }

@@ -307,7 +307,6 @@ pub(crate) fn tree(to: &Path) -> Made {
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
-    scene.run("panel::Open", Some(serde_json::json!({ "tab": "scene" })))?;
     scene.wait_for("arrow")?;
     scene.has_view = true;
     for row in ["Creatures", "Kestrel 41"] {

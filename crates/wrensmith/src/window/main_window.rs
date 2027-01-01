@@ -368,7 +368,8 @@ impl Render for MainWindow {
                 let window = project::handle(window, &shown.project, cx);
                 let window = commands::handle(window, &shown.project, cx);
                 let window = add::handle(window, &shown.project, cx);
-                scenes::tools::handle(window, &shown.project, cx)
+                let window = scenes::tools::handle(window, &shown.project, cx);
+                scenes::things::handle(window, &shown.project, cx)
             }
             None => window,
         };
