@@ -418,8 +418,12 @@ which place.
 **The terminal at the bottom** is your own shell in the folder of the project. It is planned for 0.5.0.
 
 - It is the same in every place, and its programs go on while it is hidden.
-- Each terminal has a tab, and the + makes another one. The x ends a terminal. When a program still runs in it, the app
-  asks first.
+- Each terminal has a tab. The + opens another one with your usual shell at once. The arrow beside it, the second part of
+  the same button, has every shell that is installed, such as zsh, bash and fish, or PowerShell, the Command Prompt, Git
+  Bash and each Linux of WSL. The usual one has a mark, and two with the same name show their path. "Settings" at the
+  end opens the page Programs in the editor settings, with the row "Shell for new terminals". At first it is the shell
+  that the system has for you.
+- The x ends a terminal. When a program still runs in it, the app asks first.
 - It opens only in a project that you trust, because a shell can run what the folder holds.
 - The AI tool keeps its own terminal in the Agent panel. The icon `>_` belongs to the terminal, and the console has the
   icon with lines.

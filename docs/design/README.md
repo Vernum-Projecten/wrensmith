@@ -145,9 +145,11 @@ Settings, the look, the text size and the layout in one menu. Each entry also st
 
 ### The terminal
 
-Your own shell in the folder of the project, the same in every place. The x ends a terminal, and the minus only hides the panel. Requirements: DSK-17.
+Your own shell in the folder of the project, the same in every place. The + opens your usual shell at once, and the arrow beside it has the others. The x ends a terminal, and the minus only hides the panel. Requirements: DSK-17.
 
-![The terminal at the bottom, with two tabs](terminal.jpg)
+![The terminal at the bottom, with two tabs and the menu of shells open: zsh is the usual one, and two shells with the name bash show their path](terminal.jpg)
+
+![The button for a new terminal, and its menu on macOS and on Windows, in the dark and the light](shells.jpg)
 
 ### How large a step is
 
@@ -466,9 +468,9 @@ A setting that you changed says so and can be put back. When the app cannot read
 
 ### Programs
 
-The programs that Wrensmith starts for you, with where each one was found. You can choose another file. A project can never change them. Requirements: DSK-8, DSK-13.
+The programs that Wrensmith starts for you, with where each one was found. You can choose another file, and the shell for new terminals. A project can never change them. Requirements: DSK-8, DSK-13, DSK-17.
 
-![Programs in the editor settings: Git was found by itself, and the file chosen for Cargo is gone](settings-programs.jpg)
+![Programs in the editor settings: Git was found by itself, the file chosen for Cargo is gone, and new terminals have the shell of the system](settings-programs.jpg)
 
 ### AI tools
 
