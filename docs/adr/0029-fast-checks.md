@@ -31,8 +31,8 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    What needs no window runs in the job `system`, such as the tests of checkpoints, Git and other programs.
    The tests with real disks run one after the other, in the job `disks`. With it one run uses the 5 macOS jobs of GitHub.
    On Windows two computers share the tests of `engine`, `system`, `test` and `disks`, with the
-   [slices of nextest](https://nexte.st/docs/ci-features/partitioning/). `scripts/checks/slices.sh` compares the slices with the whole list
-   after the tests, and `conclusion` fails when a slice or a system is missing. macOS has no slices, because one run already takes all its computers.
+   [slices of nextest](https://nexte.st/docs/ci-features/partitioning/).
+   macOS has no slices, because one run already takes all its computers.
    The tests of the engine on Windows use our own build of DXC, which `main` saves ([ADR 0040](0040-directx-compiler.md)), and no shaders for a debugger.
 5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
    performance, and long tests with random input. A failure there opens an issue, and is

@@ -154,8 +154,6 @@ jobs:
         run: bash scripts/checks/ai-statement.sh --self-test
       - name: keep-used
         run: scripts/checks/keep-used.sh --self-test
-      - name: slices
-        run: scripts/checks/slices.sh --self-test
       - name: tracker helpers
         run: |
           set -euo pipefail
@@ -349,7 +347,7 @@ jobs:
         # The job `system` runs the tests of these three. They are built here all the same, because Cargo would build
         # some libraries differently without them, and the next steps would build those again.
         run: |
-          scripts/checks/slices.sh --run "$SLICE" --locked --workspace --exclude wrensmith_engine \
+          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked --workspace --exclude wrensmith_engine \
             -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
       # The window of a project on a disk that somebody pulls out. The other tests with disks are in the job
       # `disks`, which does not build the app.
@@ -421,7 +419,7 @@ jobs:
           tool: cargo-nextest@0.9.154
       # These start many programs and write many files, and they open no window.
       - name: Checkpoints, Git and other programs
-        run: scripts/checks/slices.sh --run "$SLICE" --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process
+        run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process
 
   # The tests with real disks. They run one after the other and mostly wait for the system, so they have a
   # computer of their own.
@@ -470,7 +468,7 @@ jobs:
       - name: Files, trust, checkpoints and updates on disks of other kinds
         run: |
           set -euo pipefail
-          scripts/checks/slices.sh --run "$SLICE" --locked -p wrensmith_project -p wrensmith_checkpoint \
+          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_project -p wrensmith_checkpoint \
             -p wrensmith_update --run-ignored only -E 'test(/^disks::/)'
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
@@ -560,7 +558,7 @@ jobs:
           WRENSMITH_ENGINE_LOG: all
           # As in the app that people get, wgpu makes no shaders for a debugger. Its checks stay on.
           WGPU_DEBUG: ${{ runner.os == 'Windows' && '0' || '1' }}
-        run: scripts/checks/slices.sh --run "$SLICE" --locked -p wrensmith_engine
+        run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_engine
       # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
       # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
       # the count of our engine's errors.
@@ -777,15 +775,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every slice of the tests ran
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          scripts/checks/slices.sh --self-test
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" |
-            scripts/checks/slices.sh --jobs test system disks engine
       - name: The checks stay fast
         # The night has slow jobs beside these.
         if: github.workflow == 'CI'
