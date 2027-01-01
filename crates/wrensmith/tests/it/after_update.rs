@@ -36,10 +36,10 @@ fn restart(desk: &Desk, cx: &mut TestAppContext) -> TestAppContext {
 
 fn restart_now(desk: &Desk, cx: &mut TestAppContext) -> TestAppContext {
     click("restart", cx);
-    cx.run_until_parked();
+    // The desks say first that no work is on its way.
+    wait_so("the list of the app that ends", cx, |_| list(desk).exists());
     let next = cx.new_app();
     cx.quit();
-    assert!(list(desk).exists(), "the app that ended left the list");
     next
 }
 

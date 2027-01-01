@@ -95,10 +95,10 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
 }
 
-/// The file goes right before the person closes the tab, so the app asks nothing. The desk knows it already.
+/// The file goes right before the person closes the tab. The desk can know that before the window does.
 #[gpui_kit::test]
-fn a_scene_without_a_tab_opens_again_from_the_list(cx: &mut TestAppContext) {
-    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+fn a_file_that_goes_right_before_its_tab_closes_is_in_the_question(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("island.bsn", window, cx);
@@ -108,10 +108,8 @@ fn a_scene_without_a_tab_opens_again_from_the_list(cx: &mut TestAppContext) {
     let is_kept = || fs::read_dir(&kept).is_ok_and(|mut files| files.next().is_some());
     assert!(wait_until(LONG, || (), is_kept));
     act(window, "panel::CloseTab", cx);
-    wait_without("3D view of island.bsn", cx);
-    choose("island.bsn, Not on the disk", window, cx);
-    wait_words("3D view of island.bsn", cx);
-    wait_words("island.bsn is not on the disk any more", cx);
+    wait_id("unsaved-question", cx);
+    wait_words("Its file is gone from the disk", cx);
 }
 
 /// The project asks for trust again in the same window, and the desk closes with every scene.
