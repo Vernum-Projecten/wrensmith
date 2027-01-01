@@ -428,6 +428,46 @@ fn a_check_that_hangs_says_what_it_waits_for_and_can_be_stopped(cx: &mut TestApp
     wait_work("The game is built", cx);
 }
 
+/// The same on each system, with a Git that the person chose.
+#[gpui_kit::test]
+fn a_tool_that_hangs_can_be_left_on_each_system(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let hang = desk.path("hang");
+    write(&hang, "").unwrap();
+    #[cfg(unix)]
+    let git = {
+        let waits = format!("while [ -f '{}' ]; do sleep 0.1; done", hang.display());
+        desk.script("slow-git", &format!("{waits}\necho git version 2.50.0"))
+            .unwrap();
+        desk.path("slow-git")
+    };
+    #[cfg(windows)]
+    let git = {
+        let file = desk.path("slow-git.cmd");
+        let ping = r"%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul";
+        let script = format!(
+            "@echo off\r\n:wait\r\nif not exist \"{}\" goto done\r\n{ping}\r\ngoto wait\r\n:done\r\n\
+             echo git version 2.50.0.windows.1\r\n",
+            hang.display()
+        );
+        write(&file, &script).unwrap();
+        file
+    };
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(&settings, &format!("programs.git = '{}'\n", git.display())).unwrap();
+    start(&desk, cx);
+    act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
+    wait_work("Still waiting for: Git.", cx);
+    click("stop-checking", cx);
+    let setup = wait_words("Wrensmith stopped looking", cx);
+    assert!(words(setup, cx).join(" ").contains("Not checked"));
+    // The next look has an answer.
+    fs::remove_file(&hang).unwrap();
+    click("check-again", cx);
+    wait_work("2.50.0", cx);
+    cx.quit();
+}
+
 /// Scripts stand in for the tools, which only works on Unix.
 #[cfg(unix)]
 #[gpui_kit::test]

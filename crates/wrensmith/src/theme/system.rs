@@ -77,3 +77,42 @@ fn take(look: SystemLook, cx: &mut App) {
     }
     told(look, cx);
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::*;
+
+    /// NOTE: gpui-base 1.2.0, `apply_system_reduce_motion`: it asks macOS and Windows itself, and never in a test.
+    #[gpui_kit::test]
+    fn the_app_moves_as_the_system_asks(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        cx.update(follow);
+        let says = |motion, cx: &mut TestAppContext| {
+            let look = SystemLook {
+                motion: Some(motion),
+                ..SystemLook::default()
+            };
+            cx.update(|cx| {
+                take(look, cx);
+                cx.reduce_motion()
+            })
+        };
+        assert!(says(Motion::Reduced, cx));
+        assert!(!says(Motion::Usual, cx));
+    }
+
+    /// Windows ends the app in the middle when an object of it is given back after COM.
+    #[gpui_kit::test]
+    fn the_listener_is_given_back_before_the_app_is_gone(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        cx.update(follow);
+        let listens =
+            |cx: &mut TestAppContext| cx.update(|cx| cx.global::<Listening>().following.is_some());
+        assert!(listens(cx), "nothing listens");
+        // GPUI lets go of the platform, and that one of COM, only after this.
+        cx.update(App::shutdown);
+        assert!(!listens(cx), "the listener is still there");
+    }
+}
