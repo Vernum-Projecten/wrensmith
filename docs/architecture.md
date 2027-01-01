@@ -396,7 +396,8 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
   programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
   an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
-  that it is `StartError::NoAnswer`. A full computer can hold up every start, also one of `/usr/bin/true`, for 50 seconds and more (measured on
+  that it is `StartError::NoAnswer`, and so is a start for which the computer has no memory, process or open file
+  left. The app then says to try again in a moment. A full computer can hold up every start, also one of `/usr/bin/true`, for 50 seconds and more (measured on
   2027-01-01 with a guard against malware). `Programs::start_while` lets the person stop the wait before, and a program
   that had no order by then never runs. The app never copies itself with `fork`. macOS runs code of its own in such a
   copy, and ends it when another thread was just setting up a part of the system, such as a watch on

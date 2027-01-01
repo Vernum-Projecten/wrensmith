@@ -337,14 +337,18 @@ impl Programs {
 /// Says why the system did not start a program.
 fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
     let error = match error.downcast::<Refused>() {
-        Ok(Refused(error)) => {
+        Ok(Refused(error)) if !can_pass(&error) => {
             return StartError::DidNotStart {
                 program: blueprint.program.clone(),
                 error,
             };
         }
-        Err(error) => error,
+        Ok(Refused(error)) | Err(error) => error,
     };
+    if can_pass(&error) {
+        tracing::warn!(%error, "the computer has no room for a program now");
+        return StartError::NoAnswer(blueprint.program.clone());
+    }
     #[cfg(unix)]
     if error.get_ref().and_then(|error| error.downcast_ref())
         == Some(&crate::launch::AppProblem::Moved)
@@ -365,6 +369,27 @@ fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
             error,
         }
     }
+}
+
+/// Says whether the same start can work a moment later. The computer is full, or somebody holds or writes the file.
+///
+/// <https://man7.org/linux/man-pages/man2/execve.2.html>
+/// <https://man7.org/linux/man-pages/man2/fork.2.html>
+/// <https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes>
+fn can_pass(error: &std::io::Error) -> bool {
+    // NOTE: `EAGAIN`, `ENOMEM`, `ENFILE`, `EMFILE` and `ETXTBSY`. On Windows `ERROR_TOO_MANY_OPEN_FILES`,
+    // `ERROR_NOT_ENOUGH_MEMORY`, `ERROR_SHARING_VIOLATION`, `ERROR_NO_SYSTEM_RESOURCES` and
+    // `ERROR_COMMITMENT_LIMIT`.
+    const FOR_NOW: [i32; 5] = if cfg!(windows) {
+        [4, 8, 32, 1450, 1455]
+    } else if cfg!(target_os = "macos") {
+        [35, 12, 23, 24, 26]
+    } else {
+        [11, 12, 23, 24, 26]
+    };
+    error
+        .raw_os_error()
+        .is_some_and(|number| FOR_NOW.contains(&number))
 }
 
 impl Drop for Programs {

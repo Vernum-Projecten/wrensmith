@@ -1068,7 +1068,7 @@ build:
     system: "The system did not start it: %{reason}"
     # It waited for the tools, and a person clicked "Stop looking" in another window.
     not_looked: "The look at the tools of this computer was stopped on the page Setup. Build again, and Wrensmith looks first."
-    held_up: "It did not start in time, and nothing is lost. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
+    held_up: "It did not start, and nothing is lost. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
   # A message of the system, when the person works in another app.
   told:
     built: "The game is built."
@@ -1362,8 +1362,8 @@ computer:
     not_started: "Wrensmith could not start it, so it does not know whether it works: %{reason}"
     # Another program knows whether the tool is there, such as the one of Apple.
     cannot_tell: "Wrensmith could not find out whether this works here, because the program that knows it gave no answer. Check again."
-    cannot_tell_held_up: "Wrensmith could not find out whether this works here, because the program that knows it did not start in time. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
-    held_up: "It is here, and it did not start in time. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
+    cannot_tell_held_up: "Wrensmith could not find out whether this works here, because the program that knows it did not start. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
+    held_up: "It is here, and it did not start. This computer is very busy or full, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.
     gave_an_error: "It is here, and it ends with an error: %{error}"

@@ -196,6 +196,25 @@ mod on_unix {
         Ok(())
     }
 
+    /// The new process answers with the number of a full computer, and says nothing about the program with it.
+    #[test]
+    fn a_full_computer_is_a_reason_to_try_again() -> Answer {
+        let app = App::new()?;
+        let no_process = if cfg!(target_os = "macos") { 35 } else { 11 };
+        for number in [no_process, 12, 23, 24, 26] {
+            let says = format!(
+                "printf H >&4; cat <&3 >/dev/null; printf 'R\\{number:03o}\\000\\000\\000' >&4"
+            );
+            let file = app.program("full", &says)?;
+            let started = open(&app, &file)?.start(app.start("/usr/bin/true")?);
+            assert!(
+                matches!(started, Err(StartError::NoAnswer(_))),
+                "{number}: {started:?}"
+            );
+        }
+        Ok(())
+    }
+
     /// Nobody has to wait for the limit.
     #[test]
     fn a_start_that_hangs_can_be_stopped() -> Answer {

@@ -149,6 +149,36 @@ fn a_program_that_the_system_cannot_start_is_said() -> Answer {
     Ok(())
 }
 
+/// An installer or a virus scanner can hold the file for a moment. Nothing is wrong with the program then.
+#[cfg(windows)]
+#[test]
+fn a_file_that_another_program_holds_can_be_tried_again() -> Answer {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use wrensmith_process::StartError;
+
+    let app = App::new()?;
+    let programs = app.open()?;
+    let file = app.path("tool.exe");
+    std::fs::copy(r"C:\Windows\System32\whoami.exe", &file)?;
+    let mut alone = std::fs::File::options();
+    let alone = alone.write(true).share_mode(0).open(&file)?;
+    let started = programs.start(app.start(&file)?);
+    assert!(
+        matches!(started, Err(StartError::NoAnswer(_))),
+        "{started:?}"
+    );
+    drop(alone);
+    drop(programs.start(app.start(&file)?)?);
+
+    std::fs::write(&file, "no program")?;
+    let started = programs.start(app.start(&file)?);
+    assert!(
+        matches!(started, Err(StartError::DidNotStart { .. })),
+        "{started:?}"
+    );
+    Ok(())
+}
+
 /// A folder that nobody may enter says nothing about the program.
 #[cfg(unix)]
 #[test]

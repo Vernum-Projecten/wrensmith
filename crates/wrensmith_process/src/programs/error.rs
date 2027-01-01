@@ -44,10 +44,12 @@ pub enum StartError {
         #[source]
         error: io::Error,
     },
-    /// Its start took too long, and nothing runs. It is there, so never tell the person to install it.
+    /// The computer could not start it at this moment, and nothing runs. It is there, so never tell the person to
+    /// install it.
     ///
-    /// The computer stood still, or something looks at each new program. Offer to try it again.
-    #[error("{} did not start in time", .0.display())]
+    /// The start took too long, the computer has no memory, process or open file left, or another program holds the
+    /// file. Offer to try it again.
+    #[error("{} could not start now, so try again in a moment", .0.display())]
     NoAnswer(PathBuf),
     /// The person did not want to wait for it any more.
     #[error("the start was stopped")]

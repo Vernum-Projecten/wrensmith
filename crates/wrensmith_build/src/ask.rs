@@ -123,7 +123,7 @@ pub(crate) fn answer(started: Result<Running, StartError>, goes_on: &dyn Fn() ->
         Ok(running) => running,
         Err(StartError::Find(_)) => return Answer::NotFound,
         Err(error @ StartError::NoAnswer(_)) => {
-            tracing::warn!(%error, "a tool of the computer did not start in time");
+            tracing::warn!(%error, "a tool of the computer could not start now");
             return Answer::HeldUp;
         }
         Err(error) => {
