@@ -168,6 +168,24 @@ too_long_first_doc_paragraph = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# Drawing a window and unpacking an update take most of the time of the tests, and these do that work. All checks for
+# mistakes stay on. The other libraries would take longer to build than they save.
+# https://doc.rust-lang.org/cargo/reference/profiles.html#overrides
+[profile.dev.package]
+flate2.opt-level = 1
+gpui.opt-level = 1
+gpui-base.opt-level = 1
+gpui-component.opt-level = 1
+gpui_refineable.opt-level = 1
+gpui_scheduler.opt-level = 1
+gpui_sum_tree.opt-level = 1
+hashbrown.opt-level = 1
+miniz_oxide.opt-level = 1
+minisign.opt-level = 1
+minisign-verify.opt-level = 1
+smallvec.opt-level = 1
+taffy.opt-level = 1
+
 [profile.release]
 overflow-checks = true
 lto = "thin"
