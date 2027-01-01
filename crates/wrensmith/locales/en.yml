@@ -522,12 +522,6 @@ updates:
     today: "Wrensmith %{version}. Checked today at %{time}."
     yesterday: "Wrensmith %{version}. Checked yesterday at %{time}."
     on: "Wrensmith %{version}. Checked on %{day}."
-  # There can be a new version, and no download of it for this system.
-  nothing_here:
-    title: "No new version for this computer"
-    what: "You have %{version}."
-    # Only while the app looks by itself.
-    what_and_tells: "You have %{version}. Wrensmith tells you when there is a new one."
   new:
     title: "Wrensmith %{version} is here"
     about: "You have %{version}. Your projects stay on their version of Bevy."
@@ -544,15 +538,6 @@ updates:
   try_again: "Try again"
   deb: "You installed Wrensmith as a .deb package. Download the new one and open it to update."
   elsewhere: "This copy was installed in another way, so update it there."
-  too_old:
-    macos: "Wrensmith %{version} needs macOS %{oldest} or newer. You have macOS %{present}."
-    # The names are "Windows 10" and "Windows 11", or "Windows" for a server.
-    windows: "Wrensmith %{version} needs %{needed}, build %{oldest} or newer. You have %{system}, build %{present}."
-    # glibc is the library that every program on Linux uses. A newer version of the system brings a newer one.
-    linux: "Wrensmith %{version} needs a newer system, with glibc %{oldest}. You have %{system}, with glibc %{present}."
-    linux_without_name: "Wrensmith %{version} needs a newer version of your system, with glibc %{oldest}. You have glibc %{present}."
-  # Below a version that is ready, about a newer one.
-  no_download: "Wrensmith %{version} is out too, but there is no download of it for this computer yet."
   loading:
     of: "Downloading, %{done} of %{total} MB. You can go on working."
     so_far: "Downloading, %{done} MB so far. You can go on working."
@@ -588,9 +573,9 @@ updates:
     check: "Wrensmith could not look for a new version"
     works_as_before: "Your Wrensmith works as before."
     no_answer: "The server did not answer. Check your connection to the internet, and try again."
-    # After a check the window says it in a calm way, see `nothing_here`.
-    nothing_fits: "There is no download for this computer."
-    wrong_date: "The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again."
+    not_readable: "Wrensmith could not read what GitHub answered. Try again later, or look at the website."
+    # GitHub answers so many questions in an hour for one address on the internet.
+    too_many_questions: "GitHub answers no more questions from your network for now. Try again in an hour."
     # The brackets and the page make a link of the words between them.
     not_trusted: "The file is not from us, or somebody changed it. It was not installed. Try again, or [tell us](%{page}) when it happens again."
     disk_full: "The disk is full. Make room, and try again."

@@ -10,9 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use wrensmith::{NewUpdater, Tell, Updater};
-use wrensmith_update::{
-    Amount, Asked, Change, Fits, Keeper, Next, Offer, Problem, State, Step, Version,
-};
+use wrensmith_update::{Amount, Asked, Change, Keeper, Next, Offer, Problem, State, Step, Version};
 
 pub(crate) struct StandIn {
     pub(crate) keeper: Keeper,
@@ -158,8 +156,6 @@ pub(crate) fn offer() -> Offer {
         ],
         page: None,
         deb: None,
-        fits: Fits::Yes,
-        newer: None,
     }
 }
 
@@ -188,22 +184,6 @@ pub(crate) fn preparing() -> State {
 
 pub(crate) fn ready() -> State {
     State::Ready(Arc::new(offer()))
-}
-
-/// Returns a version that is ready, beside a newer one that needs a newer system.
-pub(crate) fn ready_beside_a_newer_one() -> State {
-    let newer = Offer {
-        version: Version::new(0, 4, 0),
-        fits: Fits::Needs {
-            oldest: "15".to_owned(),
-            present: "14.6".to_owned(),
-        },
-        ..offer()
-    };
-    State::Ready(Arc::new(Offer {
-        newer: Some(Arc::new(newer)),
-        ..offer()
-    }))
 }
 
 /// Returns the state after a problem with version 0.3.0.

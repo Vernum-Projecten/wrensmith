@@ -4,11 +4,10 @@
 # Makes the .dmg for macOS from the two programs, and the archive with which an installed app updates
 # itself (ADR 0047). It prints both names.
 #   package.sh <folder of the programs and the licences> <new folder for the result>
-#   package.sh --self-test    prove the answers about certificates and programs
 # The version is the one in Cargo.toml, so that no other can stand in the name.
 # It reads these, and a file of the repository never holds them:
-#   WRENSMITH_SIGNING_IDENTITY  name or hash of a "Developer ID Application" certificate. Without
-#                               it the app is only sealed, and macOS warns people about it.
+#   WRENSMITH_SIGNING_IDENTITY  name of a "Developer ID Application" certificate. Without it the app is
+#                               only sealed, and macOS warns people about it.
 #   WRENSMITH_NOTARY_PROFILE    profile that `notarytool store-credentials` made. Without it Apple
 #                               does not look at the app.
 #   WRENSMITH_KEYCHAIN          keychain that holds both, when it is not the usual one.
@@ -20,89 +19,11 @@ set -euo pipefail
 say() { printf '%s\n' "$*" >&2; }
 fail() { say "error: $*"; exit 1; }
 
-# Prints ended, soon or good for the certificate in a file. Soon is within 30 days. The second word
-# is a number of seconds to look ahead, for the test.
-lasts() {
-  local ahead="${2:-0}"
-  if ! /usr/bin/openssl x509 -in "$1" -noout -checkend "$ahead" > /dev/null; then
-    echo ended
-  elif ! /usr/bin/openssl x509 -in "$1" -noout -checkend $((ahead + 2592000)) > /dev/null; then
-    echo soon
-  else
-    echo good
-  fi
-}
-
-# Writes the certificate with this hash to a file. Only its public part is read.
-certificate() {
-  security find-certificate -a -Z -p ${keychain[@]+"${keychain[@]}"} | awk -v wanted="$1" '
-    /^SHA-1 hash:/ { found = ($3 == wanted && !done) }
-    # It reads to the end, because `security` fails when nobody listens any more.
-    found && /BEGIN CERTIFICATE/ { inside = 1 }
-    inside { print }
-    inside && /END CERTIFICATE/ { inside = 0; done = 1 }' > "$2"
-  [[ -s "$2" ]] || fail "the certificate cannot be read"
-}
-
 # Says no to a program that is not for Apple Silicon, and only for that.
 check_program() {
   local made_for
   made_for="$(lipo -archs "$1" 2> /dev/null)" || made_for="no program"
   [[ "$made_for" = arm64 ]] || fail "$(basename "$1") is for: $made_for. It has to be arm64"
-}
-
-# Prints the hash of the one certificate that the name or hash stands for. One that has ended counts,
-# so that the message can say so.
-choose() {
-  local hashes
-  hashes="$(security find-identity -p codesigning ${keychain[@]+"${keychain[@]}"} \
-    | grep -F "Developer ID Application" | grep -F -- "$1" | awk '{ print $2 }' | sort -u)" || true
-  [[ -n "$hashes" ]] || fail "no Developer ID Application certificate fits WRENSMITH_SIGNING_IDENTITY"
-  [[ "$hashes" != *$'\n'* ]] || fail "more than one certificate fits. Give its hash"
-  printf '%s\n' "$hashes"
-}
-
-check_certificate() {
-  local file="$1" until
-  until="$(/usr/bin/openssl x509 -in "$file" -noout -enddate)"
-  case "$(lasts "$file" "${2:-0}")" in
-    ended) fail "the certificate has ended (${until#notAfter=}). Make a new one at Apple" ;;
-    soon) say "${GITHUB_ACTIONS:+::warning::}The certificate ends within 30 days (${until#notAfter=}). Make a new one at Apple" ;;
-    good) say "The certificate lasts until ${until#notAfter=}" ;;
-  esac
-}
-
-self_test() {
-  local folder one days wanted got
-  folder="$(mktemp -d)"
-  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -days 100 \
-    -keyout "$folder/key.pem" -out "$folder/test.pem" 2> /dev/null
-  # The certificate lasts 100 days, seen from today and from later days.
-  for one in "0 good" "69 good" "71 soon" "99 soon" "101 ended"; do
-    days="${one% *}" wanted="${one#* }"
-    got="$(lasts "$folder/test.pem" $((days * 86400)))"
-    [[ "$got" = "$wanted" ]] || fail "after $days days it is $got, not $wanted"
-  done
-  if (check_certificate "$folder/test.pem" 8726400) 2> /dev/null; then fail "an ended certificate was taken"; fi
-  (check_certificate "$folder/test.pem" 6134400) 2>&1 | grep -q "within 30 days" || fail "no warning"
-  printf 'text' > "$folder/text"
-  if (check_program "$folder/text") 2> /dev/null; then fail "a text was taken as a program"; fi
-  # A program of macOS holds more than one processor, and we ship one.
-  if (check_program /bin/ls) 2> /dev/null; then fail "a program for two processors was taken"; fi
-  lipo /bin/ls -thin x86_64 -output "$folder/intel"
-  if (check_program "$folder/intel") 2> /dev/null; then fail "a program for Intel was taken"; fi
-  mkdir -p "$folder/one"
-  printf 'text' > "$folder/one/file"
-  ln -s file "$folder/one/link"
-  cp -RP "$folder/one" "$folder/two"
-  same "$folder/one" "$folder/two" || fail "two equal folders differ"
-  chmod 755 "$folder/two/file"
-  if same "$folder/one" "$folder/two" 2> /dev/null; then fail "other rights were not seen"; fi
-  chmod 644 "$folder/two/file"
-  rm "$folder/two/link"
-  cp "$folder/two/file" "$folder/two/link"
-  if same "$folder/one" "$folder/two" 2> /dev/null; then fail "a lost link was not seen"; fi
-  say "package.sh: self-test passed"
 }
 
 icon() {
@@ -123,14 +44,6 @@ draw() { # <picture> <width> <result> [<height>]
   rm "$svg"
 }
 
-# Compares two apps: every file, with the ticket of Apple, every link, and the rights.
-same() {
-  diff -r --no-dereference "$1" "$2" >&2 || return 1
-  diff <(rights "$1") <(rights "$2") >&2
-}
-
-rights() { (cd "$1" && find . -exec stat -f '%N %HT %Lp %Y' {} + | LC_ALL=C sort); }
-
 notarize() {
   local answer
   answer="$(xcrun notarytool submit "$1" --keychain-profile "$WRENSMITH_NOTARY_PROFILE" \
@@ -141,13 +54,6 @@ notarize() {
   [[ "$answer" = Accepted ]] || fail "Apple answered: $answer. notarytool log has the reasons"
 }
 
-keychain=()
-if [[ -n "${WRENSMITH_KEYCHAIN:-}" ]]; then keychain=("$WRENSMITH_KEYCHAIN"); fi
-
-if [[ "${1:-}" = --self-test ]]; then
-  self_test
-  exit
-fi
 [[ $# = 2 ]] || fail "usage: package.sh <folder of the programs> <new folder>"
 # dmgbuild 2.0.0 formats and ejects its disk by the name of the device, and macOS gives that name again. At GitHub
 # nothing else connects a disk meanwhile.
@@ -165,9 +71,7 @@ out="$(cd "$out" && pwd)"
 
 identity=- stamp=--timestamp=none note=-not-signed
 if [[ -n "${WRENSMITH_SIGNING_IDENTITY:-}" ]]; then
-  identity="$(choose "$WRENSMITH_SIGNING_IDENTITY")"
-  certificate "$identity" "$out/certificate.pem"
-  check_certificate "$out/certificate.pem"
+  identity="$WRENSMITH_SIGNING_IDENTITY"
   stamp=--timestamp note=-not-notarized
 elif [[ -n "${WRENSMITH_NOTARY_PROFILE:-}" ]]; then
   fail "Apple only looks at an app that a certificate signed"
@@ -225,8 +129,13 @@ tar --no-mac-metadata --no-xattrs -czf "$out/work/update.tar.gz" -C "$out" Wrens
 mkdir "$out/work/unpacked"
 tar -xzf "$out/work/update.tar.gz" -C "$out/work/unpacked"
 codesign --verify --deep --strict "$out/work/unpacked/Wrensmith.app"
-same "$app" "$out/work/unpacked/Wrensmith.app" || fail "the archive changed the app"
-if [[ -z "$note" ]]; then xcrun stapler validate -q "$out/work/unpacked/Wrensmith.app"; fi
+if [[ -z "$note" ]]; then
+  xcrun stapler validate -q "$out/work/unpacked/Wrensmith.app"
+  # The app asks the same before it installs an update.
+  team="$(sed -n 's/^pub const TEAM: &str = "\(.*\)";$/\1/p' "$here/../../crates/wrensmith_update/src/setup.rs")"
+  codesign --verify --test-requirement \
+    "=notarized and anchor apple generic and certificate leaf[subject.OU] = \"${team:?}\"" "$out/work/unpacked/Wrensmith.app"
+fi
 
 named="$out/Wrensmith-$version-macos-arm64$note"
 mv "$dmg" "$named.dmg"

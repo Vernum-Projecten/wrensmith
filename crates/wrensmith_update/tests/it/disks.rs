@@ -182,7 +182,7 @@ fn folders_of_another_user_are_left_alone() -> Answer {
     let files = [
         beside.join("old"),
         downloads.join("eu-wrensmith-update-package.part"),
-        downloads.join("eu-wrensmith-update-versions.json"),
+        downloads.join("eu-wrensmith-update-ready.json"),
     ];
     for folder in [&beside, &downloads] {
         fs::create_dir_all(folder)?;

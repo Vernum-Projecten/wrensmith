@@ -10,13 +10,11 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::MouseButton;
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use wrensmith::CheckForUpdates;
-use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step, Version};
+use wrensmith_update::{Keeper, Offer, Problem, State, Step};
 
 use crate::messages::Made;
 use crate::projects::{Scene, new_desk};
-use crate::stand_in::{
-    StandIn, failed, loading, offer, offered, preparing, ready, ready_beside_a_newer_one,
-};
+use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     let checked = SystemTime::now();
@@ -31,11 +29,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         r"C:\Users\alexandra.vandenberghe\AppData\Local\Wrensmith\eu.wrensmith.Wrensmith\cache";
     let outside = Problem::OutsideOfTheProfile(long.into());
     let another_disk = Problem::NotAFolder(long.into());
-    let taken_back = State::Failed {
-        step: Step::Check,
-        problem: Arc::new(Problem::NothingFits("no".into())),
-        offer: None,
-    };
+    let too_many = failed(Step::Check, Problem::TooManyQuestions);
     for (name, state, keeper) in [
         ("outside", failed(Step::Download, outside), Keeper::App),
         (
@@ -43,8 +37,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
             failed(Step::Download, another_disk),
             Keeper::App,
         ),
-        ("taken-back", taken_back, Keeper::App),
-        ("no-download", without_a_download(), Keeper::App),
+        ("too-many-questions", too_many, Keeper::App),
         ("no-folder", failed(Step::Download, theirs), Keeper::App),
         ("checking", State::Checking { offer: None }, Keeper::App),
         ("newest", State::Newest { checked }, Keeper::App),
@@ -52,7 +45,6 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         ("unmoved", offered(), Keeper::Unmoved),
         ("elsewhere", without_size(), Keeper::Elsewhere),
         ("deb", deb(), Keeper::DebPackage),
-        ("old-system", too_old(), Keeper::App),
         (
             "downloading",
             loading(31_000_000, Some(48_200_000)),
@@ -60,7 +52,6 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         ),
         ("preparing", preparing(), Keeper::App),
         ("on-quit", ready(), Keeper::App),
-        ("on-quit-and-newer", ready_beside_a_newer_one(), Keeper::App),
         ("not-from-us", not_ours, Keeper::App),
         ("does-not-start", no_start, Keeper::App),
         ("no-answer", no_answer, Keeper::App),
@@ -102,32 +93,9 @@ fn without_size() -> State {
     }))
 }
 
-/// A version that is ready, and a newer one that nobody can get here.
-fn without_a_download() -> State {
-    let newer = Offer {
-        version: Version::new(0, 4, 0),
-        fits: Fits::NoDownload,
-        ..offer()
-    };
-    State::Ready(Arc::new(Offer {
-        newer: Some(Arc::new(newer)),
-        ..offer()
-    }))
-}
-
 fn deb() -> State {
     State::Offered(Arc::new(Offer {
         deb: Some("https://example.com/wrensmith.deb".to_owned()),
-        ..offer()
-    }))
-}
-
-fn too_old() -> State {
-    State::Offered(Arc::new(Offer {
-        fits: Fits::Needs {
-            oldest: "15".to_owned(),
-            present: "14.6".to_owned(),
-        },
         ..offer()
     }))
 }

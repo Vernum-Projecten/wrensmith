@@ -155,7 +155,7 @@ fn a_folder_that_was_open_to_others_loses_our_names_and_is_closed() -> Tried {
     let downloads = full(around.path())?;
     let theirs = downloads.0.join(THEIRS[0]);
     for (name, to) in [
-        (VERSIONS, &*theirs),
+        (READY, &*theirs),
         ("eu-wrensmith-update-trial-aaaaaa", around.path()),
     ] {
         let at = downloads.0.join(name);

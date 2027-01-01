@@ -20,9 +20,9 @@ const PAUSE: Duration = Duration::from_hours(24);
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub(crate) struct Memory {
-    /// When the file about versions was read last.
+    /// When GitHub answered last.
     pub(crate) checked: Option<SystemTime>,
-    /// The version that a person does not want.
+    /// The version that a person does not want, or that did not start on this computer.
     pub(crate) skipped: Option<Version>,
     /// The version that a person wants to hear about later, and since when.
     pub(crate) later: Option<(Version, SystemTime)>,

@@ -15,23 +15,17 @@ use std::time::Duration;
 use wrensmith_process::{Environment, Programs, Setup};
 use wrensmith_update::{Keys, Source, Starts, Version};
 
-/// Returns where a test tells its versions, when it does.
+/// Returns where a test has its releases, when it does.
 fn source() -> Option<Source> {
     let given = env::var("WRENSMITH_TEST_SOURCE").ok()?;
     let mut parts = given.split_whitespace().map(str::to_owned);
-    let mut key = || {
-        Some(Keys {
-            key: parts.next()?,
-            other: None,
-        })
+    let packages = Keys {
+        key: parts.next()?,
+        other: None,
     };
-    let (versions, packages) = (key()?, key()?);
     Some(Source {
         address: parts.next()?,
-        versions,
         packages,
-        app: "eu.wrensmith.Test".into(),
-        line: "0.x".into(),
     })
 }
 

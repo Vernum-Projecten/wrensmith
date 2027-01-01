@@ -40,8 +40,7 @@ pub(crate) const PACKAGE: &str = if cfg!(target_os = "macos") {
 };
 /// The package before each byte of it is there and right.
 pub(crate) const PART: &str = ours!("package.part");
-pub(crate) const VERSIONS: &str = ours!("versions.json");
-pub(crate) const SIGNATURE: &str = ours!("versions.json.minisig");
+pub(crate) const READY: &str = ours!("ready.json");
 #[cfg(windows)]
 pub(crate) const UNPACK: &str = ours!("unpack.cmd");
 #[cfg(windows)]
@@ -59,8 +58,8 @@ pub(crate) const TRIAL: &str = ours!("trial-");
 pub(crate) enum Ours {
     /// The package.
     Package,
-    /// The file about versions with its signature, which say that the package is ready.
-    Versions,
+    /// The file that says which version is ready.
+    Ready,
     /// A file of one try.
     OfOneTry,
     /// A folder in which a version was tried.
@@ -68,10 +67,9 @@ pub(crate) enum Ours {
 }
 
 /// Each file of ours. Only Windows has the scripts and their logs.
-const FILES: [(&str, Ours); if cfg!(windows) { 8 } else { 4 }] = [
+const FILES: [(&str, Ours); if cfg!(windows) { 7 } else { 3 }] = [
     (PACKAGE, Ours::Package),
-    (VERSIONS, Ours::Versions),
-    (SIGNATURE, Ours::Versions),
+    (READY, Ours::Ready),
     (PART, Ours::OfOneTry),
     #[cfg(windows)]
     (UNPACK, Ours::OfOneTry),

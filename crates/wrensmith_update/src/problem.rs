@@ -17,15 +17,14 @@ pub enum Problem {
     /// The server could not be reached, or did not give the file.
     #[error("the server did not give the file")]
     NoAnswer(#[source] Cause),
-    /// The file about versions cannot be read, or has nothing for this system.
-    #[error("the file about versions has nothing that fits this computer")]
-    NothingFits(#[source] Cause),
-    /// The file about versions does not count today: it is too old, or its end is too far away.
-    ///
-    /// Somebody can hold a new one back. The clock of this computer can be wrong too.
-    #[error("the file about versions does not count today")]
-    WrongDate(#[source] Cause),
-    /// A signature, a hash, or the app inside the package is not what it has to be.
+    /// The answer about our releases is not in a form that this app knows.
+    #[error("the answer of GitHub cannot be read")]
+    NotReadable(#[source] Cause),
+    /// GitHub answers 60 questions an hour for one address on the internet, and this one had them all. Everybody
+    /// behind the same router shares it.
+    #[error("GitHub answers no more questions from here for now")]
+    TooManyQuestions,
+    /// A signature, or the app inside the package is not what it has to be.
     #[error("the file is not from us, or somebody changed it")]
     NotTrusted(#[source] Cause),
     /// The disk is full.

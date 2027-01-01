@@ -57,12 +57,13 @@ not rewritten. A later record replaces it and both link to each other.
 | [0044](0044-one-crate-with-unsafe.md) | One small crate calls Windows | Accepted |
 | [0045](0045-many-small-releases.md) | Many small releases up to a stable 1.0.0 | Accepted |
 | [0046](0046-engine-with-the-game.md) | A game shows itself in the editor, with our engine behind a feature | Accepted |
-| [0047](0047-downloads-and-updates.md) | How downloads are made, and how an update takes their place | Accepted |
+| [0047](0047-downloads-and-updates.md) | How downloads are made, and how an update takes their place | Accepted, in part replaced by 0054 |
 | [0048](0048-scenes-in-the-app.md) | The app holds the open scenes, and the engine follows | Accepted |
 | [0049](0049-scenes-in-games.md) | A game reads its scenes with a small library of ours, until Bevy can | Accepted |
 | [0050](0050-parts-without-a-clear-licence.md) | Parts without a clear licence stay, and the page with the licences names them | Accepted |
 | [0051](0051-days-and-times.md) | The system says how a day is written, and the app says in which language | Accepted |
 | [0052](0052-games-for-web-and-phones.md) | Games for the browser and for phones, with the tools of each platform | Accepted |
 | [0053](0053-wrensmith-on-arm.md) | Wrensmith on ARM: Apple Silicon now, Windows and Linux with 0.17.0 | Accepted |
+| [0054](0054-releases-and-updates-the-github-way.md) | The app asks GitHub for new versions, and one workflow makes a release | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

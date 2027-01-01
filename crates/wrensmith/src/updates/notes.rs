@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What a new version changed, as the window shows it. The text comes from our signed file, and still it cannot
+//! What a new version changed, as the window shows it. The text comes from our release at GitHub, and it cannot
 //! hold up the window or show something else than it says.
 
 use gpui_kit::SharedString;

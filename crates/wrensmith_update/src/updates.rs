@@ -16,8 +16,8 @@ use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
 use crate::seal::Seal;
-use crate::versions::{Release, Signed};
-use crate::{Amount, Fits, Offer, Problem, Setup, State, Step, system, versions, web};
+use crate::versions::Release;
+use crate::{Amount, Offer, Problem, Setup, State, Step, versions, web};
 
 /// So many bytes come between two reports of a download.
 const REPORT: u64 = 256 * 1024;
@@ -69,7 +69,7 @@ struct Now {
     /// Counts the jobs. What an older one says no longer counts.
     job: u64,
     stop: Stop,
-    release: Option<(Release, Signed)>,
+    release: Option<Release>,
     /// The version that takes its place when the app ends. It stays while the app asks for a newer one.
     kept: Option<Kept>,
     /// Is set until the server names a version that an earlier start had ready. It can be taken back.
@@ -103,7 +103,6 @@ struct Before {
     offer: Arc<Offer>,
     seal: Seal,
     release: Release,
-    signed: Signed,
     /// A person wants to hear about it later.
     is_for_later: bool,
 }
@@ -149,7 +148,7 @@ impl Updates {
         if let Some(version) = now.memory.placing.clone() {
             if version > setup.version {
                 // A person decides whether it tries again. Each start says it until somebody has seen it.
-                downloads.remove(|ours| ours == Ours::Versions);
+                downloads.remove(|ours| ours == Ours::Ready);
                 now.state = State::Failed {
                     step: Step::PutInPlace,
                     problem: Arc::new(Problem::NotInPlace(version)),
@@ -169,7 +168,7 @@ impl Updates {
         };
         let again = was_ready.map(|before| {
             now.state = State::Preparing(Arc::clone(&before.offer));
-            now.release = Some((before.release, before.signed));
+            now.release = Some(before.release);
             now.is_unsure = true;
             (before.offer, before.seal, before.is_for_later)
         });
@@ -210,7 +209,7 @@ impl Updates {
         self.0.installed.as_deref()
     }
 
-    /// Returns when the app last read the file about versions.
+    /// Returns when GitHub last answered.
     #[must_use]
     pub fn last_checked(&self) -> Option<SystemTime> {
         lock(&self.0.now).memory.checked
@@ -249,8 +248,7 @@ impl Updates {
 
     /// Downloads the version on offer and lays it beside the app, until it is [`State::Ready`].
     ///
-    /// It does nothing when there is no offer, when the system is too old for it, or when the app does not
-    /// replace itself.
+    /// It does nothing when there is no offer, or when the app does not replace itself.
     pub fn download(&self) {
         if self.0.keeper != Keeper::App {
             return;
@@ -265,9 +263,6 @@ impl Updates {
                 } => Arc::clone(offer),
                 _ => return None,
             };
-            if offer.fits.is_no() {
-                return None;
-            }
             chosen = Some(Arc::clone(&offer));
             let total = offer.size;
             Some(State::Downloading {
@@ -395,48 +390,38 @@ fn ready_before(setup: &Setup, downloads: &Downloads, memory: &Memory) -> Option
     let kept = downloads
         .open()
         .ok()
-        .and_then(|folder| Signed::kept(&folder).ok());
-    let before = kept.and_then(|signed| can_be_ready(setup, memory, signed));
+        .and_then(|folder| Release::kept(&folder));
+    let before = kept.and_then(|release| can_be_ready(setup, memory, release));
     if before.is_none() {
         downloads.remove(is_the_version);
     }
     before
 }
 
-fn can_be_ready(setup: &Setup, memory: &Memory, signed: Signed) -> Option<Before> {
-    let now = SystemTime::now();
-    let found = signed
-        .newest(&setup.source, Keeper::App, now)
-        .and_then(|release| {
-            let package = release.package.as_ref();
-            let package = package.ok_or_else(|| Problem::NothingFits("no package".into()))?;
-            let seal = Seal::of(package, &release.version, &setup.source.packages)?;
-            Ok((release, seal))
-        });
-    let (release, seal) = match found {
-        Ok(found) => found,
+/// The file about it has no signature, and needs none: the one of the package names the version too.
+fn can_be_ready(setup: &Setup, memory: &Memory, release: Release) -> Option<Before> {
+    if release.version <= setup.version || memory.skipped.as_ref() == Some(&release.version) {
+        return None;
+    }
+    let package = release.package.as_ref()?;
+    let seal = match Seal::of(package, &release.version, &setup.source.packages) {
+        Ok(seal) => seal,
         Err(problem) => {
             tracing::info!(problem = problem.whole(), "a version is not ready any more");
             return None;
         }
     };
-    if release.version <= setup.version || memory.skipped.as_ref() == Some(&release.version) {
-        return None;
-    }
-    // It started on this computer before.
-    let offer = Offer::new(&release, Keeper::App, &setup.version, Fits::Yes);
     Some(Before {
-        is_for_later: !memory.wants(&release.version, now),
-        offer: Arc::new(offer),
+        is_for_later: !memory.wants(&release.version, SystemTime::now()),
+        offer: Arc::new(Offer::new(&release, Keeper::App)),
         seal,
         release,
-        signed,
     })
 }
 
 /// Says whether something in the folder for downloads makes a version ready after the next start.
 fn is_the_version(ours: Ours) -> bool {
-    matches!(ours, Ours::Package | Ours::Versions)
+    matches!(ours, Ours::Package | Ours::Ready)
 }
 
 impl Now {
@@ -450,10 +435,9 @@ impl Now {
 
     /// Says whether this is the version that is ready, with the same package.
     fn has_ready(&self, newest: &Release) -> bool {
-        let hash = |release: &Release| release.package.as_ref().map(|package| package.sha256);
         self.kept.is_some()
-            && self.release.as_ref().is_some_and(|(release, _)| {
-                release.version == newest.version && hash(release) == hash(newest)
+            && self.release.as_ref().is_some_and(|release| {
+                release.version == newest.version && release.package == newest.package
             })
     }
 }
@@ -562,25 +546,9 @@ impl Inner {
         self.downloads.remove(is_the_version);
     }
 
-    /// Returns the version that is ready, when this newer one cannot take its place because it does not run here.
-    ///
-    /// The text of the newer one still has to name it, because a version that was taken back is not in there.
-    fn stays_beside(&self, newer: &Offer) -> Option<Offer> {
-        let now = lock(&self.now);
-        let ready = &now.kept.as_ref()?.offer;
-        let is_still_there = newer
-            .changes
-            .iter()
-            .any(|change| change.version == ready.version);
-        let stays = newer.fits.is_no() && newer.version > ready.version && is_still_there;
-        stays.then(|| Offer {
-            newer: Some(Arc::new(newer.clone())),
-            ..Offer::clone(ready)
-        })
-    }
-
     fn look(&self, job: u64, asked: Asked, now: SystemTime, before: &State) {
-        let (release, signed) = match versions::newest(&self.setup.source, self.keeper, now) {
+        let found = versions::newest(&self.setup.source, self.keeper, &self.setup.version);
+        let release = match found {
             Ok(newest) => newest,
             Err(error) if asked == Asked::ByApp => {
                 tracing::info!(
@@ -596,77 +564,32 @@ impl Inner {
             }
         };
         self.remember(|memory| memory.checked = Some(now));
-        if release.version <= self.setup.version {
+        let Some(release) = release else {
             self.forget_what_is_ready();
             self.change(job, &State::Newest { checked: now }, |now| {
                 now.release = None;
                 now.is_unsure = false;
             });
             return;
-        }
-        let fits = if release.without.is_some() {
-            Fits::NoDownload
-        } else {
-            system::fits(release.oldest.as_deref(), &self.setup.programs)
         };
-        let offer = Offer::new(&release, self.keeper, &self.setup.version, fits);
-        let wants = |offer: &Offer| {
-            asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now)
-        };
+        let offer = Arc::new(Offer::new(&release, self.keeper));
+        let is_wanted =
+            asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now);
         // Nothing but a job of this kind and the end of the app takes it away, and an end counts as a new job.
-        let is_the_same = lock(&self.now).has_ready(&release);
-        let ready = if is_the_same {
-            // The new file counts for longer.
-            self.keep_for_the_next_start(&signed);
-            Some(offer.clone())
-        } else {
-            self.stays_beside(&offer)
-        };
-        if let Some(ready) = ready.map(Arc::new) {
-            let state = if wants(&ready) {
-                State::Ready(Arc::clone(&ready))
-            } else {
-                State::Declined(Arc::clone(&ready))
-            };
-            self.change(job, &state, |now| {
-                if let Some(kept) = &mut now.kept {
-                    kept.offer = ready;
-                }
-                if is_the_same {
-                    now.release = Some((release, signed));
-                }
-                now.is_unsure = false;
-            });
-            return;
+        let is_ready = lock(&self.now).has_ready(&release);
+        if !is_ready {
+            self.forget_what_is_ready();
         }
-        self.forget_what_is_ready();
-        if let Some(problem) = &release.without {
-            // The file is an answer, so what an older one offered does not count any more.
-            let state = match asked {
-                Asked::ByApp => State::Unknown,
-                Asked::ByPerson => State::Failed {
-                    step: Step::Check,
-                    problem: Arc::clone(problem),
-                    offer: None,
-                },
-            };
-            tracing::info!(
-                problem = problem.whole(),
-                "the newest version is not for this computer"
-            );
-            self.change(job, &state, |now| {
-                now.release = None;
-                now.is_unsure = false;
-            });
-            return;
-        }
-        let state = if wants(&offer) {
-            State::Offered(Arc::new(offer))
-        } else {
-            State::Declined(Arc::new(offer))
+        let state = match (is_wanted, is_ready) {
+            (false, _) => State::Declined(Arc::clone(&offer)),
+            (true, true) => State::Ready(Arc::clone(&offer)),
+            (true, false) => State::Offered(Arc::clone(&offer)),
         };
         self.change(job, &state, |now| {
-            now.release = Some((release, signed));
+            if let Some(kept) = &mut now.kept {
+                kept.offer = offer;
+            }
+            now.release = Some(release);
             now.is_unsure = false;
         });
     }
@@ -680,11 +603,11 @@ impl Inner {
         }
     }
 
-    fn keep_for_the_next_start(&self, signed: &Signed) {
+    fn keep_for_the_next_start(&self, release: &Release) {
         let kept = self
             .downloads
             .open()
-            .and_then(|folder| signed.keep(&folder));
+            .and_then(|folder| release.keep(&folder));
         if let Err(problem) = kept {
             tracing::warn!(
                 problem = problem.whole(),
@@ -738,7 +661,7 @@ impl Inner {
             (now.release.clone(), now.stop.clone())
         };
         // The app is the keeper, so it has a place, and its offer comes with a release.
-        let (Some((release, signed)), Some(app)) = (release, &self.installed) else {
+        let (Some(release), Some(app)) = (release, &self.installed) else {
             let problem = Problem::Other("nobody asked for this version".into());
             return self.fail(job, Step::Download, problem, kept());
         };
@@ -755,13 +678,19 @@ impl Inner {
         drop(folder);
         match prepared {
             Ok(prepared) => {
-                self.keep_for_the_next_start(&signed);
+                self.keep_for_the_next_start(&release);
                 let offer = Arc::clone(offer);
                 self.change(job, &State::Ready(Arc::clone(&offer)), |now| {
                     now.kept = Some(Kept { prepared, offer });
                 });
             }
-            Err(problem) => self.fail(job, Step::Prepare, problem, kept()),
+            Err(problem) => {
+                if matches!(problem, Problem::DoesNotStart(_)) {
+                    // Every day it would be the same. A person who asks can still try it again.
+                    self.remember(|memory| memory.skipped = Some(offer.version.clone()));
+                }
+                self.fail(job, Step::Prepare, problem, kept());
+            }
         }
     }
 
@@ -777,7 +706,7 @@ impl Inner {
         let package = release
             .package
             .as_ref()
-            .ok_or_else(|| Problem::NothingFits("the version has no package".into()))?;
+            .ok_or_else(|| Problem::Other("the version has no package".into()))?;
         let source = &self.setup.source;
         let seal = Seal::of(package, &release.version, &source.packages)?;
         place::check(app)?;

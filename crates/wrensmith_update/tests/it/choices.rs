@@ -8,14 +8,13 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use minisign::PublicKey;
-use serde_json::json;
 use wrensmith_update::{Asked, Keeper, Keys, Next, State};
 
 use crate::support::{Answer, App, NEW, OLD, PACKAGE, World, setup};
 
 fn world() -> Result<World, Box<dyn Error>> {
     let world = World::empty()?;
-    world.offer(b"package".to_vec(), &json!({}))?;
+    world.offer(b"package".to_vec())?;
     Ok(world)
 }
 
@@ -30,7 +29,7 @@ fn a_skipped_version_stays_away_until_a_person_asks() -> Answer {
     let app = world.start(OLD)?;
     assert!(matches!(app.check(Asked::ByApp)?, State::Declined(_)));
     assert!(matches!(app.check(Asked::ByPerson)?, State::Offered(_)));
-    world.offer(b"package".to_vec(), &json!({"version": "0.2.1"}))?;
+    world.offer_as("0.2.1", b"package".to_vec())?;
     assert!(matches!(app.check(Asked::ByApp)?, State::Offered(_)));
     Ok(())
 }
@@ -78,7 +77,7 @@ fn a_copy_in_a_folder_of_somebody_else_replaces_nothing() -> Answer {
 /// It has no package for this computer in mind, so it also hears of a version that has none.
 fn only_tells(world: &World, app: &App) -> Answer {
     assert_eq!(app.updates.keeper(), Keeper::Elsewhere);
-    world.publish(&json!({"url": "https://a", "os": "other"}), &json!({}))?;
+    world.publish(&[world.release("0.2.0", "New", None)]);
     let offer = crate::support::offered(app.check(Asked::ByPerson)?)?;
     assert_eq!(
         (&offer.version, offer.size, &offer.deb),
@@ -105,15 +104,12 @@ fn an_end_without_a_new_version_does_nothing() -> Answer {
 
 /// minisign 2 makes keys of another kind without a word, and no app could read those.
 #[test]
-fn our_two_keys_are_ed25519_and_differ() -> Answer {
-    let (packages, versions) = (Keys::of_packages(), Keys::of_versions());
-    assert_ne!(packages.key, versions.key);
-    for keys in [packages, versions] {
-        PublicKey::from_base64(&keys.key)?;
-        // The two letters stand for "Ed", the first bytes of a key of this kind.
-        assert!(keys.key.starts_with("RW"), "{}", keys.key);
-        assert_eq!(keys.other, None);
-    }
+fn our_key_is_ed25519() -> Answer {
+    let keys = Keys::of_packages();
+    PublicKey::from_base64(&keys.key)?;
+    // The two letters stand for "Ed", the first bytes of a key of this kind.
+    assert!(keys.key.starts_with("RW"), "{}", keys.key);
+    assert_eq!(keys.other, None);
     Ok(())
 }
 

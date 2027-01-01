@@ -7,25 +7,8 @@ name: Windows download
 
 on:
   workflow_dispatch:
-  # release.yml calls it. The build and the proof of it stand in one workflow that others only call:
-  # https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
+  # release.yml calls it.
   workflow_call:
-    inputs:
-      commit:
-        description: The app comes from this commit.
-        type: string
-        required: true
-      version:
-        description: The version of the release, or 0.0.N for a test.
-        type: string
-        required: true
-    # Any job of a run can put another artifact in the place of one with a name. Its number then changes too, so each
-    # job here takes the number from the job that made it:
-    # https://github.com/actions/upload-artifact/blob/v7.0.2/README.md#overwriting-an-artifact
-    outputs:
-      artifact:
-        description: The number of the artifact with the packages.
-        value: ${{ jobs.package.outputs.artifact }}
 
 permissions: {}
 
@@ -40,19 +23,10 @@ jobs:
       # The C library of Microsoft goes into the programs:
       # https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The source of the release
-        if: inputs.version
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-          VERSION: ${{ inputs.version }}
-        run: packaging/source.sh "$COMMIT" "$VERSION"
       - name: Toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
@@ -77,7 +51,6 @@ jobs:
         shell: pwsh
         run: packaging\windows\check-dlls.ps1 programs\wrensmith.exe programs\wrensmith_engine.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
         with:
           name: windows-programs
           path: programs
@@ -92,15 +65,12 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/windows-compiler
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
         with:
           name: windows-compiler
           path: made/dxcompiler.dll
@@ -126,13 +96,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The source of the release
-        if: inputs.version
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-          VERSION: ${{ inputs.version }}
-        run: packaging/source.sh "$COMMIT" "$VERSION"
       - name: Toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
@@ -140,7 +103,7 @@ jobs:
           tool: cargo-nextest@0.9.154
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          name: windows-compiler
           path: target/debug
       - name: The first picture
         run: cargo test --locked -p wrensmith_engine --test it -- --ignored --nocapture --exact measure::the_first_whole_picture
@@ -165,26 +128,17 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
-    outputs:
-      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The source of the release
-        if: inputs.version
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-          VERSION: ${{ inputs.version }}
-        run: packaging/source.sh "$COMMIT" "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.build.outputs.artifact }}
+          name: windows-programs
           path: programs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          name: windows-compiler
           path: programs
       - name: Version
         id: version
@@ -201,7 +155,6 @@ jobs:
           packaging\windows\tools.ps1 C:\wix
           packaging\windows\package.ps1 programs made C:\wix $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: artifact
         with:
           name: windows-download
           path: made/*.msi
@@ -220,20 +173,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The source of the release
-        if: inputs.version
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-          VERSION: ${{ inputs.version }}
-        run: packaging/source.sh "$COMMIT" "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.package.outputs.artifact }}
+          name: windows-download
           path: made
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          name: windows-compiler
           path: built
       # The small programs of the test are built here.
       - name: Toolchain
@@ -265,7 +211,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.package.outputs.artifact }}
+          name: windows-download
           path: made
       - name: Toolchain
         run: rustup toolchain install
@@ -282,32 +228,3 @@ jobs:
           name: windows-pictures-play
           path: pictures
           retention-days: 3
-
-  # Says who built the files, from which commit and with which workflow. It runs nothing that was built.
-  prove:
-    name: prove
-    if: inputs.version
-    needs: [package, try, engine, play]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write # GitHub vouches for this workflow with it.
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.package.outputs.artifact }}
-          path: made
-      # Everybody can read the proof for good, so a file of a test has a name that says so.
-      - name: Hashes
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          (cd made && sha256sum -- *) > hashes.txt
-          if [[ "$VERSION" = 0.0.* ]]; then sed -i 's/  /  test-/' hashes.txt; fi
-          cat hashes.txt
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: hashes.txt

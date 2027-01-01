@@ -11,7 +11,6 @@ use std::io::{self, Read as _, Seek as _};
 
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
-use sha2::{Digest as _, Sha256};
 
 use crate::versions::Package;
 use crate::{Keys, Problem};
@@ -23,7 +22,6 @@ const VERSION: &str = "version:";
 #[derive(Clone)]
 pub(crate) struct Seal {
     size: u64,
-    sha256: [u8; 32],
     signature: Signature,
     key: PublicKey,
 }
@@ -41,14 +39,6 @@ fn key_of(signature: &Signature, keys: &Keys) -> Result<PublicKey, Problem> {
         }
     }
     Err(not_ours("none of our keys made the signature"))
-}
-
-/// Checks a file that is in memory.
-pub(crate) fn check_bytes(file: &[u8], signature: &str, keys: &Keys) -> Result<(), Problem> {
-    let signature = Signature::decode(signature).map_err(not_ours)?;
-    key_of(&signature, keys)?
-        .verify(file, &signature, false)
-        .map_err(not_ours)
 }
 
 impl Seal {
@@ -71,7 +61,6 @@ impl Seal {
         }
         Ok(Self {
             size: package.size,
-            sha256: package.sha256,
             key: key_of(&signature, keys)?,
             signature,
         })
@@ -90,7 +79,6 @@ impl Seal {
             )));
         }
         let mut signed = self.key.verify_stream(&self.signature).map_err(not_ours)?;
-        let mut hash = Sha256::new();
         let mut piece = vec![0; 64 * 1024];
         loop {
             let length = match file.read(&mut piece) {
@@ -100,11 +88,7 @@ impl Seal {
                 Err(error) => return Err(Problem::of_the_system(error)),
             };
             let read = piece.get(..length).unwrap_or_default();
-            hash.update(read);
             signed.update(read);
-        }
-        if hash.finalize()[..] != self.sha256 {
-            return Err(not_ours("the package has another hash"));
         }
         signed.finalize().map_err(not_ours)?;
         file.rewind().map_err(Problem::of_the_system)?;

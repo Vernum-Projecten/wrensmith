@@ -4,14 +4,13 @@
 # Tells about a workflow that failed: opens an issue, or adds to the one that is open. For jobs of GitHub.
 #   tell.sh <title> <what has to work again>
 #   tell.sh --self-test
-# NEEDS is `toJSON(needs)`. It says which jobs failed, and an output `why` says more. The same failure is told
-# once, so that a new one stands out.
+# NEEDS is `toJSON(needs)`. It says which jobs failed. The same failure is told once, so that a
+# new one stands out.
 set -euo pipefail
 
 # reason <needs>   prints what failed, in the same words each time for the same failure
 reason() {
-  jq -r '"What failed: " + ([to_entries[] | select(.value.result == "failure") | .key] | join(", ")),
-    (.[].outputs.why // empty | gsub("\n+"; "\n"))' <<< "$1"
+  jq -r '"What failed: " + ([to_entries[] | select(.value.result == "failure") | .key] | join(", "))' <<< "$1"
 }
 
 if [[ "${1:-}" = "--self-test" ]]; then
@@ -33,15 +32,10 @@ GH
     NEEDS="$1" PATH="$work/bin:$PATH" GH_REPO=a/b GITHUB_SHA=1234567890 GITHUB_SERVER_URL=https://x \
       GITHUB_RUN_ID="$RANDOM" GITHUB_WORKFLOW=W "$0" T "It works" > /dev/null
   }
-  one='{"a":{"result":"failure","outputs":{}},"b":{"result":"success","outputs":{"why":"0.x is old"}}}'
-  tell "$one"
-  tell "$one"
-  tell "${one/0.x/1.x}"
-  tell "${one/0.x/1.x}"
-  tell "${one/0.x is old/0.x is old\\n1.x is old}"
-  tell "$one"
-  tell '{"a":{"result":"failure","outputs":{}},"b":{"result":"failure","outputs":{}}}'
-  [[ "$(paste -sd' ' "$work/told")" = "new comment comment comment comment" ]] || { echo "it told: $(cat "$work/told")" >&2; exit 1; }
+  tell '{"a":{"result":"failure"},"b":{"result":"success"}}'
+  tell '{"a":{"result":"failure"},"b":{"result":"success"}}'
+  tell '{"a":{"result":"failure"},"b":{"result":"failure"}}'
+  [[ "$(paste -sd' ' "$work/told")" = "new comment" ]] || { echo "it told: $(cat "$work/told")" >&2; exit 1; }
   echo "tell.sh: self-test passed"
   exit
 fi

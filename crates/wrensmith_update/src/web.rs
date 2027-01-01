@@ -6,10 +6,11 @@
 use std::io::Read as _;
 use std::time::Duration;
 
-use ureq::Agent;
 use ureq::config::ConfigBuilder;
+use ureq::http::Response;
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::typestate::AgentScope;
+use ureq::{Agent, Body};
 
 use crate::Problem;
 
@@ -50,7 +51,37 @@ pub(crate) fn for_large_files(is_here: bool, silent: Duration) -> Agent {
 
 /// Returns a small file.
 pub(crate) fn get(agent: &Agent, address: &str, most: u64) -> Result<Vec<u8>, Problem> {
-    let answer = agent.get(address).call().map_err(no_answer)?;
+    read(agent.get(address).call().map_err(no_answer)?, most)
+}
+
+/// Returns an answer of GitHub, or says that it gives no more of them for now:
+/// <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>.
+///
+/// It names no version of the API, because GitHub refuses one that has ended, and people can keep an app for long.
+pub(crate) fn ask(agent: &Agent, address: &str, most: u64) -> Result<Vec<u8>, Problem> {
+    let answer = agent
+        .get(address)
+        .header("accept", "application/vnd.github+json")
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .call()
+        .map_err(no_answer)?;
+    let status = answer.status();
+    let headers = answer.headers();
+    let is_over = headers
+        .get("x-ratelimit-remaining")
+        .is_some_and(|left| left == "0");
+    if matches!(status.as_u16(), 403 | 429) && (is_over || headers.contains_key("retry-after")) {
+        return Err(Problem::TooManyQuestions);
+    }
+    if !status.is_success() {
+        return Err(no_answer(format!("the server answers {status}")));
+    }
+    read(answer, most)
+}
+
+fn read(answer: Response<Body>, most: u64) -> Result<Vec<u8>, Problem> {
     let mut bytes = Vec::new();
     answer
         .into_body()

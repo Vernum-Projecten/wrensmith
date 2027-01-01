@@ -12,14 +12,12 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window, px, size};
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith::{About, CheckForUpdates, EditorSettings};
-use wrensmith_update::{Amount, Fits, Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Amount, Keeper, Offer, Problem, State, Step};
 
 use crate::another_folder::has;
 use crate::desk::{Desk, write};
 use crate::person::*;
-use crate::stand_in::{
-    StandIn, failed, loading, offer, offered, preparing, ready, ready_beside_a_newer_one,
-};
+use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
 
 const WINDOW: &str = "update-window";
 
@@ -200,33 +198,6 @@ fn a_ready_version_goes_in_at_the_end(cx: &mut TestAppContext) {
     assert_eq!(updater.wanted(), ["install"]);
 }
 
-/// The person hears of both, and the ready one still goes in.
-#[gpui_kit::test]
-fn a_ready_version_stands_beside_a_newer_one_that_does_not_fit(cx: &mut TestAppContext) {
-    let (_desk, _updater) = begin(StandIn::new(ready_beside_a_newer_one()), cx);
-    click("update", cx);
-    wait_words("Wrensmith 0.3.0 is ready.", cx);
-    wait_words("Wrensmith 0.4.0 needs", cx);
-    wait_id("restart", cx);
-}
-
-#[gpui_kit::test]
-fn a_newer_version_without_a_download_is_named(cx: &mut TestAppContext) {
-    let newer = Offer {
-        version: "0.4.0".parse().unwrap(),
-        fits: Fits::NoDownload,
-        ..offer()
-    };
-    let ready = Offer {
-        newer: Some(Arc::new(newer)),
-        ..offer()
-    };
-    let (_desk, _updater) = begin(StandIn::new(State::Ready(Arc::new(ready))), cx);
-    click("update", cx);
-    wait_words("Wrensmith 0.4.0 is out too, but there is no download", cx);
-    wait_id("restart", cx);
-}
-
 /// The app looks by itself and finds that the version was taken back. Nobody waits before the window then.
 #[gpui_kit::test]
 fn a_ready_version_that_was_taken_back_goes_out(cx: &mut TestAppContext) {
@@ -235,14 +206,10 @@ fn a_ready_version_that_was_taken_back_goes_out(cx: &mut TestAppContext) {
     wait_id("restart", cx);
     updater.becomes(&State::Unknown);
     wait_wanted(&updater, &["check"], cx);
-    updater.becomes(&State::Failed {
-        step: Step::Check,
-        problem: Arc::new(Problem::NothingFits("no".into())),
-        offer: None,
+    updater.becomes(&State::Newest {
+        checked: SystemTime::now(),
     });
-    let window = wait_words("No new version for this computer", cx);
-    wait_words("Wrensmith tells you when there is a new one.", cx);
-    assert!(!has("try-again", window, cx), "that would find the same");
+    let window = wait_words("You have the newest version", cx);
     click("leave", cx);
     wait_so("no button", cx, |cx| !has("update", window, cx));
     // Without the window nobody has to know.
@@ -626,38 +593,24 @@ fn a_file_from_somebody_else_leads_to_us(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_copy_that_somebody_else_updates_has_no_install_button(cx: &mut TestAppContext) {
     let page = "https://example.com/wrensmith.deb";
-    let too_old = Fits::Needs {
-        oldest: "15".to_owned(),
-        present: "14.6".to_owned(),
-    };
-    for (keeper, deb, fits, says, has) in [
+    for (keeper, deb, says, has) in [
         (
             Keeper::DebPackage,
             Some(page),
-            Fits::Yes,
             "as a .deb package",
             "download",
         ),
-        (
-            Keeper::Elsewhere,
-            None,
-            Fits::Yes,
-            "in another way",
-            "releases",
-        ),
+        (Keeper::Elsewhere, None, "in another way", "releases"),
         (
             Keeper::Unmoved,
             None,
-            Fits::Yes,
             "Move Wrensmith to Applications",
             "skip",
         ),
-        (Keeper::App, None, too_old, "14.6", "skip"),
     ] {
         let mut cx = cx.new_app();
         let mut updater = StandIn::new(State::Offered(Arc::new(Offer {
             deb: deb.map(ToOwned::to_owned),
-            fits,
             ..offer()
         })));
         updater.keeper = keeper;
@@ -677,7 +630,7 @@ fn a_copy_that_somebody_else_updates_has_no_install_button(cx: &mut TestAppConte
     }
 }
 
-/// The text comes from the internet. It is signed, and it can still do nothing by itself.
+/// The text comes from the internet, and it can do nothing by itself.
 #[gpui_kit::test]
 fn the_text_of_a_version_does_nothing_by_itself(cx: &mut TestAppContext) {
     let mut offer = offer();

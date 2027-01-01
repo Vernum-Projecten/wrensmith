@@ -21,14 +21,13 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
 };
 use wrensmith_ui_open::{Address, is_page, open_address, open_page};
-use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Keeper, Offer, Problem, State, Step};
 
 use super::notes::{Note, Notes};
 use super::{Updating, restart, the, words};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{button, link, path, text, tip};
-use crate::preferences;
 use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
@@ -143,8 +142,6 @@ impl Known {
 enum Shown<'a> {
     Checking,
     Newest(SystemTime),
-    /// The file about versions has nothing for this system.
-    NothingHere,
     /// A new version, with what a person can do below its changes.
     New(&'a Arc<Offer>, Foot<'a>),
     /// What went wrong, and the version that it is about.
@@ -160,10 +157,6 @@ enum Foot<'a> {
     Elsewhere,
     /// It runs from the disk image, where nothing can be replaced.
     Unmoved,
-    TooOld {
-        oldest: &'a str,
-        present: &'a str,
-    },
     Loading(wrensmith_update::Amount),
     Preparing,
     Ready,
@@ -182,12 +175,6 @@ impl<'a> Shown<'a> {
             State::Downloading { offer, amount } => Self::New(offer, Foot::Loading(*amount)),
             State::Preparing(offer) => Self::New(offer, Foot::Preparing),
             State::Ready(offer) => Self::New(offer, Foot::Ready),
-            // Nothing is wrong, and another try finds the same.
-            State::Failed {
-                step: Step::Check,
-                problem,
-                ..
-            } if matches!(**problem, Problem::NothingFits(_)) => Self::NothingHere,
             State::Failed {
                 step,
                 problem,
@@ -205,9 +192,6 @@ impl<'a> Shown<'a> {
 
 impl<'a> Foot<'a> {
     fn of(offer: &'a Offer, keeper: Keeper) -> Self {
-        if let Fits::Needs { oldest, present } = &offer.fits {
-            return Self::TooOld { oldest, present };
-        }
         match (keeper, &offer.deb) {
             (Keeper::App, _) => Self::Install,
             (Keeper::Unmoved, _) => Self::Unmoved,
@@ -249,19 +233,6 @@ impl Heading {
                     icon: IconName::ArrowDownToLine,
                     title: Text::new("updates.new.title").with(&[("version", &version)]),
                     what: words::about(offer, keeper != Keeper::Elsewhere),
-                    colour: good,
-                }
-            }
-            Shown::NothingHere => {
-                let what = if preferences::current(cx).looks_for_updates() {
-                    Text::new("updates.nothing_here.what_and_tells")
-                } else {
-                    Text::new("updates.nothing_here.what")
-                };
-                Self {
-                    icon: IconName::Check,
-                    title: Text::new("updates.nothing_here.title").into(),
-                    what: what.with(&[("version", words::VERSION)]),
                     colour: good,
                 }
             }
@@ -415,9 +386,7 @@ impl UpdateWindow {
         let close = Text::new("updates.close");
         match shown {
             Shown::Checking => row(None, vec![self.closes(close)], cx),
-            Shown::Newest(_) | Shown::NothingHere => {
-                row(Some(releases()), vec![self.closes(close)], cx)
-            }
+            Shown::Newest(_) => row(Some(releases()), vec![self.closes(close)], cx),
             Shown::Failed(step, problem, offer) => {
                 let again = self.try_again(*step, offer.is_some());
                 let has_more = match problem {
@@ -465,13 +434,6 @@ impl UpdateWindow {
                     let words = v_flex().child(text("how", words));
                     row(Some(words), vec![self.skip(), self.closes(close)], cx)
                 }
-                Foot::TooOld { oldest, present } => {
-                    let version = offer.version.to_string();
-                    let system = &self.updating.read(cx).system;
-                    let words = system.too_old(&version, oldest, present);
-                    let words = v_flex().child(text("how", words));
-                    row(Some(words), vec![self.skip(), self.closes(close)], cx)
-                }
                 Foot::Loading(amount) => {
                     let part = words::percent(*amount);
                     let bar = bar(words::long_amount(*amount), part, cx);
@@ -512,18 +474,6 @@ impl UpdateWindow {
                 Text::new("updates.ready.end_and_restart").count(count, &[]),
             )
         };
-        // The person hears why it is not the newest one.
-        let newer = offer.newer.as_ref().and_then(|newer| match &newer.fits {
-            Fits::Needs { oldest, present } => {
-                let system = &self.updating.read(cx).system;
-                Some(system.too_old(&newer.version.to_string(), oldest, present))
-            }
-            Fits::NoDownload => {
-                let version = newer.version.to_string();
-                Some(Text::new("updates.no_download").with(&[("version", &version)]))
-            }
-            _ => None,
-        });
         let mark = (count > 0).then(|| {
             let icon = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
             icon.text_color(cx.theme().warning)
@@ -545,8 +495,7 @@ impl UpdateWindow {
                 .children(cfg!(target_os = "macos").then(|| {
                     let words = Text::new("updates.ready.not_from_the_dock");
                     text("not-from-the-dock", words).text_color(muted)
-                }))
-                .children(newer.map(|says| text("newer", says).text_color(muted)));
+                }));
         let leave = if count > 0 {
             self.later()
         } else {
@@ -590,7 +539,7 @@ fn row(words: Option<Div>, buttons: Vec<Button>, cx: &App) -> Div {
         })
 }
 
-/// Opens a page from our signed file, and nothing when that is no page.
+/// Opens a page that GitHub names, and nothing when that is no page.
 fn open_somewhere(page: &str, cx: &App) {
     if let Some(address) = Address::new(page).filter(|_| is_page(page)) {
         open_address(&address, cx);
@@ -642,7 +591,7 @@ fn running(cx: &mut App) -> Vec<String> {
     named.collect()
 }
 
-/// Shows what one version changed. The text comes from our signed file, and still it can do nothing: HTML
+/// Shows what one version changed. The text comes from our release at GitHub, and it can do nothing: HTML
 /// stays text, no picture is loaded, and only a click opens a page.
 fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
     let markdown = TextView::markdown(("changes", place), change.text.clone())

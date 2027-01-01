@@ -439,11 +439,11 @@ What it does not do:
 ### A new version of the app
 
 `wrensmith_update` looks for a version, downloads it and tries it, each on a thread of its own
-([ADR 0047](adr/0047-downloads-and-updates.md)). The app has one place that hears its state, and every window
+([ADR 0047](adr/0047-downloads-and-updates.md), [ADR 0054](adr/0054-releases-and-updates-the-github-way.md)). The app has one place that hears its state, and every window
 draws from it: the button in the bar at the bottom, the window with the changes, and the page in the
 settings.
 
-- **Asking.** The app asks once a day, from the first window on, when `updates.check` is on. It looks once an
+- **Asking.** The app asks GitHub for our releases once a day, from the first window on, when `updates.check` is on. It looks once an
   hour whether a day has passed. "Check for updates…" always asks and always shows the answer.
 - **Telling.** A new version only puts a button in the bar. The app never opens the window by itself, and a
   check that failed by itself shows nothing.
@@ -718,7 +718,7 @@ sequenceDiagram
 | `wrensmith_desk` | The open scenes in the app: commands, undo, saving, recovery, and the copy in the engine | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
-| `wrensmith_update` | A new version of the app: the signed file about it, the download, one start to try it, and the swap when the app ends | No |
+| `wrensmith_update` | A new version of the app: what GitHub says about it, the download, one start to try it, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_ui_open` | Opening a web page or a folder outside of the app | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |

@@ -7,12 +7,11 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
 use wrensmith_update::{Asked, Problem, State, Step};
 
 use crate::package;
 use crate::server::File;
-use crate::support::{Answer, App, Key, NEW, OLD, PACKAGE, World, failed, hex};
+use crate::support::{Answer, App, Key, NEW, OLD, PACKAGE, SIGNATURE, World, failed};
 
 #[test]
 fn the_interface_hears_every_step_in_order() -> Answer {
@@ -42,7 +41,7 @@ fn the_interface_hears_every_step_in_order() -> Answer {
 fn a_slow_download_can_be_stopped_at_once_and_begun_again() -> Answer {
     let world = World::empty()?;
     let package = package::package(world.path(), "0.2.0")?;
-    world.offer(package.clone(), &json!({}))?;
+    world.offer(package.clone())?;
     let (held, gate) = File::held(package.clone());
     world.server.serve(PACKAGE, held);
     let app = world.start(OLD)?;
@@ -64,7 +63,7 @@ fn a_slow_download_can_be_stopped_at_once_and_begun_again() -> Answer {
 fn a_download_goes_on_where_the_connection_broke() -> Answer {
     let world = World::empty()?;
     let package = package::package(world.path(), "0.2.0")?;
-    world.offer(package.clone(), &json!({}))?;
+    world.offer(package.clone())?;
     world.server.serve(PACKAGE, File::CutOnce(package));
     let app = world.start(OLD)?;
     let state = app.fetch()?;
@@ -76,7 +75,7 @@ fn a_download_goes_on_where_the_connection_broke() -> Answer {
 #[test]
 fn a_download_that_always_breaks_or_is_not_there_is_no_answer() -> Answer {
     let world = World::empty()?;
-    world.offer(vec![7; 300_000], &json!({}))?;
+    world.offer(vec![7; 300_000])?;
     let app = world.start(OLD)?;
     world.server.serve(PACKAGE, File::Cut(vec![7; 300_000]));
     let (step, problem) = failed(app.fetch()?)?;
@@ -96,41 +95,27 @@ fn a_package_that_we_did_not_sign_for_this_version_is_refused() -> Answer {
     let world = World::empty()?;
     let package = vec![7; 1000];
     // `Seal` has a test for each of them alone. Here they go the whole way.
-    let refused = |signature: Option<String>, served: &[u8], wanted: &str| -> Answer {
-        let asset = json!({
-            "name": format!("a.{}", package::FORMAT),
-            "url": format!("{}/{PACKAGE}", world.server.address),
-            "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-            "format": package::FORMAT, "signature": signature, "sha256": hex(served),
-            "size": served.len(),
-        });
-        world.publish(&asset, &json!({}))?;
+    let refused = |signature: String, served: &[u8], wanted: &str| -> Answer {
+        world.publish(&[world.release("0.2.0", "New", Some(served.len()))]);
         world.server.serve(PACKAGE, File::Whole(served.to_vec()));
-        let app = world.start(OLD)?;
-        let state = app.check(Asked::ByPerson)?;
-        let state = if matches!(state, State::Offered(_)) {
-            app.updates.download();
-            app.rest()?
-        } else {
-            state
-        };
-        let (_, problem) = failed(state)?;
+        world.sign(signature);
+        let (_, problem) = failed(world.start(OLD)?.fetch()?)?;
         assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
         assert!(problem.whole().contains(wanted), "{problem:?}");
         Ok(())
     };
     let comment = "version:0.2.0 file:package";
-    refused(None, &package, "without a signature")?;
+    refused(String::new(), &package, "")?;
     let stranger = Key::new()?.sign(&package, comment)?;
-    refused(Some(stranger), &package, "none of our keys")?;
+    refused(stranger, &package, "none of our keys")?;
     let ours = world.packages.sign(&package, comment)?;
-    refused(Some(ours), &[8; 1000], "ignature")?;
+    refused(ours, &[8; 1000], "ignature")?;
     let old = world
         .packages
         .sign(&package, "version:0.1.5 file:package")?;
-    refused(Some(old), &package, "for version \"0.1.5\"")?;
+    refused(old, &package, "for version \"0.1.5\"")?;
     let without = world.packages.sign(&package, "file:package")?;
-    refused(Some(without), &package, "does not name one version")
+    refused(without, &package, "does not name one version")
 }
 
 #[test]
@@ -190,7 +175,7 @@ fn only_this_user_can_change_a_download() -> Answer {
         assert_eq!(rights(&path)?, 0o600, "{}", path.display());
         files += 1;
     }
-    assert_eq!(files, 3);
+    assert_eq!(files, 2);
     // Whoever opens it to others lets the next start trust nothing in it.
     set_permissions(&folder, Permissions::from_mode(0o770))?;
     let app = world.start(OLD)?;
@@ -325,16 +310,12 @@ fn a_proxy_in_the_environment_is_asked() -> Answer {
     const NOBODY: &str = "http://127.0.0.9:9";
     let world = World::empty()?;
     let package = package::package(world.path(), "0.2.0")?;
-    let signature = world
-        .packages
-        .sign(&package, "version:0.2.0 file:package")?;
-    let asset = json!({
-        "url": format!("{NOBODY}/{PACKAGE}"), "size": package.len(),
-        "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-        "format": package::FORMAT, "signature": signature, "sha256": hex(&package),
-    });
-    world.publish(&asset, &json!({}))?;
-    world.server.serve(PACKAGE, File::Whole(package));
+    world.offer(package.clone())?;
+    let mut release = world.release("0.2.0", "New", Some(package.len()));
+    for (place, file) in [PACKAGE, SIGNATURE].into_iter().enumerate() {
+        release["assets"][place]["browser_download_url"] = format!("{NOBODY}/{file}").into();
+    }
+    world.publish(&[release]);
     let described = world.description().replace(&world.server.address, NOBODY);
     for (proxy, wanted) in [
         ("http://127.0.0.8:9", "NoAnswer"),

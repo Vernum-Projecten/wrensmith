@@ -3,7 +3,7 @@
 
 //! Finds a new version of the app, checks it, and puts it in place when the app ends.
 //!
-//! It reads the signed file about versions, downloads the package, checks each byte of it, and keeps one
+//! It asks GitHub for our releases, downloads the package, checks each byte of it, and keeps one
 //! [`State`] for the interface. The last step always leaves a person with a working app (ADR 0047).
 //!
 //! - [`Updates`] does the work in the background and never holds up the interface
@@ -25,14 +25,13 @@ mod seal;
 mod setup;
 mod starts;
 mod state;
-mod system;
 mod trial;
 mod updates;
 mod versions;
 mod web;
 
 pub use keeper::Keeper;
-pub use offer::{Change, Fits, Offer};
+pub use offer::{Change, Offer};
 pub use problem::{Cause, Problem};
 pub use semver::Version;
 pub use setup::{Keys, Setup, Source, TEAM, TRIAL, Trial};
@@ -40,4 +39,3 @@ pub use starts::{Help, Starts};
 pub use state::{Amount, State, Step};
 pub use trial::answer_when_asked;
 pub use updates::{Asked, Next, Updates};
-pub use versions::VALID_DAYS;

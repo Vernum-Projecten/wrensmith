@@ -102,14 +102,12 @@ file stays, and the app can list the files whose project is gone.
 ### Installing
 
 11. On Windows the installer works for one user and needs no administrator.
-12. Each line of releases has its own version file for updates, because a line supports one
-    Bevy version. An update never moves a project to another Bevy version.
+12. The app offers its newest version, and says what changed
+    ([ADR 0054](0054-releases-and-updates-the-github-way.md)). An update never moves a project to another Bevy version.
 
 ## Consequences
 
 - Each point gets a test before the first release. Issues carry the work.
-- How two lines of releases stand side by side on one computer is decided before the second
-  line starts.
 - Points 5 and 6 depend on how the scene library reads files. If it drops unknown values, we
   keep them ourselves.
 

@@ -567,8 +567,6 @@ Every other copy is updated where it came from, such as in a package manager. Th
 
 While the window stays open, it says how old the answer is: "Wrensmith 0.2.0. Checked 5 minutes ago.", and after an hour "Checked today at 14:05." The look of each day waits until the window is closed.
 
-When there is a new version and no download of it for this system, nothing is wrong. The screen looks the same then, with "No new version for this computer" and below it "You have 0.2.0. Wrensmith tells you when there is a new one." The second sentence is there only while the app looks by itself.
-
 After the download the app checks the new version and starts it once. Nobody knows how long that takes, so the bar only moves.
 
 ![Update screen while the app gets the new version ready: it starts once to see whether it works here](update-preparing.jpg)
@@ -585,14 +583,6 @@ A game or a build that a restart ends has its name there. Below it stands "Witho
 
 "Later" is quiet for a day. A version that is ready still goes in when you quit. "Skip this version" removes it, and nothing goes in.
 
-When a version is ready and a newer one needs a newer system, the ready one stays, and the window says both. When there is no download of the newer one for this computer, the sentence is "Wrensmith 0.4.0 is out too, but there is no download of it for this computer yet."
-
-![Update screen with a version that is ready and a sentence about a newer one that needs a newer macOS, with buttons to skip this version, to close or to restart now](update-ready-newer.jpg)
-
-A version that needs a newer system says which one, and which one you have.
-
-![Update screen for a system that is too old: the version that it needs and the one that you have, with buttons to skip this version or to close](update-old-system.jpg)
-
 When something goes wrong, your Wrensmith works as before, and the window says so first.
 
 ![Update screen after a problem: the disk is full, with buttons to close or to try again](update-failed.jpg)
@@ -602,8 +592,8 @@ Every other problem looks the same, with these words:
 | What happened | What the window says |
 |---|---|
 | No answer | The server did not answer. Check your connection to the internet, and try again. |
-| No file for this system, when the download begins | There is no download for this computer. |
-| The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
+| GitHub answers something else | Wrensmith could not read what GitHub answered. Try again later, or look at the website. |
+| Too many questions from one network | GitHub answers no more questions from your network for now. Try again in an hour. |
 | No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
 | No right to write in the folder for downloads | Wrensmith may not write in the folder where it keeps the download: (the path) Make sure that this folder is yours, and try again. |
 | A link, a file or another disk in the place of that folder | A link, a file or another disk stands in the place of the folder where Wrensmith keeps the download: (the path) Move it away, and try again. |

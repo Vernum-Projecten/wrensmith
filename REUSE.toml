@@ -20,10 +20,7 @@ path = [
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
-    "packaging/oldest.json",
     "packaging/windows/compiler/release.md",
-    "packaging/tests/*.json",
-    "packaging/tests/trial-of-a-key.txt",
     "scripts/checks/file-length-allow.txt",
     "site/pictures/*.png",
 ]

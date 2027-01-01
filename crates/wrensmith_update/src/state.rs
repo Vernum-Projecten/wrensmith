@@ -13,7 +13,7 @@ pub enum State {
     /// Nobody asked yet.
     #[default]
     Unknown,
-    /// The file about versions is on its way.
+    /// The app asks GitHub for our releases.
     Checking {
         /// The new version that was known before.
         offer: Option<Arc<Offer>>,

@@ -18,9 +18,9 @@ the maker owns. The owner registered `wrensmith.eu` on 2026-12-29.
 2. The app id is `eu.wrensmith.Wrensmith` on Windows, macOS and Linux. Helper programs add
    a part to it, such as `eu.wrensmith.Wrensmith.Engine`. Test builds use
    `eu.wrensmith.Wrensmith.Dev`, so they stand beside a normal installation.
-3. The installed app asks only `wrensmith.eu` for updates. The downloads may stand
-   somewhere else, and the signature decides whether an update is trusted
-   ([ADR 0008](0008-platforms-and-signing.md)).
+3. The installed app asks GitHub for updates
+   ([ADR 0054](0054-releases-and-updates-the-github-way.md)), and our signature decides whether an
+   update is trusted ([ADR 0008](0008-platforms-and-signing.md)).
 4. The site needs no account, sets no tracking cookies and counts no visitors without
    asking.
 
