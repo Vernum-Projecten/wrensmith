@@ -1123,7 +1123,6 @@ add:
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
     scene: "The scene did not take it. Try again."
 
-# The tab of one scene, with its 3D view.
 # The tools for the handles in the 3D view.
 tools:
   tools: "Tools"
@@ -1141,6 +1140,7 @@ tools:
   why_no_tool: "Click in the 3D view of a scene first. A flat scene has no handles."
   why_no_step: "Click a thing in the 3D view first, and choose Move, Turn or Scale."
 
+# The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
   save: "Save"

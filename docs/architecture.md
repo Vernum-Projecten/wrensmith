@@ -287,11 +287,10 @@ The crate `wrensmith_scene` does this for scenes, without Bevy
 ([ADR 0042](adr/0042-scene-document.md)). `wrensmith_desk` is built, and holds the open scenes in the app with it, on a
 thread of its own ([ADR 0048](adr/0048-scenes-in-the-app.md)). Each window has one, in
 `scenes/open` of the app, and a folder that takes the place of another one gets a new one. It opens a scene also while no engine
-runs. `engine/showing.rs` gives the one in front to the engine, which the desk then keeps up to date. No screen edits a
-scene yet. The engine has no part in this, and `scripts/checks/crate-borders.sh` fails when its code names `OpenScene` or the
-files of `wrensmith_scene`. The screens and an agent will ask that crate the same things: `EditScene`, `Undo`,
-`Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a scene with `ListThings`, `ReadThing` and
-`ListSteps`. `SceneState` says how a scene stands, also when its file was written last, by whatever program.
+runs. `engine/showing.rs` gives the one in front to the engine, which the desk then keeps up to date. The engine
+has no part in this, and the protocol has no message to open, edit or save a scene. The screens ask that crate, and an agent
+will ask it the same things: `EditScene`, `MoveThings`, `Undo`, `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`.
+They look into a scene with `ListThings`, `ReadThing` and `ListSteps`. `SceneState` says how a scene stands, also when its file was written last, by whatever program.
 
 - **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
   the text in one place.

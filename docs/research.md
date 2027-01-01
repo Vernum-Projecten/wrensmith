@@ -2499,7 +2499,7 @@ Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b
   say so.
 
 How long a scene takes, with 100,000 things in 15 MB, on 31 December 2026 on a MacBook with an M5 Pro that was
-busy with other builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
+busy with other builds. The example that measured it is gone.
 
 | What | Time |
 | --- | --- |
