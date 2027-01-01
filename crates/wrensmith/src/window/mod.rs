@@ -164,6 +164,19 @@ pub(crate) fn smallest(system: OperatingSystem, room: Size<Pixels>) -> Size<Pixe
     }
 }
 
+/// Returns what the frame of a window takes at most, before anybody knows who draws it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the system places windows in pixels"
+)]
+fn largest_frame(system: OperatingSystem, cx: &App) -> Size<Pixels> {
+    if system == OperatingSystem::Linux {
+        size(px(2. * SHADOW), px(2. * SHADOW) + title_bar_height(cx))
+    } else {
+        Size::default()
+    }
+}
+
 /// Returns the size that the options ask for.
 pub(crate) fn wanted_size(options: &WindowOptions) -> Size<Pixels> {
     let bounds = options.window_bounds.map(|it| it.get_bounds());

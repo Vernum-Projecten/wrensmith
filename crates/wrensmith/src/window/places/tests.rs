@@ -24,7 +24,8 @@ use super::{Before, Remembered, Which, connect, grew, restore, screens};
 use crate::menus::SYSTEM;
 use crate::process::tests::{folders, start_app};
 use crate::theme::{InterfaceSize, Look, set_look, title_bar_height};
-use crate::window::{make_room, smallest};
+use crate::window::single::{Single, needs};
+use crate::window::{largest_frame, make_room, smallest};
 use crate::{About, CloseWindow, EditorSettings};
 
 fn saved(around: &Path) -> WindowPlaces {
@@ -183,6 +184,33 @@ fn saved_after_growing(
     [first, wait(cx)]
 }
 
+/// Its pages scroll, so the frame on Linux takes its room from a size that a person chose.
+#[gpui_kit::test]
+fn settings_keeps_a_small_size_inside_our_frame(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let small = rect(200., 220., 700., 500.);
+    save(
+        around.path(),
+        &Which::Settings,
+        small,
+        WindowMode::Normal,
+        cx,
+    );
+    let window = start_app(around.path(), cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    cx.run_until_parked();
+    let settings = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(settings, Decorations::Client { tiling });
+    let grown = cx.update_window(settings, |_, window, cx| {
+        window.set_client_inset(px(20.));
+        let room = needs(Single::Settings, &WindowOptions::default());
+        make_room(room, window, cx)
+    });
+    assert_eq!(grown.unwrap(), None);
+    assert_eq!(bounds(settings, cx), screens::bounds(&small));
+}
+
 /// About opens as large as its text needs, until a person gives it another size.
 #[gpui_kit::test]
 fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
@@ -250,11 +278,13 @@ fn about_opens_as_large_as_its_text_needs_now(cx: &mut TestAppContext) {
     assert!(large.size.width >= px(1040.), "{large:?}");
     assert!(large.size.height >= px(790.), "{large:?}");
     let screen = cx.update(|cx| cx.primary_display().unwrap().visible_bounds());
+    let frame = cx.update(|cx| largest_frame(SYSTEM, cx));
+    // The frame that it can get on Linux has its room too.
+    let end = large.bottom_right() + point(frame.width, frame.height);
     assert!(
-        screen.contains(&large.origin) && large.bottom() <= screen.bottom(),
+        screen.contains(&large.origin) && end.x <= screen.right() && end.y <= screen.bottom(),
         "{large:?}"
     );
-    assert!(large.right() <= screen.right(), "{large:?}");
     // Its pages scroll, so this is the choice of the person.
     assert_eq!(open(&EditorSettings, 200, cx), screens::bounds(&settings));
 }

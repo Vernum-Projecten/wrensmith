@@ -407,6 +407,43 @@ fn the_name_of_the_project_stands_between_the_menus_and_the_window_buttons(
     }
 }
 
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_very_long_name_of_a_project_ends_before_the_window_buttons(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let long = "a-game-with-a-very-long-name-".repeat(6);
+    let folder = desk.game(&long, MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    let tiling = gpui_kit::Tiling::default();
+    cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
+    read(cx);
+    in_each_size(window, cx, |at, cx| {
+        let name = look(window, cx, |window| {
+            let name = window.find("project-name");
+            (name.bounds(), name.label().map(str::to_owned))
+        });
+        let (place, label) = name.unwrap();
+        assert_eq!(
+            label.as_deref(),
+            Some(long.as_str()),
+            "{at}: a screen reader gets all of it"
+        );
+        let buttons = with_role(Role::Button, window, cx);
+        let (_, button) = buttons.iter().find(|(name, _)| name == "Minimize").unwrap();
+        assert!(
+            place.right() <= button.left() + px(0.5),
+            "{at}: {place:?} {button:?}"
+        );
+        assert!(
+            place.size.height <= button.size.height,
+            "{at}: one line, {place:?}"
+        );
+    });
+}
+
 /// A click beside the items of a menu reaches nothing that is below it.
 #[gpui_kit::test]
 fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {

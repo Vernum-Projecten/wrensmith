@@ -71,10 +71,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
 fn open(cx: &mut App) {
     let failed = Text::new("editor_settings.failed");
     let options = options(cx);
-    // Its pages scroll.
-    let needs = options.window_min_size.unwrap_or_default();
-    let build = SettingsWindow::new;
-    single::open(Single::Settings, options, needs, failed, build, cx);
+    single::open(Single::Settings, options, failed, SettingsWindow::new, cx);
 }
 
 #[expect(

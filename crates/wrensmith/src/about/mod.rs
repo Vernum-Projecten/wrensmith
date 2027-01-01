@@ -72,9 +72,7 @@ const NARROW: Rems = Rems(26.);
 fn open(cx: &mut App) {
     let failed = Text::new("about.failed");
     let options = options(SYSTEM, cx);
-    // Everything stays in view, also after the text became larger.
-    let needs = window::wanted_size(&options);
-    single::open(Single::About, options, needs, failed, AboutWindow::new, cx);
+    single::open(Single::About, options, failed, AboutWindow::new, cx);
 }
 
 #[expect(

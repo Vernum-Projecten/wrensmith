@@ -17,6 +17,7 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
+use crate::menus::SYSTEM;
 use crate::window::CloseWindow;
 use crate::window::places::{self, Which};
 use crate::{tasks, window};
@@ -40,13 +41,9 @@ impl Global for Singles {}
 
 /// Opens the window where it was, or brings the open one to the front. When it does not open, another
 /// window says so with the text `failed`.
-///
-/// `needs` is the room for its contents with the text size of now. A window that was smaller opens with that
-/// much. One that scrolls needs no more than its smallest size.
 pub(crate) fn open<V: Render>(
     which: Single,
     options: WindowOptions,
-    needs: Size<Pixels>,
     failed: Text,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
     cx: &mut App,
@@ -73,7 +70,7 @@ pub(crate) fn open<V: Render>(
     let room = if is_new {
         window::wanted_size(&options)
     } else {
-        needs
+        needs(which, &options)
     };
     let options = at_least(room, places::restore(&place, options, cx), cx);
     let opening = gpui_kit::open_window(options, cx, move |window, cx| {
@@ -97,7 +94,18 @@ pub(crate) fn open<V: Render>(
     tasks::keep(task, cx);
 }
 
-/// Gives the window at least this much room, and keeps on its screen what it grows by.
+/// Returns the room for the contents of a window with the text size of now. One that was smaller opens with that
+/// much.
+pub(super) fn needs(which: Single, options: &WindowOptions) -> Size<Pixels> {
+    match which {
+        // All of its text stays in view.
+        Single::About => window::wanted_size(options),
+        // Its pages scroll, and no window opens smaller than its smallest size.
+        Single::Settings => Size::default(),
+    }
+}
+
+/// Gives the window at least this much room, and keeps it on its screen with the frame that it can get.
 fn at_least(room: Size<Pixels>, options: WindowOptions, cx: &App) -> WindowOptions {
     let Some(place) = options.window_bounds else {
         return options;
@@ -108,10 +116,11 @@ fn at_least(room: Size<Pixels>, options: WindowOptions, cx: &App) -> WindowOptio
     };
     let (old, screen) = (place.get_bounds(), screen.visible_bounds());
     let size = old.size.max(&room.min(&screen.size));
-    if size == old.size {
+    let whole = old.size.max(&(room + window::largest_frame(SYSTEM, cx)));
+    if whole == old.size {
         return options;
     }
-    let last = screen.bottom_right() - point(size.width, size.height);
+    let last = screen.bottom_right() - point(whole.width, whole.height);
     let bounds = Bounds::new(old.origin.min(&last).max(&screen.origin), size);
     WindowOptions {
         window_bounds: Some(match place {
