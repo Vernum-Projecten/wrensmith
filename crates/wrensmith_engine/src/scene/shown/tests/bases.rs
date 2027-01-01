@@ -34,6 +34,8 @@ use crate::scene::shown::values_of;
 /// Writes short names as Bevy needs them.
 fn whole(text: &str) -> String {
     text.replace("Transform", TRANSFORM)
+        // This one has the same word in it.
+        .replace(&STANDS.replace("Transform", TRANSFORM), STANDS)
         .replace("CHILDREN", CHILDREN)
         .replace("Link", LINK)
         .replace("Visibility", VISIBILITY)
@@ -118,6 +120,7 @@ impl Both {
         ));
         game.register_type::<Link>()
             .register_type::<Transform>()
+            .register_type::<GlobalTransform>()
             .register_type::<Visibility>();
         game.finish();
         game.cleanup();
@@ -262,6 +265,8 @@ CHILDREN [
     --
     #Nest Transform :\"nest.bsn\"
 ]";
+/// A place in the world that the file says itself.
+pub(super) const STANDS: &str = "bevy_transform::components::global_transform::GlobalTransform(glam::Affine3A { translation: glam::Vec3A { x: 3.0 } })";
 pub(super) const NEST: &str = "#Egg Transform { translation: glam::Vec3 { z: 1.0 } } -- #Feather";
 /// Nothing around its things has a place.
 const BARE: &str = "CHILDREN [
@@ -718,6 +723,7 @@ fn random_thing(depth: u32) -> BoxedStrategy<String> {
         "Transform",
         "Transform { translation: glam::Vec3 { x: 4.0 } }",
         "Transform { scale: glam::Vec3 { y: 2.0 } }",
+        STANDS,
         "Visibility",
         "Visibility::Hidden",
         ":\"tree.bsn\"",

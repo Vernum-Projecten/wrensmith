@@ -25,7 +25,7 @@ use tracing::info;
 
 use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
 use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
-use crate::place::forget_old_places;
+use crate::place::{forget_old_places, forget_written_place};
 use crate::relation::{Relation, know_relationships};
 use crate::required::{Again, Given, follow_what_is_brought, keep_what_the_game_did, of_code};
 
@@ -262,6 +262,9 @@ fn change(
         {
             kind.remove(&mut entity);
         }
+    }
+    for kind in &gone {
+        forget_written_place(world, entity, *kind);
     }
     let is_fixed = |kind| stays.contains(&kind) || is_there(kind);
     let is_changed = |kind| changed.contains(&kind);

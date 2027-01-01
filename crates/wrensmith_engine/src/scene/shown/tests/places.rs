@@ -11,7 +11,7 @@ use bevy::transform::components::{GlobalTransform, Transform};
 use bevy::world_serialization::WorldAsset;
 use wrensmith_scene::Edit;
 
-use super::bases::{Both, NEST};
+use super::bases::{Both, NEST, STANDS};
 use super::{CHILDREN, MODEL, TRANSFORM, model, named, open, run};
 use crate::desk::Outcome;
 use crate::tools::{Aside, Group, Shift};
@@ -56,6 +56,30 @@ fn a_thing_that_is_made_again_gets_its_place_later() -> Outcome {
         return Err("one place".into());
     };
     assert_eq!(place.translation, Some([1.0, 0.0, 1.0]));
+    both.check()
+}
+
+/// Bevy keeps this one, because it works out a place only with a `Transform`.
+#[test]
+fn a_place_in_the_world_that_the_file_says_stays() -> Outcome {
+    let text = format!(
+        "#Alone {STANDS} -- #Out {STANDS} CHILDREN [
+            #In Transform {STANDS} CHILDREN [ #Deep {STANDS} Transform ]
+        ]"
+    );
+    let mut both = Both::new(&[("a.bsn", &text)])?;
+    both.check()?;
+    both.run(Edit::Rename {
+        thing: named(&both.view, "Alone"),
+        name: Some("Other".to_owned()),
+    })?;
+    both.check()?;
+    both.run(place_for(&both, "Out"))?;
+    both.check()?;
+    both.run(Edit::RemovePart {
+        things: vec![named(&both.view, "Out")],
+        part: TRANSFORM.to_owned(),
+    })?;
     both.check()
 }
 
