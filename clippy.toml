@@ -57,6 +57,11 @@ disallowed-methods = [
   { path = "gpui::App::open_url", reason = "use `open_page` or `open_address` of `wrensmith_ui_open`", allow-invalid = true },
   { path = "gpui::App::reveal_path", reason = "use `show_in_folder` of `wrensmith_ui_open`", allow-invalid = true },
   { path = "gpui::App::open_with_system", reason = "the file decides what runs, so nothing opens this way", allow-invalid = true },
+  # What outlives the app cannot go through `wrensmith_process`. docs/engineering.md has the list.
+  { path = "gpui::App::restart", reason = "use `process::restart`, which first ends and saves everything", allow-invalid = true },
+  { path = "winsafe::HWND::ShellExecute", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "winsafe::ShellExecuteEx", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "winsafe::CreateProcess", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   { path = "gpui_component::link::Link::href", reason = "it opens any address by itself, so use `open_page` of `wrensmith_ui_open`", allow-invalid = true },
   { path = "gpui_component::menu::PopupMenu::link", reason = "it opens any address by itself, so use `open_page` of `wrensmith_ui_open`", allow-invalid = true },
   { path = "gpui_component::menu::PopupMenu::link_with_disabled", reason = "it opens any address by itself, so use `open_page` of `wrensmith_ui_open`", allow-invalid = true },

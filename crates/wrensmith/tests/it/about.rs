@@ -156,7 +156,7 @@ async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
     })
     .unwrap();
     // The Tab key never goes there.
-    for id in ["copy", "close", "website"] {
+    for id in ["check-for-updates", "copy", "close", "website"] {
         cx.update_window(about, |_, window, cx| {
             window.press("tab", cx);
             window.render_frame(cx);

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The app helps itself: it is its own guard, and on macOS it becomes each program.
+//! The app helps itself: it is its own guard, and on macOS and Linux it becomes each program.
 
 use wrensmith_process::StartError;
 
@@ -34,12 +34,12 @@ fn forgets() -> Answer {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-mod on_macos {
+#[cfg(unix)]
+mod on_unix {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use wrensmith_process::{Ended, Programs, StartError, Word};
+    use wrensmith_process::{Ended, Programs, StartError};
 
     use crate::support::{Answer, App, HELPER, LONG, all_said};
 
@@ -69,6 +69,7 @@ mod on_macos {
     }
 
     /// macOS takes such variables away from an app that is signed for others.
+    #[cfg(target_os = "macos")]
     #[test]
     #[expect(
         clippy::disallowed_types,
@@ -86,8 +87,11 @@ mod on_macos {
         let programs = open(&app, &file)?;
         let start = app
             .start(HELPER)?
-            .argument(Word::fixed("environment"))
-            .set("DYLD_FALLBACK_LIBRARY_PATH", Word::fixed("/no/such/folder"));
+            .argument(wrensmith_process::Word::fixed("environment"))
+            .set(
+                "DYLD_FALLBACK_LIBRARY_PATH",
+                wrensmith_process::Word::fixed("/no/such/folder"),
+            );
         let said = all_said(&programs.start(start)?);
         assert!(
             said.contains("DYLD_FALLBACK_LIBRARY_PATH=/no/such/folder\0"),
@@ -109,6 +113,7 @@ mod on_macos {
         Ok(())
     }
 
+    /// Linux can still start the file that is gone, because the app has it open.
     #[test]
     fn an_app_that_is_moved_still_starts_programs_and_one_that_is_gone_says_so() -> Answer {
         let app = App::new()?;
@@ -119,7 +124,7 @@ mod on_macos {
         std::fs::rename(&file, &there)?;
         assert!(starts(&app, &programs)?);
         std::fs::remove_file(&there)?;
-        assert!(!starts(&app, &programs)?);
+        assert_eq!(starts(&app, &programs)?, !cfg!(target_os = "macos"));
         Ok(())
     }
 
@@ -166,12 +171,14 @@ mod on_macos {
         let hangs = app.path("hangs").display().to_string();
         let mut setup = app.setup();
         setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
+        // The guard can still begin when the file is there, and one that hangs would stay behind after the test.
+        let is_a_start = "[ \"$1\" = --wrensmith-becomes-program ]";
         let text = std::fs::read_to_string(&setup.app)?;
         std::fs::write(
             &setup.app,
             text.replacen(
                 '\n',
-                &format!("\n[ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
+                &format!("\n{is_a_start} && [ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
                 1,
             ),
         )?;

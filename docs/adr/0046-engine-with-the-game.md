@@ -40,7 +40,9 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    ```
 
    ```rust
-   fn main() {
+   // src/lib.rs, and src/main.rs only calls this function
+   #[bevy_main]
+   pub fn main() {
        #[cfg(feature = "wrensmith")]
        wrensmith_game::view(LooksPlugin);
 
@@ -52,6 +54,9 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 
    `view` returns at once when the app did not start the program as a view, and the game goes on. As a view it runs our engine with
    the plugins that you name, and ends the program.
+
+   **The game stands in `src/lib.rs`.** Android and iOS start a library, and Bevy's own example for phones has it this way. A project
+   with only `src/main.rs` stays as it is, and the call goes there.
 4. **You name the plugins that draw.** Only these run in the view. A game keeps its rules in others, which the view
    never adds. `view(())` names none, and all values still show. A wrong name is an error of the compiler in your own file.
 5. **Linking is enough for the values.** Every part with `#[derive(Reflect)]` and `#[reflect(Component)]` in
@@ -72,8 +77,9 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    optional dependency that nobody turns on. The names stay in `Cargo.toml` and `Cargo.lock`. Of ours, a finished game has at most
    `wrensmith_loader` and its reader `wrensmith_bsn`, and only when the game reads scenes. They go when Bevy reads `.bsn` files itself
    (ADR 0049). Two checks hold this. Both allow exactly these two names and refuse every other crate of ours, also one that is new:
-   - Before the app makes a download of a game, it reads `cargo tree --edges normal,build` with the features of that build. It stops when
-     another name is there, and says which.
+   - Before the app makes a download of a game, it reads `cargo tree --edges normal,build --target <system>` with the features of that
+     build. Without a target Cargo looks at this computer only, and a crate for a phone would go unseen. It stops when another name is
+     there, and says which.
    - In CI, each template is built without the feature, and the program is searched for the names. The same search has to find the engine in the
      program with the feature, or the check fails.
 
@@ -229,7 +235,9 @@ card.** The template gets `line-tables-only` for the game and no debug informati
 
 1. **A value, a scene, a picture or a shader** needs no compiler. It keeps the 5 seconds or less. Not measured yet.
 2. **A change of code with a new build** gets a number of its own, with the name of the computer.
-3. **Replacing code while the game runs** promises nothing until spike S6 has measured it. The code can stay in the crate of `main.rs`, where Subsecond works.
+3. **Replacing code while the game runs** promises nothing until spike S6 has measured it. Subsecond 0.7.10 replaces only the crate
+   of `main.rs`, and says that a `main.rs` which imports a `lib.rs` "won't patch sensibly". New projects have that form for the phone, so S6
+   has to find out whether a newer one can do it.
 
 ## What is missing on Windows
 
@@ -250,13 +258,14 @@ A model that changes its shape can have the wrong one there. Add-ons with a shad
   small as it is.
 - In the view a JPEG picture shows only when the game can read it too.
 - A game that turns off features of Bevy which the view needs, such as 3D in a flat game, builds part of Bevy again for the view.
-- Playing needs more than the view: pause, steps and values of the running game (#97). That will be one more line in `main.rs`, and the template and the offer get it then.
+- Playing needs more than the view: pause, steps and values of the running game (#97). That will be one more line at the start of the game, and the template and the offer get it then.
 - Code in `main` before the call also runs in the view. So the call is the first line.
 
 ## Other ways that we tried
 
 | Way | Result |
 | --- | --- |
+| **The game in modules that `main.rs` and `lib.rs` both name,** so that Subsecond keeps working | Cargo builds the library for `cargo run` and `cargo check` too, also when it is only a `cdylib`. The game then compiles and links twice after each change, its tests run twice, and on Windows both write the same `.pdb` file, which Cargo warns about |
 | **A small program beside the game,** made by the app in its cache | It worked, and is our own invention. The game had to move all its code to `src/lib.rs`, and we had to copy profiles, `[patch]` and `Cargo.lock`. A change was built twice, for the view and to play: 5.1 and 4.9 s on Linux, 9.8 to 15.2 and 9.9 s on macOS |
 | Only descriptions of the types | A description comes out of a program that is built with the game, so the wait is the same, and nothing is drawn |
 | A library loaded into the running engine | After a change of a value from `f32` to `u32`, Bevy took the new part for the old one and read 1.0 as 1065353216. No error came. It also needs `unsafe` |
