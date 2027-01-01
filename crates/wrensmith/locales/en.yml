@@ -1182,6 +1182,8 @@ scene_tree:
   move_in: "Move into the thing above"
   move_out: "Move out of the thing around it"
   not_changed: "The scene did not change. Try again."
+  # Why one of these commands can do nothing now.
+  why_not: "Choose a thing in the panel \"Scene\" first."
 
 # The list of the scenes of a game.
 scenes:

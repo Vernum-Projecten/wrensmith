@@ -5,7 +5,8 @@
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext, Context, Entity, Focusable, SharedString, Subscription, Window, actions,
+    Action, App, AppContext, Context, Entity, Focusable, SharedString, Subscription, Window,
+    actions,
 };
 use wrensmith_desk::{Ask, DeskError};
 use wrensmith_link::message::{
@@ -51,13 +52,26 @@ pub(crate) fn add_items(menus: &mut Menus) {
     menus.shortcut("alt-down", Box::new(MoveDown), KEY_CONTEXT);
     menus.shortcut("alt-right", Box::new(MoveIn), KEY_CONTEXT);
     menus.shortcut("alt-left", Box::new(MoveOut), KEY_CONTEXT);
-    let place = |order| Place(MenuName::Edit, 45, order);
-    menus.command(place(10), Text::new("scene_tree.rename"), Rename);
-    menus.command(place(20), Text::new("scene_tree.delete"), Delete);
-    menus.command(place(30), Text::new("scene_tree.move_up"), MoveUp);
-    menus.command(place(40), Text::new("scene_tree.move_down"), MoveDown);
-    menus.command(place(50), Text::new("scene_tree.move_in"), MoveIn);
-    menus.command(place(60), Text::new("scene_tree.move_out"), MoveOut);
+    for (order, (name, action)) in (10..).step_by(10).zip(all()) {
+        menus.boxed_command(Place(MenuName::Edit, 45, order), name, action);
+    }
+}
+
+fn all() -> [(Text, Box<dyn Action>); 6] {
+    [
+        (Text::new("scene_tree.rename"), Box::new(Rename)),
+        (Text::new("scene_tree.delete"), Box::new(Delete)),
+        (Text::new("scene_tree.move_up"), Box::new(MoveUp)),
+        (Text::new("scene_tree.move_down"), Box::new(MoveDown)),
+        (Text::new("scene_tree.move_in"), Box::new(MoveIn)),
+        (Text::new("scene_tree.move_out"), Box::new(MoveOut)),
+    ]
+}
+
+/// Says why one of the commands can do nothing now.
+pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
+    let is_ours = all().iter().any(|(_, own)| own.partial_eq(action));
+    is_ours.then(|| Text::new("scene_tree.why_not"))
 }
 
 /// A name that a person types.

@@ -335,7 +335,7 @@ pub(crate) fn tree(to: &Path) -> Made {
     })?;
     scene.draw_now("tree-drag-behind", to)?;
     pointer(&mut scene, |window, cx| {
-        window.pointer_move(rocks, held, cx)
+        window.pointer_move(rocks, held, cx);
     })?;
     scene.draw_now("tree-drag-into", to)?;
     // It falls nowhere.
