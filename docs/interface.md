@@ -32,10 +32,10 @@ the pairs of text and background that our screens use, so a new pair belongs in 
 GNOME, also when they change while the app runs ([ADR 0055](adr/0055-look-of-the-system.md)). KDE tells no app
 which contrast it has, and the settings say so there.
 
-- In a contrast theme of Windows the app has the eight colours of that theme. Light and dark are no choice then.
-  A chosen row has an edge, which every list of ours gets with `edge_of_choice`. The main button and the chosen page at the side are filled, because they have a text
-  colour of their own. Errors and warnings keep their icon and their words. The 3D view keeps the colours of the
-  game.
+- In a contrast theme of Windows the app has the eight colours of that theme. Light and dark are no choice then. A
+  chosen row has an edge, which every list of ours gets with `edge_of_choice`. The main button and the chosen page at
+  the side are filled, because they have a text colour of their own. Errors and warnings keep their icon and their
+  words. The 3D view keeps the colours of the game.
 - With strong contrast of any kind a line below the open tab says which one it is.
 - What has the focus has a ring of 3 pixels around it with a contrast of at least 3 to 1, or a line of 1 pixel where
   there is no room. Nothing else has that colour. A test goes through the windows with the Tab key and looks for it.
@@ -120,13 +120,13 @@ of each.
 
 ```text
 +--------------------------------------------------------------------+
-| Home Project Branch | Save Undo Redo |  Play Pause Stop  | Find ... |
+| Home Project Branch | Save Undo Redo ... | Play Stop | Find ...    |
 +---+-----------+-------------------------------+----------------+---+
 | S | Scenes |  | island.bsn                    | Inspector      | I |
 | M | In this   | Move Turn Scale      Lit View | Transform      | A |
 | E | scene     |                               | Mesh, material |   |
 | A |           |            3D view            | Every          |   |
-| M |           |     [selected] + message box  | component      |   |
+| M |           |          [selected]           | component      |   |
 | S +-----------+-------------------------------+ of the thing   |   |
 | C | Assets                                    |                |   |
 | G | folders | previews of every asset         |                |   |
@@ -307,8 +307,8 @@ same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top has the layouts, every panel and the sides, under headings. A mark
-  stands before what you see now. What cannot do anything now, such as an empty side, is not there.
+- The layout button at the top, which goes into the cog in 0.3.0, has the layouts, every panel and the sides, under
+  headings. A mark stands before what you see now. What cannot do anything now, such as an empty side, is not there.
   The picture of it has no sides.
 - A tab has a name and no icon, which differs from the pictures. The dock of GPUI Kit 1.2.0 draws
   either the name or a view of ours, and a tab with our view has no name for a screen reader.
@@ -326,8 +326,9 @@ with the reason. The arrow keys reach it too, so that you learn that it exists, 
 there. The chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
 next one closes. An open menu closes when the palette opens.
 
-**The bars** have a fixed spot for each part. At the top stand home, the project, the branch, saving, playing, finding,
-checkpoints and the cog. At the bottom stand work, saving, errors, warnings and the MCP button.
+**The bars** have a fixed spot for each part. At the top stand home, the project, the branch, saving,
+undo and redo with the checkpoints beside them, playing, finding, Export… and the cog. At the bottom stand work, saving,
+errors, warnings and the MCP button.
 
 ### The places
 
@@ -347,14 +348,15 @@ which place.
 
 **The bar at the left**
 
-- Above are the places, and below a line the panels for the bottom. The same thin line stands between Code and Git: you
-  make the game in the places above it, and Git is apart from them. Without Git in the app there is no such line. The chosen place has a blue field, and an open panel
-  a grey one.
+- Above are the places, and below a line the panels for the bottom. The same thin line stands between Code and Git:
+  you make the game in the places above it, and Git is apart from them. Without Git in the app there is no such line.
+  The chosen place has a blue field, and an open panel a grey one.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
   and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
   first, and the choice stays.
-- **Three things say what an icon means** without its name: the tip, the name that a screen reader says, and the list of all
-  places with their names in the View menu and the palette ("Go to Materials"). Each new place comes with all three.
+- **Three things say what an icon means** without its name: the tip, the name that a screen reader says, and the list
+  of all places with their names in the View menu and the palette ("Go to Materials"). Each new place comes with all
+  three.
 - **Nothing else changes its width.** The pointer, the focus, a dot or a longer word never moves anything.
 - A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
   reader says "Code, not saved yet".
@@ -373,9 +375,9 @@ which place.
 - Undo, Redo and Save are about what is open in the place, and their tips name it: "Undo in creature_skin". Save all is
   in the File menu.
 - Play plays the game from every place, and the view of the place stays.
-- **Every place except Scene and Git has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel 41` and
-  `creature_skin`. Back selects Kestrel 41 in the scene again. A file that you open from the assets has its folder there
-  and no Back. The row is always there, so nothing moves.
+- **Every place except Scene and Git has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel
+  41` and `creature_skin`. Back selects Kestrel 41 in the scene again. A file that you open from the assets has its
+  folder there and no Back. The row is always there, so nothing moves.
 - Materials and Effects have a small picture of your scene at the left, where you see a change on the thing that you
   came from. Without such a thing the picture is not there.
 - When nothing is open, the place says what belongs in it, with a button that makes one and the newest ones to open.
@@ -442,6 +444,39 @@ everything. The way that we need, from the left bar to the inspector, comes with
 ([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). The bars stand outside the dock, so a layout never
 moves them.
 
+### The agent
+
+Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no talk of its own.
+
+- **Wrensmith has no text field of its own for an AI.** You write in the prompt of the tool, where you have its
+  commands, its history and its permission questions.
+- **The Agent panel is a terminal with the unmodified tool.** It opens with the button at the right edge, in the place
+  of the inspector, and is 80 letters wide. Where both fit, they stand beside each other. A double-click on a thing
+  brings the inspector back while the agent is open, and the button brings the agent back with everything in it. Each
+  session has a tab, and the + starts another one or another tool. Without an AI tool the panel says how to get one,
+  and everything else works.
+- **One thin line above the terminal says what goes along with your prompt:** "With your prompt: Kestrel 41 in
+  island.bsn", or "energy.rs, lines 29 to 31" in Code. The x leaves it out this time, and the next selection is there
+  again. Without a selection it says "With your prompt: nothing selected". The line keeps its room, so the terminal
+  never changes its size. A tool that cannot take the selection has no such line.
+- **"Ask about this…"** stands where you meet something to ask about: in the code, in the right-click menus and beside
+  a problem. `Mod+K` does the same with the selection. It puts a prepared text with the place or the problem into the
+  prompt of the tool and shows the Agent panel. You read it, go on typing and press Enter. The app never presses Enter
+  for you. Where nothing stands yet, as in the add window and an empty scene, it says "Ask the agent…". Without an AI
+  tool there is no such button.
+- **The names of the makers** stand on the tabs, in the menu of the + and in the settings, and on no button that asks.
+- **"Waits for you" comes only when the tool says so.** The button of the agent then has a yellow dot, and the list
+  of background work has a line with "Show". You answer in the tool. About a tool that does not say it, the app says
+  nothing.
+- **What the agent changed** has a yellow dot in the tree, the inspector and the files. A bar over the bottom of the
+  3D view says "Claude Code changed 12 creatures", with "Look" and "Stop". Stop ends the access of this session to the
+  scene and the game at once. What it did stays, and you can undo it. The tool goes on running, and you stop that in
+  its terminal.
+- **The large Agent panel** has the view and the list of changes to check beside the terminal. That list shows what
+  Wrensmith measured itself.
+- **A model that a tool hands in** opens as "A model to look at", before it is in the game: the picture, the numbers that
+  Wrensmith measured, "Open in Blender", "Throw away" and "Put it in the game". Planned for 0.16.0.
+
 **Adding to the frame**
 
 | What | How |
@@ -460,15 +495,17 @@ moves them.
   **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
   The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
-- **"You cannot see this, because Creatures is hidden."** Such a line stands at the top of the inspector when
-  a chosen thing cannot be seen and the app knows why. Its button repairs the reason, as one step to undo.
-  Without a reason there is no line. Planned for 0.2.0.
+- **"You cannot see this, because Creatures is hidden."** Such a line stands at the bottom of the inspector when
+  a chosen thing cannot be seen and the app knows why, so no value moves when it comes or goes. Its button repairs
+  the reason, as one step to undo. Without a reason there is no line. Planned for 0.2.0.
+- **A line about the scene lies over the bottom of the picture,** such as "island.bsn is not on the disk any more" with
+  "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0.
 - **The button Play** says in its tip which scene it starts, such as "Play from title_menu, the first scene".
   The arrow beside it has a menu: from the first scene, this scene, or in its own window. Play builds by
   itself, so "Build" and "Run the game" do not stand beside it once it works. It is off only when the scene
   that it would start has no camera. The view then says "This scene has no camera" and has the button "Add a
   camera". Planned for 0.3.0.
-- **Share the game…** stands in the top bar and in File. It makes a finished game for your own system, and at
+- **Export…** stands in the top bar, and "Export the game…" in File. It makes a finished game for your own system, and at
   the end shows the folder and how to give it to a friend. Planned for 0.6.0. The other systems come in 0.12.0,
   made by your GitHub.
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
@@ -481,12 +518,12 @@ moves them.
   is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
-- **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own, such as the
-  timeline in Animation and the mixer in Sound.
+- **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
+  such as the timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
   few words what each one is for. **Add** puts something in the scene.
-- **A full page,** such as the project settings or the profiler, fills the room between the bars. No place is marked while it is
-  open, and a click on a place brings back what was there.
+- **A full page,** such as the project settings or the profiler, fills the room between the bars. No place is marked
+  while it is open, and a click on a place brings back what was there.
 - **The editor settings are a window of their own.** You can move it beside the editor, and both keep
   working, so a new theme or text size shows at once in the editor. There is one settings window
   for the whole app, also with several projects open. Choosing Settings again brings it to the
@@ -496,15 +533,11 @@ moves them.
   inside the window that it is about.
 - **One place and one name.** A thing stands in one panel or page, and its tab, title and menu
   item have the same name. The profiler is a page and Git a place, so they are not in the
-  list of panels. What an agent does is in the Agent tab.
-- **The message box** appears beside a selection and carries it to the agent. It
-  closes with Escape and never hides the selected thing.
-- **The Agent tab** holds the vendor's CLI and the list of changes to check.
+  list of panels. What an agent does is in the [Agent panel](#the-agent).
 - **The MCP button** at the bottom right is the MCP logo with the number of connections and a
   status dot: green when the server runs, amber while it starts, a red cross when it has
   stopped. Without connections there is no number. Its tooltip and its label for screen readers
-  say the same. A question from an agent appears beside the button as text. No vendor's name is
-  in the bar.
+  say the same. No vendor's name is in the bar.
 - **The MCP panel** shows what is connected now. The same tool open twice is two connections. Each
   one has its name, where it was started, what it did last and a way to end it. Below them stands
   what connections may do. Which AI tools are on this computer, and which one gets new tasks, is a
@@ -540,12 +573,11 @@ stand there, with a tooltip.
   search field has the focus. A project that is open says so, or shows how far its build is.
 - A missing project stays in the list and says whether its folder is gone or its disk is not
   connected. "…" has "Remove from the list", which touches no file of the project.
-- File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The
-  Dock and the jump list also have "New project…" and "Open project…", which come to the front and do the
-  same as in the File menu. When a question is open at that moment, it stays in front of the page for a new
-  project and keeps the keyboard. The jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
-  you remove one from the jump list, it also leaves the list of the app, because Windows refuses a
-  list that brings it back at once.
+- File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The Dock and the jump
+  list also have "New project…" and "Open project…", which come to the front and do the same as in the File menu. When
+  a question is open at that moment, it stays in front of the page for a new project and keeps the keyboard. The jump
+  list cannot mark a missing one. It still stands there, and opening it says what is wrong. When you remove one from
+  the jump list, it also leaves the list of the app, because Windows refuses a list that brings it back at once.
 - Opening a project closes the start screen. Closing the last project window brings it back, with
   the button of the system, "Close window" or "Close project" alike. Closing the start screen ends the
   app, on all three systems. Apple leaves that choice to an app.
@@ -737,12 +769,11 @@ These rules hold for every component:
 
 ## A task from start to end
 
-1. You select something and write what should change, or write a wider task in the
-   Agent tab.
-2. The app records a checkpoint and the agent starts.
-3. You watch, play or do something else. The task says what it is doing.
-4. The task becomes ready and shows its proof: pictures, checks and changes.
-5. You play it. Then you accept, ask for a change, or go back.
+1. You select something, or nothing, and write in the prompt of your AI tool what should change. You press Enter.
+2. Before the first change, the app records a checkpoint.
+3. You watch, play or do something else. The tool shows in its own terminal what it does, and the changes get yellow dots.
+4. The changes are ready to check, with their proof: pictures, checks and files.
+5. You play it. Then you accept, ask for a change in the prompt, or go back.
 
 Proof says who measured it. "The app ran 24 tests" and "the agent says it works"
 look different.
@@ -762,7 +793,8 @@ look different.
 | Checkpoints | See and return to an earlier state | Go back |
 | MCP server | See what is connected and what it did | End a connection |
 | AI tools, in the settings | Choose the AI tool for new tasks | Choose one |
-| Background work | See background work and messages | Answer or stop |
+| Background work | See background work and messages | Show or stop |
+| A model to look at | Check a model that a tool made | Put it in the game, or throw it away |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
@@ -775,7 +807,7 @@ look different.
 | New Bevy version | Move the project step by step | Use this, or stop |
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
-| Share the game | Make a finished game for others | Share |
+| Export the game | Make a finished game for others | Export |
 | Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
 | Update | Read what a new version changes, and install it, wait or skip it | The button in the bar opens it. The app never opens it by itself |
 
@@ -819,14 +851,15 @@ look different.
 | Name | Meaning |
 | --- | --- |
 | Project | A folder with a Cargo game |
-| Task | One goal given to an agent, with its result |
+| Task | One goal that you gave an agent in its prompt, with its result |
 | Proof | What shows that a task worked |
 | Scene | A saved arrangement of entities |
 | Template | A thing whose copies follow its changes |
 | Add-on | A Rust crate that adds something to a game |
 | Play | Run the game from the editor |
 | Checkpoint | A saved state of the whole project |
-| AI session | One vendor CLI running in the terminal |
+| AI session | One vendor CLI running in the Agent panel |
+| Export | Make a finished game for others |
 
 ## Before a screen is finished
 

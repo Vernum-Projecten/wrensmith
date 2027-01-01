@@ -649,7 +649,8 @@ Blender add-on ([ADR 0006](adr/0006-blender-as-a-separate-process.md)).
 
 ### Tasks and proof
 
-A task joins a goal, an AI session, the checkpoint before it and the proof after it.
+A task joins a goal, an AI session, the checkpoint before it and the proof after it. The person gives the goal in the
+prompt of the AI tool, and the app has no text field of its own for an AI ([ADR 0057](adr/0057-places-at-the-left.md)).
 The app gathers proof itself where it can: it runs the build and tests, takes the
 pictures and lists the changes. A statement by the agent is kept apart from what the
 app measured. Tasks are stored under `.wrensmith/`.

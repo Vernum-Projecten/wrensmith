@@ -4,7 +4,8 @@
 # 0057: Each kind of work has its own place, in a bar at the left
 
 Status: accepted, 2027-01-01. Replaces points 1, 3 and 6 of [ADR 0033](0033-open-what-you-change.md), and the mixer in
-its point 4.
+its point 4. Its point 10 replaces the message box of [ADR 0017](0017-full-editor.md) and
+[ADR 0018](0018-code-editor.md).
 
 ## Context
 
@@ -46,8 +47,17 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
    A cog at the far top right has a menu with the settings, the look, the text size and the layout.
 9. **In a window that is too narrow** the bars give way to one button at the top with the name of the place. Its menu
    has all of them. When only the height is too small, the last places go behind "…" in the bar.
+10. **Wrensmith has no text field of its own for an AI.** The Agent panel is the real terminal of the unmodified tool
+    ([ADR 0003](0003-run-vendor-clis.md)), with nothing of ours in it. A button that asks says "Ask about this…". It
+    puts a prepared text with the place or the problem into the prompt of the tool and shows the panel, and the person
+    reads it, goes on typing and presses Enter. Without a tool on the computer such a button is not there. One line
+    above the terminal says what goes along with the prompt, and has a button that leaves it out.
 
 ## Consequences
+
+- The message box beside a selection, the window to make a model, and every button that wrote or answered for the
+  person are gone. They would have been a second way to talk to a tool, without its commands, history and permission
+  questions.
 
 - Terrain as a tool of the 3D view, Create, Add and the command palette stay as ADR 0033 says.
 - The app keeps one layout for each project now. It needs one for each place in it. A project from an older version

@@ -50,7 +50,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
-| Share the game… | | SHP-1, SHP-4 | 2 for your own system, 3 for the others |
+| Export the game… | | SHP-1, SHP-4 | 2 for your own system, 3 for the others |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
@@ -93,7 +93,7 @@ search field is built, and the groups with pictures come in 0.3.0.
 | Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
 | Component to the selection… | SCN-8 | 1 |
-| Describe it to the agent… | TSK-1 | 1 |
+| Ask the agent…, which shows the Agent panel. Only with an AI tool | TSK-1 | 1 |
 | Template, New template from the selection | SCN-11 | 2 |
 | Collision shape | SCN-24 | 2 |
 | Sky, fog and time of day | SCN-25 | 2 |
@@ -144,6 +144,8 @@ contrast under Theme, the three sizes under Text size, the layouts under Layout,
 
 ## Only in the command palette
 
+A text that you type in the palette never goes to an AI tool.
+
 These commands have no menu item, because a menu with all of them would be too long. The palette
 shows them with their keys. They come with the first panel.
 
@@ -180,7 +182,7 @@ the terminal. The same commands are in its right-click menu.
 | Forget the lines above | `Command+K` | `Ctrl+Shift+K` |
 | A page up or down, the oldest and the newest line | `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | The same |
 
-In the terminal these win over Find in the project, Group and Ask about the selection.
+In the terminal these win over Find in the project, Group and Ask about this.
 
 ## Game
 
@@ -207,12 +209,12 @@ that it would start has no camera, and the view then offers to add one.
 
 | Item | For | Phase |
 | --- | --- | --- |
-| New task… | TSK-1 | 1 |
-| Ask about the selection… (`Mod+K`) | CTL-1 | 1 |
+| New session, with a tool of the settings or another one | TSK-1 | 1 |
+| Ask about this… (`Mod+K`). It fills the prompt of the tool, and you press Enter | CTL-1 | 1 |
 | All tasks | TSK-2 | 1 |
 | Show the proof | TSK-6 | 1 |
-| Accept, Ask for a change…, Go back | TSK-5 | 1 |
-| Stop | TSK-4 | 1 |
+| Accept, Ask about this…, Go back | TSK-5 | 1 |
+| Stop, which ends the access of the session to the scene at once | TSK-4 | 1 |
 | Try several versions… | TSK-11 | 4 |
 | AI tools… (a page of the settings), What AI may do… (at the MCP server) | AI-12, AI-14 | 1 |
 
@@ -239,7 +241,7 @@ Commit… leads to the place Git, here and in that menu. Planned for 0.4.0.
 | Item | For | Phase |
 | --- | --- | --- |
 | Check this computer | PRJ-3 | 1, in the app |
-| New terminal, your own shell in the folder of the project | AI-1 | 1, with 0.5.0 |
+| New terminal, your own shell in the folder of the project | DSK-17 | 1, with 0.5.0 |
 | MCP server | AI-13 | 1 |
 | Missing files… | AST-3 | 1 |
 | Open in Blender | BLN-1 | 2 |

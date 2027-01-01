@@ -88,6 +88,7 @@ far, and will sometimes need help.
 | DSK-14 | Should | Open a project from the file manager, also when the app already runs. |
 | DSK-15 | Must | Change the size of the whole interface with one setting, including code, differences and the terminal. |
 | DSK-16 | Must | Prepare a problem report with version, system and log, show all of it, and send nothing by itself. |
+| DSK-17 | Should | Open the person's own shell in the folder of the project, in a panel at the bottom, only in a project that the person trusts. |
 
 ### Saving and recovery
 
@@ -107,11 +108,11 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| TSK-1 | Must | Start a task from a written goal, with the project, scene and selection as context. |
-| TSK-2 | Must | Show each task as working, waiting for you, ready to check, accepted or failed. |
-| TSK-3 | Must | Tell the user when a task needs an answer or is ready. |
-| TSK-4 | Must | Stop a task at any moment. |
-| TSK-5 | Must | Accept a result, ask for a change, or go back to the checkpoint before it. |
+| TSK-1 | Must | Give the AI tool a goal in its own prompt, with the project, scene and selection as context. The person sends it, and the app never does. |
+| TSK-2 | Must | Show for each task whether it is ready to check, accepted or taken back, and "working" or "waiting for you" only when the tool says so. |
+| TSK-3 | Must | Tell the user when the tool says that it waits, and when changes are ready to check. |
+| TSK-4 | Must | End the access of an AI session to the scene and the game at once, at any moment. What it did stays and can be undone. |
+| TSK-5 | Must | Accept a result, ask for a change in the prompt of the tool, or go back to the checkpoint before it. |
 | TSK-6 | Must | Collect the proof of a task: pictures of the game, build and test results, changed files and scene changes. |
 | TSK-7 | Must | Mark proof that the app measured itself apart from what the agent claims. |
 | TSK-8 | Should | Compare before and after, as pictures and by playing both. |
@@ -125,7 +126,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Select one or more things, or click a place where nothing stands, and write to the agent in a message box beside it, with the selection or the place attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
+| CTL-1 | Must | Select one or more things, or click a place where nothing stands, and the AI tool knows it with the next prompt. The user sees what goes along and can leave it out. "Ask about this" puts a short reference into the prompt of the tool and never sends it. This works in the 3D view, the scene tree, the assets, the inspector, the code and the problems, while editing and while playing. The app has no text field of its own for an AI. |
 | CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
 | CTL-4 | Must | Open the code behind a thing. |
@@ -277,10 +278,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-6 | Must | Work fully with no AI installed. |
 | AI-7 | Must | Let users add any AI tool that runs in a terminal, with a small text file and without a new version of the app. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
-| AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
+| AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop that works at once. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
 | AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
-| AI-12 | Must | Treat all AI tools the same. One page in the settings shows each tool's state and chooses the one for new tasks. No fixed part of the window names a vendor. |
+| AI-12 | Must | Treat all AI tools the same. One page in the settings shows each tool's state and chooses the one for new tasks. No fixed part of the window and no button that asks names a vendor. |
 | AI-13 | Must | Show the state of the MCP server with one button in the status bar. The button also says how many connections there are. It opens the panel with the connections, and offers to start the server again or stop it. |
 | AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
 | AI-15 | Should | Connect another program to the MCP server. |

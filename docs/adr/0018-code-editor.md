@@ -5,6 +5,7 @@
 
 Status: accepted, 2026-12-29. Changes one consequence of
 [ADR 0001](0001-scope.md), which declined a built-in code editor.
+[ADR 0057](0057-places-at-the-left.md) replaces the message box of point 4: you write in the prompt of the tool itself.
 
 ## Context
 
