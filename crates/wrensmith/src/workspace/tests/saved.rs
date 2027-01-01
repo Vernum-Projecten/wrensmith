@@ -3,6 +3,10 @@
 
 //! Layouts that are saved, named, used and deleted.
 
+use std::time::{Duration, Instant};
+
+use wrensmith_project::window_place::{WindowFile, WindowOwner};
+
 use super::*;
 
 #[gpui_kit::test]
@@ -156,14 +160,49 @@ fn the_end_of_the_app_waits_for_a_named_layout(cx: &mut TestAppContext) {
     let workspace = workspace(cx);
     cx.update_window(window, |_, window, cx| {
         workspace.update(cx, |it, cx| it.save_as("Mine".into(), window, cx));
-        let rest = layouts::save_the_rest(cx).unwrap();
-        let limit = std::time::Duration::from_secs(5);
-        let done = cx.foreground_executor().block_with_timeout(limit, rest);
-        assert!(done.is_ok());
+        layouts::save_the_rest(cx).unwrap()();
     })
     .unwrap();
     let files = LayoutFiles::new(&folders(around.path()));
     assert_eq!(files.read_named().unwrap()[0].name, "Mine");
+}
+
+/// Nothing that a person chose last gets lost, also when every background thread of GPUI waits for a disk.
+#[gpui_kit::test]
+fn the_end_of_the_app_saves_everything_without_a_background_thread(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    act(window, toggle("agent"), cx);
+    resize_window(window, 1111., 777., cx);
+    cx.executor().set_block_on_ticks(0..=0);
+    cx.update(|cx| cx.dispatch_action(&crate::theme::Dark));
+    let settings = around.path().join("settings/settings.toml");
+    let project = ProjectRoot::open(project(around.path())).unwrap();
+    let places = WindowFile::new(&folders(around.path()));
+    let layouts = LayoutFiles::new(&folders(around.path()));
+    let owner = owner(around.path());
+    // Windows can refuse to read a file while another one takes its place.
+    let missing = || {
+        let text = fs::read_to_string(&settings).unwrap_or_default();
+        let places = places.read().unwrap_or_default();
+        let place = places.get(WindowOwner::Project(&project));
+        let is_wide = place.is_some_and(|place| place.bounds.width() > 1110.);
+        let layout = layouts.read(&owner).ok().flatten();
+        let is_there = [
+            ("the theme", text.contains("theme = \"dark\"")),
+            ("the place", is_wide),
+            ("the layout", layout.is_some()),
+        ];
+        let missing = is_there.into_iter().filter(|(_, is_there)| !is_there);
+        missing.map(|(what, _)| what).collect::<Vec<_>>()
+    };
+    assert_eq!(missing(), ["the theme", "the place", "the layout"]);
+    cx.quit();
+    let end = Instant::now() + Duration::from_secs(20);
+    while !missing().is_empty() && Instant::now() < end {
+        std::thread::yield_now();
+    }
+    assert_eq!(missing(), [""; 0]);
 }
 
 #[gpui_kit::test]

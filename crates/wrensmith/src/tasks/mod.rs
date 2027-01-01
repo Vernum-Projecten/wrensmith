@@ -27,6 +27,9 @@ pub(crate) fn keep(task: Task<()>, cx: &mut App) {
     kept.push(task);
 }
 
+/// What a part of the app still has to do when the app ends.
+pub(crate) type LastWork = Box<dyn FnOnce() + Send>;
+
 /// Does work that can wait for a disk, on a thread of its own.
 ///
 /// A network disk that is away can hold a question for minutes, and nothing ends it earlier. The
