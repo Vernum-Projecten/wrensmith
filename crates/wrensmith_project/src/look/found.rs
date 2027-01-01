@@ -46,6 +46,8 @@ pub enum Found {
         /// The folder of the workspace.
         workspace: Foreign<PathBuf>,
     },
+    /// No game was found, and the `Cargo.toml` of this package could not be used. So it can be there.
+    Unread(FileProblem),
     /// It is a Cargo project without a game.
     NoGame(NoGame),
     /// One package is the game.
@@ -210,12 +212,20 @@ fn choose(
         return Found::Game(Box::new(game.clone()));
     }
     let mut games: Vec<Game> = games.into_iter().map(|(_, game)| game).collect();
+    let unread = members.problems.iter().find(|problem| {
+        // What is not there, or not in the project, was no file to read.
+        !matches!(
+            problem.kind,
+            FileProblemKind::Missing | FileProblemKind::Outside
+        )
+    });
     match (games.pop(), games.is_empty()) {
         (Some(game), true) => Found::Game(Box::new(game)),
         (Some(game), false) => {
             games.push(game);
             Found::Several(games)
         }
+        (None, _) if let Some(problem) = unread => Found::Unread(problem.clone()),
         (None, _) if without_program => Found::NoGame(NoGame::WithoutProgram),
         (None, _) => Found::NoGame(NoGame::WithoutBevy),
     }

@@ -56,7 +56,8 @@ pub enum FileProblemKind {
         /// What the library for the format says, in English.
         message: Foreign<String>,
     },
-    /// The system does not let us read it.
+    /// The system does not let us read it. It is [`ResourceBusy`](io::ErrorKind::ResourceBusy) while another
+    /// program on Windows, such as a virus scanner, has it open for itself.
     #[error("the system says: {0}")]
     Unreadable(io::ErrorKind),
 }
@@ -162,7 +163,17 @@ pub(crate) fn bytes_above(
 }
 
 fn bytes_at(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, FileProblemKind> {
-    let unreadable = |error: io::Error| FileProblemKind::Unreadable(error.kind());
+    let unreadable = |error: io::Error| {
+        // NOTE: Microsoft, System Error Codes; 32 is a sharing violation and 33 a lock violation. Rust has no
+        // word for them.
+        let is_in_use = cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33));
+        let kind = if is_in_use {
+            io::ErrorKind::ResourceBusy
+        } else {
+            error.kind()
+        };
+        FileProblemKind::Unreadable(kind)
+    };
     match path.metadata() {
         Err(error)
             if matches!(

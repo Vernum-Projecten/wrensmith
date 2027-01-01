@@ -548,6 +548,79 @@ fn a_project_cannot_keep_us_busy() -> Outcome {
     Ok(())
 }
 
+/// A game can use Bevy through another package, and nobody knows that while its file cannot be used.
+#[test]
+fn a_package_that_cannot_be_read_is_named_when_no_game_is_found() -> Outcome {
+    let game = package("game", "[dependencies]\nrules = { path = \"../rules\" }");
+    let rules = package("rules", "[dependencies]\nbevy = \"0.20\"");
+    let project = Project::new(&[
+        ("Cargo.toml", "[workspace]\nmembers = [\"game\"]"),
+        ("game/Cargo.toml", &game),
+        ("game/src/main.rs", ""),
+        ("rules/Cargo.toml", &rules),
+        ("rules/src/lib.rs", ""),
+    ])?;
+    assert!(matches!(project.look()?.found, Found::Game(_)));
+    let file = project.folder().join("rules/Cargo.toml");
+    let closed = Closed::new(&file)?;
+    let Found::Unread(problem) = project.look()?.found else {
+        return Err("nobody said which file it is".into());
+    };
+    assert_eq!(problem.file.raw(), Path::new("rules/Cargo.toml"));
+    let kind = if cfg!(windows) {
+        std::io::ErrorKind::ResourceBusy
+    } else {
+        std::io::ErrorKind::PermissionDenied
+    };
+    assert_eq!(problem.kind, FileProblemKind::Unreadable(kind));
+    drop(closed);
+    assert!(matches!(project.look()?.found, Found::Game(_)));
+    fs::write(&file, "[package\n")?;
+    let found = project.look()?.found;
+    assert!(
+        matches!(&found, Found::Unread(problem) if matches!(problem.kind, FileProblemKind::Syntax { .. })),
+        "{found:?}"
+    );
+    Ok(())
+}
+
+/// A file that nobody can read for as long as this is there.
+struct Closed {
+    #[cfg(unix)]
+    file: PathBuf,
+    #[cfg(windows)]
+    _held: fs::File,
+}
+
+impl Closed {
+    #[cfg(unix)]
+    fn new(file: &Path) -> std::io::Result<Self> {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(file, fs::Permissions::from_mode(0o000))?;
+        Ok(Self { file: file.into() })
+    }
+
+    /// As a virus scanner does it.
+    #[cfg(windows)]
+    fn new(file: &Path) -> std::io::Result<Self> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let held = fs::File::options().read(true).share_mode(0).open(file)?;
+        Ok(Self { _held: held })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Closed {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        // The test that reads it afterwards notices when this fails.
+        drop(fs::set_permissions(
+            &self.file,
+            fs::Permissions::from_mode(0o644),
+        ));
+    }
+}
+
 /// A busy computer can end the look at any step. Then a good game is never one that does not use Bevy.
 #[test]
 fn a_look_that_is_cut_off_anywhere_says_that_it_was_late() -> Outcome {

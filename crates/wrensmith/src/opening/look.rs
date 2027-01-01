@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::SharedString;
 use wrensmith_project::create::Created;
-use wrensmith_project::look::{FileProblemKind, Game, Look, Support, look_while};
+use wrensmith_project::look::{FileProblem, FileProblemKind, Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 use wrensmith_project::trust::{
     AskBecause, GitTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
@@ -146,7 +146,15 @@ pub(super) fn look(
         look::Found::Broken(FileProblemKind::Unreadable(_)) if is_closed(folder) => {
             return Some(Err(Refusal::NoAccess));
         }
-        look::Found::Broken(kind) => return Some(Err(Refusal::Broken(kind.clone()))),
+        look::Found::Broken(kind) => {
+            return Some(Err(Refusal::of_a_manifest(FileProblem {
+                file: PathBuf::from("Cargo.toml").into(),
+                kind: kind.clone(),
+            })));
+        }
+        look::Found::Unread(problem) => {
+            return Some(Err(Refusal::of_a_manifest(problem.clone())));
+        }
         look::Found::PartOf { workspace } => {
             return Some(Err(Refusal::PartOf(workspace.clone())));
         }

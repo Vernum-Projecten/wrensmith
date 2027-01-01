@@ -763,6 +763,7 @@ file_problem:
   # The message comes from the reader of the file and is in English.
   syntax: "mistake in line %{line}: %{message}"
   unreadable: "it cannot be read (%{reason})"
+  in_use: "another program has it open"
   unusable: "it cannot be used"
 
 # The dialog while a folder is being opened.
@@ -788,6 +789,8 @@ opening:
     missing: "“%{name}” cannot be opened"
     no_game: "There is no Bevy game in “%{name}”"
     broken: "The Cargo.toml of “%{name}” cannot be used"
+    broken_part: "A Cargo.toml in “%{name}” cannot be used"
+    not_read: "Wrensmith could not read a file of “%{name}”"
     part_of: "“%{name}” belongs to a workspace"
     too_long: "Wrensmith could not look at all of “%{name}” yet"
     too_much: "There is too much in “%{name}” to look at all of it"
@@ -800,6 +803,8 @@ opening:
   no_access: "Wrensmith may not read this folder. Check who may read it, and look again."
   no_cargo_project: "The folder has no Cargo.toml, so it is no Rust project. Choose the folder that has that file."
   broken: "Repair this file, and look again: %{reason}."
+  # Before it stands the name of the file, and why.
+  not_read: "%{problem}. A virus scanner or another program can do that for a moment, so look again. If this message stays, check that you may read the file."
   part_of: "Cargo builds it together with the workspace in %{folder}. Open that folder to work on it."
   without_bevy: "It is a Rust project, and it does not use Bevy."
   # Nothing is broken. The next look gets twice the time.

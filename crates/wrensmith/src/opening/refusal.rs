@@ -3,7 +3,8 @@
 
 //! Why a folder does not open, and what a person can do about it.
 
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, SharedString};
 use wrensmith_project::look::{
@@ -23,8 +24,10 @@ pub(super) enum Refusal {
     NotAFolder,
     NoAccess,
     NoCargoProject,
-    /// Its `Cargo.toml` cannot be used.
-    Broken(FileProblemKind),
+    /// Its `Cargo.toml`, or that of a package in it, cannot be used.
+    Broken(FileProblem),
+    /// The system did not let the app read that file, which can be so for a moment only.
+    NotRead(FileProblem),
     /// It belongs to a workspace higher up.
     PartOf(Foreign<PathBuf>),
     NoGame(NoGame),
@@ -56,6 +59,13 @@ pub(super) enum Way {
 }
 
 impl Refusal {
+    pub(super) const fn of_a_manifest(problem: FileProblem) -> Self {
+        match problem.kind {
+            FileProblemKind::Unreadable(_) => Self::NotRead(problem),
+            _ => Self::Broken(problem),
+        }
+    }
+
     pub(super) fn title(&self, name: &str) -> SharedString {
         let named = |text: Text| text.with(&[("name", name)]);
         match self {
@@ -63,7 +73,11 @@ impl Refusal {
                 named(Text::new("opening.title.missing"))
             }
             Self::NoCargoProject | Self::NoGame(_) => named(Text::new("opening.title.no_game")),
-            Self::Broken(_) => named(Text::new("opening.title.broken")),
+            Self::Broken(problem) if is_of_the_project(problem) => {
+                named(Text::new("opening.title.broken"))
+            }
+            Self::Broken(_) => named(Text::new("opening.title.broken_part")),
+            Self::NotRead(_) => named(Text::new("opening.title.not_read")),
             Self::PartOf(_) => named(Text::new("opening.title.part_of")),
             Self::TookTooLong => named(Text::new("opening.title.too_long")),
             Self::TooMuch => named(Text::new("opening.title.too_much")),
@@ -81,8 +95,16 @@ impl Refusal {
             Self::NotAFolder => Text::new("opening.not_a_folder").into(),
             Self::NoAccess => Text::new("opening.no_access").into(),
             Self::NoCargoProject => Text::new("opening.no_cargo_project").into(),
-            Self::Broken(kind) => {
-                Text::new("opening.broken").with(&[("reason", &file_problem(kind))])
+            Self::Broken(problem) => {
+                let reason = if is_of_the_project(problem) {
+                    file_problem(&problem.kind)
+                } else {
+                    file_with_problem(problem)
+                };
+                Text::new("opening.broken").with(&[("reason", &reason)])
+            }
+            Self::NotRead(problem) => {
+                Text::new("opening.not_read").with(&[("problem", &file_with_problem(problem))])
             }
             Self::PartOf(workspace) => Text::new("opening.part_of")
                 .with(&[("folder", &projects::folder_words(workspace.raw(), cx))]),
@@ -109,6 +131,7 @@ impl Refusal {
             }
             Self::OtherBevy(_) | Self::NoHome | Self::NoPrograms | Self::NoDialog => None,
             Self::Broken(_)
+            | Self::NotRead(_)
             | Self::NoAccess
             | Self::DiskMissing
             | Self::NoWindow
@@ -128,6 +151,11 @@ impl Refusal {
             Self::Gone | Self::DiskMissing | Self::NotAFolder | Self::NoCargoProject
         )
     }
+}
+
+/// Whether the title names the file already.
+fn is_of_the_project(problem: &FileProblem) -> bool {
+    problem.file.raw() == Path::new("Cargo.toml")
 }
 
 fn other_bevy(used: &BevyInUse) -> SharedString {
@@ -159,6 +187,9 @@ pub(super) fn file_problem(kind: &FileProblemKind) -> SharedString {
             ("line", &line.to_string()),
             ("message", &message.to_string()),
         ]),
+        FileProblemKind::Unreadable(io::ErrorKind::ResourceBusy) => {
+            Text::new("file_problem.in_use").into()
+        }
         FileProblemKind::Unreadable(reason) => {
             Text::new("file_problem.unreadable").with(&[("reason", &reason.to_string())])
         }
