@@ -61,6 +61,21 @@ fn a_scene_is_saved_and_undo_comes_back_to_it() -> Outcome {
     Ok(())
 }
 
+/// The game can lack a type for a while, such as when it does not compile.
+#[test]
+fn what_nobody_knows_is_saved_as_it_was() -> Outcome {
+    let unknown = "village::Gone { name: \"a\", deep: village::Old::<f32>(1, 0x02) } // kept\n\
+                   bevy_transform::components::transform::Transform { spin: 3.0 }\n\
+                   bevy_camera::visibility::Visibility::Ghost\n";
+    let text = format!("{TEXT}{unknown}");
+    let place = Place::with(&text)?;
+    let app = place.start()?;
+    size(&app, "2")?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, text.replacen('1', "2", 1));
+    Ok(())
+}
+
 #[test]
 fn a_file_that_changed_outside_is_read_again_as_a_step() -> Outcome {
     let place = Place::with(TEXT)?;
