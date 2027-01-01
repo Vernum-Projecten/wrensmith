@@ -235,8 +235,7 @@ The project is large, so everyone has to find their way without a search.
   tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
 - The temporary folders of all tests stand in one folder: `/tmp/wrensmith-<your number>` on macOS and Linux, and
   `%TEMP%\wrensmith` on Windows. A test removes its own, also when it fails. One that is killed leaves it, so you can
-  delete the whole folder when no test runs. CI fails when tests that passed leave something there
-  (`scripts/checks/left-behind.sh`).
+  delete the whole folder when no test runs.
 - A test that hangs is ended after five minutes and shows what it wrote. The limit is in
   `.config/nextest.toml`, and a test that waits for something has a shorter one of its own.
 - The run at night sets `PROPTEST_CASES`, and that is stronger than the number that a test gives. So a random

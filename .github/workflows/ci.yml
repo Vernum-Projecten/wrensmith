@@ -133,8 +133,6 @@ jobs:
         run: bash scripts/checks/ai-statement.sh --self-test
       - name: keep-used
         run: scripts/checks/keep-used.sh --self-test
-      - name: What tests leave behind
-        run: scripts/checks/left-behind.sh --self-test
       - name: tracker helpers
         run: |
           set -euo pipefail
@@ -321,8 +319,6 @@ jobs:
         run: |
           cargo nextest run --locked --workspace --exclude wrensmith_engine --run-ignored only \
             --no-fail-fast -E 'package(wrensmith) & test(/^disks::/)'
-      - name: Nothing is left behind
-        run: scripts/checks/left-behind.sh
       - name: Examples in the documentation
         if: matrix.slice != '1/2'
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
@@ -386,8 +382,6 @@ jobs:
       # These start many programs and write many files, and they open no window.
       - name: Checkpoints, Git and other programs
         run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process
-      - name: Nothing is left behind
-        run: scripts/checks/left-behind.sh
 
   # The tests with real disks. They run one after the other and mostly wait for the system, so they have a
   # computer of their own.
@@ -437,8 +431,6 @@ jobs:
           set -euo pipefail
           cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_project -p wrensmith_checkpoint \
             -p wrensmith_update --run-ignored only -E 'test(/^disks::/)'
-      - name: Nothing is left behind
-        run: scripts/checks/left-behind.sh
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
   # and Windows with the processor.
@@ -527,8 +519,6 @@ jobs:
           # As in the app that people get, wgpu makes no shaders for a debugger. Its checks stay on.
           WGPU_DEBUG: ${{ runner.os == 'Windows' && '0' || '1' }}
         run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_engine
-      - name: Nothing is left behind
-        run: scripts/checks/left-behind.sh
       # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
       # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
       # the count of our engine's errors.

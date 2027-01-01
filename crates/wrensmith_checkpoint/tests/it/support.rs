@@ -29,6 +29,7 @@ pub(crate) enum There {
 pub(crate) struct World {
     around: PathBuf,
     /// Removes the folder, unless another program made it.
+    #[cfg_attr(windows, expect(dead_code, reason = "it only has to live"))]
     own: Option<tempfile::TempDir>,
 }
 
