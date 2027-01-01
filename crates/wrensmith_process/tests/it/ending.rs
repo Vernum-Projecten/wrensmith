@@ -160,8 +160,17 @@ fn a_file_that_another_program_holds_can_be_tried_again() -> Answer {
     let programs = app.open()?;
     let file = app.path("tool.exe");
     std::fs::copy(r"C:\Windows\System32\whoami.exe", &file)?;
-    let mut alone = std::fs::File::options();
-    let alone = alone.write(true).share_mode(0).open(&file)?;
+    // The virus scanner of Windows may still read the new file.
+    let begun = std::time::Instant::now();
+    let alone = loop {
+        let mut alone = std::fs::File::options();
+        match alone.write(true).share_mode(0).open(&file) {
+            Err(_) if begun.elapsed() < Duration::from_secs(20) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            opened => break opened?,
+        }
+    };
     let started = programs.start(app.start(&file)?);
     assert!(
         matches!(started, Err(StartError::NoAnswer(_))),
@@ -170,8 +179,9 @@ fn a_file_that_another_program_holds_can_be_tried_again() -> Answer {
     drop(alone);
     drop(programs.start(app.start(&file)?)?);
 
-    std::fs::write(&file, "no program")?;
-    let started = programs.start(app.start(&file)?);
+    let broken = app.path("broken.exe");
+    std::fs::write(&broken, "no program")?;
+    let started = programs.start(app.start(&broken)?);
     assert!(
         matches!(started, Err(StartError::DidNotStart { .. })),
         "{started:?}"
