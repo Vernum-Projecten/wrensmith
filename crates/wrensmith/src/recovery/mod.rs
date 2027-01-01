@@ -74,19 +74,19 @@ fn message(ends: Vec<BadEnd>) -> Message {
     let is_sure = !sure.is_empty() || unsure.is_empty();
     let mut lines = Vec::new();
     if is_lost && is_sure {
-        lines.push(lost_work("stopped.lost.scenes", &sure));
+        lines.push(lost_work(Text::new("stopped.lost.scenes"), &sure));
         lines.push(words(Text::new("stopped.lost.what_to_do")));
     }
     if !unsure.is_empty() {
-        lines.push(lost_work("stopped.lost.unsure", &unsure));
+        lines.push(lost_work(Text::new("stopped.lost.unsure"), &unsure));
     }
     lines.push(words(text));
     let title: Words = if crashes == 0 && is_lost {
-        words(Text::new(if is_sure {
-            "stopped.lost.title"
+        words(if is_sure {
+            Text::new("stopped.lost.title")
         } else {
-            "stopped.lost.maybe_title"
-        }))
+            Text::new("stopped.lost.maybe_title")
+        })
     } else if crashes == 0 {
         words(Text::new("stopped.earlier_part"))
     } else {
@@ -114,7 +114,7 @@ fn name(file: &str) -> String {
 }
 
 /// Names the scenes with such work.
-fn lost_work(text: &'static str, lost: &[&LostWork]) -> Words {
+fn lost_work(text: Text, lost: &[&LostWork]) -> Words {
     let mut names: Vec<_> = lost.iter().map(|lost| name(&lost.file)).collect();
     if names.is_empty() {
         return words(Text::new("stopped.lost.unnamed"));
@@ -128,7 +128,7 @@ fn lost_work(text: &'static str, lost: &[&LostWork]) -> Words {
                 .count(more, &[("names", &names)])
                 .to_string();
         }
-        Text::new(text).with(&[("names", &names)])
+        text.with(&[("names", &names)])
     })
 }
 
