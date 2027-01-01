@@ -164,15 +164,16 @@ impl Running {
     /// Puts work in the list when it still goes on after a while. What is done before that leaves no trace.
     pub(crate) fn begin_unseen(begin: Begin, now: Now, cx: &mut App) -> Self {
         let running = Self::unlisted(begin, now, cx);
-        let job = running.0.downgrade();
+        let (job, work) = (running.0.downgrade(), the(cx).downgrade());
         cx.spawn(async move |cx| {
             cx.background_executor().timer(LATE).await;
-            cx.update(|cx| {
+            // Fails when the app ended meanwhile.
+            drop(work.update(cx, |work, cx| {
                 // Somebody can have put it there already.
                 if let Some(job) = job.upgrade().filter(|job| !job.read(cx).is_listed) {
-                    the(cx).update(cx, |work, cx| work.add(&job, cx));
+                    work.add(&job, cx);
                 }
-            });
+            }));
         })
         .detach();
         running

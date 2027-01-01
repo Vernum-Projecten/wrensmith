@@ -191,3 +191,16 @@ fn what_is_done_at_once_leaves_no_trace(cx: &mut TestAppContext) {
     fail(failing, cx);
     assert_eq!(titles(cx).1, ["failed", "stopped"]);
 }
+
+/// The app can end in the seconds before late work comes into the list.
+#[gpui_kit::test]
+fn work_that_goes_on_while_the_app_ends_does_no_harm(cx: &mut TestAppContext) {
+    let executor = cx.executor();
+    let app = cx.new_app();
+    let running = app.update(|cx| Running::begin_unseen(describe("work"), now("begins"), cx));
+    app.update(|_| drop(running));
+    app.quit();
+    drop(app);
+    executor.advance_clock(LATE * 2);
+    executor.run_until_parked();
+}
