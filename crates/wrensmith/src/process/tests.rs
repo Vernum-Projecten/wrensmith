@@ -64,6 +64,8 @@ fn start_with(
 ) -> AnyWindowHandle {
     // A second start and the log work on threads of their own.
     cx.executor().allow_parking();
+    // GPUI draws by chance how many steps the end of the app waits, and a few are too short for a save.
+    cx.executor().set_block_on_ticks(1000..=1000);
     let arguments = arguments.iter().map(OsString::from);
     let Beginning::First(begun) = begin(Some(&folders(around)), arguments) else {
         panic!("another app has this folder");

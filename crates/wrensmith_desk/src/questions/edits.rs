@@ -1,0 +1,189 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Commands on the scenes that are open, and the ways back and on.
+
+use std::task::{Poll, Waker};
+
+use tracing::warn;
+use wrensmith_link::Trouble;
+use wrensmith_link::message::{
+    CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
+    SceneText, StepNumber, Text, ValueInside,
+};
+use wrensmith_scene::{
+    Broken, Command, CommandError, Done, EditError, FoundValues, MissingValue, OpenScene,
+};
+
+use super::words;
+use crate::ask::Reply;
+use crate::room::Room;
+use crate::view::Values;
+
+/// The most values that the engine works out at once.
+const MOST_VALUES: usize = 10_000;
+
+/// A command, with what is known for it by now.
+#[derive(Debug)]
+pub(super) struct Editing {
+    scene: PathInProject,
+    command: Command,
+    found: FoundValues,
+    reply: Reply<SceneEdited>,
+}
+
+/// A command that waits for whole values from the engine.
+#[derive(Debug)]
+pub(super) struct Asking {
+    editing: Editing,
+    missing: Vec<MissingValue>,
+    values: Values,
+}
+
+impl Editing {
+    pub(super) fn new(scene: PathInProject, command: Command, reply: Reply<SceneEdited>) -> Self {
+        Self {
+            scene,
+            command,
+            found: FoundValues::default(),
+            reply,
+        }
+    }
+
+    /// Carries out the command. Returns it when it needs values that only the engine knows.
+    pub(super) fn run(self, room: &mut Room) -> Option<Asking> {
+        let outcome = room.edit(&self.scene, |opened| {
+            let done = opened.scene.run_knowing(&self.command, &self.found)?;
+            Ok::<_, CommandError>((answer(&opened.scene, &done), done))
+        });
+        let error = match outcome {
+            None => {
+                self.reply.refuse(Refusal::SceneNotOpen);
+                return None;
+            }
+            Some(Ok(edited)) => {
+                self.reply.give(edited);
+                return None;
+            }
+            Some(Err(error)) => error,
+        };
+        if matches!(error.reason, EditError::ValueNotWritten(_)) {
+            let opened = room.scenes.get_mut(&self.scene);
+            let mut missing = opened.map_or_else(Vec::new, |opened| {
+                opened.scene.missing_values(&self.command, &self.found)
+            });
+            missing.truncate(MOST_VALUES);
+            if !missing.is_empty() {
+                return self.ask(room, missing, error.edit);
+            }
+        }
+        self.reply.refuse(words::refused(&error));
+        None
+    }
+
+    fn ask(self, room: &Room, missing: Vec<MissingValue>, edit: usize) -> Option<Asking> {
+        let values = missing.iter().map(to_message).collect();
+        let Some(values) = room.view.complete(CompleteValues { values }) else {
+            self.reply.refuse(view_has_to_run(edit));
+            return None;
+        };
+        Some(Asking {
+            editing: self,
+            missing,
+            values,
+        })
+    }
+}
+
+impl Asking {
+    /// Goes on when the engine has answered. Returns this again while it works.
+    pub(super) fn look(mut self, room: &mut Room, bell: &Waker) -> Option<Self> {
+        if self.editing.reply.is_cancelled() {
+            return None;
+        }
+        match self.values.look(bell) {
+            Poll::Pending => Some(self),
+            Poll::Ready(Ok(completed)) => {
+                let mut editing = self.editing;
+                // A value without an answer is not known, so each round knows more.
+                let mut wholes = whole_texts(completed);
+                for missing in self.missing {
+                    editing.found.add(missing, wholes.next().flatten());
+                }
+                editing.run(room)
+            }
+            Poll::Ready(Err(error)) => {
+                warn!(%error, "the engine does not complete a value");
+                self.editing.reply.refuse(view_has_to_run(0));
+                None
+            }
+        }
+    }
+}
+
+fn whole_texts(completed: CompletedValues) -> impl Iterator<Item = Option<String>> {
+    let values = completed.values.into_iter();
+    values.map(|value| value.map(SceneText::into_string))
+}
+
+fn to_message(missing: &MissingValue) -> ValueInside {
+    ValueInside {
+        parts: missing
+            .parts
+            .iter()
+            .map(|part| part.as_str().into())
+            .collect(),
+        field: missing.field.to_string().into(),
+        outer: words::count(missing.outer),
+        value: missing.value.as_str().into(),
+    }
+}
+
+/// Says that the same edit works when an engine runs.
+fn view_has_to_run(edit: usize) -> Refusal {
+    let problem = "The 3D view has to run for this. The file leaves out the values around this one, \
+                   and only the view knows them.";
+    let trouble = Trouble::new(ReasonCode::ViewHasToRun, problem);
+    Refusal::EditRefused {
+        edit: words::count(edit),
+        problem: Text::shortened(&trouble.text),
+        line: None,
+        reason: Some(trouble.into_reason()),
+    }
+}
+
+/// Goes back or on in the list of undo of a scene.
+pub(crate) fn travel(
+    room: &mut Room,
+    path: &PathInProject,
+    go: impl FnOnce(&mut OpenScene) -> Result<Option<Done>, Broken>,
+) -> Result<SceneEdited, Refusal> {
+    let done = room.edit(path, |opened| {
+        let done = go(&mut opened.scene)?.unwrap_or_default();
+        Ok::<_, Broken>((answer(&opened.scene, &done), done))
+    });
+    match done {
+        Some(Ok(edited)) => Ok(edited),
+        Some(Err(broken)) => {
+            // Some steps can be done before the broken one, and nobody has a list of what they changed.
+            room.view.show_again(path);
+            room.tell_changes(path, SceneChanges::everything());
+            let text = "The list of undo did not fit the scene, so it is empty now. The scene \
+                        itself is whole.";
+            room.tell_problem(path, Trouble::new(ReasonCode::UndoLost, text));
+            Err(words::refused(&CommandError {
+                edit: 0,
+                reason: broken.into(),
+            }))
+        }
+        None => Err(Refusal::SceneNotOpen),
+    }
+}
+
+pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
+    let step = done.step.and_then(|step| scene.step(step));
+    let mut edited = SceneEdited::default();
+    edited.step = done.step.map(|step| StepNumber(step.number()));
+    edited.things = step.map_or_else(Vec::new, |step| words::numbers(&step.things));
+    edited
+}

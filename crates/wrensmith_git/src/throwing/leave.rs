@@ -33,13 +33,13 @@ pub struct ToLeave {
     how: Leaving,
     index_can_go: bool,
     goes: BTreeSet<RepoPath>,
-    commits: Vec<LostCommit>,
+    commits: Vec<NamedCommit>,
 }
 
 /// A commit that no branch, no tag and no server has afterwards. Git deletes it after some weeks.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
-pub struct LostCommit {
+pub struct NamedCommit {
     /// Its number, which still leads to it for some weeks.
     pub commit: CommitId,
     /// The first line of its message.
@@ -55,7 +55,7 @@ impl ToLeave {
     /// Returns the commits that go, the newest one first. Git made some of them on the way, and others can be
     /// the own work of the person.
     #[must_use]
-    pub fn commits(&self) -> &[LostCommit] {
+    pub fn commits(&self) -> &[NamedCommit] {
         &self.commits
     }
 }
@@ -81,19 +81,6 @@ pub(super) fn only_in_index(state: &State, can_go: bool) -> Result<(), GitError>
 }
 
 impl Repository {
-    /// Lists the files that [`Repository::skip`] changes or deletes, for the question to the person.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Problem::NothingGoesOn`] or another problem.
-    pub fn what_skipping_changes(&self, watch: &Watch<'_>) -> Result<Vec<RepoPath>, GitError> {
-        let state = self.plain_state(false, watch)?;
-        if state.going_on.is_none() {
-            return Err(Problem::NothingGoesOn.into());
-        }
-        Ok(self.changed_on_disk(&state).into_iter().collect())
-    }
-
     /// Returns what stands where files change. A file that Git does not know stays where it is, and for the
     /// others something can stand in their place that Git does not know.
     pub(super) fn changed_on_disk(&self, state: &State) -> BTreeSet<RepoPath> {
@@ -189,7 +176,7 @@ impl Repository {
         state: &State,
         to: Option<&CommitId>,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let (Some(to), Some(_)) = (to, state.head.last()) else {
             return Ok(Vec::new());
         };
@@ -203,13 +190,13 @@ impl Repository {
     }
 
     /// Lists the commits before these that neither this one nor a branch, a tag or a server has.
-    fn lost(
+    pub(super) fn lost(
         &self,
         from: Vec<Word>,
         to: &CommitId,
         goes_back: Option<&BranchName>,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let order = Order::look(&["log", "-z", "--no-show-signature", "--format=%H %s"]);
         let mut order = order.words(from).fixed("--not").word(to.word());
         if let Some(branch) = goes_back {
@@ -217,15 +204,40 @@ impl Repository {
         }
         let order = order.fixed("--branches").fixed("--tags").fixed("--remotes");
         let answer = self.ask(order, watch)?;
+        Ok(named_in(&answer))
+    }
+
+    /// Returns those of these commits that this one does not lead to.
+    pub(super) fn not_in(
+        &self,
+        commits: BTreeSet<CommitId>,
+        last: &CommitId,
+        watch: &Watch<'_>,
+    ) -> Result<BTreeSet<CommitId>, GitError> {
+        if commits.is_empty() {
+            return Ok(commits);
+        }
+        let order = Order::look(&["rev-list"]);
+        let order = order.words(commits.iter().map(CommitId::word));
+        let answer = self.ask(order.fixed("--not").word(last.word()), watch)?;
         let answer = String::from_utf8_lossy(&answer);
-        let commits = answer.split('\0').filter_map(|line| {
-            let (commit, title) = line.split_once(' ')?;
-            Some(LostCommit {
-                commit: CommitId::read(commit)?,
-                title: title.into(),
-            })
-        });
-        Ok(commits.collect())
+        let found: BTreeSet<CommitId> = answer.lines().filter_map(CommitId::read).collect();
+        Ok(commits.intersection(&found).cloned().collect())
+    }
+
+    /// Returns these commits with their titles, each one once.
+    pub(super) fn named<'a>(
+        &self,
+        commits: impl Iterator<Item = &'a CommitId>,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<NamedCommit>, GitError> {
+        let words: Vec<Word> = commits.map(CommitId::word).collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let order = Order::look(&["log", "-z", "--no-show-signature", "--no-walk"]);
+        let answer = self.ask(order.fixed("--format=%H %s").words(words), watch)?;
+        Ok(named_in(&answer))
     }
 
     /// Leaves what Git is in the middle of.
@@ -248,7 +260,7 @@ impl Repository {
         what: &ToLeave,
         checkpoint: &impl InCheckpoint,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let Look {
             state,
             going_on,
@@ -256,7 +268,7 @@ impl Repository {
             what: now,
         } = self.look_at_leaving(what.how, what.index_can_go, watch)?;
         let unseen: Vec<RepoPath> = now.goes.difference(&what.goes).cloned().collect();
-        let is_unseen = |commit: &LostCommit| !what.commits.contains(commit);
+        let is_unseen = |commit: &NamedCommit| !what.commits.contains(commit);
         if !unseen.is_empty() || now.commits.iter().any(is_unseen) {
             return Err(Problem::ChangedMeanwhile(unseen).into());
         }
@@ -324,6 +336,19 @@ impl Repository {
     }
 }
 
+/// Reads lines with a number and a title.
+fn named_in(answer: &[u8]) -> Vec<NamedCommit> {
+    let answer = String::from_utf8_lossy(answer);
+    let commits = answer.split('\0').filter_map(|line| {
+        let (commit, title) = line.split_once(' ')?;
+        Some(NamedCommit {
+            commit: CommitId::read(commit)?,
+            title: title.into(),
+        })
+    });
+    commits.collect()
+}
+
 /// Returns the commands that leave.
 fn orders(going_on: &GoingOn, how: Leaving, before: &Before) -> Vec<Order> {
     let reset = |to: Option<&CommitId>| {
@@ -346,7 +371,7 @@ fn orders(going_on: &GoingOn, how: Leaving, before: &Before) -> Vec<Order> {
         (Leaving::KeepWhatIsDone, GoingOn::MoreToCome { .. }) => vec![quit],
         (Leaving::KeepWhatIsDone, _) => vec![reset(None), quit],
         // `--abort` does these two, but only when nobody made a commit since the last step of Git. The person
-        // saw those commits and said yes.
+        // saw those commits and said yes. It also refuses to leave a branch without commits.
         (Leaving::GoBack, _) if !before.by_itself => vec![reset(before.to.as_ref()), quit],
         (Leaving::GoBack, _) => vec![Order::work(&[picks, "--abort"])],
     }

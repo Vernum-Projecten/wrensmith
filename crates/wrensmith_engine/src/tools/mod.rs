@@ -11,6 +11,7 @@ mod colours;
 mod hand;
 mod handles;
 mod outside;
+mod preview;
 mod shift;
 #[cfg(test)]
 pub(crate) mod table;
@@ -25,7 +26,8 @@ use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 pub(crate) use colours::{darker, lighter};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
-pub(crate) use shift::{Group, Shift, shift};
+pub(crate) use preview::{end_drag, news, note_press};
+pub(crate) use shift::{Aside, Group, Shift};
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ToolsPlugin;
@@ -36,6 +38,7 @@ impl Plugin for ToolsPlugin {
         area::add_to(app);
         hand::add_to(app);
         handles::add_to(app);
+        preview::add_to(app);
         colours::add_to(app);
     }
 }

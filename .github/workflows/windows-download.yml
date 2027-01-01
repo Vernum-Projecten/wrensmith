@@ -85,9 +85,94 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # The compiler for DirectX 12 lies beside the engine (ADR 0040). It comes from the source of its makers, new for each
+  # release, so nothing has to be kept or fetched.
+  compiler:
+    name: compiler for DirectX 12
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: microsoft/DirectXShaderCompiler
+          ref: b6a4228f970e6900a4caaf54e8ba95bf0d22f939 # v1.10.2611
+          path: compiler/source
+      - name: Build
+        shell: pwsh
+        run: packaging\windows\compiler\build.ps1 "$PWD\compiler\source" "$PWD\made"
+      - name: It needs only Windows
+        shell: pwsh
+        run: packaging\windows\check-dlls.ps1 made\dxcompiler.dll
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: windows-compiler
+          path: made/dxcompiler.dll
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # The checks of a pull request use the compiler of Windows, so this is where the engine is tested with the one that
+  # people get.
+  engine:
+    name: engine with that compiler
+    needs: compiler
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      # Two tests fail when the engine uses another one.
+      WRENSMITH_COMPILER: dxcompiler.dll
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The source of the release
+        if: inputs.version
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: packaging/source.sh "$COMMIT" "$VERSION"
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.154
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          path: target/debug
+      - name: The first picture
+        run: cargo test --locked -p wrensmith_engine --test it -- --ignored --nocapture --exact measure::the_first_whole_picture
+      - name: All tests
+        env:
+          WRENSMITH_ENGINE_LOG: all
+        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      # A repair by Windows Installer can leave a damaged file there.
+      - name: With a damaged compiler it takes the one of Windows
+        shell: bash
+        env:
+          WRENSMITH_COMPILER: FXC
+        run: |
+          set -euo pipefail
+          truncate -s 5M target/debug/dxcompiler.dll
+          cargo nextest run --locked -p wrensmith_engine -E 'test(=joining::the_engine_uses_the_compiler_beside_it_and_says_so)'
+
   package:
     name: package
-    needs: build
+    needs: [build, compiler]
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -108,6 +193,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compiler.outputs.artifact }}
           path: programs
       - name: Version
         id: version
@@ -134,7 +223,7 @@ jobs:
 
   try:
     name: try
-    needs: package
+    needs: [compiler, package]
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -154,6 +243,10 @@ jobs:
         with:
           artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          path: built
       # The small programs of the test are built here.
       - name: Toolchain
         run: rustup toolchain install
@@ -163,7 +256,7 @@ jobs:
           packaging\windows\tools.ps1 C:\wix
           $made = cargo test --locked -p wrensmith_update --test it --no-run --message-format=json | ConvertFrom-Json
           $updater = ($made | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'it' }).executable
-          packaging\windows\try.ps1 C:\wix C:\try $updater (Get-ChildItem made\*.msi).FullName
+          packaging\windows\try.ps1 C:\wix C:\try $updater (Get-ChildItem made\*.msi).FullName built\dxcompiler.dll
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -171,11 +264,42 @@ jobs:
           path: C:\try\pictures
           retention-days: 7
 
+  play:
+    name: play
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          path: made
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Install, open a new project and play it
+        shell: pwsh
+        run: |
+          $projects = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'projects')).FullName
+          cargo run --locked -p wrensmith_project --example new_project -- $projects
+          if ($LASTEXITCODE -ne 0) { throw 'no project' }
+          packaging\windows\play.ps1 (Get-ChildItem made\*.msi).FullName $projects pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-pictures-play
+          path: pictures
+          retention-days: 3
+
   # Says who built the files, from which commit and with which workflow. It runs nothing that was built.
   prove:
     name: prove
     if: inputs.version
-    needs: [package, try]
+    needs: [package, try, engine, play]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -324,7 +324,7 @@ fn commit_some(
             }
             // Git itself refuses when the branch moves while it works.
             Err(error) => match error.problem() {
-                Problem::ChangedMeanwhile(_) | Problem::Locked => {}
+                Problem::ChangedMeanwhile(_) | Problem::OthersKeepCommitting | Problem::Locked => {}
                 _ => return Err(told(&error).into()),
             },
         }
@@ -403,7 +403,10 @@ fn a_commit_between_any_two_commands_is_not_undone() -> Answer {
             },
             Err(error) => {
                 assert!(
-                    matches!(error.problem(), Problem::ChangedMeanwhile(_)),
+                    matches!(
+                        error.problem(),
+                        Problem::ChangedMeanwhile(_) | Problem::OthersKeepCommitting
+                    ),
                     "{}",
                     told(&error)
                 );

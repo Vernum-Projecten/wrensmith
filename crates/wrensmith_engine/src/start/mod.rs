@@ -7,6 +7,7 @@ mod crash;
 mod graphics;
 mod log;
 pub(crate) mod plugins;
+mod qualcomm;
 mod watch;
 
 use std::env;
@@ -20,16 +21,17 @@ use std::time::Duration;
 use bevy::app::App;
 use tracing::{error, info, warn};
 use wrensmith_link::Invitation;
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::{Abilities, Handle, Introduction, Link};
 use wrensmith_link::message::{Event, Leaving, PathInProject, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::{Files, Problems, Signal};
-use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
+use qualcomm::ByTheProcessor;
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -207,7 +209,11 @@ fn work(
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
             let longest_side = graphics.longest_side();
+            let is_of_qualcomm = graphics.is_of_qualcomm();
             let mut app = plugins::app(graphics.into_creation(), copied, files.clone());
+            if is_of_qualcomm {
+                app.add_plugins(ByTheProcessor);
+            }
             more(&mut app);
             files.tell_main_loop(link.handle());
             files.tell_longest_side(longest_side);
@@ -277,7 +283,7 @@ pub(crate) mod tests {
 
     use super::{BEVY, last_words};
     pub(crate) use crate::start::graphics::tests::open_card;
-    use crate::trouble::Trouble;
+    use wrensmith_link::Trouble;
 
     #[test]
     fn a_shader_that_the_driver_refuses_names_no_scene() {

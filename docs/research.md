@@ -1947,6 +1947,13 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `save_todo` in the same file writes `git-rebase-todo` without the present step first, and adds it to `done`
+  after that. A kill that was aimed at that moment left the step in neither list in 138 of 408 tries.
+  `rebase-merge/end` counts the steps of both lists, with `exec`, `label` and `update-ref` and without
+  comments. Git writes it at the begin and with each `--continue`. `--edit-todo` does not write it, and keeps
+  the list from before as `git-rebase-todo.backup`. Read and tried on 2026-12-30.
+- `git revert` stops without `REVERT_HEAD` at a commit that is undone already, and `git revert --skip` goes on
+  from there. Tried with Git 2.54.0 on 2026-12-30.
 - `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
   2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
@@ -2716,6 +2723,11 @@ Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing w
 - **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
   a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
   `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **What our engine does about it** (`crates/wrensmith_engine/src/start/qualcomm.rs`, read in the source of Bevy 0.20.1).
+  `GpuPreprocessingSupport` has to be in the render world before Bevy's plugins finish, because `init_resource` in `bevy_pbr/src/render/mesh.rs` keeps
+  what is there, and again after `init_gpu_resource` in `RenderStartup`. `extract_cameras` in `bevy_render/src/camera.rs` then adds `NoIndirectDrawing` to each
+  camera itself. `GlobalClusterSettings::gpu_clustering` is public, and `bevy_pbr` sets it in its `finish`. The number of the maker is `0x5143`, or `0x4D4F4351` with
+  DirectX 12, as in the [list of Dawn](https://dawn.googlesource.com/dawn/+/refs/heads/main/src/dawn/gpu_info.json). Nobody has seen it on such a computer yet.
 - **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
   a program like ours was found.
 - **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public

@@ -12,7 +12,7 @@ use std::time::Instant;
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
     Button, CameraMove, CameraStand, ChangeView, End, Event, HandleTool, Input, MoveCamera, Point,
-    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ThingNumber, Undo,
+    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ThingNumber,
     ViewChange, ViewSide,
 };
 
@@ -104,17 +104,21 @@ fn count(picture: &Picture, is_it: fn([u8; 3]) -> bool) -> usize {
     colours.filter(|colour| is_it(*colour)).count()
 }
 
-/// Two cubes on the ground, seen from the front.
-fn two_cubes(project: &Project) -> Outcome<Running> {
-    write_cube(&project.path("assets"), [0.1, 0.1, 0.6])?;
+/// Two cubes on the ground. The right one is the second thing.
+pub(crate) fn two_cubes_text() -> String {
     let cube = "bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")";
     let (left, right) = (place(-1.5, 0.0, 0.0), place(1.5, 0.0, 0.0));
     let sun = "#Sun bevy_light::directional_light::DirectionalLight";
-    let text = format!(
-        "#Left {cube} {left} -- #Right {cube} {right} -- {sun} {}",
+    format!(
+        "#Left {cube} {left}\n--\n#Right {cube} {right}\n--\n{sun} {}\n",
         place(0.0, 5.0, 0.0)
-    );
-    project.write(SCENE, text)?;
+    )
+}
+
+/// The same, seen from the front.
+fn two_cubes(project: &Project) -> Outcome<Running> {
+    write_cube(&project.path("assets"), [0.1, 0.1, 0.6])?;
+    project.write(SCENE, two_cubes_text())?;
     let running = start(ENGINE)?;
     running.engine.input(view(640, 400, 1.0));
     running.open(project)?;
@@ -161,60 +165,6 @@ fn a_click_draws_a_line_around_a_model() -> Outcome {
     let row: Vec<bool> = (0..640).map(|x| is_line(pixel(&picture, x, 190))).collect();
     let lines = row.windows(2).filter(|pair| *pair == [false, true]).count();
     assert_eq!(lines, 3, "left, between and right");
-    Ok(())
-}
-
-#[test]
-fn a_handle_moves_a_model_and_one_undo_brings_it_back() -> Outcome {
-    let project = Project::new()?;
-    let running = two_cubes(&project)?;
-    running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
-    running.click(410.0, 200.0);
-    let before = running.settle()?;
-    // The arrow to the right, away from the middle.
-    running.engine.input(pointer(470.0, 200.0));
-    running.settle()?;
-    let pressed = running.engine.input(button(Button::Left, true));
-    // Bevy begins where the pointer is in the round of the press.
-    running.wait_for_picture(pressed, |_| true)?;
-    for step in 1..=12_u8 {
-        let moved = running
-            .engine
-            .input(pointer(470.0 + 5.0 * f32::from(step), 200.0));
-        running.wait_for_picture(moved, |_| true)?;
-    }
-    running.engine.input(button(Button::Left, false));
-    let after = running.settle()?;
-    // A unit further. Its left side was at 380 pixels and is at 440 now.
-    let is_blue = |[red, _, blue]: [u8; 3]| blue > red.saturating_add(20);
-    assert!(
-        is_blue(pixel(&before, 392, 185)),
-        "{:?}",
-        pixel(&before, 392, 185)
-    );
-    assert!(
-        !is_blue(pixel(&after, 392, 185)),
-        "{:?}",
-        pixel(&after, 392, 185)
-    );
-    assert_eq!(running.selection()?.len(), 1);
-    let undone = running.ask(Undo {
-        scene: scene(SCENE),
-    })?;
-    assert!(undone.step.is_some());
-    let back = running.settle()?;
-    assert!(
-        is_blue(pixel(&back, 392, 185)),
-        "{:?}",
-        pixel(&back, 392, 185)
-    );
-    let nothing = running.ask(Undo {
-        scene: scene(SCENE),
-    })?;
-    assert!(
-        nothing.step.is_none(),
-        "the whole drag is one step: {nothing:?}"
-    );
     Ok(())
 }
 

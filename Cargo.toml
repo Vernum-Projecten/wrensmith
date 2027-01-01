@@ -96,6 +96,7 @@ winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_bsn = { path = "crates/wrensmith_bsn" }
 wrensmith_build = { path = "crates/wrensmith_build" }
 wrensmith_console = { path = "crates/wrensmith_console" }
+wrensmith_desk = { path = "crates/wrensmith_desk" }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_link = { path = "crates/wrensmith_link" }
 wrensmith_loader = { path = "crates/wrensmith_loader" }

@@ -13,7 +13,7 @@ use bevy::transform::components::Transform;
 use wrensmith_link::message::{PathInProject, ViewSide};
 
 use super::{Eye, Look, go_at_once, now};
-use crate::scene::Scenes;
+use crate::scene;
 use crate::view::{self, Kind, Stand, ViewCamera};
 
 /// Where the view looked in the scenes that are open and not in the view.
@@ -38,7 +38,7 @@ impl Kept {
 
 /// Keeps where the view looks, before another scene comes into it.
 pub(crate) fn keep(world: &mut World) {
-    let Some(scene) = world.resource::<Scenes>().shown().cloned() else {
+    let Some(scene) = scene::in_view(world).cloned() else {
         return;
     };
     let Some((look, side)) = now(world) else {

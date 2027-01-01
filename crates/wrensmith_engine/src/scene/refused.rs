@@ -19,10 +19,10 @@ use bevy::ecs::system::{Commands, Query};
 use bevy::reflect::TypePath;
 use bevy::window::PrimaryWindow;
 use bevy::world_serialization::{DynamicWorld, DynamicWorldRoot};
+use wrensmith_link::Trouble;
 use wrensmith_link::message::ReasonCode;
 
 use super::problems::{Problems, file_of};
-use crate::trouble::Trouble;
 
 pub(super) const NO_WORLDS: &str = "The view leaves this file out, because the engine shows no \
                                     worlds of Bevy (`.scn`, `.scn.ron`). It stays in the scene.";

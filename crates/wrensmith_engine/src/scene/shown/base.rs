@@ -122,7 +122,10 @@ impl ShownScene {
         let old = self.remove_base(world, view.id());
         let files = Loader::of(world).now();
         let path = path_of(view, &files);
-        let (Some(path), Some(entity)) = (path, self.things.get(&view.id())) else {
+        let entity = self.things.get(&view.id());
+        // A system of a game can have removed it.
+        let entity = entity.filter(|entity| world.get_entity(**entity).is_ok());
+        let (Some(path), Some(entity)) = (path, entity) else {
             return Ok(());
         };
         let file = files
