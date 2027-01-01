@@ -21,6 +21,7 @@ use wrensmith_scene::Done;
 use crate::News;
 use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
+use crate::copy::SceneCopy;
 use crate::disk::Disk;
 use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
@@ -99,6 +100,26 @@ impl Room {
     pub(crate) fn list_unsaved(&self, project: ProjectNumber, reply: Reply<Vec<UnsavedScene>>) {
         reply.send(if Some(project) == self.project_number() {
             Ok(self.scenes.iter().filter_map(Opened::unsaved).collect())
+        } else {
+            Err(DeskError::OtherProject)
+        });
+    }
+
+    /// Takes the text of a scene with unsaved edits as it is now, whatever waits in the row.
+    pub(crate) fn copy(
+        &self,
+        project: ProjectNumber,
+        scene: &PathInProject,
+        reply: Reply<Option<SceneCopy>>,
+    ) {
+        reply.send(if Some(project) == self.project_number() {
+            let opened = self.scenes.iter().find(|opened| opened.path == *scene);
+            Ok(opened.and_then(|opened| {
+                Some(SceneCopy {
+                    of: opened.unsaved()?,
+                    text: opened.scene.document().write(),
+                })
+            }))
         } else {
             Err(DeskError::OtherProject)
         });

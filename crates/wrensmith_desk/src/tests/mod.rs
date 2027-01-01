@@ -6,6 +6,7 @@
 mod closing;
 mod drags;
 mod edits;
+mod ended;
 mod engine;
 mod files;
 mod folder;

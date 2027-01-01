@@ -7,14 +7,19 @@
 //! Nothing closes before every scene in the question is saved, or the person gave up its work. Work that a scene kept
 //! from an earlier time is no part of it, and stays for the next time.
 
+mod buttons;
+mod copy;
+#[cfg(test)]
+mod tests;
+mod words;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::ButtonVariants;
-use gpui_kit::component::dialog::{DialogFooter, DialogId};
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::spinner::Spinner;
@@ -23,7 +28,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, AsyncWindowContext, Context, Entity, FocusHandle,
     FutureExt as _, Global, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Task, WeakEntity, Window, div,
+    Styled, Task, WeakEntity, Window, div,
 };
 use wrensmith_desk::{DeskError, UnsavedScene};
 use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
@@ -35,11 +40,13 @@ use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed, until_done
 use crate::engine::when_all_went;
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{WithTip, button, mark, muted, text};
+use crate::pieces::{mark, muted, text};
 use crate::process;
 use crate::project::Project;
 use crate::projects;
 use crate::theme::{TextSizes, scaled};
+use buttons::Buttons;
+use copy::Copy;
 
 /// How long the work may take to go.
 const GOES: Duration = Duration::from_secs(5);
@@ -62,30 +69,6 @@ pub(crate) enum Closes {
 }
 
 impl Closes {
-    const fn title(&self) -> Text {
-        match self {
-            Self::Tab(_) | Self::Project => Text::new("unsaved.title"),
-            Self::App => Text::new("unsaved.title_quit"),
-            Self::Restart => Text::new("unsaved.title_restart"),
-        }
-    }
-
-    const fn save(&self) -> Text {
-        match self {
-            Self::Tab(_) | Self::Project => Text::new("unsaved.save"),
-            Self::App => Text::new("unsaved.save_quit"),
-            Self::Restart => Text::new("unsaved.save_restart"),
-        }
-    }
-
-    const fn without(&self) -> Text {
-        match self {
-            Self::Tab(_) | Self::Project => Text::new("unsaved.without"),
-            Self::App => Text::new("unsaved.without_quit"),
-            Self::Restart => Text::new("unsaved.without_restart"),
-        }
-    }
-
     /// Whether the question is about this scene.
     fn has(&self, scene: &PathInProject) -> bool {
         match self {
@@ -111,6 +94,8 @@ struct Row {
     /// The work that the person sees in the question.
     seen: UnsavedScene,
     how: How,
+    /// The file somewhere else that has this work too.
+    copy: Option<Copy>,
 }
 
 enum How {
@@ -125,6 +110,8 @@ enum Stage {
     /// The person decides.
     Asks,
     Saves,
+    /// The person chooses a place for a copy, or it is being written.
+    Copies,
     /// The work goes, and there is no way back.
     Goes,
 }
@@ -134,8 +121,8 @@ struct Open(AnyWindowHandle);
 
 impl Global for Open {}
 
-/// Calls `then` at once when nothing in this project is unsaved. Else it asks first, and never calls it when the
-/// person stays.
+/// Calls `then` at once when nothing in this project is unsaved and no game runs that would stop. Else it asks first, and
+/// never calls it when the person stays.
 pub(crate) fn ask(
     project: &Entity<Project>,
     closes: Closes,
@@ -146,7 +133,7 @@ pub(crate) fn ask(
     open(vec![project.clone()], closes, window, cx, Box::new(then));
 }
 
-/// Ends the app, after the question when any project has unsaved work.
+/// Ends the app, after the question when any project has unsaved work or a game that runs.
 pub(crate) fn quit(cx: &mut App) {
     // The window that asks for it is busy until then.
     cx.defer(|cx| end(Closes::App, process::quit, cx));
@@ -159,7 +146,9 @@ pub(crate) fn restart(cx: &mut App) {
 
 fn end(closes: Closes, go: fn(&mut App), cx: &mut App) {
     let mut open_ones = projects::the(cx).read(cx).all_open();
-    open_ones.retain(|(project, _)| can_have_work(project, &closes, cx));
+    open_ones.retain(|(project, _)| {
+        can_have_work(project, &closes, cx) || project.read(cx).is_playing()
+    });
     let front = cx.active_window();
     let has = |window: &AnyWindowHandle| open_ones.iter().any(|(_, its)| its == window);
     let first = open_ones.first().map(|(_, window)| *window);
@@ -200,6 +189,10 @@ fn open(
     let all_open = projects::the(cx).read(cx).all_open().into_iter();
     let here = all_open.into_iter().find(|(_, window)| *window == own);
     let here = here.map(|(project, _)| project);
+    let games: Vec<_> = match closes {
+        Closes::Tab(_) => Vec::new(),
+        _ => projects.clone(),
+    };
     let with_work = projects.into_iter().filter_map(|project| {
         if !can_have_work(&project, &closes, cx) {
             return None;
@@ -226,7 +219,7 @@ fn open(
         })
     });
     let asked: Vec<_> = with_work.collect();
-    if asked.is_empty() {
+    if asked.is_empty() && !games.iter().any(|game| game.read(cx).is_playing()) {
         then(window, cx);
         return;
     }
@@ -246,6 +239,8 @@ fn open(
         Question {
             closes,
             asked,
+            games,
+            only_game: false,
             rows: Vec::new(),
             no_value,
             not_taken: Vec::new(),
@@ -268,6 +263,7 @@ fn open(
                     question.note_refusals(cx);
                     question.rows = rows;
                     question.is_on_its_way = is_on_its_way;
+                    question.only_game = !question.has_work();
                 });
                 show(&question, window, cx);
             }));
@@ -330,6 +326,7 @@ async fn look(question: &WeakEntity<Question>, cx: &mut AsyncWindowContext) -> V
             of,
             seen,
             how: How::Waits,
+            copy: None,
         }));
     }
     rows
@@ -337,8 +334,7 @@ async fn look(question: &WeakEntity<Question>, cx: &mut AsyncWindowContext) -> V
 
 fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
     let asked = question.read(cx);
-    let has_words = !asked.no_value.is_empty() || !asked.not_taken.is_empty();
-    if asked.rows.is_empty() && !has_words && !asked.is_on_its_way {
+    if asked.only_game && asked.playing(cx).is_empty() {
         is_over(cx);
         question.update(cx, |question, cx| question.go(window, cx));
         return;
@@ -357,7 +353,7 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
         }
         let (stays, gives_back) = (question.clone(), Rc::clone(&gives_back));
         dialog
-            .title(SharedString::from(question.read(cx).closes.title()))
+            .title(SharedString::from(question.read(cx).title()))
             .width(scaled(560., cx))
             .overlay_closable(false)
             .child(question.clone())
@@ -382,6 +378,10 @@ fn is_over(cx: &mut App) {
 struct Question {
     closes: Closes,
     asked: Vec<Asked>,
+    /// The projects whose games stop.
+    games: Vec<Entity<Project>>,
+    /// Nothing is unsaved, and the person is only asked about a game that runs.
+    only_game: bool,
     rows: Vec<Row>,
     /// What stands in a field and cannot be saved.
     no_value: Vec<SharedString>,
@@ -416,7 +416,8 @@ impl Question {
             }
             let rows = look(&this, cx).await;
             drop(this.update_in(cx, |this, window, cx| {
-                (this.is_on_its_way, this.rows) = (false, rows);
+                this.is_on_its_way = false;
+                this.take_rows(rows);
                 if this.note_refusals(cx) {
                     this.asks_again(Text::new("unsaved.not_taken"), window, cx);
                 } else {
@@ -463,11 +464,11 @@ impl Question {
             let mut has_failed = false;
             for (of, scene, saved) in on_their_way {
                 let saved = saved.await;
-                has_failed |= saved.is_err();
-                drop(this.update(cx, |this, cx| {
-                    this.is_saved(of, &scene, saved.err().as_ref());
+                let is_safe = this.update(cx, |this, cx| {
                     cx.notify();
-                }));
+                    this.is_saved(of, &scene, saved.err().as_ref())
+                });
+                has_failed |= matches!(is_safe, Ok(false));
             }
             if has_failed {
                 drop(this.update_in(cx, |this, window, cx| {
@@ -475,19 +476,28 @@ impl Question {
                 }));
                 return;
             }
-            let rows = look(&this, cx).await;
-            drop(this.update_in(cx, |this, window, cx| this.look_again(rows, window, cx)));
+            // What is left has a copy somewhere else.
+            drop(this.update_in(cx, Self::give_up));
         }));
     }
 
-    fn is_saved(&mut self, of: usize, scene: &PathInProject, why_not: Option<&NotSaved>) {
+    /// Returns whether the work is in a file now, which can be the copy of before.
+    fn is_saved(&mut self, of: usize, scene: &PathInProject, why_not: Option<&NotSaved>) -> bool {
         let is_it = |row: &Row| row.of == of && row.seen.scene() == scene;
         match why_not {
-            None => self.rows.retain(|row| !is_it(row)),
+            None => {
+                self.rows.retain(|row| !is_it(row));
+                true
+            }
             Some(why) => {
-                if let Some(row) = self.rows.iter_mut().find(|row| is_it(row)) {
-                    row.how = How::Failed(reason(why));
-                }
+                let Some(row) = self.rows.iter_mut().find(|row| is_it(row)) else {
+                    return false;
+                };
+                row.how = match row.copy {
+                    Some(_) => How::Waits,
+                    None => How::Failed(reason(why)),
+                };
+                row.copy.is_some()
             }
         }
     }
@@ -532,9 +542,22 @@ impl Question {
         }));
     }
 
+    fn take_rows(&mut self, mut rows: Vec<Row>) {
+        for row in &mut rows {
+            // A copy has only the work that it was made from.
+            let is_it = |old: &&mut Row| old.of == row.of && old.seen == row.seen;
+            row.copy = self
+                .rows
+                .iter_mut()
+                .find(is_it)
+                .and_then(|old| old.copy.take());
+        }
+        self.rows = rows;
+    }
+
     /// Goes on when nothing is unsaved any more. Else newer work came, and the person decides about that too.
     fn look_again(&mut self, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) {
-        self.rows = rows;
+        self.take_rows(rows);
         if self.rows.is_empty() {
             if let Some(dialog) = self.dialog {
                 window.close_dialog_by_id(dialog, cx);
@@ -542,7 +565,13 @@ impl Question {
             is_over(cx);
             self.go(window, cx);
         } else {
-            self.asks_again(Text::new("unsaved.newer"), window, cx);
+            self.only_game = false;
+            let news = if self.is_safe() {
+                Text::new("unsaved.safe")
+            } else {
+                Text::new("unsaved.newer")
+            };
+            self.asks_again(news, window, cx);
         }
     }
 
@@ -558,7 +587,7 @@ impl Question {
         }
     }
 
-    fn row(&self, place: usize, row: &Row, cx: &App) -> impl IntoElement + use<> {
+    fn row(&self, place: usize, row: &Row, cx: &Context<Self>) -> impl IntoElement + use<> {
         let path = row.seen.scene().as_str();
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
         let folder = Foreign::<String>::from(folder).to_string();
@@ -573,9 +602,13 @@ impl Question {
         let scenes = self.asked.get(row.of).map(|asked| asked.scenes.read(cx));
         let state = scenes.and_then(|scenes| scenes.get(row.seen.scene()));
         let is_gone = matches!(state, Some(Opened::IsOpen(state)) if state.file == SceneFile::Gone);
+        let says_gone = is_gone && row.copy.is_none();
         let theme = cx.theme();
         let sign = match &row.how {
-            How::Waits if is_gone => mark(IconName::TriangleAlert)
+            How::Waits if row.copy.is_some() => mark(IconName::CircleCheck)
+                .text_color(theme.success)
+                .into_any_element(),
+            How::Waits if says_gone => mark(IconName::TriangleAlert)
                 .text_color(theme.warning)
                 .into_any_element(),
             How::Waits => mark(IconName::Clapperboard)
@@ -590,7 +623,7 @@ impl Question {
                 .into_any_element(),
         };
         let says = match &row.how {
-            How::Waits => None,
+            How::Waits => row.copy.as_ref().map(Copy::words),
             How::IsSaving => Some(SharedString::from(Text::new("unsaved.is_saving"))),
             How::Failed(why) => Some(why.clone()),
         };
@@ -612,8 +645,11 @@ impl Question {
                     .min_w_0()
                     .child(text("name", name(row.seen.scene())).font_semibold())
                     .child(muted("folder", more, cx).text_small())
-                    .children(is_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()))
-                    .children(says.map(|says| text("says", says).text_small())),
+                    .children(
+                        says_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()),
+                    )
+                    .children(says.map(|says| text("says", says).text_small()))
+                    .children(self.copy_button(place, row, cx)),
             )
     }
 }
@@ -640,8 +676,12 @@ impl Render for Question {
             .border_color(cx.theme().border)
             .rounded(cx.theme().radius)
             .children(rows);
-        let plays = |asked: &Asked| asked.project.read(cx).is_playing();
-        let ends_game = !matches!(self.closes, Closes::Tab(_)) && self.asked.iter().any(plays);
+        let playing = self.playing(cx);
+        let about_games = if self.only_game {
+            self.about_games(&playing, cx)
+        } else {
+            (!playing.is_empty()).then(|| Text::new("unsaved.ends_game").into())
+        };
         let news = self.news.map_or_default(SharedString::from);
         let sentences = self.no_value.iter().chain(&self.not_taken);
         v_flex()
@@ -671,56 +711,6 @@ impl Render for Question {
                     .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
                     .child(text("words", words.clone()).flex_1().min_w_0())
             }))
-            .children(ends_game.then(|| text("game", Text::new("unsaved.ends_game"))))
-    }
-}
-
-/// The buttons below the list. Only Cancel works while the scenes are being saved.
-struct Buttons {
-    question: Entity<Question>,
-    _changes: Subscription,
-}
-
-impl Render for Buttons {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let question = self.question.read(cx);
-        let off = match question.stage {
-            Stage::Asks => None,
-            Stage::Saves => Some(Text::new("unsaved.wait")),
-            Stage::Goes => Some(Text::new("unsaved.goes")),
-        };
-        let no_way_back = off.filter(|_| question.stage == Stage::Goes);
-        let (closes, save) = (question.closes.clone(), question.save.clone());
-        let on = |act: fn(&mut Question, &mut Window, &mut Context<Question>)| {
-            let question = self.question.clone();
-            move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                question.update(cx, |question, cx| act(question, window, cx));
-            }
-        };
-        DialogFooter::new()
-            .flex_row_dir(cx)
-            .flex_wrap()
-            .child(
-                button("close-without-saving", closes.without())
-                    .danger()
-                    .outline()
-                    .off_because(off)
-                    .on_click(on(Question::give_up)),
-            )
-            .child(div().flex_1())
-            .child(
-                button("stay", Text::new("unsaved.cancel"))
-                    .off_because(no_way_back)
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(gpui_kit::base::actions::Cancel), cx);
-                    }),
-            )
-            .child(
-                button("save-and-close", closes.save())
-                    .primary()
-                    .track_focus(&save)
-                    .off_because(off)
-                    .on_click(on(Question::save_all)),
-            )
+            .children(about_games.map(|words: SharedString| text("game", words)))
     }
 }

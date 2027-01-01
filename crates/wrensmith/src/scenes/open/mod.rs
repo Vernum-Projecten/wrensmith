@@ -22,7 +22,7 @@ use gpui_kit::{
 };
 use wrensmith_desk::{
     Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project,
-    ProjectNews, Unsaved, UnsavedScene, kept_scenes,
+    ProjectNews, SceneCopy, Unsaved, UnsavedScene, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -152,6 +152,11 @@ impl Deciding {
 
     pub(crate) fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
         self.project.unsaved()
+    }
+
+    /// Takes the work of a scene as it is now. Nothing comes when there is none any more.
+    pub(crate) fn copy(&self, scene: PathInProject) -> Pending<Option<SceneCopy>> {
+        self.project.copy(scene)
     }
 
     /// Closes a scene without its work, unless it has other work by now.

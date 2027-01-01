@@ -114,6 +114,55 @@ fn a_save_that_fails_closes_nothing_and_says_why(cx: &mut TestAppContext) {
     assert_eq!(huts(&folder), 2);
 }
 
+/// The place of the scene takes nothing now, so the work goes somewhere else. Nothing closes before the person says so.
+#[gpui_kit::test]
+fn work_that_cannot_be_saved_goes_into_a_copy(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of herd.bsn", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    assert_eq!(
+        look(window, cx, |it| it.find_all("save-copy").len()),
+        Some(0)
+    );
+    click("save-and-close", cx);
+    // The person closes the window of the system again.
+    click("save-copy", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    cx.simulate_new_path_selection(|_| None);
+    wait_words("Another program changed its file.", cx);
+
+    // A file stands where a folder has to be.
+    let copy = desk.path("copy.bsn");
+    write(&copy, "old").unwrap();
+    for (file, says) in [
+        (copy.join("herd.bsn"), "The copy could not be saved."),
+        (copy.clone(), "Everything is safe now."),
+    ] {
+        click("save-copy", cx);
+        wait_so("the window of the system", cx, |cx| {
+            cx.did_prompt_for_new_path()
+        });
+        cx.simulate_new_path_selection(|_| Some(file));
+        wait_words(says, cx);
+    }
+    wait_words("The file in the project is as it was.", cx);
+    assert_eq!(
+        fs::read_to_string(&copy).unwrap().matches("#Hut").count(),
+        2
+    );
+    wait_words("3D view of herd.bsn", cx);
+    click("go-on", cx);
+    wait_without("3D view of herd.bsn", cx);
+    wait_without(NOT_SAVED, cx);
+    assert_eq!(huts(&folder), 0);
+}
+
 /// The work stays until the folder takes it again.
 #[cfg(unix)]
 #[gpui_kit::test]

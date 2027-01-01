@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::cell::Cell;
+use std::fs;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
+use wrensmith_link::message::{
+    EditScene, SceneAuthor, SceneCommand, SceneEdit, ThingHolder, ThingPlace,
+};
+use wrensmith_project::ProjectRoot;
+
+use super::{Closes, ask};
+use crate::MainWindow;
+use crate::messages::tests::{click, has, live_words, words_of};
+use crate::project::Project;
+use crate::scenes::open::OpenScenes;
+use crate::scenes::open::tests::{game, load, path};
+
+fn wait(what: &str, cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
+    let begun = Instant::now();
+    while !is_so(cx) {
+        assert!(
+            begun.elapsed() < Duration::from_secs(60),
+            "{what} never comes"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+}
+
+/// Works as a person, also while the question is open.
+fn work(scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
+    let edit = EditScene {
+        scene: path("a.bsn"),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Add {
+                place: ThingPlace::LastIn(ThingHolder::Top),
+                things: "#New".into(),
+            }],
+            gesture: None,
+        },
+    };
+    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
+    edited.wait().unwrap();
+}
+
+fn says(words: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let all = [words_of(window, cx), live_words(window, cx)];
+    all.iter().flatten().any(|one| one.contains(words))
+}
+
+/// The person decided about the work that they saw, and not about what came after it.
+#[gpui_kit::test]
+fn newer_work_is_never_thrown_away_without_a_question(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    work(&scenes, cx);
+
+    let closed = Rc::new(Cell::new(false));
+    let tells = Rc::clone(&closed);
+    cx.update_window(window, |_, window, cx| {
+        ask(&project, Closes::Project, window, cx, move |_, _| {
+            tells.set(true);
+        });
+    })
+    .unwrap();
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    work(&scenes, cx);
+    click("close-without-saving", window, cx);
+    let newer = "There is newer work now.";
+    wait("the question again", cx, |cx| says(newer, window, cx));
+    assert!(!closed.get());
+
+    // A copy has only the work of its moment too.
+    fs::write(folder.path().join("a.bsn"), "#Tree\n").unwrap();
+    click("save-and-close", window, cx);
+    wait("the button for a copy", cx, |cx| {
+        has("save-copy", window, cx)
+    });
+    click("save-copy", window, cx);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let copy = elsewhere.path().join("a.bsn");
+    cx.simulate_new_path_selection(|_| Some(copy.clone()));
+    let safe = "Everything is safe now.";
+    wait("the copy", cx, |cx| says(safe, window, cx));
+    assert_eq!(
+        fs::read_to_string(&copy).unwrap().matches("#New").count(),
+        2
+    );
+    assert!(!has("close-without-saving", window, cx));
+    work(&scenes, cx);
+    click("go-on", window, cx);
+    wait("the question again", cx, |cx| says(newer, window, cx));
+    assert!(has("close-without-saving", window, cx) && !closed.get());
+    click("close-without-saving", window, cx);
+    wait("the end", cx, |_| closed.get());
+    assert_eq!(
+        fs::read_to_string(folder.path().join("a.bsn")).unwrap(),
+        "#Tree\n"
+    );
+}

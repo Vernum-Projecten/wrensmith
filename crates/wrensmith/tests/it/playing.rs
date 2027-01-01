@@ -84,7 +84,7 @@ fn a_crash_is_told_with_its_last_words(cx: &mut TestAppContext) {
     wait_work("The game is built", cx);
 }
 
-/// The button of the system, the command for the window and the one for the project do the same.
+/// The button of the system, the command for the window and the one for the project do the same. They ask first.
 #[gpui_kit::test]
 fn a_game_ends_with_its_window_however_that_closes(cx: &mut TestAppContext) {
     let desk = new_desk();
@@ -108,6 +108,13 @@ fn a_game_ends_with_its_window_however_that_closes(cx: &mut TestAppContext) {
         } else {
             act(window, way, cx);
         }
+        wait_words("Stop the game and close?", cx);
+        wait_words("It stops when you close the project.", cx);
+        click("stay", cx);
+        wait_work("The game runs", cx);
+        act(window, "wrensmith::CloseProject", cx);
+        wait_id("unsaved-question", cx);
+        press(window, "enter", cx);
         wait_id("projects", cx);
         wait_so("only the start screen", cx, |cx| cx.windows().len() == 1);
         wait_for_the_end(&folder, cx);
@@ -115,6 +122,12 @@ fn a_game_ends_with_its_window_however_that_closes(cx: &mut TestAppContext) {
         open_folder(&folder, cx);
         wait_work("The game is built", cx);
     }
+    let window = click("run-game", cx);
+    wait_work("The game runs", cx);
+    act(window, "wrensmith::Quit", cx);
+    wait_words("Stop the game and quit?", cx);
+    click("stay", cx);
+    wait_work("The game runs", cx);
 }
 
 #[gpui_kit::test]
