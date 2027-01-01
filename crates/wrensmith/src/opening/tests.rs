@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -9,13 +9,15 @@ use std::time::{Duration, Instant};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, VisualTestContext};
 
-use wrensmith_project::trust::{OwnFolders, ProgramSetting, SettingKind, TrustQuestion};
+use wrensmith_project::trust::{OwnFolders, ProgramSetting, SettingKind, TrustFile, TrustQuestion};
 use wrensmith_project::{Build, Folders, Foreign};
 
-use super::look::{self, Asked, Because};
+use super::look::{self, Answer, Asked, Because, Looked};
+use super::refusal::Refusal;
 use super::{Request, SHOWS_AFTER, Stage, dialog, open_all, the};
 use crate::MainWindow;
 use crate::messages::tests::{click, has, settle};
+use crate::tools::Own;
 
 /// Longer than this test may take, and it ends when something is wrong.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -34,7 +36,7 @@ fn a_folder_on_a_disk_that_does_not_answer_holds_up_nothing(cx: &mut TestAppCont
     let begun = Instant::now();
     let opening = cx.update(the);
     opening.update(cx, |opening, _| {
-        opening.looks = Arc::new(move |_, _, _| {
+        opening.looks = Arc::new(move |_, _, _, _| {
             // It ends when the test lets go.
             assert!(waits.lock().unwrap().recv_timeout(LIMIT).is_err());
             None
@@ -56,7 +58,7 @@ fn start(cx: &mut TestAppContext) {
     cx.update(crate::start);
     cx.update(the).update(cx, |opening, _| {
         // No answer is what a look gives that was stopped, so the dialog stays as it is.
-        opening.looks = Arc::new(|_, _, _| None);
+        opening.looks = Arc::new(|_, _, _, _| None);
     });
 }
 
@@ -155,8 +157,8 @@ fn the_window_with_the_question_comes_forward_for_a_second_folder(cx: &mut TestA
     assert_eq!(cx.update(|cx| cx.active_window()), Some(home));
 }
 
-/// A question about Git in which the look reached none of its files.
-fn late(kinds: &[SettingKind]) -> (tempfile::TempDir, Asked) {
+/// A folder with a small game.
+fn a_game() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(
         folder.path().join("Cargo.toml"),
@@ -165,11 +167,25 @@ fn late(kinds: &[SettingKind]) -> (tempfile::TempDir, Asked) {
     .unwrap();
     std::fs::create_dir_all(folder.path().join("src")).unwrap();
     std::fs::write(folder.path().join("src/main.rs"), "fn main() {}").unwrap();
-    let mut looked = look::look(folder.path(), None, &AtomicBool::new(false))
+    folder
+}
+
+/// A look that a busy computer cannot cut off.
+fn looked(folder: &Path) -> Looked {
+    let goes_on = AtomicBool::new(false);
+    look::look(folder, None, Duration::MAX, &goes_on)
         .unwrap()
-        .unwrap();
+        .unwrap()
+}
+
+/// A question about Git in which the look reached none of its files.
+fn late(kinds: &[SettingKind]) -> (tempfile::TempDir, Asked) {
+    let folder = a_game();
+    let mut looked = looked(folder.path());
     let folders = Folders::inside(folder.path(), Build::current());
-    let mut question = TrustQuestion::about(&looked.look, &OwnFolders::of(&folders, None));
+    let own = OwnFolders::of(&folders, None);
+    let question = TrustQuestion::about_while(&looked.look, &own, Duration::MAX, &|| true);
+    let mut question = question.unwrap();
     question.git_settings = kinds
         .iter()
         .map(|kind| ProgramSetting {
@@ -228,6 +244,76 @@ fn a_look_that_ran_out_of_time_names_no_broken_file(cx: &mut TestAppContext) {
         }
         assert!(has("look-again", window, cx) && !has("allow-git", window, cx));
     }
+}
+
+/// A busy computer is no broken project, and the next look gets more time.
+#[gpui_kit::test]
+fn a_look_at_a_folder_that_took_too_long_says_so(cx: &mut TestAppContext) {
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let (window, folder) = (cx.windows()[0], a_game());
+    let (tells, limits) = mpsc::channel();
+    cx.update(the).update(cx, |opening, _| {
+        opening.limit = Duration::from_secs(3);
+        opening.looks = Arc::new(move |folder, game, limit, stop| {
+            tells.send(limit.as_secs()).unwrap();
+            look::look(folder, game, Duration::ZERO, stop)
+        });
+    });
+    cx.update(|cx| open_all(vec![folder.path().to_owned()], cx));
+    let begun = Instant::now();
+    while !has("way", window, cx) {
+        assert!(begun.elapsed() < LIMIT, "the dialog never said what it is");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(dialogs(window, cx), 1);
+    let words = cx.update_window(window, |_, window, _| window.debug_a11y_tree_json());
+    let words = words.unwrap().unwrap();
+    for said in ["could not look at all of", "took too long", "Look again"] {
+        assert!(words.contains(said), "{said}: {words}");
+    }
+    for hidden in [
+        "There is no Bevy game",
+        "does not use Bevy",
+        "cannot be read",
+    ] {
+        assert!(!words.contains(hidden), "{hidden}: {words}");
+    }
+    assert_eq!(limits.try_recv(), Ok(3));
+    click("way", window, cx);
+    assert_eq!(limits.recv_timeout(LIMIT), Ok(6));
+}
+
+#[test]
+fn a_question_that_took_too_long_ends_no_answer() {
+    let (folder, around) = (a_game(), tempfile::tempdir().unwrap());
+    let folders = Folders::inside(around.path(), Build::current());
+    let file = TrustFile::new(&folders);
+    let own = Own {
+        folders: OwnFolders::of(&folders, None),
+        git_is_known: true,
+    };
+    let goes_on = AtomicBool::new(false);
+    let ask = |limit| {
+        let looked = looked(folder.path());
+        look::ask(looked, 0, &own, &file, None, limit, &goes_on).unwrap()
+    };
+    let is_late = || matches!(ask(Duration::ZERO), Err(Refusal::TookTooLong));
+    assert!(is_late(), "nobody can judge what was not seen");
+    let Ok(Answer::Ask(asked)) = ask(Duration::MAX) else {
+        panic!("nobody was asked");
+    };
+    file.user_trusts(&asked.question).unwrap();
+    assert!(is_late(), "nothing runs before a whole look agrees");
+    assert!(matches!(ask(Duration::MAX), Ok(Answer::Trusted(..))));
+    // A file that is broken is still told as such.
+    std::fs::create_dir_all(folder.path().join(".cargo")).unwrap();
+    std::fs::write(folder.path().join(".cargo/config.toml"), "[build").unwrap();
+    let Ok(Answer::Ask(asked)) = ask(Duration::MAX) else {
+        panic!("nobody was asked");
+    };
+    assert_eq!(asked.question.unreadable.len(), 1);
 }
 
 /// Opens folders while the start screen is there, and waits for the dialog of the first one.

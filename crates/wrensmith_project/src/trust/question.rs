@@ -137,6 +137,9 @@ pub struct TrustQuestion {
     pub problems: Vec<FileProblem>,
     /// Whether there was too much to look at, so that something is missing from the lists.
     pub incomplete: bool,
+    /// Whether the time was over before everything was seen. Nothing has to be wrong with the project then, so look
+    /// again with more time.
+    pub late: bool,
     /// Settings of Cargo, `rustup` and `rust-analyzer` that decide which programs start.
     pub program_settings: Vec<ProgramSetting>,
     /// Settings and hooks of Git that start programs.
@@ -226,6 +229,7 @@ impl TrustQuestion {
             git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),
+            late: look.late || budget.is_late(),
             unreadable: programs
                 .unreadable
                 .into_iter()
@@ -309,14 +313,27 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
     adapters
 }
 
-/// Calculates one value for everything that asks again when it changes, or says that a part of it
-/// cannot be read.
-pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
-    let programs = programs::read(root, own, &Budget::new(TIME, &|| true));
+/// Calculates one value for everything that asks again when it changes.
+///
+/// It gives an error when a part of it cannot be read, or when the time was over.
+pub(super) fn current_fingerprint(
+    root: &ProjectRoot,
+    own: &OwnFolders,
+    time: Duration,
+) -> Result<String, TrustEnded> {
+    let programs = programs::read(root, own, &Budget::new(time, &|| true));
     let adapters = adapters(root);
     let is_known =
         programs.unreadable.is_empty() && adapters.iter().all(|adapter| adapter.text.is_ok());
-    is_known.then(|| fingerprint(&programs.files, &adapters))
+    if is_known {
+        return Ok(fingerprint(&programs.files, &adapters));
+    }
+    let kinds = programs.settings.iter().map(|setting| setting.kind);
+    Err(if programs::is_only_late(kinds) {
+        TrustEnded::TookTooLong
+    } else {
+        TrustEnded::Unreadable
+    })
 }
 
 /// Calculates one value for everything that Git would start now, and says in which repository. `asked` is
@@ -327,10 +344,15 @@ pub(super) fn current_fingerprint_of_git(
     root: &ProjectRoot,
     asked: &Path,
     own: &OwnFolders,
+    time: Duration,
 ) -> Result<(String, Option<GitPlace>), TrustEnded> {
-    let repository = git::look(root, asked, own, &Budget::new(TIME, &|| true));
+    let repository = git::look(root, asked, own, &Budget::new(time, &|| true));
     if repository.refuses.is_some() {
         return Err(TrustEnded::GitRefuses);
+    }
+    let kinds = repository.programs.iter().map(|setting| setting.kind);
+    if programs::is_only_late(kinds) {
+        return Err(TrustEnded::TookTooLong);
     }
     let now = fingerprint_of_git(&repository).ok_or(TrustEnded::Unreadable)?;
     Ok((now, repository.place))

@@ -74,6 +74,10 @@ impl Says {
                     Text::new("scene.closed"),
                     Way::Decide,
                 ),
+                TrustEnded::TookTooLong => Self {
+                    more: Some(Text::new("scene.waits_for_the_look").into()),
+                    ..Self::busy(Text::new("project.too_long"))
+                },
                 _ => Self {
                     more: Some(Text::new("scene.away").into()),
                     ..Self::busy(Text::new("project.away"))

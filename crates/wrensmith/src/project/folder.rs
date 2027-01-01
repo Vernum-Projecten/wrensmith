@@ -22,7 +22,7 @@ use crate::{projects, tools};
 #[derive(Default)]
 pub(super) struct Follows {
     look: Option<Look>,
-    /// Why nobody can look into it now, when it can come back: it is away or closed.
+    /// Why nobody knows now what is in it, when that can pass: it is away or closed, or the look took too long.
     gone: Option<TrustEnded>,
     /// Whether a build or a game ran since the last look that found the right folder. Both work with names, so
     /// they can have used another folder since then.
@@ -88,7 +88,8 @@ impl Project {
             project.still_holds()
         };
         // A look tells its first answer, also when that is the same as before.
-        let (look, found) = Look::begin("folder", find, |_| false, cx);
+        let is_cut_off = |found: &Result<(), _>| *found == Err(TrustEnded::TookTooLong);
+        let (look, found) = Look::begin("folder", find, is_cut_off, cx);
         let listens = cx.spawn(async move |this, cx| {
             while let Ok(found) = found.recv().await {
                 if this.update(cx, |this, cx| this.saw(found, cx)).is_err() {
@@ -128,7 +129,9 @@ impl Project {
                     self.start_build(cx);
                 }
             }
-            Err(why @ (TrustEnded::Away | TrustEnded::Closed)) => {
+            // It is still the folder that the person trusted, so what runs already goes on.
+            Err(TrustEnded::TookTooLong) if self.is_busy() || self.is_playing() => {}
+            Err(why @ (TrustEnded::Away | TrustEnded::Closed | TrustEnded::TookTooLong)) => {
                 self.follows.gone = Some(why);
                 if self.is_busy() || self.is_playing() || self.misses_the_folder() {
                     let stage = match self.stage {
@@ -207,5 +210,52 @@ impl Project {
         self.library = library::Known::default();
         library::renew_menus(cx);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::look::look_at;
+    use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
+    use wrensmith_project::{Build, Folders};
+
+    use crate::project::{Agreed, Git, Project, Stage};
+
+    /// A busy computer stops no build and takes back no answer.
+    #[gpui_kit::test]
+    fn a_look_that_took_too_long_ends_nothing(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let agreed = Agreed {
+            project: file.user_trusts(&question).unwrap().project,
+            git: Git::NoAnswer,
+            question: question.clone().into(),
+            new_ai_files: Vec::new(),
+        };
+        cx.update(crate::start);
+        let project = cx.update(|cx| cx.new(|cx| Project::new(question.root.clone(), cx)));
+        let late = TrustEnded::TookTooLong;
+        project.update(cx, |project, cx| {
+            project.agreed = Some(agreed);
+            project.stage = Stage::Checking;
+            project.saw(Err(late), cx);
+            assert!(project.is_busy() && project.gone().is_none());
+            project.stage = Stage::Built;
+            project.saw(Err(late), cx);
+            assert_eq!(project.gone(), Some(late));
+            assert!(project.trusted().is_some());
+            project.saw(Ok(()), cx);
+            assert_eq!(project.gone(), None);
+            project.saw(Err(TrustEnded::Unreadable), cx);
+            assert!(
+                project.trusted().is_none(),
+                "a broken file is another thing"
+            );
+        });
     }
 }

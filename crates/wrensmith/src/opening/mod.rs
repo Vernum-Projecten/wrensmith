@@ -255,6 +255,8 @@ struct Request {
     only_git: bool,
     /// The person opened it so before the restart, and nobody asks again.
     without_trust: bool,
+    /// How often the person looked again. A disk that is slow gets twice the time each time.
+    looks_again: u32,
     /// Something went wrong before there was a folder.
     refusal: Option<Refusal>,
 }
@@ -270,6 +272,7 @@ impl Request {
             wants_git: false,
             only_git: false,
             without_trust: false,
+            looks_again: 0,
             refusal: None,
         }
     }
@@ -327,13 +330,16 @@ struct Now {
     _shows: Task<()>,
 }
 
-type Look =
-    dyn Fn(&Path, Option<&str>, &AtomicBool) -> Option<Result<Looked, Refusal>> + Send + Sync;
+type Look = dyn Fn(&Path, Option<&str>, Duration, &AtomicBool) -> Option<Result<Looked, Refusal>>
+    + Send
+    + Sync;
 
 /// Opens one folder after the other.
 struct Opening {
     /// How it looks at a folder. A test has a disk that never answers.
     looks: Arc<Look>,
+    /// How long each of the two looks may take at first.
+    limit: Duration,
     waiting: VecDeque<Request>,
     now: Option<Now>,
     number: u64,
@@ -357,6 +363,7 @@ fn the(cx: &mut App) -> Entity<Opening> {
     }
     let opening = cx.new(|_| Opening {
         looks: Arc::new(look::look),
+        limit: look::LIMIT,
         waiting: VecDeque::new(),
         now: None,
         number: 0,
@@ -461,8 +468,8 @@ impl Opening {
     ) -> Task<()> {
         let (folder, game) = (request.folder.clone(), request.game.clone());
         let stop = Arc::clone(stop);
-        let look = Arc::clone(&self.looks);
-        let work = move || look(&folder, game.as_deref(), &stop);
+        let (look, limit) = (Arc::clone(&self.looks), self.time_for(request));
+        let work = move || look(&folder, game.as_deref(), limit, &stop);
         let looking = tasks::on_own_thread("look", work, cx);
         cx.spawn(async move |this, cx| {
             // Nothing comes back when the person stopped it.
@@ -471,6 +478,11 @@ impl Opening {
                 drop(this.update(cx, |this, cx| this.looked(number, looked, cx)));
             }
         })
+    }
+
+    fn time_for(&self, request: &Request) -> Duration {
+        let times = 2_u32.saturating_pow(request.looks_again);
+        self.limit.saturating_mul(times)
     }
 
     /// Returns what the dialog of this one shows, or nothing when it is over.
@@ -521,6 +533,9 @@ impl Opening {
     fn ask(&mut self, number: u64, looked: Looked, chosen: usize, cx: &mut Context<Self>) {
         let file = projects::the(cx).read(cx).trust_file();
         let own = tools::own(cx);
+        let Some(limit) = self.asks(number).map(|now| self.time_for(&now.request)) else {
+            return;
+        };
         let Some(now) = self.at(number) else {
             return;
         };
@@ -544,7 +559,10 @@ impl Opening {
                     return;
                 }
             };
-            let work = move || look::ask(looked, chosen, &own, &file, created.as_ref(), &stop);
+            let work = move || {
+                let created = created.as_ref();
+                look::ask(looked, chosen, &own, &file, created, limit, &stop)
+            };
             let asking = cx.update(|cx| tasks::on_own_thread("question", work, cx));
             // Nothing comes back when the person stopped it.
             let Some(answer) = asking.await else {

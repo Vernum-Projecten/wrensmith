@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::Path;
+use std::time::Duration;
 
 use super::book::Book;
 use super::file::Entry;
 use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
 use super::{FolderMark, FolderNow};
+use crate::look::budget::TIME;
 use wrensmith_place::{ProjectPath, ProjectRoot, look_again};
 
 /// The proof that the user trusts a project.
@@ -105,6 +107,10 @@ pub enum TrustEnded {
     /// One of these settings cannot be read, so nobody knows what it starts.
     #[error("a file that names programs cannot be read")]
     Unreadable,
+    /// The time for the look was over, on a busy computer or a slow disk. Nothing starts now, and the answer holds
+    /// when a whole look agrees.
+    #[error("the look at what the project starts took too long")]
+    TookTooLong,
     /// Another folder stands in the place of the one that the user trusted.
     #[error("another folder stands in this place now")]
     AnotherFolder,
@@ -155,16 +161,17 @@ impl TrustedProject {
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn still_holds(&self) -> Result<(), TrustEnded> {
-        look_again(|| self.holds_now(), |why| why.passes())
+        look_again(|| self.holds_within(TIME), |why| why.passes())
     }
 
-    fn holds_now(&self) -> Result<(), TrustEnded> {
+    fn holds_within(&self, time: Duration) -> Result<(), TrustEnded> {
         self.is_the_folder_now()?;
         let agreed = self.answers.agreed(self, |entry| entry.programs)?;
-        match current_fingerprint(&self.root, &self.own) {
-            Some(now) if agreed.contains(&now) => Ok(()),
-            Some(_) => Err(TrustEnded::ProgramsChanged),
-            None => Err(TrustEnded::Unreadable),
+        let now = current_fingerprint(&self.root, &self.own, time)?;
+        if agreed.contains(&now) {
+            Ok(())
+        } else {
+            Err(TrustEnded::ProgramsChanged)
         }
     }
 
@@ -314,14 +321,14 @@ impl TrustedGit {
 
     /// `asked` is the folder where Git would run, which counts for `safe.directory = .`.
     fn place_from(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
-        look_again(|| self.place_now(asked), |why| why.passes())
+        look_again(|| self.place_within(asked, TIME), |why| why.passes())
     }
 
-    fn place_now(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
+    fn place_within(&self, asked: &Path, time: Duration) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder_now()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
         let (now, place) =
-            current_fingerprint_of_git(&self.project.root, asked, &self.project.own)?;
+            current_fingerprint_of_git(&self.project.root, asked, &self.project.own, time)?;
         if agreed.contains(&now) {
             Ok(place)
         } else {
@@ -457,7 +464,7 @@ mod tests {
         ] {
             let allow = |mode| fs::set_permissions(place, fs::Permissions::from_mode(mode));
             allow(0o000).unwrap();
-            assert_eq!(project.holds_now(), Err(ended));
+            assert_eq!(project.holds_within(TIME), Err(ended));
             thread::scope(|scope| {
                 let looks = scope.spawn(|| project.still_holds());
                 thread::sleep(time::Duration::from_millis(100));
@@ -468,6 +475,40 @@ mod tests {
             assert_eq!(project.still_holds(), Err(ended), "it has an end");
             allow(usual).unwrap();
         }
+    }
+
+    /// A computer that was only busy ends no answer, and nothing starts before a whole look agrees.
+    #[test]
+    fn a_look_without_time_is_no_broken_file() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        let settings = game.join(".cargo/config.toml");
+        for folder in [".cargo", ".git/objects", ".git/refs"] {
+            std::fs::create_dir_all(game.join(folder)).unwrap();
+        }
+        for (file, text) in [
+            ("Cargo.toml", "[package]\nname = \"game\"\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            (".git/config", ""),
+        ] {
+            std::fs::write(game.join(file), text).unwrap();
+        }
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let granted = file.user_trusts(&question).unwrap();
+        let crate::trust::GitTrust::Trusted(git) = granted.git else {
+            panic!("Git is not trusted");
+        };
+        let project = granted.project;
+        let late = TrustEnded::TookTooLong;
+        assert_eq!(project.holds_within(Duration::ZERO), Err(late));
+        assert_eq!(git.place_within(&game, Duration::ZERO).err(), Some(late));
+        assert_eq!(project.still_holds(), Ok(()));
+        assert_eq!(git.still_holds(), Ok(()));
+        // What is broken keeps its own name.
+        std::fs::write(&settings, "[build").unwrap();
+        let broken = project.holds_within(Duration::MAX);
+        assert_eq!(broken, Err(TrustEnded::Unreadable));
     }
 
     /// Git and the engine wait as long as a build does.
@@ -494,7 +535,7 @@ mod tests {
         };
         let allow = |mode| fs::set_permissions(&config, fs::Permissions::from_mode(mode));
         allow(0o000).unwrap();
-        assert!(git.place_now(&game).is_err());
+        assert!(git.place_within(&game, TIME).is_err());
         thread::scope(|scope| {
             let looks = scope.spawn(|| git.still_holds());
             thread::sleep(time::Duration::from_millis(100));

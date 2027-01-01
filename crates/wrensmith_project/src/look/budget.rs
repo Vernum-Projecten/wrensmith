@@ -21,7 +21,10 @@ pub(crate) struct Budget<'a> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum State {
     Enough,
+    /// There was too much.
     Spent,
+    /// The time was over.
+    Late,
     Stopped,
 }
 
@@ -44,8 +47,10 @@ impl<'a> Budget<'a> {
         let left = self.left.get().checked_sub(1);
         let state = if !(self.goes_on)() {
             State::Stopped
-        } else if left.is_none() || self.until.is_some_and(|until| Instant::now() >= until) {
+        } else if left.is_none() {
             State::Spent
+        } else if self.until.is_some_and(|until| Instant::now() >= until) {
+            State::Late
         } else {
             State::Enough
         };
@@ -63,6 +68,11 @@ impl<'a> Budget<'a> {
 
     pub(crate) fn is_spent(&self) -> bool {
         self.state.get() != State::Enough
+    }
+
+    /// Whether only more time was missing.
+    pub(crate) fn is_late(&self) -> bool {
+        self.state.get() == State::Late
     }
 
     pub(crate) fn is_stopped(&self) -> bool {
