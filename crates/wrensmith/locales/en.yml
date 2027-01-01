@@ -1192,6 +1192,10 @@ add:
   shapes: "Shapes"
   lights: "Lights"
   cameras: "Cameras"
+  # The models and scenes in the folder of the game.
+  from_project: "From this project"
+  looks: "Wrensmith still looks for the files of this project."
+  incomplete: "A folder could not be read, so a file can be missing."
   cube: "Cube"
   ball: "Ball"
   capsule: "Capsule"
@@ -1329,7 +1333,7 @@ scene:
     text: "Something is missing in the picture until then. This can happen each time the 3D view starts, and take up to a minute."
   empty:
     title: "This scene is empty"
-    text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."
+    text: "Nothing stands in it yet. Add a shape, a light or a model of this project."
   left_closed:
     title: "This scene stays closed"
     text: "The 3D view stopped while this scene was open. You can open the others. Your files did not change."

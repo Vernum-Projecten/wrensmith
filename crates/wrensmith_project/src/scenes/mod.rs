@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The scenes of a game, which are its `.bsn` files.
+//! The scenes of a game, which are its `.bsn` files, and the models that can stand in them.
 //!
 //! Bevy looks for the files of a game in the folder `assets` beside its `Cargo.toml`, and names
 //! them from there: <https://docs.rs/bevy/0.20.1/bevy/asset/struct.AssetPlugin.html>.
@@ -24,18 +24,23 @@ pub const ASSETS: &str = "assets";
 /// The ending of the name of a scene, without the dot.
 pub const ENDING: &str = "bsn";
 
-/// The scenes of a game.
+/// The endings of the name of a model that Bevy reads, without the dot.
+const MODELS: [&str; 2] = ["glb", "gltf"];
+
+/// The scenes and models of a game.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Found {
     /// The files, seen from the folder of the game and in the order of their names.
     pub scenes: Vec<PathBuf>,
-    /// Whether something could not be read or was too much, so that a scene can be missing.
+    /// The same for the models.
+    pub models: Vec<PathBuf>,
+    /// Whether something could not be read or was too much, so that a file can be missing.
     pub incomplete: bool,
     /// Whether it stopped before the end, because it took too long or there was too much.
     pub cut_short: bool,
 }
 
-/// Finds the scenes of a game in the folder with its `Cargo.toml`.
+/// Finds the scenes and models of a game in the folder with its `Cargo.toml`.
 ///
 /// It reads folders and no files, and stops after ten seconds, so call it in a background task.
 /// A folder that two links lead to counts once. Files and folders whose names begin with a dot are
@@ -77,12 +82,15 @@ pub fn find(game: &ProjectRoot) -> Found {
                 waiting.push(path);
             } else if is_scene(&path) {
                 found.scenes.push(path);
+            } else if is_model(&path) {
+                found.models.push(path);
             }
         }
     }
     found.cut_short = budget.is_spent();
     found.incomplete |= found.cut_short;
     found.scenes.sort();
+    found.models.sort();
     found
 }
 
@@ -91,6 +99,11 @@ pub fn find(game: &ProjectRoot) -> Found {
 pub fn is_scene(file: &Path) -> bool {
     file.extension()
         .is_some_and(|ending| ending.eq_ignore_ascii_case(ENDING))
+}
+
+fn is_model(file: &Path) -> bool {
+    let ending = file.extension();
+    ending.is_some_and(|ending| MODELS.iter().any(|it| ending.eq_ignore_ascii_case(it)))
 }
 
 #[cfg(test)]
@@ -118,12 +131,14 @@ mod tests {
     }
 
     #[test]
-    fn the_scenes_of_every_folder_are_found_in_their_order() {
+    fn the_scenes_and_models_of_every_folder_are_found_in_their_order() {
         let (_around, root) = game(&[
             "assets/village.bsn",
             "assets/levels/deep/cave.BSN",
             "assets/levels/beach.bsn",
             "assets/models/tree.gltf",
+            "assets/models/Stone.GLB",
+            "assets/models/tree.bin",
             "assets/.village.bsn",
             "assets/.trash/old.bsn",
             "other/elsewhere.bsn",
@@ -134,6 +149,7 @@ mod tests {
             found,
             Found {
                 scenes,
+                models: paths(&["models/Stone.GLB", "models/tree.gltf"]),
                 ..Found::default()
             }
         );

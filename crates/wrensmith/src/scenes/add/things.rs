@@ -92,6 +92,22 @@ impl Thing {
         }
     }
 
+    /// Returns what Bevy and other programs call it. These words are English in every language.
+    pub(super) const fn other_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Cube => &["box", "cuboid"],
+            Self::Ball => &["sphere"],
+            Self::Capsule => &["pill"],
+            Self::Ring => &["torus", "donut"],
+            Self::Floor => &["plane", "ground"],
+            Self::Stairs => &["steps"],
+            Self::Sun => &["directional light"],
+            Self::Lamp => &["point light", "bulb"],
+            Self::Spotlight => &["spot light"],
+            Self::Cylinder | Self::Cone | Self::Camera => &[],
+        }
+    }
+
     pub(super) const fn icon(self) -> IconName {
         match self {
             Self::Cube => IconName::Box,
@@ -163,15 +179,8 @@ impl Thing {
             }
             _ => "",
         };
-        let Ground { x, y, z } = on;
-        let y = y + self.height();
-        let text = format!(
-            "#{self:?} {what} {TRANSFORM} {{ translation: glam::Vec3 {{ x: {}, y: {}, z: {} }}{turn} }}",
-            Number(x),
-            Number(y),
-            Number(z)
-        );
-        text.into()
+        let place = on.written(self.height(), turn);
+        format!("#{self:?} {what} {place}").into()
     }
 }
 
@@ -205,6 +214,17 @@ pub(super) struct Ground {
 }
 
 impl Ground {
+    /// Writes the place of a thing that stands this high above it. `turn` can have more values.
+    pub(super) fn written(self, height: f32, turn: &str) -> String {
+        let Self { x, y, z } = self;
+        format!(
+            "{TRANSFORM} {{ translation: glam::Vec3 {{ x: {}, y: {}, z: {} }}{turn} }}",
+            Number(x),
+            Number(y + height),
+            Number(z)
+        )
+    }
+
     /// Returns where the middle of the view meets the ground. When that is far behind what the camera looks at,
     /// or nowhere, it is the place that the camera looks at.
     pub(super) fn in_view(camera: CameraStand) -> Self {

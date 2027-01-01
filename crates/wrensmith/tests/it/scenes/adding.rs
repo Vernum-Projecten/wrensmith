@@ -74,3 +74,50 @@ fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
     press(window, "escape", cx);
     assert!(!folder.join("assets/models").exists());
 }
+
+/// An empty scene offers it in the middle of its tab.
+#[gpui_kit::test]
+fn a_model_and_a_scene_of_the_project_come_into_an_empty_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn", "levels/tree.bsn"]);
+    write(&folder.join("assets/empty.bsn"), "").unwrap();
+    write(&folder.join("assets/models/rock.glb"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("empty.bsn", window, cx);
+    click("add-first", cx);
+    wait_id("add", cx);
+    for key in ["r", "o", "c", "k"] {
+        press(window, key, cx);
+    }
+    wait_words("models/rock.glb", cx);
+    press(window, "enter", cx);
+    wait_words("empty.bsn, Not saved yet", cx);
+    wait_without("This scene is empty", cx);
+    open_add(window, cx);
+    for key in ["t", "r", "e", "e"] {
+        press(window, key, cx);
+    }
+    wait_words("levels/tree.bsn", cx);
+    press(window, "enter", cx);
+    wait_so("both in the file", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(folder.join("assets/empty.bsn")).unwrap();
+        text.contains("models/rock.glb#Scene0") && text.contains(":\"levels/tree.bsn\"")
+    });
+}
+
+/// People know these things by other names.
+#[gpui_kit::test]
+fn the_search_knows_the_names_of_other_programs(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    open_add(window, cx);
+    for key in ["t", "o", "r", "u", "s"] {
+        press(window, key, cx);
+    }
+    wait_without("Cube", cx);
+    wait_words("Ring", cx);
+}

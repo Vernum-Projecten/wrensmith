@@ -14,6 +14,7 @@ use gpui_kit::{
 };
 use wrensmith_project::trust::TrustEnded;
 
+use super::add::Add;
 use super::view::SceneView;
 use super::{reasons, words};
 use crate::engine::Status;
@@ -28,6 +29,8 @@ enum Way {
     OpenAgain,
     StartAgain,
     ShowThis,
+    /// Opens the list of what can be added.
+    Add,
 }
 
 /// What the card says.
@@ -137,7 +140,7 @@ impl Says {
             Status::IsOpen { is_empty: true, .. } => Self::stands(
                 Text::new("scene.empty.title"),
                 Text::new("scene.empty.text"),
-                Way::OpenAgain,
+                Way::Add,
             ),
             Status::IsOpen { .. } if is_live => return None,
             Status::IsOpen { .. } | Status::Opens => Self::busy(Text::new("scene.opens")),
@@ -208,6 +211,7 @@ impl SceneView {
             Way::OpenAgain => ("open-again", Text::new("scene.open_again")),
             Way::StartAgain => ("start-again", Text::new("scene.start_again")),
             Way::ShowThis => ("show-this", Text::new("scene.show_this")),
+            Way::Add => ("add-first", Text::new("add.command")),
         };
         button(id, name)
             .primary()
@@ -222,6 +226,7 @@ impl SceneView {
                         .update(cx, |engine, cx| engine.open_again(scene, cx)),
                     Way::StartAgain => this.engine.update(cx, crate::engine::Engine::start_again),
                     Way::ShowThis => this.engine.update(cx, |engine, cx| engine.show(scene, cx)),
+                    Way::Add => window.dispatch_action(Box::new(Add), cx),
                 }
                 this.tell_focus(window, cx);
             }))

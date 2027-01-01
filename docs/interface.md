@@ -163,7 +163,7 @@ While there is no picture, a card in the tab says why:
 | The graphics card did not open five times in a row, or its driver refused a shader and no scene was open | That reason, and "Start it again". No scene is closed or counted for it |
 | Its driver refused a shader five times in a row with this scene, or three times after a minute of work | That reason. The scene stays closed until "Open it again", and the others open |
 | The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
-| Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
+| Nothing stands in the scene | That it is empty, and "Add something" |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
@@ -331,9 +331,10 @@ bottom.
   and a tool for tiles takes the place of terrain.
 - **The add window** has groups at the left and pictures at the right. It keeps its size,
   however much there is to add. Typing turns it into one list of matches.
-  Today it is that list, with a heading for each group: eight shapes, three lights and a camera for a scene in 3D. Enter
-  puts the thing where the middle of the view meets the ground, and selects it. The groups with pictures come with the
-  things from the project.
+  Today it is that list, with a heading for each group: eight shapes, three lights, a camera, and the models and other
+  scenes of the project. They are for a scene in 3D. Enter puts the thing where the middle of the view meets the ground,
+  and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
+  button that opens the list. The pictures come with the assets panel, which makes them.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a

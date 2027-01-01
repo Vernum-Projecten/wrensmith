@@ -23,6 +23,12 @@ use super::stand_in::{StandIn, ready};
 const GAME: &str = "fn main() { bevy::run() }\n";
 /// A scene with one thing.
 const HUT: &str = "#Hut\n";
+/// A scene with a ball that stands above the ground, for use in another one.
+const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
+    bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh1/Primitive0\") \
+    bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
+    (\"models/shapes.gltf#Material0/std\") bevy_transform::components::transform::Transform \
+    { translation: glam::Vec3 { x: 2.0, y: 1.0, z: 0.0 } } ]\n";
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
@@ -100,7 +106,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.click("move")?;
     scene.draw("scene", to)?;
     show(&mut scene, "empty.bsn")?;
-    scene.wait_for("open-again")?;
+    scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
     work(to)?;
@@ -121,6 +127,10 @@ pub(crate) fn work(to: &Path) -> Made {
         glam::Quat { x: -0.43046, y: 0.22414, z: 0.11208, w: 0.86719 } }";
     let (desk, folder) = game("wrensmith_engine", &[("island.bsn", ground)])?;
     wrensmith_project::shapes::bring(&ProjectRoot::open(&folder)?, Path::new("assets"))?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    desk::write(&folder.join("assets/levels/village.bsn"), VILLAGE)?;
+    desk::write(&folder.join("assets/empty.bsn"), "")?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
@@ -129,6 +139,13 @@ pub(crate) fn work(to: &Path) -> Made {
     scene.wait_for("add")?;
     scene.draw("add", to)?;
     let window = scene.window().ok_or("no window")?;
+    super::frame::type_keys(&mut scene.cx, window, "f r o m");
+    scene.draw("add-from-the-project", to)?;
+    super::frame::type_keys(
+        &mut scene.cx,
+        window,
+        "backspace backspace backspace backspace",
+    );
     super::frame::type_keys(&mut scene.cx, window, "c a");
     scene.draw("add-search", to)?;
     super::frame::type_keys(&mut scene.cx, window, "enter");
@@ -136,6 +153,17 @@ pub(crate) fn work(to: &Path) -> Made {
         window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
     })?;
     scene.draw("add-done", to)?;
+    for (keys, name) in [("m o d e l s", "add-model"), ("v i l l", "add-scene")] {
+        scene.run("scene::Add", None)?;
+        scene.wait_for("add")?;
+        super::frame::type_keys(&mut scene.cx, window, keys);
+        scene.settle()?;
+        super::frame::type_keys(&mut scene.cx, window, "enter");
+        scene.wait("the end of the list", &|window| {
+            window.try_find("add").is_none()
+        })?;
+        scene.draw(name, to)?;
+    }
     scene.run("panel::CloseTab", None)?;
     scene.wait_for("unsaved-question")?;
     scene.draw("unsaved-tab", to)?;
@@ -143,6 +171,9 @@ pub(crate) fn work(to: &Path) -> Made {
     fs::write(folder.join("assets/island.bsn"), HUT)?;
     scene.wait_for("file-changed")?;
     scene.draw("scene-file-changed", to)?;
+    show(&mut scene, "empty.bsn")?;
+    scene.wait_for("add-first")?;
+    scene.draw("scene-empty", to)?;
     drop(scene);
     unsaved(to)
 }
@@ -203,6 +234,13 @@ fn unsaved(to: &Path) -> Made {
         fs::set_permissions(&closed, usual)?;
     }
     scene.click("stay")?;
+    fs::remove_file(folder.join("assets/island.bsn"))?;
+    scene.wait_for("file-gone")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-gone", to)?;
+    scene.click("stay")?;
+    scene.click("save-again")?;
 
     let second = second.to_str().ok_or("no text")?;
     let data = serde_json::json!({ "folder": second });
@@ -382,7 +420,7 @@ fn right_to_left(to: &Path) -> Made {
     wait_for_the_picture(&mut scene)?;
     scene.draw("scene-rtl", to)?;
     show(&mut scene, "empty.bsn")?;
-    scene.wait_for("open-again")?;
+    scene.wait_for("add-first")?;
     scene.draw("scene-rtl-empty", to)
 }
 
