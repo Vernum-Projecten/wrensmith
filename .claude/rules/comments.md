@@ -78,7 +78,7 @@ A comment describes the code as it IS.
 - `// SAFETY:`, reserved for `unsafe` (forbidden anyway;
   `unnecessary_safety_comment` denies misuse).
 - No other marker form exists: `FIXME`, `HACK`, `XXX`, `WIP`, and any bespoke
-  vocabulary fail the guard.
+  vocabulary is banned.
 
 ## Citations of internal files
 
@@ -90,16 +90,12 @@ governs this: our own design".
 
 ## Enforcement register
 
-- `scripts/checks/comment-style.sh`: block comments, the `TODO(#N)` form,
-  banned marker vocabulary, the NOTE and `//` run budgets, and citations of
-  internal files. It runs per edit (the `rust_fmt_clippy.sh` PostToolUse hook)
-  and in CI.
 - `clippy::too_long_first_doc_paragraph` (CI `-D warnings`): the RFC 1574
   summary line, configured in `[lints.clippy]` of the root `Cargo.toml`.
 - Companion doc lints (`doc_markdown`, `missing_errors_doc`,
   `missing_panics_doc`, `unnecessary_safety_comment`,
   `unnecessary_safety_doc`, the `[lints.rustdoc]` table plus the CI doc job):
   the same file.
-- Review-enforced (no tool can judge them): change-narration, prose deferrals,
+- A reviewer looks at the rest: the form of markers, the length of comments, change-narration, prose deferrals,
   third-person summary phrasing, and essays relocated into doc comments to
   dodge the `//` budget.

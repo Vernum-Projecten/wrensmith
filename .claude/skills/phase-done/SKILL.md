@@ -29,8 +29,8 @@ records, and it does not decide the work is done on your behalf.
    tick must reflect real, verified state ("a restored checkpoint
    keeps the branch" means a test or a hand run showed it). Tick verified boxes
    in the issue body via `gh issue edit <n> --body-file`.
-3. **Relationships check** (`scripts/gh/rel.sh tree <n>`;
-   `.claude/rules/issue-relationships.md`): if the issue is a **parent** with
+3. **Relationships check** (`gh issue view <n> --json parent,subIssues,blockedBy,blocking`;
+   `.claude/rules/issue-workflow.md`): if the issue is a **parent** with
    **open sub-issues**, do NOT close it; finish or re-parent the children
    first. Closing this issue auto-unblocks anything it was `blocking`, which is
    expected; note any dependents that become workable so the handoff comment
@@ -42,7 +42,7 @@ records, and it does not decide the work is done on your behalf.
 5. **Gate check:** confirm the gates that apply actually ran and passed: the
    shell and workflow set (`shellcheck --severity=style`, `actionlint`,
    `zizmor --min-severity=low .github/`), every guard under `scripts/checks/`,
-   the `--self-test` of every `scripts/gh/` helper the change touched, and the
+   the `--self-test` of every script that the change touched and that has one, and the
    full Rust set in `.claude/rules/ci-cd.md`. Report the results you saw,
    never a green you assumed.
 6. **Write the close narrative into the PR description:** what shipped, the key
@@ -58,12 +58,9 @@ records, and it does not decide the work is done on your behalf.
    hand when a PR carries the work. One `Closes` keyword per issue. Confirm
    auto-merge is armed (`gh pr view --json autoMergeRequest`); arm it if not,
    as its own command.
-9. **Roadmap-board check** (`.claude/rules/project-board.md`): `Done` is set
+9. **Roadmap-board check** (`.claude/rules/issue-workflow.md`): `Done` is set
    by the built-in workflow when the merge closes the issue, never by hand.
-   After the merge, `scripts/gh/project.sh show <n>` should say `Done`; if the
-   issue is missing from the board entirely, `scripts/gh/project.sh add <n>`
-   and let the closed-to-Done workflow settle it. Do not archive or delete
-   board items.
+   After the merge, `gh issue view <n> --json projectItems` should say `Done`.
 10. **Remind the user to commit** the close on the current conventional-type
     branch.
 

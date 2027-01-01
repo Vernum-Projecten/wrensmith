@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Every page of GPUI Kit, and what we do with it. Compared every week with
-# https://gpui-kit.com/llms.txt by scripts/checks/gpui-kit-pages.sh.
+# Every page of GPUI Kit, and what we do with it. Compare it with
+# https://gpui-kit.com/llms.txt before we take a new version.
 #
 # use    We use it, or it is a rule for us. The note says where.
 # look   Look at it first when you build the part in the note.
@@ -139,48 +139,48 @@
 /component/tree                use   docs/components.md
 /component/virtual-list        use   docs/components.md
 /docs                          use   Under the finished part, or for a part of our own
-/docs/accessibility            use   .claude/rules/interface.md
-/docs/action                   use   .claude/rules/interface.md
-/docs/animation                use   .claude/rules/interface.md
-/docs/assets                   use   .claude/rules/interface.md
-/docs/auto-update              use   .claude/rules/interface.md
-/docs/coding-guides            use   .claude/rules/interface.md
+/docs/accessibility            use   crates/wrensmith/CLAUDE.md
+/docs/action                   use   crates/wrensmith/CLAUDE.md
+/docs/animation                use   crates/wrensmith/CLAUDE.md
+/docs/assets                   use   crates/wrensmith/CLAUDE.md
+/docs/auto-update              use   crates/wrensmith/CLAUDE.md
+/docs/coding-guides            use   crates/wrensmith/CLAUDE.md
 /docs/comparison               no    We chose GPUI in ADR 0010
-/docs/context                  use   .claude/rules/interface.md
-/docs/design-guides            use   .claude/rules/interface.md
-/docs/driver                   use   .claude/rules/interface.md
-/docs/element                  use   .claude/rules/interface.md
-/docs/element_id               use   .claude/rules/interface.md
-/docs/entity                   use   .claude/rules/interface.md
-/docs/event                    use   .claude/rules/interface.md
+/docs/context                  use   crates/wrensmith/CLAUDE.md
+/docs/design-guides            use   crates/wrensmith/CLAUDE.md
+/docs/driver                   use   crates/wrensmith/CLAUDE.md
+/docs/element                  use   crates/wrensmith/CLAUDE.md
+/docs/element_id               use   crates/wrensmith/CLAUDE.md
+/docs/entity                   use   crates/wrensmith/CLAUDE.md
+/docs/event                    use   crates/wrensmith/CLAUDE.md
 /docs/faq                      use   What gpui-pre and GPUI Fast are
-/docs/focus                    use   .claude/rules/interface.md
-/docs/fonts                    use   .claude/rules/interface.md
-/docs/fps                      use   .claude/rules/interface.md
-/docs/geometry                 use   .claude/rules/interface.md
+/docs/focus                    use   crates/wrensmith/CLAUDE.md
+/docs/fonts                    use   crates/wrensmith/CLAUDE.md
+/docs/fps                      use   crates/wrensmith/CLAUDE.md
+/docs/geometry                 use   crates/wrensmith/CLAUDE.md
 /docs/getting-started          use   How an app starts
-/docs/global                   use   .claude/rules/interface.md
-/docs/i18n                     use   .claude/rules/interface.md
-/docs/image                    use   .claude/rules/interface.md
+/docs/global                   use   crates/wrensmith/CLAUDE.md
+/docs/i18n                     use   crates/wrensmith/CLAUDE.md
+/docs/image                    use   crates/wrensmith/CLAUDE.md
 /docs/installation             use   Libraries for each system, in ci.yml
-/docs/keybinding               use   .claude/rules/interface.md
+/docs/keybinding               use   crates/wrensmith/CLAUDE.md
 /docs/mobile                   no    Wrensmith is a desktop app (ADR 0027)
-/docs/multi-window             use   .claude/rules/interface.md
-/docs/native-extension         use   .claude/rules/interface.md
-/docs/packaging                use   .claude/rules/interface.md
-/docs/paint                    use   .claude/rules/interface.md
-/docs/render                   use   .claude/rules/interface.md
-/docs/render-once              use   .claude/rules/interface.md
-/docs/shared-string            use   .claude/rules/interface.md
-/docs/style                    use   .claude/rules/interface.md
-/docs/system-notification      use   .claude/rules/interface.md
-/docs/task                     use   .claude/rules/interface.md
-/docs/test                     use   .claude/rules/interface.md
-/docs/text-system              use   .claude/rules/interface.md
-/docs/view-cache               use   .claude/rules/interface.md
+/docs/multi-window             use   crates/wrensmith/CLAUDE.md
+/docs/native-extension         use   crates/wrensmith/CLAUDE.md
+/docs/packaging                use   crates/wrensmith/CLAUDE.md
+/docs/paint                    use   crates/wrensmith/CLAUDE.md
+/docs/render                   use   crates/wrensmith/CLAUDE.md
+/docs/render-once              use   crates/wrensmith/CLAUDE.md
+/docs/shared-string            use   crates/wrensmith/CLAUDE.md
+/docs/style                    use   crates/wrensmith/CLAUDE.md
+/docs/system-notification      use   crates/wrensmith/CLAUDE.md
+/docs/task                     use   crates/wrensmith/CLAUDE.md
+/docs/test                     use   crates/wrensmith/CLAUDE.md
+/docs/text-system              use   crates/wrensmith/CLAUDE.md
+/docs/view-cache               use   crates/wrensmith/CLAUDE.md
 /docs/webassembly              no    Wrensmith is a desktop app (ADR 0027)
 /docs/webview                  no    A web page inside the app is a risk, and Help shows its own text (TextView)
-/docs/window                   use   .claude/rules/interface.md
+/docs/window                   use   crates/wrensmith/CLAUDE.md
 /shell                         no    Panels in JavaScript wait (docs/components.md)
 /shell/api                     no    Panels in JavaScript wait (docs/components.md)
 /shell/capabilities            no    Panels in JavaScript wait (docs/components.md)

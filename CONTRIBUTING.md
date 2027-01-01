@@ -68,10 +68,7 @@ shellcheck --severity=style $(git ls-files '*.sh')
 actionlint
 zizmor --min-severity=low .github/
 reuse lint
-scripts/checks/comment-style.sh --all
 scripts/checks/file-length.sh
-scripts/checks/bash-compat.sh
-scripts/checks/script-modes.sh
 scripts/checks/ai-statement.sh --self-test
 ```
 

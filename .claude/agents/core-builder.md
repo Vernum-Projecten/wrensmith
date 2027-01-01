@@ -13,7 +13,7 @@ processes, AI tool adapters, tasks, checkpoints, Blender, the language server an
 server.
 
 Read `docs/engineering.md`, `.claude/rules/rust-style.md` and
-`.claude/rules/reliability.md` first.
+`.claude/rules/reliability.md` first, and the `CLAUDE.md` of the crate when it has one.
 
 - The user's files are what is at risk. Write through the safe write function, and never
   touch the user's own Git state.

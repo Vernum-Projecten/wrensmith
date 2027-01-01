@@ -8,7 +8,7 @@
 # Claude Code SessionStart hook: prints the open GitHub issue list (the
 # tracker, .claude/rules/issue-workflow.md) annotated with native issue
 # relationships (parent/sub-issue progress + blocked-by/blocking, via one
-# batched GraphQL call, see .claude/rules/issue-relationships.md), git
+# batched GraphQL call, see .claude/rules/issue-workflow.md), git
 # status, and the last 10 commits, so every session starts oriented.
 #
 # Graceful when `gh` is missing, unauthenticated, or there are no issues: each
@@ -63,7 +63,7 @@ if [[ "$gh_ok" = "1" ]]; then
     -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pinnedIssues(first: 3) { nodes { issue { number title } } } } }' \
     -f owner="${repo_nwo%%/*}" -f name="${repo_nwo##*/}" \
     --jq '.data.repository.pinnedIssues.nodes[].issue | "#\(.number)  \(.title)"' 2>/dev/null || echo "  (none)"
-  echo "--- open (<Type/Priority>; child-of = sub-issue; {k/n} = sub-issue progress; BLOCKED-by = has an open blocker, not a /next-task candidate; relationships: .claude/rules/issue-relationships.md) ---"
+  echo "--- open (<Type/Priority>; child-of = sub-issue; {k/n} = sub-issue progress; BLOCKED-by = has an open blocker, not a /next-task candidate; relationships: .claude/rules/issue-workflow.md) ---"
   # One batched GraphQL call yields each open issue's labels, milestone, parent,
   # sub-issue progress, and open blockers/blocks, so the tracker shows work
   # structure, not just a flat list.
