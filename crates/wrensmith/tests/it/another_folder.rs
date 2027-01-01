@@ -329,6 +329,9 @@ fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppCo
     rename(&folder, &folder.with_file_name("theirs"));
     rename(&ours, &folder);
     click("look-at-folder", cx);
+    wait_so("the window", cx, |cx| !asks(window, cx));
+    // The look after the build can find it before the first click, and then the question covered the list.
+    choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
 }
 
