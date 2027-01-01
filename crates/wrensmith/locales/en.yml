@@ -1248,7 +1248,7 @@ computer:
   # It takes longer than usual. %{names} are the tools that did not answer yet, such as "Rust, Git".
   waits_for: "Still waiting for: %{names}. This happens on a very busy computer, or when something looks at each program before it starts, such as a virus scanner."
   # A start file of the shell takes long, and it says where the tools are.
-  waits_for_the_shell: "Still waiting for your shell, which says where the tools are. Its start files take long."
+  waits_for_the_shell: "Still waiting for your shell, which says where the tools are. Its start files can take long, or this computer is very busy."
   waits_for_windows: "Still waiting for Windows to tell which variables you have set. They say where the tools are."
   stop: "Stop looking"
   # The tip of the button that checks again.
@@ -1328,7 +1328,7 @@ programs:
     windows: "Windows did not tell which variables you have set."
     no_answer: "Your shell did not tell which variables you have set."
     waiting: "Wrensmith waits for your terminal settings"
-    waits_for_the_shell: "Your shell takes long with its start files. The check of this computer and a build begin when it is ready."
+    waits_for_the_shell: "The check of this computer and a build begin when your shell has said where the tools are. Its start files can take long, or this computer is very busy."
     waits_for_windows: "Windows takes long to tell which variables you have set. The check of this computer and a build begin after that."
     what_it_means: "A tool that works in your terminal can be missing here."
     look_again: "Look again"
