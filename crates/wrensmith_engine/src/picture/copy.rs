@@ -70,7 +70,7 @@ pub(crate) struct Outlook {
     pub(crate) is_whole: bool,
     /// Whether the view lacks something for a long time, because it is still being prepared.
     pub(crate) is_late: bool,
-    /// Whether the view lacks the line around the selection or the handles.
+    /// Whether the view lacks the line around the selection or the handles for a long time.
     pub(crate) lacks_tools: bool,
     /// Whether the app has every picture that was drawn.
     pub(crate) has_all: bool,
@@ -110,7 +110,7 @@ impl Copier {
             can_send: has_room && (self.prepares || progress != Progress::Making),
             is_whole: progress == Progress::Complete,
             is_late: progress == Progress::Late && !self.prepares,
-            lacks_tools: self.prepares && self.uses_tools,
+            lacks_tools: progress == Progress::Late && self.prepares && self.uses_tools,
             has_all: self.pool.is_idle(),
         }
     }
@@ -287,9 +287,13 @@ mod tests {
     fn the_app_hears_that_the_tools_are_prepared_when_somebody_uses_them() {
         let mut copier = Copier::new(channel().0);
         copier.prepares = true;
-        assert!(!copier.outlook(Progress::Making).lacks_tools);
+        assert!(!copier.outlook(Progress::Late).lacks_tools);
         copier.uses_tools = true;
-        let outlook = copier.outlook(Progress::Making);
+        assert!(
+            !copier.outlook(Progress::Making).lacks_tools,
+            "it may be ready at once"
+        );
+        let outlook = copier.outlook(Progress::Late);
         assert!(outlook.lacks_tools && outlook.can_send);
         copier.prepares = false;
         assert!(!copier.outlook(Progress::Complete).lacks_tools);
