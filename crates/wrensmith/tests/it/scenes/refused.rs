@@ -171,20 +171,32 @@ fn an_engine_that_worked_for_hours_beside_a_mistake_starts_again(cx: &mut TestAp
 }
 
 /// Lets so many engines work for so long, with a scene in front that has a mistake.
+///
+/// The click asks for the scene, and the next engine asks again when it joins. Until that answer comes the card keeps
+/// its words, and the clock may not go on. So the engine waits, and the mistake is in another line for each question.
 fn end_beside_a_mistake(times: usize, work: Duration, cx: &mut TestAppContext) -> Desk {
     let (desk, folder) = prepare(&["mistake.bsn"]);
     write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
+    let mute = desk.path("programs/mute");
+    write(&mute, "").unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("mistake.bsn", window, cx);
     for times in 1..=times {
         wait_so("the next engine", cx, |_| starts(&desk).len() == times);
+        // The first line has the thing, and the mistake begins in the third one.
+        let line = times + 2;
+        wait_words(&format!("in line {line} of its file"), cx);
+        let text = MISTAKE.replace("\n\n", &"\n".repeat(line));
+        write(&folder.join("assets/mistake.bsn"), &text).unwrap();
+        fs::remove_file(&mute).unwrap();
         let last = starts(&desk).pop().unwrap();
         wait_so("the engine without a scene", cx, |_| {
             last.has_no_scene(&desk)
         });
-        wait_words("A bracket can be missing", cx);
+        wait_words(&format!("in line {} of its file", line + 1), cx);
         cx.executor().advance_clock(work);
+        write(&mute, "").unwrap();
         click("open-again", cx);
         wait_so("the end of the engine", cx, |_| !last.is_running());
     }
