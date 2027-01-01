@@ -115,6 +115,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::DiskFull => Text::new("reason.disk_full"),
         ReasonCode::MayNotWrite => Text::new("reason.may_not_write"),
         ReasonCode::NotWritten => Text::new("reason.not_written"),
+        ReasonCode::WorkOfUnknownProject => Text::new("reason.work_of_unknown_project"),
         _ => return None,
     })
 }

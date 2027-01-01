@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
-use wrensmith_desk::{Closing, Desk, DeskError, News, Project, ProjectNews, Unsaved, kept_scenes};
+use wrensmith_desk::{
+    Closing, Desk, DeskError, Kept, News, Project, ProjectNews, Unsaved, kept_scenes,
+};
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
@@ -81,7 +83,7 @@ pub(crate) struct OpenScenes {
     /// The scenes whose tab is gone. Such a one closes as soon as the disk has it.
     left: BTreeSet<PathInProject>,
     /// The scenes with unsaved edits that an earlier desk left.
-    kept: BTreeSet<PathInProject>,
+    kept: Vec<Kept>,
     /// The scenes that were open since the last look began. The desk says how those stand.
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
@@ -229,7 +231,7 @@ impl OpenScenes {
     }
 
     /// Returns the scenes that did not open yet and have unsaved edits from an earlier time.
-    pub(crate) fn kept(&self) -> impl Iterator<Item = &PathInProject> {
+    pub(crate) fn kept(&self) -> impl Iterator<Item = &Kept> {
         self.kept.iter()
     }
 
@@ -258,8 +260,8 @@ impl OpenScenes {
             let Some(kept) = look.await else { return };
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                let kept = kept.into_iter();
-                this.kept = kept.filter(|scene| !this.told.contains(scene)).collect();
+                this.kept = kept;
+                this.kept.retain(|kept| !this.told.contains(&kept.scene));
                 cx.notify();
             }));
         }));
@@ -393,7 +395,7 @@ impl OpenScenes {
                 match answer {
                     Ok(Ok(state)) => {
                         // From now on the desk says what is not saved.
-                        this.kept.remove(&path);
+                        this.kept.retain(|kept| kept.scene != path);
                         this.told.insert(path.clone());
                         this.scenes.insert(path.clone(), Opened::IsOpen(state));
                         this.front = Some(path.clone());

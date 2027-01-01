@@ -34,10 +34,29 @@ const MOST_ASIDE: u32 = 1000;
 /// The most letters that a file name takes from the scene.
 const LONGEST_NAME: usize = 40;
 
+/// What tells the recovery data of a scene from that of others.
+///
+/// Another project can have a scene at the same path later, so the identity of its folder belongs to it. On a disk that
+/// says too little for that, there is none.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SceneName {
+    file: String,
+    project: Option<String>,
+}
+
+/// Whether recovery data belongs to the project that asks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Belongs {
+    /// Its folder is the same one.
+    Surely,
+    /// The path is the same, and nobody knows whether the folder is.
+    Perhaps,
+}
+
 /// An open scene as bytes, so that another thread can write it.
 #[derive(Clone, Debug)]
 pub struct Recovery {
-    scene: String,
+    name: SceneName,
     bytes: Vec<u8>,
 }
 
@@ -73,16 +92,67 @@ pub enum RecoverError {
     Damaged,
 }
 
-impl Recovery {
-    /// Takes the scene as it is now.
-    ///
-    /// `file` is how the app names the file of the scene, such as its full path. It comes back
-    /// with the scene.
+impl SceneName {
+    /// Names a scene. `file` is how the app names its file, such as its full path. `project` is the identity of the
+    /// folder of its project, when no other folder can ever have the same one.
     #[must_use]
-    pub fn of(scene: &OpenScene, file: &str) -> Self {
+    pub fn new(file: impl Into<String>, project: Option<String>) -> Self {
+        let file = file.into();
+        Self { file, project }
+    }
+
+    /// Returns the name of the file of the scene.
+    #[must_use]
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    /// Says whose a file with recovery data is. Returns nothing when it belongs to another scene or project.
+    #[must_use]
+    pub fn belongs(&self, recovery: &Path) -> Option<Belongs> {
+        let name = recovery.file_name()?;
+        if self.project.is_some() && name == self.file_name().as_str() {
+            return Some(Belongs::Surely);
+        }
+        (name == self.without_project().file_name().as_str()).then_some(Belongs::Perhaps)
+    }
+
+    fn without_project(&self) -> Self {
+        Self::new(self.file.as_str(), None)
+    }
+
+    /// Returns the name for the disk. A person can read which scene it is, and the code keeps two scenes with the same
+    /// name apart.
+    fn file_name(&self) -> String {
+        let name = self.file.rsplit(['/', '\\']).next().unwrap_or_default();
+        let name = name.strip_suffix(".bsn").unwrap_or(name);
+        let is_plain =
+            |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
+        let name: String = name.chars().filter(is_plain).take(LONGEST_NAME).collect();
+        let mut code = Sha256::new_with_prefix(self.file.as_bytes());
+        if let Some(project) = &self.project {
+            // No path has this sign.
+            code.update(b"\0");
+            code.update(project.as_bytes());
+        }
+        let code = code.finalize();
+        let (code, _) = code.split_first_chunk().unwrap_or((&[0; 8], &[]));
+        let code = u64::from_be_bytes(*code);
+        format!("{name}-{code:016x}.{ENDING}")
+    }
+
+    fn place(&self, folder: &Path) -> PathBuf {
+        folder.join(self.file_name())
+    }
+}
+
+impl Recovery {
+    /// Takes the scene as it is now. The name of its file comes back with it.
+    #[must_use]
+    pub fn of(scene: &OpenScene, name: &SceneName) -> Self {
         Self {
-            scene: file.to_owned(),
-            bytes: Self::pack(&KeptScene::of(scene, file)),
+            name: name.clone(),
+            bytes: Self::pack(&KeptScene::of(scene, &name.file)),
         }
     }
 
@@ -116,7 +186,7 @@ impl Recovery {
     ///
     /// Returns an error when the file cannot be written. The older one is then whole.
     pub fn save(&self, folder: &Path) -> Result<(), SaveError> {
-        save(&place(folder, &self.scene), &self.bytes, Access::OnlyUser)
+        save(&self.name.place(folder), &self.bytes, Access::OnlyUser)
     }
 
     /// Lists the files that a crash left. Call it before a scene is opened.
@@ -141,15 +211,40 @@ impl Recovery {
         Ok(files)
     }
 
-    /// Reads what a crash left of a scene, or nothing when there is nothing. `file` is the name that
-    /// [`Recovery::of`] got.
+    /// Gives data to a scene that was kept without the identity of its project, when there is none of this project.
+    /// From then on it has this name. Says whose the data of the scene is, or nothing when there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered. Nothing changed then.
+    pub fn claim(folder: &Path, name: &SceneName) -> io::Result<Option<Belongs>> {
+        let own = name.place(folder);
+        if own.try_exists()? {
+            let is_sure = name.project.is_some();
+            return Ok(Some(if is_sure {
+                Belongs::Surely
+            } else {
+                Belongs::Perhaps
+            }));
+        }
+        if name.project.is_none() {
+            return Ok(None);
+        }
+        match fs::rename(name.without_project().place(folder), own) {
+            Ok(()) => Ok(Some(Belongs::Perhaps)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Reads what a crash left of a scene, or nothing when there is nothing.
     ///
     /// # Errors
     ///
     /// The same as for [`Recovery::read`].
-    pub fn find(folder: &Path, file: &str) -> Result<Option<Recovered>, RecoverError> {
-        match Self::read(&place(folder, file)) {
-            Ok(found) if found.file == file => Ok(Some(found)),
+    pub fn find(folder: &Path, name: &SceneName) -> Result<Option<Recovered>, RecoverError> {
+        match Self::read(&name.place(folder)) {
+            Ok(found) if found.file == name.file => Ok(Some(found)),
             // Somebody put the data of another scene there.
             Ok(_) => Err(RecoverError::Damaged),
             Err(RecoverError::System { source, .. })
@@ -167,8 +262,8 @@ impl Recovery {
     /// # Errors
     ///
     /// Returns what the system answered. The file is then where it was.
-    pub fn put_aside(folder: &Path, file: &str) -> io::Result<PathBuf> {
-        let old = place(folder, file);
+    pub fn put_aside(folder: &Path, name: &SceneName) -> io::Result<PathBuf> {
+        let old = name.place(folder);
         for number in 1..=MOST_ASIDE {
             let ending = match number {
                 1 => DAMAGED.to_owned(),
@@ -244,23 +339,10 @@ impl Recovery {
     /// # Errors
     ///
     /// Returns what the system answered, unless there was no such file.
-    pub fn forget(folder: &Path, file: &str) -> io::Result<()> {
-        match fs::remove_file(place(folder, file)) {
+    pub fn forget(folder: &Path, name: &SceneName) -> io::Result<()> {
+        match fs::remove_file(name.place(folder)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
     }
-}
-
-/// Returns the place for a scene. A person can read whose it is, and the code keeps two scenes
-/// with the same name apart.
-fn place(folder: &Path, scene: &str) -> PathBuf {
-    let name = scene.rsplit(['/', '\\']).next().unwrap_or_default();
-    let name = name.strip_suffix(".bsn").unwrap_or(name);
-    let is_plain = |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
-    let name: String = name.chars().filter(is_plain).take(LONGEST_NAME).collect();
-    let code = Sha256::digest(scene.as_bytes());
-    let (code, _) = code.split_first_chunk().unwrap_or((&[0; 8], &[]));
-    let code = u64::from_be_bytes(*code);
-    folder.join(format!("{name}-{code:016x}.{ENDING}"))
 }

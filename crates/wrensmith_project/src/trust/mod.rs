@@ -113,6 +113,14 @@ pub fn is_on_the_disk_of(place: &Path, folder: &ProjectRoot) -> bool {
     there.is_some() && there == wrensmith_place::number_of_disk(folder.folder())
 }
 
+/// Returns what tells the folder of a project from every other one, now and later, for what the app keeps about it
+/// outside that folder. Returns nothing when its disk says too little for that.
+#[must_use]
+pub fn identity(root: &ProjectRoot) -> Option<String> {
+    let found = wrensmith_place::identity(root.folder());
+    found.and_then(|(folder, is_sure)| is_sure.then_some(folder))
+}
+
 impl Marks {
     /// Reads the marks of a project.
     #[must_use]

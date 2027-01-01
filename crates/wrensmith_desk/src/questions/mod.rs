@@ -21,7 +21,7 @@ use wrensmith_link::message::{
     SceneEdited, SceneFile, UnixMillis,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
-use wrensmith_scene::file::{Look, look};
+use wrensmith_scene::file::{Look, SceneName, look};
 use wrensmith_scene::{OpenScene, StepId};
 
 use crate::ask::{Asked, DeskError, Reply};
@@ -147,8 +147,10 @@ enum Answering {
 struct ReadScene {
     place: ProjectPath,
     scene: OpenScene,
+    /// What its unsaved edits are kept under.
+    kept_as: SceneName,
     came: Came,
-    trouble: Option<Trouble>,
+    troubles: Vec<Trouble>,
     /// When the file was written last.
     saved_at: Option<UnixMillis>,
 }
@@ -426,8 +428,12 @@ impl Room {
     fn forget_work(&mut self, scene: &PathInProject) -> Result<Done, Refusal> {
         let project = self.folder().ok_or(Refusal::NoProject)?;
         let place = read::find(scene, project)?;
-        let open = self.scenes.at(&place).map(|opened| &opened.path);
-        self.disk.forget(disk::name_of(&place), open);
+        let open = self.scenes.at(&place);
+        let name = open.map_or_else(
+            || disk::name_of(&place, project),
+            |opened| opened.kept_as.clone(),
+        );
+        self.disk.forget(name, open.map(|opened| &opened.path));
         Ok(Done::new())
     }
 
@@ -447,16 +453,18 @@ impl Room {
         let read = move || {
             writes.until_done();
             let place = read::find(&path, &project)?;
-            let work = folder.map(|folder| disk::look_for_work(&folder, &place));
-            let (back, came, trouble) = work.unwrap_or_default();
+            let kept_as = disk::name_of(&place, &project);
+            let work = folder.map(|folder| disk::look_for_work(&folder, &place, &kept_as));
+            let (back, came, troubles) = work.unwrap_or_default();
             // Asked before the file is read: when another program writes now, the watch finds both.
             let saved_at = disk::saved_at(&place);
             let scene = back.map_or_else(|| read::read(&place), Ok)?;
             Ok(ReadScene {
                 place,
                 scene,
+                kept_as,
                 came,
-                trouble,
+                troubles,
                 saved_at,
             })
         };
@@ -476,6 +484,7 @@ impl Room {
             path: path.clone(),
             number,
             place: read.place,
+            kept_as: read.kept_as,
             came_back: read.came == Came::Back && read.scene.has_unsaved_edits(),
             scene: read.scene,
             file: SceneFile::Known,
@@ -483,7 +492,7 @@ impl Room {
         });
         self.view.show(path);
         self.tell_changes(path, SceneChanges::everything());
-        if let Some(trouble) = read.trouble {
+        for trouble in read.troubles {
             self.tell_problem(path, trouble);
         }
         reply.give(self.loaded(path));

@@ -14,7 +14,7 @@ use wrensmith_project::Foreign;
 use super::*;
 use crate::command::{Author, Edit, Gesture, Holder, Place};
 use crate::document::{Tree, pointers_in};
-use crate::file::Recovery;
+use crate::file::{Recovery, SceneName};
 
 #[path = "../../../wrensmith_bsn/tests/it/soup.rs"]
 #[expect(
@@ -587,7 +587,7 @@ proptest! {
                     done
                 }
                 Action::Crash => {
-                    let kept = Recovery::of(&scene, "a.bsn");
+                    let kept = Recovery::of(&scene, &SceneName::new("a.bsn", None));
                     let steps: Vec<_> = scene.steps().collect();
                     let recovered = Recovery::open(kept.bytes()).unwrap();
                     prop_assert!(!recovered.lost_steps);
@@ -693,7 +693,7 @@ fn the_name_of_an_author_is_kept() {
     scene
         .run(&Command::new(author.clone(), vec![edit]))
         .unwrap();
-    let kept = Recovery::of(&scene, "a.bsn");
+    let kept = Recovery::of(&scene, &SceneName::new("a.bsn", None));
     let recovered = Recovery::open(kept.bytes()).unwrap();
     assert_eq!(recovered.scene.steps().next().unwrap().author, author);
 }

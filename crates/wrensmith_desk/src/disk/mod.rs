@@ -22,7 +22,7 @@ use wrensmith_link::message::{
 use wrensmith_project::{SaveError, WrongFolder};
 #[cfg(test)]
 use wrensmith_scene::file::Known;
-use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved};
+use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved, SceneName};
 use wrensmith_scene::{Done, ReadAgainError};
 
 use crate::ask::Reply;
@@ -99,9 +99,14 @@ impl Disk {
 
     /// Throws away the edits that a crash left of a scene. When it is open, `open` is its name, and
     /// its unsaved edits are kept again from now on.
-    pub(crate) fn forget(&mut self, file: String, open: Option<&PathInProject>) {
+    pub(crate) fn forget(&mut self, name: SceneName, open: Option<&PathInProject>) {
         if let Some(folder) = self.keeper.folder.clone() {
-            self.start(Job::Forget { folder, file });
+            let claims = true;
+            self.start(Job::Forget {
+                folder,
+                name,
+                claims,
+            });
         }
         if let Some(open) = open {
             self.keeper.forgot(open);

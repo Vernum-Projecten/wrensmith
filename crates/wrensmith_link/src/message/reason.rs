@@ -210,6 +210,9 @@ pub enum ReasonCode {
     /// A newer version kept the unsaved edits of this scene. They stay where they are, and this
     /// version keeps none for it.
     WorkFromNewer,
+    /// The unsaved edits of this scene were kept for a project at the same place, and nobody knows whether it was this
+    /// one. The scene has them.
+    WorkOfUnknownProject,
     /// The unsaved edits of this scene cannot be kept for a crash. Its value is what the system said.
     WorkNotKept,
     /// The new text of a scene could not be read again, so the old file stayed. That is a mistake of

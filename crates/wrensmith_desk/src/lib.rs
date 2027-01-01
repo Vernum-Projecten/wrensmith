@@ -79,5 +79,5 @@ pub use ask::{Ask, DeskError, Pending};
 pub use closing::{Closing, NotWritten};
 pub use desk::{Desk, News};
 pub use drag::DragView;
-pub use kept::kept_scenes;
+pub use kept::{Kept, kept_scenes};
 pub use project::{Opening, PersonDecides, Project, ProjectNews, Unsaved, UnsavedScene};

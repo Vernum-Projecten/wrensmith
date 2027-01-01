@@ -142,13 +142,15 @@ impl SceneList {
         // While the folder is away, the window says that in another place.
         if project.gone().is_none() {
             let scenes = project.engine().read(cx).scenes().read(cx);
-            for scene in scenes.kept() {
-                let work = if all.contains_key(scene) {
+            for kept in scenes.kept() {
+                let work = if kept.is_perhaps_of_another_project {
+                    Work::PerhapsOfAnother
+                } else if all.contains_key(&kept.scene) {
                     Work::NotSaved
                 } else {
                     Work::NotOnDisk
                 };
-                all.insert(scene.clone(), Some(work));
+                all.insert(kept.scene.clone(), Some(work));
             }
             for (scene, state) in scenes.all_open() {
                 let work = match state.file {
@@ -259,6 +261,8 @@ enum Work {
     /// The file has older contents.
     NotSaved,
     NotOnDisk,
+    /// It was kept, and its disk does not tell for which project.
+    PerhapsOfAnother,
 }
 
 impl Work {
@@ -266,6 +270,7 @@ impl Work {
         match self {
             Self::NotSaved => Text::new("scenes.not_saved"),
             Self::NotOnDisk => Text::new("scenes.gone"),
+            Self::PerhapsOfAnother => Text::new("scenes.perhaps_of_another"),
         }
     }
 }

@@ -617,7 +617,9 @@ fn the_end_of_the_app_waits_until_unsaved_scenes_are_kept(cx: &mut TestAppContex
     cx.quit();
     let recovery = Recovery::folder(&folders(around.path()));
     let root = ProjectRoot::open(folder.path()).unwrap();
-    assert_eq!(kept_scenes(&recovery, &root).unwrap(), [path("a.bsn")]);
+    let kept = kept_scenes(&recovery, &root).unwrap();
+    let kept: Vec<_> = kept.into_iter().map(|kept| kept.scene).collect();
+    assert_eq!(kept, [path("a.bsn")]);
     assert_eq!(markers(around.path()), 0);
 }
 

@@ -180,7 +180,9 @@ fn kept(
         assert!(start.elapsed() < LONG, "the look never ends");
         thread::sleep(Duration::from_millis(5));
     }
-    scenes.read_with(cx, |scenes, _| scenes.kept().cloned().collect())
+    scenes.read_with(cx, |scenes, _| {
+        scenes.kept().map(|kept| kept.scene.clone()).collect()
+    })
 }
 
 /// The open scene has its unsaved edits in the folder for a crash too, and those are its own.
@@ -198,7 +200,7 @@ fn a_scene_that_is_open_is_never_one_of_an_earlier_time(cx: &mut TestAppContext)
     let root = ProjectRoot::open(folder.path()).unwrap();
     let recovery = Recovery::folder(&folders);
     let start = Instant::now();
-    while kept_scenes(&recovery, &root).unwrap() != [path("a.bsn")] {
+    while kept_scenes(&recovery, &root).unwrap().is_empty() {
         assert!(start.elapsed() < LONG, "nobody keeps it");
         thread::sleep(Duration::from_millis(20));
     }

@@ -8,7 +8,7 @@ use std::fs;
 use proptest::prelude::*;
 use tempfile::tempdir;
 use wrensmith_project::{Build, Folders, ProjectRoot};
-use wrensmith_scene::file::{Look, RecoverError, Recovery, look};
+use wrensmith_scene::file::{Belongs, Look, RecoverError, Recovery, SceneName, look};
 use wrensmith_scene::{Edit, OpenScene, Place};
 
 use crate::{Outcome, named, paste, run, set};
@@ -35,11 +35,11 @@ fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     let recovery = Recovery::folder(&Folders::inside(folder.path(), Build::Development));
     assert_eq!(Recovery::left_behind(&recovery)?.len(), 0);
     let mut scene = edited();
-    Recovery::of(&scene, FILE).save(&recovery)?;
+    Recovery::of(&scene, &SceneName::new(FILE, None)).save(&recovery)?;
     let files = Recovery::left_behind(&recovery)?;
     assert_eq!(files.len(), 1);
-    assert!(Recovery::find(&recovery, "/games/other.bsn")?.is_none());
-    let mut back = Recovery::find(&recovery, FILE)?.ok_or("it is there")?;
+    assert!(Recovery::find(&recovery, &SceneName::new("/games/other.bsn", None))?.is_none());
+    let mut back = Recovery::find(&recovery, &SceneName::new(FILE, None))?.ok_or("it is there")?;
     assert_eq!(back.file, FILE);
     assert!(!back.lost_steps);
     assert!(back.scene.has_unsaved_edits());
@@ -61,14 +61,14 @@ fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     fs::write(path.absolute(), "#A Size(1) // one\n--\n#B\n")?;
     assert_eq!(look(&path, &back.scene.known())?, Look::Same);
     // The data of one scene does not come back as another.
-    let other = Recovery::of(&scene, "/games/other.bsn");
+    let other = Recovery::of(&scene, &SceneName::new("/games/other.bsn", None));
     fs::write(&files[0], other.bytes())?;
     assert!(matches!(
-        Recovery::find(&recovery, FILE),
+        Recovery::find(&recovery, &SceneName::new(FILE, None)),
         Err(RecoverError::Damaged)
     ));
-    Recovery::forget(&recovery, FILE)?;
-    Recovery::forget(&recovery, FILE)?;
+    Recovery::forget(&recovery, &SceneName::new(FILE, None))?;
+    Recovery::forget(&recovery, &SceneName::new(FILE, None))?;
     assert_eq!(Recovery::left_behind(&recovery)?.len(), 0);
     Ok(())
 }
@@ -78,9 +78,43 @@ fn scenes_with_the_same_name_have_their_own_file() -> Outcome {
     let folder = tempdir()?;
     let recovery = Recovery::folder(&Folders::inside(folder.path(), Build::Development));
     for file in ["/a/Main.bsn", "/b/Main.bsn", "C:\\c\\..\u{202e}.bsn"] {
-        Recovery::of(&edited(), file).save(&recovery)?;
+        Recovery::of(&edited(), &SceneName::new(file, None)).save(&recovery)?;
     }
     assert_eq!(Recovery::left_behind(&recovery)?.len(), 3);
+    Ok(())
+}
+
+/// Another project can come into the same place, and the old one can come back.
+#[test]
+fn each_project_at_one_place_has_its_own_data() -> Outcome {
+    let folder = tempdir()?;
+    let of = |project: Option<&str>| SceneName::new(FILE, project.map(ToOwned::to_owned));
+    let (one, two, unknown) = (of(Some("1")), of(Some("2")), of(None));
+    Recovery::of(&edited(), &one).save(folder.path())?;
+    assert_eq!(Recovery::claim(folder.path(), &one)?, Some(Belongs::Surely));
+    for other in [&two, &unknown] {
+        assert_eq!(Recovery::claim(folder.path(), other)?, None);
+        assert!(Recovery::find(folder.path(), other)?.is_none());
+        Recovery::forget(folder.path(), other)?;
+    }
+    let [file] = &Recovery::left_behind(folder.path())?[..] else {
+        return Err("one file".into());
+    };
+    let belongs = [&one, &two, &unknown].map(|name| name.belongs(file));
+    assert_eq!(belongs, [Some(Belongs::Surely), None, None]);
+
+    // Whoever comes first gets what has no project.
+    Recovery::of(&edited(), &unknown).save(folder.path())?;
+    let found = Recovery::claim(folder.path(), &unknown)?;
+    assert_eq!(found, Some(Belongs::Perhaps));
+    assert_eq!(Recovery::claim(folder.path(), &one)?, Some(Belongs::Surely));
+    assert_eq!(
+        Recovery::claim(folder.path(), &two)?,
+        Some(Belongs::Perhaps)
+    );
+    assert!(Recovery::find(folder.path(), &two)?.is_some());
+    assert!(Recovery::find(folder.path(), &unknown)?.is_none());
+    assert_eq!(Recovery::claim(folder.path(), &two)?, Some(Belongs::Surely));
     Ok(())
 }
 
@@ -97,7 +131,9 @@ fn the_first_version_of_the_form_is_still_read() -> Outcome {
 
 #[test]
 fn data_from_a_newer_version_is_refused() {
-    let mut bytes = Recovery::of(&edited(), FILE).bytes().to_vec();
+    let mut bytes = Recovery::of(&edited(), &SceneName::new(FILE, None))
+        .bytes()
+        .to_vec();
     bytes[8] = 2;
     assert!(matches!(
         Recovery::open(&bytes),
@@ -109,7 +145,7 @@ proptest! {
     /// The sum at the start finds every damage.
     #[test]
     fn damaged_data_is_refused(at: prop::sample::Index, by in 1_u8.., short: bool) {
-        let mut bytes = Recovery::of(&edited(), FILE).bytes().to_vec();
+        let mut bytes = Recovery::of(&edited(), &SceneName::new(FILE, None)).bytes().to_vec();
         let at = at.index(bytes.len());
         if short {
             bytes.truncate(at);

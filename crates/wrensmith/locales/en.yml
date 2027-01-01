@@ -1073,6 +1073,7 @@ reason:
   disk_full: "The disk is full. Make room, and try again."
   may_not_write: "You may not write in its folder, or the disk is read-only. Change that, and try again."
   not_written: "The system said: %{value}. Try again."
+  work_of_unknown_project: "It has changes that were not saved. They may belong to another project that was in this folder before, because its disk does not tell. Look at them before you save."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:
     one: "%{names} and %{count} more"
@@ -1088,6 +1089,8 @@ scenes:
   gone: "Not on the disk"
   # Below one that the app has newer than the disk.
   not_saved: "Not saved yet"
+  # Below one with kept changes, when its disk does not tell which project was in this folder then.
+  perhaps_of_another: "Not saved yet, and perhaps of another project"
   none:
     title: "This game has no scenes yet"
     text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."

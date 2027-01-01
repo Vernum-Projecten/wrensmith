@@ -4,7 +4,8 @@
 //! The app holds the scenes, whatever the engine and the disk do (ADR 0048).
 
 use wrensmith_project::ProjectRoot;
-use wrensmith_scene::file::Recovery;
+use wrensmith_project::trust::identity;
+use wrensmith_scene::file::{Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::*;
@@ -157,7 +158,7 @@ fn a_file_that_comes_back_broken_leaves_the_scene_as_it_was(cx: &mut TestAppCont
 /// After the next start nobody has the scene open, and only the kept edits know of it.
 #[gpui_kit::test]
 fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut TestAppContext) {
-    let (desk, folder) = prepare(&["island.bsn", "herd.bsn"]);
+    let (desk, folder) = prepare(&["island.bsn", "herd.bsn", "old.bsn"]);
     // As a crash leaves it: two edits that no file has.
     let mut scene = OpenScene::from_file(HUT).unwrap();
     let things = vec![scene.document().all_things()[0]];
@@ -166,15 +167,22 @@ fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut
         .run(&Command::new(Author::Person, vec![edit]))
         .unwrap();
     let game = ProjectRoot::open(&folder).unwrap();
-    let file = game.resolve("assets/herd.bsn").unwrap();
-    let kept = Recovery::of(&scene, &file.absolute().display().to_string());
-    kept.save(&Recovery::folder(&desk.folders().unwrap()))
-        .unwrap();
+    let recovery = Recovery::folder(&desk.folders().unwrap());
+    // A disk with FAT does not tell which project was there.
+    for (name, project) in [("herd", identity(&game)), ("old", None)] {
+        let file = game.resolve(format!("assets/{name}.bsn")).unwrap();
+        let name = SceneName::new(file.absolute().display().to_string(), project);
+        Recovery::of(&scene, &name).save(&recovery).unwrap();
+    }
 
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     wait_words("herd.bsn, Not saved yet", cx);
-    choose("island.bsn", window, cx);
+    let old = "old.bsn, Not saved yet, and perhaps of another project";
+    wait_words(old, cx);
+    choose(old, window, cx);
+    wait_words("They may belong to another project", cx);
+    go_to("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     fs::remove_file(folder.join("assets/island.bsn")).unwrap();
     wait_words("island.bsn, Not on the disk", cx);

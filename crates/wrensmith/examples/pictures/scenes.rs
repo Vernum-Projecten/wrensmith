@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::test::TestWindowExt;
 use wrensmith_project::ProjectRoot;
-use wrensmith_scene::file::Recovery;
+use wrensmith_project::trust::identity;
+use wrensmith_scene::file::{Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::desk::{self, Desk};
@@ -118,9 +119,10 @@ fn gone(to: &Path) -> Made {
         Author::Person,
         vec![Edit::Duplicate { things }],
     ))?;
-    let file = ProjectRoot::open(&folder)?.resolve("assets/creatures/herd.bsn")?;
-    Recovery::of(&herd, &file.absolute().display().to_string())
-        .save(&Recovery::folder(&desk.folders()?))?;
+    let game = ProjectRoot::open(&folder)?;
+    let file = game.resolve("assets/creatures/herd.bsn")?;
+    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    Recovery::of(&herd, &name).save(&Recovery::folder(&desk.folders()?))?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
