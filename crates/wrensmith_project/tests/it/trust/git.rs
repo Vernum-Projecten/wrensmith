@@ -6,7 +6,6 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
     AskBecause, CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, Trust,
     TrustEnded, TrustQuestion,
@@ -16,7 +15,7 @@ use wrensmith_project::{Build, Folders, ProjectRoot, Surroundings, System};
 
 use crate::{Outcome, link, write};
 
-use super::place::{Place, about, asks_for_git, keys};
+use super::place::{Place, about, asks_for_git, keys, look};
 
 #[test]
 fn where_a_project_came_from_is_read_without_its_secrets() -> Outcome {
@@ -280,7 +279,7 @@ fn a_long_file_with_settings_holds_nothing_up() -> Outcome {
 fn a_question_ends_when_nobody_waits_for_it() -> Outcome {
     let place = Place::new()?;
     place.write(".git/config", GOOD)?;
-    let look = look_at(&place.game())?;
+    let look = look(&place.game())?;
     let own = OwnFolders::default();
     let long = Duration::from_mins(1);
     let steps = std::cell::Cell::new(0);
@@ -679,7 +678,7 @@ fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
     fs::create_dir_all(&hooks)?;
     fs::write(hooks.join("pre-commit"), "one")?;
     place.file.user_trusts(&place.question()?)?.remembered?;
-    let (look, own) = (look_at(&place.game())?, OwnFolders::default());
+    let (look, own) = (look(&place.game())?, OwnFolders::default());
     // Returns what comes of a look whose time is over at this step, and how many steps there were.
     let cut_off_at = |step: usize| {
         let steps = std::cell::Cell::new(0);

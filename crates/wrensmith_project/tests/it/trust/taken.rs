@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
     AnswerLasts, AskBecause, FolderMark, FolderNow, OwnFolders, Trust, TrustEnded, TrustFile,
     TrustQuestion,
@@ -14,7 +13,7 @@ use wrensmith_project::{Build, Folders};
 
 use crate::{Outcome, link, write};
 
-use super::place::{GAME, Place, about};
+use super::place::{GAME, Place, about, look};
 
 /// Asks as on a disk with FAT, whose marks say little.
 fn doubted(place: &Place) -> Result<TrustQuestion, Box<dyn std::error::Error>> {
@@ -154,7 +153,7 @@ fn an_answer_about_a_disk_that_says_little_ends_with_its_folder() -> Outcome {
 #[test]
 fn a_question_about_two_folders_can_get_no_answer() -> Outcome {
     let place = Place::new()?;
-    let look = look_at(&place.game())?;
+    let look = look(&place.game())?;
     fs::rename(place.game(), place.around.path().join("away"))?;
     place.write("Cargo.toml", GAME)?;
     for own in [

@@ -6,9 +6,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
-    CannotTrust, GitRefuses, GitTrust, OwnFolders, TrustEnded, TrustFile, TrustQuestion,
+    CannotTrust, GitRefuses, GitTrust, OwnFolders, TrustEnded, TrustFile,
 };
 use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 
@@ -215,8 +214,7 @@ fn a_repository_of_somebody_else_gives_no_proof_for_git() -> Outcome {
     let world = World::new()?;
     let file = TrustFile::new(&Folders::inside(&world.around.join("app"), Build::Release));
     let project = world.around.join("plain/deep");
-    let look = look_at(&project)?;
-    let question = TrustQuestion::about(&look, &world.own(false)?);
+    let question = about(&project, &world.own(false)?)?;
     let granted = file.user_trusts(&question)?;
     let GitTrust::Refused(GitRefuses::AnotherOwner(stranger)) = &granted.git else {
         return Err(format!("{:?}", granted.git).into());
@@ -242,7 +240,7 @@ fn a_repository_of_somebody_else_gives_no_proof_for_git() -> Outcome {
     ];
     assert!(run_git(&world.around, None, &add, &[])?.status.success());
     assert_eq!(world.git(&project, false)?, None);
-    let question = TrustQuestion::about(&look, &world.own(false)?);
+    let question = about(&project, &world.own(false)?)?;
     assert_eq!(question.git_refuses, None);
     let git = file.user_trusts_git(&granted.project, &question)?.git;
     git.still_holds()?;
