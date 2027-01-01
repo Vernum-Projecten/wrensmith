@@ -32,6 +32,18 @@ pub(crate) fn follow(cx: &mut App) {
     let following = following
         .inspect_err(|error| tracing::warn!(%error, "no change of the system is heard"))
         .ok();
+    hold(following, cx);
+    ask_again(cx);
+    cx.spawn(async move |cx| {
+        while let Ok(look) = changes.recv().await {
+            cx.update(|cx| take(look, cx));
+        }
+    })
+    .detach();
+}
+
+/// Keeps the listener until the app ends.
+fn hold(following: Option<Following>, cx: &mut App) {
     cx.set_global(Listening {
         following,
         motion: None,
@@ -41,13 +53,6 @@ pub(crate) fn follow(cx: &mut App) {
     cx.on_app_quit(|cx| {
         let _given_back = cx.global_mut::<Listening>().following.take();
         async {}
-    })
-    .detach();
-    ask_again(cx);
-    cx.spawn(async move |cx| {
-        while let Ok(look) = changes.recv().await {
-            cx.update(|cx| take(look, cx));
-        }
     })
     .detach();
 }
@@ -88,7 +93,7 @@ mod tests {
     #[gpui_kit::test]
     fn the_app_moves_as_the_system_asks(cx: &mut TestAppContext) {
         cx.update(crate::start);
-        cx.update(follow);
+        cx.update(|cx| hold(None, cx));
         let says = |motion, cx: &mut TestAppContext| {
             let look = SystemLook {
                 motion: Some(motion),
@@ -107,7 +112,9 @@ mod tests {
     #[gpui_kit::test]
     fn the_listener_is_given_back_before_the_app_is_gone(cx: &mut TestAppContext) {
         cx.update(crate::start);
-        cx.update(follow);
+        // It tells the app nothing, because the desktop of Linux answers in a thread that a test does not allow.
+        let following = look::follow(|_look| {}).expect("a listener");
+        cx.update(|cx| hold(Some(following), cx));
         let listens =
             |cx: &mut TestAppContext| cx.update(|cx| cx.global::<Listening>().following.is_some());
         assert!(listens(cx), "nothing listens");

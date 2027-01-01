@@ -8,6 +8,7 @@ use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 use super::book::Book;
 use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
+use super::programs::is_only_late;
 use super::proof::{Answers, TrustedGit, TrustedProject};
 use super::question::TrustQuestion;
 use super::{FolderMark, FolderNow};
@@ -68,6 +69,9 @@ pub enum GitTrust {
     /// One of these files cannot be read, or belongs to something outside the project. Then the app
     /// cannot run Git in the project. [`TrustQuestion::git_settings`] says which file it is.
     Unreadable,
+    /// The time was over before the look got to all of these files. Nothing has to be wrong, and an earlier answer
+    /// counts again when a whole look agrees.
+    TookTooLong,
     /// Git itself does not work in this repository, so the app does not run it either. The user can
     /// change that, and no answer in the app does.
     Refused(GitRefuses),
@@ -501,6 +505,9 @@ fn git(
     }
     match &question.git {
         Some(now) if !agreed.contains(now) => GitTrust::Changed,
+        None if is_only_late(question.git_settings.iter().map(|setting| setting.kind)) => {
+            GitTrust::TookTooLong
+        }
         _ => TrustedGit::after(question, project, answers)
             .map_or(GitTrust::Unreadable, |git| GitTrust::Trusted(Box::new(git))),
     }

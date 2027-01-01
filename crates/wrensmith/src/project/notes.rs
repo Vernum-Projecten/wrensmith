@@ -185,6 +185,7 @@ fn git(git: &Git) -> Option<Text> {
         Git::Known(GitTrust::Trusted(_)) => None,
         Git::Known(GitTrust::Changed) => Some(Text::new("project.git.changed")),
         Git::Known(GitTrust::Unreadable) => Some(Text::new("project.git.unreadable")),
+        Git::Known(GitTrust::TookTooLong) => Some(Text::new("project.git.too_long")),
         Git::Known(GitTrust::Refused(_)) => Some(Text::new("project.git.refused")),
     }
 }

@@ -14,12 +14,12 @@ use wrensmith_project::{Build, Folders};
 
 use crate::{Outcome, link, write};
 
-use super::place::{GAME, Place};
+use super::place::{GAME, Place, about};
 
 /// Asks as on a disk with FAT, whose marks say little.
 fn doubted(place: &Place) -> Result<TrustQuestion, Box<dyn std::error::Error>> {
     let own = OwnFolders::default().doubting_disks();
-    Ok(TrustQuestion::about(&look_at(&place.game())?, &own))
+    Ok(about(&place.game(), &own)?)
 }
 
 fn asks(file: &TrustFile, place: &Place) -> Result<AskBecause, Box<dyn std::error::Error>> {

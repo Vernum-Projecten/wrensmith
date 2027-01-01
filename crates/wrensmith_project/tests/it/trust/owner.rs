@@ -12,7 +12,7 @@ use wrensmith_project::trust::{
 };
 use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 
-use super::place::GAME;
+use super::place::{GAME, about};
 use super::real_git::run_git;
 use crate::{Outcome, link, write};
 
@@ -179,7 +179,7 @@ fn we_refuse_what_git_refuses() -> Outcome {
                     continue;
                 }
                 let git = world.git(&project, is_ours)?;
-                let question = TrustQuestion::about(&look_at(&project)?, &world.own(is_ours)?);
+                let question = about(&project, &world.own(is_ours)?)?;
                 let ours = &question.git_refuses;
                 // Git reads the settings for more than this, and ends when they are broken.
                 let is_broken = list.contains("[broken") || list.contains("strange");
@@ -293,7 +293,7 @@ fn every_part_of_a_repository_has_to_be_ours() -> Outcome {
         };
         assert!(part.symlink_metadata().is_ok(), "{part:?}");
         let own = world.own(true)?.owning_all_but(vec![part.clone()]);
-        let refused = TrustQuestion::about(&look_at(project)?, &own).git_refuses;
+        let refused = about(project, &own)?.git_refuses;
         let is_right = match &refused {
             None => !counts,
             Some(GitRefuses::AnotherOwner(stranger)) => counts && *stranger.path.raw() == part,
@@ -317,7 +317,7 @@ fn a_repository_can_not_allow_itself() -> Outcome {
     let text = std::fs::read_to_string(&config)? + "[safe]\ndirectory = *\n";
     write(&config, &text)?;
     assert!(world.git(&project, false)?.is_some());
-    let question = TrustQuestion::about(&look_at(&project)?, &world.own(false)?);
+    let question = about(&project, &world.own(false)?)?;
     let refused = question.git_refuses;
     assert!(
         matches!(refused, Some(GitRefuses::AnotherOwner(_))),
@@ -333,7 +333,7 @@ fn a_test_can_only_take_ownership_away() -> Outcome {
     let own = OwnFolders::default()
         .owning_nothing()
         .owning_all_but(vec![world.around.join("elsewhere")]);
-    let question = TrustQuestion::about(&look_at(&world.around.join("plain"))?, &own);
+    let question = about(&world.around.join("plain"), &own)?;
     let refused = question.git_refuses;
     assert!(
         matches!(refused, Some(GitRefuses::AnotherOwner(_))),
@@ -349,7 +349,7 @@ fn a_point_allows_nothing_for_a_folder_below() -> Outcome {
     write(&world.settings(), "[safe]\ndirectory = .\n")?;
     let file = TrustFile::new(&Folders::inside(&world.around.join("app"), Build::Release));
     let project = world.around.join("plain");
-    let question = TrustQuestion::about(&look_at(&project)?, &world.own(false)?);
+    let question = about(&project, &world.own(false)?)?;
     let GitTrust::Trusted(git) = file.user_trusts(&question)?.git else {
         return Err(format!("{:?}", question.git_refuses).into());
     };

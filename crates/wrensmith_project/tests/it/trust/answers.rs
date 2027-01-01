@@ -4,15 +4,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::look::{FileProblemKind, RunsCode, look_at};
+use wrensmith_project::look::{FileProblemKind, RunsCode};
 use wrensmith_project::trust::{
-    AskBecause, GitTrust, NotRemembered, OwnFolders, Trust, TrustEnded, TrustQuestion,
+    AskBecause, GitTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
 };
 use wrensmith_project::{ChangeError, Foreign, ProjectRoot};
 
 use crate::{Outcome, link, waits_for_another_process, write};
 
-use super::place::{GAME, Place, question};
+use super::place::{GAME, Place, about, question};
 
 /// The settings file of a project with an id.
 const ID: &str = "version = 1\n[project]\nid = \"0123456789abcdef0123456789abcdef\"\n";
@@ -531,7 +531,7 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     let own = OwnFolders::default();
     let trusts = |new: &wrensmith_project::create::NewProject<'_>, own: &OwnFolders| {
         let created = new.create()?;
-        let question = TrustQuestion::about(&look_at(created.root().folder())?, own);
+        let question = about(created.root().folder(), own)?;
         Ok::<_, Box<dyn std::error::Error>>(place.file.trust_new(&created, &question))
     };
     let granted = trusts(&new, &own)?.ok_or("it asks")?;

@@ -4,13 +4,12 @@
 use std::fs;
 use std::path::Path;
 
-use wrensmith_project::look::look_at;
-use wrensmith_project::trust::{AskBecause, OwnFolders, SettingKind, TrustEnded, TrustQuestion};
+use wrensmith_project::trust::{AskBecause, OwnFolders, SettingKind, TrustEnded};
 use wrensmith_project::{Build, Folders};
 
 use crate::{Outcome, link, write};
 
-use super::place::{Place, keys};
+use super::place::{Place, about, keys};
 
 /// Each way that Cargo has to lead from one settings file to another, from its source of 1.101.
 /// <https://doc.rust-lang.org/cargo/reference/config.html#including-extra-configuration-files>
@@ -267,7 +266,7 @@ fn settings_above_the_project_count_and_those_of_the_user_do_not() -> Outcome {
     assert!(settings.iter().all(|one| one.file.raw().is_absolute()));
     let folders = Folders::inside(place.around.path(), Build::Release);
     let own = OwnFolders::of(&folders, above.parent());
-    let question = TrustQuestion::about(&look_at(&place.game())?, &own);
+    let question = about(&place.game(), &own)?;
     assert_eq!(question.program_settings, Vec::new());
     Ok(())
 }

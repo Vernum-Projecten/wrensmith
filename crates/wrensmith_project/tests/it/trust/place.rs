@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use wrensmith_project::look::look_at;
+use wrensmith_project::look::look_while;
 use wrensmith_project::trust::{
     AskBecause, GitTrust, OwnFolders, ProgramSetting, SettingKind, Trust, TrustFile, TrustQuestion,
     Trusted,
@@ -68,10 +69,14 @@ pub(crate) fn asks_for_git(trusted: &Trusted) -> bool {
 }
 
 pub(crate) fn question(folder: &Path) -> Result<TrustQuestion, PathError> {
-    Ok(TrustQuestion::about(
-        &look_at(folder)?,
-        &OwnFolders::default(),
-    ))
+    about(folder, &OwnFolders::default())
+}
+
+/// Gives each look all the time it wants, so that a busy computer changes no answer.
+pub(crate) fn about(folder: &Path, own: &OwnFolders) -> Result<TrustQuestion, PathError> {
+    let look = look_while(folder, Duration::MAX, &|| true)?;
+    look.and_then(|look| TrustQuestion::about_while(&look, own, Duration::MAX, &|| true))
+        .ok_or_else(|| PathError::NotAFolder(folder.to_owned()))
 }
 
 pub(crate) fn keys(settings: &[ProgramSetting]) -> Vec<(&str, SettingKind)> {

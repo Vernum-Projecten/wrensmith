@@ -976,6 +976,7 @@ project:
     look: "Look at Git"
     changed: "Git would start programs here that you did not agree to. Wrensmith uses no Git in this project until you do."
     unreadable: "Wrensmith cannot check what Git would start here, so it uses no Git in this project."
+    too_long: "This computer was busy or its disk is slow, so Wrensmith did not finish its look at what Git would start here. It uses no Git in this project until it has."
     refused: "Git does not work in this repository, because it belongs to someone else or is not allowed. The build works without it."
     no_answer: "Git did not say where your own settings are. Wrensmith uses no Git in this project, and asks again when you look."
   no_repository:
