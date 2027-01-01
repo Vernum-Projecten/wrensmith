@@ -46,7 +46,7 @@ because = "Unpacks the same files as `zstd_rust`, with a library in C."
 
 [[left_out]]
 features = ["basis-universal", "compressed_image_saver", "compressed_image_saver_universal"]
-because = "Makes and reads small pictures with a library in C++, and adds no part."
+because = "Makes and reads small pictures with a library in C++, and adds no part. A model with pictures in Basis Universal cannot be read without the first one."
 
 [[left_out]]
 features = ["bevy_ci_testing"]

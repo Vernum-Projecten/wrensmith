@@ -24,10 +24,11 @@ pub enum Said {
     WantsToEnd,
     TakenAway,
     StillWaits,
+    NobodyReadsIt,
 }
 
 impl Said {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::NotThisCard,
         Self::NotRegistered,
         Self::NoStartValue,
@@ -36,6 +37,7 @@ impl Said {
         Self::WantsToEnd,
         Self::TakenAway,
         Self::StillWaits,
+        Self::NobodyReadsIt,
     ];
 
     fn of(code: i32) -> Option<Self> {
@@ -54,6 +56,9 @@ impl Said {
             Self::WantsToEnd => "it ends the game",
             Self::TakenAway => "it is not there any more after the last picture",
             Self::StillWaits => "it still waits for its shaders",
+            Self::NobodyReadsIt => {
+                "no system reads it on this thing, so it stands in a wrong place or needs `read_by`"
+            }
         }
     }
 }
@@ -86,12 +91,20 @@ pub struct Expected {
 pub fn complaints(text: &str) -> BTreeSet<String> {
     // The reason of a panic stands in the line below it.
     let mut lines = Vec::new();
-    let mut all = text.lines();
+    let mut all = text.lines().peekable();
     while let Some(line) = all.next() {
         if line.contains("panicked at") {
             lines.push(format!("{line} {}", all.next().unwrap_or_default()));
         } else if [" WARN ", " ERROR "].iter().any(|word| line.contains(word)) {
-            lines.push(line.to_owned());
+            // What the graphics card says against it stands below, with a space before each line.
+            let mut line = line.to_owned();
+            while let Some(below) = all
+                .next_if(|it| it.is_empty() || it.starts_with("  ") || it.starts_with("Caused by:"))
+            {
+                line.push(' ');
+                line.push_str(below.trim());
+            }
+            lines.push(line.trim_end().to_owned());
         }
     }
     let lines = lines.iter().map(|line| {
@@ -209,6 +222,16 @@ mod tests {
                 said == Said::NotThisCard
             );
         }
+    }
+
+    /// The graphics card says what is wrong a few lines below its error.
+    #[test]
+    fn a_cause_belongs_to_its_error() {
+        let text = "x ERROR bevy: it stops\n\nCaused by:\n  In a call\n    it wants 6 sides\n\nusual words\n";
+        let all = complaints(text);
+        assert_eq!(all.len(), 1);
+        let one = all.first().map(String::as_str);
+        assert!(one.is_some_and(|it| it.contains("it wants # sides") && !it.contains("usual")));
     }
 
     /// An error that came before a missing start value stays in sight.

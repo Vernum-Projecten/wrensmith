@@ -114,6 +114,9 @@ pub struct Part {
     /// What a person has to do before, and the app cannot.
     #[serde(default)]
     pub before: Option<String>,
+    /// What the app has to do in another way than for other parts.
+    #[serde(default)]
+    pub app: Option<String>,
     /// The values that a person has to give before it is added.
     #[serde(default)]
     pub choose: Vec<String>,
@@ -224,6 +227,9 @@ impl Parts {
             self.features(ty, part, bevy, &mut out);
             self.runs_on(ty, part, &mut out);
             given_values(ty, part, bevy, &mut out);
+            if part.app.as_deref().is_some_and(|it| it.trim().is_empty()) {
+                out.push(format!("`app` says nothing: {ty}"));
+            }
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(

@@ -27,10 +27,17 @@ cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no r
    `inside_bevy`. Use every new feature in `tools/bevy-values/Cargo.toml`, or give a reason in
    `features.toml`. Run `save` again, because the file marks the parts of our list.
 3. Run `cargo run --locked --bin prove`. It starts a small game with each part. What it needs to know stands in
-   `tools/bevy-values/prove.toml`.
+   `tools/bevy-values/prove.toml`, and every new part needs its place there. `--bin prove only <name in Bevy>` judges
+   one part, or a few.
 4. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
    change means. They are in the `bevy` package, in `_release-content/migration-guides`.
 5. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
+
+## Names and the search
+
+Our names are plain words, and many people know the word of Bevy. So the search of "Add component" has to look in both,
+with the name of Bevy split into words. Then "bloom" finds `Bloom`, "decal" finds `ForwardDecal`, and "ambient
+occlusion" finds `ScreenSpaceAmbientOcclusion`.
 
 ## Rules in `moves`
 

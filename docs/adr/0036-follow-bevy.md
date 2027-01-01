@@ -51,18 +51,27 @@ found this about Bevy 0.20.1:
    - `prove` builds a program with each line of code exactly as a person gets it, so a plugin that Bevy does not have
      stops it. Then it starts a small game for each part that a person can add, without a window. There are three
      answers: fine, wrong, or not tried with the reason. A part is only fine when it is still there after 30 pictures,
-     the game ends by its own word, and the log has no warning or error that the same game without the part does not
-     have. `tools/bevy-values/prove.toml` has what it needs for that: a value where Bevy has none for other programs,
-     what Bevy says when nobody did what `before` asks, and why a part is not tried. A reason that is no longer true
-     fails too. Before all that, it starts some games with a mistake, and it has to find each one.
+     the game ends by its own word, the log has no warning or error that the same game without the part does not have,
+     and something in Bevy reads the part on that thing. `tools/bevy-values/prove.toml` has what it needs for that: the
+     thing that gets each part, a value where Bevy has none for other programs, what Bevy says when nobody did what
+     `before` asks, and why a part is not tried. A reason that is no longer true fails too, and so does a part that is
+     not tried without standing in `not_tried`. A part with lines of code is tried without them as well, and then it
+     may not work. Before all that, it starts some games with a mistake, and it has to find each one.
+   - Each system tells Bevy what it reads, and `prove` asks for that. Bevy hides it for a system that brings parts to
+     the drawing side, and for an observer. For those `prove.toml` names the system in `read_by`, and `prove` only sees
+     that Bevy has a system with that name. `beside` names what else the thing has to have. Both come from reading the
+     source.
 
    This cannot see everything. A person has to read the source for these: a unit, a `before` or a line of code about
-   which Bevy says nothing when it is missing, and a picture that is wrong. The tool has every feature on, so only
+   which Bevy says nothing when it is missing, and a picture that is wrong. A system can also read a part on a thing
+   where a person still sees nothing of it, such as a colour without a shape. `alone` in `prove.toml` marks the parts
+   that nothing reads in such a game. The tool has every feature on, so only
    `check` sees that one is missing in `needs`. What needs a graphics card that the computer lacks is not tried. DLSS
    is never built, because of its SDK. Both programs run when the list or the version of Bevy changes, and not in every
    pull request.
    For a part without a start value in Bevy, the list says which values the person gives (`choose`) and what the
-   app fills in (`start`), and `check` fails when a value has neither.
+   app fills in (`start`), and `check` fails when a value has neither. `prove` adds the part with what stands in
+   `start`, and with values of its own for `choose`. `app` says it when the app has to add a part in another way.
 8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
    the names it can change safely. The agent can do the rest, and the build and the pictures
    show the result.

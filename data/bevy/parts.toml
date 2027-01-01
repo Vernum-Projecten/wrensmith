@@ -17,6 +17,7 @@
 #       program with each of them, and starts it. A plugin of `DefaultPlugins` is there already
 # runs_on: a key of `computer`, which says what a computer has to have
 # before: what a person has to do first, and the app cannot. Without it, Bevy stops or draws with errors
+# app: what the app has to do in another way than for other parts
 # choose: the values that a person has to give before the part is added, because Bevy has no start value for them
 # start: what the app gives the other values then, as Bevy writes it
 # first: the path of a value, our name for it, and its unit. The other values show after
@@ -1063,6 +1064,8 @@ first = [
 name = "Light from a picture of the sky"
 group = "light"
 use = "add"
+before = "Choose both pictures first, each with the six sides of a sky. Without them Bevy ends the whole game."
+choose = ["diffuse_map", "specular_map"]
 first = [
     ["diffuse_map", "Soft light"],
     ["specular_map", "Reflections"],
@@ -1206,6 +1209,7 @@ start = [
     ["outer_radius", "6460000.0"],
     ["ground_albedo", "Vec3::splat(0.3)"],
 ]
+before = "Give the camera \"Quality of the real sky\" too. Without it nobody sees this sky."
 first = [
     ["medium", "Air"],
     ["inner_radius", "Size of the planet", "m"],
@@ -2326,6 +2330,7 @@ name = "More than one can be chosen"
 group = "controls"
 use = "add"
 read = "own"
+before = "Write in the game what a second choice does. This Bevy has the word and does nothing with it."
 
 [part."bevy_ui::Selectable"]
 name = "Can be chosen"
@@ -2921,6 +2926,7 @@ name = "Sharpness of pictures in models"
 group = "look"
 use = "scene"
 read = "own"
+app = "The app calls `set` on the value that is there. The reader of models holds on to that one, so a new value in its place does nothing."
 
 [part."bevy_camera_controller::PanOrbitCamera"]
 name = "Camera that turns around a point"
@@ -3027,7 +3033,7 @@ use = "add"
 needs = ["bevy_solari"]
 code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
 runs_on = "rays"
-before = "Switch off \"Smooth edges\" of the camera, and give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices."
+before = "Switch off \"Smooth edges\" of the camera, and give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices. Otherwise Bevy ends the whole game."
 first = [
     ["max_bounces", "How often light bounces"],
     ["restir", "Less noise, more work"],
@@ -3055,6 +3061,7 @@ code = [
     "app.add_plugins(bevy::solari::pathtracer::PathtracingPlugin);",
 ]
 runs_on = "rays"
+before = "Switch off \"Smooth edges\" of the camera, and give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices. Otherwise Bevy ends the whole game."
 first = [
     ["reset", "Begin again"],
 ]
