@@ -148,6 +148,7 @@ fn every_answer_to_a_question_is_seen(cx: &mut TestAppContext) {
     all.extend(lost("part of a workspace", home, cx));
     click("way", cx);
     wait_words("This folder has several games.", cx);
+    all.extend(lost("several games", home, cx));
     press(home, "escape", cx);
     act(home, "wrensmith::About", cx);
     let about = wait_id("copy", cx);
