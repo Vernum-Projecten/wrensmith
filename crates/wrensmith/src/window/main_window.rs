@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window,
-    WindowBounds, WindowOptions, div, px, rems, size,
+    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, WindowBounds, WindowOptions, div, px, rems, size,
 };
 
 use wrensmith_project::ProjectRoot;
@@ -247,6 +247,21 @@ impl MainWindow {
     }
 }
 
+/// Draws the name of the project in the room that the menus leave, and nothing when they leave none.
+fn project_name(name: SharedString, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id("project-name")
+        .test_support()
+        .role(Role::Label)
+        .aria_label(name.clone())
+        .flex_1()
+        .min_w_0()
+        .text_center()
+        .truncate()
+        .text_color(cx.theme().muted_foreground)
+        .child(name)
+}
+
 /// Puts the window buttons of macOS in the middle of our bar, which grows with the text.
 #[cfg(target_os = "macos")]
 #[expect(
@@ -264,7 +279,7 @@ fn put_window_buttons(window: &mut Window, cx: &App) {
 fn put_window_buttons(_: &mut Window, _: &App) {}
 
 impl Render for MainWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, in_window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let home = self.focus.clone();
         let project = self.project.as_ref().map(|shown| shown.project.clone());
         let workspace = match &self.body {
@@ -291,19 +306,25 @@ impl Render for MainWindow {
                 palette::open(&home, why_not.clone(), window, cx);
             });
         let top = self.bars.top(cx);
+        // A bar of the system has the name already.
+        let shown = self.project.as_ref();
+        let shown = shown.filter(|_| window::draws_title_bar(SYSTEM, in_window));
+        let name = shown.map(|shown| project_name(shown.project.read(cx).name().clone(), cx));
         let window = match &self.menu_bar {
             Some(bar) => window
                 .child(
-                    window::title_bar(cx).child(
-                        h_flex()
-                            .flex_row_dir(cx)
-                            .h_full()
-                            // Menus that do not fit scroll, and never lie under the window buttons.
-                            .min_w_0()
-                            .gap_2()
-                            .child(bar.logo.show(rems(1.25)).flex_shrink_0())
-                            .child(div().h_full().min_w_0().child(bar.menus.clone())),
-                    ),
+                    window::title_bar(cx)
+                        .child(
+                            h_flex()
+                                .flex_row_dir(cx)
+                                .h_full()
+                                // Menus that do not fit scroll, and never lie under the window buttons.
+                                .min_w_0()
+                                .gap_2()
+                                .child(bar.logo.show(rems(1.25)).flex_shrink_0())
+                                .child(div().h_full().min_w_0().child(bar.menus.clone())),
+                        )
+                        .children(name),
                 )
                 .child(
                     h_flex()
