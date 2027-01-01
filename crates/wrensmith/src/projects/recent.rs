@@ -43,6 +43,26 @@ pub(crate) fn state_of(place: Option<ProjectPlace>) -> Option<Text> {
     })
 }
 
+impl Unread {
+    /// Says it in a title and a text.
+    pub(crate) fn words(&self) -> (Text, Text) {
+        match self {
+            Self::Broken(_) => (
+                Text::new("projects.unread.broken.title"),
+                Text::new("projects.unread.broken.text"),
+            ),
+            Self::Newer => (
+                Text::new("projects.unread.newer.title"),
+                Text::new("projects.unread.newer.text"),
+            ),
+            Self::NoAccess(_) => (
+                Text::new("projects.unread.no_access.title"),
+                Text::new("projects.unread.no_access.text"),
+            ),
+        }
+    }
+}
+
 /// Why the list cannot be shown.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Unread {

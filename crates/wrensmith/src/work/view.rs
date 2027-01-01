@@ -15,16 +15,18 @@ use gpui_kit::component::progress::Progress;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, ScrollHandle, SharedString, Styled, Subscription, Task, WeakEntity, Window,
-    div, rems,
+    Anchor, AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Render, ScrollHandle, SharedString, Styled, Subscription,
+    Task, WeakEntity, Window, div, rems,
 };
 
 use super::{End, Finished, Job, Says, Way, Work, the, words};
 use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::moments;
-use crate::pieces::{WithTip, bar_button, button, button_with_icon, heading, muted, text};
+use crate::pieces::{
+    WithTip, bar_button, button, button_with_icon, heading, muted, text, when_focus_goes,
+};
 use crate::projects;
 use crate::theme::{TextSizes, bottom_bar_height};
 use crate::window::reading;
@@ -47,6 +49,8 @@ pub(super) struct InTheBar {
     /// The last thing that began or ended while this window was in front. A screen reader says it.
     says: SharedString,
     heard: u64,
+    /// Closes the open list when the focus leaves it.
+    leaves: Option<(FocusHandle, Subscription)>,
     _changes: Subscription,
 }
 
@@ -72,6 +76,7 @@ pub(crate) fn add(cx: &mut App) {
                 clock: None,
                 says: SharedString::default(),
                 heard,
+                leaves: None,
             }
         },
         cx,
@@ -115,6 +120,17 @@ impl InTheBar {
             work.update(cx, Work::seen);
         }
         cx.notify();
+    }
+
+    fn follow_focus(&mut self, content: FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .leaves
+            .as_ref()
+            .is_none_or(|(known, _)| *known != content)
+        {
+            let leaves = when_focus_goes(&content, window, cx, |this, cx| this.turn(false, cx));
+            self.leaves = Some((content, leaves));
+        }
     }
 
     fn turn(&mut self, is_open: bool, cx: &mut Context<Self>) {
@@ -179,8 +195,12 @@ impl Render for InTheBar {
                 drop(turns.update(cx, |this, cx| this.turn(*is_open, cx)));
             })
             .trigger(self.button(cx))
-            .content(move |_, window, cx| match this.upgrade() {
-                Some(this) => list(&this, window, cx),
+            .content(move |popover, window, cx| match this.upgrade() {
+                Some(this) => {
+                    let content = popover.focus_handle(cx);
+                    this.update(cx, |this, cx| this.follow_focus(content, window, cx));
+                    list(&this, window, cx)
+                }
                 None => div().into_any_element(),
             });
         h_flex().flex_shrink_0().child(list).child(

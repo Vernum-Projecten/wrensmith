@@ -257,22 +257,10 @@ fn nothing(title: Text, words: Text, buttons: Vec<Button>, cx: &App) -> AnyEleme
 }
 
 fn unread(why: &Unread, cx: &App) -> AnyElement {
-    let (title, words, file) = match why {
-        Unread::Broken(file) => (
-            Text::new("projects.unread.broken.title"),
-            Text::new("projects.unread.broken.text"),
-            Some(file),
-        ),
-        Unread::Newer => (
-            Text::new("projects.unread.newer.title"),
-            Text::new("projects.unread.newer.text"),
-            None,
-        ),
-        Unread::NoAccess(file) => (
-            Text::new("projects.unread.no_access.title"),
-            Text::new("projects.unread.no_access.text"),
-            Some(file),
-        ),
+    let (title, words) = why.words();
+    let file = match why {
+        Unread::Broken(file) | Unread::NoAccess(file) => Some(file),
+        Unread::Newer => None,
     };
     let mut buttons = vec![
         new_project(cx).primary(),

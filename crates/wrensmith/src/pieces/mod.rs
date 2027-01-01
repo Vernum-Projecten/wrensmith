@@ -19,8 +19,9 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::{
-    Action, AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, rems,
+    Action, AnyElement, App, Context, Div, ElementId, FocusHandle, InteractiveElement,
+    Interactivity, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, rems,
 };
 
 use crate::language::Text;
@@ -46,6 +47,24 @@ pub(crate) fn bar_button(id: &'static str, cx: &App) -> Button {
         .border_1()
         .border_color(cx.theme().transparent)
         .focus_visible(|style| style.border_color(cx.theme().ring))
+}
+
+/// Runs this when the focus goes from a part to another one of the same window.
+///
+/// The `Popover` of GPUI Kit 1.2.0 stays open when Tab leaves it, and then Escape does not reach it any more.
+pub(crate) fn when_focus_goes<V: 'static>(
+    part: &FocusHandle,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Subscription {
+    let inside = part.clone();
+    cx.on_focus_out(part, window, move |this, _, window, cx| {
+        // It also runs when the whole window loses the focus, and when the focused thing goes away.
+        if window.focused(cx).is_some() && !inside.contains_focused(window, cx) {
+            then(this, cx);
+        }
+    })
 }
 
 /// What a button says while the pointer rests on it.

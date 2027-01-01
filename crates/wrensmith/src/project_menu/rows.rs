@@ -10,18 +10,20 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
 use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, h_flex, v_flex};
-use gpui_kit::{App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, rems};
+use gpui_kit::{
+    App, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, rems,
+};
 use wrensmith_project::recent::ProjectPlace;
 
 use super::badge_of;
 use crate::language::Text;
-use crate::pieces::{muted, text};
+use crate::pieces::{muted, text, tip};
 use crate::projects::{Badge, Entry, Projects, Recent, is_missing, state_of, words};
 use crate::theme::TextSizes;
 
-/// The height of a row with two lines and with three, and of a heading, in root sizes.
-const TWO_LINES: f32 = 3.125;
-const THREE_LINES: f32 = 4.375;
+/// The height of a row and of a heading, in root sizes.
+const ROW: f32 = 3.125;
 const HEADING: f32 = 2.125;
 
 /// One project.
@@ -115,12 +117,8 @@ impl Rows {
     /// Returns the height of all projects, in root sizes. It does not change while a person searches.
     pub(super) fn height(&self) -> f32 {
         let part = |rows: &Vec<Row>| {
-            let lines = rows.iter().map(|row| match row.trouble {
-                Some(_) => THREE_LINES,
-                None => TWO_LINES,
-            });
             let heading = if rows.is_empty() { 0. } else { HEADING };
-            lines.sum::<f32>() + heading
+            rows.iter().map(|_| ROW).sum::<f32>() + heading
         };
         self.all.iter().map(part).sum()
     }
@@ -250,8 +248,9 @@ impl ListDelegate for Rows {
         let row = self.at(index)?.clone();
         let is_selected = self.selected == Some(index);
         let warning = cx.theme().warning;
-        let trouble = row.trouble.map(|words| {
-            h_flex()
+        // What is wrong stands in the place of the folder, so that no row grows when a disk answers.
+        let second = match row.trouble {
+            Some(words) => h_flex()
                 .flex_row_dir(cx)
                 .gap_1()
                 .text_color(warning)
@@ -262,7 +261,15 @@ impl ListDelegate for Rows {
                         .truncate()
                         .text_small(),
                 )
-        });
+                .into_any_element(),
+            // The end of a path says more than its start.
+            None => muted("place", row.place.clone(), cx)
+                .truncate()
+                .text_ellipsis_start()
+                .text_small()
+                .into_any_element(),
+        };
+        let place = row.place;
         let here = div().flex_shrink_0().w(rems(1.)).children(
             row.is_here
                 .then(|| Icon::new(IconName::Check).xsmall().flex_shrink_0()),
@@ -285,14 +292,9 @@ impl ListDelegate for Rows {
                                 .flex_1()
                                 .min_w_0()
                                 .child(text("name", row.name).truncate().text_normal())
-                                .child(
-                                    // The end of a path says more than its start.
-                                    muted("place", row.place, cx)
-                                        .truncate()
-                                        .text_ellipsis_start()
-                                        .text_small(),
-                                )
-                                .children(trouble),
+                                .child(div().id("second").w_full().child(second).tooltip(
+                                    move |window, cx| tip(place.clone()).build(window, cx),
+                                )),
                         )
                         .child(here),
                 ),

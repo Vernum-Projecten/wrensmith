@@ -25,7 +25,8 @@ use crate::home::{NewProject, ShowProjects};
 use crate::language::Text;
 use crate::menus::{self, WINDOW_CONTEXT};
 use crate::opening::{self, OpenProject};
-use crate::projects::{self, Projects};
+use crate::pieces::{muted, text, when_focus_goes};
+use crate::projects::{self, Projects, Recent};
 use crate::theme::{TextSizes, top_bar_height};
 
 /// The width of the menu, and what stays free beside and below it, in root sizes.
@@ -33,6 +34,8 @@ const WIDTH: f32 = 24.;
 const FREE: f32 = 1.;
 /// What stands above and below the projects, in root sizes.
 const AROUND: f32 = 11.;
+/// A note below the projects, with its text on three lines.
+const NOTE: f32 = 6.;
 /// The least and the most room for the projects, in root sizes.
 const LEAST: f32 = 5.25;
 const MOST: f32 = 28.;
@@ -49,9 +52,10 @@ pub(super) struct Chooser {
     projects: Entity<Projects>,
     search: Entity<InputState>,
     list: Entity<ListState<Rows>>,
+    focus: FocusHandle,
     /// Only then it follows the projects.
     pub(super) is_open: bool,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 impl EventEmitter<DismissEvent> for Chooser {}
@@ -80,8 +84,10 @@ impl Chooser {
             });
         });
         let list = cx.new(|cx| ListState::new(Rows::new(choose), window, cx));
+        let focus = cx.focus_handle();
         Self {
             _changes: [
+                when_focus_goes(&focus, window, cx, |_, cx| cx.emit(DismissEvent)),
                 cx.observe_in(&projects, window, |this, _, window, cx| {
                     if this.is_open {
                         this.take(window, cx);
@@ -97,6 +103,7 @@ impl Chooser {
             projects,
             search,
             list,
+            focus,
             is_open: false,
         }
     }
@@ -203,11 +210,43 @@ fn open(row: &Row, cx: &mut App) {
     }
 }
 
+/// Says why the projects that were opened before are not here, as the start screen does.
+fn note(recent: &Recent, cx: &App) -> Option<impl IntoElement + use<>> {
+    let (title, words) = match recent {
+        Recent::Unread(why) => why.words(),
+        Recent::NoHome => (
+            Text::new("projects.no_home.title"),
+            Text::new("projects.no_home.text"),
+        ),
+        Recent::Known(_) | Recent::Loading => return None,
+    };
+    let sign = Icon::new(IconName::TriangleAlert)
+        .small()
+        .flex_shrink_0()
+        .text_color(cx.theme().warning);
+    let both = v_flex()
+        .flex_1()
+        .min_w_0()
+        .child(text("note", title))
+        .child(muted("note-text", words, cx).text_small());
+    let note = h_flex()
+        .flex_row_dir(cx)
+        .flex_shrink_0()
+        .items_start()
+        .gap_2()
+        .p_3()
+        .border_t_1()
+        .border_color(cx.theme().border);
+    Some(note.child(sign).child(both))
+}
+
 impl Render for Chooser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rem = window.rem_size();
         let free = window.viewport_size().height - top_bar_height(cx);
-        let room = free / rem - AROUND - 2. * FREE;
+        let note = note(self.projects.read(cx).recent(), cx);
+        let below = if note.is_some() { NOTE } else { 0. };
+        let room = free / rem - AROUND - below - 2. * FREE;
         let rows = self.list.read(cx).delegate();
         let height = rows.height().min(MOST).min(room).max(LEAST);
         let chosen = rows.chosen().map_or_default(Row::label);
@@ -215,6 +254,7 @@ impl Render for Chooser {
         v_flex()
             .id("projects-to-choose")
             .test_support()
+            .track_focus(&self.focus)
             .max_h(free - rems(FREE).to_pixels(rem))
             .overflow_y_scroll()
             .text_normal()
@@ -266,12 +306,15 @@ impl Render for Chooser {
             )
             .child(
                 div()
+                    .id("projects-in-menu")
+                    .test_support()
                     .flex_shrink_0()
                     .border_t_1()
                     .border_color(line)
                     .h(rems(height))
                     .child(List::new(&self.list).size_full()),
             )
+            .children(note)
             .child(
                 div()
                     .flex_shrink_0()
