@@ -12,17 +12,21 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Context, Entity, IntoElement, Render, TestAppContext, Window,
-    WindowBounds, WindowOptions, div, point, px, size,
+    AnyWindowHandle, AppContext, Context, Decorations, Entity, IntoElement, Pixels, Render, Size,
+    TestAppContext, Tiling, Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 use wrensmith_project::window_place::{
     Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
 };
 
 use super::remembered::QUIET;
-use super::{Before, Remembered, Which, connect, restore, screens};
+use super::{Before, Remembered, Which, connect, grew, restore, screens};
+use crate::menus::SYSTEM;
 use crate::process::tests::{folders, start_app};
-use crate::{About, CloseWindow, EditorSettings};
+use crate::theme::{InterfaceSize, Look, set_look, title_bar_height};
+use crate::window::single::{Single, needs};
+use crate::window::{largest_frame, make_room, smallest};
+use crate::{About, CloseWindow, EditorSettings, MainWindow};
 
 fn saved(around: &Path) -> WindowPlaces {
     WindowFile::new(&folders(around)).read().unwrap()
@@ -78,7 +82,7 @@ fn a_move_is_saved_when_the_window_stands_still(cx: &mut TestAppContext) {
 fn every_window_opens_where_it_was(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let main = rect(100., 120., 1000., 700.);
-    let about = rect(300., 320., 500., 450.);
+    let about = rect(300., 320., 560., 480.);
     save(around.path(), &Which::Main, main, WindowMode::Normal, cx);
     save(around.path(), &Which::About, about, WindowMode::Normal, cx);
     let settings = rect(200., 220., 800., 600.);
@@ -104,6 +108,185 @@ fn every_window_opens_where_it_was(cx: &mut TestAppContext) {
         fs::read(around.path().join("data/windows.toml")).unwrap(),
         before
     );
+}
+
+/// The shadow and the title bar took their room from About, so its last lines were out of sight.
+#[gpui_kit::test]
+fn a_new_window_has_room_beside_the_frame_that_we_draw(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    let grows_by = |decorations, cx: &mut TestAppContext| {
+        cx.simulate_window_decorations_change(window, decorations);
+        let size = |cx: &mut TestAppContext| {
+            let bounds = cx.update_window(window, |_, window, _| window.window_bounds());
+            bounds.unwrap().get_bounds().size
+        };
+        cx.simulate_window_resize(window, gpui_kit::size(px(520.), px(395.)));
+        let before = size(cx);
+        cx.update_window(window, |_, window, cx| {
+            // GPUI Kit does this by itself on Linux only.
+            window.set_client_inset(px(20.));
+            make_room(before, window, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        size(cx) - before
+    };
+    let bar = cx.update(|cx| title_bar_height(cx));
+    let tiling = Tiling::default();
+    assert_eq!(
+        grows_by(Decorations::Client { tiling }, cx),
+        size(px(40.), px(40.) + bar)
+    );
+    // The system chose the size of a window against an edge.
+    let tiling = Tiling {
+        left: true,
+        ..Tiling::default()
+    };
+    let none = size(px(0.), px(0.));
+    assert_eq!(grows_by(Decorations::Client { tiling }, cx), none);
+    // The system draws the frame around the window.
+    assert_eq!(grows_by(Decorations::Server, cx), size(px(0.), px(0.)));
+}
+
+/// Opens About, lets it grow by its frame, and says what is saved after `report` and after a person made it
+/// larger.
+fn saved_after_growing(
+    report: impl FnOnce(AnyWindowHandle, Size<Pixels>, &mut TestAppContext),
+    cx: &mut TestAppContext,
+) -> [Option<WindowPlace>; 2] {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let about = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    let before = bounds(about, cx).size;
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(about, Decorations::Client { tiling });
+    let grown = cx.update_window(about, |_, window, cx| {
+        window.set_client_inset(px(20.));
+        let size = make_room(before, window, cx).unwrap();
+        grew(&Which::About, size, cx);
+        size
+    });
+    let grown = grown.unwrap();
+    assert!(grown.height > before.height);
+    // A real system reports the new size, and the window of the test does not.
+    report(about, grown, cx);
+    let wait = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(QUIET * 2);
+        cx.run_until_parked();
+        saved(around.path()).get(WindowOwner::About).cloned()
+    };
+    let first = wait(cx);
+    cx.simulate_window_resize(about, size(px(700.), px(600.)));
+    [first, wait(cx)]
+}
+
+/// Its pages scroll, so the frame on Linux takes its room from a size that a person chose.
+#[gpui_kit::test]
+fn settings_keeps_a_small_size_inside_our_frame(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let small = rect(200., 220., 700., 500.);
+    save(
+        around.path(),
+        &Which::Settings,
+        small,
+        WindowMode::Normal,
+        cx,
+    );
+    let window = start_app(around.path(), cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    cx.run_until_parked();
+    let settings = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(settings, Decorations::Client { tiling });
+    let grown = cx.update_window(settings, |_, window, cx| {
+        window.set_client_inset(px(20.));
+        let room = needs(Single::Settings, &WindowOptions::default());
+        make_room(room, window, cx)
+    });
+    assert_eq!(grown.unwrap(), None);
+    assert_eq!(bounds(settings, cx), screens::bounds(&small));
+}
+
+/// About opens as large as its text needs, until a person gives it another size.
+#[gpui_kit::test]
+fn a_size_that_the_app_chose_is_not_saved(cx: &mut TestAppContext) {
+    let report = |about, size, cx: &mut TestAppContext| cx.simulate_window_resize(about, size);
+    let [grown, by_hand] = saved_after_growing(report, cx);
+    assert_eq!(grown, None);
+    assert!(by_hand.is_some(), "a person made it larger");
+}
+
+#[gpui_kit::test]
+fn a_window_that_the_system_moves_while_it_grows_is_not_saved(cx: &mut TestAppContext) {
+    let report = |_, size: Size<Pixels>, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let screen = screens::all(cx).remove(0);
+            let open = cx.global::<super::Places>().open.clone();
+            let about = open.last().unwrap().upgrade().unwrap();
+            about.update(cx, |about, cx| {
+                about.latest = Some(WindowPlace {
+                    bounds: rect(10., 20., size.width.into(), size.height.into()),
+                    mode: WindowMode::Normal,
+                    screen_id: screen.id,
+                    screen_bounds: screen.bounds,
+                });
+                about.save_now(cx);
+            });
+        });
+    };
+    let [grown, by_hand] = saved_after_growing(report, cx);
+    assert_eq!(grown, None);
+    assert!(by_hand.is_some(), "a person made it larger");
+}
+
+/// The last lines were out of sight when the text became larger after the window got its size.
+#[gpui_kit::test]
+fn about_opens_as_large_as_its_text_needs_now(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let corner = rect(1300., 600., 530., 440.);
+    save(around.path(), &Which::About, corner, WindowMode::Normal, cx);
+    let settings = rect(200., 220., 700., 500.);
+    let which = Which::Settings;
+    save(around.path(), &which, settings, WindowMode::Normal, cx);
+    let window = start_app(around.path(), cx);
+    let open = |action: &dyn gpui_kit::Action, percent, cx: &mut TestAppContext| {
+        let size = InterfaceSize::new(percent);
+        cx.update(|cx| {
+            set_look(
+                Look {
+                    size,
+                    ..Look::default()
+                },
+                cx,
+            );
+            cx.dispatch_action(action);
+        });
+        cx.run_until_parked();
+        let other = cx.windows().into_iter().find(|one| *one != window);
+        let other = other.unwrap();
+        let place = bounds(other, cx);
+        cx.dispatch_action(other, CloseWindow);
+        cx.run_until_parked();
+        place
+    };
+    assert_eq!(open(&About, 100, cx), screens::bounds(&corner));
+    let large = open(&About, 200, cx);
+    assert!(large.size.width >= px(1040.), "{large:?}");
+    assert!(large.size.height >= px(790.), "{large:?}");
+    let screen = cx.update(|cx| cx.primary_display().unwrap().visible_bounds());
+    let frame = cx.update(|cx| largest_frame(SYSTEM, cx));
+    // The frame that it can get on Linux has its room too.
+    let end = large.bottom_right() + point(frame.width, frame.height);
+    assert!(
+        screen.contains(&large.origin) && end.x <= screen.right() && end.y <= screen.bottom(),
+        "{large:?}"
+    );
+    // Its pages scroll, so this is the choice of the person.
+    assert_eq!(open(&EditorSettings, 200, cx), screens::bounds(&settings));
 }
 
 #[gpui_kit::test]
@@ -209,6 +392,28 @@ fn a_window_fits_on_the_screen_that_is_there(cx: &mut TestAppContext) {
     });
 }
 
+/// The app raises a size that is too small, so it has to leave the smallest one as it is.
+#[gpui_kit::test]
+fn the_smallest_window_opens_again_with_the_same_size(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let wanted = MainWindow::smallest_size();
+    let bounds_then = rect(200., 220., wanted.width.into(), wanted.height.into());
+    save(
+        around.path(),
+        &Which::Main,
+        bounds_then,
+        WindowMode::Normal,
+        cx,
+    );
+    let before = saved(around.path());
+    let window = start_app(around.path(), cx);
+    assert_eq!(bounds(window, cx).size, wanted);
+    cx.simulate_window_resize(window, wanted);
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    assert_eq!(saved(around.path()), before);
+}
+
 #[gpui_kit::test]
 fn a_file_that_cannot_be_read_opens_the_window_in_the_middle(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
@@ -234,7 +439,8 @@ fn a_place_on_a_screen_that_is_gone_stays_until_the_window_moves(cx: &mut TestAp
     file.save(WindowOwner::App, &place).unwrap();
     let window = start_app(around.path(), cx);
     let size_now = bounds(window, cx).size;
-    assert_eq!(size_now, size(px(800.), px(500.)));
+    let [width, height] = [px(800.), px(500.)];
+    assert_eq!(size_now, smallest(SYSTEM, size(width, height)));
     // Coming to the front reports the same place again.
     cx.simulate_window_resize(window, size_now);
     cx.executor().advance_clock(QUIET * 2);

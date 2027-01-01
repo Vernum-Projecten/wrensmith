@@ -162,6 +162,14 @@ fn texts(backend: &dyn Backend, language: &str) -> Texts {
     owned.collect()
 }
 
+/// The menu of a text field and our menu Edit write it in one way.
+#[gpui_kit::test]
+fn gpui_kit_takes_our_word_for_select_all(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(wrensmith::start);
+    let word = gpui_component::_rust_i18n_translate("en", "Input.Select All");
+    assert_eq!(word, "Select all");
+}
+
 #[test]
 fn the_files_and_the_code_belong_together() {
     let mut source = String::new();

@@ -8,10 +8,11 @@ pub(crate) mod places;
 pub(crate) mod reading;
 pub(crate) mod single;
 
-use gpui_kit::component::{ActiveTheme, TitleBar};
+use gpui_kit::component::{ActiveTheme, TitleBar, window_paddings};
 use gpui_kit::{
-    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, SharedString,
-    Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions, actions,
+    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, Pixels,
+    SharedString, Size, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowDecorations, WindowOptions, actions, px, size,
 };
 
 use crate::APP_ID;
@@ -143,6 +144,75 @@ pub(crate) fn draws_title_bar(system: OperatingSystem, window: &Window) -> bool 
         || matches!(window.window_decorations(), Decorations::Client { .. })
 }
 
+/// The shadow on each side of a window on Linux, which is a part of the window.
+// NOTE: `SHADOW_SIZE` in `window_border.rs` of gpui-component 1.2.0, which is private.
+const SHADOW: f32 = 20.;
+
+/// Returns the smallest size of a window that has this much room inside its frame.
+///
+/// Who draws the frame is known only when the window is there. So on Linux a window without our frame stays a
+/// little larger than it could be.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the system limits windows in pixels"
+)]
+pub(crate) fn smallest(system: OperatingSystem, room: Size<Pixels>) -> Size<Pixels> {
+    if system == OperatingSystem::Linux {
+        room.map(|side| side + px(2. * SHADOW))
+    } else {
+        room
+    }
+}
+
+/// Returns what the frame of a window takes at most, before anybody knows who draws it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the system places windows in pixels"
+)]
+fn largest_frame(system: OperatingSystem, cx: &App) -> Size<Pixels> {
+    if system == OperatingSystem::Linux {
+        size(px(2. * SHADOW), px(2. * SHADOW) + title_bar_height(cx))
+    } else {
+        Size::default()
+    }
+}
+
+/// Returns the size that the options ask for.
+pub(crate) fn wanted_size(options: &WindowOptions) -> Size<Pixels> {
+    let bounds = options.window_bounds.map(|it| it.get_bounds());
+    bounds.unwrap_or_default().size
+}
+
+/// Makes a window larger when it has less than this room inside the frame that we draw on Linux, and returns
+/// the size that it asked for.
+///
+/// Wayland says who draws the frame only after the first picture, so call it then.
+pub(crate) fn make_room(room: Size<Pixels>, window: &mut Window, cx: &App) -> Option<Size<Pixels>> {
+    let (Decorations::Client { tiling }, WindowBounds::Windowed(bounds)) =
+        (window.window_decorations(), window.window_bounds())
+    else {
+        return None;
+    };
+    // The system chose the size of a window that stands against an edge.
+    if tiling.is_tiled() {
+        return None;
+    }
+    let shadow = window_paddings(window);
+    let frame = size(
+        shadow.left + shadow.right,
+        shadow.top + shadow.bottom + title_bar_height(cx),
+    );
+    let wanted = room + frame;
+    let screen = window.display(cx).map(|it| it.bounds().size);
+    let wanted = screen.map_or(wanted, |screen| wanted.min(&screen));
+    let wanted = wanted.max(&bounds.size);
+    if wanted == bounds.size {
+        return None;
+    }
+    window.resize(wanted);
+    Some(wanted)
+}
+
 /// Keeps the title of the window in the language of the app.
 pub(crate) fn follow_language(title: Text, window: &mut Window, cx: &mut App) -> Subscription {
     // The language can change between asking for the window and its opening.
@@ -170,6 +240,21 @@ pub(crate) fn keep_focus<V: 'static>(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[gpui_kit::test]
+    #[expect(clippy::disallowed_methods, reason = "GPUI Kit has it in pixels")]
+    fn the_shadow_of_gpui_kit_is_as_large_as_we_say(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| gpui_kit::Empty);
+        let tiling = gpui_kit::Tiling::default();
+        let decorations = gpui_kit::Decorations::Client { tiling };
+        cx.simulate_window_decorations_change(window.into(), decorations);
+        let shadow = window.update(cx, |_, window, _| super::window_paddings(window));
+        assert_eq!(
+            shadow.unwrap(),
+            gpui_kit::Edges::all(gpui_kit::px(super::SHADOW))
+        );
+    }
+
     use gpui_kit::{
         AppContext, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
         Subscription, TestAppContext, Window, WindowOptions, div,

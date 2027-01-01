@@ -159,6 +159,11 @@ fn known(which: &Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace>
     place.fit(&screens::all(cx), limits)
 }
 
+/// Whether the window opens where it was.
+pub(crate) fn is_known(which: &Which, options: &WindowOptions, cx: &App) -> bool {
+    known(which, options.window_min_size.unwrap_or_default(), cx).is_some()
+}
+
 /// Opens the window where it was, or as the options say when that is not known.
 pub(crate) fn restore(which: &Which, options: WindowOptions, cx: &App) -> WindowOptions {
     let smallest = options.window_min_size.unwrap_or_default();
@@ -174,6 +179,14 @@ pub(crate) fn restore(which: &Which, options: WindowOptions, cx: &App) -> Window
         }),
         display_id: screens::display(&place, cx),
         ..options
+    }
+}
+
+/// Notes that the app itself gave a window another size, which is no choice of the person.
+pub(crate) fn grew(which: &Which, size: Size<Pixels>, cx: &mut App) {
+    let open = cx.try_global::<Places>().map(|places| places.open.clone());
+    for window in open.iter().flatten().filter_map(WeakEntity::upgrade) {
+        window.update(cx, |window, _| window.grew(which, size));
     }
 }
 

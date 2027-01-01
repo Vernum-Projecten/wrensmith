@@ -1234,3 +1234,7 @@ programs:
     end: "End them"
     still_there: "Not every program ended"
     end_yourself: "End it in the list of programs of your system, or restart the computer."
+# GPUI Kit writes this one with two capitals.
+gpui_component:
+  Input:
+    Select All: "Select all"
