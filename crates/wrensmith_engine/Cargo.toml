@@ -46,6 +46,8 @@ features = [
   "jpeg",
   # The parts of scenes are found by their name.
   "reflect_auto_register",
+  # The help of the inspector.
+  "reflect_documentation",
   # Models are scenes of Bevy.
   "scene",
   # What stands under the pointer.

@@ -56,6 +56,7 @@ mod select;
 mod show;
 mod start;
 mod tools;
+mod values;
 mod view;
 
 pub use start::{BEVY, run};

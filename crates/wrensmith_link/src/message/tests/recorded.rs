@@ -72,6 +72,7 @@ pub(super) fn text(text: &str) -> Text {
 
 pub(super) fn samples() -> Vec<Sample> {
     let scenes = super::recorded_scenes::samples();
+    let values = super::recorded_values::samples();
     let viewing = super::recorded_viewing::samples();
     [
         greetings(),
@@ -80,6 +81,7 @@ pub(super) fn samples() -> Vec<Sample> {
         from_the_engine(),
         about_the_folder(),
         scenes,
+        values,
         viewing,
     ]
     .into_iter()

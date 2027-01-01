@@ -15,7 +15,7 @@ use wrensmith_link::message::{
     ChangeShown, CloseProject, CompleteValues, ForgetScene, Refusal, SceneText, ShowScene,
     ValueInside,
 };
-use wrensmith_scene::{Author, Command, Edit, OpenScene};
+use wrensmith_scene::{Author, Command, Edit, OpenScene, ThingId};
 
 use crate::desk::{Desk, LONG, Outcome, Room, scene};
 
@@ -25,7 +25,7 @@ const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 /// The side of the app: a scene with its list of undo, and the version that the engine has.
 pub(super) struct Held {
     pub(super) scene: OpenScene,
-    version: u64,
+    pub(super) version: u64,
 }
 
 impl Held {
@@ -34,7 +34,7 @@ impl Held {
         Ok(Self { scene, version: 0 })
     }
 
-    fn show(&self, desk: &mut Desk) -> Result<(), AskError> {
+    pub(super) fn show(&self, desk: &mut Desk) -> Result<(), AskError> {
         for piece in self.pieces() {
             desk.ask(piece)?;
         }
@@ -71,6 +71,18 @@ impl Held {
             to: self.version,
             change: change.into_bytes().into(),
         }
+    }
+
+    /// Sets one value of a thing.
+    pub(super) fn set(&mut self, thing: u64, part: &str, field: &str, value: &str) -> ChangeShown {
+        let edit = Edit::SetValue {
+            things: vec![ThingId::from_number(thing)],
+            part: part.to_owned(),
+            field: field.parse().expect("a way"),
+            value: value.to_owned(),
+        };
+        let command = Command::new(Author::Person, vec![edit]);
+        self.change(|scene| scene.run(&command).expect("an edit"))
     }
 
     fn duplicate_first(&mut self) -> ChangeShown {

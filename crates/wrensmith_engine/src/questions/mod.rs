@@ -24,9 +24,9 @@ use wrensmith_scene::OpenScene;
 
 use crate::pace::Redraw;
 use crate::scene::{self, Files, Opened, Scenes, ShownScene};
-use held::Following;
 #[cfg(test)]
 pub(crate) use held::find_places;
+use held::{Following, Values};
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]
@@ -38,7 +38,8 @@ impl Plugin for QuestionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Questions>()
             .init_resource::<Following>()
-            .add_systems(Last, held::tell_drag);
+            .init_resource::<Values>()
+            .add_systems(Last, (held::tell_drag, held::tell_values));
     }
 }
 

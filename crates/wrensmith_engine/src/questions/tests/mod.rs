@@ -5,6 +5,7 @@
 
 mod copy;
 mod drawing;
+mod values;
 
 use std::fs;
 use std::path::Path;

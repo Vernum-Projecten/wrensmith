@@ -341,6 +341,9 @@ impl<'a> Maker<'a> {
                 made.set_represented_type(Some(kind.type_info()));
                 whole(kind, &made)
             }
+            (TypeInfo::Opaque(_), _, Fields::Named { values, .. }) => {
+                leaf::make_from_named(kind, values).ok_or_else(|| misfit(path.text, kind))
+            }
             (_, _, Fields::Named { .. }) => Err("this type has no values with names".to_owned()),
             (_, _, Fields::Listed { .. }) => {
                 Err("this type has no values without names".to_owned())
@@ -548,7 +551,8 @@ fn is_option(kind: &TypeRegistration) -> bool {
 }
 
 /// Returns the type in an `Option`.
-fn inner_of_option(kind: &TypeRegistration) -> Option<TypeId> {
+#[must_use]
+pub fn inner_of_option(kind: &TypeRegistration) -> Option<TypeId> {
     let info = kind.type_info();
     if !info.type_path().starts_with("core::option::Option<") {
         return None;

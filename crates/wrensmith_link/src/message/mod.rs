@@ -36,6 +36,7 @@ mod scene;
 #[cfg(test)]
 mod tests;
 mod text;
+mod values;
 mod view;
 mod viewing;
 
@@ -61,6 +62,10 @@ pub use scene::{
     UnixMillis, ValueInside, WorkFolder,
 };
 pub use text::{Text, TextTooLong};
+pub use values::{
+    ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, LeftOutPart, PartFrom, PartNow,
+    ReadValues, ThingValues, TypeInfo, ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
+};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
 pub use viewing::{
     Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,

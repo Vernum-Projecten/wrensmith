@@ -3,15 +3,20 @@
 
 //! From a value of Bevy to the text of a scene.
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 use std::ops::{Range, RangeInclusive};
+use std::time::Duration;
 
 use bevy::asset::ReflectHandle;
 use bevy::reflect::enums::{Enum, VariantType};
-use bevy::reflect::{PartialReflect, ReflectRef, TypeRegistry};
-use wrensmith_bsn::{is_name, quote};
+use bevy::reflect::{
+    PartialReflect, Reflect, ReflectRef, ReflectSerialize, TypePath as _, TypeRegistry,
+};
+use serde::Serialize as _;
+use wrensmith_bsn::{Limits, is_name, quote, read_value};
 
 use super::files::Files;
+use super::leaf;
 
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
 /// cannot hold, such as a list.
@@ -50,7 +55,7 @@ fn write_into(
             write_listed(registry, files, fields, out)
         }
         ReflectRef::Enum(value) => write_choice(registry, files, value, info.type_path(), out),
-        ReflectRef::Opaque(value) => write_leaf(value, out),
+        ReflectRef::Opaque(value) => write_leaf(registry, value, out),
         _ => None,
     }
 }
@@ -117,10 +122,15 @@ fn write_listed<'v>(
     Some(())
 }
 
-fn write_leaf(value: &dyn PartialReflect, out: &mut String) -> Option<()> {
+fn write_leaf(registry: &TypeRegistry, value: &dyn PartialReflect, out: &mut String) -> Option<()> {
     if let Some(text) = value.try_downcast_ref::<String>() {
         out.push_str(&quote(text));
         return Some(());
+    }
+    if let Some(time) = value.try_downcast_ref::<Duration>() {
+        let (seconds, rest) = (time.as_secs(), time.subsec_nanos());
+        let name = Duration::type_path();
+        return write!(out, "{name} {{ secs: {seconds}, nanos: {rest} }}").ok();
     }
     if let Some(letter) = value.try_downcast_ref::<char>() {
         return write!(out, "{letter:?}").ok();
@@ -155,6 +165,37 @@ fn write_leaf(value: &dyn PartialReflect, out: &mut String) -> Option<()> {
             )*
         };
     }
-    ranges!(f32, f64, i32, i64, u32, u64, usize);
-    None
+    ranges!(
+        f32, f64, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+    );
+    write_as_its_type_does(registry, value, out)
+}
+
+/// Writes a value the way its type does for a file, when it is one text or one number and reads the same again.
+fn write_as_its_type_does(
+    registry: &TypeRegistry,
+    value: &dyn PartialReflect,
+    out: &mut String,
+) -> Option<()> {
+    struct AsText<'v>(&'v ReflectSerialize, &'v dyn Reflect);
+
+    impl fmt::Display for AsText<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            (*self.0.get_serializable(self.1)).serialize(f)
+        }
+    }
+
+    let value = value.try_as_reflect()?;
+    let kind = registry.get(value.as_any().type_id())?;
+    let mut text = String::new();
+    // An error says that the type is more than one value.
+    write!(text, "{}", AsText(kind.data()?, value)).ok()?;
+    let forms = [quote(&text), text].into_iter();
+    let mut same = forms.filter(|form| {
+        let read = read_value(form, Limits::default()).ok();
+        let made = read.and_then(|read| leaf::make(kind, &read));
+        made.is_some_and(|made| made.reflect_partial_eq(value) == Some(true))
+    });
+    out.push_str(&same.next()?);
+    Some(())
 }

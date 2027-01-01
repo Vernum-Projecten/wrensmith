@@ -5,9 +5,10 @@
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    Button, ChangeShown, ChangeView, CompleteValues, Dragged, EndDrag, FindPlaces, FollowDrag,
-    ForgetScene, HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position, Refusal, Select,
-    SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange, ViewSize,
+    Button, ChangeShown, ChangeView, CompleteValues, DescribeTypes, Dragged, EndDrag, FindPlaces,
+    FollowDrag, ForgetScene, HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position,
+    ReadValues, Refusal, Select, SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange,
+    ViewSize,
 };
 use wrensmith_scene::{Author, Command, Edit, ThingId};
 
@@ -83,8 +84,16 @@ fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome
         asker.pictures(complete)?,
         asker.pictures(find)?,
         asker.pictures(EndDrag { press })?,
+        asker.pictures(DescribeTypes {
+            types: vec!["bevy_light::point_light::PointLight".into()],
+        })?,
+        asker.pictures(ReadValues {
+            scene: scene(),
+            version: 0,
+            thing: number(one(&held)?),
+        })?,
     ];
-    assert_eq!(quiet, [0; 3], "nothing changed");
+    assert_eq!(quiet, [0; 5], "nothing changed");
     let (_, change) = duplicate_one(&mut held)?;
     assert!(asker.pictures(change.clone())? > 0, "ChangeShown");
     let (pictures, answer) = asker.asks(change)?;

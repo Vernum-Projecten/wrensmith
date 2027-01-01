@@ -31,10 +31,12 @@ mod types;
 
 use bevy::app::{App, Plugin};
 use bevy::asset::{AssetPlugin, UnapprovedPathMode};
+use bevy::ecs::world::World;
 use bevy::utils::default;
 
 pub(crate) use copy::{
-    SceneCopy, change, complete, document_of, forget, has_version, hide, in_view, put_back, show,
+    SceneCopy, change, complete, document_of, forget, has_version, hide, in_view, put_back,
+    read_values, show,
 };
 pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
@@ -47,6 +49,11 @@ pub(crate) use shown::ShownScene;
 
 use crate::gaze::Kept;
 use crate::select::Selected;
+
+/// Returns where the paths in a scene lead now.
+pub(crate) fn files_now(world: &World) -> wrensmith_loader::values::Files {
+    source::Loader::of(world).now()
+}
 
 pub(crate) struct ScenePlugin;
 

@@ -99,6 +99,13 @@ things with handles. The app shows scenes, and has no screens for edits or the t
   asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
+- **The values of a thing** come with two questions, and both read the types that Bevy has registered, so a part of the
+  game answers as one of Bevy does. `DescribeTypes` says what a part is: its values with their kinds, choices and limits, what it
+  starts with, and the help from the code. That stays the same while the engine runs, so the app asks once.
+  `ReadValues` says what the values of one thing are in one version of its scene, also those that the file leaves
+  out, with why each part is there. What the scene says comes from the scene. Only what it does not say
+  comes from the world, after Bevy worked out what follows from the last edit. A value that no file can hold, such as
+  a list, says so. Parts and values that we do not know are named in the answer, and they stay in the file.
 - **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
   ([ADR 0024](adr/0024-bevy-first.md)). A handle moves things in the picture only, and the app
   makes one step of undo of the whole drag. The selection and the camera belong to an open scene and are not saved. After a crash the app

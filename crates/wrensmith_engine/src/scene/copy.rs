@@ -8,8 +8,8 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use tracing::warn;
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, Refusal, SceneText,
-    ShowScene, ValueInside,
+    ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, ReadValues, Refusal,
+    SceneText, ShowScene, ThingValues, ValueInside,
 };
 use wrensmith_scene::{Document, FieldPath, Handover, ThingId, Types as _};
 
@@ -193,6 +193,22 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
             world.resource_mut::<Redraw>().ask();
         }
         Ok(Done::new())
+    })
+}
+
+/// Reads every value of a thing in the view.
+pub(crate) fn read_values(
+    world: &mut World,
+    question: &ReadValues,
+) -> Result<ThingValues, Refusal> {
+    if !has_version(world, &question.scene, question.version) {
+        return Err(Refusal::OtherVersion);
+    }
+    shown::look(world, |world, copy: &SceneCopy| {
+        let document = copy.now.as_ref().map(|now| &now.document);
+        let thing = ThingId::from_number(question.thing.0);
+        let values = document.and_then(|document| shown::values_of(world, document, thing));
+        values.ok_or(Refusal::NoSuchThing)
     })
 }
 

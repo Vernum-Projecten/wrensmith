@@ -12,6 +12,7 @@ use super::scene::{
     GoToStep, KeepWork, ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene,
     SceneEdited, SceneState, ShowScene, Steps, ThingContent, Things, Undo,
 };
+use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
     ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
 };
@@ -113,6 +114,8 @@ questions! {
     ChangeShown => Done, "change_shown";
     ForgetScene => Done, "forget_scene";
     CompleteValues => CompletedValues, "complete_values";
+    DescribeTypes => DescribedTypes, "describe_types";
+    ReadValues => ThingValues, "read_values";
     FollowDrag => Dragged, "follow_drag";
     EndDrag => Done, "end_drag";
     FindPlaces => FoundPlaces, "find_places";

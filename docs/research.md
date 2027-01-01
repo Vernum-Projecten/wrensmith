@@ -912,6 +912,11 @@ window and prints every registered type.
 - `StandardMaterial` has 41 values and is no component. It is an asset.
 - `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
   their parts cannot be read by reflection.
+- A `.bsn` file has no form for a list of values, and 15 of the 271 hold one. On `main` at
+  [`dcba42879`](https://github.com/bevyengine/bevy/blob/dcba42879860faf8513a4b53c1cc2b8b04567c04/crates/bevy_bsn/src/types.rs)
+  a value is a number, yes or no, a text or a type with its values (read on 1 January 2027).
+- The help texts (`reflect_documentation`) make a release build of our engine 0.6 MB larger: 83,920,464 and
+  84,515,504 bytes, measured on macOS on 1 January 2027.
 - From the source: `Atmosphere`, `SunDisk` and `EditableText` have no reflection.
 - `DynamicWorld` can hold resources (`bevy_world_serialization`, `dynamic_world.rs`). Whether a
   `.bsn` file can was not checked.

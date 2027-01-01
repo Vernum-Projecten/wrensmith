@@ -15,6 +15,7 @@ mod place;
 mod stand;
 #[cfg(test)]
 mod tests;
+mod values;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,6 +44,7 @@ use build::Builder;
 use left_out::LeftOut;
 use names::Names;
 pub(super) use stand::stand_again;
+pub(super) use values::{look, values_of};
 use wrensmith_loader::host::{Size, forget_old_places, know_relationships, server_of};
 use wrensmith_loader::values::{file_path, texts_in};
 

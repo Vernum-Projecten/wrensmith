@@ -16,17 +16,20 @@ use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::world::World;
+use bevy::reflect::TypePath as _;
 use bevy::scene::{ScenePatchInstance, ScenePlugin};
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::{GlobalTransform, Transform};
 use tempfile::TempDir;
-use wrensmith_link::message::{Event, ReasonCode};
+use wrensmith_link::message::{Event, PartFrom, ReasonCode, ValueNow};
 use wrensmith_loader::BsnPlugin;
 use wrensmith_project::ProjectRoot;
+use wrensmith_scene::Document;
 
 use super::*;
 use crate::desk::{LONG, Outcome, SCENE as PLACE};
 use crate::scene::Files;
+use crate::scene::shown::values_of;
 
 /// Writes short names as Bevy needs them.
 fn whole(text: &str) -> String {
@@ -290,6 +293,39 @@ fn a_scene_in_a_scene_is_in_the_view_what_it_is_in_the_game() -> Outcome {
     assert!(names[0].contains("Trunk") && names[2].contains("Swing"));
     assert!(oak.link.as_ref().is_some_and(|link| link.contains("Leaf")));
     assert_eq!(both.reasons(), []);
+    Ok(())
+}
+
+#[test]
+fn a_thing_says_which_of_its_parts_come_from_where() -> Outcome {
+    let mut both = wood()?;
+    let oak = named(&both.view, "Oak");
+    let entity = entity(&both.view, oak);
+    let world = both.view.world_mut();
+    world.entity_mut(entity).insert(Sprite::default());
+    let copy = Document::copy_of(&scene(&both.view).document().hand_over())?;
+    let values = values_of(both.view.world_mut(), &copy, oak).ok_or("the oak")?;
+    let part = |name: &str| {
+        let name = whole(name);
+        let mut parts = values.parts.iter();
+        parts.find(|part| part.name.as_str() == name).ok_or(name)
+    };
+    let place = part("Transform")?;
+    assert_eq!(place.from, PartFrom::File);
+    let ValueNow::Fields(fields) = &place.value else {
+        return Err("no fields".into());
+    };
+    let one = |text: &str| ValueNow::One(text.into());
+    let moved = ValueNow::Fields(vec![one("1.0"), one("0.0"), one("0.0")]);
+    let large = ValueNow::Fields(vec![one("2.0"), one("1.0"), one("1.0")]);
+    assert_eq!((&fields[0], &fields[2]), (&moved, &large), "of both scenes");
+    assert_eq!(part("Visibility")?.from, PartFrom::OtherScene);
+    let link = part("Link")?;
+    assert_eq!(link.from, PartFrom::OtherScene);
+    // The leaf is inside the other scene, so it has no number here.
+    assert_eq!(link.value, ValueNow::Fields(vec![ValueNow::Thing(None)]));
+    let sprite = Sprite::type_path();
+    assert_eq!(part(sprite)?.from, PartFrom::Program);
     Ok(())
 }
 
