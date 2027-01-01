@@ -180,7 +180,7 @@ impl Room {
             let has_ended = before.is_some() && before != self.drag.as_ref().map(Drag::number);
             let front = self.scenes.front();
             let front = front.map(|opened| opened.scene.document());
-            if let Some(news) = self.view.work(front, &self.waker) {
+            for news in self.view.work(front, &self.waker) {
                 self.tell(news);
             }
             if !self.ask_about_drag() && !has_ended {
