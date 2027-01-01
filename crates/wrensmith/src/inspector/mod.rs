@@ -8,6 +8,8 @@
 //! - `texts`: values as a file has them, and as a person reads and types them
 //! - `reading`: finds the thing, and asks the desk and the engine about it
 //! - `editing`: the fields that a person can change, and their edits
+//! - `dragged`: how far a number goes while a person drags it
+//! - `live`: a value that changes while the pointer moves
 //! - `typed`: what stands in a field and is in no scene yet
 //! - `colour`: a colour that a person chose, also for a simple shape, and `colour_field` how its field looks
 //! - `view`: how it looks
@@ -15,7 +17,9 @@
 mod colour;
 mod colour_field;
 mod content;
+mod dragged;
 mod editing;
+mod live;
 mod names;
 mod reading;
 #[cfg(test)]
@@ -31,6 +35,7 @@ use wrensmith_link::message::{PathInProject, ThingNumber};
 use wrensmith_project::colours::Found;
 
 use self::colour::Painting;
+use self::live::Live;
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
@@ -86,6 +91,9 @@ struct Inspector {
     turns: Vec<TypedTurn>,
     refused: Option<Refused>,
     painting: Vec<Painting>,
+    live: Option<Live>,
+    /// The field that a person typed in since it has the focus. Redo in it can bring typing back.
+    typed_in: Option<Key>,
     /// The file of the colour that is shown, when it is not there or says something else.
     colour_file: Option<(String, Found)>,
     colour_look: Option<Task<()>>,
@@ -126,6 +134,8 @@ impl Inspector {
             turns: Vec::new(),
             refused: None,
             painting: Vec::new(),
+            live: None,
+            typed_in: None,
             colour_file: None,
             colour_look: None,
             folded: BTreeSet::new(),

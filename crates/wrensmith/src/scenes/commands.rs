@@ -81,7 +81,7 @@ impl Can {
                 undo: state.undo.is_some()
                     || scenes.dragged(scene).is_some()
                     || scenes.has_typed(scene),
-                redo: state.redo.is_some(),
+                redo: state.redo.is_some() || scenes.can_redo_typing(),
             }),
             _ => None,
         }

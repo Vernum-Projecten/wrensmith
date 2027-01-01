@@ -614,6 +614,12 @@ impl OpenScenes {
         self.gestures
     }
 
+    /// Takes all edits with this gesture back. The answer is false when it is over already, such as after a save.
+    pub(crate) fn call_off(&self, scene: PathInProject, gesture: u64) -> Option<Pending<bool>> {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        project.map(|project| project.call_off(scene, gesture))
+    }
+
     /// Returns where things are while a person drags them in this scene.
     pub(crate) fn dragged(&self, scene: &PathInProject) -> Option<&DragView> {
         self.dragged.as_ref().filter(|drag| drag.scene == *scene)

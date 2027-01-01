@@ -4,13 +4,16 @@
 //! What stands in the fields and is in no scene yet. A save and a close take it along.
 
 use gpui_kit::{App, Context, Hsla, SharedString, Task, Window};
+use wrensmith_link::message::{PathInProject, SceneEdit};
 use wrensmith_project::Foreign;
 
+use super::colour::colour_in_field;
 use super::content::{Field, MATERIAL};
 use super::editing::{Editor, Key, NoValue, Refused, by_person, shown_thing};
 use super::{CONTEXT, Inspector, Shows};
 use crate::language::Text;
 use crate::scenes::open::{Sent, until_done};
+use crate::scenes::reasons::not_changed;
 
 impl Inspector {
     /// Tells the scenes whether a text is still in a field, because there is something to save then.
@@ -22,7 +25,54 @@ impl Inspector {
             _ => None,
         };
         let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
-        scenes.update(cx, |scenes, cx| scenes.is_typed_for(CONTEXT, scene, cx));
+        scenes.update(cx, |scenes, cx| {
+            scenes.is_typed_for(CONTEXT, scene, cx);
+            scenes.can_redo_in(CONTEXT, self.typed_in.is_some(), cx);
+        });
+    }
+
+    /// Asks the desk for an edit. With a field, a refusal is said under it.
+    pub(super) fn ask_for(
+        &mut self,
+        scene: PathInProject,
+        edit: SceneEdit,
+        field: Option<(Key, &mut Window)>,
+        cx: &mut Context<Self>,
+    ) {
+        let question = by_person(scene, edit, None);
+        let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
+        let Some((key, window)) = field else {
+            scenes.update(cx, |scenes, cx| scenes.change(question, cx));
+            return;
+        };
+        let lost = self.says_of(&key, Text::new("inspector.not_taken"), cx);
+        self.hold(&key, window, cx);
+        let Some(answer) = scenes.read(cx).ask(question) else {
+            return;
+        };
+        let thing = shown_thing(&self.shows);
+        cx.spawn_in(window, async move |this, cx| {
+            let Err(error) = answer.answer().await else {
+                return;
+            };
+            if let Some(lost) = lost {
+                scenes.update(cx, |scenes, _| scenes.did_not_take(lost));
+            }
+            drop(this.update_in(cx, |this, window, cx| {
+                if shown_thing(&this.shows) == thing {
+                    this.refuse(key, not_changed(&error), window, cx);
+                }
+            }));
+        })
+        .detach();
+    }
+
+    /// Notes that a person typed in this field.
+    pub(super) fn is_changed(&mut self, key: &Key, cx: &mut Context<Self>) {
+        if self.has_typed(key, cx) {
+            self.typed_in = Some(key.clone());
+        }
+        cx.notify();
     }
 
     /// Whether a field has something that the scene does not have yet.
@@ -38,12 +88,17 @@ impl Inspector {
         let Some(editor) = self.editors.get(key) else {
             return Ok(None);
         };
+        // The scene has what the last move of the pointer sent.
+        if let Some(sent) = self.live.as_ref().and_then(|live| live.colour_of(key)) {
+            return Ok(colour_in_field(editor, cx)?.filter(|now| *now != sent));
+        }
         let file = self.row(key).and_then(|row| row.file.as_deref());
         editor.colour(self.colour_trouble(file).is_some(), cx)
     }
 
     /// Sends what a person typed or chose in any field. A text that is no value stays in its field.
     pub(super) fn send_all(&mut self, cx: &mut Context<Self>) -> Sent {
+        self.live_sends_all(cx);
         let typed = self.editors.keys().cloned();
         let typed: Vec<Key> = typed.filter(|key| self.has_typed(key, cx)).collect();
         let Some((scene, thing)) = shown_thing(&self.shows) else {
@@ -67,7 +122,7 @@ impl Inspector {
             };
             match edit {
                 Ok(Some(edit)) => {
-                    let question = by_person(scene.clone(), edit);
+                    let question = by_person(scene.clone(), edit, None);
                     scenes.update(cx, |scenes, cx| scenes.change(question, cx));
                     self.is_sent(&key, cx);
                 }
@@ -132,6 +187,7 @@ impl Inspector {
 
     /// Does the same, and says under a field why its text is no value.
     pub(super) fn send_each(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Sent {
+        self.live_sends_all(cx);
         let keys: Vec<Key> = self.editors.keys().cloned().collect();
         let mut wrong = Vec::new();
         for key in keys {
