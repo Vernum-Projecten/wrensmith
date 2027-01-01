@@ -4,9 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wrensmith_process::{Program, Programs};
+use wrensmith_process::Program;
 
-use super::{Answer, Places, State, WhyUnknown, ask_there, of_the_system, version_of};
+use super::{Answer, State, Tools, WhyUnknown, of_the_system, version_of};
 
 /// The names that `pkg-config` has for the libraries that Bevy builds with.
 ///
@@ -55,28 +55,31 @@ const COMMANDS: [(&str, &str); 9] = [
 ];
 
 /// `rustc` puts a program together with `cc`.
-pub(super) fn compiler(programs: &Programs, places: &Places) -> State {
-    let answer = ask_there(programs, places, Program::named("cc"), &["--version"]);
+pub(super) fn compiler(tools: Tools<'_>) -> State {
+    let answer = tools.ask(Program::named("cc"), &["--version"]);
     version_of(&answer, "cc")
 }
 
-pub(super) fn libraries(programs: &Programs, places: &Places) -> State {
+pub(super) fn libraries(tools: Tools<'_>) -> State {
     let mut missing = Vec::new();
     let mut unknown = Vec::new();
     for name in TO_BUILD {
         let asks = Program::named("pkg-config");
-        match ask_there(programs, places, asks, &["--exists", name]) {
+        match tools.ask(asks, &["--exists", name]) {
             Answer::Said { ended, .. } if ended.went_well() => {}
             Answer::Said { .. } => missing.push(name.to_owned()),
             // The crates of Bevy ask it too, so nothing builds without it.
             Answer::NotFound => return State::Missing(vec!["pkg-config".to_owned()]),
             Answer::NotSeen => return State::NotSeen(vec!["pkg-config".to_owned()]),
-            Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
+            Answer::NotStarted(_)
+            | Answer::ChosenDoesNotStart(_)
+            | Answer::HeldUp
+            | Answer::TookTooLong => {
                 unknown.push(name.to_owned());
             }
         }
     }
-    match can_be_opened(programs, places, TO_RUN) {
+    match can_be_opened(tools, TO_RUN) {
         Some(true) => {}
         Some(false) => missing.push(TO_RUN.to_owned()),
         None => unknown.push(TO_RUN.to_owned()),
@@ -91,25 +94,22 @@ pub(super) fn libraries(programs: &Programs, places: &Places) -> State {
 }
 
 /// Asks the system for the libraries that a program can open. Not every Linux can tell.
-fn can_be_opened(programs: &Programs, places: &Places, library: &str) -> Option<bool> {
+fn can_be_opened(tools: Tools<'_>, library: &str) -> Option<bool> {
     // The folder of this program is not in the `PATH` of every user.
     let fixed = of_the_system(Path::new("/sbin/ldconfig"));
     [Some(Program::named("ldconfig")), fixed]
         .into_iter()
         .flatten()
-        .find_map(
-            |program| match ask_there(programs, places, program, &["-p"]) {
-                Answer::Said { ended, text, .. } if ended.went_well() => {
-                    Some(text.contains(library))
-                }
-                Answer::Said { .. }
-                | Answer::NotFound
-                | Answer::NotSeen
-                | Answer::NotStarted(_)
-                | Answer::ChosenDoesNotStart(_)
-                | Answer::TookTooLong => None,
-            },
-        )
+        .find_map(|program| match tools.ask(program, &["-p"]) {
+            Answer::Said { ended, text, .. } if ended.went_well() => Some(text.contains(library)),
+            Answer::Said { .. }
+            | Answer::NotFound
+            | Answer::NotSeen
+            | Answer::NotStarted(_)
+            | Answer::ChosenDoesNotStart(_)
+            | Answer::HeldUp
+            | Answer::TookTooLong => None,
+        })
 }
 
 /// Returns the command of Bevy for this Linux, or for the one that it comes from.

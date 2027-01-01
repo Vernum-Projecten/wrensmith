@@ -384,7 +384,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
   order from a pipe and becomes the program. The app first tells the guard and the file about the
-  process, and gives the order after that. When the app is gone by then, the pipe closes and nothing
+  process. The process says when it is there, and only then the app gives the order. When the app is gone by then, the pipe closes and nothing
   starts. So no program runs that nobody knows. The order holds the arguments and variables, because
   macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
   the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
@@ -392,7 +392,9 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   the slowest of 200 took 12 ms. 50 questions to Git in a row take 370 ms, and took 330 ms when Linux started
   programs directly (measured on 2026-12-31 on a computer of GitHub). `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
   an app that forgot it. A start gets 30 seconds, because a guard against malware can look at the app for long. After
-  that it is `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before. The app never copies itself with `fork`. macOS runs code of its own in such a
+  that it is `StartError::NoAnswer`. A full computer can hold up every start, also one of `/usr/bin/true`, for 50 seconds and more (measured on
+  2027-01-01 with a guard against malware). `Programs::start_while` lets the person stop the wait before, and a program
+  that had no order by then never runs. The app never copies itself with `fork`. macOS runs code of its own in such a
   copy, and ends it when another thread was just setting up a part of the system, such as a watch on
   files.
 - **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.

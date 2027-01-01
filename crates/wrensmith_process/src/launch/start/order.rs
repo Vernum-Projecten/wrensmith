@@ -9,14 +9,47 @@ use std::path::{Path, PathBuf};
 /// The version of the form in which an [`Order`] and its answers are written.
 ///
 /// An update can replace the file of an app that runs. That app then gives its orders to the
-/// newer one. So version 1 is never changed: another form gets another number, and the app
+/// newer one. So a form is never changed: another one gets another number, and the app
 /// answers [`UNKNOWN`] to a number that it does not know.
-pub(super) const VERSION: &str = "1";
-/// The version for a program in a terminal. The order has the form of version 1.
-///
-/// The error output of the new process is the terminal. The program gets it as its input and output
-/// too, and as the one terminal of its session, which passes on Ctrl+C.
-pub(super) const IN_TERMINAL: &str = "2";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Form {
+    /// The error output of the new process is the terminal. The program gets it as its input and output
+    /// too, and as the one terminal of its session, which passes on Ctrl+C.
+    pub(super) in_terminal: bool,
+    /// The new process says [`HERE`] first, and gets its order only after that. So a start that takes long
+    /// can be stopped, and then the program surely never runs. 0.1.0 does not ask for it.
+    pub(super) says_here: bool,
+}
+
+/// Each form with its number.
+const FORMS: [(&str, Form); 4] = [
+    ("1", Form::new(false, false)),
+    ("2", Form::new(true, false)),
+    ("3", Form::new(false, true)),
+    ("4", Form::new(true, true)),
+];
+
+impl Form {
+    const fn new(in_terminal: bool, says_here: bool) -> Self {
+        Self {
+            in_terminal,
+            says_here,
+        }
+    }
+
+    /// Returns the number that this app asks for.
+    pub(super) const fn number(in_terminal: bool) -> &'static str {
+        if in_terminal { "4" } else { "3" }
+    }
+
+    pub(super) fn of(number: &OsStr) -> Option<Self> {
+        let mut forms = FORMS.into_iter();
+        forms.find_map(|(known, form)| (number == known).then_some(form))
+    }
+}
+
+/// The new process is there and waits for its order.
+pub(super) const HERE: u8 = b'H';
 
 /// The new process is about to become the program. After it comes the number of the error of the
 /// system, or nothing when all went well.
@@ -128,6 +161,17 @@ fn read_text(from: &mut impl Read) -> io::Result<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_app_asks_for_a_form_that_waits_and_knows_the_ones_before() {
+        for in_terminal in [false, true] {
+            let form = Form::of(Form::number(in_terminal).as_ref());
+            assert_eq!(form, Some(Form::new(in_terminal, true)));
+        }
+        assert_eq!(Form::of("1".as_ref()), Some(Form::new(false, false)));
+        assert_eq!(Form::of("2".as_ref()), Some(Form::new(true, false)));
+        assert_eq!(Form::of("99".as_ref()), None);
+    }
 
     fn example() -> Order {
         Order {

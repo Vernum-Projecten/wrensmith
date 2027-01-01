@@ -221,13 +221,9 @@ mod on_unix {
             "{:?}",
             begin.elapsed()
         );
-        // What comes too late is ended at once, also when the app stays.
+        // The process only comes to its order after that, and gets none.
         std::thread::sleep(Duration::from_secs(9).saturating_sub(begin.elapsed()));
-        let id = std::fs::read_to_string(&ran).unwrap_or_default();
-        assert!(
-            id.is_empty() || crate::killed::signal("-0", id.trim()).is_err(),
-            "{id}"
-        );
+        assert!(!ran.exists());
         programs.end_all(LONG)?;
         Ok(())
     }

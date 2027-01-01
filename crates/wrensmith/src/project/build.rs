@@ -89,6 +89,8 @@ pub(crate) enum Why {
     Build(Failure),
     /// The app can start nothing. A message says why.
     NoPrograms,
+    /// The computer held up its start for too long. The next try can go well.
+    HeldUp,
     /// Something else, in the words of the system.
     Other(SharedString),
 }
@@ -123,6 +125,12 @@ impl Project {
         };
         self.stage = Stage::Checking;
         cx.notify();
+        // A person can have stopped the last check.
+        self.computer.update(cx, |computer, cx| {
+            if !computer.is_checked() {
+                computer.check(cx);
+            }
+        });
         self.the_computer_changed(cx);
     }
 
@@ -133,6 +141,11 @@ impl Project {
         }
         let computer = self.computer.read(cx);
         if !computer.is_checked() {
+            // Somebody stopped it on the page Setup, so no answer comes any more.
+            if !computer.is_checking() {
+                self.stage = Stage::Stopped;
+                cx.notify();
+            }
             return;
         }
         if computer.missing().is_empty() {
@@ -344,6 +357,7 @@ pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
             Why::Other(computer::chosen_does_not_start(&file))
         }
         NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
+        NotStarted::Cargo(StartError::NoAnswer(_)) => Why::HeldUp,
         NotStarted::Cargo(
             error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),
         ) => {

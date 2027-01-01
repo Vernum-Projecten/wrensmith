@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use wrensmith_process::{Program, Programs};
 
-use crate::ask::Answer;
-use crate::computer::{Places, ask_there};
+use crate::ask::{Answer, Tools};
+use crate::computer::Places;
 
 /// macOS shows this part of the disk of the system in the main folder, and names it in full here.
 const DATA: &str = "/System/Volumes/Data";
@@ -19,7 +19,7 @@ const DATA: &str = "/System/Volumes/Data";
 /// <https://github.com/apple-oss-distributions/diskdev_cmds/blob/main/mount.tproj/mount.c>
 #[must_use]
 pub fn disks_of_macos(programs: &Programs, places: &Places) -> Option<Vec<PathBuf>> {
-    match ask_there(programs, places, Program::named("mount"), &[]) {
+    match Tools::to_the_end(programs, places).ask(Program::named("mount"), &[]) {
         Answer::Said { ended, text, .. } if ended.went_well() => Some(in_list(&text)),
         _ => None,
     }

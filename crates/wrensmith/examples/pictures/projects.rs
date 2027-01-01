@@ -43,6 +43,8 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     right_to_left(to)?;
     home(to)?;
     computers(to)?;
+    #[cfg(unix)]
+    waits(to)?;
     new_project(to)?;
     refusals(to)?;
     questions(to)?;
@@ -342,6 +344,28 @@ fn computers(to: &Path) -> Made {
         scene.draw(&format!("computer-missing-{name}"), to)?;
     }
     Ok(())
+}
+
+/// A computer that holds up a tool, on the page Setup and before a build.
+#[cfg(unix)]
+fn waits(to: &Path) -> Made {
+    let mut desk = new_desk()?;
+    desk.system = System::Linux;
+    desk::write(&desk.path("os-release"), "ID=ubuntu\n")?;
+    desk.script("tools/cc", "exec /bin/sleep 600")?;
+    let folder = desk.game("evolution", "fn main() {}\n")?;
+    let mut scene = Scene::open(desk)?;
+    scene.wait_for("home")?;
+    scene.run("wrensmith::ShowComputer", None)?;
+    scene.wait_for("stop-checking")?;
+    scene.draw("computer-waits", to)?;
+    scene.click("stop-checking")?;
+    scene.wait_for("check-again")?;
+    scene.draw("computer-stopped", to)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    scene.wait_for("waits-for")?;
+    scene.draw("build-waits", to)
 }
 
 fn new_project(to: &Path) -> Made {

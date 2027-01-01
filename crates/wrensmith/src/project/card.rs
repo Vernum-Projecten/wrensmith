@@ -49,7 +49,7 @@ impl Page {
         let project = self.project.read(cx);
         let mut parts = match &project.stage {
             Stage::NotTrusted(why) => Self::not_trusted(*why, cx),
-            Stage::Checking => checking(cx),
+            Stage::Checking => checking(project, cx),
             Stage::PartsMissing => parts_missing(project, cx),
             Stage::Building(running) => building(project, running, cx),
             Stage::Built => built(project, cx),
@@ -280,13 +280,20 @@ fn bar(value: Option<f32>) -> AnyElement {
         .into_any_element()
 }
 
-fn checking(cx: &App) -> Parts {
+fn checking(project: &Project, cx: &App) -> Parts {
+    let waits_for = project.computer.read(cx).waits_for();
+    let mut middle = vec![
+        bar(None),
+        muted("step", Text::new("build.checking"), cx).into_any_element(),
+    ];
+    middle.extend(waits_for.map(|words| {
+        let words = LiveRegion::new("waits-for-words", words).w_full();
+        let place = div().id("waits-for").test_support().w_full();
+        place.child(words).into_any_element()
+    }));
     Parts {
         title: Text::new("build.title.checking"),
-        middle: vec![
-            bar(None),
-            muted("step", Text::new("build.checking"), cx).into_any_element(),
-        ],
+        middle,
         buttons: vec![stop(None, cx)],
     }
 }
@@ -349,7 +356,7 @@ fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
     let lack = Lack::of(&missing);
     let what = match lack {
-        Lack::Nothing => return checking(cx),
+        Lack::Nothing => return checking(project, cx),
         Lack::Chosen => Text::new("build.chosen_is_gone"),
         Lack::NotSeen => Text::new("build.parts_not_seen"),
         Lack::Missing => Text::new("build.parts_missing"),

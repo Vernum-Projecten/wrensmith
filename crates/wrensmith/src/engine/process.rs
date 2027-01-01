@@ -59,6 +59,8 @@ pub(crate) enum Why {
     SilentDisk,
     /// It was started and said nothing for a whole minute. The next one would do the same.
     DidNotCome,
+    /// The computer held up its start for too long.
+    HeldUp,
     /// It ended before it was ready.
     Ended,
     /// The system does not let it work, in the words of the system.
@@ -254,6 +256,7 @@ fn not_started(error: StartError) -> Why {
     match error {
         StartError::Find(_) => Why::Missing,
         StartError::AppMoved | StartError::NotAsked | StartError::Closing => Why::NoPrograms,
+        StartError::NoAnswer(_) => Why::HeldUp,
         error => Why::System(error.to_string()),
     }
 }

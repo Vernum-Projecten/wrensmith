@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wrensmith_process::{Folder, Output, Program, Programs, Running, Start, Word};
+use wrensmith_process::{Folder, Output, Program, Programs, Running, Start, StartError, Word};
 use wrensmith_project::Foreign;
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
@@ -197,7 +197,10 @@ fn run(
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
         .output(Output::Direct)
         .errors(Output::Direct);
-    let mut running = programs.start(start)?;
+    let mut running = match programs.start_while(start, &|| !shared.lock().must_stop) {
+        Err(StartError::Stopped) => return Ok(GameEnd::Stopped),
+        started => started?,
+    };
     let output = running.take_output();
     let errors = running.take_errors();
     listen("output of the game", output, shared, |state, line| {

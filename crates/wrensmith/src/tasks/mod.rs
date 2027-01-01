@@ -40,6 +40,16 @@ pub(crate) fn on_own_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
     cx: &App,
 ) -> Task<T> {
+    cx.background_spawn(begin(name, work))
+}
+
+/// Does the same, and its answer needs no background thread of GPUI either.
+///
+/// The end of the app waits for its last work like this, because all those threads can be busy then.
+pub(crate) fn begin<T: Send + 'static>(
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = T> + Send + 'static {
     let (tells, told) = async_channel::bounded(1);
     let work = Arc::new(Mutex::new(Some(work)));
     let does = {
@@ -55,7 +65,7 @@ pub(crate) fn on_own_thread<T: Send + 'static>(
     if let Err(error) = thread::Builder::new().name(name.into()).spawn(does) {
         tracing::warn!(%error, "the system gives no thread");
     }
-    cx.background_spawn(async move {
+    async move {
         if let Ok(answer) = told.recv().await {
             return answer;
         }
@@ -66,5 +76,16 @@ pub(crate) fn on_own_thread<T: Send + 'static>(
             // It panicked, and the report of that is written.
             None => std::future::pending().await,
         }
-    })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::begin;
+
+    /// Nothing of GPUI runs here, so an end of the app does not wait for its busy threads.
+    #[test]
+    fn the_answer_of_the_last_work_needs_no_thread_of_gpui() {
+        assert_eq!(futures_lite::future::block_on(begin("work", || 7)), 7);
+    }
 }

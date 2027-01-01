@@ -78,8 +78,12 @@ pub(crate) fn chosen_does_not_start(file: &Path) -> SharedString {
 
 fn unknown(why: &WhyUnknown) -> SharedString {
     match why {
-        WhyUnknown::DidNotStart(_) => Text::new("computer.unknown.did_not_start").into(),
+        WhyUnknown::DidNotStart(Some(reason)) => {
+            Text::new("computer.unknown.did_not_start_because").with(&[("reason", &shown(reason))])
+        }
+        WhyUnknown::DidNotStart(None) => Text::new("computer.unknown.did_not_start").into(),
         WhyUnknown::ChosenDoesNotStart(file) => chosen_does_not_start(file),
+        WhyUnknown::HeldUp => Text::new("computer.unknown.held_up").into(),
         WhyUnknown::TookTooLong => Text::new("computer.unknown.took_too_long").into(),
         WhyUnknown::GaveAnError(error) => {
             Text::new("computer.unknown.gave_an_error").with(&[("error", &shown(error))])

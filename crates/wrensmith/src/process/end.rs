@@ -77,10 +77,10 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
         tools::end_all(cx),
     ];
     // All begin now, each on its own thread, so a slow disk holds up only what needs it. The background threads of
-    // GPUI can all be busy, and a task that did not begin there in time is cancelled.
+    // GPUI can all be busy, so none of them has a part in this.
     let last = last.into_iter().flatten();
     let last: Vec<_> = last
-        .map(|work| tasks::on_own_thread("the last work", work, cx))
+        .map(|work| tasks::begin("the last work", work))
         .collect();
     let saved = cx
         .foreground_executor()

@@ -416,6 +416,11 @@ not found can still be there. Then both say so, and to try it in the terminal fi
 sight, because it can be missing too. A shell that takes
 longer than 3 seconds is named in a message.
 
+When the tools take longer than 3 seconds to answer, Setup and the card of the build name the ones that they still
+wait for, and why that can be. "Stop looking" on Setup ends the wait and keeps what was found. A tool without an
+answer says "Not checked" then. The build has its own "Stop the build", and a later build looks again. A tool that
+does not start says why, with the words of the system. One that the computer held up is never called missing.
+
 ## The terminal
 
 The panel is built in `wrensmith_terminal`. The main window does not show it yet. `--example open` shows it with your own

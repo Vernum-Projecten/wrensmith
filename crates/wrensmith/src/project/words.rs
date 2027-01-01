@@ -63,6 +63,10 @@ pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
             Text::new("build.not_started.no_programs").into(),
             Way::BuildAgain,
         ),
+        Why::HeldUp => (
+            Text::new("build.not_started.held_up").into(),
+            Way::BuildAgain,
+        ),
         Why::Other(words) => (
             Text::new("build.not_started.system").with(&[("reason", words)]),
             Way::BuildAgain,

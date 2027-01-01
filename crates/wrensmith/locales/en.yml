@@ -1005,6 +1005,7 @@ build:
     no_programs: "Wrensmith cannot start other programs now. Quit Wrensmith, and start it again."
     # The reason comes from the system, in its own words.
     system: "The system did not start it: %{reason}"
+    held_up: "It did not start in time, and nothing is lost. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Try again in a moment."
   # A message of the system, when the person works in another app.
   told:
     built: "The game is built."
@@ -1233,12 +1234,18 @@ computer:
     # The app knows not all folders of the person, so a tool that it does not find can be there.
     not_seen: "Wrensmith did not find everything"
     unknown: "One check gave no clear answer"
+    # The person stopped the check before every tool had answered.
+    stopped: "Wrensmith stopped looking"
   text:
     checking: "Wrensmith looks for the tools that build a game."
     ready: "Everything that a game needs is here."
     missing: "Install what is missing. Wrensmith looks again when you come back, and installs nothing by itself."
     not_seen: "Try it in your terminal first. Install only what does not work there either. Wrensmith looks again when you come back, and installs nothing by itself."
     unknown: "You can build all the same. The build says it when something is missing."
+    stopped: "So it does not know everything about this computer. Check again when you have time. A build looks first as well."
+  # It takes longer than usual. %{names} are the tools that did not answer yet, such as "Rust, Git".
+  waits_for: "Still waiting for: %{names}. This happens on a very busy computer, or when something looks at each program before it starts, such as a virus scanner."
+  stop: "Stop looking"
   # The tip of the button that checks again.
   still_checking: "Wrensmith still looks."
   needed: "Needed to build a game"
@@ -1264,6 +1271,7 @@ computer:
     unnamed: "This version of Wrensmith has no words for it."
   state:
     checking: "Looking…"
+    not_checked: "Not checked"
     found: "Found"
     # The version is what the tool says about itself.
     found_version: "Found: %{version}"
@@ -1280,6 +1288,9 @@ computer:
     # %{file} is the full path of a program that the person chose.
     chosen_does_not_start: "%{file} is not there any more, or does not start. Choose another one in the editor settings, under Programs."
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
+    # The reason has the file and what the system said about it.
+    did_not_start_because: "It is here, and it does not start: %{reason}. When it does not start in your terminal either, install it again."
+    held_up: "It is here, and it did not start in time. This computer is very busy, or something looks at each program before it starts, such as a virus scanner. Check again in a moment."
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.
     gave_an_error: "It is here, and it ends with an error: %{error}"

@@ -51,6 +51,7 @@ pub(super) fn gave_up(why: Option<&Why>) -> SharedString {
         Why::SilentDisk => Text::new("scene.gave_up.silent_disk").into(),
         Why::Ended => Text::new("scene.gave_up.ended").into(),
         Why::DidNotCome => Text::new("scene.gave_up.did_not_come").into(),
+        Why::HeldUp => Text::new("build.not_started.held_up").into(),
         Why::System(reason) => {
             let reason = Foreign::from(reason.clone()).to_string();
             Text::new("build.not_started.system").with(&[("reason", &reason)])

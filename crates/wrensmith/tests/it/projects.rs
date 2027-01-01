@@ -350,6 +350,60 @@ fn a_project_that_changed_what_it_starts_asks_again(cx: &mut TestAppContext) {
     wait_id("ask-about-trust", cx);
 }
 
+/// Lets the C compiler hang until this file is gone. The build needs the real one after that.
+#[cfg(unix)]
+fn hang(desk: &crate::desk::Desk) -> io::Result<PathBuf> {
+    let file = desk.path("hang");
+    fs::write(&file, "")?;
+    let waits = format!(
+        "n=0; while [ -f '{}' ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done",
+        file.display()
+    );
+    desk.script("tools/cc", &format!("{waits}\nexec /usr/bin/cc \"$@\""))?;
+    Ok(file)
+}
+
+/// A computer that is very busy holds up every tool, and nobody has to wait for that.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_check_that_hangs_says_what_it_waits_for_and_can_be_stopped(cx: &mut TestAppContext) {
+    use wrensmith_project::System;
+    const WAITS: &str = "Still waiting for: C compiler.";
+    let mut desk = new_desk();
+    desk.system = System::Linux;
+    desk.write("os-release", "ID=ubuntu\n").unwrap();
+    desk.script("tools/pkg-config", "exit 0").unwrap();
+    desk.script("tools/ldconfig", "echo libxkbcommon-x11.so.0")
+        .unwrap();
+    let hang = hang(&desk).unwrap();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    act(wait_id("home", cx), "wrensmith::ShowComputer", cx);
+    wait_words(WAITS, cx);
+    click("stop-checking", cx);
+    let setup = wait_words("Wrensmith stopped looking", cx);
+    assert!(words(setup, cx).join(" ").contains("Not checked"));
+
+    // A build needs to know it, so it looks again, and has a stop of its own.
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let project = wait_id("project", cx);
+    wait_so("the card that waits", cx, |cx| {
+        let said = words(project, cx).join(" ");
+        said.contains("Getting ready to build") && said.contains(WAITS)
+    });
+    click("stop", cx);
+    wait_words("The build is stopped", cx);
+    click("build-again", cx);
+    wait_so("the card that waits again", cx, |cx| {
+        words(project, cx)
+            .join(" ")
+            .contains("Getting ready to build")
+    });
+    std::fs::remove_file(hang).unwrap();
+    wait_work("The game is built", cx);
+}
+
 /// Scripts stand in for the tools, which only works on Unix.
 #[cfg(unix)]
 #[gpui_kit::test]
@@ -369,11 +423,20 @@ fn a_missing_tool_is_named_and_the_build_starts_when_it_is_there(cx: &mut TestAp
     click("trust", cx);
     wait_work("Not found: alsa", cx);
     assert!(!folder.join("target").exists());
-    // The person installs it, and comes back to the window.
+    // The person installs it, and comes back to the window. Another answer takes longer this time.
     desk.script("tools/pkg-config", "exit 0").unwrap();
+    let hang = hang(&desk).unwrap();
     let window = wait_id("project", cx);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
+    // Nothing is missing any more, so the card names no empty list while it waits.
+    wait_so("the card of the check", cx, |cx| {
+        let said = words(window, cx).join(" ");
+        let is_empty = said.contains("Something is missing") && !said.contains("Not found: alsa");
+        assert!(!is_empty, "{said}");
+        said.contains("Getting ready to build")
+    });
+    std::fs::remove_file(hang).unwrap();
     wait_work("The game is built", cx);
 }
 

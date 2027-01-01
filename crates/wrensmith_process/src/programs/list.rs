@@ -15,7 +15,7 @@ use super::Setup;
 use super::notebook::{Guard, Notebook};
 #[cfg(unix)]
 use crate::launch::spawn_in_terminal;
-use crate::launch::{App, Blueprint, EndError, Known, Life, Stage, Started, spawn};
+use crate::launch::{App, Blueprint, EndError, GoesOn, Known, Life, Stage, Started, spawn};
 #[cfg(unix)]
 use crate::records::Recorded;
 
@@ -171,9 +171,10 @@ impl List {
         self: &Arc<Self>,
         name: &str,
         blueprint: &Blueprint,
+        goes_on: GoesOn<'_>,
     ) -> io::Result<Option<Started>> {
         self.launch_with(name, |on_change, known| {
-            spawn(blueprint, &self.app, on_change, known)
+            spawn(blueprint, &self.app, on_change, known, goes_on)
         })
     }
 
@@ -507,7 +508,7 @@ mod tests {
                 .collect(),
             ..sleeps()
         };
-        let started = list.launch("looks", &looks).expect("a start");
+        let started = list.launch("looks", &looks, &|| true).expect("a start");
         let ended = started.expect("a program").life.wait(LONG);
         assert_eq!(ended, Some(crate::ending::Ended::Code(0)));
     }
@@ -559,7 +560,7 @@ mod tests {
     #[test]
     fn the_protection_is_known_while_the_processes_are_out_of_reach() {
         let (list, _folder) = list().expect("a list");
-        let started = list.launch("tool", &sleeps()).expect("a start");
+        let started = list.launch("tool", &sleeps(), &|| true).expect("a start");
         let life = started.expect("a program").life;
         let (begins, begun) = mpsc::channel();
         let out_of_reach = life.kin();
@@ -599,7 +600,7 @@ mod tests {
                     tell.send(Arc::clone(life)).map_err(io::Error::other)?;
                     known(life)
                 };
-                spawn(&sleeps(), &theirs.app, on_change, &tells)
+                spawn(&sleeps(), &theirs.app, on_change, &tells, &|| true)
             })
         });
         begun.recv_timeout(LONG).expect("a start that hangs");
@@ -628,7 +629,7 @@ mod tests {
             theirs.launch_with("slow", |on_change, known| {
                 begins.send(()).map_err(io::Error::other)?;
                 gate.recv_timeout(LONG).map_err(io::Error::other)?;
-                spawn(&sleeps(), &theirs.app, on_change, known)
+                spawn(&sleeps(), &theirs.app, on_change, known, &|| true)
             })
         });
         begun.recv_timeout(LONG).expect("a start that hangs");
@@ -636,7 +637,7 @@ mod tests {
         let (tell, told) = mpsc::channel();
         let theirs = Arc::clone(&list);
         thread::spawn(move || {
-            let started = theirs.launch("other", &sleeps());
+            let started = theirs.launch("other", &sleeps(), &|| true);
             let protection = theirs.protection();
             tell.send((started, protection))
         });
@@ -652,6 +653,6 @@ mod tests {
         assert!(closing.join().expect("no panic").is_ok());
         let slow = slow.join().expect("no panic").expect("a start");
         assert!(slow.is_none());
-        assert!(matches!(list.launch("late", &sleeps()), Ok(None)));
+        assert!(matches!(list.launch("late", &sleeps(), &|| true), Ok(None)));
     }
 }

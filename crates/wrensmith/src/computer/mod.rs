@@ -15,14 +15,20 @@ mod tests;
 mod view;
 mod words;
 
-use gpui_kit::{App, AppContext, Context, Entity, Global, Subscription, Task, Window, actions};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use gpui_kit::{
+    App, AppContext, Context, Entity, Global, SharedString, Subscription, Task, Window, actions,
+};
 use wrensmith_build::computer::{Checked, Part, State, WhyUnknown, check, parts};
 use wrensmith_project::System;
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::messages::{self, Topic};
-use crate::{home, tools};
+use crate::{home, tasks, tools};
 
 pub(crate) use view::{Page, rows, warning};
 pub(crate) use words::{chosen_does_not_start, state};
@@ -37,13 +43,30 @@ actions!(
     ]
 );
 
+/// Most tools answer sooner. After this the person hears what the app waits for, and can stop it.
+const LATE: Duration = Duration::from_secs(3);
+
 /// What the app knows about the tools of this computer.
 pub(crate) struct Computer {
     parts: Vec<Row>,
-    /// The parts whose answer did not come yet. A check that is over leaves this empty.
-    checks: Option<Task<()>>,
+    /// The check that runs now.
+    checks: Option<Checks>,
     /// Whether the app has all the variables that a terminal of the person has.
     knows_all: bool,
+}
+
+/// A check of all parts. Dropping it ends the tools that did not answer yet.
+struct Checks {
+    _work: Task<()>,
+    _late: Task<()>,
+    is_late: bool,
+    goes_on: Arc<AtomicBool>,
+}
+
+impl Drop for Checks {
+    fn drop(&mut self) {
+        self.goes_on.store(false, Ordering::Release);
+    }
 }
 
 /// One part of the list.
@@ -143,12 +166,24 @@ impl Computer {
             return;
         };
         let is_first = self.parts.iter().all(|row| row.found.is_none());
+        let goes_on = Arc::new(AtomicBool::new(true));
+        let listens = Arc::clone(&goes_on);
         for row in &mut self.parts {
             row.is_checking = true;
         }
         let wanted: Vec<_> = self.parts.iter().map(|row| row.part).collect();
         let programs = tools::programs(cx);
-        self.checks = Some(cx.spawn(async move |this, cx| {
+        let late = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LATE).await;
+            // Fails when the app ends.
+            drop(this.update(cx, |this: &mut Self, cx| {
+                if let Some(checks) = &mut this.checks {
+                    checks.is_late = true;
+                    cx.notify();
+                }
+            }));
+        });
+        let work = cx.spawn(async move |this, cx| {
             let programs = programs.await;
             if let Some(programs) = programs.as_ref().filter(|_| !is_first) {
                 // Someone installed a tool, and then the shell knows where it is.
@@ -156,7 +191,8 @@ impl Computer {
                     tracing::warn!(%error, "the environment was not asked again");
                 }
                 let programs = programs.clone();
-                let asked = cx.background_spawn(async move { programs.wait_for_environment() });
+                let ask = move || programs.wait_for_environment();
+                let asked = cx.update(|cx| tasks::on_own_thread("environment", ask, cx));
                 let is_complete = asked.await.is_complete();
                 // Fails when the app ends.
                 drop(this.update(cx, |this, cx| {
@@ -171,15 +207,22 @@ impl Computer {
                 .into_iter()
                 .map(|part| {
                     let (programs, places) = (programs.clone(), places.clone());
-                    let answer = cx.background_spawn(async move {
+                    let listens = Arc::clone(&listens);
+                    let goes_on = move || listens.load(Ordering::Acquire);
+                    let look = move || {
                         programs.map_or_else(
-                            || not_startable(part),
-                            |programs| check(&programs, &places, part),
+                            || Some(not_startable(part)),
+                            |programs| check(&programs, &places, part, &goes_on),
                         )
-                    });
+                    };
+                    // A tool can take a minute, and GPUI has few threads for everything else.
+                    let answer = cx.update(|cx| tasks::on_own_thread("check", look, cx));
                     let this = this.clone();
                     cx.spawn(async move |cx| {
-                        let found = answer.await;
+                        // Nobody waits for one that was stopped.
+                        let Some(found) = answer.await else {
+                            return;
+                        };
                         // Fails when the app ends.
                         drop(this.update(cx, |this, cx| this.answer(found, cx)));
                     })
@@ -193,8 +236,39 @@ impl Computer {
                 this.checks = None;
                 cx.notify();
             }));
-        }));
+        });
+        self.checks = Some(Checks {
+            _work: work,
+            _late: late,
+            is_late: false,
+            goes_on,
+        });
         cx.notify();
+    }
+
+    /// Stops the check, because the person does not want to wait. What it found already stays.
+    pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
+        if self.checks.take().is_none() {
+            return;
+        }
+        for row in &mut self.parts {
+            row.is_checking = false;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn is_checking(&self) -> bool {
+        self.checks.is_some()
+    }
+
+    /// Says what the check waits for, once that takes long.
+    pub(crate) fn waits_for(&self) -> Option<SharedString> {
+        self.checks.as_ref().filter(|checks| checks.is_late)?;
+        let rows = self.parts.iter().filter(|row| row.is_checking);
+        let names: Vec<String> = rows
+            .map(|row| SharedString::from(words::name(row.part)).to_string())
+            .collect();
+        Some(Text::new("computer.waits_for").with(&[("names", &names.join(", "))]))
     }
 
     fn answer(&mut self, found: Checked, cx: &mut Context<Self>) {

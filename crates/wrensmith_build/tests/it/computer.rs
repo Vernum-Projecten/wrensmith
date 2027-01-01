@@ -42,7 +42,7 @@ impl Computer {
     }
 
     fn check(&self, part: Part) -> Result<Checked, Box<dyn std::error::Error>> {
-        Ok(check(&*self.app.open()?, &self.places, part))
+        check(&*self.app.open()?, &self.places, part, &|| true).ok_or("nothing".into())
     }
 
     fn state(&self, part: Part) -> Result<State, Box<dyn std::error::Error>> {
@@ -147,7 +147,10 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     computer.tool("mine/cargo", "echo 'cargo 1.102.0'")?;
     computer.tool("mine/rustc", &RUSTC.replace("1.101.0", "1.102.0"))?;
     let programs = computer.app.open()?;
-    let state = |part| check(&programs, &computer.places, part).state;
+    let state = |part| {
+        let checked = check(&programs, &computer.places, part, &|| true);
+        checked.expect("nobody stops it").state
+    };
     assert_eq!(state(Part::Git), found("2.54.0"));
     use_places(
         &programs,
@@ -176,6 +179,26 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     Ok(())
 }
 
+/// A person can stop a look, and then waits for no tool any more.
+#[cfg(unix)]
+#[test]
+fn a_look_that_is_stopped_ends_at_once_and_has_no_answer() -> Answer {
+    use std::time::{Duration, Instant};
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/pkg-config", "exec /bin/sleep 100")?;
+    let programs = computer.app.open()?;
+    let begun = Instant::now();
+    let goes_on = || begun.elapsed() < Duration::from_secs(1);
+    let checked = check(&programs, &computer.places, Part::LinuxLibraries, &goes_on);
+    assert_eq!(checked, None);
+    assert!(
+        begun.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        begun.elapsed()
+    );
+    Ok(())
+}
+
 /// Such a person can really have none of them, so the way to get each stays in sight.
 #[cfg(unix)]
 #[test]
@@ -183,7 +206,7 @@ fn a_slow_shell_hides_no_help() -> Answer {
     let mut computer = Computer::new(System::Linux)?;
     let programs = computer.app.open_with_a_slow_shell()?;
     for part in [Part::Rust, Part::CCompiler, Part::Git] {
-        let checked = check(&programs, &computer.places, part);
+        let checked = check(&programs, &computer.places, part, &|| true).ok_or("nothing")?;
         match &checked.state {
             State::NotSeen(_) => assert_ne!(checked.help, [], "{checked:?}"),
             // The app looks in the usual folders too, and this computer has it there.

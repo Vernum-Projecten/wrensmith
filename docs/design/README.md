@@ -39,6 +39,8 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ![Setup screen: what is installed and what is missing](setup.jpg)
 
+When a tool gives no answer for 3 seconds, a line at the bottom says which ones are still waited for, and "Stop looking" takes the place of "Check again". After that the title is "Wrensmith stopped looking", and the tools without an answer say "Not checked". The card of the build has the same line above "Stop the build".
+
 ### Trust
 
 Decide before running someone else's code: cancel, open without trust, or trust and build. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
