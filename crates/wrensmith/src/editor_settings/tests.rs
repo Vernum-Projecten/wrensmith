@@ -26,7 +26,7 @@ use crate::messages::tests::{click, file_shown, has, nodes, open_topics, watch_f
 use crate::preferences::{self, Edit, Name};
 use crate::process::tests::start_app;
 use crate::theme::{self, Brightness, Contrast, Look, look};
-use crate::window::CloseWindow;
+use crate::window::{CloseWindow, questions};
 
 pub(super) fn write(around: &Path, text: &str) {
     fs::create_dir_all(around.join("settings")).unwrap();
@@ -67,6 +67,7 @@ pub(super) fn see<R>(
 
 pub(super) fn press(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
     for key in keys {
+        questions::tests::read(window, cx);
         see(window, cx, |window, cx| window.press(key, cx));
     }
 }
@@ -84,6 +85,7 @@ fn click_at(place: Point<Pixels>, window: &mut Window, cx: &mut App) {
 }
 
 pub(super) fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    questions::tests::read(window, cx);
     see(window, cx, |window, cx| {
         let place = window.find_by_label(name).bounds().center();
         click_at(place, window, cx);

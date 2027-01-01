@@ -315,6 +315,7 @@ impl Render for MainWindow {
             .size_full()
             .bg(cx.theme().tab_bar)
             .text_normal()
+            .child(window::questions::guard())
             // GPUI Kit lets go of what a person drags at the mouse only.
             .capture_key_down(|event, window, cx| {
                 if event.keystroke.key == "escape" && cx.stop_active_drag(window) {

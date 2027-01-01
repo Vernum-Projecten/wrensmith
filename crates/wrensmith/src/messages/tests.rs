@@ -23,6 +23,7 @@ use super::{Board, FileManager, Message, Offer, Topic, card_in, show, withdraw, 
 use crate::MainWindow;
 use crate::language::Text;
 use crate::theme::{InterfaceSize, Look, look, set_look};
+use crate::window::questions::READABLE;
 
 /// Returns what the messages are about that nobody closed yet, the shown one first.
 pub(crate) fn open_topics(cx: &mut TestAppContext) -> Vec<Topic> {
@@ -343,4 +344,39 @@ fn every_button_is_there_and_every_word_can_be_read_at_every_size(cx: &mut TestA
             .unwrap();
         }
     }
+}
+
+/// A message comes by itself, over what a person works on.
+#[gpui_kit::test]
+fn a_click_for_something_else_presses_no_button_of_a_message(cx: &mut TestAppContext) {
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let window = {
+        cx.update(|cx| MainWindow::open(cx).detach());
+        cx.run_until_parked();
+        cx.windows()[0]
+    };
+    let acted = Rc::new(Cell::new(0));
+    let mut message = message(Topic::Settings, Text::new("menu.view.light"));
+    let count = Rc::clone(&acted);
+    message.offers.push(Offer {
+        id: "show-file",
+        name: Text::new("message.show_file"),
+        act: Rc::new(move |_| count.set(count.get() + 1)),
+    });
+    cx.update(|cx| show(message, cx));
+    cx.run_until_parked();
+    let press = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("show-file", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    press(cx);
+    assert_eq!(acted.get(), 0);
+    cx.executor().advance_clock(READABLE);
+    press(cx);
+    assert_eq!(acted.get(), 1);
 }

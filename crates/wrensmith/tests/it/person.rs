@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels, Point,
@@ -219,11 +219,8 @@ fn work_in(window: AnyWindowHandle, cx: &mut TestAppContext) {
 /// Clicks the first thing with this id in the window that has it.
 pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let window = wait_id(id, cx);
-    if look(window, cx, |window| !window.find_all("buttons").is_empty()) == Some(true) {
-        // A person reads first.
-        read(cx);
-    }
     work_in(window, cx);
+    read_what_is_new(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let place = window.find_all(id)[0].bounds().center();
@@ -246,6 +243,9 @@ pub(crate) fn keys(mac: &'static str, others: &'static str) -> &'static str {
 
 pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
     work_in(window, cx);
+    if matches!(key, "enter" | "space") {
+        read_what_is_new(window, cx);
+    }
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press(key, cx);
@@ -298,6 +298,17 @@ pub(crate) fn remember(desk: &Desk, folders: &[PathBuf]) {
         let name = folder.file_name().unwrap().to_str().unwrap();
         let root = ProjectRoot::open(folder).unwrap();
         file.opened(&root, name, jiff::Timestamp::now()).unwrap();
+    }
+}
+
+/// Reads a question or a message first, as a person does. The app takes no press before that.
+fn read_what_is_new(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let asks = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.has_active_dialog(cx) || !window.find_all("message").is_empty()
+    });
+    if asks.unwrap() {
+        read(cx);
     }
 }
 

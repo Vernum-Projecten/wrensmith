@@ -3,6 +3,7 @@
 
 //! The window about a new version. It lies over the window that a person works in.
 
+use std::mem::{self, Discriminant, discriminant};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -32,7 +33,7 @@ use crate::pieces::{button, link, path, text, tip};
 use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
-use crate::window::{keep_focus, reading};
+use crate::window::{keep_focus, questions, reading};
 use crate::{home, messages, moments, projects, tools};
 
 /// Every version with its files and its text.
@@ -280,6 +281,8 @@ impl Heading {
 
 struct UpdateWindow {
     updating: Entity<Updating>,
+    /// Which buttons there are follows from this.
+    stage: Discriminant<State>,
     scroll: ScrollHandle,
     /// Holds the focus while no button does.
     focus: FocusHandle,
@@ -295,10 +298,18 @@ impl UpdateWindow {
         let (focus, safe) = (cx.focus_handle(), cx.focus_handle());
         Self {
             _changes: [
-                cx.observe(updating, |_, _, cx| cx.notify()),
+                cx.observe_in(updating, window, |this, updating, window, cx| {
+                    let stage = discriminant(updating.read(cx).state());
+                    if mem::replace(&mut this.stage, stage) != stage {
+                        // "Restart" can come in the place of another button.
+                        questions::has_changed(window, cx);
+                    }
+                    cx.notify();
+                }),
                 // A button goes away with its state.
                 keep_focus(&focus, window, cx),
             ],
+            stage: discriminant(updating.read(cx).state()),
             updating: updating.clone(),
             notes: None,
             scroll: ScrollHandle::new(),

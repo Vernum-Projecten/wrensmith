@@ -199,6 +199,7 @@ impl Render for SettingsWindow {
             .bg(cx.theme().tab_bar)
             .text_color(cx.theme().foreground)
             .text_normal()
+            .child(window::questions::guard())
             .when(title_bar, |this| {
                 this.child(single::title_bar(TITLE, false, cx))
             })

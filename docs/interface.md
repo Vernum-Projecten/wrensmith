@@ -81,6 +81,10 @@ without such a font shows boxes, so our Linux packages will ask for the Noto fon
 
 ## Messages of the app
 
+A question or a message can come between looking and clicking. So its buttons take no click, and a question no
+Enter or Space, before it was there for half a second. Escape and what you type in a field always count. This is
+in one place for the whole app (`window/questions.rs`), so a new question needs nothing for it.
+
 What the app itself has to say stands in one card at the bottom end of the main window. At the
 top it would cover the buttons of a page. It never takes the focus and never goes away by itself.
 

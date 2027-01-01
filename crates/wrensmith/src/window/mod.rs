@@ -5,6 +5,7 @@
 
 mod main_window;
 pub(crate) mod places;
+pub(crate) mod questions;
 pub(crate) mod reading;
 pub(crate) mod single;
 
@@ -37,6 +38,11 @@ actions!(
         FullScreen,
     ]
 );
+
+/// Connects what every window needs.
+pub(crate) fn connect(cx: &mut App) {
+    questions::connect(cx);
+}
 
 pub(crate) fn add_items(menus: &mut Menus) {
     let close = Place(MenuName::File, 80, 10);

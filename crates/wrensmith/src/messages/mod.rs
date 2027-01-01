@@ -14,6 +14,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
@@ -24,6 +25,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::tasks;
+use crate::window::questions;
 
 pub(crate) use card::{add_items, button};
 
@@ -92,7 +94,14 @@ struct Board {
     places: Vec<Showing>,
     open: BTreeMap<Topic, Rc<Message>>,
     /// The message that is there now, and its window.
-    shown: Option<(WindowId, Rc<Message>)>,
+    shown: Option<Shown>,
+}
+
+/// The message that a person sees.
+struct Shown {
+    window: WindowId,
+    message: Rc<Message>,
+    since: Instant,
 }
 
 /// A window that can show a message.
@@ -208,7 +217,11 @@ fn close(message: &Rc<Message>, cx: &mut App) {
 pub(crate) fn beside(window: &Window, cx: &App) -> Option<AnyElement> {
     let id = window.window_handle().window_id();
     let board = cx.try_global::<Board>()?;
-    let (_, message) = board.shown.as_ref().filter(|(shown, _)| *shown == id)?;
+    let message = &board
+        .shown
+        .as_ref()
+        .filter(|shown| shown.window == id)?
+        .message;
     let mut places = board.places.iter();
     let place = places.find(|place| place.window.window_id() == id)?;
     Some(card::beside(message, place.beside.as_ref()?, window, cx))
@@ -220,6 +233,13 @@ fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
     let mut places = cx.try_global::<Board>()?.places.iter();
     let place = places.find(|place| place.window.window_id() == id)?;
     Some(place.card.clone())
+}
+
+/// Whether a press at this moment comes before a person could see the message.
+fn is_early(cx: &App) -> bool {
+    let now = cx.background_executor().now();
+    let shown = cx.try_global::<Board>().and_then(|it| it.shown.as_ref());
+    shown.is_some_and(|shown| questions::is_early(shown.since, now))
 }
 
 /// Returns how many messages wait behind the first one.
@@ -235,6 +255,7 @@ fn refresh(cx: &mut App) {
         .iter()
         .map(AnyWindowHandle::window_id)
         .collect();
+    let now = cx.background_executor().now();
     let board = cx.default_global::<Board>();
     board
         .places
@@ -247,8 +268,18 @@ fn refresh(cx: &mut App) {
     let is_beside = place.beside.is_some();
     let first = board.open.values().next().cloned();
     let before = board.shown.take();
-    board.shown = first.clone().map(|first| (id, first));
-    let old = before.as_ref().map(|(window, _)| *window);
+    let is_same = |before: &Shown, first: &Rc<Message>| {
+        before.window == id && Rc::ptr_eq(&before.message, first)
+    };
+    board.shown = first.clone().map(|message| Shown {
+        window: id,
+        since: before
+            .as_ref()
+            .filter(|before| is_same(before, &message))
+            .map_or(now, |before| before.since),
+        message,
+    });
+    let old = before.as_ref().map(|before| before.window);
     if let Some(old) = old.filter(|old| *old != id)
         && let Some(old) = board.place(old).map(|place| place.window)
     {
@@ -259,10 +290,10 @@ fn refresh(cx: &mut App) {
             window.refresh();
         }));
     }
-    let before = before.filter(|(window, _)| *window == id);
+    let before = before.filter(|before| before.window == id);
     let same = match (&first, &before) {
         (None, None) => return,
-        (Some(first), Some((_, shown))) => Rc::ptr_eq(first, shown),
+        (Some(first), Some(before)) => is_same(before, first),
         (Some(_), None) | (None, Some(_)) => false,
     };
     // NOTE: no specification governs this: our own design. A window that closes at this moment

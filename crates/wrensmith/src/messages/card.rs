@@ -17,7 +17,7 @@ use gpui_kit::{
     SharedString, Styled, TestSupportExt, Window, actions, div, prelude::FluentBuilder, rems,
 };
 
-use super::{Card, Message, card_in, close, skip_the_list, waiting};
+use super::{Card, Message, card_in, close, is_early, skip_the_list, waiting};
 use crate::language::Text;
 use crate::menus::Menus;
 use crate::theme::TextSizes;
@@ -119,6 +119,12 @@ fn content(
         .on_action({
             let message = Rc::clone(message);
             move |_: &CloseMessage, _, cx| close(&message, cx)
+        })
+        // A click for what was here before must not press a button of the message.
+        .capture_any_mouse_down(|_, _, cx| {
+            if is_early(cx) {
+                cx.stop_propagation();
+            }
         })
         .max_h(room)
         .gap_2()

@@ -201,6 +201,7 @@ pub fn start(cx: &mut App) {
     gpui_kit::init(cx);
     moments::connect(cx);
     theme::connect(cx);
+    window::connect(cx);
     about::connect(cx);
     editor_settings::connect(cx);
     commands::connect(cx);
