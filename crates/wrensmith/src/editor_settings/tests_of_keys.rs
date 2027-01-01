@@ -517,3 +517,19 @@ fn keys_that_a_text_field_uses_itself_are_told(cx: &mut TestAppContext) {
     crate::messages::tests::settle(cx);
     assert_eq!(read(around.path()), "");
 }
+
+/// Enter and Space press no button of a new question, and with another key they can still be the new shortcut.
+#[gpui_kit::test]
+fn a_shortcut_with_space_counts_at_once(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    click_name("Change the shortcut: Larger", settings, cx);
+    see(settings, cx, |window, cx| {
+        window.press("ctrl-alt-space", cx);
+    });
+    press(&["enter"], settings, cx);
+    crate::messages::tests::settle(cx);
+    let saved = read(around.path());
+    assert!(saved.contains("ctrl-alt-space"), "{saved}");
+}

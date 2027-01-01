@@ -14,18 +14,17 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Instant;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Context, FocusHandle, Global, ScrollHandle, SharedString,
-    Subscription, WeakFocusHandle, Window, WindowId,
+    AnyElement, AnyWindowHandle, App, Context, FocusHandle, Global, IntoElement, ScrollHandle,
+    SharedString, Styled, Subscription, WeakFocusHandle, Window, WindowId, canvas,
 };
 
 use crate::language::Text;
 use crate::tasks;
-use crate::window::questions;
+use crate::window::questions::Seen;
 
 pub(crate) use card::{add_items, button};
 
@@ -101,7 +100,7 @@ struct Board {
 struct Shown {
     window: WindowId,
     message: Rc<Message>,
-    since: Instant,
+    seen: Seen,
 }
 
 /// A window that can show a message.
@@ -235,11 +234,41 @@ fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
     Some(place.card.clone())
 }
 
-/// Whether a press at this moment comes before a person could see the message.
-fn is_early(cx: &App) -> bool {
-    let now = cx.background_executor().now();
-    let shown = cx.try_global::<Board>().and_then(|it| it.shown.as_ref());
-    shown.is_some_and(|shown| questions::is_early(shown.since, now))
+/// Uses what is known about the message that a window shows.
+fn with_shown<R>(
+    window: &Window,
+    cx: &mut App,
+    act: impl FnOnce(&mut Seen, &Window, &App) -> R,
+) -> Option<R> {
+    let id = window.window_handle().window_id();
+    let mut shown = cx.default_global::<Board>().shown.take()?;
+    let found = (shown.window == id).then(|| act(&mut shown.seen, window, cx));
+    cx.default_global::<Board>().shown = Some(shown);
+    found
+}
+
+/// Returns a part without a size that notes where the window is while the message is drawn.
+fn seen() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, (), window, cx| {
+            with_shown(window, cx, Seen::look);
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
+/// Whether a press of the mouse at this moment comes before a person could read the message.
+fn is_early(window: &Window, cx: &mut App) -> bool {
+    with_shown(window, cx, Seen::is_early) == Some(true)
+}
+
+/// Whether a key at this moment is for a message that a person could not read yet, because the one before it just
+/// closed.
+pub(crate) fn is_early_for_keys(window: &Window, cx: &mut App) -> bool {
+    card_in(window, cx).is_some_and(|card| card.contains_focused(window, cx))
+        && is_early(window, cx)
 }
 
 /// Returns how many messages wait behind the first one.
@@ -255,7 +284,7 @@ fn refresh(cx: &mut App) {
         .iter()
         .map(AnyWindowHandle::window_id)
         .collect();
-    let now = cx.background_executor().now();
+    let new = Seen::new(cx);
     let board = cx.default_global::<Board>();
     board
         .places
@@ -273,10 +302,10 @@ fn refresh(cx: &mut App) {
     };
     board.shown = first.clone().map(|message| Shown {
         window: id,
-        since: before
+        seen: before
             .as_ref()
             .filter(|before| is_same(before, &message))
-            .map_or(now, |before| before.since),
+            .map_or(new, |before| before.seen),
         message,
     });
     let old = before.as_ref().map(|before| before.window);

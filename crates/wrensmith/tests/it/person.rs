@@ -308,6 +308,9 @@ fn read_what_is_new(window: AnyWindowHandle, cx: &mut TestAppContext) {
         window.has_active_dialog(cx) || !window.find_all("message").is_empty()
     });
     if asks.unwrap() {
+        // The first press in a window that is not in front is for the window.
+        cx.update_window(window, |_, window, _| window.activate_window())
+            .unwrap();
         read(cx);
     }
 }

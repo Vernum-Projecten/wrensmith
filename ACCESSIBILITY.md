@@ -41,6 +41,9 @@ The app has a main window without panels, its menus and an About window. For the
 - **Pages of the settings:** with the arrow keys you see only the corners of the ring around the page that has the
   focus. Enter or Space opens it, and then its row is filled. This
   [waits for GPUI Kit](https://github.com/Vernum-Projecten/wrensmith/issues/412).
+- **A press that comes too early:** a question or a message takes no click, Enter or Space in its first half second,
+  so that a press for something else does not answer it. Nothing shows or says that a press was ignored. Press again.
+  This counts for a screen reader too.
 - **Small text:** a few labels inside components of GPUI Kit are 11 pixels at 100 percent. A larger
   interface size makes them larger too.
 - **The 3D view** is not built yet. A screen reader cannot read a picture, so the scene tree and

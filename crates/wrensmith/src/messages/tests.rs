@@ -24,6 +24,7 @@ use crate::MainWindow;
 use crate::language::Text;
 use crate::theme::{InterfaceSize, Look, look, set_look};
 use crate::window::questions::READABLE;
+use crate::window::questions::tests::activate;
 
 /// Returns what the messages are about that nobody closed yet, the shown one first.
 pub(crate) fn open_topics(cx: &mut TestAppContext) -> Vec<Topic> {
@@ -82,6 +83,7 @@ pub(crate) fn settle(cx: &mut TestAppContext) {
 
 /// Clicks a button of the message.
 pub(crate) fn click(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    activate(window, cx);
     settle(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -208,6 +210,7 @@ fn is_around_the_card(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool 
 #[gpui_kit::test]
 fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) {
     let window = open(cx);
+    activate(window, cx);
     let acted = Rc::new(Cell::new(0));
     let mut message = message(Topic::Settings, Text::new("menu.view.light"));
     let count = Rc::clone(&acted);
@@ -253,6 +256,7 @@ fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) 
             "press {steps} shows no focus"
         );
     }
+    cx.executor().advance_clock(READABLE);
     press("enter", cx);
     assert_eq!(acted.get(), 1);
     press("tab", cx);
@@ -356,6 +360,7 @@ fn a_click_for_something_else_presses_no_button_of_a_message(cx: &mut TestAppCon
         cx.run_until_parked();
         cx.windows()[0]
     };
+    activate(window, cx);
     let acted = Rc::new(Cell::new(0));
     let mut message = message(Topic::Settings, Text::new("menu.view.light"));
     let count = Rc::clone(&acted);
@@ -379,4 +384,44 @@ fn a_click_for_something_else_presses_no_button_of_a_message(cx: &mut TestAppCon
     cx.executor().advance_clock(READABLE);
     press(cx);
     assert_eq!(acted.get(), 1);
+}
+
+/// The next message comes at the moment when the one before it closes.
+#[gpui_kit::test]
+fn a_second_press_does_not_close_the_next_message_unread(cx: &mut TestAppContext) {
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| MainWindow::open(cx).detach());
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    activate(window, cx);
+    cx.update(|cx| {
+        show(message(Topic::Start, Text::new("menu.view.light")), cx);
+        show(message(Topic::Settings, Text::new("menu.view.dark")), cx);
+    });
+    let close = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            // The focus can go to the next card with the Tab key too.
+            let card = card_in(window, cx).unwrap();
+            card.focus(window, cx);
+            window.render_frame(cx);
+            window.press("tab", cx);
+            window.render_frame(cx);
+            assert_eq!(window.find("close-message").focused(), Some(true));
+            window.press("enter", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    cx.executor().advance_clock(READABLE);
+    close(cx);
+    assert_eq!(open_topics(cx).len(), 1);
+    close(cx);
+    assert_eq!(open_topics(cx).len(), 1);
+    cx.executor().advance_clock(READABLE);
+    close(cx);
+    assert_eq!(open_topics(cx).len(), 0);
 }
