@@ -123,12 +123,6 @@ impl Engine {
         &self.shared.connection.introduction
     }
 
-    /// Returns the version of the protocol that both speak.
-    #[must_use]
-    pub fn protocol(&self) -> u32 {
-        self.shared.connection.protocol
-    }
-
     /// Returns whether the engine can answer this question.
     #[must_use]
     pub fn can<Q: Question>(&self) -> bool {

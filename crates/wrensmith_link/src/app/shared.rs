@@ -23,7 +23,6 @@ const MOST_NEWS: usize = 1024;
 pub(super) struct Connection {
     pub(super) messages: Stream,
     pub(super) pictures: Stream,
-    pub(super) protocol: u32,
     pub(super) introduction: Introduction,
 }
 

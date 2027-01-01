@@ -77,7 +77,6 @@ pub enum ValueNow {
         /// The name of the choice. An optional value has `None` and `Some`.
         name: SceneText,
         /// The values.
-        #[serde(default)]
         values: Vec<Self>,
     },
     /// Another thing. It has no number when it is none of the scene, or when there is none.
@@ -89,7 +88,6 @@ pub enum ValueNow {
         /// Why that is so.
         why: WhyLocked,
         /// How Bevy describes the value, or the beginning of that.
-        #[serde(default)]
         text: SceneText,
     },
     /// A value of a later version.

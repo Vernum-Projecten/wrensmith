@@ -212,11 +212,11 @@ The project is large, so everyone has to find their way without a search.
 
 - Files are written to a temporary file in the same folder, flushed, and then
   renamed over the old one.
-- Every format Wrensmith owns has a version number. A newer version is refused
-  with an explanation. An older one is upgraded after a backup.
+- Every TOML file of Wrensmith has a version number, and so have recovery data and checkpoints. A newer version is refused
+  with an explanation. Until 1.0.0 an older one is not read either
+  ([ADR 0058](adr/0058-no-old-versions-before-stable.md)): the app starts with its defaults,
+  and copies an old file of its own aside before it writes a new one.
 - Unknown fields in a settings file are kept when it is written again.
-- Real files from every released version stay in the tests, so an upgrade path
-  cannot break unnoticed.
 
 ## Tests
 

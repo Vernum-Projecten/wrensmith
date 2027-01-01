@@ -53,26 +53,21 @@ pub struct SceneState {
     /// A number that changes with every change of the scene or its list of undo.
     pub revision: u64,
     /// How many things it has, with those inside others.
-    #[serde(default)]
     pub things: u32,
     /// Whether it has edits that its file does not have. Undo back to the last save ends that.
     pub is_unsaved: bool,
     /// The step that [`Undo`](super::Undo) would take back.
-    #[serde(default)]
     pub undo: Option<StepNumber>,
     /// The step that [`Redo`](super::Redo) would do again.
-    #[serde(default)]
     pub redo: Option<StepNumber>,
     /// What the engine saw at its file.
     pub file: SceneFile,
     /// Whether its unsaved edits came back after a crash, until they are saved.
-    #[serde(default)]
     pub came_back: bool,
     /// When its file was written last, by whatever program, as the system says.
     ///
     /// It is nothing when there is no file or the disk tells no time. [`SceneFile::Gone`] says which. The
     /// clock of a disk on the network can be another one, so this can also be a moment that did not come yet.
-    #[serde(default)]
     pub saved_at: Option<UnixMillis>,
 }
 
@@ -107,7 +102,6 @@ pub enum SceneFile {
     /// can answer [`FileAnswer::KeepScene`].
     NoScene {
         /// The first line that is wrong, counted from 1, when it is known.
-        #[serde(default)]
         line: Option<u32>,
     },
     /// It is not there. A save makes it again.
@@ -122,19 +116,14 @@ pub enum SceneFile {
 pub struct SceneChanges {
     /// Whether too much changed to name it, or the scene just came into the engine. Then the lists
     /// are empty, and everything has to be read again.
-    #[serde(default)]
     pub everything: bool,
     /// Every new thing, also those inside another new one. A thing comes after the one it is in.
-    #[serde(default)]
     pub added: Vec<ThingNumber>,
     /// The things that have another place. What is in them came along, and is not named.
-    #[serde(default)]
     pub moved: Vec<ThingNumber>,
     /// The parts that differ, for the things that were there before and still are.
-    #[serde(default)]
     pub parts: Vec<ThingParts>,
     /// Every thing that is gone, also those that were inside another one.
-    #[serde(default)]
     pub removed: Vec<ThingNumber>,
 }
 

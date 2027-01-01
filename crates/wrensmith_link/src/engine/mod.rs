@@ -20,7 +20,7 @@ use semver::Version;
 
 use crate::channel::{ROOM_FOR_PICTURES, Stream};
 pub use crate::handshake::{Abilities, Introduction};
-use crate::handshake::{Greeting, Invitation, Protocols, Welcome, WhyNot};
+use crate::handshake::{Greeting, Invitation, PROTOCOL, Welcome, WhyNot};
 use crate::message::{Asked, Event, Input, InputNumber, Leaving, Refusal, reply_to};
 use crate::picture::Numbered;
 pub use crate::picture::{Drawing, DrawingError, PixelFormat};
@@ -86,24 +86,15 @@ pub enum JoinError {
     /// The app did not answer in time.
     #[error("the app did not answer in time")]
     TimedOut,
-    /// The app is newer than this engine can work with.
-    #[error("the app {app} is too new for this engine")]
-    AppTooNew {
-        /// The version of the app.
-        app: Version,
-    },
-    /// The app is older than this engine can work with.
-    #[error("the app {app} is too old for this engine")]
-    AppTooOld {
+    /// The app is a Wrensmith that does not fit this engine.
+    #[error("the app {app} does not fit this engine")]
+    OtherVersion {
         /// The version of the app.
         app: Version,
     },
     /// The project needs another Bevy than this engine has.
     #[error("the project needs an engine with another Bevy")]
     OtherBevy,
-    /// The app does not want this engine, for a reason that this version does not know.
-    #[error("the app refuses this engine")]
-    Refused,
     /// The app says something that is no welcome.
     #[error("the app gives no answer that an engine can read")]
     NotUnderstood,
@@ -151,12 +142,6 @@ impl Link {
     #[must_use]
     pub fn app(&self) -> &Version {
         &self.shared.connection.app
-    }
-
-    /// Returns the version of the protocol that both speak.
-    #[must_use]
-    pub fn protocol(&self) -> u32 {
-        self.shared.connection.protocol
     }
 
     /// Takes the next message, if there is one.
@@ -301,12 +286,11 @@ fn knock(invitation: &Invitation, introduction: Introduction) -> Result<Connecti
     let messages = Stream::connect(&invitation.address)?;
     let greeting = Greeting::Messages {
         token: invitation.token.clone(),
-        protocols: Protocols::OURS,
+        protocol: PROTOCOL,
         introduction,
     };
     greet(&messages, &greeting)?;
     let Welcome::Messages {
-        protocol,
         app,
         pictures: token,
     } = hear_welcome(&messages)?
@@ -320,7 +304,6 @@ fn knock(invitation: &Invitation, introduction: Introduction) -> Result<Connecti
         Welcome::Pictures {} => Ok(Connection {
             messages,
             pictures,
-            protocol,
             app,
         }),
         Welcome::Messages { .. } | Welcome::Refused { .. } => Err(JoinError::NotUnderstood),
@@ -349,11 +332,9 @@ fn hear_welcome(stream: &Stream) -> Result<Welcome, JoinError> {
         .and_then(|frame| read_body(frame.body))
         .ok_or(JoinError::NotUnderstood)?;
     match welcome {
-        Welcome::Refused { why, app, .. } => Err(match why {
-            WhyNot::EngineTooOld => JoinError::AppTooNew { app },
-            WhyNot::EngineTooNew => JoinError::AppTooOld { app },
+        Welcome::Refused { why, app } => Err(match why {
+            WhyNot::OtherVersion => JoinError::OtherVersion { app },
             WhyNot::OtherBevy => JoinError::OtherBevy,
-            WhyNot::Unknown => JoinError::Refused,
         }),
         welcome => Ok(welcome),
     }

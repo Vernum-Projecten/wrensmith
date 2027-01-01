@@ -13,28 +13,16 @@ use std::fs;
 use toml_edit::{DocumentMut, value};
 
 use super::change::Before;
-use super::formats::{PROJECT, SETTINGS, WINDOWS};
+use super::formats::SETTINGS;
 use super::{BrokenReason, ChangeError, Format, Found, LARGEST, change, nothing_is_there, read};
 use crate::save::Access;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
-/// A kind of file that is at version 3. Version 2 renamed `size`, and 3 made it a percentage.
+/// A kind of file that is at version 3.
 const THIRD: Format = Format {
+    version: 3,
     needs: None,
-    upgrades: &[
-        |document| {
-            if let Some(size) = document.remove("size") {
-                document.insert("scale", size);
-            }
-        },
-        |document| {
-            let scale = document.get("scale").and_then(toml_edit::Item::as_integer);
-            if let Some(scale) = scale {
-                document.insert("scale", value(scale * 100));
-            }
-        },
-    ],
 };
 
 #[expect(clippy::unnecessary_wraps, reason = "it has the form of an edit")]
@@ -43,57 +31,38 @@ fn add_name(document: &mut DocumentMut) -> Result<(), String> {
     Ok(())
 }
 
+/// The app begins with its defaults, and the person still has what stood there.
 #[test]
-fn an_older_file_is_upgraded_after_a_backup() -> Outcome {
+fn an_older_file_is_not_read_and_stays_beside_the_new_one() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
-    for (number, old, new) in [
-        (
-            1,
-            "version = 1 # mine\nsize = 2\nother = true\n",
-            "version = 3 # mine\nother = true\nscale = 200\nname = \"new\"\n",
-        ),
-        (
-            2,
-            "version = 2\nscale = 3\n",
-            "version = 3\nscale = 300\nname = \"new\"\n",
-        ),
-    ] {
-        fs::write(&path, old)?;
-        let changed = change(&path, THIRD, Access::OnlyUser, &add_name)?;
-        assert_eq!(fs::read_to_string(&path)?, new);
-        let backup = changed.backup.ok_or("no backup")?;
-        assert_eq!(
-            backup,
-            folder.path().join(format!("a.version-{number}-1.toml"))
-        );
-        assert_eq!(fs::read_to_string(backup)?, old);
-    }
+    let old = "version = 2\nsize = 2\n";
+    fs::write(&path, old)?;
+    let Found::Broken { reason, .. } = read(&path, THIRD) else {
+        return Err("the file was usable".into());
+    };
+    assert_eq!(reason, BrokenReason::Older(2));
+    assert_eq!(fs::read_to_string(&path)?, old);
+
+    let refused = change(&path, THIRD, Access::LikeOtherFiles, &add_name);
+    assert!(matches!(refused, Err(ChangeError::Broken { .. })));
+    assert_eq!(fs::read_to_string(&path)?, old);
+
+    let changed = change(&path, THIRD, Access::OnlyUser, &add_name)?;
+    assert_eq!(fs::read_to_string(&path)?, "version = 3\nname = \"new\"\n");
+    let aside = changed.set_aside.ok_or("nothing was kept")?;
+    assert_eq!(fs::read_to_string(aside)?, old);
     Ok(())
 }
 
 #[test]
-fn a_file_without_a_version_is_the_first_version() -> Outcome {
+fn a_file_without_a_version_is_of_this_one() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
     fs::write(&path, "size = 1\n")?;
     change(&path, THIRD, Access::OnlyUser, &add_name)?;
     let new = fs::read_to_string(&path)?;
-    assert_eq!(new, "scale = 100\nversion = 3\nname = \"new\"\n");
-    Ok(())
-}
-
-#[test]
-fn reading_an_older_file_upgrades_in_memory_only() -> Outcome {
-    let folder = tempfile::tempdir()?;
-    let path = folder.path().join("a.toml");
-    fs::write(&path, "version = 1\nsize = 2\n")?;
-    let Found::Usable(usable) = read(&path, THIRD) else {
-        return Err("the file was not usable".into());
-    };
-    assert_eq!(usable.document["scale"].as_integer(), Some(200));
-    assert_eq!(fs::read_to_string(&path)?, "version = 1\nsize = 2\n");
-    assert_eq!(fs::read_dir(folder.path())?.count(), 1);
+    assert_eq!(new, "size = 1\nversion = 3\nname = \"new\"\n");
     Ok(())
 }
 
@@ -203,7 +172,7 @@ fn a_file_that_is_too_large_or_no_file_is_unreadable() -> Outcome {
 #[test]
 fn starting_again_leaves_one_copy_of_what_was_replaced() -> Outcome {
     for (theirs, copy) in [
-        ("version = 1\ncount = ", "a.version-1-1.toml"),
+        ("version = 1\ncount = ", "a.broken-1.toml"),
         ("broken ", "a.broken-1.toml"),
     ] {
         let folder = tempfile::tempdir()?;
@@ -221,7 +190,7 @@ fn starting_again_leaves_one_copy_of_what_was_replaced() -> Outcome {
         })?;
         assert_eq!(fs::read_dir(folder.path())?.count(), 2);
         let kept = folder.path().join(copy);
-        assert_eq!(changed.backup.or(changed.set_aside), Some(kept.clone()));
+        assert_eq!(changed.set_aside, Some(kept.clone()));
         assert_eq!(fs::read_to_string(kept)?, format!("{theirs}3"));
     }
     Ok(())
@@ -258,14 +227,6 @@ fn looking_again_makes_no_second_copy() -> Outcome {
     assert!(!before.last_look(&path, &mut copy, || Ok(false))?);
     assert_eq!(fs::read_dir(folder.path())?.count(), 1);
     Ok(())
-}
-
-/// Each number stands in files of users. It goes up together with a new upgrade.
-#[test]
-fn each_kind_of_file_has_its_own_version() {
-    assert_eq!(SETTINGS.current(), 1);
-    assert_eq!(PROJECT.current(), 1);
-    assert_eq!(WINDOWS.current(), 1);
 }
 
 #[test]

@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Messages as they were written once, so that no version forgets how to read them.
+//! Messages as they were written once, so that none changes without the number of the protocol.
 //!
-//! `tests/recorded/README.md` says what to do when a message is new or a version is released.
+//! `tests/recorded/README.md` says what to do when a message is new or changes.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
-use std::path::Path;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -22,9 +20,7 @@ use super::super::{
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
-use crate::handshake::{
-    Abilities, Greeting, Introduction, Invitation, Protocols, Token, Welcome, WhyNot,
-};
+use crate::handshake::{Abilities, Greeting, Introduction, Invitation, Token, Welcome, WhyNot};
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Writer, read_body};
 
 pub(super) struct Sample {
@@ -91,14 +87,10 @@ pub(super) fn samples() -> Vec<Sample> {
 
 fn greetings() -> Vec<Sample> {
     let version = |text: &str| text.parse().expect("a version");
-    let protocols = Protocols {
-        oldest: 1,
-        newest: 1,
-    };
     let address: Address = read_body(&bytes(&"/run/user/1000/wrensmith-0/s")).expect("a text");
     let greeting = Greeting::Messages {
         token: token(1),
-        protocols,
+        protocol: 1,
         introduction: Introduction {
             engine: version("0.1.0"),
             bevy: version("0.20.1"),
@@ -106,13 +98,11 @@ fn greetings() -> Vec<Sample> {
         },
     };
     let welcome = Welcome::Messages {
-        protocol: 1,
         app: version("0.1.0-rc.1"),
         pictures: token(2),
     };
     let refused = Welcome::Refused {
         why: WhyNot::OtherBevy,
-        protocols,
         app: version("0.1.0"),
     };
     let invitation = Invitation {
@@ -482,32 +472,23 @@ fn this_version_writes_the_recorded_messages() {
 }
 
 #[test]
-fn this_version_reads_the_messages_of_every_version() -> Outcome {
+fn this_version_reads_the_recorded_messages() -> Outcome {
     let samples: BTreeMap<_, _> = samples()
         .into_iter()
         .map(|sample| (sample.name, sample))
         .collect();
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recorded");
-    let mut read = 0;
-    for file in fs::read_dir(folder)? {
-        let file = file?.path();
-        if file.extension().is_none_or(|extension| extension != "txt") {
+    let recorded = recorded(include_str!("../../../tests/recorded/current.txt"));
+    assert!(!recorded.is_empty());
+    for (name, message) in recorded {
+        if cfg!(windows) && is_only_for_unix(name) {
             continue;
         }
-        let text = fs::read_to_string(&file)?;
-        for (name, message) in recorded(&text) {
-            if cfg!(windows) && is_only_for_unix(name) {
-                continue;
-            }
-            let sample = samples.get(name).ok_or("nobody knows this message")?;
-            let mut reader = Reader::new(message.as_slice(), LARGEST_MESSAGE);
-            let frame = reader.read()?;
-            assert_eq!((frame.kind, frame.number), (sample.kind, NUMBER), "{name}");
-            let renewed = (sample.renew)(frame.body);
-            assert_eq!(renewed.as_ref(), Some(&sample.body), "{name} in {file:?}");
-            read += 1;
-        }
+        let sample = samples.get(name).ok_or("nobody knows this message")?;
+        let mut reader = Reader::new(message.as_slice(), LARGEST_MESSAGE);
+        let frame = reader.read()?;
+        assert_eq!((frame.kind, frame.number), (sample.kind, NUMBER), "{name}");
+        let renewed = (sample.renew)(frame.body);
+        assert_eq!(renewed.as_ref(), Some(&sample.body), "{name}");
     }
-    assert!(read > 0);
     Ok(())
 }

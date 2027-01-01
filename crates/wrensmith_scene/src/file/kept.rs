@@ -3,8 +3,7 @@
 
 //! The form in which an open scene stands on the disk for a crash.
 //!
-//! It holds the pieces as they lie in memory, and not the commands. So a later Wrensmith that
-//! writes new text in another way still brings the same bytes back.
+//! It holds the pieces as they lie in memory, and not the commands.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,9 +42,7 @@ pub(super) struct KeptScene<'a> {
     #[serde(borrow)]
     undone: Vec<KeptStep<'a>>,
     /// What saves on their way write. After a crash the file can have any of it.
-    #[serde(default)]
     saving: Vec<[u8; 32]>,
-    #[serde(default)]
     went_at: Option<u64>,
 }
 

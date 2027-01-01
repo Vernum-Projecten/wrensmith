@@ -60,8 +60,9 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
   questions.
 
 - Terrain as a tool of the 3D view, Create, Add and the command palette stay as ADR 0033 says.
-- The app keeps one layout for each project now. It needs one for each place in it. A project from an older version
-  opens with its tabs in the right places.
+- The app keeps one layout for each project now. It needs one for each place in it. A layout that an older
+  version kept is not read, so such a project opens with the usual layout of each place
+  ([ADR 0058](0058-no-old-versions-before-stable.md)).
 - The bottom goes from the bar at the left to the inspector
   ([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). `DockArea` of GPUI Kit 1.2.0 cannot do that.
   The owner's change to it ([longbridge/gpui-kit#5343](https://github.com/longbridge/gpui-kit/pull/5343)) was merged on

@@ -228,7 +228,7 @@ fn a_project_has_ordinary_permissions() -> Outcome {
     Ok(())
 }
 
-/// What a version of the app writes, so that a later one still knows it. Never change this text.
+/// What the app writes into a folder that is not whole yet, and how it knows one again.
 const MARK: &str =
     "Wrensmith makes a new project in this folder. While the name of the folder starts with
 .wrensmith-new- the project is not whole, and Wrensmith removes the folder after an hour.

@@ -109,7 +109,7 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
+    info!(app = %link.app(), "joined Wrensmith");
     end_with_the_app(link.handle());
     let files = Files::default();
     let ended = work(&link, graphics, &files, more);

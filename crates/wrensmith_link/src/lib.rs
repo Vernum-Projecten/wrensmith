@@ -118,6 +118,6 @@ mod queue;
 mod trouble;
 mod wire;
 
-pub use handshake::{Invitation, InvitationError, OLDEST_PROTOCOL, PROTOCOL};
+pub use handshake::{Invitation, InvitationError, PROTOCOL};
 pub use trouble::Trouble;
 pub use wire::{DEEPEST_MESSAGE, LARGEST_MESSAGE, Rubbish};

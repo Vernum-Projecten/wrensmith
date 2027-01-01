@@ -75,7 +75,6 @@ pub enum Input {
         /// Whether it is down.
         down: bool,
         /// Whether the system repeats it because it stays down.
-        #[serde(default)]
         again: bool,
     },
     /// Other modifier keys are down than before.
@@ -144,15 +143,11 @@ pub enum Scroll {
 )]
 pub struct Modifiers {
     /// Control.
-    #[serde(default)]
     pub control: bool,
     /// Alt, which is Option on a Mac.
-    #[serde(default)]
     pub alt: bool,
     /// Shift.
-    #[serde(default)]
     pub shift: bool,
     /// Command on a Mac, and the key with the logo elsewhere.
-    #[serde(default)]
     pub platform: bool,
 }

@@ -14,7 +14,7 @@ use super::shared::Connection;
 use super::{Engine, Expected};
 use crate::awake::Patience;
 use crate::channel::{Listener, ROOM_FOR_PICTURES, Stream, Timed};
-use crate::handshake::{Greeting, Invitation, Protocols, Token, Welcome, WhyNot, same_line};
+use crate::handshake::{Greeting, Invitation, PROTOCOL, Token, Welcome, WhyNot, same_line};
 use crate::queue::{Next, Queue};
 use crate::wire::{Kind, LARGEST_GREETING, Reader, WriteError, Writer, read_body};
 
@@ -56,15 +56,9 @@ pub enum MeetError {
     /// [`Stopper::stop`] was called, for example because the process of the engine ended.
     #[error("nobody waits for the engine any more")]
     Stopped,
-    /// The engine is older than this app can work with. It needs an update.
-    #[error("the engine {engine} is too old for this app")]
-    EngineTooOld {
-        /// The version of the engine.
-        engine: Version,
-    },
-    /// The engine is newer than this app can work with. The app needs an update.
-    #[error("the engine {engine} is too new for this app")]
-    EngineTooNew {
+    /// The engine comes from a Wrensmith that does not fit this one.
+    #[error("the engine {engine} does not fit this app")]
+    OtherVersion {
         /// The version of the engine.
         engine: Version,
     },
@@ -157,17 +151,16 @@ impl Door {
                 (
                     Greeting::Messages {
                         token,
-                        protocols,
+                        protocol,
                         introduction,
                     },
                     None,
                 ) if token.is(&self.invitation.token) => {
                     let connected = Connected {
                         messages: guest.stream,
-                        protocol: 0,
                         introduction,
                     };
-                    welcomed = Some(connected.welcome(protocols, expected)?);
+                    welcomed = Some(connected.welcome(protocol, expected)?);
                 }
                 (Greeting::Pictures { token }, Some((connected, pictures)))
                     if token.is(&pictures) =>
@@ -183,49 +176,38 @@ impl Door {
 /// An engine whose messages are connected, and its pictures not yet.
 struct Connected {
     messages: Stream,
-    protocol: u32,
     introduction: crate::handshake::Introduction,
 }
 
 impl Connected {
     /// Welcomes the engine, or tells it and the caller why not.
-    fn welcome(
-        mut self,
-        protocols: Protocols,
-        expected: &Expected,
-    ) -> Result<(Self, Token), MeetError> {
-        let fits = Protocols::OURS.in_common(protocols).and_then(|protocol| {
-            same_line(&expected.bevy, &self.introduction.bevy)
-                .then_some(protocol)
-                .ok_or(WhyNot::OtherBevy)
-        });
+    fn welcome(self, protocol: u32, expected: &Expected) -> Result<(Self, Token), MeetError> {
+        let why_not = if protocol != PROTOCOL {
+            Some(WhyNot::OtherVersion)
+        } else if !same_line(&expected.bevy, &self.introduction.bevy) {
+            Some(WhyNot::OtherBevy)
+        } else {
+            None
+        };
         let app = expected.app.clone();
-        match fits {
-            Ok(protocol) => {
+        match why_not {
+            None => {
                 let pictures = Token::random().map_err(MeetError::Connection)?;
                 let welcome = Welcome::Messages {
-                    protocol,
                     app,
                     pictures: pictures.clone(),
                 };
                 say(&self.messages, &welcome)?;
-                self.protocol = protocol;
                 Ok((self, pictures))
             }
-            Err(why) => {
-                let protocols = Protocols::OURS;
-                let refused = Welcome::Refused {
-                    why,
-                    protocols,
-                    app,
-                };
+            Some(why) => {
+                let refused = Welcome::Refused { why, app };
                 // The caller hears the same, also when the engine is gone already.
                 drop(say(&self.messages, &refused));
                 let engine = self.introduction.engine;
                 Err(match why {
-                    WhyNot::EngineTooOld => MeetError::EngineTooOld { engine },
-                    WhyNot::EngineTooNew => MeetError::EngineTooNew { engine },
-                    WhyNot::OtherBevy | WhyNot::Unknown => MeetError::OtherBevy {
+                    WhyNot::OtherVersion => MeetError::OtherVersion { engine },
+                    WhyNot::OtherBevy => MeetError::OtherBevy {
                         expected: expected.bevy.clone(),
                         found: self.introduction.bevy,
                     },
@@ -243,7 +225,6 @@ impl Connected {
         let connection = Connection {
             messages: self.messages,
             pictures,
-            protocol: self.protocol,
             introduction: self.introduction,
         };
         Engine::start(connection, expected.pulse).map_err(MeetError::Connection)

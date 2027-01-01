@@ -13,7 +13,7 @@ use wrensmith_checkpoint::{Progress, Rule, Step, StoreError, Way, Work};
 use wrensmith_checkpoint::{RestoreError, Restored};
 
 use crate::stopped::{is_somewhere, lies_on_a_disk, with_a_held_file};
-use crate::support::{Answer, World, asked, later, quiet, without_hash};
+use crate::support::{Answer, World, asked, content, later, quiet, seal};
 
 const HELD: &[u8] = b"held text";
 const WAYS: [Way; 2] = [Way::On, Way::Back];
@@ -25,10 +25,10 @@ pub(crate) fn stopped(is_on_a_disk: bool) -> Result<World, Box<dyn std::error::E
     if !is_on_a_disk {
         // The first folder can belong to the system, and then ours stands further down.
         let note = world.store()?.join("restoring.json");
-        let mut text: serde_json::Value = without_hash(&note)?;
+        let mut text: serde_json::Value = content(&note)?;
         let disk = text.pointer_mut("/tries/0/folders/0/disk");
         *disk.ok_or("no disk")? = serde_json::Value::Null;
-        fs::write(note, serde_json::to_vec(&text)?)?;
+        seal(&note, &text)?;
     }
     Ok(world)
 }
@@ -417,7 +417,7 @@ fn nobody_waits_for_a_folder_that_only_had_to_go() -> Answer {
     for is_gone in [true, false] {
         let world = back_after_the_end()?;
         let note = world.store()?.join("waiting.json");
-        let mut text: serde_json::Value = without_hash(&note)?;
+        let mut text: serde_json::Value = content(&note)?;
         let checkpoints = world.open()?;
         let ours = ours_in(&world.game().join("moved"))?;
         let name = ours
@@ -436,7 +436,7 @@ fn nobody_waits_for_a_folder_that_only_had_to_go() -> Answer {
         let folder = folder.as_object_mut().ok_or("no object")?;
         folder.insert("path".into(), serde_json::json!(["moved", name]));
         folder.insert("is_done".into(), true.into());
-        fs::write(&note, serde_json::to_vec(&text)?)?;
+        seal(&note, &text)?;
         assert_eq!(checkpoints.waits_for(&quiet())?.len(), 0);
         assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
         assert!(!note.exists() && !ours.exists());

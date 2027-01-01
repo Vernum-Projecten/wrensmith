@@ -12,8 +12,8 @@
 //! that a project may decide makes the app read each project on its own, because its disk can be
 //! away.
 //!
-//! The names below stand in files of users and projects, so they never change. A new name
-//! needs a new version of the format, with an upgrade that keeps the old one working.
+//! The names below stand in files of users and projects. From 1.0.0 on a new name keeps the old
+//! one working. Until then it only needs a new version of the format (ADR 0058).
 
 mod files;
 mod level;

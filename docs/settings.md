@@ -192,10 +192,10 @@ The app never changes a broken `wrensmith.toml`, because Git may be in the middl
 
 **The file is from a newer Wrensmith.** The app says so, does not use it and never writes it.
 
-**The file is from an older Wrensmith.** It is copied to a name such as
-`settings.version-1-1.toml` before it is written in the new form.
+**The file is from an older Wrensmith and has another form.** Until 1.0.0 the app does not read it, and treats it
+as a broken file: it uses the defaults, and your old file stays ([ADR 0058](adr/0058-no-old-versions-before-stable.md)).
 
-A file without `version` counts as version 1. The version in `wrensmith.toml` belongs to the
+A file without `version` counts as one of the Wrensmith that reads it. The version in `wrensmith.toml` belongs to the
 whole file, and not only to the settings in it.
 
 ## Window places

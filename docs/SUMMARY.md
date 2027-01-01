@@ -87,3 +87,4 @@
   - [0054: The app asks GitHub for new versions, and one workflow makes a release](adr/0054-releases-and-updates-the-github-way.md)
   - [0055: The look follows the system](adr/0055-look-of-the-system.md)
   - [0057: Each kind of work has its own place](adr/0057-places-at-the-left.md)
+  - [0058: No old versions before 1.0.0](adr/0058-no-old-versions-before-stable.md)

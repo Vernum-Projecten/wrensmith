@@ -118,17 +118,6 @@ fn each_project_at_one_place_has_its_own_data() -> Outcome {
     Ok(())
 }
 
-/// Files from this version stay in the tests, so that a later one still opens them.
-#[test]
-fn the_first_version_of_the_form_is_still_read() -> Outcome {
-    let kept = include_bytes!("../recovery/version-1.recovery");
-    let back = Recovery::open(kept)?;
-    assert!(!back.lost_steps);
-    assert_eq!(back.scene.document().write(), edited().document().write());
-    assert_eq!(back.scene.steps().count(), 3);
-    Ok(())
-}
-
 #[test]
 fn data_from_a_newer_version_is_refused() {
     let mut bytes = Recovery::of(&edited(), &SceneName::new(FILE, None))

@@ -4,7 +4,8 @@
 # 0032: Names, folders and formats that are fixed from the first release
 
 Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31, and point 6 from
-2027-01-01.
+2027-01-01. [ADR 0058](0058-no-old-versions-before-stable.md) changes point 1: old names and formats count from
+1.0.0 on.
 
 ## Context
 
@@ -17,8 +18,8 @@ and comparing with Unity, Unreal Engine, Godot and VS Code showed which ones wer
 ### Names
 
 1. Actions, key contexts, panels and settings have permanent names, such as
-   `scene::Duplicate`. A shortcut file and a saved layout refer to them. A new name keeps the
-   old one working.
+   `scene::Duplicate`. A shortcut file and a saved layout refer to them. From 1.0.0 on a new name
+   keeps the old one working.
 2. A project gets an id in `wrensmith.toml`. Together with the folder it finds the layout,
    checkpoints and trust of that project. A copy or a clone in another folder has to be
    trusted again. [ADR 0038](0038-open-trust-and-create.md) says which changes ask again.

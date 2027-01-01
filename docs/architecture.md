@@ -139,7 +139,7 @@ sequenceDiagram
   participant E as Engine
   A->>A: Open a private socket or pipe
   A->>E: Start, with address and token on its input
-  E->>A: Token, protocol versions, Bevy, abilities
+  E->>A: Token, protocol, Bevy, abilities
   alt They fit
     A-->>E: Welcome, with a token for pictures
     E->>A: Second connection for pictures

@@ -54,7 +54,6 @@ fn meet() -> Result<(Link, Puppet), Box<dyn Error>> {
     };
     let link = thread::spawn(move || Link::join(invitation, introduction(), LONG));
     let welcome = Welcome::Messages {
-        protocol: 1,
         app: "0.1.0".parse()?,
         pictures: Token::random()?,
     };

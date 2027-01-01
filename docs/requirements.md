@@ -326,7 +326,7 @@ proves wrong is changed here with the measurement.
 | Q-10 | A click or key press shows a response within 100 milliseconds, also during a build. |
 | Q-11 | The shell uses less than 500 MB of memory with the template project open. The engine and game are measured apart. |
 | Q-12 | A crash of the engine, game, Blender or an AI CLI leaves the shell running, and the engine restarts with the scene. |
-| Q-13 | A project made with an older release opens in a newer one, after a backup when its format changes. |
+| Q-13 | From 1.0.0 on, a project made with an older release opens in a newer one, after a backup when its format changes ([ADR 0058](adr/0058-no-old-versions-before-stable.md)). |
 | Q-14 | Everything except the update check and the user's own AI CLI works offline once the crates are downloaded. |
 | Q-15 | Logs stay on the computer and hold no file contents, terminal contents or credentials. |
 | Q-16 | Labels and roles are available to Narrator on Windows, VoiceOver on macOS and Orca on Linux. |

@@ -376,7 +376,7 @@ fn an_answer_changes_no_file_of_the_project() -> Outcome {
     Ok(())
 }
 
-/// The format of version 1, as people have it on their computers. Never change this text.
+/// The form of version 1. Another form gets the next number.
 #[test]
 fn the_first_version_of_the_file_is_read_and_written() -> Outcome {
     let place = Place::new()?;

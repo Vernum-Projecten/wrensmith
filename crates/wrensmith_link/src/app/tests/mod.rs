@@ -102,7 +102,6 @@ fn shared_without_threads(pulse: Pulse) -> Result<Shared, Box<dyn Error>> {
     let connection = Connection {
         messages: connect()?,
         pictures: connect()?,
-        protocol: 1,
         introduction: introduction(),
     };
     Ok(Shared::new(connection, pulse))

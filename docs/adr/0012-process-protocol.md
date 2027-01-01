@@ -20,10 +20,12 @@ agreement.
   nor Bevy.
 - A connection opens with a handshake that carries the protocol version, the
   engine's Bevy version and its abilities. A mismatch is explained to the user.
-- The app listens and the engine connects. Both name the oldest and the newest version of the
-  protocol that they speak, and use the newest one in common. The abilities are the questions
-  that the engine can answer, so a newer app leaves out what an older engine cannot do. A new
-  question or field needs no new version. The rules are in the code, in `message/mod.rs`.
+- The app listens and the engine connects. The engine names its protocol, which has one number. When
+  the app has another one, both say that they do not fit together. The abilities are the questions
+  that the engine can answer. A new question needs no new number, and a change of a message does.
+  The rules are in the code, in `message/mod.rs`. Two versions that understand each other come with 1.0.0
+  ([ADR 0058](0058-no-old-versions-before-stable.md)). 0.1.0 is the one version that cannot read the greeting of
+  a later one, and a later one cannot read its.
 - Requests carry an id and get exactly one answer: a result, a typed error or a
   time limit. Events go one way.
 - Commands and events use one channel. Frames use another, where only the newest
@@ -32,7 +34,7 @@ agreement.
   can open. A one-time token is passed when the process starts, through its standard input:
   arguments and environment variables can be seen in a list of processes.
 - Every message is checked on arrival: size, version, ids and paths.
-- Recorded messages from each released version are tests.
+- Recorded messages are tests, so none changes without the number.
 
 ## Consequences
 

@@ -14,7 +14,6 @@ pub struct ListThings {
     /// Whose things.
     pub of: ThingHolder,
     /// How many to pass over.
-    #[serde(default)]
     pub from: u32,
     /// The most to return. The engine returns at most 1,000.
     pub most: u32,
@@ -36,13 +35,10 @@ pub struct ThingInfo {
     /// The thing.
     pub thing: ThingNumber,
     /// The name that the game gives it.
-    #[serde(default)]
     pub name: Option<SceneText>,
     /// The keys of its parts, such as `village::House`, in the order of the file.
-    #[serde(default)]
     pub parts: Vec<SceneText>,
     /// Its lists of other things.
-    #[serde(default)]
     pub lists: Vec<RelatedInfo>,
 }
 
@@ -90,7 +86,6 @@ pub struct ThingContent {
     /// Its parts with their values. A later part goes over an earlier one with the same key.
     pub parts: Vec<PartInfo>,
     /// The version of the scene for [`ReadValues`](crate::message::ReadValues), when it is the one in front.
-    #[serde(default)]
     pub version: Option<u64>,
 }
 
@@ -126,7 +121,6 @@ pub struct ListSteps {
     /// The file of the scene.
     pub scene: PathInProject,
     /// How many to pass over, from the newest on.
-    #[serde(default)]
     pub from: u32,
     /// The most to return. The engine returns at most 1,000.
     pub most: u32,
@@ -154,10 +148,8 @@ pub struct StepInfo {
     /// How many things it is about.
     pub things: u32,
     /// The name of the first one.
-    #[serde(default)]
     pub subject: Option<Text>,
     /// The part and the value that it is about, such as `Transform.translation.x`.
-    #[serde(default)]
     pub detail: Option<Text>,
     /// Whether it counts now. One that was taken back does not.
     pub is_done: bool,

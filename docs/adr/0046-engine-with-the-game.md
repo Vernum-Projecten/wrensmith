@@ -90,7 +90,8 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 9. **The library belongs to one version of Bevy,** as every add-on does. It takes each patch version from ours up, so
    a project on an older patch goes up with it. The app shows that in the change of point 7.
 10. **App and library may differ.** They tell each other their protocols when they meet, and use the newest that both know
-    ([ADR 0012](0012-process-protocol.md)).
+    ([ADR 0012](0012-process-protocol.md)). This counts from 1.0.0 on. Until then both need the same protocol, and the app
+    shows the scene with our own engine and offers the newer library ([ADR 0058](0058-no-old-versions-before-stable.md)).
     - An app speaks with every library that was released for the same version of Bevy. Recorded messages of each release prove that.
     - The app is newer: it works, and the app offers the newer library as a change of point 7. It never changes it by itself.
     - The library is newer, because somebody in the team was faster, and has a protocol that the app does not know: our own engine
