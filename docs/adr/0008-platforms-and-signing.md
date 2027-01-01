@@ -18,7 +18,7 @@ unsigned or little-known programs.
 | --- | --- | --- |
 | macOS, Apple Silicon | `.dmg` | Developer ID signature and notarization |
 | Linux, x86-64 | AppImage and `.deb` | Signed checksums |
-| Windows, x86-64 | Installer | Code signing, set up later. The [research](../research.md#signing-on-windows) has the ways |
+| Windows, x86-64 | Installer | Code signing, planned for 0.3.0. The owner chooses the way and the publisher. The [research](../research.md#signing-on-windows) has the ways |
 
 Releases are built in CI. Signing secrets live in a protected GitHub
 environment. The updater verifies a signature made with a separate key.

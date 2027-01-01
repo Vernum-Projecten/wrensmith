@@ -99,6 +99,16 @@ impl Notebook {
             file: self.file.clone(),
         }
     }
+
+    /// Writes the file from now on only after a while, as a slow disk does.
+    #[cfg(test)]
+    pub(super) fn write_slowly(&mut self, records: PathBuf, pause: Duration) {
+        let slow = Courier::new("slow list of programs", move |record: Record| {
+            std::thread::sleep(pause);
+            record.save(&records)
+        });
+        self.file = Some(Arc::new(slow.expect("a thread")));
+    }
 }
 
 impl Guard {
@@ -164,6 +174,8 @@ fn start_guard(setup: &Setup, app: &App) -> io::Result<Guard> {
         },
         app,
         Box::new(|| {}),
+        // It ends by itself with the app, because the app has the other end of its input.
+        &|_| Ok(()),
     )?;
     let mut pipe = started
         .input

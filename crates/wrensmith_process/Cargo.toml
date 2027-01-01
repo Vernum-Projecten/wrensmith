@@ -26,29 +26,25 @@ tracing.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-nix.workspace = true
+nix = { workspace = true, features = ["process"] }
 rustix = { workspace = true, features = ["event", "pty", "stdio", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-process-wrap = { workspace = true, features = ["process-session"] }
-
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { workspace = true, features = ["event", "process", "signal"] }
+nix = { workspace = true, features = ["event", "signal"] }
 sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 alacritty_terminal.workspace = true
 miow.workspace = true
 polling.workspace = true
-process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
 sysinfo.workspace = true
 win32job.workspace = true
 windows-registry.workspace = true
 winsafe.workspace = true
-wrensmith_console.workspace = true
+wrensmith_windows.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

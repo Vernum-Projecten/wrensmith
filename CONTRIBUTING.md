@@ -54,7 +54,7 @@ Line Tools (`xcode-select --install`), or `SDKROOT` with the path of a macOS SDK
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo nextest run --locked --workspace
-cargo deny check
+cargo deny --locked check
 ```
 
 To run the other checks yourself on macOS or Linux with Homebrew. On Windows, use them inside

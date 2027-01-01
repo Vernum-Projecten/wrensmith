@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "{{rust}}"
 publish = false
 
+[lib]
+name = "{{crate}}"
+
 [dependencies]
 bevy = "{{bevy}}"
 # Reads the scenes in `assets/`, until Bevy can do that itself.
