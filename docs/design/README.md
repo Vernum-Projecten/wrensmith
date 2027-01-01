@@ -145,9 +145,11 @@ Settings, the look, the text size and the layout in one menu. Each entry also st
 
 ### The terminal
 
-Your own shell in the folder of the project, the same in every place. The x ends a terminal, and the minus only hides the panel. Requirements: DSK-17.
+Your own shell in the folder of the project, the same in every place. The + opens your usual shell at once, and the arrow beside it has the others. The x ends a terminal, and the minus only hides the panel. Requirements: DSK-17.
 
-![The terminal at the bottom, with two tabs](terminal.jpg)
+![The terminal at the bottom, with two tabs and the menu of shells open: zsh is the usual one, and two shells with the name bash show their path](terminal.jpg)
+
+![The button for a new terminal, and its menu on macOS and on Windows, in the dark and the light](shells.jpg)
 
 ### How large a step is
 
@@ -162,6 +164,12 @@ The magnet says whether moving, turning and scaling go in steps. Its list switch
 The tree shows what has these letters in its name, and what it stands in. The number beside the scene counts all its things. Requirements: SCN-12.
 
 ![Search in the tree screen: three letters leave Kestrel 41 inside Creatures, and Forest sounds](tree-search.jpg)
+
+### Groups, the eye and the lock in the tree
+
+Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. Requirements: SCN-12, SCN-43.
+
+![The tree in the dark and the light: three things before and after Group, a closed group with a name, and rows with the eye and the lock off and on](group-states.jpg)
 
 ### The inspector, every state
 
@@ -234,7 +242,11 @@ A simple shape has its own colour, right below "Mesh". A click opens the colour 
 
 When a chosen thing cannot be seen and the app knows why, one line at the bottom of the inspector says it, with a button that repairs it. No value moves for it. Without a reason there is no line. The crossed eye in the tree says "Hidden here. Players still see it". Requirements: SCN-12, SCN-37.
 
-![Why you cannot see something screen: the group Creatures is hidden, and the last line of the inspector says so, with the button Show it](why-unseen.jpg)
+![Why you cannot see something screen: the eye in the tree hides the group Creatures, and the last line of the inspector says so, with the button Show it](why-unseen.jpg)
+
+Each reason has its own button. When Move, Turn or Scale is chosen, the line also says why a thing cannot be moved.
+
+![Every line in the dark and the light, such as for a hidden group, a size of zero, a missing model, and a thing outside of the view, each with its button](unseen-states.jpg)
 
 ### Rare kinds of value
 
@@ -456,9 +468,9 @@ A setting that you changed says so and can be put back. When the app cannot read
 
 ### Programs
 
-The programs that Wrensmith starts for you, with where each one was found. You can choose another file. A project can never change them. Requirements: DSK-8, DSK-13.
+The programs that Wrensmith starts for you, with where each one was found. You can choose another file, and the shell for new terminals. A project can never change them. Requirements: DSK-8, DSK-13, DSK-17.
 
-![Programs in the editor settings: Git was found by itself, and the file chosen for Cargo is gone](settings-programs.jpg)
+![Programs in the editor settings: Git was found by itself, the file chosen for Cargo is gone, and new terminals have the shell of the system](settings-programs.jpg)
 
 ### AI tools
 
