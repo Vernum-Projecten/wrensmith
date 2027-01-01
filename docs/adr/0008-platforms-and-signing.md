@@ -41,8 +41,13 @@ The game came a day later: a [trial release](https://github.com/Vernum-Projecten
 `46f8af11` signed the app without an entitlement. On a computer of GitHub that app opened a new project, built its game
 and played it.
 
-A person still has to look at the window of the `.dmg`, and at what macOS says at the first double-click on a Mac that
-never saw the app.
+Three more things were seen there with the `.dmg` of that release, on macOS 26.7.3, with the mark of a download:
+- its window opens as designed, in light and in dark
+- the app can be dragged to Applications, and keeps its seal
+- at the first start macOS says "Apple checked it for malicious software and none was detected", and asks once whether
+  to open it
+
+A person with a Retina screen still has to see whether the window is sharp there. The `.dmg` has a picture for it.
 
 ## Consequences
 
