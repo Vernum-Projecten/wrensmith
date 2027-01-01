@@ -11,8 +11,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
-    ScaledPixels, Size, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
-    point,
+    ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
+    canvas, div, point,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
@@ -36,6 +36,8 @@ pub(super) struct SceneView {
     picture: Option<Arc<RenderImage>>,
     pub(super) held: Held,
     pub(super) saving: Option<Saving>,
+    /// Where the words about the file are, when they need more room than there is.
+    pub(super) words: ScrollHandle,
     _changes: Vec<Subscription>,
 }
 
@@ -90,6 +92,7 @@ impl SceneView {
             picture: None,
             held: Held::default(),
             saving: None,
+            words: ScrollHandle::default(),
         }
     }
 
@@ -179,7 +182,7 @@ impl Render for SceneView {
             },
         );
         let card = self.card(window, cx);
-        let gone = self.file_is_gone(cx);
+        let file = self.about_the_file(cx);
         let view = div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
@@ -203,7 +206,12 @@ impl Render for SceneView {
                     .when(!is_live, |view| view.opacity(0.35)),
             )
             .children(card);
-        v_flex().size_full().children(gone).child(view)
+        v_flex()
+            .relative()
+            .size_full()
+            .child(self.save_news())
+            .children(file)
+            .child(view)
     }
 }
 

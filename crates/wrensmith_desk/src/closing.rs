@@ -55,7 +55,7 @@ impl Closing {
     /// # Errors
     ///
     /// Returns [`DeskError::Closed`] when the desk was closed before, or ended by a mistake.
-    pub fn wait(self) -> Result<Vec<NotWritten>, DeskError> {
+    pub fn wait(&self) -> Result<Vec<NotWritten>, DeskError> {
         self.done.recv_blocking().map_err(|_gone| DeskError::Closed)
     }
 }

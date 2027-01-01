@@ -231,6 +231,12 @@ stopped:
   nothing: "There is no report about it. Nothing was sent."
   show_report: "Show the report"
   show_log: "Show the log"
+  # Work that was not on the disk when the app ended.
+  lost:
+    title: "Some of your last changes were not kept"
+    scenes: "Wrensmith could not write them down before it ended: %{names}."
+    unnamed: "Wrensmith could not write them down before it ended."
+    what_to_do: "Check whether the disk is full, and whether you may write in your own folders."
 
 # In a message box of the system, because the window of the app could not be opened. The text
 # about a saved log from stopped follows when there is one.
@@ -1102,6 +1108,12 @@ scene:
     no_answer: "The disk gives no answer. Check whether it is connected, and try again."
     unclear: "Wrensmith does not know why. Try again."
     status: "%{name} is not on the disk"
+    # Only a screen reader says it. Everybody else sees the bar go.
+    saved: "%{name} is saved."
+  # Another program wrote something into the file that is no scene, while the scene is open.
+  file_broken:
+    line: "Another program changed the file of %{name}, and it has a mistake in line %{line} now. Wrensmith still has the scene from before."
+    text: "Another program changed the file of %{name}, and it is no scene any more. Wrensmith still has the scene from before."
   starts: "Starting the 3D view"
   opens: "Opening the scene"
   busy:

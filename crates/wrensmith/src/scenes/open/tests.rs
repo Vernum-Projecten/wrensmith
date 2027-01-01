@@ -19,7 +19,7 @@ use super::{OpenScenes, Opened};
 const LONG: Duration = Duration::from_secs(60);
 
 /// A folder with the scenes of a game.
-fn game(scenes: &[&str]) -> TempDir {
+pub(crate) fn game(scenes: &[&str]) -> TempDir {
     let folder = tempfile::tempdir().unwrap();
     for name in scenes {
         fs::write(folder.path().join(name), "#Hut\n").unwrap();
@@ -33,12 +33,12 @@ fn marked(folder: &Path) -> ProjectFolder {
     ProjectFolder::new(root.folder(), mark).unwrap()
 }
 
-fn path(name: &str) -> PathInProject {
+pub(crate) fn path(name: &str) -> PathInProject {
     PathInProject::try_from(name.to_owned()).unwrap()
 }
 
 /// Opens a scene, and returns how it stands when it is open.
-fn load(
+pub(crate) fn load(
     scenes: &Entity<OpenScenes>,
     folder: &TempDir,
     name: &str,
@@ -59,6 +59,28 @@ fn load(
         }
         assert!(start.elapsed() < LONG, "{name} never opens");
         thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Takes the file of an open scene away, and waits until the app knows it.
+pub(crate) fn lose(
+    scenes: &Entity<OpenScenes>,
+    folder: &TempDir,
+    name: &str,
+    cx: &mut TestAppContext,
+) {
+    fs::remove_file(folder.path().join(name)).unwrap();
+    let start = Instant::now();
+    let is_gone = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        scenes.read_with(cx, |scenes, _| match scenes.get(&path(name)) {
+            Some(Opened::IsOpen(state)) => state.file == SceneFile::Gone,
+            _ => false,
+        })
+    };
+    while !is_gone(cx) {
+        assert!(start.elapsed() < LONG, "nobody notices it");
+        thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -109,19 +131,7 @@ fn a_scene_whose_file_is_gone_stays_and_can_be_saved_again(cx: &mut TestAppConte
     let file = folder.path().join("a.bsn");
     let scenes = cx.new(OpenScenes::new);
     load(&scenes, &folder, "a.bsn", cx).unwrap();
-    fs::remove_file(&file).unwrap();
-    let start = Instant::now();
-    let state = |cx: &mut TestAppContext| {
-        cx.run_until_parked();
-        scenes.read_with(cx, |scenes, _| match scenes.get(&path("a.bsn")) {
-            Some(Opened::IsOpen(state)) => Some(*state),
-            _ => None,
-        })
-    };
-    while state(cx).is_none_or(|state| state.file != SceneFile::Gone) {
-        assert!(start.elapsed() < LONG, "nobody notices it");
-        thread::sleep(Duration::from_millis(20));
-    }
+    lose(&scenes, &folder, "a.bsn", cx);
     scenes.update(cx, |scenes, cx| scenes.close(&path("a.bsn"), cx));
     let again = load(&scenes, &folder, "a.bsn", cx).unwrap();
     assert!(

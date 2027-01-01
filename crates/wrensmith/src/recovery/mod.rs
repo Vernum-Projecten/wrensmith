@@ -17,10 +17,14 @@ use std::sync::Arc;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{App, AppContext};
 use wrensmith_desktop::run::{BadEnd, Run};
+use wrensmith_project::Foreign;
 
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic, Words, show_file, words};
 use crate::tasks;
+
+/// The most scenes that a message names.
+const MOST_NAMES: usize = 5;
 
 /// Looks for runs that ended badly, and tells about them.
 pub(crate) fn look(run: Arc<Run>, cx: &mut App) {
@@ -63,7 +67,18 @@ fn message(ends: Vec<BadEnd>) -> Message {
         ),
         (None, None) => (Text::new("stopped.nothing"), None),
     };
-    let title: Words = if crashes == 0 {
+    let lost: Vec<_> = ends.iter().filter_map(BadEnd::lost_work).collect();
+    let is_lost = !lost.is_empty();
+    let names: Vec<_> = lost.into_iter().flatten().map(|file| name(file)).collect();
+    let mut lines = Vec::new();
+    if is_lost {
+        lines.push(lost_work(names));
+        lines.push(words(Text::new("stopped.lost.what_to_do")));
+    }
+    lines.push(words(text));
+    let title: Words = if crashes == 0 && is_lost {
+        words(Text::new("stopped.lost.title"))
+    } else if crashes == 0 {
         words(Text::new("stopped.earlier_part"))
     } else {
         Rc::new(move || Text::new("stopped.title").count(crashes, &[]))
@@ -71,12 +86,40 @@ fn message(ends: Vec<BadEnd>) -> Message {
     let ends = RefCell::new(ends);
     Message {
         topic: Topic::Stopped,
-        kind: NotificationType::Info,
+        kind: if is_lost {
+            NotificationType::Warning
+        } else {
+            NotificationType::Info
+        },
         title,
-        lines: vec![words(text)],
+        lines,
         offers: offer.into_iter().collect(),
         on_close: Some(Rc::new(move |cx| forget(ends.take(), cx))),
     }
+}
+
+/// Returns the name of a file for the screen, without its folders.
+fn name(file: &str) -> String {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    Foreign::<String>::from(name).to_string()
+}
+
+/// Says which scenes have work that is gone.
+fn lost_work(mut names: Vec<String>) -> Words {
+    if names.is_empty() {
+        return words(Text::new("stopped.lost.unnamed"));
+    }
+    let more = names.split_off(names.len().min(MOST_NAMES)).len();
+    Rc::new(move || {
+        let mut names = names.join(", ");
+        if more > 0 {
+            let more = u64::try_from(more).unwrap_or(u64::MAX);
+            names = Text::new("reason.and_more")
+                .count(more, &[("names", &names)])
+                .to_string();
+        }
+        Text::new("stopped.lost.scenes").with(&[("names", &names)])
+    })
 }
 
 fn show(id: &'static str, name: Text, file: PathBuf) -> Offer {

@@ -93,7 +93,8 @@ impl Engine {
         }
     }
 
-    /// Whether it wrote down that the app has no scene for it.
+    /// Whether it heard that nothing is in front. The app says that to each engine first, also to one that gets a scene
+    /// right after it.
     fn has_no_scene(&self, desk: &Desk) -> bool {
         let without = fs::read_to_string(desk.path("programs/without")).unwrap_or_default();
         without.lines().any(|run| run == self.run)

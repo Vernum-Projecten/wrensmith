@@ -312,6 +312,8 @@ them: reading a scene (`scene/read.rs` and `scene/open.rs` of the engine) and th
   or it would read older edits. Meanwhile the tab says "Opening the scene", and kept work is not in the list yet. When
   the disk gives no answer for two minutes, the card says so and offers "Start it again", which waits anew. Other
   folders do not wait.
+- **The end of the app** closes every desk and waits for what they write, within the three seconds that it has for its
+  last work. What is not written then is noted in the marker of the run, and the next start names those scenes.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
 with it too. `wrensmith_loader` is what the game uses, until Bevy can load a `.bsn` file itself. A project gets

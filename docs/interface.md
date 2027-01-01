@@ -156,7 +156,8 @@ While there is no picture, a card in the tab says why:
 | Another scene is in the 3D view | "Show this one" |
 
 When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
-again". When that fails, the reason stands there. The scene stays in the list with "Not on the disk", also after its tab
+again". When that fails, the reason stands there. When the file comes back with a mistake in it, the bar says that the app
+still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands

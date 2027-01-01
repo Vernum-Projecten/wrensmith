@@ -91,6 +91,7 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
 
     click("save-again", cx);
     wait_without("ot on the disk", cx);
+    wait_words("island.bsn is saved.", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
 }
 
@@ -112,6 +113,45 @@ fn a_scene_without_a_tab_goes_when_its_file_comes_back(cx: &mut TestAppContext) 
     fs::remove_file(&file).unwrap();
     activate(window, cx);
     wait_words("This game has no scenes yet", cx);
+}
+
+/// The project asks for trust again in the same window, and the desk closes with every scene.
+#[gpui_kit::test]
+fn kept_work_stays_in_the_list_when_the_trust_ends(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    activate(window, cx);
+    wait_words("This project is not trusted", cx);
+    wait_words("island.bsn, Not on the disk", cx);
+}
+
+/// It was gone, and another program brings back something that is no scene.
+#[gpui_kit::test]
+fn a_file_that_comes_back_broken_leaves_the_scene_as_it_was(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    let file = folder.join("assets/island.bsn");
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(&file).unwrap();
+    wait_words("island.bsn is not on the disk any more", cx);
+    fs::write(&file, MISTAKE).unwrap();
+    wait_words(
+        "it has a mistake in line 3 now. Wrensmith still has the scene",
+        cx,
+    );
+    wait_for("the picture beside it", cx, draws("island.bsn"));
+    fs::write(&file, HUT).unwrap();
+    wait_without("it has a mistake in line 3 now", cx);
 }
 
 /// After the next start nobody has the scene open, and only the kept edits know of it.

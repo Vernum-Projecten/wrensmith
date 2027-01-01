@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use wrensmith_desktop::run::{Run, RunId};
+use wrensmith_desktop::run::{BadEnd, Run, RunId};
 use wrensmith_project::{Build, Folders};
 
 use crate::other_process::{Other, tell, wait};
@@ -116,6 +116,31 @@ fn a_run_that_ended_after_a_problem_is_told_until_it_is_dismissed() -> Outcome {
     let end = next.earlier_bad_ends()?.pop().ok_or("no bad end")?;
     assert!(end.came_to_its_end());
     end.dismiss()?;
+    assert_eq!(next.earlier_bad_ends()?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn work_that_was_lost_at_the_end_is_named_until_it_is_dismissed() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let run = Run::begin(&folders, RunId::new(clock(), 7))?;
+    run.note_lost_work(&["herd/a.bsn".into(), "herd/b\n.bsn".into()])?;
+    run.end_with_lost_work()?;
+    drop(run);
+    // The disk can be too full for the names.
+    let run = Run::begin(&folders, RunId::new(clock(), 8))?;
+    run.end_with_lost_work()?;
+    drop(run);
+    let next = Run::begin(&folders, RunId::new(clock(), 9))?;
+    let ends = next.earlier_bad_ends()?;
+    let lost: Vec<_> = ends.iter().map(BadEnd::lost_work).collect();
+    let names = ["herd/a.bsn".to_owned(), "herd/b .bsn".to_owned()];
+    assert_eq!(lost, [Some(&[][..]), Some(&names[..])]);
+    for end in ends {
+        assert!(end.came_to_its_end());
+        end.dismiss()?;
+    }
     assert_eq!(next.earlier_bad_ends()?.len(), 0);
     Ok(())
 }

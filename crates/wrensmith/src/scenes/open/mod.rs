@@ -7,16 +7,18 @@
 //! The desk reads and watches the files on threads of its own, and nothing here waits for it.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_channel::Receiver;
-use gpui_kit::{App, AppContext as _, Context, EventEmitter, FutureExt as _, Global, Task};
-use wrensmith_desk::{Desk, DeskError, News, Project, ProjectNews, Unsaved, kept_scenes};
+use gpui_kit::{
+    App, AppContext as _, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity,
+};
+use wrensmith_desk::{Closing, Desk, DeskError, News, Project, ProjectNews, Unsaved, kept_scenes};
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
     Event, LoadScene, LookAtScene, PathInProject, ProjectFolder, Refusal, SaveScene, SceneFile,
@@ -88,31 +90,76 @@ pub(crate) struct OpenScenes {
     wanted: Option<PathInProject>,
 }
 
-/// The desks that closed, of every window. Each one still writes what nobody saved.
+/// The scenes of every window, and the desks that closed and still write what nobody saved.
 #[derive(Default)]
-struct Closing(Vec<Writes>);
+struct Desks {
+    scenes: Vec<WeakEntity<OpenScenes>>,
+    writes: Vec<Writes>,
+}
 
-impl Global for Closing {}
+impl Global for Desks {}
 
+impl Desks {
+    fn writes(cx: &mut App) -> Vec<Writes> {
+        let all = &mut cx.default_global::<Self>().writes;
+        all.retain(|writes| !writes.ends.is_closed());
+        all.clone()
+    }
+}
+
+/// What a desk still writes after it closed.
 #[derive(Clone)]
 struct Writes {
     folder: PathBuf,
+    closing: Arc<Closing>,
+    /// The scenes that could not be written, as soon as the desk said it.
+    missing: Arc<OnceLock<Vec<PathInProject>>>,
     /// Nobody sends anything. The end of the channel is the sign.
     ends: Receiver<()>,
 }
 
-impl Closing {
-    fn now(cx: &mut App) -> Vec<Writes> {
-        let Self(all) = cx.default_global();
-        all.retain(|writes| !writes.ends.is_closed());
-        all.clone()
+impl Writes {
+    async fn done(&self) {
+        while self.ends.recv().await.is_ok() {}
     }
 }
 
 /// Waits until no desk writes for this folder any more.
 async fn until_written(all: Vec<Writes>, folder: &Path) {
     for writes in all.iter().filter(|writes| writes.folder == folder) {
-        while writes.ends.recv().await.is_ok() {}
+        writes.done().await;
+    }
+}
+
+/// What the desks of all windows write while the app ends.
+pub(crate) struct LastWrites(Vec<Writes>);
+
+/// Closes every desk, because the app ends.
+pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
+    let scenes = cx.default_global::<Desks>().scenes.clone();
+    for scenes in scenes {
+        // Fails when that window is gone, and its desk closes already.
+        drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
+    }
+    LastWrites(Desks::writes(cx))
+}
+
+impl LastWrites {
+    pub(crate) async fn done(&self) {
+        for writes in &self.0 {
+            writes.done().await;
+        }
+    }
+
+    /// Returns the files of the scenes whose work is not written down until now.
+    pub(crate) fn lost(&self) -> Vec<PathBuf> {
+        let lost = self.0.iter().flat_map(|writes| {
+            let missing = writes.missing.get().cloned();
+            let missing = missing.unwrap_or_else(|| writes.closing.left());
+            let files = missing.into_iter();
+            files.map(|scene| writes.folder.join(scene.as_str()))
+        });
+        lost.collect()
     }
 }
 
@@ -133,6 +180,10 @@ struct Asking {
 impl OpenScenes {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
         cx.on_release(Self::write_and_close).detach();
+        let own = cx.weak_entity();
+        let windows = &mut cx.default_global::<Desks>().scenes;
+        windows.retain(|scenes| scenes.upgrade().is_some());
+        windows.push(own);
         Self::default()
     }
 
@@ -168,7 +219,7 @@ impl OpenScenes {
         let Some(recovery) = tools::folders(cx).map(|folders| Recovery::folder(&folders)) else {
             return;
         };
-        let writes = Closing::now(cx);
+        let writes = Desks::writes(cx);
         let look = cx.background_spawn(async move {
             let game = ProjectRoot::open(&folder).ok()?;
             until_written(writes, game.folder()).await;
@@ -208,6 +259,7 @@ impl OpenScenes {
     ) {
         if self.held.as_ref().is_some_and(|held| held.folder != folder) {
             self.let_go(cx);
+            self.look_for_kept(folder.path().to_owned(), cx);
         }
         if self.asking.as_ref().is_some_and(|it| it.scene == *scene) {
             return;
@@ -243,7 +295,7 @@ impl OpenScenes {
             desk: desk.clone(),
             project: None,
         });
-        let writes = Closing::now(cx);
+        let writes = Desks::writes(cx);
         self.opening = Some(cx.spawn(async move |this, cx| {
             let clock = cx.background_executor().clone();
             let opens = async move {
@@ -389,11 +441,11 @@ impl OpenScenes {
     }
 
     /// Writes a scene to its file, also when that is gone. Without an answer of the disk it says so, and the save
-    /// can still come.
+    /// can still come. Dropping the task changes nothing about the save.
     pub(crate) fn save(
         &self,
         scene: &PathInProject,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Task<Result<SceneState, NotSaved>> {
         let project = self.held.as_ref().and_then(|held| held.project.as_ref());
         let Some(project) = project else {
@@ -403,11 +455,20 @@ impl OpenScenes {
             scene: scene.clone(),
         });
         let clock = cx.background_executor().clone();
-        cx.background_spawn(async move {
+        let scene = scene.clone();
+        cx.spawn(async move |this, cx| {
             let saved = saved.answer().with_timeout(ANSWERS, &clock).await;
-            saved
+            let state = saved
                 .map_err(|_timeout| NotSaved::TookTooLong)?
-                .map_err(NotSaved::Said)
+                .map_err(NotSaved::Said)?;
+            // The news can come later than this answer. It fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                if let Some(opened) = this.scenes.get_mut(&scene) {
+                    *opened = Opened::IsOpen(state);
+                    cx.notify();
+                }
+            }));
+            Ok(state)
         })
     }
 
@@ -471,9 +532,13 @@ impl OpenScenes {
         cx.notify();
     }
 
-    /// Closes everything. What nobody saved is kept for the next time.
+    /// Closes everything. What nobody saved is kept for the next time, and the list goes on to name it.
     pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
+        let folder = self.held.as_ref().map(|held| held.folder.path().to_owned());
         self.write_and_close(cx);
+        if let Some(folder) = folder {
+            self.look_for_kept(folder, cx);
+        }
         self.scenes.clear();
         self.left.clear();
         cx.notify();
@@ -486,20 +551,31 @@ impl OpenScenes {
             return;
         };
         let (until_then, ends) = async_channel::bounded::<()>(1);
-        let folder = held.folder.path().to_owned();
-        let Closing(all) = cx.default_global();
-        all.push(Writes { folder, ends });
-        let closing = held.desk.close();
-        let work = cx.background_spawn(async move {
-            match closing.written().await {
-                Ok(missing) if missing.is_empty() => {}
-                Ok(missing) => tracing::error!(count = missing.len(), "edits were not kept"),
+        let writes = Writes {
+            folder: held.folder.path().to_owned(),
+            closing: Arc::new(held.desk.close()),
+            missing: Arc::default(),
+            ends,
+        };
+        cx.default_global::<Desks>().writes.push(writes.clone());
+        // The background threads of GPUI can all be busy when the app ends.
+        let work = move || {
+            match writes.closing.wait() {
+                Ok(missing) => {
+                    if !missing.is_empty() {
+                        tracing::error!(count = missing.len(), "edits were not kept");
+                    }
+                    let missing = missing.into_iter().map(|one| one.scene).collect();
+                    // Nobody else says it.
+                    drop(writes.missing.set(missing));
+                }
                 Err(error) => tracing::warn!(%error, "the scenes closed in another way"),
             }
             // The last one of the desk waits for its thread, so it never goes in the window.
             drop(held);
             drop(until_then);
-        });
+        };
+        let work = tasks::on_own_thread("the last edits", work, cx);
         tasks::keep(work, cx);
     }
 }
