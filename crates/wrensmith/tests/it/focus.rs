@@ -6,12 +6,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
+use gpui_kit::OperatingSystem;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Quad, ScaledPixels, TestAppContext, VisualTestContext,
 };
 use serde_json::Value;
+#[cfg(target_os = "macos")]
+use wrensmith::menus::Menus;
 
 use crate::desk::write;
 use crate::person::*;
@@ -98,10 +102,11 @@ fn every_stop_of_the_tab_key_is_seen(cx: &mut TestAppContext) {
     look_at_every_stop(cfg!(not(target_os = "macos")), cx);
 }
 
+/// macOS has the menus at the top of the screen, and the main window has them on Windows and Linux.
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn every_stop_is_seen_with_the_row_of_menus_too(cx: &mut TestAppContext) {
-    use_the_row_of_menus(cx);
+    cx.set_global(Menus::new(OperatingSystem::Linux));
     look_at_every_stop(true, cx);
 }
 

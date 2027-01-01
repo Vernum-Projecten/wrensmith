@@ -39,7 +39,7 @@ pub(crate) fn follow(cx: &mut App) {
     // NOTE: gpui_platform_windows 0.3.0, `Drop for WindowsPlatform`: it ends COM before the globals go, and an
     // object of Windows has to be given back before that.
     cx.on_app_quit(|cx| {
-        drop(cx.global_mut::<Listening>().following.take());
+        let _given_back = cx.global_mut::<Listening>().following.take();
         async {}
     })
     .detach();

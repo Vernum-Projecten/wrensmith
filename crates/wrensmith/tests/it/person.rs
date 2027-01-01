@@ -10,11 +10,10 @@ use std::{fs, io};
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, ElementId, MouseButton, OperatingSystem, OwnedMenu, OwnedMenuItem,
-    Pixels, Point, Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
+    AnyWindowHandle, AppContext, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels, Point,
+    Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
 };
 use wrensmith::Outside;
-use wrensmith::menus::{Menus, SYSTEM};
 use wrensmith::theme::told;
 use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
 use wrensmith_project::recent::RecentFile;
@@ -57,13 +56,6 @@ pub(crate) fn start_with(desk: &Desk, outside: io::Result<Outside>, cx: &mut Tes
         wrensmith::open_with(&folders, outside, cx);
     });
     cx.run_until_parked();
-}
-
-/// Gives the main window the row of menus that it has on Windows and Linux, also on a Mac. Call it before the start.
-pub(crate) fn use_the_row_of_menus(cx: &mut TestAppContext) {
-    if SYSTEM == OperatingSystem::Mac {
-        cx.set_global(Menus::new(OperatingSystem::Linux));
-    }
 }
 
 pub(crate) fn step(cx: &TestAppContext) {
