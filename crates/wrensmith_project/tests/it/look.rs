@@ -548,6 +548,52 @@ fn a_project_cannot_keep_us_busy() -> Outcome {
     Ok(())
 }
 
+/// A busy computer can end the look at any step. Then a good game is never one that does not use Bevy.
+#[test]
+fn a_look_that_is_cut_off_anywhere_says_that_it_was_late() -> Outcome {
+    const TIME: Duration = Duration::from_millis(50);
+    let around = tempfile::tempdir()?;
+    let workspace = "[workspace]\nmembers = [\"parts/*\"]\n";
+    write(&around.path().join("Cargo.toml"), workspace)?;
+    for (name, rest) in [
+        ("rules", "[dependencies]\nbevy = \"0.20\""),
+        ("game", "[dependencies]\nrules = { path = \"../rules\" }"),
+    ] {
+        let part = around.path().join("parts").join(name);
+        write(&part.join("Cargo.toml"), &package(name, rest))?;
+        write(&part.join("src/lib.rs"), "")?;
+    }
+    write(&around.path().join("parts/game/src/main.rs"), "")?;
+    let cut_off_at = |step: usize| {
+        let steps = Cell::new(0);
+        let goes_on = || {
+            steps.set(steps.get() + 1);
+            if steps.get() == step {
+                std::thread::sleep(TIME * 2);
+            }
+            true
+        };
+        look_while(around.path(), TIME, &goes_on)?
+            .ok_or("it was stopped")
+            .map_err(Box::<dyn std::error::Error>::from)
+    };
+    let steps = Cell::new(0);
+    let count = || {
+        steps.set(steps.get() + 1);
+        true
+    };
+    let whole = look_while(around.path(), Duration::MAX, &count)?.ok_or("it was stopped")?;
+    assert!(matches!(whole.found, Found::Game(_)) && !whole.late && !whole.incomplete);
+    let mut without_bevy = 0;
+    for step in 1..=steps.get() {
+        let look = cut_off_at(step)?;
+        assert!(look.late && look.incomplete, "{step}: {:?}", look.found);
+        without_bevy += usize::from(matches!(look.found, Found::NoGame(NoGame::WithoutBevy)));
+    }
+    assert!(without_bevy > 0, "no look ended before Bevy was found");
+    Ok(())
+}
+
 #[test]
 fn a_look_can_be_stopped() -> Outcome {
     let project = Project::new(&[("Cargo.toml", "[workspace]\nmembers = [\"**\"]")])?;
