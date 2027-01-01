@@ -10,13 +10,19 @@ const NOT_SAVED: &str = "island.bsn, Not saved yet";
 
 /// Opens a scene and waits for its picture. The view has the keyboard then.
 fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, _, window) = open_in(scene, cx);
+    (desk, window)
+}
+
+/// Does the same, and says where the file of the scene is.
+fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
-    (desk, window)
+    (desk, folder.join("assets").join(scene), window)
 }
 
 fn is_chosen(tool: &'static str) -> impl Fn(&Window) -> bool {
@@ -91,7 +97,10 @@ fn a_flat_scene_has_no_tools(cx: &mut TestAppContext) {
 }
 
 /// Takes the thing in the middle of the view and moves it, and does not let go.
-fn begin_a_drag(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Point<gpui_kit::Pixels> {
+fn begin_a_drag(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> gpui_kit::Point<gpui_kit::Pixels> {
     let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
     let to = middle + point(px(30.), px(0.));
     let mut person = VisualTestContext::from_window(window, cx);
@@ -110,19 +119,22 @@ fn let_go(at: gpui_kit::Point<gpui_kit::Pixels>, window: AnyWindowHandle, cx: &m
 }
 
 fn can_undo(window: &Window) -> bool {
-    window.find_all("bar-undo").iter().any(|it| it.enabled())
+    window
+        .find_all("bar-undo")
+        .iter()
+        .any(|it| it.disabled() != Some(true))
 }
 
-fn save(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+fn save(file: &Path, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     press(window, keys("cmd-s", "ctrl-s"), cx);
     wait_without(NOT_SAVED, cx);
-    fs::read_to_string(desk.path("herd/assets/island.bsn")).unwrap()
+    fs::read_to_string(file).unwrap()
 }
 
 #[gpui_kit::test]
 fn a_drag_with_each_tool_is_one_step_of_undo(cx: &mut TestAppContext) {
-    let (desk, window) = open("island.bsn", cx);
-    let before = save(&desk, window, cx);
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    let before = save(&file, window, cx);
     for (key, tool, part) in [
         ("w", "move", "translation"),
         ("e", "turn", "rotation"),
@@ -137,11 +149,11 @@ fn a_drag_with_each_tool_is_one_step_of_undo(cx: &mut TestAppContext) {
         person.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
         let_go(outside, window, cx);
         wait_words(NOT_SAVED, cx);
-        let text = save(&desk, window, cx);
+        let text = save(&file, window, cx);
         assert!(text.contains(part), "{text}");
         press(window, keys("cmd-z", "ctrl-z"), cx);
         wait_words(NOT_SAVED, cx);
-        assert_eq!(save(&desk, window, cx), before);
+        assert_eq!(save(&file, window, cx), before);
         wait_for("no more steps", cx, |window| !can_undo(window));
     }
 }
@@ -170,7 +182,11 @@ fn undo_takes_the_very_first_drag_back(cx: &mut TestAppContext) {
     wait_for("the drag", cx, can_undo);
     press(window, keys("cmd-z", "ctrl-z"), cx);
     wait_for("a step to do again", cx, |window| {
-        !can_undo(window) && window.find_all("bar-redo").iter().any(|it| it.enabled())
+        !can_undo(window)
+            && window
+                .find_all("bar-redo")
+                .iter()
+                .any(|it| it.disabled() != Some(true))
     });
     let_go(at, window, cx);
     cx.run_until_parked();

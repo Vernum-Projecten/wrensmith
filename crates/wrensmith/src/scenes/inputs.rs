@@ -162,8 +162,8 @@ impl SceneView {
     }
 
     /// Tells the engine whether the keyboard belongs to this view, when that is new.
-    pub(super) fn tell_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let has = window.is_window_active() && self.focus.contains_focused(window, cx);
+    pub(super) fn tell_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has = window.is_window_active() && self.focus.is_focused(window);
         let down = modifiers(window.modifiers());
         let scene = &self.scene;
         let is_new = self.engine.update(cx, |engine, _| {

@@ -76,9 +76,11 @@ impl SceneView {
                 cx.on_focus_in(&focus, window, |_, window, cx| {
                     cx.defer_in(window, Self::tell);
                 }),
-                cx.on_focus_out(&focus, window, |this, _, window, cx| {
-                    this.tell_focus(window, cx);
+                // The buttons over the picture are in the same part, and their keys are not for the engine.
+                cx.on_focus(&focus, window, |_, window, cx| {
+                    cx.defer_in(window, Self::tell_focus);
                 }),
+                cx.on_blur(&focus, window, Self::tell_focus),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
