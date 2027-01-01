@@ -1398,8 +1398,9 @@ Read on 29 December 2026 in Ollama's documentation. Nothing was run.
 
 ## Signing on Windows
 
-Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
-Nothing is set up.
+Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. Nothing is set up.
+[Issue 31](https://github.com/Vernum-Projecten/wrensmith/issues/31) has the advice, more sellers with their
+prices, and the answers for the form of SignPath.
 
 Signing puts a proven name on a program. Windows then shows who made it, and that nobody
 changed it. SmartScreen also looks at how often a program or its maker was seen before.
@@ -1408,8 +1409,9 @@ changed it. SmartScreen also looks at how often a program or its maker was seen 
 | --- | --- | --- | --- |
 | [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), MSIX package | Free, Microsoft signs | Worldwide | No warning |
 | [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) from Microsoft | About $9.99 a month | Organisations in the EU and several other countries. Private persons only in the USA and Canada | Can warn |
-| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released. The foundation is shown as the maker | Not stated there |
-| Normal (OV) certificate | $150 to $300 a year | Worldwide | Can warn |
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released and that others know. The foundation is shown as the maker | Not stated there |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | €49 a year | Private persons. It shows "Open Source Developer" and the name | Can warn |
+| Normal (OV) certificate | $150 to $700 a year | Worldwide | Can warn |
 | Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
 | No signature | Free | Everyone | Strong warning |
 
@@ -1428,6 +1430,14 @@ A warning goes away as more people install the program. Microsoft
 this can take several weeks and hundreds of installs, with no exact number. Signing every
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
+
+More facts of 1 January 2027:
+
+- SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
+- A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
+- [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
+  is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
+  that somebody just built. Our signature does not change that.
 
 ## Licences of the libraries
 
