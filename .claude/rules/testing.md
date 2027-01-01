@@ -51,6 +51,10 @@ paths: ["**/*.rs", "**/tests/**"]
 - Our own parts call `.test_support()` before `.track_focus(..)`.
 - To prove that something is disabled, try to use it and see that nothing changed.
 - Wait with `wait_for` and a limit, outside the window update.
+- Set the size of the text with `size_text`, which writes it into the settings file. `set_look` does not stay, because
+  the app reads that file again.
+- The desk answers first and gives the 3D view its turn after that. Look at the desk once more before you check the view.
+- A test that fails now and then: `cargo nextest run --locked -p <crate> --stress-count 200 -E 'test(<name>)'`.
 - What a screen reader says, typing with an input method, and the clipboard of the system
   need a check by a person on each system.
 

@@ -42,6 +42,9 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - A builder runs formatting, Clippy and the tests of what changed. GitHub runs everything, and the review happens beside
   it.
 - The Macs at GitHub are what everything waits for. Cancel a run that a newer commit replaces.
+- A branch on top of an open pull request clashes once that one is squashed, and needs a whole new run. Join the two, or
+  wait with the second.
+- Run Clippy before every push, also for one line in a test.
 - A review stops a merge for lost work, a security fault, a crash or a wrong result in normal use. A rare case becomes an
   issue, or is left out.
 - Read every red test and say whether the app or the test is at fault. Never raise a limit or repeat a run to get it green.
