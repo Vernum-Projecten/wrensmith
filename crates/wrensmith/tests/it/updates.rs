@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::http_client::FakeHttpClient;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window, px, size};
-use wrensmith::theme::{InterfaceSize, Look, set_look};
+use wrensmith::theme::InterfaceSize;
 use wrensmith::{About, CheckForUpdates, EditorSettings};
 use wrensmith_update::{Amount, Keeper, Offer, Problem, State, Step};
 
@@ -476,12 +476,8 @@ fn stop_stands_in_another_place_than_install(cx: &mut TestAppContext) {
     for text in [100, 200] {
         let mut cx = cx.new_app();
         let cx = &mut cx;
-        let (_desk, updater) = begin(StandIn::new(offered()), cx);
-        let look_of_text = Look {
-            size: InterfaceSize::new(text),
-            ..Look::default()
-        };
-        cx.update(|cx| set_look(look_of_text, cx));
+        let (desk, updater) = begin(StandIn::new(offered()), cx);
+        size_text(text, &desk, cx.windows()[0], cx);
         click("update", cx);
         let window = wait_id("install", cx);
         let place = |id: &'static str, cx: &mut TestAppContext| {
@@ -561,13 +557,9 @@ fn the_buttons_stay_below_a_long_problem_in_large_text(cx: &mut TestAppContext) 
     let name = "alexandra.vandenberghe".repeat(4);
     let folder = format!(r"C:\Users\{name}\AppData\Local\eu.wrensmith.Wrensmith");
     let problem = Problem::OutsideOfTheProfile(folder.into());
-    let (_desk, _updater) = begin(StandIn::new(failed(Step::Download, problem)), cx);
-    let look_of_text = Look {
-        size: InterfaceSize::LARGEST,
-        ..Look::default()
-    };
-    cx.update(|cx| set_look(look_of_text, cx));
+    let (desk, _updater) = begin(StandIn::new(failed(Step::Download, problem)), cx);
     let window = cx.windows()[0];
+    size_text(InterfaceSize::LARGEST.percent(), &desk, window, cx);
     cx.simulate_window_resize(window, size(px(800.), px(500.)));
     step(cx);
     check(cx);

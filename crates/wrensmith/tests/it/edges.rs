@@ -17,12 +17,11 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Pixels,
     Point, Render, Role, Styled, TestAppContext, Window, div, point, px, size,
 };
-use wrensmith::theme::{InterfaceSize, Look, set_look};
 
 use crate::desk::{Desk, write};
 use crate::person::{
-    MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
-    wait_so, wait_words, wait_work, words,
+    MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, size_text,
+    start, wait_id, wait_so, wait_words, wait_work, words,
 };
 use crate::scenes::HUT;
 
@@ -47,17 +46,14 @@ fn with_role(role: Role, window: AnyWindowHandle, cx: &mut TestAppContext) -> Fo
 
 /// Shows the window in its smallest and in an ordinary size, with small and large text.
 fn in_each_size(
+    desk: &Desk,
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
     mut check: impl FnMut(&str, &mut TestAppContext),
 ) {
     cx.simulate_window_scale_factor_change(window, 1.5);
     for (width, height, text) in [(800., 500., 100), (800., 500., 200), (1440., 900., 150)] {
-        let look_of_text = Look {
-            size: InterfaceSize::new(text),
-            ..Look::default()
-        };
-        cx.update(|cx| set_look(look_of_text, cx));
+        size_text(text, desk, window, cx);
         cx.simulate_window_resize(window, size(px(width), px(height)));
         read(cx);
         assert_eq!(look(window, cx, Window::scale_factor), Some(1.5));
@@ -217,7 +213,7 @@ fn what_opens_over_the_start_screen_stays_in_the_window(cx: &mut TestAppContext)
     start(&desk, cx);
     let window = wait_words("game-with-a-rather-long-name-3", cx);
     let (mut menus, mut tips) = (0, 0);
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         menus += open_each_menu(window, at, Role::Button, |it| it.contains("game-with"), cx)[0];
         tips += show_each_tip(window, at, cx);
     });
@@ -239,7 +235,7 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     let (mut menus, mut tips) = (0, 0);
     let has_menu =
         |name: &str| name.starts_with("What you can do with") || name.starts_with("Layout:");
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         menus += open_each_menu(window, at, Role::Button, has_menu, cx)[0];
         tips += show_each_tip(window, at, cx);
         // The list with every command.
@@ -270,7 +266,7 @@ fn what_opens_over_a_project_without_trust_stays_in_the_window(cx: &mut TestAppC
     click("open-without-trust", cx);
     let window = wait_id("bar-run", cx);
     let (mut tips, mut in_dialogs) = (0, 0);
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         tips += show_each_tip(window, at, cx);
         act(window, "layout::Save", cx);
         read(cx);
@@ -296,7 +292,7 @@ fn the_lists_of_the_settings_stay_in_the_window(cx: &mut TestAppContext) {
     let window = wait_id("text-size", cx);
     let mut lists = 0;
     let is_list = |name: &str| name.starts_with("Text size:") || name.starts_with("Language:");
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         lists += open_each_menu(window, at, Role::Button, is_list, cx)[0];
     });
     assert!(lists >= 3, "only {lists} lists opened");
@@ -334,7 +330,7 @@ fn the_row_of_menus_stays_in_the_window(cx: &mut TestAppContext) {
     wait_words("game-with-a-rather-long-name-3", cx);
     let window = window_with_the_row_of_menus(cx);
     let (mut menus, mut inside) = (0, 0);
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         let [some, some_inside] = open_each_menu(window, at, Role::MenuItem, |_| true, cx);
         menus += some;
         inside += some_inside;
@@ -353,16 +349,7 @@ fn no_menu_lies_under_the_window_buttons(cx: &mut TestAppContext) {
     let window = wait_words("Make your first game", cx);
     let tiling = gpui_kit::Tiling::default();
     cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
-    cx.update(|cx| {
-        let size = InterfaceSize::new(200);
-        set_look(
-            Look {
-                size,
-                ..wrensmith::theme::look(cx)
-            },
-            cx,
-        );
-    });
+    size_text(200, &desk, window, cx);
     for width in [700., 760., 800., 840.] {
         cx.simulate_window_resize(window, size(px(width), px(500.)));
         cx.run_until_parked();
@@ -392,7 +379,7 @@ fn the_name_of_the_project_stands_between_the_menus_and_the_window_buttons(
     let tiling = gpui_kit::Tiling::default();
     cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
     read(cx);
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         let place = |id: &'static str, cx: &mut TestAppContext| {
             look(window, cx, move |window| window.find(id).bounds()).unwrap()
         };
@@ -432,7 +419,7 @@ fn a_very_long_name_of_a_project_ends_before_the_window_buttons(cx: &mut TestApp
     let tiling = gpui_kit::Tiling::default();
     cx.simulate_window_decorations_change(window, gpui_kit::Decorations::Client { tiling });
     read(cx);
-    in_each_size(window, cx, |at, cx| {
+    in_each_size(&desk, window, cx, |at, cx| {
         let name = look(window, cx, |window| {
             let name = window.find("project-name");
             (name.bounds(), name.label().map(str::to_owned))
