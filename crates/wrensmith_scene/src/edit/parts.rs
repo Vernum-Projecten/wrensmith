@@ -71,6 +71,16 @@ impl Work<'_> {
         if matches!(part.kind, Kind::List(_)) {
             return Err(EditError::NoValues);
         }
+        // A bare name can stand for one of the choices of its type, and then the value needs that choice written.
+        // Only the type says so.
+        if let Some(value) = value.filter(|_| self.types.is_some() && fields::is_bare(part.core()))
+        {
+            let whole = self.whole_value(thing, &key, steps, 0, value)?;
+            let whole = whole.ok_or(EditError::ValueNotWritten(0))?;
+            if key_of(&whole).is_some_and(|choice| is_choice(&choice, &key)) {
+                return self.set_core(thing, at, &whole);
+            }
+        }
         let core = match value {
             Some(value) => {
                 let indent = self.tree.part_indent(thing, at);

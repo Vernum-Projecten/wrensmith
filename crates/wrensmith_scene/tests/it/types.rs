@@ -42,14 +42,15 @@ fn the_values_beside_a_new_one_come_from_the_type() {
     let mut scene = OpenScene::from_file(before).unwrap();
     let types = Known::default();
     set_with(&types, &mut scene, "translation.y").unwrap();
-    let asked = types.0.borrow()[0].clone();
+    // The first question is whether the bare name is a choice.
+    let asked = types.0.borrow()[1].clone();
     assert_eq!(asked.parts, ["Transform { scale: 1 }", "Transform"]);
     assert_eq!((asked.outer, asked.thing), (1, None));
     let text = scene.document().write();
     assert!(text.contains("translation: Vec3 { y: 2.0 }"), "{text}");
     // Now the file has the value, so nobody is asked.
     set_with(&types, &mut scene, "translation.x").unwrap();
-    assert_eq!(types.0.borrow().len(), 1);
+    assert_eq!(types.0.borrow().len(), 2);
     assert_eq!(scene.steps().count(), 2);
     scene.undo().unwrap();
     assert_eq!(scene.document().write(), text);
@@ -113,6 +114,21 @@ fn a_part_that_is_a_choice_is_found_by_its_type() {
     scene.run_knowing(&command, &Known::default()).unwrap();
     let text = scene.document().write();
     assert!(text.contains("Shape::Round { radius: 3 }"), "{text}");
+}
+
+/// The file has the lens of a camera as `Projection`, and that stands for the choice `Perspective`. A value behind the
+/// bare name made a part that nobody can read.
+#[test]
+fn a_bare_name_of_a_choice_gets_the_choice_with_its_value() {
+    let before = "#A Shape // mine\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let edit = set(named(&scene, "A"), "Shape", "radius", "3");
+    let command = Command::new(Author::Person, vec![edit]);
+    scene.run_knowing(&command, &Known::default()).unwrap();
+    let text = scene.document().write();
+    assert_eq!(text, "#A Shape::Round { radius: 3 } // mine\n");
+    scene.undo().unwrap();
+    assert_eq!(scene.document().write(), before);
 }
 
 #[test]
