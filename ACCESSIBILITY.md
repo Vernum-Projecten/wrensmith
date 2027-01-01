@@ -6,8 +6,7 @@
 Everyone who wants to make a game should be able to use Wrensmith. This page says what we aim
 for, what works now and how you can report something that stands in your way.
 
-There is no release yet, so this page is about the code in this repository. It was last checked
-on 29 December 2026.
+This page is about version 0.1.0. It was last checked on 1 January 2027.
 
 ## What we aim for
 
@@ -24,11 +23,11 @@ WCAG, so we do not claim that it meets one.
 
 ## What works now
 
-The app has a main window without panels, its menus and an About window. For these parts:
+Version 0.1.0 has a list of projects, a main window with panels, menus, a command palette, settings and a 3D view. In these:
 
 - the app tells the system the role and name of its controls, through GPUI and
   [AccessKit](https://accesskit.dev);
-- automatic tests check these roles and names, the shortcuts, the contrast of the colours that we use, and that the text
+- automatic tests check names and roles in the main parts, the shortcuts, the contrast of the colours that we use, and that the text
   fits at 200 percent;
 - you choose light, dark or strong contrast, and the size, in the View menu.
 
@@ -41,8 +40,8 @@ The app has a main window without panels, its menus and an About window. For the
   [this is built](https://github.com/Vernum-Projecten/wrensmith/issues/110).
 - **Small text:** a few labels inside components of GPUI Kit are 11 pixels at 100 percent. A larger
   interface size makes them larger too.
-- **The 3D view** is not built yet. A screen reader cannot read a picture, so the scene tree and
-  the inspector have to offer the same work in text.
+- **The 3D view** is a picture, and a screen reader cannot read it. The scene tree and the inspector have to offer the
+  same work in text, and they are planned for 0.2.0.
 
 ## Report a barrier
 

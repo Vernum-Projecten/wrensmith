@@ -14,9 +14,8 @@
   </developer>
   <description>
     <p>
-      Wrensmith is an editor for games in Rust with the Bevy engine. You build scenes by hand, or let the
-      AI tool that you already use work inside the editor. Both use the same commands, and every step can
-      be undone.
+      Wrensmith is an editor for games in Rust with the Bevy engine. Open your project, build its scenes by
+      hand and play your game. Every step can be undone. The game stays a normal Cargo project.
     </p>
   </description>
   <!-- site/pictures has them. An installed version keeps these addresses, so a picture keeps its name. -->

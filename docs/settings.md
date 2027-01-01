@@ -7,8 +7,8 @@ You can change settings in the app or in a text file. The files are
 [TOML](https://toml.io), so you can read them, compare them and keep them in Git. This page
 says where they are and what you can write in them.
 
-> The app reads and writes your editor settings and the places of its windows and panels. The
-> settings window is still being built, and there are no project settings yet.
+> The app reads and writes your editor settings and the places of its windows and panels. There are no
+> project settings yet.
 
 ## Where the files are
 

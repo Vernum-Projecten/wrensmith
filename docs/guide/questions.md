@@ -5,8 +5,8 @@
 
 ## Can I download it?
 
-Yes. [Install Wrensmith](install.md) says how, on each system, and what the system can warn about. The first
-version shows your project and its scenes. The [README](../../README.md#where-it-stands) says what works, and the
+Yes. [Install Wrensmith](install.md) says how, on each system, and what the system can warn about. Version 0.1.0
+shows the scenes of your project and plays your game. The [README](../../README.md#where-it-stands) says what works, and the
 [roadmap](../roadmap.md) what follows. There are no dates.
 
 ## What will it cost?
@@ -25,7 +25,8 @@ No. The editor is complete without it.
 ## Which systems does it run on?
 
 Windows, macOS and Linux, all three from the first release. Each change is
-checked on all three. The 3D view and the terminal were tried on macOS only so far.
+checked on all three by computers of GitHub. A person tried version 0.1.0 on macOS only. On a real Windows or Linux
+computer [your help is welcome](https://github.com/Vernum-Projecten/wrensmith/issues/83).
 
 On Linux you need Ubuntu 24.04 or newer, or another Linux with glibc 2.39 or newer, such as Debian 13,
 Linux Mint 22, Fedora or openSUSE Leap 16. Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6

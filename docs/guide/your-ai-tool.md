@@ -19,7 +19,7 @@ app. You sign in with the maker of that tool, in their own way.
 ## Add a tool
 
 A tool is a small text file with its name and its command. This worked in our test. Names in
-the file can still change before the first release.
+the file can still change until 0.5.0, the first version with a terminal.
 
 ```toml
 name = "My tool"

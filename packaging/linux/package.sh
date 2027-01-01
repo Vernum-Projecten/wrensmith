@@ -97,8 +97,8 @@ Installed-Size: $(du -k -s --apparent-size "$deb/usr" | cut -f1)
 Depends: $needs, libvulkan1
 Recommends: mesa-vulkan-drivers | vulkan-icd
 Description: game editor for Rust and Bevy
- You build scenes by hand, or let the AI tool that you already use work inside
- the editor. Both use the same commands, and every step can be undone.
+ Open your Bevy project, build its scenes by hand and play your game. Every
+ step can be undone. The game stays a normal Cargo project.
 CONTROL
 dpkg-deb --root-owner-group --build "$deb" "$work/deb.deb" >&2
 
