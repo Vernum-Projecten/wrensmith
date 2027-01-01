@@ -301,7 +301,9 @@ stand there, with a tooltip.
 - A missing project stays in the list and says whether its folder is gone or its disk is not
   connected. "…" has "Remove from the list", which touches no file of the project.
 - File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The
-  jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
+  Dock and the jump list also have "New project…" and "Open project…", which come to the front and do the
+  same as in the File menu. When a question is open at that moment, it stays in front of the page for a new
+  project and keeps the keyboard. The jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
   you remove one from the jump list, it also leaves the list of the app, because Windows refuses a
   list that brings it back at once.
 - Opening a project closes the start screen. Closing the last project window brings it back, with

@@ -18,6 +18,9 @@ use proptest::prelude::{ProptestConfig, any, prop, prop_assert, proptest};
 use tracing::Level;
 use wrensmith_project::{Build, Folders, Surroundings, System};
 
+use tracing_log::LogTracer;
+use tracing_log::log::{self, Log as _};
+
 use super::events::is_our_crate;
 use super::worker::tidy;
 use super::{LogOptions, LogProblem, Logs};
@@ -70,8 +73,8 @@ fn only_our_own_events_are_written() -> Outcome {
     tracing::subscriber::with_default(events, || {
         tracing::info!(files = 3, "saved");
         tracing::debug!("too much detail");
-        tracing::error!(target: "gpui", "content of a library");
-        tracing::error!(target: "wrensmiths", "content of a stranger");
+        tracing::warn!(target: "gpui", "content of a library");
+        tracing::info!(target: "wrensmiths", "content of a stranger");
     });
     logs.flusher().flush(PATIENCE);
     assert_eq!(logs.problem(), None);
@@ -79,6 +82,45 @@ fn only_our_own_events_are_written() -> Outcome {
         written(&folders)?,
         "Wrensmith 1.2.3 (release) on TestOS 5\n2026-12-29T10:15:02.123Z  INFO wrensmith_desktop::logs::tests: saved files=3\n"
     );
+    Ok(())
+}
+
+/// The words of a library can be anything, such as a path or a key.
+#[test]
+fn an_error_of_a_library_says_where_and_never_what() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let (logs, events) = Logs::open(&folders, &run(1), &about(), options());
+    let record = |file, line| {
+        LogTracer::new().log(
+            &log::Record::builder()
+                .level(log::Level::Error)
+                .target("secret-of-a-target")
+                .file(file)
+                .line(line)
+                .args(format_args!("my-secret-game"))
+                .build(),
+        );
+    };
+    tracing::subscriber::with_default(events, || {
+        for _ in 0..3 {
+            record(
+                Some("C:\\Users\\ann\\.cargo\\registry\\src\\index\\gpui-0.3.0\\src\\app\\list.rs"),
+                Some(382),
+            );
+        }
+        record(Some("/home/ann/build.rs"), Some(7));
+        tracing::error!(target: "gpui", key = "my-secret-game", "my-secret-game");
+    });
+    logs.flusher().flush(PATIENCE);
+    let text = written(&folders)?;
+    let lines: Vec<_> = text.lines().skip(1).collect();
+    let start = "2026-12-29T10:15:02.123Z ERROR a library reported an error at";
+    assert_eq!(lines.len(), 3, "{text}");
+    assert_eq!(lines[0], format!("{start} gpui-0.3.0/src/app/list.rs:382"));
+    assert_eq!(lines[1], format!("{start} build.rs:7"));
+    assert!(lines[2].starts_with(&format!("{start} wrensmith_desktop/src/logs/tests.rs:")));
+    assert!(!text.contains("secret") && !text.contains("ann"), "{text}");
     Ok(())
 }
 

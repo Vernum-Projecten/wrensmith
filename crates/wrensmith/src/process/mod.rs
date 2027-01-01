@@ -185,6 +185,7 @@ impl Begun {
         self.install = Some(Box::new(move || {
             // NOTE: tracing::subscriber; it only fails when the process has one already.
             drop(tracing::subscriber::set_global_default(subscriber));
+            Logs::hear_libraries();
             reports.install();
         }));
     }

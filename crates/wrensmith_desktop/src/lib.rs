@@ -7,7 +7,8 @@
 //!
 //! 1. [`start`] finds out whether the app runs already, and hands over what to open.
 //! 2. [`run::Run`] marks that this run began, and tells which earlier ones ended badly.
-//! 3. [`logs::Logs`] writes events of our own code to files with a size limit.
+//! 3. [`logs::Logs`] writes events of our own code, and where a library failed, to files with a size
+//!    limit.
 //! 4. [`crash::CrashReports`] writes a file when our code panics.
 //!
 //! Everything stays on the computer. Nothing here sends anything.

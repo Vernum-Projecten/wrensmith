@@ -571,6 +571,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`toml_edit`](https://docs.rs/toml_edit/0.25.22/toml_edit/) | 0.25.22 | MIT or Apache-2.0 | Changes a TOML file and keeps comments and order. The `toml-rs` project, which also makes the parser of Cargo | One module, `document` |
 | [`tempfile`](https://docs.rs/tempfile/3.27.0/tempfile/) | 3.27.0 | MIT or Apache-2.0 | Makes a new file beside the old one with the right permissions. Steven Allen | Some lines in `save` |
 | [`tracing`](https://docs.rs/tracing/0.1.45/tracing/) | 0.1.45 | MIT | The events for logs. The Tokio project | High, because all code calls it |
+| [`tracing-log`](https://docs.rs/tracing-log/0.2.0/tracing_log/) | 0.2.0 | MIT | Hands errors of libraries that use `log`, as GPUI does, to our log. The Tokio project | Low, one small file |
 | [`tracing-subscriber`](https://docs.rs/tracing-subscriber/0.3.24/tracing_subscriber/) | 0.3.24 | MIT | Turns events into lines. The Tokio project | One small module |
 | [`interprocess`](https://docs.rs/interprocess/2.4.11/interprocess/) | 2.4.11 | 0BSD or Apache-2.0 | Named pipes on Windows and Unix sockets, without `unsafe` in our code. One person, with six releases since October 2026 | Two files in `start` |
 | [`widestring`](https://docs.rs/widestring/1.2.1/widestring/) | 1.2.1 | MIT or Apache-2.0 | The text type that `interprocess` asks for on Windows | Goes with `interprocess` |
@@ -1426,8 +1427,9 @@ Read on 29 December 2026 in Ollama's documentation. Nothing was run.
 
 ## Signing on Windows
 
-Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
-Nothing is set up.
+Read on 29 December 2026 and again on 1 January 2027, on the pages of the makers. Nothing is set up.
+[Issue 31](https://github.com/Vernum-Projecten/wrensmith/issues/31) has the advice, more sellers with their
+prices, and the answers for the form of SignPath.
 
 Signing puts a proven name on a program. Windows then shows who made it, and that nobody
 changed it. SmartScreen also looks at how often a program or its maker was seen before.
@@ -1436,8 +1438,9 @@ changed it. SmartScreen also looks at how often a program or its maker was seen 
 | --- | --- | --- | --- |
 | [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), MSIX package | Free, Microsoft signs | Worldwide | No warning |
 | [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) from Microsoft | About $9.99 a month | Organisations in the EU and several other countries. Private persons only in the USA and Canada | Can warn |
-| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released. The foundation is shown as the maker | Not stated there |
-| Normal (OV) certificate | $150 to $300 a year | Worldwide | Can warn |
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released and that others know. The foundation is shown as the maker | Not stated there |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | €49 a year | Private persons. It shows "Open Source Developer" and the name | Can warn |
+| Normal (OV) certificate | $150 to $700 a year | Worldwide | Can warn |
 | Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
 | No signature | Free | Everyone | Strong warning |
 
@@ -1456,6 +1459,14 @@ A warning goes away as more people install the program. Microsoft
 this can take several weeks and hundreds of installs, with no exact number. Signing every
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
+
+More facts of 1 January 2027:
+
+- SignPath says itself that it needs "a certain verifiable reputation" for programs that people download.
+- A certificate lasts [460 days at most](https://cabforum.org/2025/11/17/ballot-csc-31-maximum-validity-reduction).
+- [Smart App Control](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview), where it
+  is on, blocks unknown programs without a signature, and a person cannot allow one app. It can also block a game
+  that somebody just built. Our signature does not change that.
 
 ## Licences of the libraries
 
@@ -2083,6 +2094,17 @@ Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
 - Windows refuses a list that has an entry which the person just removed, so the app takes that
   project out of its own list too.
   <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-beginlist>
+- `App::update_jump_list` needs one command of the app at least. Without one, GPUI 0.3.0 gives Windows an
+  empty list of tasks, Windows answers "The parameter is incorrect" (0x80070057), and no project arrives.
+  Microsoft asks for "one or more". We saw it on 2027-01-01 on Windows Server 2025, and the newest source of
+  GPUI does the same. Microsoft also advises commands that never change, because they stand there when the
+  app does not run.
+  <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-addusertasks>
+- GPUI starts the app once more with `--dock-action` and the number of the command. Its
+  `App::perform_dock_menu_action` works only in an app that has its list already, so we hand our own word to
+  the app that runs.
+- Apple advises a few commands in the Dock menu that are useful without a window, beside the recent ones.
+  Read on 2027-01-01. <https://developer.apple.com/design/human-interface-guidelines/dock-menus>
 - `App::add_recent_document` is there as well. We do not use it, because it takes no name and cannot
   say that a project is missing.
 - GPUI has no such menu for Linux. The list is in the app and in File > Open recent there.
@@ -2471,6 +2493,19 @@ has the decision.
   <https://bevy.org/learn/errors/b0004/>
 - The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
   not show within 4 seconds. So only one of our tests uses the real watcher.
+- A watcher can lose changes, and each system says that the program then has to look at everything again: macOS with
+  `kFSEventStreamEventFlagMustScanSubDirs` (`FSEvents.h` of the SDK), Linux with `IN_Q_OVERFLOW`
+  ([inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html)). Bevy does not do that. Looked at on 2027-01-01:
+  - `notify` 8.2.2, which Bevy 0.20.1 uses, hands both on as an event of the kind `Other` with `Flag::Rescan`.
+    [`file_watcher.rs`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/file/file_watcher.rs)
+    passes over that kind, and `AssetSourceEvent` has none for it. The main branch of Bevy does the same.
+  - On Windows that version makes no such event for a full buffer
+    ([#1092](https://github.com/notify-rs/notify/issues/1092)). `notify` 9 does.
+  - We let every event on macOS arrive with that flag, with a changed copy of `notify`. Our loader then showed no change
+    in 241 seconds, and with the events as they are it took 1.4 seconds.
+- A busy Mac is also late without that flag. With `notify` 8.2.2, macOS 27.2 and a load of one minute between 14 and 50 on 2027-01-01,
+  one file was swapped every 8 seconds, 25 times. In 3 of these times nothing came, and in the others the first news
+  took up to 7 seconds. The flag never came. News can belong to an earlier swap, so this does not say which ones were lost.
 - Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
   <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
 

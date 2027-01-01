@@ -4,6 +4,7 @@
 # Makes and signs the files that tell installed apps about a new version, one for each line such as 0.x.
 # https://wrensmith.eu/updates/0.x.json is one (ADR 0047).
 #   versions.sh make <new folder>            from the published releases, after a look at every package
+#   versions.sh fits                         the key in UPDATE_VERSIONS_KEY belongs to the one in the app
 #   versions.sh sign <folder>                with the key in UPDATE_VERSIONS_KEY
 #   versions.sh sign-packages <folder> <version>   the packages of a release, with the key in UPDATE_PACKAGES_KEY
 #   versions.sh packages <version>           print the names of all packages of a release
@@ -176,6 +177,20 @@ sign_files() {
   local file secret
   secret_file "${UPDATE_VERSIONS_KEY:?the key is not here}"
   for file in "$1"/*.json; do sign_one "$file" "file:$(basename "$file")" versions; done
+}
+
+# Signs a text that the app can never read as a list of versions, and throws both away.
+key_fits() {
+  local work secret wrong=""
+  secret_file "${UPDATE_VERSIONS_KEY:?the key is not here}"
+  work="$(mktemp -d)"
+  cp "$here/tests/trial-of-a-key.txt" "$work/trial"
+  # Without an answer, so that a key with a password fails too.
+  (sign_one "$work/trial" "a trial, and no list of versions" versions) < /dev/null > /dev/null 2>&1 || wrong=yes
+  rm -r "$work"
+  [[ -z "$wrong" ]] || fail "UPDATE_VERSIONS_KEY in the environment \"versions\" does not fit the key of_versions in setup.rs," \
+    "so no installed app would hear about a new version"
+  echo "the key for the list of versions fits the one in the app"
 }
 
 # sign_packages <folder> <version>
@@ -363,6 +378,7 @@ self_test() {
 case "${1:-}" in
   make) make_files "${2:?which folder}" ;;
   make-line) make_line "$2" "$3" "$4" ;;
+  fits) key_fits ;;
   sign) sign_files "${2:?which folder}" ;;
   sign-packages) sign_packages "${2:?which folder}" "${3:?which version}" ;;
   packages) packages "${2:?which version}" ;;
@@ -372,5 +388,5 @@ case "${1:-}" in
   check) check_site "${2:?how many days}" ;;
   tool) tool "${2:?which folder}" ;;
   --self-test) self_test ;;
-  *) echo "usage: versions.sh make | sign | sign-packages | packages | from | gather | check | tool | --self-test" >&2; exit 2 ;;
+  *) echo "usage: versions.sh make | fits | sign | sign-packages | packages | from | gather | check | tool | --self-test" >&2; exit 2 ;;
 esac

@@ -11,7 +11,7 @@ what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 | --- | --- |
 | 0.1.0 | Open a project and see its scenes, in an app with menus, movable panels, settings and updates |
 | 0.2.0 | Build a scene by hand: place, change and undo things, and save them safely |
-| 0.3.0 | Play your game, change its code and use your assets, also with the official examples of Bevy |
+| 0.3.0 | Play your game, change its code and use your assets, also with the official examples of Bevy. Install it with a signature on Windows, when the owner has the certificate by then |
 | 0.4.0 | Never lose work, with Git and checkpoints in the app |
 | 0.5.0 | Give your own AI tool a task in the editor, and check its proof |
 | 0.6.0 | Use add-ons of the community, physics, controls and a character that walks, and move to a new Bevy |
@@ -25,7 +25,7 @@ what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 | 0.14.0 | Play your game on an Android phone, and get it ready for the store |
 | 0.15.0 | Play your game on an iPhone or iPad, and get it ready for the store |
 | 0.16.0 | Work together, with history, pull requests, merging and several agents |
-| 0.17.0 | Install it with a signature on Windows, use it on computers with ARM, and learn it with a guide and a tour |
+| 0.17.0 | Use it on computers with ARM, and learn it with a guide and a tour |
 | 1.0.0 | Trust it: everything above is tested and stays compatible |
 | 1.1.0 | Take first steps with headsets (XR) |
 
@@ -89,7 +89,7 @@ browser and on a phone. Two people work on one game, and no work is lost.
 
 ## Phase 4: the stable release
 
-Releases 0.17.0 and 1.0.0. Signing for Windows is arranged here, with a test on a clean computer
+Releases 0.17.0 and 1.0.0. Signing for Windows is planned for 0.3.0, with a test on a clean computer
 (S7). A user guide and a template gallery belong to it too.
 
 **Proof:** someone outside the project goes from download to a changed, running game in under 30
