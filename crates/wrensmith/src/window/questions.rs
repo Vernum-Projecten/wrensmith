@@ -26,20 +26,20 @@ use crate::messages;
 /// The time of a double click, as in Chromium.
 pub(crate) const READABLE: Duration = Duration::from_millis(500);
 
-/// The dialog on top of each window, and since when a person sees it.
+/// What is known about each window that has the [`guard`].
 #[derive(Default)]
-struct Questions(HashMap<WindowId, (DialogId, Seen)>);
+struct Questions(HashMap<WindowId, Seen>);
 
 impl Global for Questions {}
 
-/// Since when a person sees something.
-#[derive(Clone, Copy)]
-pub(crate) struct Seen {
+struct Seen {
+    /// The dialog on top, and since when it is there.
+    dialog: Option<(DialogId, Instant)>,
+    /// Since when the window is where it is.
     since: Instant,
     place: Place,
 }
 
-/// Where its window was at the last look.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Place {
     InFront,
@@ -52,33 +52,16 @@ enum Place {
 }
 
 impl Seen {
-    pub(crate) fn new(cx: &App) -> Self {
+    fn new(window: &Window, cx: &App) -> Self {
         Self {
+            dialog: None,
             since: cx.background_executor().now(),
-            // The next look corrects it.
-            place: Place::InFront,
+            place: if window.is_window_active() {
+                Place::InFront
+            } else {
+                Place::Behind
+            },
         }
-    }
-
-    /// Notes where the window is now. What comes to the front is seen from then on.
-    pub(crate) fn look(&mut self, window: &Window, cx: &App) {
-        match (window.is_window_active(), self.place) {
-            (true, Place::Behind | Place::PressedBehind) => *self = Self::new(cx),
-            (false, Place::InFront) => self.place = Place::Behind,
-            (true, Place::InFront) | (false, _) => {}
-        }
-    }
-
-    /// Whether a press at this moment comes before a person could read it. The first press in a window that is
-    /// not in front is for the window.
-    pub(crate) fn is_early(&mut self, window: &Window, cx: &App) -> bool {
-        self.look(window, cx);
-        let now = cx.background_executor().now();
-        if self.place == Place::Behind {
-            self.since = now;
-            self.place = Place::PressedBehind;
-        }
-        now.saturating_duration_since(self.since) < READABLE
     }
 }
 
@@ -92,11 +75,23 @@ pub(super) fn connect(cx: &mut App) {
 }
 
 /// Returns a part without a size that holds back the mouse. Every window that can have a dialog draws it.
-pub(crate) fn guard() -> impl IntoElement {
+pub(crate) fn guard(window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    // It lives as long as the window draws the guard.
+    window.use_keyed_state("questions", cx, |window, cx| {
+        // A window can go and come back between two pictures.
+        cx.observe_window_activation(window, |_, window, cx| {
+            let dialog = seen(window, cx).dialog;
+            let now = Seen {
+                dialog,
+                ..Seen::new(window, cx)
+            };
+            *seen(window, cx) = now;
+        })
+    });
     canvas(
         |_, _, _| {},
         |_, (), window, cx| {
-            with_question(window, cx, Seen::look);
+            note_dialog(window, cx);
             window.on_mouse_event(|_: &MouseDownEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture && is_early(window, cx) {
                     cx.stop_propagation();
@@ -122,30 +117,42 @@ fn hold_key(event: &KeystrokeEvent, window: &mut Window, cx: &mut App) {
 
 /// Whether a press at this moment comes before a person could read the dialog on top.
 fn is_early(window: &mut Window, cx: &mut App) -> bool {
-    with_question(window, cx, Seen::is_early) == Some(true)
+    note_dialog(window, cx).is_some_and(|opened| is_too_new(opened, window, cx))
 }
 
-/// Uses what is known about the dialog on top, and notes it when it is new.
-fn with_question<R>(
-    window: &mut Window,
-    cx: &mut App,
-    act: impl FnOnce(&mut Seen, &Window, &App) -> R,
-) -> Option<R> {
+/// Returns since when the dialog on top is there, and notes it when it is new.
+fn note_dialog(window: &mut Window, cx: &mut App) -> Option<Instant> {
+    let on_top = window.active_dialog(cx);
+    let now = cx.background_executor().now();
+    let known = &mut seen(window, cx).dialog;
+    *known = on_top.map(|dialog| match *known {
+        Some((same, since)) if same == dialog => (dialog, since),
+        _ => (dialog, now),
+    });
+    known.map(|(_, since)| since)
+}
+
+/// Whether a press at this moment comes before a person could read what opened at that moment. The first press in
+/// a window that is not in front is for the window.
+pub(crate) fn is_too_new(opened: Instant, window: &Window, cx: &mut App) -> bool {
+    let now = cx.background_executor().now();
+    let seen = seen(window, cx);
+    if seen.place == Place::Behind {
+        seen.since = now;
+        seen.place = Place::PressedBehind;
+    }
+    now.saturating_duration_since(opened.max(seen.since)) < READABLE
+}
+
+fn seen<'a>(window: &Window, cx: &'a mut App) -> &'a mut Seen {
+    let new = Seen::new(window, cx);
     let id = window.window_handle().window_id();
-    let dialog = window.active_dialog(cx);
-    let before = cx.global_mut::<Questions>().0.remove(&id);
-    let dialog = dialog?;
-    let before = before.filter(|(known, _)| *known == dialog);
-    let mut seen = before.map_or_else(|| Seen::new(cx), |(_, seen)| seen);
-    let found = act(&mut seen, window, cx);
-    cx.global_mut::<Questions>().0.insert(id, (dialog, seen));
-    Some(found)
+    cx.global_mut::<Questions>().0.entry(id).or_insert(new)
 }
 
 /// Call it when a dialog has other buttons now and nobody pressed anything for it. Then it counts as new.
 pub(crate) fn has_changed(window: &Window, cx: &mut App) {
-    let id = window.window_handle().window_id();
-    cx.global_mut::<Questions>().0.remove(&id);
+    seen(window, cx).dialog = None;
 }
 
 #[cfg(test)]
@@ -160,7 +167,7 @@ pub(crate) mod tests {
         point,
     };
 
-    use super::READABLE;
+    use super::{READABLE, is_early};
     use crate::MainWindow;
     use crate::layouts::{ask_name, ask_to_delete};
 
@@ -346,6 +353,28 @@ pub(crate) mod tests {
         cx.executor().advance_clock(READABLE);
         click(window, cx);
         assert_eq!(agreed.get(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_window_that_goes_and_comes_back_between_two_pictures_starts_again(
+        cx: &mut TestAppContext,
+    ) {
+        let window = window(cx);
+        let other = another_in_front(cx);
+        activate(window, cx);
+        ask(window, cx);
+        cx.executor().advance_clock(READABLE);
+        let early = |cx: &mut TestAppContext| {
+            cx.update_window(window, |_, window, cx| is_early(window, cx))
+                .unwrap()
+        };
+        assert!(!early(cx));
+        cx.skip_drawing();
+        activate(other, cx);
+        activate(window, cx);
+        assert!(early(cx));
+        cx.executor().advance_clock(READABLE);
+        assert!(!early(cx));
     }
 
     /// macOS and Windows say that a window is in front after the click that brought it there.
