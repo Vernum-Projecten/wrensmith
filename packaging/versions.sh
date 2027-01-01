@@ -184,7 +184,7 @@ key_fits() {
   local work secret wrong=""
   secret_file "${UPDATE_VERSIONS_KEY:?the key is not here}"
   work="$(mktemp -d)"
-  cp "$here/trial-of-a-key.txt" "$work/trial"
+  cp "$here/tests/trial-of-a-key.txt" "$work/trial"
   # Without an answer, so that a key with a password fails too.
   (sign_one "$work/trial" "a trial, and no list of versions" versions) < /dev/null > /dev/null 2>&1 || wrong=yes
   rm -r "$work"

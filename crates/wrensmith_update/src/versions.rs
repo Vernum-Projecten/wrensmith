@@ -248,7 +248,7 @@ mod tests {
     use crate::Keys;
 
     /// `packaging/versions.sh` signs it with the real key, to show that the key fits.
-    const TRIAL: &[u8] = include_bytes!("../../../packaging/trial-of-a-key.txt");
+    const TRIAL: &[u8] = include_bytes!("../../../packaging/tests/trial-of-a-key.txt");
 
     const HASH: &str = "AF00000000000000000000000000000000000000000000000000000000000009";
 
