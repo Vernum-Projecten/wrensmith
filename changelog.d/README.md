@@ -1,7 +1,16 @@
 # Changes for the next version
 
 A change that people notice adds one file here. Its name is the number of the issue and the kind, such as
-`91.added.md`. The kinds are `added`, `changed`, `deprecated`, `removed`, `fixed` and `security`.
+`91.added.md`. The kind says what it means for them:
+
+| Kind | When |
+|---|---|
+| `added` | Something new |
+| `changed` | Something works in another way |
+| `deprecated` | Something that goes away in a later version |
+| `removed` | Something is gone |
+| `fixed` | A fault is repaired |
+| `security` | A hole is closed |
 
 Write one or two sentences for a person who uses the app:
 

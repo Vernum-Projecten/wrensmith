@@ -40,6 +40,8 @@ jobs:
             exit 0
           fi
           printf '%s\n' "$BODY" | scripts/checks/ai-statement.sh
-      - name: A feature or a fix has its file in changelog.d
-        if: startsWith(github.event.pull_request.title, 'feat') || startsWith(github.event.pull_request.title, 'fix')
+      - name: A change that people notice has its file in changelog.d
+        if: >-
+          startsWith(github.event.pull_request.title, 'feat') || startsWith(github.event.pull_request.title, 'fix') ||
+          startsWith(github.event.pull_request.title, 'perf') || contains(github.event.pull_request.title, '!:')
         run: pipx run towncrier==26.9.0 check --compare-with origin/main
