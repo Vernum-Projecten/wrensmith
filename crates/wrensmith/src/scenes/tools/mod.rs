@@ -92,6 +92,13 @@ pub(crate) fn add_items(menus: &mut Menus) {
     steps::add_items(menus);
 }
 
+/// Says why one of the commands can do nothing now.
+pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
+    let is_tool = all().iter().any(|tool| tool.action.partial_eq(action));
+    let why = is_tool.then(|| Text::new("tools.why_no_tool"));
+    why.or_else(|| steps::why_not(action))
+}
+
 /// Lets the view hear the commands. Call it only while the scene has handles.
 pub(super) fn handle<E: InteractiveElement>(
     element: E,

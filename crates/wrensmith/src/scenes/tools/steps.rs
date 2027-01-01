@@ -40,29 +40,44 @@ struct Step {
 
 fn all() -> [Step; 6] {
     let step = |name, key, action: Box<dyn Action>, way| Step {
-        name: Text::new(name),
+        name,
         key,
         action,
         way,
     };
     [
-        step("tools.step_x", "right", Box::new(StepX), [1., 0., 0.]),
         step(
-            "tools.step_back_x",
+            Text::new("tools.step_x"),
+            "right",
+            Box::new(StepX),
+            [1., 0., 0.],
+        ),
+        step(
+            Text::new("tools.step_back_x"),
             "left",
             Box::new(StepBackX),
             [-1., 0., 0.],
         ),
-        step("tools.step_y", "pageup", Box::new(StepY), [0., 1., 0.]),
         step(
-            "tools.step_back_y",
+            Text::new("tools.step_y"),
+            "pageup",
+            Box::new(StepY),
+            [0., 1., 0.],
+        ),
+        step(
+            Text::new("tools.step_back_y"),
             "pagedown",
             Box::new(StepBackY),
             [0., -1., 0.],
         ),
-        step("tools.step_z", "down", Box::new(StepZ), [0., 0., 1.]),
         step(
-            "tools.step_back_z",
+            Text::new("tools.step_z"),
+            "down",
+            Box::new(StepZ),
+            [0., 0., 1.],
+        ),
+        step(
+            Text::new("tools.step_back_z"),
             "up",
             Box::new(StepBackZ),
             [0., 0., -1.],
@@ -75,6 +90,12 @@ pub(super) fn add_items(menus: &mut Menus) {
         menus.shortcut(step.key, step.action.boxed_clone(), KEY_CONTEXT);
         menus.boxed_command(Place(MenuName::Edit, 40, order), step.name, step.action);
     }
+}
+
+/// Says why a step can do nothing now.
+pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
+    let is_step = all().iter().any(|step| step.action.partial_eq(action));
+    is_step.then(|| Text::new("tools.why_no_step"))
 }
 
 /// Returns what a step does with a tool. Nothing for one that changes nothing.

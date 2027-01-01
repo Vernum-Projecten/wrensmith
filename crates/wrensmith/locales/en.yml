@@ -1138,6 +1138,8 @@ tools:
   step_back_y: "One step back on the Y axis"
   step_z: "One step on the Z axis"
   step_back_z: "One step back on the Z axis"
+  why_no_tool: "Click in the 3D view of a scene first. A flat scene has no handles."
+  why_no_step: "Click a thing in the 3D view first, and choose Move, Turn or Scale."
 
 scene:
   view: "3D view of %{name}"
