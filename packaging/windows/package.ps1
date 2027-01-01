@@ -75,11 +75,17 @@ Invoke-Wix build @terms -arch x64 -pdbtype none -intermediatefolder $work -out $
 # https://learn.microsoft.com/en-us/windows/win32/msi/ice-reference
 Invoke-Wix msi validate @terms -sice ICE38 -sice ICE64 -sice ICE91 $made
 Remove-Item -Recurse $work
-# Every version has to know the engine and its compiler by this id (wrensmith.wxs). Another one removes both at an update.
-foreach ($file in 'Engine', 'Compiler') {
+# Every version has to know the programs by the ids of version 0.1.0. With another one, an update removes the new file
+# together with the old version. WiX makes the one of the app from its path, and wrensmith.wxs names the other.
+$ids = @{
+  App = '{61C966D7-068F-56DE-8EC6-83EC0459A035}'
+  Engine = '{CE2FBC38-A180-4087-9352-E25C875B9877}'
+  Compiler = '{CE2FBC38-A180-4087-9352-E25C875B9877}'
+}
+foreach ($file in $ids.Keys) {
   $component = Get-Cell $made File Component_ File $file
   $id = Get-Cell $made Component ComponentId Component $component
-  if ($id -ne '{CE2FBC38-A180-4087-9352-E25C875B9877}') { throw "$file is in the component $id" }
+  if ($id -ne $ids[$file]) { throw "$file is in the component $id, and not in $($ids[$file])" }
 }
 # The package is open until every object of it is gone.
 [GC]::Collect()
