@@ -137,7 +137,7 @@ pub const SNAP: Setting<Snap> = Setting::new(
 );
 
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 9] = [
+const ALL: [&dyn Check; 10] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
