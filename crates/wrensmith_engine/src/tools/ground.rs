@@ -28,6 +28,9 @@ use crate::select::{Bodies, Twin};
 /// How far from the edge of a thing it looks for the ground, so that a wall beside it is none.
 const INSET: f32 = 0.01;
 
+/// How far from the feet of a thing something still counts as the ground that it stands on.
+const NEAR: f32 = 0.001;
+
 /// Returns where these things stand on what is below them.
 pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
     // The last edit can be newer than the places in the world, which Bevy works out at the end of a round.
@@ -113,7 +116,8 @@ impl Falling<'_, '_> {
         })
     }
 
-    /// Returns the height of what is highest under the top of a thing. Without anything there, that is 0.
+    /// Returns the height of what is highest below the feet of a thing. One that stands in something goes up onto it.
+    /// Without anything there, that is 0.
     fn ground_below(&mut self, one: &One, still: &[One], fallen: &[(Entity, f32)]) -> f32 {
         let (shown, parents, twins) = (&self.shown, &self.parents, &self.twins);
         let is_in = |entity: Entity, of: Entity| {
@@ -130,6 +134,10 @@ impl Falling<'_, '_> {
             // Something on the way can have fallen already.
             early_exit_test: &|_| false,
         };
+        let now = |entity: Entity, height: f32| {
+            let way = fallen.iter().find(|(of, _)| is_in(entity, *of));
+            height + way.map_or(0.0, |(_, way)| *way)
+        };
         let middle = one.from.midpoint(one.to);
         let (from, to) = (one.from.lerp(middle, INSET), one.to.lerp(middle, INSET));
         let places = [
@@ -139,17 +147,32 @@ impl Falling<'_, '_> {
             (to.x, from.z),
             (to.x, to.z),
         ];
-        let mut highest: Option<f32> = None;
+        let feet = one.lowest;
+        // What went up before has its mesh further down until the edit comes.
+        let up = fallen.iter().map(|(_, way)| *way).fold(0.0, f32::max);
+        let (mut below, mut around) = (None, None);
+        let highest =
+            |so_far: Option<f32>, height: f32| Some(so_far.map_or(height, |it| height.max(it)));
         for (x, z) in places {
+            // Bevy finds only the outsides of a mesh. So what has no outside between the feet and its top is a solid
+            // that the feet are in, and a table over a chair has one.
+            let ray = Ray3d::new(Vec3::new(x, feet - NEAR - up, z), Dir3::Y);
+            let hits = self.rays.cast_ray(ray, &settings).iter();
+            let undersides: Vec<(Entity, f32)> = hits
+                .map(|(entity, hit)| (*entity, now(*entity, hit.point.y)))
+                .filter(|(_, height)| *height > feet - NEAR)
+                .collect();
             let ray = Ray3d::new(Vec3::new(x, one.to.y, z), Dir3::NEG_Y);
             for (entity, hit) in self.rays.cast_ray(ray, &settings) {
-                let way = fallen.iter().find(|(of, _)| is_in(*entity, *of));
-                let height = hit.point.y + way.map_or(0.0, |(_, way)| *way);
-                if height <= one.to.y {
-                    highest = Some(highest.map_or(height, |highest| highest.max(height)));
+                let height = now(*entity, hit.point.y);
+                let is_over = |(of, under): &(Entity, f32)| of == entity && *under <= height;
+                if height <= feet + NEAR {
+                    below = highest(below, height);
+                } else if height <= one.to.y && !undersides.iter().any(is_over) {
+                    around = highest(around, height);
                 }
             }
         }
-        highest.unwrap_or(0.0)
+        around.or(below).unwrap_or(0.0)
     }
 }

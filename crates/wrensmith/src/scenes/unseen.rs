@@ -14,8 +14,8 @@ use gpui_kit::{
     div,
 };
 use wrensmith_link::message::{
-    EditScene, HandleTool, NamedThing, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
-    ThingNumber, WhyUnseen,
+    EditScene, HandleTool, NamedThing, PathInProject, ReadThing, SceneAuthor, SceneCommand,
+    SceneEdit, ThingNumber, WhyUnseen,
 };
 use wrensmith_project::{Foreign, scenes};
 
@@ -37,6 +37,8 @@ enum Repair {
     Shape(SceneEdit),
     Look,
     ShowProblems,
+    /// Lets a thing of the scene show again.
+    Show(ThingNumber),
     /// Shows what a person hid while they work. That is no edit of the scene.
     ShowHere(ThingNumber),
 }
@@ -78,15 +80,7 @@ impl Unseen {
         cx: &mut Context<Self>,
     ) {
         self.focus.focus(window, cx);
-        let question = |edit: &SceneEdit| EditScene {
-            scene: scene.clone(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![edit.clone()],
-                gesture: None,
-            },
-        };
+        let question = |edit: &SceneEdit| edit_of(scene.clone(), edit.clone());
         let scenes = self.engine.read(cx).scenes().clone();
         match repair {
             Repair::ShowHere(thing) => self.engine.update(cx, |engine, cx| {
@@ -99,6 +93,34 @@ impl Unseen {
             Repair::ShowProblems => {
                 let tab = "problems".into();
                 window.dispatch_action(Box::new(Open { tab }), cx);
+            }
+            Repair::Show(thing) => {
+                let things = vec![*thing];
+                let read = ReadThing {
+                    scene: scene.clone(),
+                    thing: *thing,
+                };
+                let Some(content) = scenes.read(cx).ask(read) else {
+                    return;
+                };
+                let scene = scene.clone();
+                cx.spawn(async move |_, cx| match content.answer().await {
+                    Ok(content) => {
+                        let mut parts = content.parts.iter();
+                        let is_here = parts.any(|part| part.key.as_str().starts_with(VISIBILITY));
+                        // Another scene can say it too, and this file goes over that.
+                        let edit = if is_here {
+                            let part = VISIBILITY.into();
+                            SceneEdit::RemovePart { things, part }
+                        } else {
+                            let part = format!("{VISIBILITY}::Inherited").into();
+                            SceneEdit::AddPart { things, part }
+                        };
+                        scenes.update(cx, |scenes, cx| scenes.change(edit_of(scene, edit), cx));
+                    }
+                    Err(error) => cx.update(|cx| reasons::tell_not_changed(&error, cx)),
+                })
+                .detach();
             }
             Repair::Edit(edit) => {
                 let question = question(edit);
@@ -181,6 +203,18 @@ impl Unseen {
     }
 }
 
+fn edit_of(scene: PathInProject, edit: SceneEdit) -> EditScene {
+    EditScene {
+        scene,
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![edit],
+            gesture: None,
+        },
+    }
+}
+
 /// Returns the words, the button and what it does.
 fn told(selected: ThingNumber, why: &WhyUnseen) -> (SharedString, (IconName, Text), Repair) {
     // It is the thing itself, or one that it is in.
@@ -203,10 +237,7 @@ fn told(selected: ThingNumber, why: &WhyUnseen) -> (SharedString, (IconName, Tex
                 Text::new("unseen.hidden_by"),
             ),
             (IconName::Eye, Text::new("unseen.show")),
-            Repair::Edit(SceneEdit::RemovePart {
-                things: vec![by.thing],
-                part: VISIBILITY.into(),
-            }),
+            Repair::Show(by.thing),
         ),
         WhyUnseen::NoSize { by } => (
             of(
@@ -215,10 +246,12 @@ fn told(selected: ThingNumber, why: &WhyUnseen) -> (SharedString, (IconName, Tex
                 Text::new("unseen.no_size_by"),
             ),
             (IconName::MoveDiagonal, Text::new("unseen.usual_size")),
-            Repair::Edit(SceneEdit::ResetValue {
+            // Another scene can have the 0, so leaving the value out is not enough.
+            Repair::Edit(SceneEdit::SetValue {
                 things: vec![by.thing],
                 part: TRANSFORM.into(),
                 field: "scale".into(),
+                value: "glam::Vec3 { x: 1.0, y: 1.0, z: 1.0 }".into(),
             }),
         ),
         WhyUnseen::NoMesh {} => (

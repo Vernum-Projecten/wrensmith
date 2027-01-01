@@ -17,8 +17,9 @@ use bevy::gizmos::transform_gizmo::{
 };
 use bevy::gizmos_render::transform_gizmo_render::TransformGizmoRenderPlugin;
 use bevy::math::{Quat, Vec2, Vec3};
-use bevy::mesh::{Mesh, MeshTag};
+use bevy::mesh::{Mesh, Mesh3d, MeshTag};
 use bevy::pbr::StandardMaterial;
+use bevy::prelude::Cuboid;
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraStand, HandleSpace, HandleTool, Key, NamedKey, Position,
@@ -403,4 +404,72 @@ fn things_fall_onto_what_is_below_them() {
     near(falls(&["Four", "Three"]), &[0.5, 1.5]);
     near(falls(&["Lamp"]), &[0.5]);
     near(falls(&["One"]), &[0.5]);
+}
+
+/// Gives a thing the form of these boxes, each with its size and its middle.
+fn built(table: &mut Table, name: &str, boxes: &[(Vec3, Vec3)]) {
+    let boxes = boxes.iter().map(|(size, middle)| {
+        let form = Mesh::from(Cuboid::from_size(*size));
+        form.transformed_by(Transform::from_translation(*middle))
+    });
+    let form = boxes.reduce(|mut all, one| {
+        all.merge(&one).expect("both are boxes");
+        all
+    });
+    let world = table.app.world_mut();
+    let form = world
+        .resource_mut::<Assets<Mesh>>()
+        .add(form.expect("a box"));
+    let entity = table.entity(table.thing(name));
+    table
+        .app
+        .world_mut()
+        .entity_mut(entity)
+        .insert(Mesh3d(form));
+}
+
+/// What is above the feet of a thing is no ground, unless it stands in it.
+#[test]
+fn nothing_goes_up_onto_what_stands_over_it() {
+    let names = ["Floor", "Table", "Chair", "House", "Bed", "Deep"];
+    let things = [
+        camera(),
+        thing("Floor", [0.0, -0.5, 0.0], ""),
+        thing("Table", [0.0; 3], ""),
+        thing("Chair", [0.0, 0.55, 0.0], ""),
+        thing("House", [20.0, 0.0, 0.0], ""),
+        thing("Bed", [20.0, 0.7, 0.0], ""),
+        thing("Deep", [10.0, 0.1, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &names);
+    let leg = |x: f32, z: f32| (Vec3::new(0.1, 0.7, 0.1), Vec3::new(x, 0.35, z));
+    built(
+        &mut table,
+        "Floor",
+        &[(Vec3::new(60.0, 1.0, 60.0), Vec3::ZERO)],
+    );
+    built(
+        &mut table,
+        "Table",
+        &[
+            (Vec3::new(2.0, 0.1, 2.0), Vec3::new(0.0, 0.75, 0.0)),
+            leg(0.9, 0.9),
+            leg(-0.9, -0.9),
+        ],
+    );
+    built(
+        &mut table,
+        "House",
+        &[
+            (Vec3::new(6.0, 0.1, 6.0), Vec3::new(0.0, 0.05, 0.0)),
+            (Vec3::new(6.0, 0.1, 6.0), Vec3::new(0.0, 3.0, 0.0)),
+        ],
+    );
+    table.rounds(3);
+    for (name, wanted) in [("Chair", 0.5), ("House", 0.0), ("Deep", 0.5)] {
+        let thing = table.thing(name);
+        table.moves(&[thing], ThingMove::ToTheGround {}, HandleSpace::World);
+        let height = table.place(name).translation().y;
+        assert!((height - wanted).abs() < 1e-3, "{name} is at {height}");
+    }
 }

@@ -151,10 +151,8 @@ fn look(In(written): In<Written>, all: Seeing<'_, '_>) -> Option<Found> {
     }
     all.without_a_look(entity, written)
         .or_else(|| {
-            // A mark has the same size at every distance.
-            let has_mark = all.marks.contains(entity) || all.marks.is_empty(entity);
             let too_small = || all.without_size(entity).map(Found::NoSize);
-            (!has_mark).then(too_small).flatten()
+            all.has_size(entity).then(too_small).flatten()
         })
         .or_else(|| all.out_of_sight(entity))
         .or_else(|| all.without_a_place(written.thing).map(Found::NoPlace))
@@ -236,6 +234,11 @@ impl Seeing<'_, '_> {
         self.thing_of(blame?)
     }
 
+    /// Whether it gets smaller with the distance. A mark does not, and without one a light only has a place.
+    fn has_size(&self, entity: Entity) -> bool {
+        self.bodies.parts(entity).next().is_some() && !self.marks.contains(entity)
+    }
+
     fn out_of_sight(&self, entity: Entity) -> Option<Found> {
         let (camera, eye, sight) = self.eyes.single().ok()?;
         let body = self.bodies.body(entity)?;
@@ -247,11 +250,10 @@ impl Seeing<'_, '_> {
         if !sight.intersects_sphere(&ball, false) {
             return Some(Found::OutOfView);
         }
-        let has_mark = self.marks.contains(entity) || self.marks.is_empty(entity);
         let is_near = |place: Vec3| {
             let unit = unit_at(camera, eye, place);
             unit.is_none_or(|unit| radius * 2.0 >= unit * LEAST)
         };
-        (!has_mark && !is_near(center)).then_some(Found::TooFar)
+        (self.has_size(entity) && !is_near(center)).then_some(Found::TooFar)
     }
 }

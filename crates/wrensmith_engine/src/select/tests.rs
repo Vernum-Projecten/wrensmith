@@ -82,8 +82,17 @@ fn a_click_for_a_menu_leaves_what_is_selected_there() {
         select_at(table.app.world_mut(), place, SelectHow::OnlyIfNew);
         table.selected()
     };
-    table.select(&["Back", "Side"]);
-    assert_eq!(at(&mut table, SIZE / 2.0), ["Back", "Side"]);
+    table.select(&["Front", "Side"]);
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Front", "Side"]);
+    // What stands behind the nearest thing is not what the person points at.
+    table.select(&["Back"]);
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Front"]);
+    // Two clicks at a place choose it there.
+    for chosen in ["Front", "Back"] {
+        click(&mut table, SIZE / 2.0);
+        assert_eq!(table.selected(), [chosen]);
+    }
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Back"]);
     let lamp = table.in_view(Vec3::new(-3.0, 2.0, 0.0));
     assert_eq!(at(&mut table, lamp), ["Lamp"]);
     for _ in 0..2 {
@@ -657,6 +666,11 @@ fn a_thing_that_nobody_can_see_says_why() {
         ),
         format!("{} {LAMP}", thing("Lamp", [0.0; 3], "")),
         format!(
+            "{} bevy_camera::components::Camera3d",
+            thing("Eye", [0.0; 3], "")
+        ),
+        thing("Place", [0.0; 3], ""),
+        format!(
             "#Rules bevy_ecs::hierarchy::Children [ {} ]",
             thing("Rule", [0.0; 3], "")
         ),
@@ -699,5 +713,12 @@ fn a_thing_that_nobody_can_see_says_why() {
         ("Rule", Some(WhyUnseen::NoPlace { by: rules })),
     ] {
         assert_eq!(why(&mut table, name), wanted, "{name}");
+    }
+    // Without its mark, something without a body is not far away for that.
+    let kinds = [HelperKind::Lights, HelperKind::Cameras, HelperKind::Empty];
+    let changes = kinds.map(|kind| ViewChange::Helper { kind, shown: false });
+    change_view(table.app.world_mut(), &changes).expect("it changes");
+    for name in ["Lamp", "Eye", "Place"] {
+        assert_eq!(why(&mut table, name), None, "{name}");
     }
 }

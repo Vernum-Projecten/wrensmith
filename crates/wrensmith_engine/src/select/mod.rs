@@ -59,8 +59,8 @@ pub(crate) struct Selected {
     scenes: HashMap<PathInProject, Vec<ThingId>>,
     /// The scenes whose selection the app does not know yet.
     waiting: VecDeque<PathInProject>,
-    /// Where the last click was.
-    clicked: Option<Vec2>,
+    /// Where the last click was, and what it chose.
+    clicked: Option<(Vec2, Option<ThingId>)>,
 }
 
 /// What is selected in the scene that is in the view.
@@ -226,23 +226,28 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
     let found = world.run_system_cached_with(pick::things_at, at);
     let found = found.unwrap_or_default();
     let mut selected = world.resource_mut::<Selected>();
-    let is_known = |thing| selected.of(&scene).contains(thing);
-    if how == SelectHow::OnlyIfNew && found.iter().any(is_known) {
+    let is_known = |thing: &ThingId| selected.of(&scene).contains(thing);
+    let last = selected.clicked;
+    let last = last.filter(|(last, _)| last.distance(at) <= SAME_PLACE);
+    // A person points at the nearest one, or at the one that their clicks at this place went on to.
+    let is_meant = |thing: &ThingId| found.contains(thing) && is_known(thing);
+    let chosen = last.and_then(|(_, chosen)| chosen);
+    if how == SelectHow::OnlyIfNew
+        && (found.first().is_some_and(is_known) || chosen.as_ref().is_some_and(is_meant))
+    {
         return;
     }
     // Whoever looks for what is there, to add it or for a menu, clicked nothing yet.
-    let last = if how == SelectHow::Only {
-        selected.clicked.replace(at)
-    } else {
-        None
-    };
-    let is_same = last.is_some_and(|last| last.distance(at) <= SAME_PLACE);
+    let is_same = how == SelectHow::Only && last.is_some();
     let before = match selected.of(&scene) {
         [only] if is_same => found.iter().position(|thing| thing == only),
         _ => None,
     };
     let next = before.map_or(0, |before| before.saturating_add(1));
     let next = found.get(next).or_else(|| found.first()).copied();
+    if how == SelectHow::Only {
+        selected.clicked = Some((at, next));
+    }
     select(world, &scene, next.into_iter().collect(), how);
 }
 

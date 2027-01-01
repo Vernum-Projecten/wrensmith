@@ -35,6 +35,26 @@ fn a_line_says_why_nobody_can_see_a_thing_and_repairs_it(cx: &mut TestAppContext
     assert_eq!(fs::read_to_string(&file).unwrap(), hidden);
 }
 
+/// What another scene says is not in this file, so there is nothing to take away.
+#[gpui_kit::test]
+fn a_thing_from_another_scene_shows_too(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hidden.bsn"]);
+    let file = folder.join("assets/hidden.bsn");
+    write(&file, ":\"tree.bsn\" #Hut\n").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("hidden.bsn", window, cx);
+    wait_for("the picture", cx, draws("hidden.bsn"));
+    click("view", cx);
+    click("repair-unseen", cx);
+    wait_words("hidden.bsn, Not saved yet", cx);
+    act(window, "scene::Save", cx);
+    wait_without("hidden.bsn, Not saved yet", cx);
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("Visibility::Inherited"), "{text}");
+}
+
 /// Both values are of one model, so they change together.
 #[gpui_kit::test]
 fn another_model_comes_in_place_of_a_missing_one(cx: &mut TestAppContext) {
