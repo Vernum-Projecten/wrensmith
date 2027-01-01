@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::SharedString;
 use wrensmith_project::create::Created;
-use wrensmith_project::look::{FileProblemKind, Game, Look, Support, look_while};
+use wrensmith_project::look::{FileProblem, FileProblemKind, Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 use wrensmith_project::trust::{
     AskBecause, GitTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
@@ -127,32 +127,41 @@ pub(super) fn look(
         Ok(look) => look?,
         Err(error) => return Some(Err(missing(folder, &error))),
     };
-    let games = match &look.found {
+    Some(games(&look, folder, game).map(|games| Looked { look, games }))
+}
+
+/// Returns the games to choose from, or why none can open. `last` is the game that was open the last time.
+pub(super) fn games(look: &Look, folder: &Path, last: Option<&str>) -> Result<Vec<Game>, Refusal> {
+    use look::Found;
+    let is_last = |one: &&Game| Some(one.name.raw().as_str()) == last;
+    // The last game is possibly in the file that nobody could read, and then another one is no guess for it.
+    let hides_last = look.unread.as_ref().filter(|_| last.is_some());
+    Err(match &look.found {
         // The game can be in what nobody saw, and so can another one.
-        look::Found::NoGame(_) | look::Found::Game(_) | look::Found::Several(_) if look.late => {
-            return Some(Err(Refusal::TookTooLong));
+        Found::NoGame(_) | Found::Unread(_) | Found::Game(_) | Found::Several(_) if look.late => {
+            Refusal::TookTooLong
         }
-        look::Found::NoGame(_) if look.incomplete => return Some(Err(Refusal::TooMuch)),
-        look::Found::Game(game) => vec![Game::clone(game)],
-        look::Found::Several(games) => {
-            let known = |one: &&Game| Some(one.name.raw().as_str()) == game;
-            match games.iter().find(known) {
-                Some(game) => vec![game.clone()],
-                None => games.clone(),
-            }
-        }
-        look::Found::NoCargoProject => return Some(Err(Refusal::NoCargoProject)),
+        Found::NoGame(_) | Found::Unread(_) if look.incomplete => Refusal::TooMuch,
+        Found::Game(game) => match hides_last {
+            Some(problem) if !is_last(&&**game) => Refusal::of_a_manifest(problem.clone()),
+            _ => return Ok(vec![Game::clone(game)]),
+        },
+        Found::Several(games) => match (games.iter().find(is_last), hides_last) {
+            (Some(game), _) => return Ok(vec![game.clone()]),
+            (None, Some(problem)) => Refusal::of_a_manifest(problem.clone()),
+            (None, None) => return Ok(games.clone()),
+        },
+        Found::NoCargoProject => Refusal::NoCargoProject,
         // Without rights in the folder nothing in it can be repaired.
-        look::Found::Broken(FileProblemKind::Unreadable(_)) if is_closed(folder) => {
-            return Some(Err(Refusal::NoAccess));
-        }
-        look::Found::Broken(kind) => return Some(Err(Refusal::Broken(kind.clone()))),
-        look::Found::PartOf { workspace } => {
-            return Some(Err(Refusal::PartOf(workspace.clone())));
-        }
-        look::Found::NoGame(why) => return Some(Err(Refusal::NoGame(*why))),
-    };
-    Some(Ok(Looked { look, games }))
+        Found::Broken(FileProblemKind::Unreadable(_)) if is_closed(folder) => Refusal::NoAccess,
+        Found::Broken(kind) => Refusal::of_a_manifest(FileProblem {
+            file: PathBuf::from("Cargo.toml").into(),
+            kind: kind.clone(),
+        }),
+        Found::Unread(problem) => Refusal::of_a_manifest(problem.clone()),
+        Found::PartOf { workspace } => Refusal::PartOf(workspace.clone()),
+        Found::NoGame(why) => Refusal::NoGame(*why),
+    })
 }
 
 /// Whether the system lets the app see nothing of a folder.

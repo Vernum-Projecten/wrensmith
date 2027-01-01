@@ -28,6 +28,8 @@ pub struct Look {
     pub incomplete: bool,
     /// Whether it is incomplete because the time was over. Another look with more time can say something else.
     pub late: bool,
+    /// The first `Cargo.toml` of a package that could not be used. A game can be there that nobody saw.
+    pub unread: Option<FileProblem>,
     /// The folders of its packages, from the folder of the project.
     pub(crate) packages: Vec<PathBuf>,
     /// The folder that was there before the look. It holds the folder, so that no other one is taken for it.
@@ -46,6 +48,8 @@ pub enum Found {
         /// The folder of the workspace.
         workspace: Foreign<PathBuf>,
     },
+    /// No game was found, and the `Cargo.toml` of this package could not be used. So it can be there.
+    Unread(FileProblem),
     /// It is a Cargo project without a game.
     NoGame(NoGame),
     /// One package is the game.
@@ -137,6 +141,7 @@ pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
         problems: Vec::new(),
         incomplete: false,
         late: false,
+        unread: None,
         packages: Vec::new(),
     };
     let workspace = match read::toml(&look.root, Path::new(MANIFEST), WRITTEN) {
@@ -161,6 +166,7 @@ pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
         None => choose(&look.root, &workspace, &members, &mut look.problems, budget),
     };
     look.problems.extend(members.problems);
+    look.unread = members.unread;
     look.incomplete = budget.is_spent();
     look.code.incomplete = look.incomplete;
     look.late = budget.is_late();
@@ -216,6 +222,7 @@ fn choose(
             games.push(game);
             Found::Several(games)
         }
+        (None, _) if let Some(problem) = &members.unread => Found::Unread(problem.clone()),
         (None, _) if without_program => Found::NoGame(NoGame::WithoutProgram),
         (None, _) => Found::NoGame(NoGame::WithoutBevy),
     }

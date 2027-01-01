@@ -19,11 +19,11 @@ use crate::stand_in::{StandIn, ready};
 const NOT_TRUSTED: &str = "Wrensmith draws its scenes when you trust it";
 
 /// Where the list stands. Only the test of a broken one writes there.
-fn list(desk: &Desk) -> PathBuf {
+pub(crate) fn list(desk: &Desk) -> PathBuf {
     desk.folders().unwrap().data().join("open-again.json")
 }
 
-fn begin(desk: &mut Desk, cx: &mut TestAppContext) {
+pub(crate) fn begin(desk: &mut Desk, cx: &mut TestAppContext) {
     desk.updater = Some(Arc::new(StandIn::new(ready())).updater());
     start(desk, cx);
 }
@@ -143,6 +143,31 @@ fn another_folder_in_the_place_asks_and_one_that_is_gone_says_so(cx: &mut TestAp
     fs::rename(&folder, folder.with_file_name("moved-too")).unwrap();
     begin(&mut desk, cx);
     wait_words("The folder is gone", cx);
+    cx.quit();
+}
+
+/// The one that is gone comes first here, and the other one opens all the same.
+#[gpui_kit::test]
+fn a_project_that_is_gone_keeps_no_other_one_closed(cx: &mut TestAppContext) {
+    let (mut desk, folder) = prepare(&[]);
+    let other = desk.game("stranger", MAIN).unwrap();
+    begin(&mut desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_work("The game is built", cx);
+    let last = open_only(&other, window, cx);
+    activate(last, cx);
+    let button = center("update", last, cx);
+    click_at(last, button, cx);
+    let mut next = restart_now(&desk, cx);
+    let text = fs::read_to_string(list(&desk)).unwrap();
+    assert!(text.find("herd") < text.find("stranger"), "{text}");
+    let cx = &mut next;
+    fs::rename(&folder, folder.with_file_name("moved")).unwrap();
+    begin(&mut desk, cx);
+    wait_words("The folder is gone", cx);
+    click("cancel", cx);
+    wait_id("ask-about-trust", cx);
+    assert!(open_projects(&desk, cx).contains(&Some(shown(&desk, &other))));
     cx.quit();
 }
 

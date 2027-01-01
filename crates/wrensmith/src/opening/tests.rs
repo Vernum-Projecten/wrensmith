@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, mpsc};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, VisualTestContext};
 
+use wrensmith_project::look::{FileProblem, FileProblemKind, Game, Look, look_while};
 use wrensmith_project::trust::{OwnFolders, ProgramSetting, SettingKind, TrustFile, TrustQuestion};
 use wrensmith_project::{Build, Folders, Foreign};
 
@@ -176,6 +178,48 @@ fn looked(folder: &Path) -> Looked {
     look::look(folder, None, Duration::MAX, &goes_on)
         .unwrap()
         .unwrap()
+}
+
+/// A mistake in another package is only the reason when nothing else can be.
+#[test]
+fn a_broken_package_is_the_reason_only_when_it_can_be() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let file = folder.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let package = |name: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n[dependencies]\nbevy = \"0.20\"\n"
+        )
+    };
+    write("Cargo.toml", "[workspace]\nmembers = [\"*\"]\n");
+    write("herd/Cargo.toml", "[package\n");
+    let look = || {
+        look_while(folder.path(), Duration::MAX, &|| true)
+            .unwrap()
+            .unwrap()
+    };
+    let games = |look: &Look, last| look::games(look, folder.path(), last);
+    let is_named = |answer: &Result<Vec<Game>, Refusal>| matches!(answer, Err(Refusal::Broken(_)));
+
+    let mut none = look();
+    assert!(is_named(&games(&none, None)));
+    none.incomplete = true;
+    assert!(matches!(games(&none, None), Err(Refusal::TooMuch)));
+    none.late = true;
+    assert!(matches!(games(&none, None), Err(Refusal::TookTooLong)));
+
+    // The game of the last time does not become another one without a word.
+    for other in ["farm", "town"] {
+        write(&format!("{other}/Cargo.toml"), &package(other));
+        write(&format!("{other}/src/main.rs"), "fn main() {}");
+        let some = look();
+        assert!(is_named(&games(&some, Some("herd"))), "{other}");
+        assert_eq!(games(&some, Some(other)).unwrap().len(), 1);
+        assert!(games(&some, None).is_ok());
+    }
 }
 
 /// A question about Git in which the look reached none of its files.
@@ -424,4 +468,63 @@ fn a_dialog_for_a_folder_from_outside_comes_to_the_front(cx: &mut TestAppContext
     cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
     lets_it_show(cx);
     assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+}
+
+/// A virus scanner can hold a file for a moment. Then the project is not one without Bevy.
+#[gpui_kit::test]
+fn a_file_that_cannot_be_read_is_named_with_the_reason(cx: &mut TestAppContext) {
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let problem = |file: &str, kind| {
+        let file = PathBuf::from(file).into();
+        Refusal::of_a_manifest(FileProblem { file, kind })
+    };
+    let syntax = || FileProblemKind::Syntax {
+        line: 2,
+        message: "a mistake".into(),
+    };
+    for (refusal, says) in [
+        (
+            problem(
+                "rules/Cargo.toml",
+                FileProblemKind::Unreadable(ErrorKind::ResourceBusy),
+            ),
+            ["could not read a file of", "another program has it open"],
+        ),
+        (
+            problem(
+                "Cargo.toml",
+                FileProblemKind::Unreadable(ErrorKind::PermissionDenied),
+            ),
+            [
+                "could not read a file of",
+                "Cargo.toml: it cannot be read (permission denied)",
+            ],
+        ),
+        (
+            problem("rules/Cargo.toml", syntax()),
+            ["A Cargo.toml in", "mistake in line 2"],
+        ),
+        (
+            problem("Cargo.toml", syntax()),
+            ["The Cargo.toml of", "look again: mistake in line 2"],
+        ),
+    ] {
+        cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
+        cx.update(the).update(cx, |opening, cx| {
+            let number = opening.now.as_ref().unwrap().number;
+            opening.show(number, Stage::Refused(refusal), cx);
+        });
+        settle(cx);
+        assert_eq!(dialogs(window, cx), 1);
+        let words = cx.update_window(window, |_, window, _| window.debug_a11y_tree_json());
+        let words = words.unwrap().unwrap();
+        for said in says.into_iter().chain(["Look again"]) {
+            assert!(words.contains(said), "{said}: {words}");
+        }
+        assert!(!words.contains("does not use Bevy"), "{words}");
+        click("cancel", window, cx);
+    }
 }

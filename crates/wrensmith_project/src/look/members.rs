@@ -31,6 +31,8 @@ pub(super) struct Members {
     /// Folders outside the project that it uses, as it names them.
     pub(super) outside: Vec<PathBuf>,
     pub(super) problems: Vec<FileProblem>,
+    /// The first file that could not be used and that Cargo would read.
+    pub(super) unread: Option<FileProblem>,
 }
 
 /// Finds the packages of a workspace and every local package that they use.
@@ -39,6 +41,8 @@ pub(super) fn find(root: &ProjectRoot, workspace: &Manifest, budget: &Budget<'_>
     let listed = workspace.workspace_list("members");
     let named = folders_of(&listed);
     let excluded = folders_of(&workspace.workspace_list("exclude"));
+    let is_excluded =
+        |folder: &Path| starts_with_one(folder, &excluded) && !starts_with_one(folder, &named);
     let mut waiting: VecDeque<(PathBuf, Reason)> = VecDeque::new();
     if workspace.name().is_some() {
         waiting.push_back((PathBuf::new(), Reason::Opened));
@@ -83,10 +87,17 @@ pub(super) fn find(root: &ProjectRoot, workspace: &Manifest, budget: &Budget<'_>
                 continue;
             }
             Err(kind) => {
-                found.problems.push(FileProblem {
+                let problem = FileProblem {
                     file: file.into(),
                     kind,
-                });
+                };
+                // What leads out of the project was no file to read, and Cargo builds nothing of an excluded folder.
+                let counts = problem.kind != FileProblemKind::Outside
+                    && (reason == Reason::Used || !is_excluded(&folder));
+                if counts {
+                    found.unread.get_or_insert_with(|| problem.clone());
+                }
+                found.problems.push(problem);
                 continue;
             }
         };
@@ -98,8 +109,8 @@ pub(super) fn find(root: &ProjectRoot, workspace: &Manifest, budget: &Budget<'_>
             };
             follow(from, &dependency.source, &mut waiting, &mut found);
         }
-        let is_excluded = starts_with_one(&folder, &excluded) && !starts_with_one(&folder, &named);
-        let belongs = reason == Reason::Opened || (workspace.is_workspace() && !is_excluded);
+        let belongs =
+            reason == Reason::Opened || (workspace.is_workspace() && !is_excluded(&folder));
         found.packages.insert(folder, Member { manifest, belongs });
     }
     found.outside.sort();
