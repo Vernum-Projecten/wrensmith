@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
@@ -15,7 +15,8 @@ use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
 use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
 use crate::closing::{Closing, Writes};
-use crate::project::{Asker, Opening, ProjectNumber, Unsaved};
+use crate::drag::END;
+use crate::project::{Asker, Opening, ProjectNumber, Unsaved, UnsavedScene};
 use crate::questions::{Order, Wish};
 use crate::room::Room;
 
@@ -50,6 +51,8 @@ pub enum News {
     /// [`ProjectNews::dragged`](crate::ProjectNews::dragged) has something new. This comes once until somebody
     /// looks.
     Dragged,
+    /// The scene did not take what the person dragged, so the things are back. [`News::DragOver`] comes after it.
+    DragRefused(DeskError),
     /// The drag is over. Its edit came before this, when there is one.
     DragOver,
     /// The engine did not take the scene in front. It runs, so the scene is the likely reason. The scene is
@@ -84,6 +87,7 @@ pub(crate) enum Message {
         with_copies: bool,
     },
     LetGo(ProjectNumber, InputNumber),
+    ListUnsaved(ProjectNumber, Reply<Vec<UnsavedScene>>),
     /// Something is done on another thread.
     LookRound,
     Close(Writes),
@@ -254,6 +258,7 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
                     with_copies,
                 }) => room.drag_begins(project, press, with_copies),
                 Ok(Message::LetGo(project, press)) => room.drag_let_go(project, press),
+                Ok(Message::ListUnsaved(project, reply)) => room.list_unsaved(project, reply),
                 Ok(Message::LookRound) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Close(writes)) => return finish(room, inbox, writes),
                 // Whoever holds the other end sends the message above first.
@@ -277,6 +282,7 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
 /// Does the last things before the thread ends.
 fn finish(mut room: Room, inbox: &mpsc::Receiver<Message>, writes: Writes) {
     room.questions.is_the_end = true;
+    room.questions.until_the_end = Instant::now().checked_add(END);
     room.work();
     // Somebody asked before this, for example for a save.
     while room.waits_for_a_drag() || room.questions.are_left() {

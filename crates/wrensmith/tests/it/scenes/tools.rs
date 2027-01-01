@@ -26,7 +26,7 @@ fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHan
     (desk, folder.join("assets").join(scene), window)
 }
 
-fn is_chosen(tool: &'static str) -> impl Fn(&Window) -> bool {
+pub(crate) fn is_chosen(tool: &'static str) -> impl Fn(&Window) -> bool {
     move |window| {
         let tools = window.find_all(tool);
         tools.iter().any(|tool| tool.selected() == Some(true))
@@ -98,7 +98,7 @@ fn a_flat_scene_has_no_tools(cx: &mut TestAppContext) {
 }
 
 /// Takes the thing in the middle of the view and moves it, and does not let go.
-fn begin_a_drag(
+pub(crate) fn begin_a_drag(
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) -> gpui_kit::Point<gpui_kit::Pixels> {
@@ -119,7 +119,7 @@ fn let_go(at: gpui_kit::Point<gpui_kit::Pixels>, window: AnyWindowHandle, cx: &m
     );
 }
 
-fn can_undo(window: &Window) -> bool {
+pub(crate) fn can_undo(window: &Window) -> bool {
     window
         .find_all("bar-undo")
         .iter()
@@ -224,6 +224,8 @@ fn the_arrows_take_a_step_with_each_tool(cx: &mut TestAppContext) {
         ("w", "left", "translation"),
         ("e", "pageup", "rotation"),
         ("r", "down", "scale"),
+        // All sides at once need no tool.
+        ("q", "shift-pageup", "scale"),
     ] {
         press(window, tool, cx);
         press(window, key, cx);
@@ -268,6 +270,19 @@ fn a_flight_that_ends_before_its_key_goes_up_takes_no_tool(cx: &mut TestAppConte
     wait_for("turn", cx, is_chosen("turn"));
 }
 
+/// It can work later, so the person has to hear it.
+#[gpui_kit::test]
+fn a_step_that_a_busy_view_does_not_take_says_so(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open_in("stuck.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    click("view", cx);
+    wait_for("the edit", cx, can_undo);
+    press(window, "right", cx);
+    wait_words("Nothing was changed", cx);
+    wait_words("The 3D view was too busy", cx);
+}
+
 #[gpui_kit::test]
 fn an_arrow_that_stays_down_is_one_step_of_undo(cx: &mut TestAppContext) {
     let (_desk, file, window) = open_in("island.bsn", cx);
@@ -296,4 +311,169 @@ fn an_arrow_that_stays_down_is_one_step_of_undo(cx: &mut TestAppContext) {
     press(window, keys("cmd-z", "ctrl-z"), cx);
     wait_words(NOT_SAVED, cx);
     assert_eq!(save(&file, window, cx), before);
+}
+
+/// The place of this thing has no names, so nobody can write a new one.
+#[gpui_kit::test]
+fn an_edit_that_does_not_work_says_why(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["second.bsn"]);
+    let odd = "#Hut bevy_transform::components::transform::Transform(1)\n";
+    write(&folder.join("assets/island.bsn"), odd).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = begin_a_drag(window, cx);
+    wait_for("the drag", cx, can_undo);
+    let_go(at, window, cx);
+    wait_words("Nothing was changed", cx);
+    let why =
+        "The file of the scene writes this value in another form, so Wrensmith cannot change it.";
+    wait_words(why, cx);
+    // A step with the keys says it in the same way.
+    click("close-message", cx);
+    wait_without(why, cx);
+    press(window, "right", cx);
+    wait_words(why, cx);
+    // It goes as soon as something works.
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "scene:assets/second.bsn" }),
+        cx,
+    );
+    wait_for("the picture", cx, draws("second.bsn"));
+    click("view", cx);
+    press(window, "w", cx);
+    press(window, "right", cx);
+    wait_without(why, cx);
+}
+
+/// Nobody hears a key go up after a command from a menu.
+#[gpui_kit::test]
+fn each_step_from_a_menu_is_one_step_of_undo(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    click("view", cx);
+    wait_words(NOT_SAVED, cx);
+    act(window, "scene::StepX", cx);
+    act(window, "scene::StepX", cx);
+    wait_so("both steps", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        fs::read_to_string(&file).unwrap().contains("x: 12.0")
+    });
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(NOT_SAVED, cx);
+    assert!(save(&file, window, cx).contains("x: 11.0"));
+}
+
+#[gpui_kit::test]
+fn a_drag_goes_in_steps_while_the_key_is_down(cx: &mut TestAppContext) {
+    let held = cx.update(|cx| Modifiers::secondary_key(cx));
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    for (modifiers, x) in [(held, "4.5"), (Modifiers::default(), "5.0")] {
+        let at = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_down(at, MouseButton::Left, modifiers);
+        person.simulate_mouse_move(at + point(px(30.), px(0.)), MouseButton::Left, modifiers);
+        person.simulate_mouse_up(at, MouseButton::Left, modifiers);
+        wait_words(NOT_SAVED, cx);
+        let text = save(&file, window, cx);
+        assert!(text.contains(&format!("x: {x}")), "{text}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_handles_follow_the_axes_that_a_person_chose(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Axes of the handles: World", cx);
+    act(window, "scene::OwnAxes", cx);
+    wait_words("Axes of the handles: Own", cx);
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_words("Axes of the handles: Own", cx);
+    act(window, "scene::WorldAxes", cx);
+    wait_words("Axes of the handles: World", cx);
+}
+
+#[gpui_kit::test]
+fn a_drag_with_shift_moves_a_copy_in_one_step(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    let before = save(&file, window, cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let (to, shift) = (at + point(px(30.), px(0.)), Modifiers::shift());
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(at, MouseButton::Left, shift);
+    person.simulate_mouse_move(to, MouseButton::Left, shift);
+    wait_for("the drag", cx, can_undo);
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(to, MouseButton::Left, shift);
+    wait_so("the copy", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(&file).unwrap();
+        text.matches("#Hut").count() == 2 && text.matches("x: 5.0").count() == 1
+    });
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(NOT_SAVED, cx);
+    assert_eq!(save(&file, window, cx), before);
+    wait_for("no more steps", cx, |window| !can_undo(window));
+}
+
+/// A flat scene has no tools, and a person gets lost there too.
+#[gpui_kit::test]
+fn the_camera_goes_to_the_selection_also_in_a_flat_scene(cx: &mut TestAppContext) {
+    let (desk, window) = open("flat.bsn", cx);
+    let went = |to: &str| {
+        let camera = fs::read_to_string(desk.path("programs/camera"));
+        camera.is_ok_and(|went| went == to)
+    };
+    press(window, "f", cx);
+    wait_so("the whole scene", cx, |_| went("Selection 0"));
+    click("view", cx);
+    press(window, "f", cx);
+    wait_so("the selected thing", cx, |_| went("Selection 1"));
+    assert!(!inputs(&desk).contains("Sign('f')"));
+}
+
+#[gpui_kit::test]
+fn snap_stays_on_and_the_key_does_the_opposite(cx: &mut TestAppContext) {
+    let held = cx.update(|cx| Modifiers::secondary_key(cx));
+    let (desk, file, window) = open_in("island.bsn", cx);
+    wait_words("Steps for moving: 0.5 m", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let step = serde_json::json!({ "of": "distance", "number": 25 });
+    act_with(window, "scene::UseStep", step, cx);
+    wait_words("Steps for moving: 0.25 m", cx);
+    wait_for("snap", cx, is_chosen("steps"));
+    // The next engine still has it.
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, draws("island.bsn"));
+    for (modifiers, x) in [(Modifiers::default(), "4.5"), (held, "5.0")] {
+        let at = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_down(at, MouseButton::Left, modifiers);
+        person.simulate_mouse_move(at + point(px(30.), px(0.)), MouseButton::Left, modifiers);
+        person.simulate_mouse_up(at, MouseButton::Left, modifiers);
+        wait_words(NOT_SAVED, cx);
+        let text = save(&file, window, cx);
+        assert!(text.contains(&format!("x: {x}")), "{text}");
+    }
+    wait_words("Steps for moving: 0.25 m", cx);
+    act(window, "scene::ToggleSnapping", cx);
+    wait_for("no snap", cx, |window| !is_chosen("steps")(window));
+    // The next start of the app has it too.
+    let own = desk.folders().unwrap().settings().join("settings.toml");
+    let kept = "snap = { on = false, centimetres = 25, degrees = 15, percent = 10 }";
+    wait_so("the saved choice", cx, |_| {
+        fs::read_to_string(&own).is_ok_and(|text| text.contains(kept))
+    });
 }

@@ -4,10 +4,14 @@
 //! The tools of the engine that stands in. Each click selects the first thing of the scene. Each drag and each step with one of them changes the first thing of the scene, and
 //! [`Hand::place`] says how.
 
+use std::thread;
+use std::time::Duration;
+
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
-    PathInProject, Selection, ThingAt, ThingMove, ThingNumber, ViewChange, ViewState,
+    Asked, Button, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces, HandleTool, Input,
+    InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt, ThingMove,
+    ThingNumber, ViewChange, ViewState,
 };
 
 /// The thing that each click selects.
@@ -16,6 +20,8 @@ const FIRST: ThingNumber = ThingNumber(1);
 #[derive(Default)]
 pub(crate) struct Hand {
     scene: Option<PathInProject>,
+    /// How many things are selected.
+    selected: usize,
     state: ViewState,
     press: InputNumber,
     is_held: bool,
@@ -25,7 +31,11 @@ pub(crate) struct Hand {
     told: u8,
     /// How many steps the app asked for.
     steps: u8,
-    asked: Option<(InputNumber, Reply<FollowDrag>)>,
+    asked: Option<(FollowDrag, Reply<FollowDrag>)>,
+    /// Each `Select` of a scene with "gap" in its name, until the next click.
+    unanswered: Vec<(Selection, Reply<Select>)>,
+    /// Each step in a scene with "stuck" in its name, which never gets an answer.
+    stuck: Vec<Reply<FindPlaces>>,
 }
 
 impl Hand {
@@ -50,12 +60,48 @@ impl Hand {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
                 for change in &question.changes {
-                    if let ViewChange::Tool(tool) = change {
-                        self.state.tool = *tool;
+                    match change {
+                        ViewChange::Tool(tool) => self.state.tool = *tool,
+                        ViewChange::Space(space) => self.state.space = *space,
+                        ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
+                        ViewChange::Steps(steps) => self.state.steps = *steps,
+                        _ => {}
                     }
                 }
                 self.tell(None, link)?;
                 reply.give(self.state);
+            }
+            FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                // A test reads where the camera went, and with how many things selected.
+                if let Ok(program) = std::env::current_exe() {
+                    let to = format!("{:?} {}", question.to, self.selected);
+                    drop(std::fs::write(program.with_file_name("camera"), to));
+                }
+                reply.give(self.state);
+            }
+            FromApp::Asked(Asked::Select(question, reply)) => {
+                if let Ok(program) = std::env::current_exe() {
+                    let what = format!("{:?}", question.what);
+                    drop(super::add_line(&program, "selected", &what));
+                }
+                if let SelectWhat::Things(things) = question.what {
+                    if question.scene.as_str().contains("late") {
+                        thread::sleep(Duration::from_millis(300));
+                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                        link.tell(Event::SelectionChanged { scene, selection })?;
+                    } else if question.scene.as_str().contains("gap") {
+                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                        link.tell(Event::SelectionChanged { scene, selection })?;
+                        self.unanswered.push((Selection::new(things), reply));
+                        return Ok(None);
+                    }
+                    reply.give(Selection::new(things));
+                }
+            }
+            FromApp::Asked(Asked::FindPlaces(question, reply))
+                if question.scene.as_str().contains("stuck") =>
+            {
+                self.stuck.push(reply);
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);
@@ -63,8 +109,19 @@ impl Hand {
                 found.places.push(self.after_a_step(question.by));
                 reply.give(found);
             }
+            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
+                let places = question.things.into_iter().map(|thing| ThingAt {
+                    thing,
+                    translation: Some([5.0, 0.0, 0.0]),
+                    rotation: None,
+                    scale: None,
+                });
+                let mut found = FoundPlaces::default();
+                found.places.extend(places);
+                reply.give(found);
+            }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
-                self.asked = Some((question.press, reply));
+                self.asked = Some((question, reply));
                 self.answer();
             }
             FromApp::Input { number, input } => {
@@ -77,8 +134,12 @@ impl Hand {
                     }
                 ) && let Some(scene) = self.scene.clone()
                 {
+                    self.selected = 1;
                     let selection = Selection::new(vec![FIRST]);
                     link.tell(Event::SelectionChanged { scene, selection })?;
+                    for (selection, reply) in self.unanswered.drain(..) {
+                        reply.give(selection);
+                    }
                 }
                 return Ok(Some(FromApp::Input { number, input }));
             }
@@ -112,13 +173,20 @@ impl Hand {
 
     /// Answers when something is new.
     fn answer(&mut self) {
-        let Some((press, reply)) = self.asked.take() else {
+        let Some((question, reply)) = self.asked.take() else {
             return;
         };
-        let places = vec![self.place()];
+        let copy = question.copies.iter().flatten().next().copied();
+        let mut place = self.place();
+        place.thing = copy.unwrap_or(FIRST);
+        let places = vec![place];
         let has_handles = self.state.tool != HandleTool::Select;
-        if press != self.press || self.is_called_off || !has_handles {
+        if question.press != self.press || self.is_called_off || !has_handles {
             reply.give(Dragged::Nothing {});
+        } else if question.with_copies && copy.is_none() && self.moves > 0 {
+            reply.give(Dragged::Copy {
+                things: vec![FIRST],
+            });
         } else if !self.is_held {
             reply.give(if self.moves > 0 {
                 Dragged::LetGo { places }
@@ -129,7 +197,7 @@ impl Hand {
             self.told = self.moves;
             reply.give(Dragged::To { places });
         } else {
-            self.asked = Some((press, reply));
+            self.asked = Some((question, reply));
         }
     }
 
@@ -144,12 +212,13 @@ impl Hand {
         }
     }
 
-    /// Moves 5 along X, turns half around Y, or makes it twice as high.
+    /// Moves 5 along X, or 4.5 in steps, turns half around Y, or makes it twice as high.
     fn place(&self) -> ThingAt {
         let tool = self.state.tool;
+        let x = if self.state.snaps { 4.5 } else { 5.0 };
         ThingAt {
             thing: FIRST,
-            translation: (tool == HandleTool::Move).then_some([5.0, 0.0, 0.0]),
+            translation: (tool == HandleTool::Move).then_some([x, 0.0, 0.0]),
             rotation: (tool == HandleTool::Turn).then_some([0.0, 1.0, 0.0, 0.0]),
             scale: (tool == HandleTool::Scale).then_some([1.0, 2.0, 1.0]),
         }

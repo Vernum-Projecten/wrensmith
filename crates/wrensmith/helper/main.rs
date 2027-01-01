@@ -23,8 +23,7 @@ use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
     Asked, CameraStand, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject,
-    PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, SelectWhat, Selection, Text,
-    ViewState,
+    PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, Text, ViewState,
 };
 
 use hand::Hand;
@@ -104,12 +103,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
-            FromApp::Asked(Asked::Select(question, reply)) => {
-                add_line(&program, "selected", &format!("{:?}", question.what))?;
-                if let SelectWhat::Things(things) = question.what {
-                    reply.give(Selection::new(things));
-                }
-            }
             FromApp::Asked(Asked::End(_, reply)) => {
                 reply.give(Done::new());
                 break;

@@ -27,7 +27,7 @@ pub(crate) use colours::{darker, lighter};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
 pub(crate) use preview::{end_drag, news, note_press};
-pub(crate) use shift::{Aside, Group, Shift};
+pub(crate) use shift::{Aside, Group, Shift, places_in};
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ToolsPlugin;

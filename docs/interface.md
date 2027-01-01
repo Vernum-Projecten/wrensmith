@@ -163,7 +163,7 @@ While there is no picture, a card in the tab says why:
 | The graphics card did not open five times in a row, or its driver refused a shader and no scene was open | That reason, and "Start it again". No scene is closed or counted for it |
 | Its driver refused a shader five times in a row with this scene, or three times after a minute of work | That reason. The scene stays closed until "Open it again", and the others open |
 | The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
-| Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
+| Nothing stands in the scene | That it is empty, and "Add something" |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
@@ -181,11 +181,44 @@ Save, Undo and Redo are in the menus, in the bar at the top, and on their usual 
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
 fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. A file that is no scene any more has that button too.
+writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
+too. "Save all" in the File menu writes every open
+scene with unsaved work, also one without a tab.
+
+A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
+count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
+version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
+only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
+gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
+other. When the system ends the app, such as at a shutdown, nothing asks, and the work comes back at the next start.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
 that work.
+
+The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
+things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
+way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
+a double click or the right-click menu changes a name. `Enter` or a click elsewhere keeps the new name, and `Escape` the
+old one. `Delete` removes what is chosen, with everything in it.
+
+Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
+same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.
+While the view is busy, such a move or a step with an arrow key waits up to ten seconds, and then a message says that
+nothing was changed.
+So without the view such a move stays undone, and the panel gives the reason below the tree. It also says there when a
+thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
+step of undo.
+
+The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
+it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
+Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
+apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
+
+Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
+comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
+scene. Other programs see the text of the copied things. When you open a scene, its tree comes before the other tabs
+beside it.
 
 A bar over the picture has the tools, in the corner where a line begins: Select, Move, Turn and Scale.
 `Q`, `W`, `E` and `R` choose them while the view has the focus, and the command palette has them too. While a
@@ -193,9 +226,23 @@ button of the mouse is down, the same keys fly the camera. With Select a click o
 handles at what is selected. The engine has the last word about the tool, and a new engine gets the same one. A
 flat scene has no handles, so it has no bar.
 
-The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse, on the axes of the world: half a
+The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse: half a
 metre, 15 degrees or a tenth of the size for each press, and each press is one step of undo. Left and right are the X
-axis, up and down the Z axis, and the page keys the Y axis. Scaling follows the axes of the thing.
+axis, up and down the Z axis, and the page keys the Y axis. Scaling always follows the axes of the thing.
+`Shift` with the page keys makes the selection larger or smaller on all sides.
+
+`F` brings the camera to the selection. Without one it shows the whole scene, so nobody gets lost. The View menu has it
+too.
+
+Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
+lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
+
+The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
+thing that was selected last. The Edit menu has both choices too.
+
+When a scene does not take an edit, a message in the corner says "Nothing was changed" with the reason, and the things in
+the view go back. A panel with a place of its own, such as a field of the inspector, says the reason there.
 
 A drag of a handle goes on outside the window. It is one step of undo, and nothing of it is in the scene before
 the person lets go. `Escape` and undo both take a drag back while it goes on.
@@ -209,6 +256,7 @@ same.
 | `Shift` and click | Adds a thing to the selection, or takes it out |
 | Drag | Draws a box. Everything with its middle in the box is selected, also what stands behind something |
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
+| `Control` while you drag a handle, `Command` on a Mac | Goes in steps, or freely while Snap is on |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
 | Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
@@ -307,11 +355,13 @@ bottom.
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
   them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
   and a tool for tiles takes the place of terrain.
-- **The add window** has groups at the left and pictures at the right. It keeps its size,
-  however much there is to add. Typing turns it into one list of matches.
-  Today it is that list, with a heading for each group: eight shapes, three lights and a camera for a scene in 3D. Enter
-  puts the thing where the middle of the view meets the ground, and selects it. The groups with pictures come with the
-  things from the project.
+- **The add window** opens with groups at the left and pictures at the right. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
+  The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
+  scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
+  is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
+  and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
+  button that opens the list.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a

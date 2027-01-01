@@ -17,10 +17,12 @@ use gpui_kit::{
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
 use super::inputs::{self, Held};
-use super::{name, tools};
+use super::open::{Opened, has_work, send_typed};
+use super::unsaved::{self, Closes};
+use super::{name, things, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
-use crate::panels::documents::Document;
+use crate::panels::documents::{Document, Then};
 use crate::project::Project;
 
 /// Where the keys of the view count. A text field over it keeps its own.
@@ -54,6 +56,7 @@ impl SceneView {
         let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
+        let keys = (engine.clone(), focus.clone());
         Self {
             _changes: vec![
                 cx.observe_in(&engine, window, |this, engine, window, cx| {
@@ -81,9 +84,18 @@ impl SceneView {
                     cx.defer_in(window, Self::tell_focus);
                 }),
                 cx.on_blur(&focus, window, Self::tell_focus),
+                // A key that is for a command comes to no other listener.
+                cx.intercept_keystrokes(move |_, window, cx| {
+                    let (engine, focus) = &keys;
+                    if focus.is_focused(window) {
+                        engine.update(cx, Engine::begin_gesture);
+                    }
+                }),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
+                    let scenes = engine.read(cx).scenes().clone();
+                    send_typed(&scenes, None, cx);
                     engine.update(cx, |engine, cx| engine.close(scene, cx));
                 }),
             ],
@@ -149,6 +161,21 @@ impl Focusable for SceneView {
 }
 
 impl Document for SceneView {
+    fn is_unsaved(&self, cx: &App) -> bool {
+        let scenes = self.engine.read(cx).scenes().read(cx);
+        let is_unsaved =
+            matches!(scenes.get(&self.scene), Some(Opened::IsOpen(state)) if has_work(state));
+        is_unsaved || scenes.has_typed(&self.scene)
+    }
+
+    fn before_close(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        let (project, scene) = (self.project.clone(), self.scene.clone());
+        // The question reads this view.
+        window.defer(cx, move |window, cx| {
+            unsaved::ask(&project, Closes::Tab(scene), window, cx, then);
+        });
+    }
+
     fn set_seen(&mut self, is_seen: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_in_front = is_seen;
         if !is_seen {
@@ -183,11 +210,12 @@ impl Render for SceneView {
                 }
             },
         );
-        let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
-        let has_selection = !self.engine.read(cx).selected(&self.scene).is_empty();
+        let engine = self.engine.read(cx);
+        let has_handles = is_live && engine.tool(&self.scene).is_some();
+        let tools = has_handles.then(|| engine.tools());
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
-        let view = div()
+        let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
@@ -215,12 +243,8 @@ impl Render for SceneView {
             .w_full()
             .min_h_0()
             .relative()
-            .map(|view| match tool {
-                Some(tool) => tools::handle(view, tool, has_selection, cx),
-                None => view,
-            })
             .child(view)
-            .children(tool.map(|tool| tools::bar(tool, cx)));
+            .children(tools.map(|now| tools::bar(now, &self.focus, cx)));
         v_flex()
             .relative()
             .size_full()

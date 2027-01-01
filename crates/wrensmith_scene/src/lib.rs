@@ -29,4 +29,4 @@ pub use handover::Handover;
 pub use history::{
     CommandError, Done, FoundValues, InTheWay, OpenScene, ReadAgainError, StepId, StepView,
 };
-pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound};
+pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound, is_name};

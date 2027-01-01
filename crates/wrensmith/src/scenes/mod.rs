@@ -13,6 +13,7 @@
 //! - `add`: the window with what a person can put into a scene
 //! - `commands`: saving, undo and redo
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
+//! - `unsaved`: the question before unsaved work goes
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
@@ -25,7 +26,9 @@ mod list;
 mod look;
 pub(crate) mod open;
 pub(crate) mod reasons;
+pub(crate) mod things;
 pub(crate) mod tools;
+pub(crate) mod unsaved;
 mod view;
 mod words;
 
@@ -61,7 +64,7 @@ pub(crate) fn add_panels(cx: &mut App) {
 }
 
 /// Returns the name of a scene for the screen, without its folders.
-fn name(scene: &PathInProject) -> String {
+pub(crate) fn name(scene: &PathInProject) -> String {
     let path = scene.as_str();
     Foreign::<String>::from(path.rsplit('/').next().unwrap_or(path)).to_string()
 }

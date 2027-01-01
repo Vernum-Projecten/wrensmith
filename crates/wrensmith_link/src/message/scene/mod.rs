@@ -16,14 +16,14 @@ mod text;
 mod time;
 
 pub use command::{
-    EditScene, GoToStep, Redo, SceneAuthor, SceneCommand, SceneEdit, SceneEdited, StepNumber,
-    ThingHolder, ThingNumber, ThingPlace, Undo,
+    EditScene, GoToStep, PlaceThings, Redo, SceneAuthor, SceneCommand, SceneEdit, SceneEdited,
+    StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo,
 };
 pub use content::{
-    CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, RelatedInfo, StepInfo,
-    Steps, ThingContent, ThingInfo, Things,
+    CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, ReadTree, RelatedInfo,
+    StepInfo, Steps, ThingContent, ThingInTree, ThingInfo, Things,
 };
-pub use drag::{Dragged, EndDrag, FindPlaces, FollowDrag, FoundPlaces, ThingAt};
+pub use drag::{Dragged, EndDrag, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ThingAt};
 pub use follow::{
     ChangeShown, CompleteValues, CompletedValues, ForgetScene, SceneBytes, ShowScene, ValueInside,
 };

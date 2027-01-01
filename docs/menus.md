@@ -61,18 +61,21 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Undo, Redo | `Mod+Z`, `Mod+Shift+Z` | SAV-1 | 1 |
 | Undo history | | SAV-6 | 2 |
 | Cut, Copy, Paste | System | SCN-43 | 1 |
-| Duplicate, Delete | `Mod+D` | SCN-7 | 1 |
+| Duplicate, Rename, Delete | `Mod+D`, `F2`, `Delete`. The menu bar of macOS has the last two without their keys, because a text needs those | SCN-7 | 1, in the app |
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
+| Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
+| Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
-| Snap, and its steps | | SCN-7 | 1 |
+| Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 
 ## Add
 
 What you add stands where you look, and is selected. The + in the tree "In this scene" opens a window
-with the same things in groups, with pictures and a search field. It offers what fits the scene.
+with the same things in groups, with pictures and a search field. It offers what fits the scene. The list with the
+search field is built, and the groups with pictures come in 0.3.0.
 
 | Item | For | Phase |
 | --- | --- | --- |
@@ -112,7 +115,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
-| Focus on the selection, Show everything | | SCN-13 | 1 |
+| Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
 | Lit, Unlit, Wireframe | | SCN-14 | 1 |
@@ -139,8 +142,10 @@ shows them with their keys. They come with the first panel.
 | Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
-| Select, Move, Turn or Scale in the 3D view | `Q`, `W`, `E`, `R` | SCN-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
+| Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
+| Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
+| Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
 
@@ -248,7 +253,7 @@ has "Start using Git…".
 
 ## Keys of a part
 
-These count only while the focus is in that part. They stand in no menu, and a button does the
+These count only while the focus is in that part. Most of them stand in no menu, and a button does the
 same. The name is that of the key context in the code.
 
 | Part | Keys | What they do |
@@ -262,12 +267,29 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `w` | Shows the handles that move |
 | `SceneView && !Input` | `e` | Shows the handles that turn |
 | `SceneView && !Input` | `r` | Shows the handles that scale |
+| `SceneView && !Input` | `f` | Brings the camera to the selection, or shows the whole scene |
 | `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
 | `SceneView && !Input` | `left` | The same step back on the X axis |
 | `SceneView && !Input` | `pageup` | The same step on the Y axis |
 | `SceneView && !Input` | `pagedown` | The same step back on the Y axis |
 | `SceneView && !Input` | `down` | The same step on the Z axis, which comes towards you |
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
+| `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
+| `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
+| `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
+| `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
+| `SceneTree && !Input` | `backspace` | The same |
+| `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneView && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
+| `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
+| `SceneView && !Input` | `backspace` | The same |
+| `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
+| `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
+| `SceneTree && !Input` | `alt-right` | Moves them into the one above |
+| `SceneTree && !Input` | `alt-left` | Moves them out of the thing that they are in |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 
@@ -277,12 +299,13 @@ A right-click menu holds what fits the thing under the pointer, and never an act
 exists nowhere else (SCN-23).
 
 macOS and Windows show their own menu, and on Linux GPUI Kit draws it. One list fills this menu and
-that of the button beside the thing, so the keyboard reaches the same choices.
+that of the button beside the thing, so the keyboard reaches the same choices. In the tree of a scene GPUI Kit draws the menu on every system, because its `Tree`
+opens it at the chosen row with `Shift+F10` too.
 
 | On | Items |
 | --- | --- |
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
-| A thing in the scene | Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
+| A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |

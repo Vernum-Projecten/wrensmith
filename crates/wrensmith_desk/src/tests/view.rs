@@ -270,13 +270,18 @@ fn the_end_does_not_wait_long_for_an_engine_that_hangs() -> Outcome {
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Hangs)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
-    let moved = app.begin(move_door());
+    // Several steps of a key that stays down, and a save.
+    let moved: Vec<_> = (0..4).map(|_| app.begin(move_door())).collect();
+    let saved = app.begin(SaveScene { scene: scene() });
     wait("the question", || {
         Ok(app.look(|room| room.questions.is_open()))
     })?;
     let begun = std::time::Instant::now();
     app.desk.close().wait()?;
-    assert!(moved.wait().is_err());
+    for moved in moved {
+        assert!(moved.wait().is_err());
+    }
+    saved.wait()?;
     assert!(
         begun.elapsed() < Duration::from_secs(3),
         "{:?}",
@@ -290,13 +295,13 @@ fn things_move_together_as_the_engine_says() -> Outcome {
     let text = "#Door bevy_transform::components::transform::Transform\n";
     let place = Place::with(text)?;
     let app = place.start()?;
-    let has_to_run = |answer| {
+    let is_refused = |answer, why: ReasonCode| {
         let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = answer else {
             panic!("{answer:?}");
         };
-        let code = reason.map(|reason| reason.code);
-        assert_eq!(code, Some(ReasonCode::ViewHasToRun));
+        assert_eq!(reason.map(|reason| reason.code), Some(why));
     };
+    let has_to_run = |answer| is_refused(answer, ReasonCode::ViewHasToRun);
     has_to_run(app.ask(move_door()));
     let engine = FakeEngine::start(Manner::Good)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
@@ -323,8 +328,24 @@ fn things_move_together_as_the_engine_says() -> Outcome {
 
     let engine = FakeEngine::start(Manner::Hangs)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
-    has_to_run(app.ask(move_door()));
-    app.ask(Undo { scene: scene() })?;
+    // The first one waits as long as it can, and the others with it. So a save behind them has its turn.
+    let begun = std::time::Instant::now();
+    let moved: Vec<_> = (0..4).map(|_| app.begin(move_door())).collect();
+    let saved = app.begin(SaveScene { scene: scene() });
+    for moved in moved {
+        is_refused(moved.wait(), ReasonCode::ViewTooBusy);
+    }
+    saved.wait()?;
+    assert!(
+        begun.elapsed() < Duration::from_secs(15),
+        "{:?}",
+        begun.elapsed()
+    );
+    // A later one waits for the engine again.
+    let _moved = app.begin(move_door());
+    wait("the question", || {
+        Ok(app.look(|room| room.questions.is_open()))
+    })?;
     Ok(())
 }
 

@@ -508,7 +508,7 @@ fn keys_that_a_text_field_uses_itself_are_told(cx: &mut TestAppContext) {
     start_app(around.path(), cx);
     let settings = open_page(cx);
     click_name("Change the shortcut: Larger", settings, cx);
-    press(&["alt-up"], settings, cx);
+    press(&["alt-shift-left"], settings, cx);
     assert!(says("A text field uses these keys itself", settings, cx));
     // A key that types takes the earlier press away, and there is nothing to use.
     press(&["l"], settings, cx);

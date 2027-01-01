@@ -9,8 +9,8 @@ use gpui_kit::component::input::{Redo, Undo};
 use crate::language::Text;
 use crate::menus::Item;
 use crate::project::CloseProject;
-use crate::scenes::tools;
-use crate::{panels, theme};
+use crate::scenes::{things, tools};
+use crate::{panels, scene_tree, theme};
 
 /// `is_there` says whether the part of the window with the focus can run a command.
 pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Option<Text> {
@@ -22,6 +22,12 @@ pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Opti
         return Some(Text::new("scene.no_redo"));
     }
     if let Some(why) = item.action().and_then(tools::why_not) {
+        return Some(why);
+    }
+    if let Some(why) = item.action().and_then(things::why_not) {
+        return Some(why);
+    }
+    if let Some(why) = item.action().and_then(scene_tree::commands::why_not) {
         return Some(why);
     }
     if item.is_edit() {

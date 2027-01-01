@@ -4,6 +4,7 @@
 //! What the app and agents ask, answered once and in the order of asking.
 
 mod edits;
+mod inside;
 mod looks;
 mod moving;
 mod reading;
@@ -11,6 +12,7 @@ mod words;
 
 #[cfg(test)]
 pub(crate) use edits::travel;
+pub(crate) use words::refused;
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -22,7 +24,7 @@ use wrensmith_link::message::{
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::file::{Look, SceneName, look};
-use wrensmith_scene::{Gesture, OpenScene, StepId};
+use wrensmith_scene::{Command, Gesture, OpenScene, StepId};
 
 use crate::ask::{Asked, DeskError, Reply};
 use crate::desk::Seat;
@@ -33,7 +35,8 @@ use crate::project::{Asker, Opened, ProjectNumber, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
 use edits::{Asking, Editing};
-use moving::Moving;
+use inside::Uses;
+use moving::{Moving, Wanted};
 use reading::{Read, Reading};
 
 /// Something that somebody wants, with the project that is meant.
@@ -77,6 +80,8 @@ pub(crate) enum Wish {
         gesture: u64,
         reply: Reply<bool>,
     },
+    /// Ends what the person drags, and is answered behind everything that was asked before.
+    FinishEdits(Reply<()>),
     Ask(Asked),
 }
 
@@ -89,6 +94,7 @@ impl Wish {
                 reply.is_cancelled()
             }
             Self::CallOff { reply, .. } => reply.is_cancelled(),
+            Self::FinishEdits(reply) => reply.is_cancelled(),
             Self::Ask(asked) => asked.is_cancelled(),
         }
     }
@@ -100,6 +106,7 @@ impl Wish {
                 reply.refuse(error);
             }
             Self::CallOff { reply, .. } => reply.refuse(error),
+            Self::FinishEdits(reply) => reply.refuse(error),
             Self::Ask(asked) => asked.refuse(error),
         }
     }
@@ -115,9 +122,19 @@ pub(crate) struct Questions {
     open: Option<Answering>,
     /// Whether the desk closes, and nobody waits for the person any more.
     pub(crate) is_the_end: bool,
+    /// The end waits no longer than this for the engine, whatever still wants something from it.
+    pub(crate) until_the_end: Option<Instant>,
+    /// When the engine did not say in time where things come to stand, compared with the questions.
+    engine_was_busy_at: u64,
 }
 
 impl Questions {
+    /// Whether the desk closes and has waited long enough for the engine.
+    fn has_no_time_left(&self) -> bool {
+        self.until_the_end
+            .is_some_and(|until| until <= Instant::now())
+    }
+
     /// Whether one waits for the disk or for the engine.
     #[cfg(test)]
     pub(crate) const fn is_open(&self) -> bool {
@@ -146,6 +163,8 @@ enum Answering {
     LoadScene(Reading<LoadScene, Loaded, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, SceneEdited, Look>),
     EditScene(Box<Asking>),
+    /// An edit that brings other scenes, until it is known what is in those.
+    BringScenes(Box<Reading<(PathInProject, Command), SceneEdited, ()>>),
     MoveThings(Box<Moving>),
 }
 
@@ -242,7 +261,7 @@ impl Room {
         let is_early = match &next.order.wish {
             Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
             Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
-            Wish::CallOff { .. } | Wish::Ask(_) => false,
+            Wish::CallOff { .. } | Wish::FinishEdits(_) | Wish::Ask(_) => false,
         };
         if is_early {
             self.questions.closing = Some(next);
@@ -297,11 +316,12 @@ impl Room {
                 gesture,
                 reply,
             } => answer(reply, || edits::call_off(self, &scene, Gesture(gesture))),
-            Wish::Ask(asked) => self.answer_one(asked),
+            Wish::FinishEdits(reply) => reply.give(()),
+            Wish::Ask(asked) => self.answer_one(asked, number),
         }
     }
 
-    fn answer_one(&mut self, asked: Asked) {
+    fn answer_one(&mut self, asked: Asked, number: u64) {
         match asked {
             Asked::LoadScene(question, reply) => self.load_scene(question, reply),
             Asked::ForgetWork(question, reply) => {
@@ -316,17 +336,18 @@ impl Room {
             Asked::EditScene(question, reply) => {
                 let Some(reply) = wanted(reply) else { return };
                 match words::command(question.command) {
-                    Ok(command) => {
-                        let asking = Editing::new(question.scene, command, reply).run(self);
-                        let asking = asking.map(Box::new);
-                        self.questions.open = asking.map(Answering::EditScene);
-                    }
+                    Ok(command) => self.edit_scene(question.scene, command, reply),
                     Err(refusal) => reply.refuse(refusal),
                 }
             }
             Asked::MoveThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
-                    self.go_on_moving(Moving::new(question, reply));
+                    self.go_on_moving(Moving::new(Wanted::By(question), number, reply));
+                }
+            }
+            Asked::PlaceThings(question, reply) => {
+                if let Some(reply) = wanted(reply) {
+                    self.go_on_moving(Moving::new(Wanted::To(question), number, reply));
                 }
             }
             Asked::Undo(question, reply) => answer(reply, || {
@@ -347,6 +368,9 @@ impl Room {
             }
             Asked::ReadThing(question, reply) => {
                 answer(reply, || looks::read_thing(&self.scenes, &question));
+            }
+            Asked::ReadTree(question, reply) => {
+                answer(reply, || looks::read_tree(&self.scenes, &question));
             }
             Asked::CopyThings(question, reply) => {
                 answer(reply, || looks::copy_things(&self.scenes, &question));
@@ -390,12 +414,40 @@ impl Room {
                 let asking = asking.look(self, &bell).map(Box::new);
                 asking.map(Answering::EditScene)
             }
+            Answering::BringScenes(reading) => match reading.look() {
+                Read::Done((scene, command), reply, ()) => self.run_command(scene, command, reply),
+                Read::Open(reading) => Some(Answering::BringScenes(Box::new(reading))),
+                Read::Answered => None,
+            },
             Answering::MoveThings(moving) => {
                 let bell = self.waker().clone();
                 let moving = moving.look(self, &bell).map(Box::new);
                 moving.map(Answering::MoveThings)
             }
         }
+    }
+
+    fn edit_scene(&mut self, scene: PathInProject, command: Command, reply: Reply<SceneEdited>) {
+        let new = command.other_scenes();
+        let project = self.folder().filter(|_| !new.is_empty()).cloned();
+        self.questions.open = if let Some(project) = project {
+            let (uses, into) = (Uses::new(project, &self.scenes), scene.clone());
+            let check = move || uses.check(into, &new);
+            let reading = Reading::start((scene, command), reply, &self.bell, check);
+            reading.map(|reading| Answering::BringScenes(Box::new(reading)))
+        } else {
+            self.run_command(scene, command, reply)
+        };
+    }
+
+    fn run_command(
+        &mut self,
+        scene: PathInProject,
+        command: Command,
+        reply: Reply<SceneEdited>,
+    ) -> Option<Answering> {
+        let asking = Editing::new(scene, command, reply).run(self);
+        asking.map(|asking| Answering::EditScene(Box::new(asking)))
     }
 
     fn go_on_moving(&mut self, moving: Moving) {
@@ -543,6 +595,7 @@ const fn only_looks(wish: &Wish) -> bool {
             Asked::LookAtScene(..)
                 | Asked::ListThings(..)
                 | Asked::ReadThing(..)
+                | Asked::ReadTree(..)
                 | Asked::CopyThings(..)
                 | Asked::ListSteps(..)
         )
@@ -556,7 +609,10 @@ const fn only_looks(wish: &Wish) -> bool {
 fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
     let about = match wish {
         // Another scene comes in front, or none.
-        Wish::OpenProject { .. } | Wish::CloseProject { .. } | Wish::Ask(Asked::LoadScene(..)) => {
+        Wish::OpenProject { .. }
+        | Wish::CloseProject { .. }
+        | Wish::FinishEdits(_)
+        | Wish::Ask(Asked::LoadScene(..)) => {
             return true;
         }
         Wish::CloseScene { scene, .. } => scene,

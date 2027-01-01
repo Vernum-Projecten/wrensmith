@@ -153,7 +153,7 @@ fn wanted(size: f32) -> Wanted {
 
 fn all(first: Side) -> Sides {
     Sides {
-        left: wanted(260.),
+        left: wanted(280.),
         right: wanted(320.),
         bottom: wanted(220.),
         first,
@@ -183,9 +183,9 @@ fn fitted(sizes: [Option<f32>; 3]) -> Fitted {
 #[test]
 fn a_large_window_gives_every_side_what_the_person_wants() {
     let sides = all(Side::Right);
-    let usual = fitted([Some(260.), Some(320.), Some(220.)]);
+    let usual = fitted([Some(280.), Some(320.), Some(220.)]);
     assert_eq!(fit(&sides, room(1440., 850., 1.)), usual);
-    let large = fitted([Some(520.), Some(640.), Some(440.)]);
+    let large = fitted([Some(560.), Some(640.), Some(440.)]);
     assert_eq!(fit(&sides, room(2400., 1300., 2.)), large);
 }
 
@@ -195,7 +195,7 @@ fn the_smallest_window_keeps_one_side_beside_the_middle() {
     let right = fit(&all(Side::Right), small);
     assert_eq!((right.left, right.right), (None, Some(pixels(320.))));
     let left = fit(&all(Side::Left), small);
-    assert_eq!((left.left, left.right), (Some(pixels(260.)), None));
+    assert_eq!((left.left, left.right), (Some(pixels(280.)), None));
     assert!(left.bottom.unwrap() >= pixels(180.));
 }
 

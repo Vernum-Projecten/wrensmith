@@ -9,11 +9,12 @@ use std::time::Instant;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
+use bevy::math::{Quat, Vec3};
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ChangeShown, CloseProject, CompleteValues, ForgetScene, Refusal, SceneText, ShowScene,
-    ValueInside,
+    ChangeShown, CloseProject, CompleteValues, FindPlacesIn, ForgetScene, Refusal, SceneText,
+    ShowScene, ThingNumber, ValueInside,
 };
 use wrensmith_scene::{Author, Command, Edit, OpenScene, ThingId};
 
@@ -270,5 +271,86 @@ fn a_scene_in_the_scene_of_the_app_is_shown_when_it_is_read() -> Outcome {
         assert!(start.elapsed() < LONG, "only {:?}", names(&mut desk));
         desk.round();
     }
+    Ok(())
+}
+
+/// As `set_parent_in_place` of Bevy.
+#[test]
+fn a_thing_that_goes_into_another_one_stays_where_it_is() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let held = Held::new(&format!(
+        "#Cart {TRANSFORM} {{ translation: glam::Vec3 {{ x: 10.0 }}, \
+         rotation: glam::Quat {{ x: 0.0, y: 0.70710677, z: 0.0, w: 0.70710677 }}, \
+         scale: glam::Vec3 {{ x: 2.0, y: 2.0, z: 2.0 }} }}\n--\n\
+         #Box {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 2.0, z: 3.0 }} }}\n"
+    ))?;
+    held.show(&mut desk)?;
+    let mut ask = |version| {
+        desk.ask(FindPlacesIn {
+            scene: scene(),
+            version,
+            things: vec![ThingNumber(2)],
+            inside: Some(ThingNumber(1)),
+        })
+    };
+    let found = ask(held.version)?.places;
+    let [place] = &found[..] else {
+        return Err("one place".into());
+    };
+    let cart = Transform::from_xyz(10.0, 0.0, 0.0)
+        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+        .with_scale(Vec3::splat(2.0));
+    let new = Transform {
+        translation: place.translation.ok_or("a place")?.into(),
+        rotation: Quat::from_array(place.rotation.ok_or("a turn")?),
+        scale: place.scale.ok_or("a scale")?.into(),
+    };
+    let world = cart * new;
+    assert!(
+        world
+            .translation
+            .abs_diff_eq(Vec3::new(1.0, 2.0, 3.0), 1e-3),
+        "{world:?}"
+    );
+    assert!(
+        world.rotation.angle_between(Quat::IDENTITY) < 1e-3,
+        "{world:?}"
+    );
+    assert!(world.scale.abs_diff_eq(Vec3::ONE, 1e-3), "{world:?}");
+    assert_eq!(ask(7), Err(AskError::Refused(Refusal::OtherVersion)));
+    Ok(())
+}
+
+/// A turned thing gets slanted edges in one that is scaled unevenly, and nothing has a place in one without a size.
+#[test]
+fn a_thing_says_when_it_cannot_stay_the_same_inside_another_one() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let scaled = |name: &str, x: &str| {
+        format!("#{name} {TRANSFORM} {{ scale: glam::Vec3 {{ x: {x}, y: 1.0, z: 1.0 }} }}\n--\n")
+    };
+    let held = Held::new(&format!(
+        "{}{}#Box {TRANSFORM} {{ translation: glam::Vec3 {{ x: 3.0 }}, \
+         rotation: glam::Quat {{ x: 0.0, y: 0.38268343, z: 0.0, w: 0.9238795 }} }}\n",
+        scaled("Long", "3.0"),
+        scaled("Flat", "0.0"),
+    ))?;
+    held.show(&mut desk)?;
+    let mut ask = |inside| {
+        desk.ask(FindPlacesIn {
+            scene: scene(),
+            version: held.version,
+            things: vec![ThingNumber(3)],
+            inside: Some(ThingNumber(inside)),
+        })
+    };
+    let long = ask(1)?;
+    assert_eq!(long.slanted, [ThingNumber(3)]);
+    let to = long.places.first().and_then(|place| place.translation);
+    assert_eq!(to, Some([1.0, 0.0, 0.0]), "it stands at the same place");
+    let flat = ask(2)?;
+    assert_eq!(flat.lost, [ThingNumber(3)]);
+    assert_eq!(flat.places, []);
     Ok(())
 }

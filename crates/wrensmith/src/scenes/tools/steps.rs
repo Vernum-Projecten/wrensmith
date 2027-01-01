@@ -3,14 +3,15 @@
 
 //! One step with a tool on an axis, for a person without a mouse. The desk makes it, as it does for an agent.
 
-use gpui_kit::{Action, Context, InteractiveElement, actions};
+use gpui_kit::{Action, App, Entity, InteractiveElement, actions};
 use wrensmith_link::message::{
-    HandleSpace, HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
+    HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
+use crate::engine::{Engine, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::scenes::view::{KEY_CONTEXT, SceneView};
+use crate::scenes::view::KEY_CONTEXT;
 
 actions!(
     scene,
@@ -27,18 +28,30 @@ actions!(
         StepZ,
         /// Takes a step back with the tool on the Z axis.
         StepBackZ,
+        /// Makes the selection one step larger on all sides.
+        Grow,
+        /// Makes the selection one step smaller on all sides.
+        Shrink,
     ]
 );
 
-/// A step, with its direction on each axis.
+/// Where a step goes.
+#[derive(Clone, Copy)]
+enum Way {
+    /// On an axis, with the tool. The numbers are for X, Y and Z.
+    Axis([f32; 3]),
+    /// Larger with 1 and smaller with -1, whatever the tool is.
+    AllSides(f32),
+}
+
 struct Step {
     name: Text,
     key: &'static str,
     action: Box<dyn Action>,
-    way: [f32; 3],
+    way: Way,
 }
 
-fn all() -> [Step; 6] {
+fn all() -> [Step; 8] {
     let step = |name, key, action: Box<dyn Action>, way| Step {
         name,
         key,
@@ -50,37 +63,49 @@ fn all() -> [Step; 6] {
             Text::new("tools.step_x"),
             "right",
             Box::new(StepX),
-            [1., 0., 0.],
+            Way::Axis([1., 0., 0.]),
         ),
         step(
             Text::new("tools.step_back_x"),
             "left",
             Box::new(StepBackX),
-            [-1., 0., 0.],
+            Way::Axis([-1., 0., 0.]),
         ),
         step(
             Text::new("tools.step_y"),
             "pageup",
             Box::new(StepY),
-            [0., 1., 0.],
+            Way::Axis([0., 1., 0.]),
         ),
         step(
             Text::new("tools.step_back_y"),
             "pagedown",
             Box::new(StepBackY),
-            [0., -1., 0.],
+            Way::Axis([0., -1., 0.]),
         ),
         step(
             Text::new("tools.step_z"),
             "down",
             Box::new(StepZ),
-            [0., 0., 1.],
+            Way::Axis([0., 0., 1.]),
         ),
         step(
             Text::new("tools.step_back_z"),
             "up",
             Box::new(StepBackZ),
-            [0., 0., -1.],
+            Way::Axis([0., 0., -1.]),
+        ),
+        step(
+            Text::new("tools.grow"),
+            "shift-pageup",
+            Box::new(Grow),
+            Way::AllSides(1.),
+        ),
+        step(
+            Text::new("tools.shrink"),
+            "shift-pagedown",
+            Box::new(Shrink),
+            Way::AllSides(-1.),
         ),
     ]
 }
@@ -99,8 +124,11 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
 }
 
 /// Returns what a step does with a tool. Nothing for one that changes nothing.
-fn by(tool: HandleTool, way: [f32; 3]) -> Option<ThingMove> {
-    let steps = SnapSteps::default();
+fn by(tool: HandleTool, way: Way, steps: SnapSteps) -> Option<ThingMove> {
+    let (tool, way) = match way {
+        Way::Axis(way) => (tool, way),
+        Way::AllSides(way) => (HandleTool::Scale, [way; 3]),
+    };
     match tool {
         HandleTool::Move => {
             let [x, y, z] = way.map(|way| way * steps.distance.get());
@@ -120,48 +148,46 @@ fn by(tool: HandleTool, way: [f32; 3]) -> Option<ThingMove> {
     }
 }
 
-/// Lets the view hear the steps. Call it only while something is selected.
+/// Lets a window hear the steps, while something is selected and the tool can do something with it.
 pub(super) fn handle<E: InteractiveElement>(
     element: E,
     tool: HandleTool,
-    cx: &Context<SceneView>,
+    engine: &Entity<Engine>,
+    cx: &App,
 ) -> E {
+    let now = engine.read(cx);
+    let scene = now.scene_in_view();
+    if scene.is_none_or(|scene| now.selected(scene).is_empty()) {
+        return element;
+    }
     all().into_iter().fold(element, |element, step| {
-        let Some(by) = by(tool, step.way) else {
+        let Some(by) = by(tool, step.way, steps_of(now.tools().snap)) else {
             return element;
         };
-        let take = cx.listener(move |this, (): &(), _, cx| {
-            if this.held.is_busy() {
-                cx.propagate();
+        super::on(element, step.action.as_ref(), engine, move |engine, cx| {
+            let Some(scene) = engine.scene_in_view().cloned() else {
                 return;
-            }
-            let engine = this.engine.read(cx);
-            let scenes = engine.scenes().clone();
-            let things = engine.selected(&this.scene).to_vec();
-            let gesture = this.held.gesture;
-            let gesture = gesture.unwrap_or_else(|| scenes.update(cx, |it, _| it.new_gesture()));
-            this.held.gesture = Some(gesture);
+            };
+            let gesture = engine.gesture(cx);
             let question = MoveThings {
-                scene: this.scene.clone(),
-                things,
+                things: engine.selected(&scene).to_vec(),
+                scene,
                 by,
-                space: HandleSpace::World,
+                space: engine.tools().space,
                 author: SceneAuthor::Person,
                 gesture: Some(gesture),
             };
+            let scenes = engine.scenes().clone();
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
-        });
-        element.on_boxed_action(step.action.as_ref(), move |_, window, cx| {
-            take(&(), window, cx);
         })
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use wrensmith_link::message::{HandleTool, ThingMove};
+    use wrensmith_link::message::{HandleTool, SnapSteps, ThingMove};
 
-    use super::{all, by};
+    use super::{Way, all, by};
 
     fn numbers(by: Option<ThingMove>) -> [f32; 3] {
         match by {
@@ -172,16 +198,25 @@ mod tests {
 
     #[test]
     fn a_step_and_a_step_back_leave_everything_as_it_was() {
-        for steps in all().chunks(2) {
-            let [there, back] = steps else { continue };
+        let steps = SnapSteps::default();
+        for pair in all().chunks(2) {
+            let [there, back] = pair else { continue };
             let both = |tool| {
-                let there = numbers(by(tool, there.way)).into_iter();
-                there.zip(numbers(by(tool, back.way)))
+                let there = numbers(by(tool, there.way, steps)).into_iter();
+                there.zip(numbers(by(tool, back.way, steps)))
             };
-            assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));
+            if matches!(there.way, Way::Axis(_)) {
+                assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));
+            }
             assert!(both(HandleTool::Scale).all(|(there, back)| (there * back - 1.).abs() < 1e-6));
         }
-        let mut all = all().into_iter();
-        assert!(all.all(|step| by(HandleTool::Select, step.way).is_none()));
+        let with_select = all()
+            .into_iter()
+            .filter(|step| by(HandleTool::Select, step.way, steps).is_some());
+        assert_eq!(
+            with_select.count(),
+            2,
+            "only all sides at once need no tool"
+        );
     }
 }

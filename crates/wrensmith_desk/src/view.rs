@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use tracing::warn;
 use wrensmith_link::app::{AskError, Engine, Pending};
 use wrensmith_link::message::{
-    ChangeShown, CompleteValues, CompletedValues, Done, EndDrag, FindPlaces, ForgetScene,
-    FoundPlaces, InputNumber, Loaded, PathInProject, Refusal, ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Done, EndDrag, ForgetScene, FoundPlaces,
+    InputNumber, Loaded, PathInProject, Question, Refusal, ShowScene,
 };
 use wrensmith_scene::{self as scenes, Document};
 
@@ -359,7 +359,7 @@ impl View {
     }
 
     /// Asks the engine where things come to stand. Returns nothing when no engine runs.
-    pub(crate) fn find(&self, question: FindPlaces) -> Option<Places> {
+    pub(crate) fn find<Q: Question<Answer = FoundPlaces>>(&self, question: Q) -> Option<Places> {
         let engine = self.engine.as_ref()?;
         Some(Places(Box::pin(engine.ask(question, PLACES))))
     }

@@ -94,6 +94,9 @@ menu:
 # What a person can do with the panel that has the focus. The command palette shows these too.
 panel:
   scenes: "Scenes"
+  # The tab of a file with work that is not saved. The dot stands before its name.
+  unsaved: "● %{name}"
+  scene: "In this scene"
   game: "Game"
   problems: "Problems"
   next: "Go to the next panel"
@@ -176,7 +179,7 @@ palette:
   not_now_because: "%{name}, not possible now. %{reason}"
   # Why a command can do nothing now. Some of these reasons stand at the part that they are about.
   why:
-    no_text: "This works while you type in a text."
+    no_text: "This works while you type in a text, or with something chosen in a scene."
     no_project: "Open a project first."
 
 about:
@@ -1099,6 +1102,19 @@ problems:
 
 # What the 3D view says about a scene and its files. The values come from the engine.
 reason:
+  thing_gone: "This thing is not in the scene any more."
+  part_gone: "The thing does not have this component any more."
+  part_is_there: "The thing has this component already."
+  no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
+  values_around_unknown: "Wrensmith does not know the other values of this component, so it cannot write this one."
+  view_has_to_run: "The 3D view has to run for this. Only the view knows where things stand in the world."
+  view_too_busy: "The 3D view was too busy to say where things stand in the world. Try again."
+  into_itself: "A thing cannot move into itself."
+  scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
+  shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
+  name_is_taken: "Another thing has this name already."
+  name_is_needed: "Another thing points to this one by its name, so it needs one."
   file_missing: "The scene uses this file, and it is not there."
   file_outside: "The scene uses this file, and it is outside the project. Copy it into the folder assets."
   file_too_large: "This file is larger than %{value} MB, so the 3D view leaves it out."
@@ -1158,6 +1174,27 @@ reason:
     one: "%{names} and %{count} more"
     other: "%{names} and %{count} more"
 
+# The panel with the things of the scene in front.
+scene_tree:
+  no_scene: "Open a scene to see what is in it."
+  search: "Search in this scene"
+  no_match: "Nothing here has this name."
+  # A thing without a name that says nothing about itself.
+  no_name: "Thing"
+  move_up: "Move up in the scene"
+  move_down: "Move down in the scene"
+  move_in: "Move into the thing above"
+  move_out: "Move out of the thing around it"
+
+# The commands for the selected things of a scene, in the menu Edit and in the tree.
+things:
+  find: "Find in this scene"
+  duplicate: "Duplicate"
+  rename: "Rename"
+  delete: "Delete"
+  # Why one of these commands can do nothing now.
+  why_not: "Choose a thing in the scene first."
+
 # The list of the scenes of a game.
 scenes:
   search: "Search scenes"
@@ -1181,6 +1218,10 @@ add:
   shapes: "Shapes"
   lights: "Lights"
   cameras: "Cameras"
+  # The models and scenes in the folder of the game.
+  from_project: "From this project"
+  looks: "Wrensmith still looks for the files of this project."
+  incomplete: "A folder could not be read, so a file can be missing."
   cube: "Cube"
   ball: "Ball"
   capsule: "Capsule"
@@ -1216,13 +1257,59 @@ tools:
   step_back_y: "One step back on the Y axis"
   step_z: "One step on the Z axis"
   step_back_z: "One step back on the Z axis"
-  why_no_tool: "Click in the 3D view of a scene first. A flat scene has no handles."
-  why_no_step: "Click a thing in the 3D view first, and choose Move, Turn or Scale."
+  grow: "One step larger on all sides"
+  shrink: "One step smaller on all sides"
+  focus: "Focus on the selection"
+  # %{now} is "World" or "Own".
+  axes: "Axes of the handles: %{now}"
+  world: "World"
+  own: "Own"
+  snap: "Snap"
+  steps: "Steps"
+  move_in_steps: "Move in steps of %{name} m"
+  turn_in_steps: "Turn in steps of %{name}°"
+  scale_in_steps: "Scale in steps of %{name}%"
+  metres: "%{count} m"
+  degrees: "%{count}°"
+  steps_for_moving: "Steps for moving: %{now}"
+  steps_for_turning: "Steps for turning: %{now}"
+  world_axes: "Use the axes of the world"
+  own_axes: "Use the axes of the thing"
+  why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
+  why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
+
+# The question before a tab, a project or the app closes with work that is not saved.
+unsaved:
+  title: "Save before you close?"
+  title_quit: "Save before you quit?"
+  title_restart: "Save before Wrensmith restarts?"
+  save: "Save and close"
+  save_quit: "Save and quit"
+  save_restart: "Save and restart"
+  without: "Close without saving"
+  without_quit: "Quit without saving"
+  without_restart: "Restart without saving"
+  cancel: "Cancel"
+  in_project: "%{project}, %{folder}"
+  ends_game: "The game still runs, and it stops too."
+  # Below a scene that only the app still has.
+  gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
+  is_saving: "Saving…"
+  # Why the other buttons are off meanwhile.
+  wait: "The scenes are being saved."
+  goes: "The work is being thrown away."
+  not_all: "Not everything was saved, so nothing closed."
+  newer: "There is newer work now. Decide about it too."
+  changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
 
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  not_changed:
+    title: "Nothing was changed"
+    try_again: "The scene did not take it. Try again."
+  save_all: "Save all"
   # Why a command can do nothing now.
   no_scene: "Open a scene first."
   all_saved: "Everything is saved."
@@ -1272,7 +1359,7 @@ scene:
     text: "Something is missing in the picture until then. This can happen each time the 3D view starts, and take up to a minute."
   empty:
     title: "This scene is empty"
-    text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."
+    text: "Nothing stands in it yet. Add a shape, a light or a model of this project."
   left_closed:
     title: "This scene stays closed"
     text: "The 3D view stopped while this scene was open. You can open the others. Your files did not change."

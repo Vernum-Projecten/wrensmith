@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    Keystroke, Menu, MenuItem, Modifiers, OperatingSystem, ParentElement, Render, TestAppContext,
+    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
     VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
@@ -69,6 +69,7 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
     // The start screen has no project either.
     let expected = [
         "Save",
+        "Save all",
         "Show the folder",
         "Stop trusting this project",
         "Close project",
@@ -76,6 +77,9 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Redo",
         "Cut",
         "Paste",
+        "Duplicate",
+        "Rename",
+        "Delete",
         "Select all",
         "Select",
         "Move",
@@ -87,7 +91,35 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "One step back on the Y axis",
         "One step on the Z axis",
         "One step back on the Z axis",
+        "One step larger on all sides",
+        "One step smaller on all sides",
+        "Use the axes of the world",
+        "Use the axes of the thing",
+        "Snap",
+        "Move in steps of 0.01 m",
+        "Move in steps of 0.1 m",
+        "Move in steps of 0.25 m",
+        "Move in steps of 0.5 m",
+        "Move in steps of 1 m",
+        "Move in steps of 2 m",
+        "Move in steps of 5 m",
+        "Turn in steps of 1°",
+        "Turn in steps of 5°",
+        "Turn in steps of 15°",
+        "Turn in steps of 30°",
+        "Turn in steps of 45°",
+        "Turn in steps of 90°",
+        "Scale in steps of 5%",
+        "Scale in steps of 10%",
+        "Scale in steps of 25%",
+        "Scale in steps of 50%",
+        "Find in this scene",
+        "Move up in the scene",
+        "Move down in the scene",
+        "Move into the thing above",
+        "Move out of the thing around it",
         "Add something…",
+        "Focus on the selection",
         "Run the game",
         "Stop the game",
         "Build",
@@ -121,10 +153,14 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
         dead,
         [
             "Save",
+            "Save all",
             "Show the folder",
             "Stop trusting this project",
             "Close window",
             "Close project",
+            "Duplicate",
+            "Rename",
+            "Delete",
             "Select",
             "Move",
             "Turn",
@@ -135,8 +171,36 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "One step back on the Y axis",
             "One step on the Z axis",
             "One step back on the Z axis",
+            "One step larger on all sides",
+            "One step smaller on all sides",
+            "Use the axes of the world",
+            "Use the axes of the thing",
+            "Snap",
+            "Move in steps of 0.01 m",
+            "Move in steps of 0.1 m",
+            "Move in steps of 0.25 m",
+            "Move in steps of 0.5 m",
+            "Move in steps of 1 m",
+            "Move in steps of 2 m",
+            "Move in steps of 5 m",
+            "Turn in steps of 1°",
+            "Turn in steps of 5°",
+            "Turn in steps of 15°",
+            "Turn in steps of 30°",
+            "Turn in steps of 45°",
+            "Turn in steps of 90°",
+            "Scale in steps of 5%",
+            "Scale in steps of 10%",
+            "Scale in steps of 25%",
+            "Scale in steps of 50%",
+            "Find in this scene",
+            "Move up in the scene",
+            "Move down in the scene",
+            "Move into the thing above",
+            "Move out of the thing around it",
             "Add something…",
             "Find a command…",
+            "Focus on the selection",
             "Run the game",
             "Stop the game",
             "Build",
@@ -154,13 +218,13 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all";
-    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Settings…";
-    let view = "Find a command…|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps";
+    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Settings…";
+    let view = "Find a command…|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.
-    let file = "New project…|Open project…|Projects|-|Save|-|Show the folder|\
+    let file = "New project…|Open project…|Projects|-|Save|Save all|-|Show the folder|\
                 Stop trusting this project|-|Close window|Close project";
     let others_file = format!("{file}|-|Quit Wrensmith");
     let game = ("Game", "Run the game|Stop the game|-|Build|Stop the build");
@@ -271,8 +335,9 @@ fn shortcuts_use_the_modifier_of_the_system() {
             let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
             // Escape and the function keys need no modifier.
             let plain = stroke.key == "escape" || stroke.key == "f11";
-            // In a part, a key can stand for itself.
-            if shortcut.context() != WINDOW_CONTEXT && stroke.modifiers == Modifiers::default() {
+            // In a part, a key can stand for itself or go with Shift.
+            let has_one = stroke.modifiers.control || stroke.modifiers.platform;
+            if shortcut.context() != WINDOW_CONTEXT && !has_one {
                 continue;
             }
             assert_eq!(stroke.modifiers.platform, mac && !plain, "{stroke:?}");
@@ -327,10 +392,13 @@ fn every_shortcut_of_a_part_stands_in_the_documentation() {
         let of_parts: BTreeSet<_> = of_parts
             .filter(|shortcut| shortcut.context() != WINDOW_CONTEXT)
             .map(|shortcut| {
-                (
-                    shortcut.context().to_lowercase(),
-                    shortcut.keys().to_owned(),
-                )
+                let modifier = if system == OperatingSystem::Mac {
+                    "cmd-"
+                } else {
+                    "ctrl-"
+                };
+                let keys = shortcut.keys().replace(modifier, "mod-");
+                (shortcut.context().to_lowercase(), keys)
             })
             .collect();
         assert_eq!(of_parts, written, "{system:?}");
@@ -591,14 +659,22 @@ mod bar {
                 press(window, "down", cx);
             }
             press(window, "right", cx);
+            let depth = before.iter().map(|row| row.depth).max().unwrap();
+            let rows = shown(window, cx).into_iter();
+            let rows: Vec<_> = rows.filter(|row| row.depth > depth).collect();
+            assert_eq!(rows.len(), inside.items.len(), "{}", inside.name);
+            let enabled = rows.iter().filter(|row| !row.is_grey).count();
             let first = chosen(window, cx).unwrap();
+            // All of it is grey, such as the steps of the handles without a scene. Then the keys choose nothing in it.
+            if enabled == 0 {
+                assert_eq!(first, *inside.name);
+                press(window, "left", cx);
+                assert_eq!(chosen(window, cx).as_deref(), Some(&*inside.name));
+                continue;
+            }
             assert_ne!(first, *inside.name, "the keyboard is inside it");
             let seen = walk(window, cx);
-            let enabled = inside
-                .items
-                .iter()
-                .filter(|item| matches!(item, OwnedMenuItem::Action { disabled, .. } if !disabled));
-            assert_eq!(seen.len(), enabled.count(), "{}: {seen:?}", inside.name);
+            assert_eq!(seen.len(), enabled, "{}: {seen:?}", inside.name);
             reached += seen.len();
             press(window, "left", cx);
         }

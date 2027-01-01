@@ -37,7 +37,7 @@ use setting::Check;
 pub use setting::{Setting, Settings};
 pub use shortcuts::{Shortcut, Shortcuts, WrongShortcut};
 pub use text::ValueText;
-pub use value::{Contrast, Language, LanguageTag, TextSize, Theme};
+pub use value::{Contrast, Language, LanguageTag, Snap, TextSize, Theme};
 
 /// Light or dark, or as the system is.
 ///
@@ -125,8 +125,19 @@ pub const CARGO: Setting<ProgramPlace> = Setting::new(
     |place| place.name().into(),
 );
 
+/// How the handles in the 3D view go in steps.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const SNAP: Setting<Snap> = Setting::new(
+    "view.snap",
+    Reach::UserOnly,
+    Snap::default,
+    value::read_snap,
+    |snap| snap.write(),
+);
+
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 9] = [
+const ALL: [&dyn Check; 10] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
@@ -135,5 +146,6 @@ const ALL: [&dyn Check; 9] = [
     &TEST_VERSIONS,
     &GIT,
     &CARGO,
+    &SNAP,
     &shortcuts::CheckShortcuts,
 ];

@@ -4,10 +4,10 @@
 //! The messages about open scenes, for `recorded.rs`.
 
 use super::super::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindPlaces, FollowDrag,
-    ForgetScene, FoundPlaces, HandleSpace, InputNumber, Position, Reason, ReasonCode, Refusal,
-    SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber,
-    ThingParts, ValueInside,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindPlaces,
+    FindPlacesIn, FollowDrag, ForgetScene, FoundPlaces, HandleSpace, InputNumber, Position, Reason,
+    ReasonCode, Refusal, SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt,
+    ThingMove, ThingNumber, ThingParts, ValueInside,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -46,6 +46,12 @@ fn questions() -> Vec<Sample> {
             things: vec![DOOR],
             by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a place")),
             space: HandleSpace::World,
+        }),
+        question(FindPlacesIn {
+            scene: scene(),
+            version: 8,
+            things: vec![DOOR],
+            inside: Some(WALL),
         }),
         question(FollowDrag {
             scene: scene(),
@@ -90,7 +96,11 @@ fn answers() -> Vec<Sample> {
         },
         Dragged::Nothing {},
     ];
-    let found = FoundPlaces { places };
+    let found = FoundPlaces {
+        places,
+        slanted: vec![ThingNumber(3)],
+        lost: vec![ThingNumber(4)],
+    };
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),
         sample("found_places", Kind::Answer, &found),

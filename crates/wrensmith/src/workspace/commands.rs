@@ -18,8 +18,8 @@ use super::tree::focused;
 use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
-use crate::menus::{self, Menus, Off, State};
-use crate::panels::documents::Open;
+use crate::menus::{self, Off, State};
+use crate::panels::documents::{self, Open};
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
 };
@@ -70,6 +70,22 @@ impl Workspace {
             });
         }
         self.bring(tab, window, cx);
+        self.uncover_panel_about(tab, window, cx);
+    }
+
+    /// Brings the panel about a file before the others in its group. It opens nothing that the person closed, and
+    /// covers no file.
+    fn uncover_panel_about(&self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = documents::panel_about(tab);
+        let Some((name, group)) = panel.and_then(|name| Some((name, self.group_of(name, cx)?)))
+        else {
+            return;
+        };
+        let covers = group.panels.iter().any(|slot| slot.read(cx).is_document());
+        if let Some(slot) = self.slots.get(name).filter(|_| !covers) {
+            self.area
+                .update(cx, |area, cx| area.select_panel(id(&slot), window, cx));
+        }
     }
 
     /// Hides a panel, which keeps its place.
@@ -79,8 +95,23 @@ impl Workspace {
         });
     }
 
-    /// Closes the tab of a file.
+    /// Closes the tab of a file, after a question when it has unsaved work.
     pub(super) fn close(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let slot = self.slots.get(name);
+        let Some(ask) = slot.and_then(|slot| slot.read(cx).before_close()) else {
+            self.close_now(name, window, cx);
+            return;
+        };
+        let (this, name) = (cx.weak_entity(), name.to_owned());
+        let then = move |window: &mut Window, cx: &mut App| {
+            // Fails when the window is closing.
+            drop(this.update(cx, |this, cx| this.close_now(&name, window, cx)));
+        };
+        // The question looks at the windows, and this one is busy until then.
+        window.defer(cx, move |window, cx| ask(Box::new(then), window, cx));
+    }
+
+    fn close_now(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(name, window, cx, |this, slot, window, cx| {
             let slot = slot.clone();
             this.area
@@ -387,23 +418,7 @@ impl Workspace {
             off: self.name.is_none().then_some(Off::LeftOut),
         };
         marks.push((Box::new(Delete), without_name));
-        marks.retain(|(action, state)| {
-            let menus = cx.global::<Menus>();
-            menus
-                .state(action.as_ref())
-                .is_some_and(|now| now != *state)
-        });
-        if marks.is_empty() {
-            return;
-        }
-        // Every menu is built again, so this waits until the window has its new form.
-        cx.defer(move |cx| {
-            menus::add(cx, |menus| {
-                for (action, state) in marks {
-                    menus.mark(action.as_ref(), state);
-                }
-            });
-        });
+        menus::mark(marks, cx);
     }
 }
 

@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The question before unsaved work goes.
+
+use std::sync::Arc;
+
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::identity;
+
+use super::kept::{keep_work, wait_without};
+use super::*;
+use crate::stand_in::{StandIn, ready};
+
+const NOT_SAVED: &str = "herd.bsn, Not saved yet";
+
+/// A computer with a game whose scene has one edit that no file has.
+fn with_work() -> (Desk, PathBuf) {
+    let (desk, folder) = prepare(&["herd.bsn", "other.bsn"]);
+    let game = ProjectRoot::open(&folder).unwrap();
+    keep_work(&desk, &folder, "herd.bsn", identity(&game));
+    (desk, folder)
+}
+
+fn open_it(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
+    let window = open_and_trust(folder, cx);
+    wait_words(NOT_SAVED, cx);
+    choose(NOT_SAVED, window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    wait_words("● herd.bsn", cx);
+    window
+}
+
+fn is_asked(cx: &mut TestAppContext) -> bool {
+    let windows = cx.windows();
+    windows.into_iter().any(|window| {
+        look(window, cx, |window| {
+            window.try_find("unsaved-question").is_some()
+        }) == Some(true)
+    })
+}
+
+fn wait_for_the_end_of_the_question(cx: &mut TestAppContext) {
+    wait_so("the end of the question", cx, |cx| !is_asked(cx));
+}
+
+fn huts(folder: &Path) -> usize {
+    let text = fs::read_to_string(folder.join("assets/herd.bsn")).unwrap();
+    text.matches("#Hut").count()
+}
+
+#[gpui_kit::test]
+fn a_tab_closes_only_when_its_work_is_safe_or_given_up(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    for ways in ["escape", "stay"] {
+        act(window, "panel::CloseTab", cx);
+        wait_id("unsaved-question", cx);
+        if ways == "escape" {
+            press(window, ways, cx);
+        } else {
+            click("stay", cx);
+        }
+        wait_for_the_end_of_the_question(cx);
+        wait_words("3D view of herd.bsn", cx);
+        wait_words(NOT_SAVED, cx);
+    }
+    // The button with the focus saves.
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    press(window, "enter", cx);
+    wait_without("3D view of herd.bsn", cx);
+    wait_without(NOT_SAVED, cx);
+    assert_eq!(huts(&folder), 2);
+
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
+    wait_id("add", cx);
+    press(window, "enter", cx);
+    wait_words(NOT_SAVED, cx);
+    act(window, "panel::CloseTab", cx);
+    click("close-without-saving", cx);
+    wait_without("3D view of herd.bsn", cx);
+    wait_without(NOT_SAVED, cx);
+    // The work is gone for good, and does not come back with the scene.
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    wait_without(NOT_SAVED, cx);
+    assert_eq!(huts(&folder), 2);
+}
+
+/// Another program changed the file, so nobody knows which one counts.
+#[gpui_kit::test]
+fn a_save_that_fails_closes_nothing_and_says_why(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of herd.bsn", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    click("save-and-close", cx);
+    wait_words("Not everything was saved, so nothing closed.", cx);
+    wait_words("Another program changed its file. Choose Cancel", cx);
+    press(window, "escape", cx);
+    wait_for_the_end_of_the_question(cx);
+    wait_words("3D view of herd.bsn", cx);
+    click("save-again", cx);
+    wait_without(NOT_SAVED, cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert_eq!(huts(&folder), 2);
+}
+
+/// The work stays until the folder takes it again.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_save_that_the_folder_refuses_keeps_the_work(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (desk, folder) = with_work();
+    let assets = folder.join("assets");
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    let usual = fs::metadata(&assets).unwrap().permissions();
+    fs::set_permissions(&assets, fs::Permissions::from_mode(0o500)).unwrap();
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_words(
+        "herd.bsn could not be saved. You may not write in its folder",
+        cx,
+    );
+    wait_words(NOT_SAVED, cx);
+    act(window, "panel::CloseTab", cx);
+    click("save-and-close", cx);
+    wait_words("Not everything was saved, so nothing closed.", cx);
+    fs::set_permissions(&assets, usual).unwrap();
+    click("save-and-close", cx);
+    wait_without("3D view of herd.bsn", cx);
+    wait_without(NOT_SAVED, cx);
+    assert_eq!(huts(&folder), 2);
+}
+
+/// Work that waits from an earlier time is no part of the question, and stays.
+#[gpui_kit::test]
+fn a_project_closes_without_its_work_and_keeps_that_of_others(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    let game = ProjectRoot::open(&folder).unwrap();
+    keep_work(&desk, &folder, "other.bsn", identity(&game));
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    act(window, "wrensmith::CloseWindow", cx);
+    wait_id("unsaved-question", cx);
+    let rows = look(window, cx, |window| {
+        window.find_all(("unsaved", 1_usize)).len()
+    });
+    assert_eq!(rows, Some(0), "only the open scene is in the question");
+    click("close-without-saving", cx);
+    wait_id("projects", cx);
+    assert_eq!(huts(&folder), 1);
+    open_folder(&folder, cx);
+    wait_words("other.bsn, Not saved yet", cx);
+    wait_without(NOT_SAVED, cx);
+}
+
+#[gpui_kit::test]
+async fn a_restart_waits_for_the_answer(cx: &mut TestAppContext) {
+    let (mut desk, folder) = with_work();
+    let mut updater = StandIn::new(ready());
+    updater.installed = Some("/there/Wrensmith".into());
+    let updater = Arc::new(updater);
+    desk.updater = Some(updater.updater());
+    start(&desk, cx);
+    open_it(&folder, cx);
+    let restart = cx.expect_restart();
+    let ask = |cx: &mut TestAppContext| {
+        click("restart", cx);
+        wait_words("Save before Wrensmith restarts?", cx);
+    };
+    click("update", cx);
+    ask(cx);
+    click("stay", cx);
+    wait_for_the_end_of_the_question(cx);
+    assert_eq!(updater.wanted().len(), 0, "nothing was put in place");
+    wait_words(NOT_SAVED, cx);
+    // The window about the new version is still there.
+    ask(cx);
+    click("save-and-close", cx);
+    wait_for_the_end_of_the_question(cx);
+    assert!(restart.await.is_ok());
+    assert_eq!(huts(&folder), 2);
+}
+
+/// The app asks about every scene, and "Save all" leaves nothing to ask.
+#[gpui_kit::test]
+fn save_all_writes_every_scene_with_work(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    let game = ProjectRoot::open(&folder).unwrap();
+    keep_work(&desk, &folder, "other.bsn", identity(&game));
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    choose("other.bsn, Not saved yet", window, cx);
+    wait_words("● other.bsn", cx);
+    act(window, "wrensmith::Quit", cx);
+    wait_words("Save before you quit?", cx);
+    wait_id(("unsaved", 1_usize), cx);
+    click("stay", cx);
+    wait_for_the_end_of_the_question(cx);
+    act(window, "scene::SaveAll", cx);
+    wait_without("Not saved yet", cx);
+    assert_eq!(huts(&folder), 2);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+}
+
+/// A game with an open scene that stands only in the app, and the question about its tab.
+fn ask_about_a_gone_scene(cx: &mut TestAppContext) -> (Desk, PathBuf) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    (desk, folder)
+}
+
+/// Nobody else has this scene, so it is more than a small edit.
+#[gpui_kit::test]
+fn the_question_says_that_a_whole_scene_would_be_lost(cx: &mut TestAppContext) {
+    let (_desk, folder) = ask_about_a_gone_scene(cx);
+    wait_words("Without saving, the whole scene is lost.", cx);
+    click("save-and-close", cx);
+    wait_without("3D view of island.bsn", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
+}
+
+/// The file comes back while the person reads, such as with Git, so nothing is left to throw away.
+#[gpui_kit::test]
+fn a_question_with_nothing_left_in_it_closes(cx: &mut TestAppContext) {
+    let (_desk, folder) = ask_about_a_gone_scene(cx);
+    fs::write(folder.join("assets/island.bsn"), HUT).unwrap();
+    wait_without("ot on the disk", cx);
+    click("close-without-saving", cx);
+    wait_for_the_end_of_the_question(cx);
+    wait_without("3D view of island.bsn", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
+}

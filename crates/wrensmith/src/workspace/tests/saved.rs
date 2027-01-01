@@ -25,7 +25,7 @@ fn the_layout_comes_back_after_a_restart(cx: &mut TestAppContext) {
     start(around.path(), &mut cx);
     assert_eq!(on_screen(&cx), shown);
     assert_eq!(side("agent", &cx), Some(Side::Left));
-    assert_eq!(width(Side::Left, &cx), Some(px(292.)));
+    assert_eq!(width(Side::Left, &cx), Some(px(312.)));
 }
 
 #[gpui_kit::test]
@@ -209,7 +209,7 @@ fn the_side_that_opened_last_stays_after_a_restart(cx: &mut TestAppContext) {
     let mut cx = cx.new_app();
     let window = start(around.path(), &mut cx);
     resize_window(window, 800., 500., &mut cx);
-    assert_eq!(width(Side::Left, &cx), Some(px(260.)));
+    assert_eq!(width(Side::Left, &cx), Some(px(280.)));
     assert_eq!(width(Side::Right, &cx), None);
 }
 

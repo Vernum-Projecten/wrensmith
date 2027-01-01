@@ -8,6 +8,7 @@
 
 #[cfg(test)]
 pub(crate) mod tests;
+mod typed;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -17,8 +18,8 @@ use std::time::Duration;
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{
-    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, Project, ProjectNews, Unsaved,
-    kept_scenes,
+    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project,
+    ProjectNews, Unsaved, UnsavedScene, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -29,6 +30,9 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
+pub(crate) use self::typed::send_typed;
+use super::reasons;
+use crate::messages::{self, Topic};
 use crate::{tasks, tools};
 
 /// How long the disk may take for a scene.
@@ -55,9 +59,14 @@ pub(crate) enum NotSaved {
 
 /// A save that a person asked for.
 pub(crate) enum Saving {
-    IsOnItsWay { _task: Task<()> },
+    IsOnItsWay {
+        _task: Task<()>,
+    },
     Failed(NotSaved),
-    Worked,
+    Worked {
+        /// The state that the file has.
+        revision: u64,
+    },
 }
 
 /// What the scenes tell the engine of their window.
@@ -101,10 +110,42 @@ pub(crate) struct OpenScenes {
     /// The scenes that were open since the last look began. The desk says how those stand.
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
+    typed: typed::Typed,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
     wanted: Option<PathInProject>,
+}
+
+/// The project while a person decides about unsaved work. No agent changes a scene or saves one until this is gone.
+///
+/// Drop it in the background, because the last one of a desk waits for the disk.
+pub(crate) struct Deciding {
+    project: Project,
+    _decides: PersonDecides,
+}
+
+impl Deciding {
+    /// Is answered when every edit that the person made before is in its scene, also what they still drag.
+    pub(crate) fn finish_edits(&self) -> Pending<()> {
+        self.project.finish_edits()
+    }
+
+    pub(crate) fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
+        self.project.unsaved()
+    }
+
+    /// Closes a scene without its work, unless it has other work by now.
+    pub(crate) fn throw_away(&self, seen: UnsavedScene) -> Pending<()> {
+        let scene = seen.scene().clone();
+        self.project
+            .close_scene(scene, Unsaved::ThrowAway(vec![seen]))
+    }
+}
+
+/// Whether the app has something of a scene that its file does not have.
+pub(crate) fn has_work(state: &SceneState) -> bool {
+    state.is_unsaved || state.file == SceneFile::Gone
 }
 
 /// The scenes of every window, and the desks that closed and still write what nobody saved.
@@ -174,6 +215,9 @@ pub(crate) struct LastWrites(Vec<Writes>);
 pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
     let scenes = cx.default_global::<Desks>().scenes.clone();
     for scenes in scenes {
+        if let Some(scenes) = scenes.upgrade() {
+            send_typed(&scenes, None, cx);
+        }
         // Fails when that window is gone, and its desk closes already.
         drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
     }
@@ -385,6 +429,10 @@ impl OpenScenes {
                         // Every click is a drag for the desk, and mostly one that moved nothing.
                         if this.dragged != now {
                             this.dragged = now;
+                            if this.dragged.is_some() {
+                                // The next try goes on, and it says again what does not work.
+                                messages::withdraw(Topic::NotChanged, cx);
+                            }
                             cx.notify();
                         }
                     } else {
@@ -482,6 +530,7 @@ impl OpenScenes {
             News::Event(event) => cx.emit(Heard::Problem(event)),
             // Whether something stands in it is in how it stands.
             News::InView { scene, .. } => cx.emit(Heard::InView(scene)),
+            News::DragRefused(error) => reasons::tell_not_changed(&error, cx),
             News::NotInView { scene, error } => cx.emit(Heard::NotInView { scene, error }),
             _ => {}
         }
@@ -545,10 +594,11 @@ impl OpenScenes {
         self.dragged.as_ref().filter(|drag| drag.scene == *scene)
     }
 
-    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already.
-    pub(crate) fn drag_begins(&self, press: InputNumber) {
+    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already. With
+    /// copies, the things stay where they are and copies of them move.
+    pub(crate) fn drag_begins(&self, press: InputNumber, with_copies: bool) {
         if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
-            project.drag_begins(press, false);
+            project.drag_begins(press, with_copies);
         }
     }
 
@@ -570,7 +620,9 @@ impl OpenScenes {
             let saved = saved.await;
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                let how = saved.map_or_else(Saving::Failed, |_state| Saving::Worked);
+                let how = saved.map_or_else(Saving::Failed, |state| Saving::Worked {
+                    revision: state.revision,
+                });
                 this.saving.insert(path, how);
                 cx.notify();
             }));
@@ -614,29 +666,49 @@ impl OpenScenes {
         project.map(|project| project.ask(question))
     }
 
-    /// Asks the desk for a change. Its news says how the scene stands then.
+    /// Asks the desk for a change. Its news says how the scene stands then, and a message says why it did not work.
     pub(crate) fn change<Q: Ask>(&self, question: Q, cx: &Context<Self>)
     where
-        Q::Answer: 'static,
+        Q::Answer: Send + 'static,
     {
         let Some(changed) = self.ask(question) else {
             return;
         };
-        cx.background_executor()
-            .spawn(async move {
-                if let Err(error) = changed.answer().await {
-                    tracing::warn!(%error, "a scene did not change");
-                }
-            })
-            .detach();
+        cx.spawn(async move |_, cx| {
+            let changed = changed.answer().await;
+            cx.update(|cx| match changed {
+                Ok(_) => messages::withdraw(Topic::NotChanged, cx),
+                Err(error) => reasons::tell_not_changed(&error, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Returns the scenes whose unsaved edits the app knows of, and the one that a text in a field is for.
+    pub(crate) fn unsaved_now(&self) -> impl Iterator<Item = &PathInProject> {
+        let is_unsaved = |scene, state| has_work(state) || self.has_typed(scene);
+        let unsaved = self.all_open();
+        unsaved.filter_map(move |(scene, state)| is_unsaved(scene, state).then_some(scene))
+    }
+
+    /// Returns what a question about unsaved work needs, or nothing while no project is open.
+    pub(crate) fn deciding(&self) -> Option<Deciding> {
+        let project = self.held.as_ref()?.project.clone()?;
+        Some(Deciding {
+            _decides: project.person_decides(),
+            project,
+        })
     }
 
     /// Forgets how the last save went when that does not count any more.
     fn forget_the_save(&mut self, scene: &PathInProject, state: &SceneState) {
-        let has_work = state.is_unsaved || state.file == SceneFile::Gone;
+        let has_work = has_work(state);
         let is_over = match self.saving.get(scene) {
             Some(Saving::Failed(_)) => !has_work,
-            Some(Saving::Worked) => has_work,
+            // The news of an edit can come after the answer of the save that has it.
+            Some(Saving::Worked { revision }) => {
+                state.file == SceneFile::Gone || (has_work && state.revision > *revision)
+            }
             Some(Saving::IsOnItsWay { .. }) | None => false,
         };
         if is_over {

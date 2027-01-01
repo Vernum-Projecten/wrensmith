@@ -6,19 +6,62 @@
 use gpui_kit::Context;
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    ChangeView, HandleTool, PathInProject, Select, SelectHow, SelectWhat, ThingNumber, ViewChange,
-    ViewState,
+    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select,
+    SelectHow, SelectWhat, SnapSteps, ThingNumber, ViewChange, ViewState,
 };
+use wrensmith_project::settings::Snap;
 
 use super::Engine;
 use super::running::{ANSWERS, Stage};
+use crate::preferences;
 
 /// What the engine said last about its view.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Viewing {
     tool: HandleTool,
+    space: HandleSpace,
+    snap: Snap,
+    /// The key is down that does the opposite of the switch.
+    is_other_way: bool,
     /// A flat scene has no handles.
     is_flat: bool,
+    /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
+    is_busy: bool,
+    gesture: Option<u64>,
+}
+
+/// How the handles work.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Tools {
+    /// Nothing while no scene with handles is in the view.
+    pub(crate) tool: Option<HandleTool>,
+    pub(crate) space: HandleSpace,
+    pub(crate) snap: Snap,
+}
+
+impl Viewing {
+    pub(super) fn new(snap: Snap) -> Self {
+        Self {
+            snap,
+            ..Self::default()
+        }
+    }
+
+    const fn goes_in_steps(self) -> bool {
+        self.snap.is_on != self.is_other_way
+    }
+}
+
+/// A choice from here that the engine has not answered.
+#[derive(Debug, Default)]
+pub(super) struct OwnSelect {
+    /// How many answers are on their way.
+    waiting: usize,
+    things: Vec<ThingNumber>,
+    /// The engine said it as news already.
+    is_told: bool,
+    /// What it said after that.
+    later: Option<Vec<ThingNumber>>,
 }
 
 impl Engine {
@@ -28,19 +71,64 @@ impl Engine {
         has_handles.then_some(self.viewing.tool)
     }
 
-    /// Takes another tool. It counts at once, because the next key can come before the engine answers.
-    pub(crate) fn take_tool(&mut self, tool: HandleTool, cx: &mut Context<Self>) {
+    /// Notes whether the engine hears the keys now, such as for a flight.
+    pub(crate) const fn set_busy(&mut self, is_busy: bool) {
+        self.viewing.is_busy = is_busy;
+    }
+
+    /// Whether a key belongs to the engine before it is for a command.
+    pub(crate) const fn is_busy(&self) -> bool {
+        self.viewing.is_busy
+    }
+
+    /// Notes that a key went down in the view. Nobody hears the end of a choice from a menu, so that begins none.
+    pub(crate) fn begin_gesture(&mut self, cx: &mut Context<Self>) {
+        let gesture = self.gesture(cx);
+        self.viewing.gesture = Some(gesture);
+    }
+
+    /// Returns the gesture of the key that is down, or a new one. All steps of it are one step of undo.
+    pub(crate) fn gesture(&self, cx: &mut Context<Self>) -> u64 {
+        let scenes = &self.scenes;
+        let new = || scenes.update(cx, |scenes, _| scenes.new_gesture());
+        self.viewing.gesture.unwrap_or_else(new)
+    }
+
+    /// Lets the next step be one of its own, because a key went up or the focus went elsewhere.
+    pub(crate) const fn end_gesture(&mut self) {
+        self.viewing.gesture = None;
+    }
+
+    /// Whether the engine shows the scene that a person works in.
+    pub(crate) fn is_in_view(&self) -> bool {
+        self.in_view.is_some() && self.in_view.as_ref() == self.scene_in_view()
+    }
+
+    /// Brings the camera to what is selected, or to the whole scene when nothing is.
+    pub(crate) fn look_at_selection(&self) {
+        if let Stage::Runs(running) = &self.stage {
+            let to = CameraMove::Selection;
+            running.link.ask(MoveCamera { to }, ANSWERS).let_go();
+        }
+    }
+
+    /// Changes how the view stands. It counts at once, because the next key can come before the engine answers.
+    pub(crate) fn change_view(&mut self, change: ViewChange, cx: &mut Context<Self>) {
         let Stage::Runs(running) = &self.stage else {
             return;
         };
-        let answer = ask_for(tool, &running.link);
-        self.viewing.tool = tool;
-        self.tools_asked = self.tools_asked.saturating_add(1);
+        match &change {
+            ViewChange::Tool(tool) => self.viewing.tool = *tool,
+            ViewChange::Space(space) => self.viewing.space = *space,
+            _ => {}
+        }
+        let answer = ask_for(vec![change], &running.link);
+        self.changes_asked = self.changes_asked.saturating_add(1);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let answer = answer.await;
             drop(this.update(cx, |this, cx| {
-                this.tools_asked = this.tools_asked.saturating_sub(1);
+                this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
                     this.hear_of_the_view(&state, cx);
                 }
@@ -49,26 +137,69 @@ impl Engine {
         .detach();
     }
 
-    /// Gives a new engine the tool of the one before.
-    pub(super) fn give_tool(&self, link: &Link) {
-        if self.viewing.tool != HandleTool::default() {
-            ask_for(self.viewing.tool, link).let_go();
+    /// Returns how the handles of the scene in the view work.
+    pub(crate) fn tools(&self) -> Tools {
+        let Viewing { space, snap, .. } = self.viewing;
+        Tools {
+            tool: self.scene_in_view().and_then(|scene| self.tool(scene)),
+            space,
+            snap,
         }
+    }
+
+    /// Takes the steps that the person chose, in this window or in another one.
+    pub(super) fn use_snap(&mut self, cx: &mut Context<Self>) {
+        let snap = preferences::current(cx).snap;
+        let old = self.viewing.snap;
+        if old == snap {
+            return;
+        }
+        if steps_of(old) != steps_of(snap) {
+            self.change_view(ViewChange::Steps(steps_of(snap)), cx);
+        }
+        self.snap(snap, self.viewing.is_other_way, cx);
+        cx.notify();
+    }
+
+    /// Does the opposite of the switch as long as a key is down, also in the middle of a drag.
+    pub(crate) fn snap_the_other_way(&mut self, is_other_way: bool, cx: &mut Context<Self>) {
+        self.snap(self.viewing.snap, is_other_way, cx);
+    }
+
+    fn snap(&mut self, snap: Snap, is_other_way: bool, cx: &mut Context<Self>) {
+        let before = self.viewing.goes_in_steps();
+        (self.viewing.snap, self.viewing.is_other_way) = (snap, is_other_way);
+        let now = self.viewing.goes_in_steps();
+        if before != now {
+            self.change_view(ViewChange::Snaps(now), cx);
+        }
+    }
+
+    /// Gives a new engine the tool of the one before, with its axes and steps.
+    pub(super) fn give_tool(&self, link: &Link) {
+        let Viewing {
+            tool, space, snap, ..
+        } = self.viewing;
+        let changes = vec![
+            ViewChange::Tool(tool),
+            ViewChange::Space(space),
+            ViewChange::Steps(steps_of(snap)),
+            ViewChange::Snaps(self.viewing.goes_in_steps()),
+        ];
+        ask_for(changes, link).let_go();
     }
 
     /// Notes how the view stands. While the camera moves this comes with every picture, and mostly nothing of it
     /// is new here.
     pub(super) fn hear_of_the_view(&mut self, state: &ViewState, cx: &mut Context<Self>) {
-        // What it said before it heard of the newest tool is old.
-        let is_old = self.tools_asked > 0;
-        let now = Viewing {
-            tool: if is_old {
-                self.viewing.tool
-            } else {
-                state.tool
-            },
+        let mut now = Viewing {
             is_flat: state.is_flat,
+            ..self.viewing
         };
+        // What it said before it heard of the newest change is old.
+        if self.changes_asked == 0 {
+            (now.tool, now.space) = (state.tool, state.space);
+        }
         if self.viewing != now {
             self.viewing = now;
             cx.notify();
@@ -81,21 +212,20 @@ impl Engine {
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.
-    #[expect(dead_code, reason = "the list of things in a scene needs it (#94)")]
     pub(crate) fn select(
         &mut self,
         scene: &PathInProject,
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
-        self.hear_of_the_selection(scene.clone(), things, cx);
+        self.note_the_selection(scene.clone(), things, cx);
         if self.in_view.as_ref() == Some(scene) {
             self.give_selection(cx);
         }
     }
 
     /// Gives the engine what is selected in the scene in its view.
-    pub(super) fn give_selection(&self, cx: &Context<Self>) {
+    pub(super) fn give_selection(&mut self, cx: &Context<Self>) {
         let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
             return;
         };
@@ -110,21 +240,61 @@ impl Engine {
                 scene.clone(),
                 things.clone(),
             );
+            let own = self.own_selects.entry(scene.clone()).or_default();
+            *own = OwnSelect {
+                waiting: own.waiting.saturating_add(1),
+                things: things.clone(),
+                ..OwnSelect::default()
+            };
             cx.spawn(async move |this, cx| {
-                // One of them went while no engine ran.
-                if let Err(AskError::Refused(_)) = answer.await {
-                    drop(this.update(cx, |this, cx| {
-                        if this.selected(&scene) == things {
-                            this.hear_of_the_selection(scene, Vec::new(), cx);
-                        }
-                    }));
-                }
+                let answer = answer.await;
+                // Fails when the window closed in the meantime.
+                drop(this.update(cx, |this, cx| {
+                    let later = this.select_was_answered(&scene);
+                    if let Some(later) = later {
+                        return this.note_the_selection(scene, later, cx);
+                    }
+                    // One of them went while no engine ran.
+                    if matches!(answer, Err(AskError::Refused(_)))
+                        && this.selected(&scene) == things
+                    {
+                        this.note_the_selection(scene, Vec::new(), cx);
+                    }
+                }));
             })
             .detach();
         }
     }
 
+    /// Notes one answer, and returns what somebody chose in the view after the last choice from here.
+    fn select_was_answered(&mut self, scene: &PathInProject) -> Option<Vec<ThingNumber>> {
+        let own = self.own_selects.get_mut(scene)?;
+        own.waiting = own.waiting.saturating_sub(1);
+        if own.waiting > 0 {
+            return None;
+        }
+        self.own_selects.remove(scene)?.later
+    }
+
+    /// Takes over what the engine says. While it has not answered a choice from here, its news is older than that,
+    /// until it says that choice itself.
     pub(super) fn hear_of_the_selection(
+        &mut self,
+        scene: PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(own) = self.own_selects.get_mut(&scene) else {
+            return self.note_the_selection(scene, things, cx);
+        };
+        if own.things == things {
+            (own.is_told, own.later) = (true, None);
+        } else if own.is_told {
+            own.later = Some(things);
+        }
+    }
+
+    fn note_the_selection(
         &mut self,
         scene: PathInProject,
         things: Vec<ThingNumber>,
@@ -138,7 +308,16 @@ impl Engine {
     }
 }
 
-fn ask_for(tool: HandleTool, link: &Link) -> Pending<ViewState> {
-    let changes = vec![ViewChange::Tool(tool)];
+/// Returns the steps as the engine and the scene count them.
+pub(crate) fn steps_of(snap: Snap) -> SnapSteps {
+    let amount = |number, whole| Amount::new(f32::from(number) / whole).unwrap_or_default();
+    SnapSteps {
+        distance: amount(snap.centimetres, 100.),
+        angle: amount(snap.degrees, 1.),
+        scale: amount(snap.percent, 100.),
+    }
+}
+
+fn ask_for(changes: Vec<ViewChange>, link: &Link) -> Pending<ViewState> {
     link.ask(ChangeView { changes }, ANSWERS)
 }

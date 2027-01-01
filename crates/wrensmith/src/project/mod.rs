@@ -44,6 +44,7 @@ use crate::engine::{Engine, LacksTheFolder};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
+use crate::scenes::unsaved::{self, Closes};
 use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
@@ -332,11 +333,22 @@ pub(crate) fn closes(window: &mut gpui_kit::Window, cx: &mut App) -> bool {
     has_project
 }
 
-/// Closes the project of a window. After the last one comes the start screen, and the app stays.
+/// Closes the project of a window, after a question when it has unsaved work. After the last one comes the start
+/// screen, and the app stays.
 ///
 /// It is so on all three systems. `AppKit` leaves the choice to the app, with
 /// `applicationShouldTerminateAfterLastWindowClosed`.
 pub(crate) fn close(window: &mut gpui_kit::Window, cx: &mut App) {
+    // The project and its window are busy with the command that asks for this.
+    window.defer(cx, move |window, cx| {
+        match projects::of_window(window, cx) {
+            Some(project) => unsaved::ask(&project, Closes::Project, window, cx, close_now),
+            None => close_now(window, cx),
+        }
+    });
+}
+
+fn close_now(window: &mut gpui_kit::Window, cx: &mut App) {
     let is_last = projects::the(cx).read(cx).open_count() < 2;
     let window = window.window_handle();
     if !is_last {

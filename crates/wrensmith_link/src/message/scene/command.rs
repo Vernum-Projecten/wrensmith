@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::SceneText;
+use crate::message::Reason;
 use crate::message::{PathInProject, Text};
 
 /// The identity of a thing in an open scene.
@@ -63,9 +64,12 @@ pub struct SceneEdited {
     /// The step in the list of undo, or nothing when all of it was so already.
     #[serde(default)]
     pub step: Option<StepNumber>,
-    /// The first 1,000 things that the step is about, such as the ones that it added.
+    /// The things that it added, without those inside them, and at most 1,000 others that it is about.
     #[serde(default)]
     pub things: Vec<ThingNumber>,
+    /// What came out in another way than somebody expects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<Reason>,
 }
 
 /// Edits that count as one step of undo.
@@ -206,6 +210,20 @@ pub enum ThingPlace {
     FirstIn(ThingHolder),
     /// The last of a list.
     LastIn(ThingHolder),
+}
+
+/// Puts things in another place of the tree, as one step of undo. They stay where they are in the world, so going into
+/// another thing needs the 3D view.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PlaceThings {
+    /// The file of the scene.
+    pub scene: PathInProject,
+    /// The things. One that is in another one of them goes along with that one.
+    pub things: Vec<ThingNumber>,
+    /// Where they go.
+    pub place: ThingPlace,
+    /// Who does it.
+    pub author: SceneAuthor,
 }
 
 /// What can hold things.

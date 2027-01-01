@@ -95,6 +95,7 @@ fn only_the_edits_that_the_person_saw_are_thrown_away() -> Outcome {
     let close_scene = |unsaved| app.project.close_scene(scene(), unsaved).wait();
     add(&app)?;
     let seen = asked(app.project.close(Unsaved::Keep).wait());
+    assert_eq!(app.project.unsaved().wait()?, seen);
 
     // The same scene has one more edit, or one less.
     add(&app)?;

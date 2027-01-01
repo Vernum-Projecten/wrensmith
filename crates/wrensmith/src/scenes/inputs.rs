@@ -22,23 +22,13 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
-    /// The steps of the key that is down, which are one step of undo.
-    pub(super) gesture: Option<u64>,
     /// The press of the left button that is down.
     drag: Option<InputNumber>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
-    /// Command on a Mac.
-    has_platform: bool,
-}
-
-impl Held {
-    /// Whether the engine hears the keys now, such as for a flight. One that is still down when the button goes up
-    /// belongs to the engine until it goes up too.
-    pub(super) const fn is_busy(&self) -> bool {
-        !self.buttons.is_empty() || !self.keys.is_empty()
-    }
+    /// What was down the last time that GPUI said it.
+    modifiers: gpui_kit::Modifiers,
 }
 
 impl SceneView {
@@ -63,11 +53,12 @@ impl SceneView {
         }
     }
 
-    fn press(&mut self, button: MouseButton, down: bool, cx: &Context<Self>) {
+    fn press(&mut self, button: MouseButton, down: bool, cx: &mut Context<Self>) {
         self.held.buttons.retain(|held| *held != button);
         if down {
             self.held.buttons.push(button);
         }
+        self.tell_busy(cx);
         self.held.are_buttons_known = down;
         let button = match button {
             MouseButton::Left => Button::Left,
@@ -85,11 +76,25 @@ impl SceneView {
         if down {
             self.held.drag = number;
             if let Some(press) = number {
-                scenes.drag_begins(press);
+                scenes.drag_begins(press, self.held.modifiers.shift);
             }
         } else if let Some(press) = self.held.drag.take() {
             scenes.drag_ends(press);
         }
+    }
+
+    /// Keeps the keys for the engine as long as it has a button or a key. A key that is still down when the button
+    /// goes up belongs to it until it goes up too.
+    fn tell_busy(&self, cx: &mut Context<Self>) {
+        let is_busy = !self.held.buttons.is_empty() || !self.held.keys.is_empty();
+        self.engine.update(cx, |engine, _| engine.set_busy(is_busy));
+    }
+
+    /// Turns the steps of the handles around while Control is down, or Command on a Mac.
+    fn snap(&self, modifiers: gpui_kit::Modifiers, cx: &mut Context<Self>) {
+        let is_down = modifiers.secondary(cx);
+        self.engine
+            .update(cx, |engine, cx| engine.snap_the_other_way(is_down, cx));
     }
 
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -102,6 +107,7 @@ impl SceneView {
             }
             if !self.held.keys.contains(&key) {
                 self.held.keys.push(key);
+                self.tell_busy(cx);
             }
             let again = event.is_held;
             self.give(
@@ -116,8 +122,8 @@ impl SceneView {
         }
     }
 
-    pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
-        self.held.gesture = None;
+    pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
+        self.engine.update(cx, |engine, _| engine.end_gesture());
         if let Some(key) = Key::of(&event.keystroke.key) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
@@ -127,16 +133,15 @@ impl SceneView {
         }
     }
 
-    pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &Context<Self>) {
+    pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &mut Context<Self>) {
+        self.snap(event.modifiers, cx);
         // NOTE: AppKit, `NSApplication.sendEvent`: a key that goes up while Command is down is told
         // to nobody. So the keys go up with Command.
-        if cfg!(target_os = "macos") && !event.modifiers.platform {
-            let was_down = std::mem::take(&mut self.held.has_platform);
-            if was_down {
-                self.release(|_| true, cx);
-            }
+        let goes_up = self.held.modifiers.platform && !event.modifiers.platform;
+        if cfg!(target_os = "macos") && goes_up {
+            self.release(|_| true, cx);
         }
-        self.held.has_platform = event.modifiers.platform;
+        self.held.modifiers = event.modifiers;
         let down = modifiers(event.modifiers);
         self.give(Input::Modifiers { down }, cx);
     }
@@ -145,7 +150,7 @@ impl SceneView {
     ///
     /// GPUI does not say which place on the keyboard it was. A key that goes up too early is down
     /// again after its next press, and one that stays down never ends.
-    fn release_as(&mut self, now: Key, cx: &Context<Self>) {
+    fn release_as(&mut self, now: Key, cx: &mut Context<Self>) {
         if !matches!(now, Key::Sign(_)) {
             return;
         }
@@ -156,9 +161,10 @@ impl SceneView {
         }
     }
 
-    fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &Context<Self>) {
+    fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &mut Context<Self>) {
         let (up, held) = self.held.keys.drain(..).partition(|key| goes_up(key));
         self.held.keys = held;
+        self.tell_busy(cx);
         let up: Vec<Key> = up;
         for key in up {
             let (down, again) = (false, false);
@@ -181,12 +187,13 @@ impl SceneView {
         if is_new {
             // Without the focus no key is down for the engine.
             self.held.keys.clear();
-            self.held.gesture = None;
+            self.tell_busy(cx);
+            self.engine.update(cx, |engine, _| engine.end_gesture());
         }
     }
 
     /// Notes that the buttons went up where the view did not hear it.
-    fn lift(&mut self, cx: &Context<Self>) {
+    fn lift(&mut self, cx: &mut Context<Self>) {
         if !self.held.are_buttons_known {
             return;
         }
@@ -248,6 +255,9 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             own.update(cx, |view, cx| {
                 if view.is_live(cx) {
                     view.pointer(event.position, place, cx);
+                    // The key can have gone down in another window.
+                    view.snap(event.modifiers, cx);
+                    view.held.modifiers = event.modifiers;
                     view.press(event.button, true, cx);
                 }
             });

@@ -217,6 +217,7 @@ fn shapes(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
         ("switch that is off", t.switch, t.sidebar),
         ("switch that is on", t.switch_thumb, t.primary),
         ("part of the switch", t.switch_thumb, t.switch),
+        ("chosen tool", t.primary, t.popover),
         ("scroll bar", t.scrollbar_thumb, t.sidebar),
     ]
 }

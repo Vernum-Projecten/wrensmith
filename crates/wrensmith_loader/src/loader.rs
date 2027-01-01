@@ -119,7 +119,7 @@ pub enum BsnLoaderError {
     #[error("the scene has a mistake in {0}")]
     Mistake(#[from] Mistake),
     /// Scenes include each other without end.
-    #[error("the scene {0} is inside itself")]
+    #[error("the scene {} is inside itself", .0.path().display())]
     Circle(AssetPath<'static>),
     /// So many scenes stand inside each other that it is no use to go on.
     #[error("more than {0} scenes stand inside each other")]

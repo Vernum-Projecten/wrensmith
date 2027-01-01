@@ -90,10 +90,30 @@ pub struct FindPlaces {
     pub space: HandleSpace,
 }
 
-/// The answer to [`FindPlaces`].
+/// Asks for the places that things need inside another thing, so that they stay where they are in the world. Nothing
+/// moves yet, because the app makes the edit.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FindPlacesIn {
+    /// The scene in the view.
+    pub scene: PathInProject,
+    /// The version of the scene that the app has.
+    pub version: u64,
+    /// The things.
+    pub things: Vec<ThingNumber>,
+    /// What they go into, or nothing for the scene itself.
+    pub inside: Option<ThingNumber>,
+}
+
+/// The answer to [`FindPlaces`] and [`FindPlacesIn`].
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct FoundPlaces {
     /// The new places. What cannot move is left out.
     pub places: Vec<ThingAt>,
+    /// What looks different there, because no turning and scaling gives it the same shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slanted: Vec<ThingNumber>,
+    /// What cannot stay where it is, because something is scaled to nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<ThingNumber>,
 }

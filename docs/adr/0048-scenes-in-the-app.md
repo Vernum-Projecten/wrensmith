@@ -99,7 +99,10 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    The question has a time limit, so an engine that hangs does not hold up the scene. Without an engine, or after
    that time, the command is refused with a code of its own, and the scene stays as it is. The app can then say "The 3D
    view has to run for this", and an agent can try again. A drag sets whole
-   values, so it never asks.
+   values, so it never asks. A step with a key asks where things come to stand. It waits up to ten seconds, and those
+   behind it do not begin to wait anew. When the app ends, two seconds count for all of them together.
+8. **No edit brings a scene into itself.** Before an edit that brings another scene, the desk follows all scenes from
+   there: the open ones as they are now, and the others as their files are. That counts for the person and for agents.
 
 ## When something ends
 

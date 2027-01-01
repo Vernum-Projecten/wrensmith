@@ -3,10 +3,12 @@
 
 //! The window "Add": a list of what a person can put into the scene in the view. It comes where they look.
 
+mod files;
 mod things;
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,23 +19,26 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, AsyncApp, Entity, Focusable, Global, InteractiveElement,
-    ParentElement, SharedString, Styled, Window, WindowId, actions, div,
+    ParentElement, SharedString, Styled, WeakEntity, Window, WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    EditScene, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand, SceneEdit, Select,
-    SelectHow, SelectWhat, ThingHolder, ThingPlace, ViewState,
+    EditScene, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand, SceneEdit,
+    SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingPlace, ViewState,
 };
 use wrensmith_project::{scenes, shapes};
 
 use super::commands::has_scene;
+use super::reasons;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
 use crate::palette;
 use crate::project::Project;
+use crate::tasks;
 use crate::theme::{TextSizes, scaled};
+use files::{File, Files};
 use things::{Ground, Group, Thing};
 
 actions!(
@@ -82,9 +87,26 @@ struct OnItsWay(BTreeSet<WindowId>);
 
 impl Global for OnItsWay {}
 
+/// What a person chose.
+enum Chosen {
+    Thing(Thing),
+    File(File),
+}
+
+impl Chosen {
+    /// Writes it as in a scene file. Only a camera needs to know of another one.
+    fn written(&self, on: Ground, has_camera: bool) -> SceneText {
+        match self {
+            Self::Thing(thing) => thing.written(on, has_camera),
+            Self::File(file) => file.written(on),
+        }
+    }
+}
+
 /// Where a new thing goes.
 struct Target {
-    project: Entity<Project>,
+    /// The window can close while the disk works.
+    project: WeakEntity<Project>,
     scene: PathInProject,
     link: Option<Arc<Link>>,
     ground: Ground,
@@ -101,7 +123,23 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
         return;
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
-    let project = project.clone();
+    // A large project takes longer than the view, so the list shows the files when they are there.
+    let files = cx.new(|_| None);
+    if let Some(game) = project.read(cx).game_folder() {
+        let (of, found) = (scene.clone(), files.downgrade());
+        let look = move || files::find(&game, &of);
+        let look = tasks::on_own_thread("files to add", look, cx);
+        cx.spawn(async move |cx| {
+            let now = look.await;
+            // Fails when the list closed in the meantime.
+            drop(found.update(cx, |found, cx| {
+                *found = Some(now);
+                cx.notify();
+            }));
+        })
+        .detach();
+    }
+    let project = project.downgrade();
     window
         .spawn(cx, async move |cx| {
             let view = match view {
@@ -117,24 +155,27 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                     link,
                     ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
                 };
-                show(target, view, window, cx);
+                show(target, files, view, window, cx);
             }));
         })
         .detach();
 }
 
-fn show(target: Target, view: Option<ViewState>, window: &mut Window, cx: &mut App) {
+fn show(
+    target: Target,
+    files: Entity<Option<Files>>,
+    view: Option<ViewState>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     // Everything in the list is for a scene with depth.
-    let things: &[Thing] = match view {
-        Some(view) if view.is_flat => &[],
-        _ => &Thing::ALL,
-    };
+    let is_flat = view.is_some_and(|view| view.is_flat);
     let list = cx.new(|cx| CommandState::new(window, cx));
     let target = Arc::new(target);
     let before = window.focused(cx);
     let field = list.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let (list, target) = (list.clone(), Arc::clone(&target));
+        let (list, files, target) = (list.clone(), files.clone(), Arc::clone(&target));
         dialog
             .close_button(false)
             .on_close(give_back(before.clone()))
@@ -142,7 +183,7 @@ fn show(target: Target, view: Option<ViewState>, window: &mut Window, cx: &mut A
             .width(scaled(560., cx))
             .margin_top(palette::top(window, cx))
             .content(move |content, window, cx| {
-                let command = command(&list, things, Arc::clone(&target), window, cx);
+                let command = command(&list, &files, is_flat, Arc::clone(&target), window, cx);
                 content.child(div().id("add").test_support().child(command))
             })
     });
@@ -153,21 +194,44 @@ fn show(target: Target, view: Option<ViewState>, window: &mut Window, cx: &mut A
 /// Builds the list with a heading for each group. GPUI Kit searches in it, also by the name of a group.
 fn command(
     list: &Entity<CommandState>,
-    things: &'static [Thing],
+    files: &Entity<Option<Files>>,
+    is_flat: bool,
     target: Arc<Target>,
     window: &Window,
     cx: &App,
 ) -> Command {
-    let of = move |group: Group| things.iter().filter(move |thing| thing.group() == group);
+    let of = move |group: Group| {
+        let all = Thing::ALL.into_iter();
+        all.filter(move |thing| !is_flat && thing.group() == group)
+    };
     let groups = Group::ALL.map(|group| {
         let items = of(group).map(|thing| {
             CommandItem::new()
                 .label(thing.name())
                 .icon(thing.icon())
                 .keywords([SharedString::from(group.name())])
+                .keywords(thing.other_names().iter().copied())
         });
         CommandGroup::new().label(group.name()).items(items)
     });
+    let found = files.read(cx).as_ref().filter(|_| !is_flat);
+    let from_project = found.map(|found| {
+        let items = found.all.iter().map(|file| {
+            CommandItem::new()
+                .label(file.label())
+                .icon(file.icon())
+                .keywords([SharedString::from(Text::new("add.from_project"))])
+        });
+        CommandGroup::new()
+            .label(Text::new("add.from_project"))
+            .items(items)
+    });
+    let about_files = match files.read(cx) {
+        _ if is_flat => None,
+        None => Some(Text::new("add.looks")),
+        Some(found) => found.is_incomplete.then(|| Text::new("add.incomplete")),
+    };
+    let files = files.clone();
     let command = Command::new(list)
         .large()
         .bordered(false)
@@ -177,14 +241,21 @@ fn command(
         .aria_label(Text::new("add.placeholder"))
         .max_h(palette::height(window, cx))
         .on_confirm(move |index, window, cx| {
-            let group = Group::ALL.get(index.section);
-            if let Some(thing) = group.and_then(|group| of(*group).nth(index.row)) {
+            let chosen = match Group::ALL.get(index.section) {
+                Some(group) => of(*group).nth(index.row).map(Chosen::Thing),
+                // The files stand below the groups of the app.
+                None => files.read(cx).as_ref().and_then(|files| {
+                    let file = files.all.get(index.row)?;
+                    Some(Chosen::File(file.clone()))
+                }),
+            };
+            if let Some(chosen) = chosen {
                 window.close_dialog(cx);
-                add(*thing, &target, cx);
+                add(chosen, &target, cx);
             }
         })
         .empty(move |_, _, _| {
-            let words = if things.is_empty() {
+            let words = if is_flat {
                 Text::new("add.only_with_depth")
             } else {
                 Text::new("add.nothing")
@@ -195,8 +266,9 @@ fn command(
                 .text_normal()
                 .child(LiveRegion::new("nothing", words))
         })
-        .footer(|_, _, cx| {
+        .footer(move |_, _, cx| {
             let words = [Text::new("add.arrows"), Text::new("add.enter")];
+            let words = words.into_iter().chain(about_files);
             h_flex()
                 .flex_wrap()
                 .gap_x_4()
@@ -208,20 +280,21 @@ fn command(
                 .text_color(cx.theme().muted_foreground)
                 .children(words.map(SharedString::from))
         });
-    groups.into_iter().fold(command, Command::group)
+    let groups = groups.into_iter().chain(from_project);
+    groups.fold(command, Command::group)
 }
 
 /// Puts a thing into the scene and selects it.
-fn add(thing: Thing, target: &Arc<Target>, cx: &mut App) {
+fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     let target = Arc::clone(target);
     cx.spawn(async move |cx| {
-        if let Err(why) = bring_and_edit(thing, &target, cx).await {
+        if let Err(why) = bring_and_edit(&chosen, &target, cx).await {
             cx.update(|cx| {
                 let message = Message {
                     topic: Topic::NotAdded,
                     kind: NotificationType::Error,
                     title: words(Text::new("add.failed.title")),
-                    lines: vec![words(why)],
+                    lines: vec![Rc::new(move || why.clone())],
                     offers: Vec::new(),
                     on_close: None,
                 };
@@ -232,27 +305,36 @@ fn add(thing: Thing, target: &Arc<Target>, cx: &mut App) {
     .detach();
 }
 
-async fn bring_and_edit(thing: Thing, target: &Target, cx: &AsyncApp) -> Result<(), Text> {
-    if thing.needs_shapes() {
+/// Returns why it did not work.
+async fn bring_and_edit(
+    chosen: &Chosen,
+    target: &Target,
+    cx: &AsyncApp,
+) -> Result<(), SharedString> {
+    if matches!(chosen, Chosen::Thing(thing) if thing.needs_shapes()) {
         let place = target.project.read_with(cx, |project, _| {
             Some((project.trusted()?.root().clone(), project.game_folder()?))
         });
         let brought = match place {
-            Some((root, game)) => {
+            Ok(Some((root, game))) => {
                 let work =
                     async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
                 cx.background_executor().spawn(work).await
             }
-            None => return Err(Text::new("add.failed.scene")),
+            _ => return Err(Text::new("add.failed.scene").into()),
         };
         if let Err(error) = brought {
             tracing::warn!(%error, "the shapes did not get into the project");
-            return Err(Text::new("add.failed.file"));
+            return Err(Text::new("add.failed.file").into());
         }
     }
     let opened = target
         .project
         .read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    let Ok(opened) = opened else {
+        // The window closed in the meantime.
+        return Ok(());
+    };
     let scene = || target.scene.clone();
     let there = opened.read_with(cx, |opened, _| {
         opened.ask(ListThings {
@@ -271,7 +353,7 @@ async fn bring_and_edit(thing: Thing, target: &Target, cx: &AsyncApp) -> Result<
     };
     let edit = SceneEdit::Add {
         place: ThingPlace::LastIn(ThingHolder::Top),
-        things: thing.written(target.ground, has_camera),
+        things: chosen.written(target.ground, has_camera),
     };
     let edited = opened.read_with(cx, |opened, _| {
         opened.ask(EditScene {
@@ -285,12 +367,10 @@ async fn bring_and_edit(thing: Thing, target: &Target, cx: &AsyncApp) -> Result<
         })
     });
     let Some(edited) = edited else {
-        return Err(Text::new("add.failed.scene"));
+        return Err(Text::new("add.failed.scene").into());
     };
-    let edited = edited.answer().await.map_err(|error| {
-        tracing::warn!(%error, "the scene took no new thing");
-        Text::new("add.failed.scene")
-    })?;
+    let edited = edited.answer().await;
+    let edited = edited.map_err(|error| reasons::not_changed(&error))?;
     if let Some(link) = &target.link {
         let select = Select {
             scene: scene(),

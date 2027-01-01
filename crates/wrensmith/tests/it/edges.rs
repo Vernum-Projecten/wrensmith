@@ -14,8 +14,8 @@ use gpui_kit::component::Root;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Bounds, Pixels, Point, Role, TestAppContext, Window, point, px,
-    size,
+    AnyWindowHandle, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Pixels,
+    Point, Render, Role, Styled, TestAppContext, Window, div, point, px, size,
 };
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 
@@ -302,12 +302,23 @@ fn the_lists_of_the_settings_stay_in_the_window(cx: &mut TestAppContext) {
     assert!(lists >= 3, "only {lists} lists opened");
 }
 
+/// The row of menus at the top of a window, as it stands in the app.
+struct AtTheTop(Entity<AppMenuBar>);
+
+impl Render for AtTheTop {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let bar = div().w_full().h_10().child(self.0.clone());
+        div().size_full().child(bar)
+    }
+}
+
 /// macOS shows the menus of an app itself, so there the row stands in a window of the test.
 fn window_with_the_row_of_menus(cx: &mut TestAppContext) -> AnyWindowHandle {
     if cfg!(target_os = "macos") {
         let window = cx.add_window(|window, cx| {
             let menus = AppMenuBar::new(cx);
-            Root::new(menus, window, cx)
+            let row = cx.new(|_| AtTheTop(menus));
+            Root::new(row, window, cx)
         });
         window.into()
     } else {

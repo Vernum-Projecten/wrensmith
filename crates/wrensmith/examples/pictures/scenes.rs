@@ -7,8 +7,10 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::{App, MouseButton, Pixels, Point, Role, Window, point, px};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{Recovery, SceneName};
@@ -17,12 +19,53 @@ use wrensmith_scene::{Author, Command, Edit, OpenScene};
 use super::desk::{self, Desk};
 use super::projects::{Made, Scene, new_desk};
 use super::sample;
+use super::stand_in::{StandIn, ready};
 
 const GAME: &str = "fn main() { bevy::run() }\n";
 /// A scene with one thing.
 const HUT: &str = "#Hut\n";
+/// A scene with a ball that stands above the ground, for use in another one.
+const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
+    bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh1/Primitive0\") \
+    bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
+    (\"models/shapes.gltf#Material0/std\") bevy_transform::components::transform::Transform \
+    { translation: glam::Vec3 { x: 2.0, y: 1.0, z: 0.0 } } ]\n";
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
+
+const FIND: &str = if cfg!(target_os = "macos") {
+    "cmd-f"
+} else {
+    "ctrl-f"
+};
+
+/// Things in other things, and some without a name.
+const ISLAND: &str = "#Sun bevy_light::directional_light::DirectionalLight
+--
+bevy_ecs::name::Name(\"Game camera\") bevy_camera::components::Camera3d
+--
+#Creatures
+bevy_ecs::hierarchy::Children [
+    bevy_ecs::name::Name(\"Kestrel 41\")
+    bevy_ecs::hierarchy::Children [
+        #Body
+        --
+        #Skeleton
+        bevy_ecs::hierarchy::Children [ #Head ]
+    ]
+    --
+    bevy_ecs::name::Name(\"Forager 4\")
+    --
+    bevy_ecs::name::Name(\"Forager 9\")
+]
+--
+#Rocks
+bevy_ecs::hierarchy::Children [ #Large -- #Small ]
+--
+bevy_light::point_light::PointLight
+--
+bevy_ecs::name::Name(\"A very long name that somebody gave a thing of this island\")
+";
 
 /// Returns a program that the build put beside the examples.
 fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
@@ -97,11 +140,15 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("move")?;
     scene.click("move")?;
     scene.draw("scene", to)?;
+    scene.run("scene::ToggleSnapping", None)?;
+    scene.draw("scene-snap", to)?;
+    scene.draw_strong("scene-snap", to)?;
     show(&mut scene, "empty.bsn")?;
-    scene.wait_for("open-again")?;
+    scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
     work(to)?;
+    tree(to)?;
     gone(to)?;
     waits(to)?;
     right_to_left(to)?;
@@ -119,6 +166,10 @@ pub(crate) fn work(to: &Path) -> Made {
         glam::Quat { x: -0.43046, y: 0.22414, z: 0.11208, w: 0.86719 } }";
     let (desk, folder) = game("wrensmith_engine", &[("island.bsn", ground)])?;
     wrensmith_project::shapes::bring(&ProjectRoot::open(&folder)?, Path::new("assets"))?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    desk::write(&folder.join("assets/levels/village.bsn"), VILLAGE)?;
+    desk::write(&folder.join("assets/empty.bsn"), "")?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
@@ -127,6 +178,13 @@ pub(crate) fn work(to: &Path) -> Made {
     scene.wait_for("add")?;
     scene.draw("add", to)?;
     let window = scene.window().ok_or("no window")?;
+    super::frame::type_keys(&mut scene.cx, window, "f r o m");
+    scene.draw("add-from-the-project", to)?;
+    super::frame::type_keys(
+        &mut scene.cx,
+        window,
+        "backspace backspace backspace backspace",
+    );
     super::frame::type_keys(&mut scene.cx, window, "c a");
     scene.draw("add-search", to)?;
     super::frame::type_keys(&mut scene.cx, window, "enter");
@@ -134,9 +192,208 @@ pub(crate) fn work(to: &Path) -> Made {
         window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
     })?;
     scene.draw("add-done", to)?;
+    for (keys, name) in [("m o d e l s", "add-model"), ("v i l l", "add-scene")] {
+        scene.run("scene::Add", None)?;
+        scene.wait_for("add")?;
+        super::frame::type_keys(&mut scene.cx, window, keys);
+        scene.settle()?;
+        super::frame::type_keys(&mut scene.cx, window, "enter");
+        scene.wait("the end of the list", &|window| {
+            window.try_find("add").is_none()
+        })?;
+        scene.draw(name, to)?;
+    }
+    scene.run("panel::CloseTab", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-tab", to)?;
+    scene.click("stay")?;
     fs::write(folder.join("assets/island.bsn"), HUT)?;
     scene.wait_for("file-changed")?;
-    scene.draw("scene-file-changed", to)
+    scene.draw("scene-file-changed", to)?;
+    show(&mut scene, "empty.bsn")?;
+    scene.wait_for("add-first")?;
+    scene.draw("scene-empty", to)?;
+    drop(scene);
+    unsaved(to)
+}
+
+/// Leaves an edit of a scene that no file has, as a crash leaves it.
+fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
+    let mut open = OpenScene::from_file(HUT)?;
+    let things = open.document().all_things();
+    open.run(&Command::new(
+        Author::Person,
+        vec![Edit::Duplicate { things }],
+    ))?;
+    let game = ProjectRoot::open(folder)?;
+    let file = game.resolve(format!("assets/{scene}"))?;
+    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    Recovery::of(&open, &name).save(&Recovery::folder(&desk.folders()?))?;
+    Ok(())
+}
+
+/// The question before a project, the app and a restart take unsaved work with them.
+fn unsaved(to: &Path) -> Made {
+    const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+    const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
+    let texts = SCENES.map(|name| (name, HUT));
+    let (mut desk, folder) = game("wrensmith_stand_in", &texts)?;
+    desk::write(&folder.join("src/main.rs"), PLAYS)?;
+    let second = desk.game("farm", GAME)?;
+    desk::write(&second.join("assets/barn.bsn"), HUT)?;
+    for name in SCENES {
+        keep_work(&desk, &folder, name)?;
+    }
+    keep_work(&desk, &second, "barn.bsn")?;
+    desk.updater = Some(Arc::new(StandIn::new(ready())).updater());
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    for name in SCENES {
+        show(&mut scene, name)?;
+        wait_for_the_picture(&mut scene)?;
+    }
+    scene.run("wrensmith::RunGame", None)?;
+    scene.wait_for("bar-stop")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-project", to)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let closed = folder.join("assets/creatures");
+        let usual = fs::metadata(&closed)?.permissions();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o500))?;
+        scene.click("save-and-close")?;
+        // The other scene is saved, and its row goes.
+        scene.wait("the reason", &|window| {
+            window.find_all(("unsaved", 1_usize)).is_empty()
+        })?;
+        scene.settle()?;
+        scene.draw("unsaved-failed", to)?;
+        fs::set_permissions(&closed, usual)?;
+    }
+    scene.click("stay")?;
+    fs::remove_file(folder.join("assets/island.bsn"))?;
+    scene.wait_for("file-gone")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-gone", to)?;
+    scene.click("stay")?;
+    scene.click("save-again")?;
+
+    let second = second.to_str().ok_or("no text")?;
+    let data = serde_json::json!({ "folder": second });
+    scene.run("projects::OpenRecent", Some(data))?;
+    scene.click("trust")?;
+    scene.wait("the other window", &|window| {
+        window.try_find("trust").is_none() && window.try_find("bar-stop").is_none()
+    })?;
+    show(&mut scene, "barn.bsn")?;
+    // The other window shows a picture too.
+    scene.wait("the work of the other window", &|window| {
+        window.try_find("bar-stop").is_none() && window.try_find("bar-undo").is_some()
+    })?;
+    scene.run("wrensmith::Quit", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-quit", to)?;
+    scene.click("stay")?;
+    scene.click("update")?;
+    scene.click("restart")?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-restart", to)
+}
+
+/// The things of a scene as a tree, and what a person does with them there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a pointer has its place in pixels"
+)]
+pub(crate) fn tree(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", ISLAND), ("new.bsn", "")],
+    )?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.wait_for("arrow")?;
+    scene.has_view = true;
+    for row in ["Creatures", "Kestrel 41"] {
+        let at = place(&mut scene, row)?;
+        pointer(&mut scene, |window, cx| {
+            window.pointer_down(at, MouseButton::Left, cx);
+            window.pointer_up(at, MouseButton::Left, cx);
+            window.press("right", cx);
+        })?;
+        scene.settle()?;
+    }
+    scene.draw("tree", to)?;
+    pointer(&mut scene, |window, cx| window.press("f2", cx))?;
+    scene.draw("tree-rename", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+
+    let from = place(&mut scene, "Kestrel 41")?;
+    let behind = place(&mut scene, "Forager 4")? + point(px(0.), px(9.));
+    let rocks = place(&mut scene, "Rocks")?;
+    let held = Some(MouseButton::Left);
+    pointer(&mut scene, |window, cx| {
+        window.pointer_down(from, MouseButton::Left, cx);
+        window.pointer_move(from + point(px(9.), px(0.)), held, cx);
+        window.pointer_move(behind, held, cx);
+    })?;
+    scene.draw_now("tree-drag-behind", to)?;
+    pointer(&mut scene, |window, cx| {
+        window.pointer_move(rocks, held, cx);
+    })?;
+    scene.draw_now("tree-drag-into", to)?;
+    // It falls nowhere.
+    pointer(&mut scene, |window, cx| {
+        window.pointer_up(point(px(5.), px(5.)), MouseButton::Left, cx);
+    })?;
+
+    let at = place(&mut scene, "Forager 4")?;
+    pointer(&mut scene, |window, cx| {
+        window.pointer_down(at, MouseButton::Right, cx);
+        window.pointer_up(at, MouseButton::Right, cx);
+    })?;
+    scene.draw_usual("tree-menu", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    pointer(&mut scene, |window, cx| window.press(FIND, cx))?;
+    for letter in ["f", "o", "r", "a"] {
+        pointer(&mut scene, |window, cx| window.press(letter, cx))?;
+    }
+    scene.draw("tree-search", to)?;
+    pointer(&mut scene, |window, cx| window.press("z", cx))?;
+    scene.draw_usual("tree-search-nothing", to)?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    show(&mut scene, "new.bsn")?;
+    scene.wait_for("add-first")?;
+    scene.draw_usual("tree-empty", to)
+}
+
+/// Returns the middle of a row.
+fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
+    let place = |window: &Window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        let row = rows.iter().find(|it| it.label() == Some(row));
+        row.map(|row| row.bounds().center())
+    };
+    scene.wait(row, &|window| place(window).is_some())?;
+    let window = scene.window().ok_or("no window")?;
+    let at = scene
+        .cx
+        .update_window(window, |_, window, _| place(window))?;
+    Ok(at.ok_or("no row")?)
+}
+
+fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        does(window, cx);
+    })?;
+    scene.cx.run_until_parked();
+    Ok(())
 }
 
 /// The file of an open scene goes, and the save of it fails at first.
@@ -295,7 +552,7 @@ fn right_to_left(to: &Path) -> Made {
     wait_for_the_picture(&mut scene)?;
     scene.draw("scene-rtl", to)?;
     show(&mut scene, "empty.bsn")?;
-    scene.wait_for("open-again")?;
+    scene.wait_for("add-first")?;
     scene.draw("scene-rtl-empty", to)
 }
 

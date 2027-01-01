@@ -9,7 +9,7 @@ use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::ecs::world::World;
 use bevy::math::{Affine3A, Quat, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
-use wrensmith_link::message::{ThingAt, ThingNumber};
+use wrensmith_link::message::{FoundPlaces, ThingAt, ThingNumber};
 use wrensmith_scene::ThingId;
 
 use crate::scene::ShownScene;
@@ -262,6 +262,59 @@ impl Start {
         new.scale = tidy(new.scale);
         new
     }
+}
+
+/// Returns the places that things need inside another one, or at the top, to stay where they are in the world. What
+/// changes nothing is left out.
+///
+/// `Transform` of Bevy has no slanted edges, so a turned thing gets another shape in one that is scaled unevenly.
+pub(crate) fn places_in(world: &World, things: &[ThingId], inside: Option<ThingId>) -> FoundPlaces {
+    let shown = world.resource::<ShownScene>();
+    let aside = Aside::new();
+    let standing = Standing {
+        shown,
+        aside: &aside,
+    };
+    // What has no place of its own, such as a thing that only holds others, moves nothing.
+    let inside = inside.and_then(|inside| standing.global(inside));
+    let inside = inside.unwrap_or_default();
+    let mut found = FoundPlaces::default();
+    for thing in things {
+        // One that is in another one of them goes along with that one.
+        let mut around = standing.around(*thing).skip(1);
+        if around.any(|owner| things.contains(&owner)) {
+            continue;
+        }
+        let (Some(now), Some(global)) = (standing.place(*thing), standing.global(*thing)) else {
+            continue;
+        };
+        let new = global.reparented_to(&inside);
+        let number = ThingNumber(thing.number());
+        if !new.is_finite() {
+            found.lost.push(number);
+            continue;
+        }
+        if !has_shape(&inside.mul_transform(new), &global) {
+            found.slanted.push(number);
+        }
+        found.places.push(ThingAt {
+            thing: number,
+            translation: (!new.translation.abs_diff_eq(now.translation, 1e-5))
+                .then(|| tidy(new.translation).to_array()),
+            rotation: (new.rotation.angle_between(now.rotation) > 1e-3)
+                .then(|| new.rotation.to_array()),
+            scale: (!new.scale.abs_diff_eq(now.scale, 1e-5)).then(|| tidy(new.scale).to_array()),
+        });
+    }
+    found
+}
+
+/// Whether a thing has the same size and the same edges, up to what nobody sees.
+fn has_shape(one: &GlobalTransform, other: &GlobalTransform) -> bool {
+    let (one, other) = (one.affine().matrix3, other.affine().matrix3);
+    let size = other.x_axis.length().max(other.y_axis.length());
+    let size = size.max(other.z_axis.length());
+    one.abs_diff_eq(other, size * 1e-3)
 }
 
 /// Leaves out the noise of the arithmetic, such as in 0.50000006. A hundredth of a millimetre is

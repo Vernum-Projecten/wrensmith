@@ -201,6 +201,8 @@ pub enum ReasonCode {
     NotTheLast,
     /// A thing cannot move into itself.
     IntoItself,
+    /// A scene would be inside itself, perhaps through others. Its value is the file of that scene.
+    SceneInItself,
     /// The command names nothing to change.
     NothingNamed,
     /// The list of undo did not fit the scene and is empty now. The scene is whole.
@@ -233,6 +235,13 @@ pub enum ReasonCode {
     /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
     /// it, and none runs, or it gave no answer in time. The same edit can work later.
     ViewHasToRun,
+    /// The view did not say in time where things stand, because it was busy.
+    ViewTooBusy,
+    /// A thing looks different inside another one, because that one is turned and scaled unevenly. It stands at the
+    /// same place.
+    ShapeChanged,
+    /// A thing cannot keep its place in another one, because something is scaled to nothing there.
+    NoPlaceInside,
     /// A component has too many values. Its value is the limit.
     TooManyValues,
     /// The disk is full, so a file was not written.

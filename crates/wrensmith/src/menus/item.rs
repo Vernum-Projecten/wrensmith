@@ -22,6 +22,8 @@ pub struct Item {
     pub(super) name: Name,
     pub(super) does: Does,
     pub(super) state: State,
+    /// What the menu bar of a Mac runs instead, when it may not show the keys.
+    pub(super) in_the_bar: Option<Box<dyn Action>>,
     pub(super) is_in_menu: bool,
 }
 
@@ -154,7 +156,7 @@ impl Item {
 
     pub(super) fn native(&self) -> MenuItem {
         let (action, os_action) = match &self.does {
-            Does::Action(action) => (action, None),
+            Does::Action(action) => (self.in_the_bar.as_ref().unwrap_or(action), None),
             Does::Edit(action, edit) => (action, Some(edit.os_action())),
             Does::Services => {
                 return MenuItem::os_submenu(self.name(), SystemMenuType::Services);

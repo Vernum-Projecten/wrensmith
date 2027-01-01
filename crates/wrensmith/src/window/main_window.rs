@@ -22,7 +22,7 @@ use crate::panels::{self, PanelKind};
 use crate::process::again;
 use crate::project::{self, Project};
 use crate::projects::{self, Projects};
-use crate::scenes::{add, commands};
+use crate::scenes::{self, add, commands};
 use crate::theme::{self, TextSizes, top_bar_height};
 use crate::window::menu_row::MenuRow;
 use crate::window::places::{self, Remembered, Which};
@@ -86,6 +86,7 @@ impl Shown {
             ]
             .into_iter()
             .chain(commands::follow(&project, cx))
+            .chain(scenes::tools::follow(&project, window, cx))
             .collect(),
             project,
             title: SharedString::default(),
@@ -366,7 +367,9 @@ impl Render for MainWindow {
             Some(shown) => {
                 let window = project::handle(window, &shown.project, cx);
                 let window = commands::handle(window, &shown.project, cx);
-                add::handle(window, &shown.project, cx)
+                let window = add::handle(window, &shown.project, cx);
+                let window = scenes::tools::handle(window, &shown.project, cx);
+                scenes::things::handle(window, &shown.project, cx)
             }
             None => window,
         };

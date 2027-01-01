@@ -18,7 +18,10 @@ use wrensmith_scene::{
     Author, Command, CommandError, CommandName, Document, Done, Edit, Gesture, OpenScene, ThingId,
 };
 
+use crate::desk::News;
+use crate::open::Opened;
 use crate::project::ProjectNumber;
+use crate::questions::refused;
 use crate::room::Room;
 
 /// The key of the part that holds the place of a thing.
@@ -309,35 +312,22 @@ impl Room {
                 End::Keep => {
                     let edits = edits(opened.scene.document(), &drag.newest);
                     if edits.is_empty() {
-                        return Ok(((), Done::default()));
+                        return Ok((None, Done::default()));
                     }
                     let command = Command::new(Author::Person, edits).during(drag.gesture);
-                    opened.scene.run(&command)?
-                }
-                End::Drop => {
-                    let Copies::Made(copies) = &drag.copies else {
-                        return Ok(((), Done::default()));
-                    };
-                    if let Some(done) = call_off(&mut opened.scene, drag.gesture)? {
-                        done
-                    } else {
-                        // Somebody else edited since, and what they did stays. So a copy stays too when they put
-                        // something into it.
-                        let document = opened.scene.document();
-                        let mut things = copies.outer.clone();
-                        things.retain(|thing| holds_only(document, *thing, &copies.all));
-                        if things.is_empty() {
-                            return Ok(((), Done::default()));
-                        }
-                        let edits = vec![Edit::Remove { things }];
-                        opened.scene.run(&Command::new(Author::Person, edits))?
+                    match opened.scene.run(&command) {
+                        Ok(done) => done,
+                        // A copy that nobody can move lies hidden on the first thing.
+                        Err(error) => return Ok((Some(error), take_back(opened, drag)?)),
                     }
                 }
+                End::Drop => take_back(opened, drag)?,
             };
-            Ok::<_, CommandError>(((), done))
+            Ok((None, done))
         });
-        if let Some(Err(error)) = done {
+        if let Some(Ok(Some(error)) | Err(error)) = done {
             warn!(%error, "a drag is no edit");
+            self.tell(News::DragRefused(refused(&error).into()));
         }
         // It stands behind the edit, so nothing jumps.
         self.view.end_drag(scene, drag.press);
@@ -349,6 +339,25 @@ impl Room {
             next.until = Instant::now().checked_add(END);
         }
     }
+}
+
+/// Takes away the copies that a drag made.
+fn take_back(opened: &mut Opened, drag: &Drag) -> Result<Done, CommandError> {
+    let Copies::Made(copies) = &drag.copies else {
+        return Ok(Done::default());
+    };
+    if let Some(done) = call_off(&mut opened.scene, drag.gesture)? {
+        return Ok(done);
+    }
+    // Somebody else edited since, and what they did stays. So a copy stays too when they put something into it.
+    let document = opened.scene.document();
+    let mut things = copies.outer.clone();
+    things.retain(|thing| holds_only(document, *thing, &copies.all));
+    if things.is_empty() {
+        return Ok(Done::default());
+    }
+    let edits = vec![Edit::Remove { things }];
+    opened.scene.run(&Command::new(Author::Person, edits))
 }
 
 /// Takes the copies back as if they had never been made.

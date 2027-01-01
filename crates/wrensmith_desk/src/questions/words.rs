@@ -31,7 +31,7 @@ pub(super) fn things(numbers: &[ThingNumber]) -> Vec<ThingId> {
     numbers.iter().copied().map(thing).collect()
 }
 
-const fn number(thing: ThingId) -> ThingNumber {
+pub(super) const fn number(thing: ThingId) -> ThingNumber {
     ThingNumber(thing.number())
 }
 
@@ -144,7 +144,7 @@ fn way(field: &SceneText) -> Result<FieldPath, Trouble> {
     })
 }
 
-fn place(wanted: ThingPlace) -> Option<Place> {
+pub(super) fn place(wanted: ThingPlace) -> Option<Place> {
     Some(match wanted {
         ThingPlace::Before(before) => Place::Before(thing(before)),
         ThingPlace::After(after) => Place::After(thing(after)),
@@ -178,7 +178,7 @@ fn refuse((edit, trouble): Refused) -> Refusal {
 }
 
 /// Explains why a command was refused.
-pub(super) fn refused(error: &CommandError) -> Refusal {
+pub(crate) fn refused(error: &CommandError) -> Refusal {
     let refusal = refuse((error.edit, explain(&error.reason)));
     match (refusal, &error.reason) {
         (

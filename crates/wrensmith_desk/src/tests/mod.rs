@@ -10,6 +10,7 @@ mod engine;
 mod files;
 mod folder;
 mod gestures;
+mod inside;
 mod reading;
 mod turns;
 mod view;

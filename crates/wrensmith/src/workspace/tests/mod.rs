@@ -189,7 +189,7 @@ fn an_empty_side_opens_again_when_something_moves_there(cx: &mut TestAppContext)
     act(window, panels::MoveRight, cx);
     assert_eq!(width(Side::Left, cx), None);
     act(window, panels::MoveLeft, cx);
-    assert_eq!(width(Side::Left, cx), Some(px(260.)));
+    assert_eq!(width(Side::Left, cx), Some(px(280.)));
     assert!(on_screen(cx).contains(&"scene"));
 }
 
@@ -294,7 +294,7 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     assert_eq!(width(Side::Left, cx), None);
     assert_eq!(width(Side::Right, cx), Some(px(320.)));
     act(window, panels::ToggleLeftSide, cx);
-    assert_eq!(width(Side::Left, cx), Some(px(260.)));
+    assert_eq!(width(Side::Left, cx), Some(px(280.)));
     assert_eq!(
         width(Side::Right, cx),
         None,
@@ -313,7 +313,7 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     resize_window(window, 1440., 900., cx);
     // What did not fit was never forgotten.
     let widths = [Side::Left, Side::Right, Side::Bottom].map(|side| width(side, cx));
-    assert_eq!(widths, [260., 320., 220.].map(|size| Some(px(size))));
+    assert_eq!(widths, [280., 320., 220.].map(|size| Some(px(size))));
 }
 
 /// A view that another layout uses too keeps what is in it, such as a running terminal.

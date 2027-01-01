@@ -78,6 +78,22 @@ impl Menus {
         self.push(place, name.into(), Does::Action(Box::new(action)), true);
     }
 
+    /// Adds an item whose keys the menu bar of a Mac may not take, because a text needs them. It runs `in_the_bar` there,
+    /// which has no keys.
+    pub(crate) fn item_without_keys(
+        &mut self,
+        place: Place,
+        name: impl Into<Name>,
+        action: impl Action,
+        in_the_bar: impl Action,
+    ) {
+        self.item(place, name, action);
+        let item = self.items.iter_mut().find(|item| item.place == place);
+        if let Some(item) = item.filter(|_| self.system == OperatingSystem::Mac) {
+            item.in_the_bar = Some(Box::new(in_the_bar));
+        }
+    }
+
     /// Adds an item to a menu inside a menu. Those of one name stand together, in one group.
     pub(crate) fn item_in(
         &mut self,
@@ -93,6 +109,11 @@ impl Menus {
     /// Adds a command that only the command palette shows, under the name of its menu.
     pub fn command(&mut self, place: Place, name: impl Into<Name>, action: impl Action) {
         self.push(place, name.into(), Does::Action(Box::new(action)), false);
+    }
+
+    /// Adds an item for an action that is in a list with others.
+    pub(crate) fn boxed_item(&mut self, place: Place, name: Text, action: Box<dyn Action>) {
+        self.push(place, name.into(), Does::Action(action), true);
     }
 
     /// Adds such a command for an action that is in a list with others.
@@ -190,6 +211,7 @@ impl Menus {
             does,
             state: State::default(),
             is_in_menu,
+            in_the_bar: None,
         });
         self.items.sort_by_key(|item| item.place);
     }
@@ -282,6 +304,26 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
         keys::bind(cx);
     }
     show(cx);
+}
+
+/// Marks items, and builds the menus again only when something is different.
+pub(crate) fn mark(mut marks: Vec<(Box<dyn Action>, State)>, cx: &mut App) {
+    let menus = cx.global::<Menus>();
+    marks.retain(|(action, state)| {
+        let now = menus.state(action.as_ref());
+        now.is_some_and(|now| now != *state)
+    });
+    if marks.is_empty() {
+        return;
+    }
+    // Every menu is built again, so this waits until the window has its new form.
+    cx.defer(move |cx| {
+        add(cx, |menus| {
+            for (action, state) in marks {
+                menus.mark(action.as_ref(), state);
+            }
+        });
+    });
 }
 
 /// Shows the menus as they are now.

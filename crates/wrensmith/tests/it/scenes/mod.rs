@@ -14,7 +14,9 @@ mod held;
 mod kept;
 mod refused;
 mod saving;
-mod tools;
+pub(crate) mod tools;
+mod tree;
+mod unsaved;
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -60,6 +62,16 @@ pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
 }
 
 pub(crate) fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
+    let window = open_with_the_tree(folder, cx);
+    // The list of scenes then stays in front. The first time brings the tree to the front, and the second hides it.
+    for _ in 0..2 {
+        let tree = serde_json::json!({ "panel": "scene" });
+        act_with(window, "panel::Toggle", tree, cx);
+    }
+    window
+}
+
+pub(crate) fn open_with_the_tree(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     open_folder(folder, cx);
     click("trust", cx);
     wait_id("project", cx)
@@ -486,7 +498,7 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext) {
+fn an_empty_scene_says_so_and_follows_its_file(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["empty.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -499,8 +511,7 @@ fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext
     wait_words("This scene is empty", cx);
     // Then the file breaks.
     fs::write(folder.join("assets/empty.bsn"), MISTAKE).unwrap();
-    click("open-again", cx);
-    wait_words("The file ends too early", cx);
+    wait_words("it has a mistake in line 3 now", cx);
 }
 
 #[gpui_kit::test]
@@ -634,7 +645,7 @@ fn key_up(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_view_has_the_keyboard_after_its_scene_opened_again(cx: &mut TestAppContext) {
+fn the_view_has_the_keyboard_after_the_first_thing_came(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["empty.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -642,7 +653,11 @@ fn the_view_has_the_keyboard_after_its_scene_opened_again(cx: &mut TestAppContex
     choose("empty.bsn", window, cx);
     wait_words("This scene is empty", cx);
     let before = inputs(&desk).len();
-    click("open-again", cx);
+    click("add-first", cx);
+    wait_id("add", cx);
+    press(window, "enter", cx);
+    // The card with the button is gone then.
+    wait_words("empty.bsn, Not saved yet", cx);
     wait_so("the keyboard", cx, |_| {
         let mut last = inputs(&desk).into_iter().skip(before);
         last.rfind(|it| it.contains("Focus")) == Some("Focus { has: true }".into())
@@ -802,10 +817,10 @@ fn the_button_of_the_card_is_at_the_right_from_right_to_left(cx: &mut TestAppCon
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("empty.bsn", window, cx);
-    wait_id("open-again", cx);
+    wait_id("add-first", cx);
     let (card, button) = look(window, cx, |window| {
         let bounds = |id| window.find(id).bounds();
-        (bounds("scene-card"), bounds("open-again"))
+        (bounds("scene-card"), bounds("add-first"))
     })
     .unwrap();
     let (before, behind) = (button.left() - card.left(), card.right() - button.right());

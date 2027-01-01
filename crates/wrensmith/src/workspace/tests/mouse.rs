@@ -18,7 +18,7 @@ fn the_mouse_moves_an_edge_and_a_tab(cx: &mut TestAppContext) {
             window.render_frame(cx);
             let bounds = workspace_bounds(cx);
             (
-                point(bounds.left() + px(259.5), bounds.center().y),
+                point(bounds.left() + px(279.5), bounds.center().y),
                 point(bounds.left() + px(330.), bounds.center().y),
             )
         })
@@ -41,10 +41,10 @@ fn an_edge_that_moved_at_large_text_keeps_its_place(cx: &mut TestAppContext) {
     };
     cx.update(|cx| set_look(look, cx));
     resize_window(window, 2400., 1300., cx);
-    assert_eq!(width(Side::Left, cx), Some(px(520.)));
+    assert_eq!(width(Side::Left, cx), Some(px(560.)));
     drag(
         window,
-        point(px(519.5), px(600.)),
+        point(px(559.5), px(600.)),
         point(px(600.), px(600.)),
         cx,
     );
@@ -148,7 +148,7 @@ fn the_mouse_brings_a_panel_to_an_empty_side(cx: &mut TestAppContext) {
     );
     assert_eq!(side("console", cx), Some(Side::Left));
     assert!(on_screen(cx).contains(&"console"));
-    assert_eq!(width(Side::Left, cx), Some(px(260.)));
+    assert_eq!(width(Side::Left, cx), Some(px(280.)));
     assert_eq!(width(Side::Right, cx), before, "the others keep their size");
 }
 
@@ -258,7 +258,7 @@ fn the_empty_middle_has_the_focus_and_takes_a_panel(cx: &mut TestAppContext) {
     drag(window, tab, point(px(700.), px(300.)), cx);
     assert_eq!(side("assets", cx), Some(Side::Middle));
     let place = places(window, cx)["File"];
-    assert_eq!((place.left(), place.right()), (px(260.), px(1120.)));
+    assert_eq!((place.left(), place.right()), (px(280.), px(1120.)));
 }
 
 /// The outer split and the inner one both have a hidden part, which the dock counts.
@@ -575,7 +575,7 @@ fn the_empty_middle_shows_a_ring(cx: &mut TestAppContext) {
         let ring = cx.theme().ring;
         let scale = window.scale_factor();
         // The middle has what the left and the right side leave.
-        let is_middle = |width: f32| (width / scale - 860.).abs() < 1.;
+        let is_middle = |width: f32| (width / scale - 840.).abs() < 1.;
         let quads = window.painted_quads().into_iter();
         let mut rings = quads.filter(|quad| quad.border_color == ring);
         rings.any(|quad| is_middle(quad.bounds.size.width.as_f32()))
