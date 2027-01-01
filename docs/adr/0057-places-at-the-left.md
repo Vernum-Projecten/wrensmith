@@ -27,7 +27,7 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
 ## Decision
 
 1. **A bar at the left has the places:** Scene, Materials, Effects, Animation, Menus, Sound, Code and
-   Git.
+   Git. A thin line stands above Git, because you make the game in the places above it, and Git is apart from them.
 2. **Something gets a place when you work on it apart from the scene and it has tools of its own.** Ground, light,
    paths and physics stay in Scene, because they need the world around them. A cutscene belongs to Animation, a template
    to Scene and the mixer to Sound. Git fits this rule too. The project settings do not, and stay a page without a place.
@@ -45,7 +45,7 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
 8. **Home, the project and its branch stand at the top left,** in this order. The branch leaves the bar at the bottom.
    A cog at the far top right has a menu with the settings, the look, the text size and the layout.
 9. **In a window that is too narrow** the bars give way to one button at the top with the name of the place. Its menu
-   has all of them.
+   has all of them. When only the height is too small, the last places go behind "…" in the bar.
 
 ## Consequences
 

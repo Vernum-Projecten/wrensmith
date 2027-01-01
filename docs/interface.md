@@ -347,7 +347,8 @@ which place.
 
 **The bar at the left**
 
-- Above are the places, and below a line the panels for the bottom. The chosen place has a blue field, and an open panel
+- Above are the places, and below a line the panels for the bottom. The same thin line stands between Code and Git: you
+  make the game in the places above it, and Git is apart from them. Without Git in the app there is no such line. The chosen place has a blue field, and an open panel
   a grey one.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
   and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
@@ -428,7 +429,13 @@ is only there.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
 and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
-the place, and its menu has all places with their names and dots. "…" has the panels, the branch and the rest.
+the place, and its menu has all places with their names and dots, and the line above Git. "…" has the panels, the branch and the rest.
+
+**In a low window** the last places go behind a button "…" below the others, and the panels below stay. Its menu has them
+with their names, dots and the line above Git. The button has a dot when one of them has one, and a blue field when one of
+them is chosen. All eight places and five panels need 541 pixels at 100%, or 671 with names. The smallest window has 426
+on macOS, and about 398 where the menus stand in the window. When not even three places and "…" fit, such as in the
+smallest window with text at 200%, the button at the top takes the place of the bar.
 
 **What GPUI Kit has for it.** `DockArea` holds the panels. In 1.2.0 its bottom stands below the middle or below
 everything. The way that we need, from the left bar to the inspector, comes with a later release

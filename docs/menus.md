@@ -123,7 +123,7 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
-| Places, with each place and its name | | DSK-7 | 1 |
+| Places, with each place and its name, and a line above Git | | DSK-7 | 1 |
 | Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1 |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
