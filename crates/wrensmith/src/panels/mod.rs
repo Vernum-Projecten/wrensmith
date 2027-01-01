@@ -26,7 +26,6 @@ use crate::layouts;
 use crate::menus::{self, MenuName};
 use crate::project::Project;
 use crate::projects;
-use documents::SetSeen;
 
 pub(crate) use commands::why_not;
 pub(crate) use commands::{
@@ -103,8 +102,6 @@ pub struct PanelKind {
     side: Side,
     order: u16,
     is_shown_first: bool,
-    /// Hears whether the panel is the one that a person sees, each time when that changes.
-    hears: Option<SetSeen>,
     build: Build,
 }
 
@@ -137,7 +134,6 @@ impl PanelKind {
             side,
             order,
             is_shown_first: true,
-            hears: None,
             build: Rc::new(move |window, cx| {
                 let view = cx.new(|cx| build(window, cx));
                 Some(Content::new(view, cx))
@@ -159,26 +155,12 @@ impl PanelKind {
             side,
             order,
             is_shown_first: true,
-            hears: None,
             build: Rc::new(move |window, cx| {
                 let project = projects::of_window(window, cx)?;
                 let view = cx.new(|cx| build(project, window, cx));
                 Some(Content::new(view, cx))
             }),
         }
-    }
-
-    /// Tells somebody whether a person sees the panel, each time when that changes.
-    #[must_use]
-    pub(crate) fn heard_by(self, hears: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
-        Self {
-            hears: Some(Rc::new(hears)),
-            ..self
-        }
-    }
-
-    pub(crate) fn hears(&self) -> Option<SetSeen> {
-        self.hears.clone()
     }
 
     /// Leaves the panel out until a person turns it on in the View menu.

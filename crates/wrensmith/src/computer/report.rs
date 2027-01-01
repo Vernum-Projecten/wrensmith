@@ -72,7 +72,7 @@ fn begins(cx: &Context<Computer>) -> Begin {
         stopped_by_person: Rc::clone(&stopped),
         stopped,
         of: None,
-        told_in: None,
+        project: None,
         stop: Rc::new(move |cx| {
             // Fails when the app ends.
             drop(computer.update(cx, Computer::stop));

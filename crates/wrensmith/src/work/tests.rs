@@ -6,7 +6,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::{TestAppContext, VisualContext};
+use gpui_kit::TestAppContext;
 
 use super::*;
 
@@ -28,7 +28,7 @@ fn describe(title: &'static str) -> Begin {
         stopped_by_person: say("you stopped it"),
         stopped: say("stopped"),
         of: Some("herd".into()),
-        told_in: None,
+        project: None,
         stop: Rc::new(|_| {}),
     }
 }
@@ -218,27 +218,6 @@ fn work_that_other_work_stands_for_is_left_out(cx: &mut TestAppContext) {
     let last = begin("last", cx);
     assert_eq!(numbers(cx), [3], "no number comes twice");
     let_go(last, cx);
-}
-
-#[gpui_kit::test]
-fn a_window_that_says_it_by_itself_hears_no_news(cx: &mut TestAppContext) {
-    let (here, other) = (
-        cx.add_empty_window().window_handle(),
-        cx.add_empty_window().window_handle(),
-    );
-    let told = Begin {
-        told_in: Some(Rc::new(move |window, _| window == here)),
-        ..describe("work")
-    };
-    let _running = cx.update(|cx| Running::begin(told, now("begins"), cx));
-    cx.update(|cx| {
-        let news = the(cx).read(cx).news().1.cloned().unwrap();
-        assert_eq!(news.words_in(here, cx), None);
-        assert!(
-            news.words_in(other, cx)
-                .is_some_and(|it| it.contains("work"))
-        );
-    });
 }
 
 /// The app can end in the seconds before late work comes into the list.

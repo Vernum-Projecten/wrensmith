@@ -16,7 +16,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, Entity, Global, SharedString, WeakEntity, actions,
+    AnyWindowHandle, App, AppContext, Context, Entity, EntityId, Global, SharedString, WeakEntity,
+    actions,
 };
 use view::InTheBar;
 
@@ -52,8 +53,6 @@ const MOST_FINISHED: usize = 100;
 /// From here on a person wonders what the app does. Work that is often done at once only comes into the list then.
 pub(crate) const LATE: Duration = Duration::from_secs(3);
 
-pub(crate) type ToldIn = Rc<dyn Fn(AnyWindowHandle, &mut App) -> bool>;
-
 /// What a person sees of work that begins.
 pub(crate) struct Begin {
     pub(crate) title: Words,
@@ -63,8 +62,8 @@ pub(crate) struct Begin {
     pub(crate) stopped: Words,
     /// The name of the project that it belongs to.
     pub(crate) of: Option<SharedString>,
-    /// Whether a window says by itself how the work goes. A screen reader would hear it twice there.
-    pub(crate) told_in: Option<ToldIn>,
+    /// The same project. Its window says by itself how the work goes, and a screen reader would hear it twice.
+    pub(crate) project: Option<EntityId>,
     /// Asks the work to end. It tells by itself when it did.
     pub(crate) stop: Act,
 }
@@ -161,7 +160,7 @@ pub(crate) struct Work {
 struct News {
     title: Words,
     of: Option<SharedString>,
-    told_in: Option<ToldIn>,
+    project: Option<EntityId>,
 }
 
 /// What the button for the list says.
@@ -267,16 +266,12 @@ impl Running {
 }
 
 impl News {
-    /// Returns what a screen reader says about it in this window, or nothing when the window says it by itself.
-    fn words_in(&self, window: AnyWindowHandle, cx: &mut App) -> Option<SharedString> {
-        if self.told_in.as_ref().is_some_and(|is| is(window, cx)) {
-            return None;
-        }
+    fn words(&self) -> SharedString {
         let title = (self.title)();
-        Some(match &self.of {
+        match &self.of {
             Some(name) => Text::new("work.news").with(&[("name", name), ("title", &title)]),
             None => title,
-        })
+        }
     }
 }
 
@@ -386,7 +381,7 @@ impl Work {
         let news = News {
             title,
             of: begin.of.clone(),
-            told_in: begin.told_in.clone(),
+            project: begin.project,
         };
         self.news = (self.news.0.wrapping_add(1), Some(news));
     }

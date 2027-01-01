@@ -96,7 +96,7 @@ fn begins(offer: &Arc<Offer>, cx: &Context<Updating>) -> Begin {
         stopped_by_person: Rc::clone(&stopped),
         stopped,
         of: None,
-        told_in: None,
+        project: None,
         stop: Rc::new(move |cx| {
             // Fails when the app ends.
             drop(updating.update(cx, |updating, _| updating.act(|it| it.stop())));

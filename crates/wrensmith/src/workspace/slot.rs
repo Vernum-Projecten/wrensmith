@@ -105,10 +105,7 @@ impl Slot {
         self.is_shown = is_shown;
         if is_shown && self.content.is_none() {
             match &self.what {
-                What::Panel(kind) => {
-                    self.content = kind.build(window, cx);
-                    self.set_seen = kind.hears();
-                }
+                What::Panel(kind) => self.content = kind.build(window, cx),
                 What::Document(tab) => {
                     if let Some(Shown { content, set_seen }) = tab.build(window, cx) {
                         self.content = Some(content);

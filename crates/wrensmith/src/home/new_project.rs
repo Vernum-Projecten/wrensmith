@@ -469,7 +469,7 @@ fn begins(name: &str) -> Begin {
         stopped_by_person: title(),
         stopped: title(),
         of: None,
-        told_in: None,
+        project: None,
         stop: Rc::new(|_| {}),
     }
 }

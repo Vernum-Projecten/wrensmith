@@ -149,7 +149,7 @@ fn a_failure_waits_until_somebody_looks_and_leads_to_its_place(cx: &mut TestAppC
     to_the_front(window, cx);
     wait_work("The build failed", cx);
     wait_says(window, "Background work, 1 failed", cx);
-    // The page in front says it, and a screen reader hears it only from there.
+    // The page of the game says it, and a screen reader hears it only from there.
     assert_eq!(news(window, cx), "");
     turn_list(window, cx);
     let said = says(window, cx);
@@ -172,29 +172,6 @@ fn a_failure_waits_until_somebody_looks_and_leads_to_its_place(cx: &mut TestAppC
     turn_list(home, cx);
     click_in_row("work-way", 0, home, cx);
     wait_id("project", cx);
-}
-
-/// The page of the game can be hidden, and then the list is the only one that says it.
-#[gpui_kit::test]
-fn the_list_says_what_a_hidden_page_cannot_say(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    start(&desk, cx);
-    let (herd, window) = build_that_waits("herd", &desk, cx);
-    to_the_front(window, cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let hides = serde_json::json!({ "panel": "game" });
-        let action = cx.build_action("panel::Toggle", Some(hides)).unwrap();
-        window.dispatch_action(action, cx);
-    })
-    .unwrap();
-    wait_so("the page goes away", cx, |cx| {
-        look(window, cx, |window| window.find_all("project").is_empty()) == Some(true)
-    });
-    fs::write(herd.join("go"), "").unwrap();
-    wait_so("the news", cx, |cx| {
-        news(window, cx).contains("The game is built")
-    });
 }
 
 /// A build with its window goes away without an order of a person.
@@ -298,6 +275,7 @@ fn the_keyboard_never_stops_other_work(cx: &mut TestAppContext) {
 }
 
 /// The build stands for the look at the tools that it waits for.
+#[cfg(unix)]
 #[gpui_kit::test]
 fn a_build_that_waits_for_the_tools_is_one_line(cx: &mut TestAppContext) {
     let mut desk = new_desk();

@@ -25,6 +25,7 @@ use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::moments;
 use crate::pieces::{WithTip, button, button_with_icon, heading, muted, text};
+use crate::projects;
 use crate::theme::{TextSizes, bottom_bar_height};
 use crate::window::reading;
 
@@ -105,8 +106,9 @@ impl InTheBar {
             self.heard = number;
             // Every window has this button, and one of them is enough.
             let news = news.filter(|_| window.is_window_active()).cloned();
-            if let Some(words) = news.and_then(|it| it.words_in(window.window_handle(), cx)) {
-                self.says = words;
+            let own = projects::of_window(window, cx).map(|project| project.entity_id());
+            if let Some(news) = news.filter(|news| news.project.is_none() || news.project != own) {
+                self.says = news.words();
             }
         }
         if self.is_open {
