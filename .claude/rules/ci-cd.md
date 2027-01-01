@@ -30,5 +30,5 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo nextest run --locked --workspace
 cargo test --doc --locked --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
-cargo deny check
+cargo deny --locked check
 ```

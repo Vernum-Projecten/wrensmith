@@ -10,8 +10,9 @@
 #     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
 #   - the engine never uses wrensmith_desk, because the app holds the scenes (ADR 0048)
 #   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
-#   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
-#     crates, and only wrensmith_process uses it
+#   - only wrensmith_windows calls Windows itself and may have unsafe code. It uses none of our
+#     crates, and only wrensmith_process and wrensmith_moment use it
+#   - wrensmith_moment uses only wrensmith_windows of our crates
 #   - only tests use wrensmith_test_disks, and it uses none of our crates
 #   crate-borders.sh              check the workspace
 #   crate-borders.sh --self-test  prove that each broken border is found
@@ -53,18 +54,20 @@ broken() {
         "\($crate) uses \($uses). The app holds the scenes, and the engine only follows (ADR 0048)"
       elif ($crate == "wrensmith_loader") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_bsn") then
         "\($crate) uses \($uses). It goes into games, so it may only use wrensmith_bsn"
-      elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_console") then
-        "\($crate) uses \($uses). Only wrensmith_console calls Windows itself (ADR 0044)"
-      elif ($uses == "wrensmith_console") and ($crate != "wrensmith_process") then
-        "\($crate) uses \($uses). Only wrensmith_process may"
-      elif ($crate == "wrensmith_console") and ($uses != "windows-sys") then
-        "\($crate) uses \($uses). It holds one call to Windows and nothing else (ADR 0044)"
+      elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_windows") then
+        "\($crate) uses \($uses). Only wrensmith_windows calls Windows itself (ADR 0044)"
+      elif ($uses == "wrensmith_windows") and ($crate | IN("wrensmith_process", "wrensmith_moment") | not) then
+        "\($crate) uses \($uses). Only wrensmith_process and wrensmith_moment may"
+      elif ($crate == "wrensmith_moment") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_windows") then
+        "\($crate) uses \($uses). It only writes days and times, so it may only use wrensmith_windows"
+      elif ($crate == "wrensmith_windows") and ($uses != "windows-sys") then
+        "\($crate) uses \($uses). It holds calls to Windows and nothing else (ADR 0044)"
       else empty end'
 }
 
 # Prints each place below a folder that switches the lint against unsafe code off, and may not.
 unsafe_places() {
-  grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_console/src/lib.rs:" || true
+  grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_windows/src/" || true
 }
 
 if [[ "${1:-}" = "--self-test" ]]; then
@@ -74,9 +77,9 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
     "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
-    "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
+    "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_windows" "wrensmith_windows wrensmith_project" \
     "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
-    "wrensmith_console winsafe" "wrensmith_project wrensmith_test_disks" \
+    "wrensmith_windows winsafe" "wrensmith_moment wrensmith_project" "wrensmith_moment gpui-kit" "wrensmith_project wrensmith_test_disks" \
     "wrensmith_test_disks wrensmith_project" "wrensmith_update gpui-updater-core" \
     "wrensmith_update gpui-kit" "wrensmith_engine wrensmith_desk" "wrensmith_desk bevy_ecs" \
     "wrensmith_desk gpui-kit"; do
@@ -87,7 +90,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
-    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
+    "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" \
     "wrensmith wrensmith_desk" "wrensmith_desk wrensmith_scene" \
     "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader" \
     "wrensmith_project wrensmith_test_disks dev" "wrensmith_engine wrensmith_desk dev"; do
@@ -95,9 +99,9 @@ if [[ "${1:-}" = "--self-test" ]]; then
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
   folder="$(mktemp -d)"
-  mkdir -p "$folder/wrensmith_console/src" "$folder/wrensmith/src"
-  echo '#[expect(unsafe_code)]' > "$folder/wrensmith_console/src/lib.rs"
-  [[ -z "$(unsafe_places "$folder")" ]] || { echo "self-test: wrensmith_console may have unsafe code" >&2; exit 1; }
+  mkdir -p "$folder/wrensmith_windows/src" "$folder/wrensmith/src"
+  echo '#[expect(unsafe_code)]' > "$folder/wrensmith_windows/src/lib.rs"
+  [[ -z "$(unsafe_places "$folder")" ]] || { echo "self-test: wrensmith_windows may have unsafe code" >&2; exit 1; }
   echo '#[expect(unsafe_code)]' > "$folder/wrensmith/src/lib.rs"
   [[ -n "$(unsafe_places "$folder")" ]] || { echo "self-test: wrensmith may not have unsafe code" >&2; exit 1; }
   find "$folder" -delete
@@ -113,7 +117,7 @@ fi
 found="$(unsafe_places crates)"
 if [[ -n "$found" ]]; then
   echo "$found" >&2
-  echo "Only wrensmith_console may have unsafe code (ADR 0044)" >&2
+  echo "Only wrensmith_windows may have unsafe code (ADR 0044)" >&2
   exit 1
 fi
 echo "crate-borders: every crate stays inside its border"

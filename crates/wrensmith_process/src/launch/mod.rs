@@ -29,13 +29,11 @@ pub(crate) use channel::Channel;
 pub use channel::{Input, Output, Pipe, PipeWriter};
 pub use kept::{Kept, KeptText};
 pub use life::EndError;
-#[cfg(unix)]
-use life::collect;
 pub(crate) use life::{Life, Stage};
 #[cfg(unix)]
 pub(crate) use spawn::spawn_in_terminal;
 #[cfg(all(test, unix))]
 pub(crate) use spawn::testing;
-pub(crate) use spawn::{Blueprint, Started, spawn};
+pub(crate) use spawn::{Blueprint, Known, Started, spawn};
 #[cfg(unix)]
 pub(crate) use start::become_program;

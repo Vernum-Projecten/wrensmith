@@ -5,6 +5,7 @@
 
 mod crash;
 mod graphics;
+mod lamps;
 mod log;
 pub(crate) mod plugins;
 mod qualcomm;

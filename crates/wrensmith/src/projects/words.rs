@@ -6,10 +6,10 @@
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use gpui_kit::SharedString;
-use jiff::Timestamp;
 use wrensmith_project::Foreign;
 
 use crate::language::Text;
+use crate::moments::Words;
 
 /// Writes a folder for the screen, with `~` for the home folder on macOS and Linux.
 ///
@@ -47,24 +47,14 @@ pub(crate) fn typed(text: &str, home: Option<&Path>) -> PathBuf {
     }
 }
 
-/// Says how long ago something was. After a month it is the day, as every language writes it.
-pub(crate) fn ago(then: Timestamp, now: Timestamp) -> SharedString {
-    const MINUTE: i64 = 60;
-    const HOUR: i64 = 60 * MINUTE;
-    const DAY: i64 = 24 * HOUR;
-    let seconds = now.as_second().saturating_sub(then.as_second());
-    let count = |unit: i64| u64::try_from(seconds.div_euclid(unit)).unwrap_or(0);
-    match seconds {
-        // A clock that was set back gives a moment that did not come yet.
-        ..MINUTE => Text::new("projects.opened.now").into(),
-        MINUTE..HOUR => Text::new("projects.opened.minutes").count(count(MINUTE), &[]),
-        HOUR..DAY => Text::new("projects.opened.hours").count(count(HOUR), &[]),
-        _ if seconds < 30 * DAY => Text::new("projects.opened.days").count(count(DAY), &[]),
-        _ => {
-            let day = then.to_string();
-            let day = day.split_once('T').map_or(day.as_str(), |(day, _)| day);
-            Text::new("projects.opened.on").with(&[("day", day)])
-        }
+/// Says when a project was opened.
+pub(crate) fn opened(words: Words) -> SharedString {
+    match words {
+        Words::JustNow => Text::new("projects.opened.now").into(),
+        Words::MinutesAgo(count) => Text::new("projects.opened.minutes").count(count, &[]),
+        Words::Today(time) => Text::new("projects.opened.today").with(&[("time", &time)]),
+        Words::Yesterday(_) => Text::new("projects.opened.yesterday").into(),
+        Words::Day(day) => Text::new("projects.opened.on").with(&[("day", &day)]),
     }
 }
 
@@ -72,24 +62,20 @@ pub(crate) fn ago(then: Timestamp, now: Timestamp) -> SharedString {
 mod tests {
     use std::path::Path;
 
-    use jiff::Timestamp;
-
-    use super::{ago, folder};
+    use super::{folder, opened};
+    use crate::moments::Words;
 
     #[test]
     fn a_moment_is_written_as_a_person_says_it() {
-        let then: Timestamp = "2026-12-01T10:00:00Z".parse().unwrap();
-        for (now, words) in [
-            ("2026-12-01T09:00:00Z", "Opened just now"),
-            ("2026-12-01T10:00:59Z", "Opened just now"),
-            ("2026-12-01T10:01:00Z", "Opened 1 minute ago"),
-            ("2026-12-01T10:59:59Z", "Opened 59 minutes ago"),
-            ("2026-12-01T12:10:00Z", "Opened 2 hours ago"),
-            ("2026-12-02T10:00:00Z", "Opened 1 day ago"),
-            ("2026-12-30T10:00:00Z", "Opened 29 days ago"),
-            ("2027-02-01T10:00:00Z", "Opened on 2026-12-01"),
+        for (when, words) in [
+            (Words::JustNow, "Opened just now"),
+            (Words::MinutesAgo(1), "Opened 1 minute ago"),
+            (Words::MinutesAgo(59), "Opened 59 minutes ago"),
+            (Words::Today("14:05".to_owned()), "Opened today at 14:05"),
+            (Words::Yesterday("09:12".to_owned()), "Opened yesterday"),
+            (Words::Day("12 December".to_owned()), "Opened 12 December"),
         ] {
-            assert_eq!(ago(then, now.parse().unwrap()), words, "{now}");
+            assert_eq!(opened(when), words);
         }
     }
 

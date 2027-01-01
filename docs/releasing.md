@@ -125,6 +125,10 @@ bash packaging/owner-keys.sh notary       # a new key for the check by Apple
 | `UPDATE_PACKAGES_KEY` | `release` | Never. Without it no installed app accepts an update any more |
 | `UPDATE_VERSIONS_KEY` | `versions` | Never |
 
+The workflow [Website](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/pages.yml) shows each week and after
+each change of the key in the app whether `UPDATE_VERSIONS_KEY` still fits. It signs a short text that is no list of versions, and throws it away. The newest run on `main`
+has to be green before a tag. A test release shows the same for `UPDATE_PACKAGES_KEY`.
+
 The copies stand in the owner's password manager. The script only puts an update key at GitHub when the app has
 its public part. It stops at any other one, and makes no new one.
 

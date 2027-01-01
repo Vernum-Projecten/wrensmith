@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 [package]
-name = "wrensmith_console"
-description = "Lets the programs that the app starts hear Ctrl+C on Windows"
+name = "wrensmith_windows"
+description = "The calls to Windows that no library offers without unsafe code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,13 @@ homepage.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_Console"] }
+windows-sys = { workspace = true, features = [
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_System_Console",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
 
 [lints]
 workspace = true

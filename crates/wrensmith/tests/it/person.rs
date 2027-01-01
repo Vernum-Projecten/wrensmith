@@ -191,6 +191,28 @@ pub(crate) fn drawn_words(window: AnyWindowHandle, cx: &mut TestAppContext) -> V
     texts.flatten().collect()
 }
 
+/// Fails when a window changed and did not draw itself again. Call [`words`] once before the change, because that
+/// turns the tree for a screen reader on.
+pub(crate) fn assert_is_drawn(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.run_until_parked();
+    let itself = drawn_words(window, cx);
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    assert_eq!(itself, drawn_words(window, cx));
+}
+
+/// Brings a window to the front, as a click does. A command can go to the window in front, and that one is busy
+/// with the click.
+///
+/// The only window was in front all the time. Here it would hear of it now, and look at its project again.
+fn work_in(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    if cx.windows().len() < 2 || cx.update(|cx| cx.active_window()) == Some(window) {
+        return;
+    }
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+}
+
 /// Clicks the first thing with this id in the window that has it.
 pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let window = wait_id(id, cx);
@@ -198,6 +220,7 @@ pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandl
         // A person reads first.
         read(cx);
     }
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let place = window.find_all(id)[0].bounds().center();
@@ -210,6 +233,7 @@ pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandl
 }
 
 pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press(key, cx);
@@ -274,6 +298,7 @@ pub(crate) fn read(cx: &mut TestAppContext) {
 
 /// Clicks at a place, whatever is there now.
 pub(crate) fn click_at(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut TestAppContext) {
+    work_in(window, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.pointer_down(at, MouseButton::Left, cx);

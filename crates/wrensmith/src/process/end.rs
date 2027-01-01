@@ -151,6 +151,10 @@ pub(crate) fn restart(cx: &mut App) {
     // script starts the new version.
     if let Some(program) = end(Ending::Restart, cx) {
         cx.set_restart_path(program);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the new app has to outlive this one, and everything that `wrensmith_process` starts ends with it"
+        )]
         cx.restart();
     } else {
         cx.quit();
