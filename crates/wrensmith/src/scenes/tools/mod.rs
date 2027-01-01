@@ -187,6 +187,16 @@ fn mark(now: Tools, window: &Window, cx: &mut App) {
     }
 }
 
+/// Shows whether a button of the bar is on. The usual colour of a main button is too dark for a shape on a dark bar.
+fn marked(button: Button, is_on: bool, cx: &App) -> Button {
+    let button = button.aria_selected(is_on);
+    if is_on {
+        button.primary().bg(cx.theme().primary)
+    } else {
+        button.ghost()
+    }
+}
+
 /// Makes the bar that lies over the picture.
 pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> impl IntoElement {
     let group = ToolbarGroup::new("tool")
@@ -200,7 +210,6 @@ pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> i
             .small()
             .icon(tool.icon)
             .accessibility_label(tool.name)
-            .aria_selected(is_chosen)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let tool = ViewChange::Tool(tool.does);
@@ -211,11 +220,7 @@ pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> i
                     this.focus.focus(window, cx);
                 }
             }));
-        group.content(if is_chosen {
-            button.primary()
-        } else {
-            button.ghost()
-        })
+        group.content(marked(button, is_chosen, cx))
     });
     let bar = div()
         // The view behind it hears nothing of the pointer.
@@ -228,7 +233,7 @@ pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> i
         .shadow_md()
         .child(
             // In a narrow view the rest goes on in the next line.
-            snapping::buttons(now, focus).into_iter().fold(
+            snapping::buttons(now, focus, cx).into_iter().fold(
                 Toolbar::new("tools")
                     .flex_wrap()
                     .content(group)

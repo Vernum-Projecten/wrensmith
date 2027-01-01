@@ -8,7 +8,7 @@ use wrensmith_link::message::{
     HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use crate::engine::Engine;
+use crate::engine::{Engine, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::scenes::view::KEY_CONTEXT;
@@ -161,7 +161,7 @@ pub(super) fn handle<E: InteractiveElement>(
         return element;
     }
     all().into_iter().fold(element, |element, step| {
-        let Some(by) = by(tool, step.way, now.tools().steps) else {
+        let Some(by) = by(tool, step.way, steps_of(now.tools().snap)) else {
             return element;
         };
         super::on(element, step.action.as_ref(), engine, move |engine, cx| {

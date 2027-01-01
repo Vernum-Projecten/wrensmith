@@ -227,7 +227,7 @@ too.
 
 Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
-take the same steps. In a narrow view the bar goes on in a second line.
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.

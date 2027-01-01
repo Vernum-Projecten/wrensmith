@@ -314,6 +314,7 @@ fn an_edit_that_does_not_work_says_why(cx: &mut TestAppContext) {
     press(window, "w", cx);
     wait_for("move", cx, is_chosen("move"));
     let at = begin_a_drag(window, cx);
+    wait_for("the drag", cx, can_undo);
     let_go(at, window, cx);
     wait_words("Nothing was changed", cx);
     let why =
@@ -435,7 +436,7 @@ fn snap_stays_on_and_the_key_does_the_opposite(cx: &mut TestAppContext) {
     wait_words("Steps for moving: 0.5 m", cx);
     press(window, "w", cx);
     wait_for("move", cx, is_chosen("move"));
-    let step = serde_json::json!({ "of": "distance", "hundredths": 25 });
+    let step = serde_json::json!({ "of": "distance", "number": 25 });
     act_with(window, "scene::UseStep", step, cx);
     wait_words("Steps for moving: 0.25 m", cx);
     wait_for("snap", cx, is_chosen("steps"));
@@ -456,4 +457,10 @@ fn snap_stays_on_and_the_key_does_the_opposite(cx: &mut TestAppContext) {
     wait_words("Steps for moving: 0.25 m", cx);
     act(window, "scene::ToggleSnapping", cx);
     wait_for("no snap", cx, |window| !is_chosen("steps")(window));
+    // The next start of the app has it too.
+    let own = desk.folders().unwrap().settings().join("settings.toml");
+    let kept = "snap = { on = false, centimetres = 25, degrees = 15, percent = 10 }";
+    wait_so("the saved choice", cx, |_| {
+        fs::read_to_string(&own).is_ok_and(|text| text.contains(kept))
+    });
 }

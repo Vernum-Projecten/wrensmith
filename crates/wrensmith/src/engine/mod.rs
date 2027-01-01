@@ -43,6 +43,7 @@ use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ThingN
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
+use crate::preferences::{self, Preferences};
 use crate::scenes::open::{OpenScenes, Opened};
 use blame::{Ends, Refusals};
 use closed::Closed;
@@ -58,7 +59,7 @@ pub(crate) use folder::LacksTheFolder;
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
-pub(crate) use viewing::Tools;
+pub(crate) use viewing::{Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
@@ -106,7 +107,7 @@ pub(crate) struct Engine {
     /// Looks at the folder before the scene of the tab in front opens.
     looking: Option<Task<()>>,
     pictures: Option<Task<()>>,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 /// What a tab can say about its scene now.
@@ -150,7 +151,7 @@ impl Engine {
             has_focus: false,
             view: None,
             in_view: None,
-            viewing: Viewing::default(),
+            viewing: Viewing::new(preferences::current(cx).snap),
             changes_asked: 0,
             selected: BTreeMap::new(),
             own_selects: Vec::new(),
@@ -172,6 +173,7 @@ impl Engine {
             _changes: [
                 cx.subscribe(&scenes, |this, _, heard, cx| this.hear_of_scenes(heard, cx)),
                 cx.observe(&scenes, |_, _, cx| cx.notify()),
+                cx.observe_global::<Preferences>(Self::use_snap),
             ],
             scenes,
         }

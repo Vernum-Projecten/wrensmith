@@ -13,8 +13,8 @@ use toml_edit::{DocumentMut, Item, Value};
 use super::projects::file_name;
 use super::setting::{Check, Layer};
 use super::{
-    ALL, Kind, Level, ProblemKind, Reach, Setting, Settings, TEXT_SIZE, TextSize, ValueProblem,
-    value,
+    ALL, Kind, Level, ProblemKind, Reach, Setting, Settings, Snap, TEXT_SIZE, TextSize,
+    ValueProblem, value,
 };
 
 /// A setting that names a program. No real one exists yet.
@@ -104,7 +104,7 @@ fn the_last_level_with_a_good_value_wins() {
 /// These names stand in files of users. Add to the list, and never change it.
 #[test]
 fn the_names_and_reach_of_settings_are_permanent() {
-    use super::{CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, TEST_VERSIONS, THEME};
+    use super::{CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SNAP, TEST_VERSIONS, THEME};
     let named = [
         (THEME.name(), THEME.reach()),
         (CONTRAST.name(), CONTRAST.reach()),
@@ -114,6 +114,7 @@ fn the_names_and_reach_of_settings_are_permanent() {
         (TEST_VERSIONS.name(), TEST_VERSIONS.reach()),
         (GIT.name(), GIT.reach()),
         (CARGO.name(), CARGO.reach()),
+        (SNAP.name(), SNAP.reach()),
         // The table of the shortcuts, which a project may not have.
         (super::shortcuts::TABLE, Reach::UserOnly),
     ];
@@ -126,6 +127,7 @@ fn the_names_and_reach_of_settings_are_permanent() {
         ("updates.test_versions", Reach::UserOnly),
         ("programs.git", Reach::UserOnly),
         ("programs.cargo", Reach::UserOnly),
+        ("view.snap", Reach::UserOnly),
         ("shortcuts", Reach::UserOnly),
     ];
     assert_eq!(named, permanent);
@@ -183,4 +185,21 @@ proptest! {
             prop_assert!(!start.starts_with('-') && !start.ends_with('-'));
         }
     }
+}
+
+#[test]
+fn a_wrong_part_of_the_steps_costs_only_itself() {
+    let read = |text: &str| {
+        let text = format!("snap = {text}");
+        let file: DocumentMut = text.parse().unwrap();
+        value::read_snap(&file["snap"])
+    };
+    let wanted = Snap {
+        is_on: true,
+        centimetres: 25,
+        ..Snap::default()
+    };
+    let text = "{ on = true, centimetres = 25, degrees = 0, percent = \"ten\", more = 1 }";
+    assert_eq!(read(text), Ok(wanted));
+    assert!(read("true").is_err());
 }

@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use icu_locale_core::LanguageIdentifier;
-use toml_edit::Item;
+use toml_edit::{InlineTable, Item, Value};
 
 use super::{Kind, ValueProblem};
 
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 const CONTRASTS: [&str; 3] = ["system", "normal", "strong"];
 const SYSTEM: &str = "system";
+const ON: &str = "on";
+const CENTIMETRES: &str = "centimetres";
+const DEGREES: &str = "degrees";
+const PERCENT: &str = "percent";
 
 /// Which of the two looks the app has.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,6 +128,66 @@ impl LanguageTag {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// How the handles in the 3D view go in steps. All numbers are at least 1.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(clippy::exhaustive_structs, reason = "the app makes changed ones")]
+pub struct Snap {
+    /// Whether they do.
+    pub is_on: bool,
+    /// How far a step moves.
+    pub centimetres: u16,
+    /// How far it turns.
+    pub degrees: u16,
+    /// How much larger it makes something, of the full size.
+    pub percent: u16,
+}
+
+impl Default for Snap {
+    fn default() -> Self {
+        Self {
+            is_on: false,
+            centimetres: 50,
+            degrees: 15,
+            percent: 10,
+        }
+    }
+}
+
+impl Snap {
+    pub(super) fn write(self) -> Value {
+        let numbers = [
+            (CENTIMETRES, self.centimetres),
+            (DEGREES, self.degrees),
+            (PERCENT, self.percent),
+        ];
+        let mut table = InlineTable::new();
+        table.insert(ON, self.is_on.into());
+        for (name, number) in numbers {
+            table.insert(name, i64::from(number).into());
+        }
+        table.into()
+    }
+}
+
+/// Reads what is there. A part that is missing or wrong counts as if nobody chose it.
+pub(super) fn read_snap(item: &Item) -> Result<Snap, ValueProblem> {
+    let table = item
+        .as_table_like()
+        .ok_or(ValueProblem::WrongKind(Kind::Table))?;
+    let number = |name, usual| {
+        let number = table.get(name).and_then(Item::as_integer);
+        let number = number.and_then(|number| u16::try_from(number).ok());
+        number.filter(|number| *number > 0).unwrap_or(usual)
+    };
+    let usual = Snap::default();
+    Ok(Snap {
+        is_on: table.get(ON).and_then(Item::as_bool).unwrap_or(usual.is_on),
+        centimetres: number(CENTIMETRES, usual.centimetres),
+        degrees: number(DEGREES, usual.degrees),
+        percent: number(PERCENT, usual.percent),
+    })
 }
 
 pub(super) fn read_theme(item: &Item) -> Result<Theme, ValueProblem> {

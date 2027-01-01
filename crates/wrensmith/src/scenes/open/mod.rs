@@ -413,8 +413,10 @@ impl OpenScenes {
                         // Every click is a drag for the desk, and mostly one that moved nothing.
                         if this.dragged != now {
                             this.dragged = now;
-                            // The next try goes on, and it says again what does not work.
-                            messages::withdraw(Topic::NotChanged, cx);
+                            if this.dragged.is_some() {
+                                // The next try goes on, and it says again what does not work.
+                                messages::withdraw(Topic::NotChanged, cx);
+                            }
                             cx.notify();
                         }
                     } else {

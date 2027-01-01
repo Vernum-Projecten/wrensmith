@@ -61,6 +61,7 @@ a project that you download could then run anything.
 | `updates.test_versions` | `true`, `false` | `false` | Editor settings |
 | `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
+| `view.snap` | A table: `on` is `true` or `false`, and `centimetres`, `degrees` and `percent` are whole numbers from 1 | `{ on = false, centimetres = 50, degrees = 15, percent = 10 }` | Editor settings |
 | `shortcuts` | A table, see below | The keys of the app | Editor settings |
 
 Your editor settings look like this:

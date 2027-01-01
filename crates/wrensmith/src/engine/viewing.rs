@@ -6,40 +6,28 @@
 use gpui_kit::Context;
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select, SelectHow,
-    SelectWhat, SnapSteps, ThingNumber, ViewChange, ViewState,
+    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select,
+    SelectHow, SelectWhat, SnapSteps, ThingNumber, ViewChange, ViewState,
 };
+use wrensmith_project::settings::Snap;
 
 use super::Engine;
 use super::running::{ANSWERS, Stage};
+use crate::preferences;
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Viewing {
     tool: HandleTool,
     space: HandleSpace,
-    snapping: Snapping,
-    steps: SnapSteps,
+    snap: Snap,
+    /// The key is down that does the opposite of the switch.
+    is_other_way: bool,
     /// A flat scene has no handles.
     is_flat: bool,
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
     is_busy: bool,
     gesture: Option<u64>,
-}
-
-/// Whether the handles go in steps.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Snapping {
-    /// The person switched it on.
-    is_on: bool,
-    /// The key is down that does the opposite.
-    is_other_way: bool,
-}
-
-impl Snapping {
-    const fn goes_in_steps(self) -> bool {
-        self.is_on != self.is_other_way
-    }
 }
 
 /// How the handles work.
@@ -48,9 +36,20 @@ pub(crate) struct Tools {
     /// Nothing while no scene with handles is in the view.
     pub(crate) tool: Option<HandleTool>,
     pub(crate) space: HandleSpace,
-    /// Whether they go in steps.
-    pub(crate) snaps: bool,
-    pub(crate) steps: SnapSteps,
+    pub(crate) snap: Snap,
+}
+
+impl Viewing {
+    pub(super) fn new(snap: Snap) -> Self {
+        Self {
+            snap,
+            ..Self::default()
+        }
+    }
+
+    const fn goes_in_steps(self) -> bool {
+        self.snap.is_on != self.is_other_way
+    }
 }
 
 impl Engine {
@@ -109,7 +108,6 @@ impl Engine {
         match &change {
             ViewChange::Tool(tool) => self.viewing.tool = *tool,
             ViewChange::Space(space) => self.viewing.space = *space,
-            ViewChange::Steps(steps) => self.viewing.steps = *steps,
             _ => {}
         }
         let answer = ask_for(vec![change], &running.link);
@@ -129,66 +127,52 @@ impl Engine {
 
     /// Returns how the handles of the scene in the view work.
     pub(crate) fn tools(&self) -> Tools {
-        let Viewing {
-            space,
-            snapping,
-            steps,
-            ..
-        } = self.viewing;
+        let Viewing { space, snap, .. } = self.viewing;
         Tools {
             tool: self.scene_in_view().and_then(|scene| self.tool(scene)),
             space,
-            snaps: snapping.is_on,
-            steps,
+            snap,
         }
     }
 
-    /// Lets the handles go in steps from now on, or not.
-    pub(crate) fn switch_snapping(&mut self, is_on: bool, cx: &mut Context<Self>) {
-        let is_other_way = self.viewing.snapping.is_other_way;
-        self.snap(
-            Snapping {
-                is_on,
-                is_other_way,
-            },
-            cx,
-        );
+    /// Takes the steps that the person chose, in this window or in another one.
+    pub(super) fn use_snap(&mut self, cx: &mut Context<Self>) {
+        let snap = preferences::current(cx).snap;
+        let old = self.viewing.snap;
+        if old == snap {
+            return;
+        }
+        if steps_of(old) != steps_of(snap) {
+            self.change_view(ViewChange::Steps(steps_of(snap)), cx);
+        }
+        self.snap(snap, self.viewing.is_other_way, cx);
         cx.notify();
     }
 
     /// Does the opposite of the switch as long as a key is down, also in the middle of a drag.
     pub(crate) fn snap_the_other_way(&mut self, is_other_way: bool, cx: &mut Context<Self>) {
-        let is_on = self.viewing.snapping.is_on;
-        self.snap(
-            Snapping {
-                is_on,
-                is_other_way,
-            },
-            cx,
-        );
+        self.snap(self.viewing.snap, is_other_way, cx);
     }
 
-    fn snap(&mut self, now: Snapping, cx: &mut Context<Self>) {
-        let before = std::mem::replace(&mut self.viewing.snapping, now);
-        if before.goes_in_steps() != now.goes_in_steps() {
-            self.change_view(ViewChange::Snaps(now.goes_in_steps()), cx);
+    fn snap(&mut self, snap: Snap, is_other_way: bool, cx: &mut Context<Self>) {
+        let before = self.viewing.goes_in_steps();
+        (self.viewing.snap, self.viewing.is_other_way) = (snap, is_other_way);
+        let now = self.viewing.goes_in_steps();
+        if before != now {
+            self.change_view(ViewChange::Snaps(now), cx);
         }
     }
 
     /// Gives a new engine the tool of the one before, with its axes and steps.
     pub(super) fn give_tool(&self, link: &Link) {
         let Viewing {
-            tool,
-            space,
-            snapping,
-            steps,
-            ..
+            tool, space, snap, ..
         } = self.viewing;
         let changes = vec![
             ViewChange::Tool(tool),
             ViewChange::Space(space),
-            ViewChange::Steps(steps),
-            ViewChange::Snaps(snapping.goes_in_steps()),
+            ViewChange::Steps(steps_of(snap)),
+            ViewChange::Snaps(self.viewing.goes_in_steps()),
         ];
         ask_for(changes, link).let_go();
     }
@@ -202,7 +186,7 @@ impl Engine {
         };
         // What it said before it heard of the newest change is old.
         if self.changes_asked == 0 {
-            (now.tool, now.space, now.steps) = (state.tool, state.space, state.steps);
+            (now.tool, now.space) = (state.tool, state.space);
         }
         if self.viewing != now {
             self.viewing = now;
@@ -288,6 +272,16 @@ impl Engine {
             self.selected.insert(scene, things);
             cx.notify();
         }
+    }
+}
+
+/// Returns the steps as the engine and the scene count them.
+pub(crate) fn steps_of(snap: Snap) -> SnapSteps {
+    let amount = |number, whole| Amount::new(f32::from(number) / whole).unwrap_or_default();
+    SnapSteps {
+        distance: amount(snap.centimetres, 100.),
+        angle: amount(snap.degrees, 1.),
+        scale: amount(snap.percent, 100.),
     }
 }
 

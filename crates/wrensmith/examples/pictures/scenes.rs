@@ -134,6 +134,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("move")?;
     scene.click("move")?;
     scene.draw("scene", to)?;
+    scene.run("scene::ToggleSnapping", None)?;
+    scene.draw("scene-snap", to)?;
+    scene.draw_strong("scene-snap", to)?;
     show(&mut scene, "empty.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;
