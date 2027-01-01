@@ -179,6 +179,9 @@ impl Written {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::Path;
+
     use serde_json::{Value, json};
 
     use super::*;
@@ -249,8 +252,10 @@ mod tests {
     /// The packages have these names, see `packaging/release.sh`.
     #[test]
     fn each_form_of_the_app_has_its_own_package() {
-        let script =
-            include_str!("../../../packaging/release.sh").replace("${version}", "$version");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let script = fs::read_to_string(folder.join("../../packaging/release.sh"))
+            .expect("the script")
+            .replace("${version}", "$version");
         for keeper in [Keeper::App, Keeper::Unmoved, Keeper::DebPackage] {
             let name = name(keeper, &Version::new(0, 2, 0)).expect("a name");
             assert!(
