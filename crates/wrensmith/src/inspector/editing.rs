@@ -227,6 +227,9 @@ impl Inspector {
             }
         }
         self.editors.retain(|key, _| keys.contains(key));
+        self.live_ends_alone(window, cx);
+        self.typed_in
+            .take_if(|typed| is_another || !keys.contains(&typed.key));
         for key in keys {
             let Some(now) = self.now(&key) else {
                 continue;
@@ -381,7 +384,7 @@ impl Inspector {
 
     /// Sends what a person typed in a field, when that is new.
     pub(super) fn send(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        self.typed_in.take_if(|last| last == key);
+        self.typed_in.take_if(|typed| typed.key == *key);
         let is_typed = self.has_typed(key, cx);
         let Some((scene, _)) = shown_thing(&self.shows).filter(|_| is_typed) else {
             cx.notify();
@@ -642,7 +645,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> bool {
         let typed = self.editors.get(key).and_then(|editor| editor.typed(cx));
-        self.typed_in.take_if(|last| last == key);
+        self.typed_in.take_if(|typed| typed.key == *key);
         // A new field gets the value as it is.
         let now = self.now(key);
         if let (Some(editor), Some(now)) = (self.editors.get_mut(key), now) {

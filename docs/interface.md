@@ -171,7 +171,8 @@ bars at the sides, and the project and the branch at the top left, are planned.
   A value that differs from its start has a brighter name, and beside it a button that brings the start back.
   The room for that button is always there, so a change moves nothing.
   A drag to the side on the letter or the name of a number changes it, and the 3D view follows. `Shift` goes ten times as
-  fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` takes it back while it goes on.
+  fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` brings back
+  the value from before, also after a save in the middle. A save, or an edit by an AI tool, splits the drag into more steps.
   A colour follows in the same way while its picker is open, but that of a simple shape comes when the picker closes.
   What has no field yet, such
   as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
