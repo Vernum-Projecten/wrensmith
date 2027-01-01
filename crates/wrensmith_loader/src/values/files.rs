@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bevy::asset::io::AssetSourceId;
 use bevy::asset::uuid::Uuid;
 use bevy::asset::{AssetPath, AssetServer, UntypedAssetId, UntypedHandle};
+use bevy::tasks::futures::now_or_never;
 
 use crate::left_out::Why;
 
@@ -117,6 +118,19 @@ impl Files {
         // `a/../b.bsn` and `b.bsn` are one file.
         let path = AssetPath::from_path(Path::new("")).resolve(&path);
         Ok(self.whole(path))
+    }
+
+    /// Whether something in this program loads such a file, by the rule of Bevy: the loader of a file makes each
+    /// part of it behind `#`, and the kind of that part says nothing about the loader.
+    pub(crate) fn has_loader(&self, kind: TypeId, path: &AssetPath<'static>) -> bool {
+        // A loader that does not answer at once is one that a plugin announced, and Bevy waits for it.
+        if path.label().is_some() {
+            let loader = self.server.get_path_asset_loader(path.clone());
+            now_or_never(loader).is_none_or(|loader| loader.is_ok())
+        } else {
+            let loader = self.server.get_asset_loader_with_asset_type_id(kind);
+            now_or_never(loader).is_none_or(|loader| loader.is_ok())
+        }
     }
 
     /// Asks for a file of this kind.

@@ -54,6 +54,7 @@ has no date.
 | The same mistake many times | The log says it once, with how often it is there. It names up to 1,000 different ones, and how many more there are |
 | Several things at the top | They stand in one thing that the game spawns, with a place |
 | A part of Bevy that the program runs without | It is left out. That is a note in the log and no error, because the server of a game uses the same scenes |
+| A file that nothing in the program loads | The value is left out, and a warning in the log names the file |
 | `ChildOf(#Door)` as a component | It is left out, as in the view. It could make a circle, and Bevy follows a circle for ever |
 | A changed file, when Bevy watches the files | What changed in the file comes from the file. Everything else stays as the game has it, and so does what Rust code put over the file |
 | A changed file with nothing in it | What is there stays. Many programs empty a file before they write it |
@@ -131,9 +132,14 @@ A check that no part of the editor is in a finished game therefore has to allow 
 - `wrensmith_loader` promises only its plugin, its loader and their errors. What the editor uses besides that is
   hidden in its documentation and can change with every version.
 - A program that has a part of Bevy compiled in, and does not add its plugin, cannot load files for it. Bevy
-  0.20.1 panics when it is asked for such a file and does not say so before. The library asks which kinds of
-  files have a loader, and leaves out every value that names another one. One case stays: a program with the
-  plugin for glTF and without the one for its materials.
+  0.20.1 panics when it is asked for such a file and does not say so before. So the library asks Bevy for the loader
+  first, and leaves out a value when there is none. It follows the rule of Bevy: a path such as `rock.gltf#Scene0`
+  has the loader of its file, whatever kind of thing the part is, and a path without `#` has the loader of its kind.
+  One case stays: a part of a file that has a loader, of a kind whose plugin is missing, such as a program with the
+  plugin for glTF and without the one for its materials. Bevy refuses the whole scene then.
+- Until 0.1.0 the library asked only for the kind. Nothing loads the scene or the mesh of a glTF file as its own kind,
+  so a game showed no `WorldAssetRoot("rock.gltf#Scene0")`, and Wrensmith did. A project takes the repair with a newer tag
+  in its `Cargo.toml`.
 
 ## Alternatives
 
