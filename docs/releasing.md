@@ -34,14 +34,46 @@
 4. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) builds and tries
    the packages. Then it waits for one approval, signs them, plays a game with each and publishes. The apps hear of it within a day.
 
+5. Within the hour after the release is public, close its last issues and then its milestone. A test version closes none:
+
+   ```sh
+   gh api "repos/{owner}/{repo}/milestones" --jq '.[] | [.number, .title, .open_issues] | @tsv'
+   gh api -X PATCH "repos/{owner}/{repo}/milestones/<number>" -f state=closed
+   ```
+
 When it stops, people see nothing yet. Run the jobs that failed again with `gh run rerun <run> --failed`, and remove a draft that
 is left. A fault in the code needs a new version. Nothing in a published release can change except its text. A bad one can be deleted, and then no app
 offers it any more. Who has it keeps it, so make a new version soon.
 
+## Making a test version
+
+People who turned on "Also get test versions" get it before the others. It is made like every release, with two differences:
+
+1. The pull request only sets `version` in the `Cargo.toml` of the workspace, such as `0.3.0-beta.1`. Leave `changelog.d/` and
+   `CHANGELOG.md` alone. The release takes its text from `changelog.d/`, and the finished version gathers the same files.
+2. `packaging/release.sh tag` needs `pipx` to show that text.
+
+GitHub shows it as a pre-release, and never as the latest one. The words are `alpha`, `beta` and `rc`, in this order, with a
+number from 1 to 999. Only a version that ends with 0 has them: a repair such as 0.3.1 goes to everybody at once.
+
 ## The number of a version
 
-A version is three numbers, such as 0.1.0, and never has more. Windows has no place for text in a version, so it would
-take 0.1.0-rc.1 and 0.1.0 for the same one. The first two go up to 255, and the third up to 65,535. A trial has 0.0.N.
+A version is three numbers, such as 0.1.0. The first two go up to 255, and the third stays below 50,000. A trial has 0.0.N.
+
+Windows compares three numbers and no words. So a test version has another number there, at the end of the version
+before it, which [number.rs](../crates/wrensmith/build/number.rs) makes:
+
+| Version | For Windows |
+| --- | --- |
+| 0.2.0 | 0.2.0 |
+| 0.3.0-alpha.1 | 0.2.50001 |
+| 0.3.0-beta.1 | 0.2.55001 |
+| 0.3.0-rc.1 | 0.2.60001 |
+| 0.3.0 | 0.3.0 |
+| 1.0.0-rc.1 | 0.255.60001 |
+
+The list of apps in Windows shows this number, and beside it the name "Wrensmith 0.3.0-beta.1". A `.deb` has 0.3.0~beta.1, which
+Debian puts before 0.3.0. Apple allows only three numbers, so the app on macOS has 0.3.0 there, and the app itself says the rest.
 
 ## The keys
 

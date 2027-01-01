@@ -21,6 +21,8 @@ jobs:
     permissions:
       checks: read # Reads whether the checks of the commit are green.
       contents: read
+    outputs:
+      text: ${{ steps.text.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +36,17 @@ jobs:
           set -euo pipefail
           packaging/release.sh check
           [[ "$GITHUB_REF_NAME" = "v$(packaging/version.sh)" ]] || { echo "::error::The app has another version"; exit 1; }
+      # Here, because a tool of others writes the one of a test version, and the job that publishes may write in the repository.
+      - name: The text of the release
+        run: packaging/release.sh text > text.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: text
+        with:
+          name: text
+          path: text.md
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
   packages:
     name: Packages
@@ -71,7 +84,7 @@ jobs:
   publish:
     name: publish
     if: github.ref_type == 'tag'
-    needs: [packages, proof] # The first one holds every trial and every game.
+    needs: [look, packages, proof] # The second one holds every trial and every game.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -84,6 +97,10 @@ jobs:
         with:
           artifact-ids: ${{ needs.packages.outputs.artifact }}
           path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.look.outputs.text }}
+          path: text
       # It uploads all files first, and only then everybody sees the release. After that nobody can change it.
       - name: Release
         env:
@@ -91,6 +108,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          packaging/release.sh text > "$RUNNER_TEMP/text.md"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Wrensmith ${GITHUB_REF_NAME#v}" \
-            --notes-file "$RUNNER_TEMP/text.md" packages/*
+          # GitHub never calls a pre-release the latest one. The app offers it only to who wants test versions.
+          kind=()
+          if [[ "$GITHUB_REF_NAME" = *-* ]]; then kind=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Wrensmith ${GITHUB_REF_NAME#v}" "${kind[@]}" \
+            --notes-file text/text.md packages/*

@@ -2,16 +2,21 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 // What Windows shows about our programs. Windows Installer replaces a file by the version in it.
-// Who includes this gives NAME and TITLE. resource.rs gives MAJOR, MINOR and PATCH.
+// Who includes this gives NAME and TITLE. resource.rs gives the version as MAJOR, MINOR and PATCH, with STAGE and COUNT for
+// a test version such as 0.3.0-beta.1. FIRST, SECOND and THIRD are the number that Windows compares.
 // https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource
 
 #define QUOTED(number) #number
 #define TEXT(number) QUOTED(number)
+#ifdef STAGE
+#define VERSION TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH) "-" TEXT(STAGE) "." TEXT(COUNT)
+#else
 #define VERSION TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH)
+#endif
 
 1 VERSIONINFO
-FILEVERSION MAJOR, MINOR, PATCH, 0
-PRODUCTVERSION MAJOR, MINOR, PATCH, 0
+FILEVERSION FIRST, SECOND, THIRD, 0
+PRODUCTVERSION FIRST, SECOND, THIRD, 0
 FILEOS 0x40004 // VOS_NT_WINDOWS32
 FILETYPE 0x1 // VFT_APP
 BEGIN

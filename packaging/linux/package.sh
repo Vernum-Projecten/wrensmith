@@ -18,6 +18,9 @@ fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
 programs="$(cd "$1" && pwd)"
 version="$("$here/../version.sh")"
+debian="$("$here/../version.sh" --deb)"
+type=stable
+if [[ "$version" = *-* ]]; then type=development; fi
 id=eu.wrensmith.Wrensmith
 # The C library of Ubuntu 24.04, the oldest system that we support.
 glibc=2.39
@@ -38,7 +41,7 @@ common() {
   install -D -m 644 "$here/$id.desktop" "$share/applications/$id.desktop"
   install -D -m 644 "$here/../../docs/design/brand/icon.svg" "$share/icons/hicolor/scalable/apps/$id.svg"
   mkdir -p "$share/metainfo"
-  sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)/" \
+  sed -e "s/@VERSION@/$debian/" -e "s/@TYPE@/$type/" -e "s/@DATE@/$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)/" \
     "$here/$id.metainfo.xml" > "$share/metainfo/$id.metainfo.xml"
   chmod 644 "$share/metainfo/$id.metainfo.xml"
   install -D -m 644 "$here/copyright" "$share/doc/wrensmith/copyright"
@@ -87,7 +90,7 @@ needs="${needs#shlibs:Depends=}"
 needs="$(sed -E "s/libc6 \(>= [^)]*\)/libc6 (>= $glibc)/" <<< "$needs")"
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: wrensmith
-Version: $version
+Version: $debian
 Section: devel
 Priority: optional
 Architecture: amd64

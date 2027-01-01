@@ -79,7 +79,8 @@ fi
 
 app="$out/Wrensmith.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/work"
-sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
+# Apple allows three numbers there: https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring
+sed "s/@VERSION@/${version%%-*}/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 install -m 755 "$programs/wrensmith" "$programs/wrensmith_engine" "$app/Contents/MacOS/"
 icon "$brand" "$out/work" "$app/Contents/Resources/Wrensmith.icns"

@@ -22,15 +22,20 @@ image="Wrensmith-$version-macos-arm64.dmg"
 
 fail() { echo "error: $*" >&2; exit 1; }
 
+# The text of a version that people test first is what stands in changelog.d/ now. The files stay for the finished one.
+changes() {
+  if [[ "$version" = *-* ]]; then pipx run towncrier==26.9.0 build --draft --version "$version"; else cat CHANGELOG.md; fi
+}
+
 text() {
-  awk -v begin="## [$version]" '/^## / { on = index($0, begin) == 1; next } on' CHANGELOG.md | sed '/./,$!d'
+  changes | awk -v begin="## [$version]" '/^## / { on = index($0, begin) == 1; next } on' | sed '/./,$!d'
 }
 
 # Nobody can move or remove a tag, so all of this has to be right before it.
 check() {
   local commit found
   commit="$(git rev-parse HEAD)"
-  [[ -n "$(text)" ]] || fail "CHANGELOG.md says nothing about $version"
+  [[ -n "$(text)" ]] || fail "nothing says what is new in $version"
   # "behind" means that main has this commit and more.
   found="$(gh api "repos/{owner}/{repo}/compare/main...$commit" --jq .status)"
   [[ "$found" = identical || "$found" = behind ]] || fail "main does not have $commit"
