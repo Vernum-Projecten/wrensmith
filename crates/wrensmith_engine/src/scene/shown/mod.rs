@@ -236,6 +236,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         shown.things.insert(*thing, entity);
         shown.entities.insert(entity, *thing);
     }
+    let mut made_again = Vec::new();
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
@@ -256,10 +257,12 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         // A value can point to a name that another thing has now.
         for (thing, keys) in shown.names.pointers_to_follow(document, changes) {
             builder.make_again(world, &mut shown, thing, &keys);
+            made_again.push(thing);
         }
         if !changes.moved.is_empty() {
             for thing in shown.with_other_depth(world, document) {
                 builder.make_anew(world, &mut shown, thing);
+                made_again.push(thing);
             }
         }
         builder.left_out
@@ -267,6 +270,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
     place::remove(world, &mut shown, document, &changes.removed);
     let edited = changes.parts.iter().map(|part| &part.thing);
     let touched = changes.added.iter().chain(&changes.moved).chain(edited);
+    let touched = touched.chain(&made_again);
     forget_old_places(
         world,
         touched.filter_map(|thing| shown.things.get(thing).copied()),
