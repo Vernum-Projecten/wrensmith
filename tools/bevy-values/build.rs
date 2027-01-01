@@ -55,13 +55,13 @@ fn main() {
             .map(|code| format!("|world: &mut World| {{ let _ = &world; {kind}({code}) }}"));
         writeln!(
             out,
-            "Tried {{ ty: {ty:?}, group: {:?}, place: {place:?}, has_before: {}, untried: {:?}, camera: &{:?}, \
-             without: {:?}, expected: Expected {{ alone: {:?}, says: {:?} }}, needed: {}, value: {}, has_code: {}, \
+            "Tried {{ ty: {ty:?}, group: {:?}, place: {place:?}, untried: {:?}, camera: &{:?}, \
+             on: {:?}, without: {:?}, expected: Expected {{ alone: {:?}, says: {:?} }}, needed: {}, value: {}, has_code: {}, \
              code: |app: &mut App| {{",
             word(part, "group").expect("a group"),
-            part.contains_key("before"),
             word(known, "untried"),
             words(known, "camera"),
+            word(known, "place"),
             word(known, "without"),
             word(known, "alone"),
             word(known, "says"),
@@ -82,8 +82,8 @@ fn main() {
 
 /// Stops when `prove` could not know whether `before` is true.
 fn hold_together(ty: &str, part: &Table, known: &Table) {
-    const WORDS: [&str; 7] = [
-        "value", "camera", "without", "silent", "says", "alone", "untried",
+    const WORDS: [&str; 8] = [
+        "value", "place", "camera", "without", "silent", "says", "alone", "untried",
     ];
     let odd = known.keys().find(|word| !WORDS.contains(&word.as_str()));
     assert!(odd.is_none(), "prove.toml has {odd:?}: {ty}");
@@ -91,7 +91,10 @@ fn hold_together(ty: &str, part: &Table, known: &Table) {
     let before = word(part, "before");
     let tells = has("without") || has("silent");
     match before {
-        None => assert!(!tells && !has("camera"), "it has no `before`: {ty}"),
+        None => assert!(
+            !tells && !has("camera") && !has("place"),
+            "it has no `before`: {ty}"
+        ),
         Some(_) => assert!(
             tells || has("untried"),
             "say in prove.toml with `without` what goes wrong without `before`, or with `silent` why nobody sees it: {ty}"
@@ -101,10 +104,10 @@ fn hold_together(ty: &str, part: &Table, known: &Table) {
         !(has("without") && has("silent")),
         "`without` and `silent` do not go together: {ty}"
     );
-    let is_shown = has("camera") || has("untried");
+    let is_shown = has("camera") || has("place") || has("untried");
     assert!(
         !has("without") || is_shown,
-        "say with `camera` or `untried` how it works with `before`: {ty}"
+        "say with `camera`, `place` or `untried` how it works with `before`: {ty}"
     );
     for need in words(known, "camera") {
         let (_, name) = CAMERA

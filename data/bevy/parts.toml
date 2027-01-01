@@ -868,6 +868,7 @@ first = [
 name = "Tiles"
 group = "look"
 use = "add"
+before = "Choose \"Tiles\" and \"Size\", and let the code of the game add `TilemapChunkTileData` with one entry for each tile. Bevy draws nothing without it, and ends the whole game when the size is 0."
 first = [
     ["tileset", "Tiles"],
     ["chunk_size", "Size"],
@@ -1052,6 +1053,7 @@ first = [
 name = "Light from everywhere, for one camera"
 group = "light"
 use = "add"
+before = "Add it to a camera. On another thing Bevy makes a second camera that draws nothing."
 first = [
     ["color", "Colour"],
     ["brightness", "Strength", "cd/m2"],
@@ -1312,6 +1314,7 @@ use = "add"
 name = "How colours mix"
 group = "camera"
 use = "add"
+before = "Add it to a camera for flat pictures. On another one it does nothing."
 first = [
     ["0", "Mixes as"],
 ]
@@ -1660,6 +1663,7 @@ first = [
 name = "Part of a text"
 group = "text"
 use = "add"
+before = "Put the thing under one that has a text. It shows nothing by itself."
 first = [
     ["0", "Text"],
 ]
@@ -1772,6 +1776,7 @@ first = [
 name = "Picture in a text"
 group = "text"
 use = "add"
+before = "Put the thing under one that has a text. It shows nothing by itself."
 first = [
     ["image", "Picture"],
     ["width", "Width", "px"],
@@ -2191,6 +2196,7 @@ use = "add"
 name = "Window that asks first"
 group = "controls"
 use = "add"
+before = "Give the same thing \"Group in the Tab order\" with \"Tab stays inside\", and put a button with \"Place in the Tab order\" under it. Otherwise the keyboard finds nothing in the window."
 
 [part."bevy_ui_widgets::modal::ModalDialogBarrier"]
 name = "Dark part behind a window"
@@ -2269,6 +2275,7 @@ first = [
 name = "Arrow keys in menus"
 group = "controls"
 use = "scene"
+code = ["app.add_plugins(bevy::input_focus::directional_navigation::DirectionalNavigationPlugin);"]
 first = [
     ["min_alignment_factor", "In line", "%"],
     ["max_search_distance", "Looks up to", "px"],
@@ -2453,6 +2460,7 @@ first = [
 name = "Shape of the mouse"
 group = "input"
 use = "scene"
+code = ["app.add_plugins(bevy::picking::cursor::CursorIconPlugin);"]
 first = [
     ["0", "Shape"],
 ]

@@ -84,15 +84,20 @@ pub struct Expected {
 
 /// Returns the warnings and errors, without the moment and the numbers in them.
 pub fn complaints(text: &str) -> BTreeSet<String> {
-    let lines = text.lines().filter(|line| {
-        [" WARN ", " ERROR ", "panicked at"]
-            .iter()
-            .any(|word| line.contains(word))
-    });
-    let lines = lines.map(|line| {
+    // The reason of a panic stands in the line below it.
+    let mut lines = Vec::new();
+    let mut all = text.lines();
+    while let Some(line) = all.next() {
+        if line.contains("panicked at") {
+            lines.push(format!("{line} {}", all.next().unwrap_or_default()));
+        } else if [" WARN ", " ERROR "].iter().any(|word| line.contains(word)) {
+            lines.push(line.to_owned());
+        }
+    }
+    let lines = lines.iter().map(|line| {
         let after_the_moment = match line.split_once(' ') {
             Some((moment, rest)) if moment.ends_with('Z') => rest,
-            _ => line,
+            _ => line.as_str(),
         };
         after_the_moment
             .trim()

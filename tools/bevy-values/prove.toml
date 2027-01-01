@@ -5,6 +5,7 @@
 #
 # value: the code that makes the part, when Bevy does not offer a start value to other programs. `world` is the world
 # camera: what `before` asks of the camera, "no-smooth-edges" or "depth". `prove` then tries it with and without
+# place: the thing that `before` asks for, a word of `place_for`. `prove` then tries it there and elsewhere
 # without: what Bevy says when nobody did what `before` asks
 # silent: Bevy says nothing then, and this is why nobody can hold `before` against it
 # says: what Bevy always says about a part that works
@@ -18,6 +19,7 @@ value = "bevy::camera::visibility::VisibilityRange::abrupt(0.0, 100.0)"
 value = "bevy::pbr::decal::ForwardDecal"
 camera = ["depth"]
 silent = "The picture is wrong, and the log says nothing."
+alone = "It only brings along what Bevy draws."
 
 [part."bevy_camera::NoAutoAabb"]
 value = "bevy::camera::visibility::NoAutoAabb"
@@ -61,14 +63,14 @@ without = "SSAO is being used which requires Msaa::Off"
 
 [part."bevy_render::occlusion_culling::OcclusionCulling"]
 camera = ["depth"]
-without = "TBD"
+without = "Quitting the application due to Validation RenderError"
 
 [part."bevy_pbr::lightmap::Lightmap"]
 without = "Quitting the application due to Validation RenderError"
 untried = "it needs a file with baked light"
 
 [part."bevy_light::probe::IrradianceVolume"]
-without = "it still waits for its shaders"
+without = "Quitting the application due to Validation RenderError"
 untried = "it needs a file with baked light"
 
 [part."bevy_audio::AudioPlayer"]
@@ -157,6 +159,8 @@ value = "bevy::ui_widgets::DialogDragHandle"
 
 [part."bevy_ui_widgets::modal::ModalDialog"]
 value = "bevy::ui_widgets::ModalDialog"
+place = "group with a button"
+without = "No focusable entities in modal dialog"
 
 [part."bevy_ui_widgets::modal::ModalDialogBarrier"]
 value = "bevy::ui_widgets::ModalDialogBarrier"
@@ -175,6 +179,7 @@ value = "bevy::picking::mesh_picking::ray_cast::SimplifiedMesh(world.resource_mu
 
 [part."bevy_state::DespawnOnExit"]
 value = "DespawnOnExit(PartOfTheGame::Plays)"
+alone = "Bevy looks for it in the moment when the part of the game changes."
 
 [part."bevy_state::DespawnOnEnter"]
 value = "DespawnOnEnter(PartOfTheGame::Menu)"
@@ -199,6 +204,7 @@ value = "bevy::text::RemSize::default()"
 
 [part."bevy_winit::WinitSettings"]
 value = "bevy::winit::WinitSettings::default()"
+alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 
 [part."bevy_gltf::DefaultGltfImageSampler"]
 untried = "Bevy makes it from the settings of its plugin, and nobody else can"
@@ -216,7 +222,7 @@ value = "bevy::camera_controller::pan_camera::PanCamera::default()"
 value = "bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator::default()"
 
 [part."bevy_camera_controller::IndependentSkybox"]
-value = "bevy::camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox::default()"
+value = "bevy::camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox::new(layers(world, 6), 500.0, default())"
 
 [part."bevy_camera_controller::LookTo"]
 value = "bevy::camera_controller::pan_orbit_camera::extensions::look_to::LookTo::default()"
@@ -254,6 +260,7 @@ untried = "it needs a model that was turned into this kind of shape"
 
 [part."bevy_ui::auto_directional_navigation::AutoDirectionalNavigation"]
 silent = "The keys do nothing, and the log says nothing."
+alone = "Only the system that `before` asks for reads it."
 
 [part."bevy_ui::accessibility::AccessibleLabel"]
 alone = "Bevy does its work in the moment it is added."
@@ -268,7 +275,7 @@ alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 alone = "The plugin draws it by its settings and by what is visible."
 
 [part."bevy_solari::realtime::SolariLighting"]
-without = "TBD"
+silent = "The log says nothing as long as no shape is made for rays."
 untried = "it needs shapes that are made for rays"
 
 [part."bevy_picking::mesh_picking::MeshPickingCamera"]
@@ -279,3 +286,34 @@ silent = "Clicks count for every camera then, and the log says nothing."
 
 [part."bevy_ui::picking_backend::UiPickingCamera"]
 silent = "Clicks count for every camera then, and the log says nothing."
+
+[part."bevy_light::ambient_light::AmbientLight"]
+place = "camera"
+without = "it doesn't have a render graph configured"
+
+[part."bevy_camera::components::CompositingSpace"]
+place = "flat camera"
+without = "are not Camera2d views"
+
+[part."bevy_text::text::TextSpan"]
+place = "text"
+without = "that has no parent"
+
+[part."bevy_ui::widget::inline_image::InlineImage"]
+place = "text"
+without = "that has no parent"
+
+[part."bevy_sprite_render::tilemap_chunk::TilemapChunk"]
+value = "bevy::sprite_render::TilemapChunk { chunk_size: UVec2::ONE, tile_display_size: UVec2::ONE, tileset: layers(world, 2), ..default() }"
+place = "tiles"
+without = "TilemapChunkIndices not found"
+
+[part."bevy_core_pipeline::prepass::DeferredPrepass"]
+says = "MSAA is incompatible with deferred rendering and has been disabled"
+
+[part."bevy_pbr::ssr::ScreenSpaceReflections"]
+says = "MSAA is incompatible with deferred rendering and has been disabled"
+
+[part."bevy_ui_widgets::ListBoxMultiSelect"]
+value = "bevy::ui_widgets::ListBoxMultiSelect"
+alone = "A list looks for it in the moment of a click."
