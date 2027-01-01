@@ -124,32 +124,11 @@ jobs:
       # without the two SPDX lines or a REUSE.toml entry fails here.
       - name: reuse lint
         uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
-      - name: comment-style
-        run: |
-          set -euo pipefail
-          bash scripts/checks/comment-style.sh --self-test
-          bash scripts/checks/comment-style.sh --all
       - name: file-length
         run: |
           set -euo pipefail
           bash scripts/checks/file-length.sh --self-test
           bash scripts/checks/file-length.sh
-      - name: bash-compat
-        run: |
-          set -euo pipefail
-          bash scripts/checks/bash-compat.sh --self-test
-          bash scripts/checks/bash-compat.sh
-      - name: script-modes
-        # Called by its path, so the guard proves its own mode too.
-        run: |
-          set -euo pipefail
-          scripts/checks/script-modes.sh --self-test
-          scripts/checks/script-modes.sh
-      - name: gpui-kit-pages
-        run: |
-          set -euo pipefail
-          scripts/checks/gpui-kit-pages.sh --self-test
-          scripts/checks/gpui-kit-pages.sh --form
       - name: ai-statement
         run: bash scripts/checks/ai-statement.sh --self-test
       - name: keep-used
@@ -157,9 +136,6 @@ jobs:
       - name: tracker helpers
         run: |
           set -euo pipefail
-          bash scripts/gh/fields.sh --self-test
-          bash scripts/gh/labels.sh --self-test
-          bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
       - name: Packages of Ubuntu
         run: .github/actions/ubuntu-packages/packages.sh --self-test

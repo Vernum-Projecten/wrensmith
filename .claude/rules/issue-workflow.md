@@ -10,7 +10,8 @@ GitHub Issues of `Vernum-Projecten/wrensmith` is the worklist. What is only said
 1. Take a pinned issue or the one the owner names, otherwise the highest priority and then the oldest. Skip one that is
    blocked by an open issue. Read it with its comments, because `gh issue view <n> --comments` prints nothing when there are none:
    `gh issue view <n> --json title,body,comments --jq '.title, .body, (.comments[] | "---", .body)'`
-2. `scripts/gh/project.sh status <n> in-progress` when you start, and `todo` when you stop without finishing.
+2. When you start, set the status on the board, and back to `Todo` when you stop without finishing:
+   `gh project item-edit 4 --owner Vernum-Projecten --url <address of the issue> --field Status --value "In Progress"`
 3. Tick a criterion only when it is shown. Write decisions as comments.
 4. The pull request says `Closes #<n>`, once for each issue. `/phase-done` has the last steps.
 5. Before a merge run `scripts/gh/findings.sh <pr>`. Repair each finding, or ask the owner before closing one as a false
@@ -34,10 +35,10 @@ GitHub shows parents and blockers itself, so the text never repeats them.
 
 | Meaning | Command |
 |---|---|
-| #a is a part of #b | `scripts/gh/rel.sh parent <a> <b>` |
-| #a waits for #b | `scripts/gh/rel.sh blocked-by <a> <b>` |
-| No more | `scripts/gh/rel.sh unparent <a>`, `scripts/gh/rel.sh unblock <a> <b>` |
-| Show it | `scripts/gh/rel.sh tree <n>` |
+| #a is a part of #b | `gh issue edit <a> --parent <b>` |
+| #a waits for #b | `gh issue edit <a> --add-blocked-by <b>` |
+| No more | `gh issue edit <a> --remove-parent`, `gh issue edit <a> --remove-blocked-by <b>` |
+| Show it | `gh issue view <n> --json parent,subIssues,blockedBy,blocking` |
 
 The board "Wrensmith Roadmap" only shows the issues. Its one own fact is the status, and `Done` comes by itself when an
 issue closes.

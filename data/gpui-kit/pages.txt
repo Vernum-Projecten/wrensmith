@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Every page of GPUI Kit, and what we do with it. Compared every week with
-# https://gpui-kit.com/llms.txt by scripts/checks/gpui-kit-pages.sh.
+# Every page of GPUI Kit, and what we do with it. Compare it with
+# https://gpui-kit.com/llms.txt before we take a new version.
 #
 # use    We use it, or it is a rule for us. The note says where.
 # look   Look at it first when you build the part in the note.

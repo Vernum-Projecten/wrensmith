@@ -75,8 +75,7 @@ is not.
 ## Enforcement
 
 Prose has no lint, so this is review-enforced: hold every new doc, rule, PR,
-and issue to it. Code comments are bounded by
-`scripts/checks/comment-style.sh`.
+and issue to it. `comments.md` has the rules for comments in code.
 
 ## Sources
 

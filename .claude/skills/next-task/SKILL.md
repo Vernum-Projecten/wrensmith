@@ -27,12 +27,12 @@ that is a separate step the caller takes after seeing the plan.
    instead), and never one with the label `on-hold`; for a parent issue, point at its next open child rather than the
    parent itself. An issue shown `<?/?>` has no type or priority yet: set the
    type, the priority, the effort and the milestone with
-   `scripts/gh/fields.sh` before planning it. Then
+   `gh issue edit --type` and `scripts/gh/fields.sh` before planning it. Then
    `gh issue view <n> --json title,body,comments --jq '.title, .body,
    (.comments[] | "--- comment ---", .body)'` for the full contract (the
    opening summary plus `## Acceptance criteria`) and the running discussion
    (`--comments` prints nothing for an issue without comments,
-   `issue-workflow.md` §The loop), and `scripts/gh/rel.sh tree <n>` for its
+   `issue-workflow.md` §The loop), and `gh issue view <n> --json parent,subIssues,blockedBy,blocking` for its
    parent, children, and blockers.
 2. **Turn the task into a plan**, stating:
    - **What** the task requires, in one or two sentences.
@@ -48,10 +48,7 @@ that is a separate step the caller takes after seeing the plan.
      `## Acceptance criteria` checklist, plus what proves it.
 3. **When work on the picked issue actually starts** (the plan is accepted and
    the session proceeds), move it to `In Progress` on the roadmap board:
-   `scripts/gh/project.sh status <n> in-progress`, the one manual board move in
-   the lifecycle (`.claude/rules/issue-workflow.md`). If the session parks the
-   issue unfinished, move it back (`scripts/gh/project.sh status <n> todo`); a
-   stale In Progress column is a false claim. If the board does not exist yet,
-   the command fails loud; note that and continue.
+   `.claude/rules/issue-workflow.md` has the command. If the session parks the
+   issue unfinished, move it back to `Todo`.
 4. **Do not edit the issue or commit:** recording progress happens after the
    work is actually done, not as part of planning it.
