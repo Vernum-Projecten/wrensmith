@@ -30,7 +30,7 @@ found this about Bevy 0.20.1:
    a value that is not there, and a change between two saved versions without a rule. It runs on
    each pull request that touches Bevy or the list, and it fails when the app has another Bevy.
    The tool is built with every feature of Bevy that adds parts for a game. A feature that it does not use
-   stands with its reason in `data/bevy/features.toml`, and the check fails on one without. Until 2026-12-30
+   stands with its reason in `data/bevy/features.toml`, and the check fails on one without. A game may use those as well. Until 2026-12-30
    it used 77 of the 177 features, and nobody noticed that the ready cameras and Solari were missing.
 4. **We look ahead every week** at the Bevy that is being made. This blocks nothing. A run
    that cannot build the tool fails, so somebody hears of it.
