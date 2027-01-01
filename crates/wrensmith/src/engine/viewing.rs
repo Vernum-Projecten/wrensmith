@@ -6,8 +6,8 @@
 use gpui_kit::Context;
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    ChangeView, HandleSpace, HandleTool, PathInProject, Select, SelectHow, SelectWhat, ThingNumber,
-    ViewChange, ViewState,
+    CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select, SelectHow,
+    SelectWhat, ThingNumber, ViewChange, ViewState,
 };
 
 use super::Engine;
@@ -54,6 +54,19 @@ impl Engine {
     /// Lets the next step be one of its own, because a key went up or the focus went elsewhere.
     pub(crate) const fn end_gesture(&mut self) {
         self.viewing.gesture = None;
+    }
+
+    /// Whether the engine shows the scene that a person works in.
+    pub(crate) fn is_in_view(&self) -> bool {
+        self.in_view.is_some() && self.in_view.as_ref() == self.scene_in_view()
+    }
+
+    /// Brings the camera to what is selected, or to the whole scene when nothing is.
+    pub(crate) fn look_at_selection(&self) {
+        if let Stage::Runs(running) = &self.stage {
+            let to = CameraMove::Selection;
+            running.link.ask(MoveCamera { to }, ANSWERS).let_go();
+        }
     }
 
     /// Returns whose axes the handles follow.

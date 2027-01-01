@@ -1227,6 +1227,7 @@ tools:
   step_back_z: "One step back on the Z axis"
   grow: "One step larger on all sides"
   shrink: "One step smaller on all sides"
+  focus: "Focus on the selection"
   # %{now} is "World" or "Own".
   axes: "Axes of the handles: %{now}"
   world: "World"

@@ -60,6 +60,14 @@ impl Hand {
                 self.tell(None, link)?;
                 reply.give(self.state);
             }
+            FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                // A test reads where the camera went.
+                if let Ok(program) = std::env::current_exe() {
+                    let to = format!("{:?}", question.to);
+                    drop(std::fs::write(program.with_file_name("camera"), to));
+                }
+                reply.give(self.state);
+            }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);
                 let mut found = FoundPlaces::default();

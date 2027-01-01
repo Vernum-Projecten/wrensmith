@@ -114,7 +114,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
-| Focus on the selection, Show everything | | SCN-13 | 1 |
+| Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
 | Lit, Unlit, Wireframe | | SCN-14 | 1 |
@@ -264,6 +264,7 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `w` | Shows the handles that move |
 | `SceneView && !Input` | `e` | Shows the handles that turn |
 | `SceneView && !Input` | `r` | Shows the handles that scale |
+| `SceneView && !Input` | `f` | Brings the camera to the selection, or shows the whole scene |
 | `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
 | `SceneView && !Input` | `left` | The same step back on the X axis |
 | `SceneView && !Input` | `pageup` | The same step on the Y axis |

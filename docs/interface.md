@@ -198,6 +198,9 @@ metre, 15 degrees or a tenth of the size for each press, and each press is one s
 axis, up and down the Z axis, and the page keys the Y axis. Scaling always follows the axes of the thing.
 `Shift` with the page keys makes the selection larger or smaller on all sides.
 
+`F` brings the camera to the selection. Without one it shows the whole scene, so nobody gets lost. The View menu has it
+too.
+
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
 

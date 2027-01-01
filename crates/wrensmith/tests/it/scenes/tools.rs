@@ -380,3 +380,14 @@ fn a_drag_with_shift_moves_a_copy_in_one_step(cx: &mut TestAppContext) {
     assert_eq!(save(&file, window, cx), before);
     wait_for("no more steps", cx, |window| !can_undo(window));
 }
+
+/// A flat scene has no tools, and a person gets lost there too.
+#[gpui_kit::test]
+fn the_camera_goes_to_the_selection_also_in_a_flat_scene(cx: &mut TestAppContext) {
+    let (desk, window) = open("flat.bsn", cx);
+    press(window, "f", cx);
+    wait_so("the camera", cx, |_| {
+        fs::read_to_string(desk.path("programs/camera")).is_ok_and(|to| to == "Selection")
+    });
+    assert!(!inputs(&desk).contains("Sign('f')"));
+}

@@ -4,9 +4,11 @@
 //! The tools for the handles in the 3D view: their commands, their keys and the bar over the picture.
 //!
 //! - `axes`: whose axes the handles follow
+//! - `camera`: its way to what is selected
 //! - `steps`: the same with the keys, one step at a time
 
 mod axes;
+mod camera;
 mod steps;
 
 use gpui_kit::assets::IconName;
@@ -94,6 +96,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.boxed_item(Place(MenuName::Edit, 40, order), tool.name, tool.action);
     }
     axes::add_items(menus);
+    camera::add_items(menus);
     steps::add_items(menus);
 }
 
@@ -102,11 +105,16 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     let is_tool = all().iter().any(|tool| tool.action.partial_eq(action));
     let why = (is_tool || axes::is_one(action)).then(|| Text::new("tools.why_no_tool"));
     why.or_else(|| steps::why_not(action))
+        .or_else(|| camera::why_not(action))
 }
 
-/// Lets a window hear the commands for the scene in its view. Without handles there nobody hears them.
+/// Lets a window hear the commands for the scene in its view. Only the camera moves where no handles are.
 pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project>, cx: &App) -> E {
     let engine = project.read(cx).engine();
+    if !engine.read(cx).is_in_view() {
+        return element;
+    }
+    let element = camera::handle(element, engine);
     let Some(now) = tool_now(engine.read(cx)) else {
         return element;
     };
@@ -155,7 +163,12 @@ pub(crate) fn follow<V: 'static>(
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
-            let now = (tool_now(engine), engine.space(), has_selection);
+            let now = (
+                tool_now(engine),
+                engine.space(),
+                engine.is_in_view(),
+                has_selection,
+            );
             if last.replace(now) != Some(now) {
                 mark(now.0, now.1, window, cx);
                 cx.notify();
