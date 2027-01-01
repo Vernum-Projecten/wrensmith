@@ -55,8 +55,8 @@ line when it has the focus. With strong contrast every field has an edge of more
   only the arrow to do that.
 - **Message box:** a `Popover` closes when you click outside it. Here you click in the 3D view
   to add a thing, so only Escape and the cross close it.
-- **Add window:** the left and right arrow go between groups and pictures, and typing starts the
-  search from anywhere in it. Escape first clears the search, and then closes.
+- **Add window:** the arrow keys go through the list, also past the headings. Typing searches, and the
+  search finds a heading too.
 - **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click
   opens, because a drawing has no double-click.
 - **Right-click menus** are `NativeMenu`, without shortcuts and without red items.
