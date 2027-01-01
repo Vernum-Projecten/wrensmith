@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use jiff::{Timestamp, Unit};
+use semver::Version;
 use toml_edit::{ArrayOfTables, Datetime, Item, Table, value};
 
 use super::place::{self, ProjectPlace};
@@ -16,6 +17,9 @@ use wrensmith_place::ProjectRoot;
 
 /// The list in the file, with the project that was opened last at the end.
 const PROJECTS: &str = "project";
+
+/// The version of our library that the person does not want in a project.
+const REFUSED: &str = "refused_library";
 
 /// This many projects are remembered. Menus show fewer.
 const MOST: usize = 100;
@@ -154,6 +158,37 @@ impl RecentFile {
                 .cloned()
                 .collect()
         })
+    }
+
+    /// Remembers that the person does not want this version of our library in a project.
+    ///
+    /// A project that is not in the list stays out of it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read or saved.
+    pub fn refuse_library(
+        &self,
+        root: &ProjectRoot,
+        version: &Version,
+    ) -> Result<Changed, ChangeError> {
+        self.change(&|projects| {
+            let mut kept: Vec<Table> = projects.iter().cloned().collect();
+            let is_it = |table: &&mut Table| folder_of(table).is_some_and(|it| is_same(root, it));
+            if let Some(table) = kept.iter_mut().find(is_it) {
+                table.insert(REFUSED, value(version.to_string()));
+            }
+            kept
+        })
+    }
+
+    /// Returns the version of our library that the person does not want in a project.
+    #[must_use]
+    pub fn refused_library(&self, root: &ProjectRoot) -> Option<Version> {
+        let document = kept::read(&self.path, FIRST).ok()??;
+        let mut projects = document.get(PROJECTS)?.as_array_of_tables()?.iter();
+        let is_it = |table: &&Table| folder_of(table).is_some_and(|it| is_same(root, it));
+        projects.find(is_it)?.get(REFUSED)?.as_str()?.parse().ok()
     }
 
     fn change(&self, edit: &dyn Fn(&ArrayOfTables) -> Vec<Table>) -> Result<Changed, ChangeError> {

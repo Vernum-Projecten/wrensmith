@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use jiff::Timestamp;
+use semver::Version;
 use wrensmith_project::recent::{ProjectPlace, RecentFile, RecentProject};
 use wrensmith_project::{Build, ChangeError, Folders, ListError, ProjectRoot};
 
@@ -250,5 +251,23 @@ fn a_change_waits_for_another_app() -> Outcome {
         );
     })?;
     assert_eq!(place.names()?, ["game"]);
+    Ok(())
+}
+
+#[test]
+fn a_library_that_a_person_does_not_want_is_remembered_for_its_project() -> Outcome {
+    let place = Place::new()?;
+    let (island, herd) = (place.project("island")?, place.project("herd")?);
+    let version = Version::new(0, 2, 0);
+    place.file.refuse_library(&island, &version)?;
+    assert_eq!(place.names()?, Vec::<String>::new(), "it adds no project");
+    assert_eq!(place.file.refused_library(&island), None);
+    place.open("island", 1)?;
+    place.open("herd", 2)?;
+    place.file.refuse_library(&island, &version)?;
+    place.open("island", 3)?;
+    assert_eq!(place.file.refused_library(&island), Some(version));
+    assert_eq!(place.file.refused_library(&herd), None);
+    assert_eq!(place.names()?, ["island", "herd"]);
     Ok(())
 }

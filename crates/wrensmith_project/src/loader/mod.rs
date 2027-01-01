@@ -11,7 +11,7 @@
 mod change;
 mod code;
 pub(crate) mod dependency;
-mod patch;
+mod lines;
 #[cfg(test)]
 mod tests;
 mod version;
@@ -27,6 +27,7 @@ use crate::look::{Game, Support};
 use crate::save::{Access, SaveError, Saving, save_if};
 use wrensmith_place::ProjectRoot;
 
+pub use lines::{ChangedLine, LineKind};
 pub use version::{Library, library};
 
 /// The name of the crate.

@@ -14,7 +14,7 @@ use semver::Version;
 use tempfile::TempDir;
 
 use super::{
-    ByHand, CRATE, Library, LoaderSource, PLUGIN, Proposal, REPOSITORY, TextChange, Wish,
+    ByHand, CRATE, Library, LineKind, LoaderSource, PLUGIN, Proposal, REPOSITORY, TextChange, Wish,
     WriteProblem, library, propose,
 };
 use crate::look::{Found, Game, look_at};
@@ -476,22 +476,29 @@ fn a_library_from_a_newer_wrensmith_is_named_and_stays() -> Outcome {
 
 #[test]
 fn a_change_is_shown_with_the_lines_around_it() {
-    for (before, after, patch) in [
+    for (before, after, shown) in [
         (
             "a\nb\nc\nd\ne\nf\n",
             "a\nb\nc\nD\ne\nf\n",
-            "@@ -2,5 +2,5 @@\n b\n c\n-d\n+D\n e\n f\n",
+            &[" 2 b", " 3 c", "-4 d", "+4 D", " 5 e", " 6 f"][..],
         ),
-        ("a", "a\nb\n", "@@ -1,1 +1,2 @@\n a\n+b\n"),
-        ("a\na\n", "a\na\na\n", "@@ -1,2 +1,3 @@\n a\n a\n+a\n"),
-        ("a\r\nb\r\n", "b\r\n", "@@ -1,2 +1,1 @@\n-a\n b\n"),
+        ("a", "a\nb\n", &[" 1 a", "+2 b"]),
+        ("a\na\n", "a\na\na\n", &[" 1 a", " 2 a", "+3 a"]),
+        ("a\r\nb\r\n", "b\r\n", &["-1 a", " 1 b"]),
     ] {
         let change = TextChange {
             file: PathBuf::from("Cargo.toml"),
             before: before.to_owned(),
             after: after.to_owned(),
         };
-        let expected = format!("--- a/Cargo.toml\n+++ b/Cargo.toml\n{patch}");
-        assert_eq!(change.patch(), expected);
+        let lines = change.lines().into_iter().map(|line| {
+            let sign = match line.kind {
+                LineKind::Stays => ' ',
+                LineKind::Goes => '-',
+                LineKind::New => '+',
+            };
+            format!("{sign}{} {}", line.number, line.text)
+        });
+        assert_eq!(lines.collect::<Vec<_>>(), shown);
     }
 }
