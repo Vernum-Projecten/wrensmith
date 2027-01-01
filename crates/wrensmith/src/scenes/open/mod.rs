@@ -17,13 +17,13 @@ use std::time::Duration;
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{
-    Closing, Desk, DeskError, Kept, News, Project, ProjectNews, Unsaved, kept_scenes,
+    Ask, Closing, Desk, DeskError, Kept, News, Project, ProjectNews, Unsaved, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
-    Event, LoadScene, LookAtScene, PathInProject, ProjectFolder, Refusal, SaveScene, SceneFile,
-    SceneState,
+    AnswerFileChange, Event, FileAnswer, LoadScene, LookAtScene, PathInProject, ProjectFolder,
+    Redo, Refusal, SaveScene, SceneFile, SceneState, Undo,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
@@ -50,6 +50,13 @@ pub(crate) enum NotSaved {
     Said(DeskError),
     /// The disk gives no answer.
     TookTooLong,
+}
+
+/// A save that a person asked for.
+pub(crate) enum Saving {
+    IsOnItsWay { _task: Task<()> },
+    Failed(NotSaved),
+    Worked,
 }
 
 /// What the scenes tell the engine of their window.
@@ -80,6 +87,8 @@ pub(crate) struct OpenScenes {
     hears: Option<Task<()>>,
     held: Option<Held>,
     scenes: BTreeMap<PathInProject, Opened>,
+    /// How the last save of each scene goes, for its tab.
+    saving: BTreeMap<PathInProject, Saving>,
     /// The scenes whose tab is gone. Such a one closes as soon as the disk has it.
     left: BTreeSet<PathInProject>,
     /// The scenes with unsaved edits that an earlier desk left.
@@ -218,6 +227,10 @@ impl OpenScenes {
     /// Returns what became of a scene, once somebody wanted it.
     pub(crate) fn get(&self, scene: &PathInProject) -> Option<&Opened> {
         self.scenes.get(scene)
+    }
+
+    pub(crate) fn saving(&self, scene: &PathInProject) -> Option<&Saving> {
+        self.saving.get(scene)
     }
 
     /// Returns how every open scene stands, also those without a tab.
@@ -440,6 +453,7 @@ impl OpenScenes {
                 // One that closed can still be told about.
                 if let Some(opened) = self.scenes.get_mut(&scene) {
                     *opened = Opened::IsOpen(state);
+                    self.forget_the_save(&scene, &state);
                     cx.notify();
                     if !state.is_unsaved && self.left.contains(&scene) {
                         self.close(&scene, cx);
@@ -503,6 +517,86 @@ impl OpenScenes {
         })
     }
 
+    /// Saves a scene as [`Self::save`] does, and keeps how that goes for its tab.
+    pub(crate) fn save_shown(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if matches!(self.saving.get(scene), Some(Saving::IsOnItsWay { .. })) {
+            return;
+        }
+        let saved = self.save(scene, cx);
+        let path = scene.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                let how = saved.map_or_else(Saving::Failed, |_state| Saving::Worked);
+                this.saving.insert(path, how);
+                cx.notify();
+            }));
+        });
+        let saving = Saving::IsOnItsWay { _task: task };
+        self.saving.insert(scene.clone(), saving);
+        cx.notify();
+    }
+
+    /// Writes a scene over what another program made of its file.
+    pub(crate) fn save_over(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        // The desk answers in the order of the questions.
+        self.answer(scene, FileAnswer::KeepScene, cx);
+        self.save_shown(scene, cx);
+    }
+
+    /// Takes what another program made of the file. That is a step, so undo brings the scene back.
+    pub(crate) fn take_file(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        self.answer(scene, FileAnswer::TakeFile, cx);
+    }
+
+    pub(crate) fn undo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        let scene = scene.clone();
+        self.change(Undo { scene }, cx);
+    }
+
+    pub(crate) fn redo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        let scene = scene.clone();
+        self.change(Redo { scene }, cx);
+    }
+
+    fn answer(&self, scene: &PathInProject, answer: FileAnswer, cx: &Context<Self>) {
+        let scene = scene.clone();
+        self.change(AnswerFileChange { scene, answer }, cx);
+    }
+
+    /// Asks the desk for a change. Its news says how the scene stands then.
+    pub(crate) fn change<Q: Ask>(&self, question: Q, cx: &Context<Self>)
+    where
+        Q::Answer: 'static,
+    {
+        let project = self.held.as_ref().and_then(|held| held.project.as_ref());
+        let Some(project) = project else {
+            return;
+        };
+        let changed = project.ask(question);
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(error) = changed.answer().await {
+                    tracing::warn!(%error, "a scene did not change");
+                }
+            })
+            .detach();
+    }
+
+    /// Forgets how the last save went when that does not count any more.
+    fn forget_the_save(&mut self, scene: &PathInProject, state: &SceneState) {
+        let has_work = state.is_unsaved || state.file == SceneFile::Gone;
+        let is_over = match self.saving.get(scene) {
+            Some(Saving::Failed(_)) => !has_work,
+            Some(Saving::Worked) => has_work,
+            Some(Saving::IsOnItsWay { .. }) | None => false,
+        };
+        if is_over {
+            self.saving.remove(scene);
+        }
+    }
+
     /// Closes a scene whose tab is gone. One that is not on the disk as it is stays open, because nobody else has
     /// it, and opens with it the next time.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
@@ -511,6 +605,7 @@ impl OpenScenes {
         }
         self.wanted.take_if(|wanted| wanted == scene);
         self.front.take_if(|front| front == scene);
+        self.saving.remove(scene);
         // The desk has the last word, and until then one with work stays in the list.
         if !matches!(self.scenes.get(scene), Some(Opened::IsOpen(state)) if state.is_unsaved) {
             self.scenes.remove(scene);
@@ -568,6 +663,7 @@ impl OpenScenes {
         let folder = self.held.as_ref().map(|held| held.folder.path().to_owned());
         self.write_and_close(cx);
         self.scenes.clear();
+        self.saving.clear();
         self.left.clear();
         if let Some(folder) = folder {
             self.look_for_kept(folder, cx);

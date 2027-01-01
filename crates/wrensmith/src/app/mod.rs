@@ -246,6 +246,7 @@ pub fn add_items(menus: &mut Menus) {
     opening::add_items(menus);
     projects::add_items(menus);
     project::add_items(menus);
+    scenes::commands::add_items(menus);
     computer::add_items(menus);
     updates::add_items(menus);
 }

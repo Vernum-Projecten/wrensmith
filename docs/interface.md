@@ -160,6 +160,12 @@ again". When that fails, the reason stands there. When the file comes back with 
 still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
+Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
+view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
+fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
+nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
+writes the scene. A file that is no scene any more has that button too.
+
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
 that work.

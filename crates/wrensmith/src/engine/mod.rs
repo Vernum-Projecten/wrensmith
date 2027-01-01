@@ -217,6 +217,11 @@ impl Engine {
         cx.notify();
     }
 
+    /// Returns the scene that a person sees and works in.
+    pub(crate) fn scene_in_view(&self) -> Option<&PathInProject> {
+        self.front.as_ref().filter(|_| self.is_seen)
+    }
+
     /// Whether a view can have the engine without taking it from another one that is seen.
     pub(crate) const fn is_free(&self) -> bool {
         !self.is_seen

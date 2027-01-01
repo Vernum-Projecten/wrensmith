@@ -1098,6 +1098,12 @@ scenes:
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
+  save: "Save"
+  # Why a command can do nothing now.
+  no_scene: "Open a scene first."
+  all_saved: "Everything is saved."
+  no_undo: "There is nothing to undo."
+  no_redo: "There is nothing to redo."
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
   away: "Is its disk connected? The scene opens when the folder is back."
   # Below the words that Wrensmith cannot look into the folder of the project.
@@ -1116,6 +1122,12 @@ scene:
     status: "%{name} is not on the disk"
     # Only a screen reader says it. Everybody else sees the bar go.
     saved: "%{name} is saved."
+  # Another program changed the file of a scene with work that nobody saved.
+  file_changed:
+    text: "Another program changed the file of %{name}, and you have work in it that is not saved."
+    # Undo brings the work of the person back.
+    take: "Use the file"
+    save: "Save over the file"
   # Another program wrote something into the file that is no scene, while the scene is open.
   file_broken:
     line: "Another program changed the file of %{name}, and it has a mistake in line %{line} now. Wrensmith still has the scene from before."

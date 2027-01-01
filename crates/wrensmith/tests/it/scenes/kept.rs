@@ -60,7 +60,7 @@ fn the_window_goes_on_while_the_disk_of_a_scene_says_nothing(cx: &mut TestAppCon
 }
 
 /// Waits until no window says this any more.
-fn wait_without(words: &str, cx: &mut TestAppContext) {
+pub(super) fn wait_without(words: &str, cx: &mut TestAppContext) {
     wait_so(&format!("the end of {words}"), cx, |cx| {
         !all_words(cx).iter().any(|it| it.contains(words))
     });
@@ -155,25 +155,27 @@ fn a_file_that_comes_back_broken_leaves_the_scene_as_it_was(cx: &mut TestAppCont
     wait_without("it has a mistake in line 3 now", cx);
 }
 
+/// Leaves an edit of a scene that no file has, as a crash leaves it: a second hut.
+pub(super) fn keep_work(desk: &Desk, folder: &Path, scene: &str, project: Option<String>) {
+    let mut open = OpenScene::from_file(HUT).unwrap();
+    let things = open.document().all_things();
+    let edit = Edit::Duplicate { things };
+    open.run(&Command::new(Author::Person, vec![edit])).unwrap();
+    let game = ProjectRoot::open(folder).unwrap();
+    let file = game.resolve(format!("assets/{scene}")).unwrap();
+    let name = SceneName::new(file.absolute().display().to_string(), project);
+    let recovery = Recovery::folder(&desk.folders().unwrap());
+    Recovery::of(&open, &name).save(&recovery).unwrap();
+}
+
 /// After the next start nobody has the scene open, and only the kept edits know of it.
 #[gpui_kit::test]
 fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["island.bsn", "herd.bsn", "old.bsn"]);
-    // As a crash leaves it: two edits that no file has.
-    let mut scene = OpenScene::from_file(HUT).unwrap();
-    let things = vec![scene.document().all_things()[0]];
-    let edit = Edit::Duplicate { things };
-    scene
-        .run(&Command::new(Author::Person, vec![edit]))
-        .unwrap();
     let game = ProjectRoot::open(&folder).unwrap();
-    let recovery = Recovery::folder(&desk.folders().unwrap());
+    keep_work(&desk, &folder, "herd.bsn", identity(&game));
     // A disk with FAT does not tell which project was there.
-    for (name, project) in [("herd", identity(&game)), ("old", None)] {
-        let file = game.resolve(format!("assets/{name}.bsn")).unwrap();
-        let name = SceneName::new(file.absolute().display().to_string(), project);
-        Recovery::of(&scene, &name).save(&recovery).unwrap();
-    }
+    keep_work(&desk, &folder, "old.bsn", None);
 
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);

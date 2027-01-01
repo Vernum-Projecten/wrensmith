@@ -232,6 +232,15 @@ pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandl
     window
 }
 
+/// Returns the keys of this system for a shortcut.
+pub(crate) fn keys(mac: &'static str, others: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        others
+    }
+}
+
 pub(crate) fn press(window: AnyWindowHandle, key: &str, cx: &mut TestAppContext) {
     work_in(window, cx);
     cx.update_window(window, |_, window, cx| {

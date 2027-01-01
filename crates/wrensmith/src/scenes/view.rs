@@ -16,7 +16,6 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
-use super::gone::Saving;
 use super::inputs::{self, Held};
 use super::name;
 use crate::engine::{Engine, Status};
@@ -35,7 +34,6 @@ pub(super) struct SceneView {
     /// The picture on the screen. It stays while the engine starts again.
     picture: Option<Arc<RenderImage>>,
     pub(super) held: Held,
-    pub(super) saving: Option<Saving>,
     /// Where the words about the file are, when they need more room than there is.
     pub(super) words: ScrollHandle,
     _changes: Vec<Subscription>,
@@ -64,7 +62,7 @@ impl SceneView {
                 cx.observe_in(&screen, window, |this, _, window, cx| {
                     this.take_picture(window, cx);
                 }),
-                cx.observe(&scenes, Self::hear_of_the_file),
+                cx.observe(&scenes, |_, _, cx| cx.notify()),
                 // The project can be trusted while this tab is open.
                 cx.observe(&project, |_, _, cx| cx.notify()),
                 cx.observe_window_visibility(window, |this, _, window, cx| {
@@ -91,7 +89,6 @@ impl SceneView {
             is_in_front: false,
             picture: None,
             held: Held::default(),
-            saving: None,
             words: ScrollHandle::default(),
         }
     }
@@ -209,7 +206,7 @@ impl Render for SceneView {
         v_flex()
             .relative()
             .size_full()
-            .child(self.save_news())
+            .child(self.save_news(cx))
             .children(file)
             .child(view)
     }
