@@ -1596,6 +1596,9 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://github.com/dmgbuild/dmgbuild>
 - Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
   then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- Finder on macOS 26.7.3 refuses the script `duplicate item "X.app" of disk "X"` with -8058, for our app and for
+  another one that Apple looked at. With a path (`POSIX file`), and with a drag of the mouse, it copies both. The
+  headers of the SDK do not name the number. Tried on 2027-01-01.
 - GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.

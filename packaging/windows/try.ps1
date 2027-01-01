@@ -410,6 +410,85 @@ function Save-Screen([string] $Name) {
   $seen.Count
 }
 
+# Waits until so many starts without a window are written down.
+function Test-Count([int] $Wanted) {
+  for ($i = 0; $i -lt 1200; $i++) {
+    $file = Join-Path $env:LOCALAPPDATA 'Wrensmith\data\starts.json'
+    if ((Test-Path $file) -and (Get-Content $file -Raw | ConvertFrom-Json).without_a_window -eq $Wanted) { return $true }
+    Start-Sleep -Milliseconds 50
+  }
+  $false
+}
+
+# After two starts without a window the third one asks the person. "No" lets the app go on.
+function Test-Starts {
+  Write-Host '== third start'
+  foreach ($start in 1, 2) {
+    $run = Start-Process $app -PassThru
+    Check "start $start is counted" True (Test-Count $start)
+    # As a crash before the window.
+    Stop-Process -Id $run.Id -Force
+    $run.WaitForExit()
+    Check "start $start stays counted" True (Test-Count $start)
+  }
+  $run = Start-Process $app -PassThru
+  Start-Sleep 12
+  Check 'the message is in front' True ($keys.AppActivate($run.Id))
+  $null = Save-Screen third-start
+  $keys.SendKeys('%n')
+  Check 'a start with a window sets the count back' True (Test-Count 0)
+  $run.Refresh()
+  Check 'the app goes on' True (-not $run.HasExited)
+  $null = Save-Screen third-start-after
+  Stop-Process -Id $run.Id -Force
+  Start-Sleep 3
+}
+
+# Started from the Start menu, the app has to find tools that somebody installed since Windows started. Explorer does not
+# hear of this change, because only the registry has it.
+function Test-Tools {
+  Write-Host '== tools'
+  $mine = (New-Item -ItemType Directory (Join-Path $Work 'tools of mine')).FullName
+  'fn main() { println!("{}", env!("SAYS")); }' | Set-Content "$Work\says.rs"
+  # Nothing else has these versions.
+  foreach ($tool in @{ git = 'git version 2.77.7'; cargo = 'cargo 1.987.0'; rustc = "release: 1.987.0`nhost: x86_64-pc-windows-msvc" }.GetEnumerator()) {
+    $env:SAYS = $tool.Value
+    rustc -C target-feature=+crt-static -o "$mine\$($tool.Key).exe" "$Work\says.rs"
+    if ($LASTEXITCODE -ne 0) { throw 'no tool to find' }
+  }
+  $computer = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+  $old = (Get-Item $computer).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+  $user = (Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+  # The folders of the computer come first, so the real tools may not be in them.
+  $without = $old -split ';' | Where-Object {
+    $folder = [Environment]::ExpandEnvironmentVariables($_)
+    $folder -and -not ('git.exe', 'rustc.exe', 'cargo.exe' | Where-Object { Test-Path (Join-Path $folder $_) })
+  }
+  Set-ItemProperty $computer Path ($without -join ';') -Type ExpandString
+  Set-ItemProperty HKCU:\Environment Path "$mine;$user" -Type ExpandString
+  $begin = Get-Date
+  try {
+    explorer.exe (Join-Path ([Environment]::GetFolderPath('Programs')) 'Wrensmith.lnk')
+    for ($i = 0; $i -lt 60; $i++) {
+      Start-Sleep 1
+      $logs = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Wrensmith\logs\*.log') -ErrorAction Ignore | Where-Object LastWriteTime -ge $begin
+      $found = @($logs | Get-Content | Where-Object { $_ -like '*a tool was found*' })
+      if ($found.Count -ge 3) { break }
+    }
+    $found | Out-Host
+    foreach ($wanted in 'part=Git version="2.77.7"', 'part=Rust version="1.987.0"', 'part=VisualStudio') {
+      Check "the app found $wanted" 1 @($found | Where-Object { $_.Contains($wanted) }).Count
+    }
+    $running = Get-Process wrensmith -ErrorAction Ignore
+    Check 'it came from the Start menu' $app $running.Path
+    $null = Save-Screen tools
+    if ($running) { Stop-Process -Id $running.Id -Force; Start-Sleep 3 }
+  } finally {
+    Set-ItemProperty $computer Path $old -Type ExpandString
+    Set-ItemProperty HKCU:\Environment Path $user -Type ExpandString
+  }
+}
+
 function Wait-Page([int] $Seconds) {
   for ($i = 0; $i -lt $Seconds; $i++) {
     if ($keys.AppActivate('Install Wrensmith')) { Start-Sleep 2; return $true }
@@ -498,6 +577,8 @@ function Test-Page([string] $Package) {
     Check-Compiler 'the real package' $Compiler
     Check 'its window shows something' True ((Save-Screen app) -gt 100)
     if ($started) { Stop-Process -Id $started.Id; Start-Sleep 3 }
+    Test-Starts
+    Test-Tools
   }
   Check-Removed $Package
 }

@@ -123,7 +123,7 @@ fn update_in(
 }
 
 #[cfg(unix)]
-fn world() -> Result<World, Box<dyn Error>> {
+pub(crate) fn world() -> Result<World, Box<dyn Error>> {
     let world = World::empty()?;
     // On Linux the package is the program itself.
     let package = if cfg!(target_os = "macos") {
