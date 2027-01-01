@@ -23,6 +23,13 @@ const DESCRIPTION: &str = "template.toml";
 /// The file with instructions for AI tools. Codex, Antigravity and Claude Code read this name.
 pub(super) const INSTRUCTIONS: &str = "AGENTS.md";
 
+/// The end of a name that a file has only in our own repository.
+///
+/// A game gets the library from there, and Cargo reads every `Cargo.toml` that it finds on the way. It shows an error
+/// for one with words of ours in it.
+/// <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
+const ONLY_HERE: &str = ".template";
+
 /// The version of the description that this code reads.
 const VERSION: i64 = 1;
 
@@ -70,6 +77,7 @@ pub(super) fn gather(
     let mut folders: BTreeMap<&str, BTreeMap<&str, &[u8]>> = BTreeMap::new();
     for (path, bytes) in files {
         if let Some((folder, file)) = path.split_once('/') {
+            let file = file.strip_suffix(ONLY_HERE).unwrap_or(file);
             folders.entry(folder).or_default().insert(file, bytes);
         }
     }
@@ -158,5 +166,18 @@ impl Template {
             .iter()
             .map(|(path, bytes)| (*path, fill(bytes)))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each person who makes a game would see an error of Cargo about our file.
+    #[test]
+    fn cargo_finds_no_template_when_it_looks_for_our_library() {
+        let names = files::FILES.iter().map(|(path, _)| *path);
+        let packages: Vec<_> = names.filter(|path| path.ends_with("Cargo.toml")).collect();
+        assert_eq!(packages, [""; 0]);
     }
 }
