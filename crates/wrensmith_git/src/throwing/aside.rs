@@ -7,7 +7,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use wrensmith_process::{RequestError, Word};
-use wrensmith_project::{Access, move_to_free_place, save};
+use wrensmith_project::{Access, Stamp, move_to_free_place, save};
 
 use super::InCheckpoint;
 use super::at_once::{side_by_side, whole_folders};
@@ -51,8 +51,6 @@ struct Taken {
     place: PathBuf,
     /// Where it is now.
     now: PathBuf,
-    /// What it was when it was compared, or nothing before that.
-    compared: Option<Metadata>,
 }
 
 impl Aside {
@@ -154,7 +152,6 @@ impl Aside {
             now: path
                 .below(&self.note.folder().join(FILES))
                 .ok_or_else(changed)?,
-            compared: None,
         })
     }
 
@@ -178,18 +175,10 @@ impl Aside {
     }
 
     /// Returns the files that the checkpoint does not have as they are.
-    pub(super) fn not_in(&mut self, checkpoint: &impl InCheckpoint) -> Vec<RepoPath> {
-        let mut missing = Vec::new();
-        for file in &mut self.files {
-            // The look at the time comes first, so a change after it shows at the end.
-            let compared = file.now.symlink_metadata().ok();
-            if checkpoint.holds(&file.place, &file.now) {
-                file.compared = compared;
-            } else {
-                missing.push(file.path.clone());
-            }
-        }
-        missing
+    pub(super) fn not_in(&self, checkpoint: &impl InCheckpoint) -> Vec<RepoPath> {
+        let missing = |file: &&Taken| !checkpoint.holds(&file.place, &file.now);
+        let missing = self.files.iter().filter(missing);
+        missing.map(|file| file.path.clone()).collect()
     }
 
     /// Returns the content of a file that is here.
@@ -311,6 +300,7 @@ impl Aside {
     /// comes back.
     pub(super) fn end(self, puts_back: bool, checkpoint: &impl InCheckpoint) -> Option<PathBuf> {
         let mut is_needed = false;
+        let mut compared = Vec::new();
         // A folder that goes back as a whole keeps its rights.
         let back = |folder: &&PathBuf| {
             let now = self.note.folder().join(FILES).join(folder);
@@ -326,9 +316,15 @@ impl Aside {
             if is_back(file) || puts_back && put(&file.now, &file.place).unwrap_or(false) {
                 continue;
             }
-            // A program that had the file open can still have written into it.
-            is_needed |= !file.is_as_compared() && !checkpoint.holds(&file.place, &file.now);
+            // A program that had the file open can still have written into it, also as much as before and in
+            // the same moment. So only the content counts.
+            compared.push((&file.now, stamp(&file.now)));
+            is_needed |= !checkpoint.holds(&file.place, &file.now);
         }
+        // Reading all of them takes a while, and one that was read already can change in it.
+        is_needed |= compared
+            .iter()
+            .any(|(now, before)| before.is_none() || stamp(now) != *before);
         if is_needed {
             return Some(self.note.folder().to_owned());
         }
@@ -340,17 +336,8 @@ impl Aside {
     }
 }
 
-impl Taken {
-    fn is_as_compared(&self) -> bool {
-        let same = |one: &Metadata, other: &Metadata| {
-            one.len() == other.len() && one.modified().ok() == other.modified().ok()
-        };
-        let now = self.now.symlink_metadata().ok();
-        self.compared
-            .as_ref()
-            .zip(now.as_ref())
-            .is_some_and(|(before, now)| same(before, now))
-    }
+fn stamp(file: &Path) -> Option<Stamp> {
+    file.symlink_metadata().ok().as_ref().map(Stamp::of)
 }
 
 /// Moves a file to a free place and makes the folders for it, or returns `false` when something is there.
