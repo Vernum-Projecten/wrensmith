@@ -608,6 +608,12 @@ The list is the same in every window, so each line of a build names its project.
 
 ![The list with two builds and an update that run, and with a failed, a stopped and a finished build below them](work-states.jpg)
 
+#### Scenes that take long
+
+A scene that takes longer than 3 seconds to open or to save has a line too. Opening can be stopped. Saving cannot, because a file is saved whole or not at all. "Show" leads to the tab with the reason.
+
+![The list with a scene that opens and one that is saved, and below them scenes that were stopped, not opened, open, saved and not saved](work-scenes.jpg)
+
 #### Background work in light
 
 ![The same list in the light look](work-light.jpg)
@@ -710,7 +716,7 @@ A game needs a line in two files to load your scenes. The app shows both before 
 
 ### The newer library of a game
 
-A game loads its scenes with our library, and `Cargo.toml` names the version of it. When a game comes from an older Wrensmith, the page of the game says so, and Problems names it too. "Not now" changes nothing, and the page does not ask again for the same version. The version numbers are examples. Requirements: Q-13, SCN-59.
+A game loads its scenes with our library, and `Cargo.toml` names the version of it. When a game comes from an older Wrensmith, the page of the game says so, and Problems names it too. "Not now" changes nothing, and the page does not ask again for the same version. The version numbers are examples. Requirements: Q-13.
 
 ![The page of a game from an older Wrensmith: a note with See the change and Not now, and the same words in the problems](library-older.jpg)
 
