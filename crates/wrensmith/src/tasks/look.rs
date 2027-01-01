@@ -24,7 +24,7 @@ pub(crate) const EVERY: Duration = Duration::from_secs(2);
 /// too. A busy computer makes a look longer as well, so more than this makes the answer late.
 const REST: u32 = 5;
 
-/// The pause is never longer than this.
+/// The pause is never longer than this, or than the look itself.
 const LONGEST_REST: Duration = Duration::from_secs(60);
 
 /// Looks when somebody asks, until it is dropped.
@@ -82,7 +82,7 @@ impl Look {
 /// A computer that was only busy answers soon, so the first pause is short. Each next one is twice as long, until a
 /// disk that stays slow has as much rest as after any other look.
 fn pause(took: Duration, cut_off: u32) -> Duration {
-    let rest = took.saturating_mul(REST).min(LONGEST_REST);
+    let rest = took.saturating_mul(REST).min(LONGEST_REST.max(took));
     match cut_off.checked_sub(1) {
         Some(before) => EVERY.saturating_mul(2_u32.saturating_pow(before)).min(rest),
         None => rest,
@@ -193,6 +193,9 @@ mod tests {
         // What is right again is told at once.
         let all: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
         assert_eq!(all, [true, false, true]);
+        // A disk that never gets to the end has rest for half of the time.
+        let long = Duration::from_secs(120);
+        assert_eq!(pause(long, 9), long);
         // One that was cut off early, because there was too much, never waits longer than any other.
         let quick = Duration::from_millis(100);
         assert_eq!(pause(quick, 1), pause(quick, 0));

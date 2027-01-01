@@ -68,6 +68,9 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
     let mut seen = BTreeSet::new();
     let mut waiting = vec![PathBuf::from(ASSETS)];
     while let Some(folder) = waiting.pop() {
+        if !budget.step() {
+            break;
+        }
         let Ok(place) = game.resolve(&folder) else {
             found.incomplete = true;
             continue;

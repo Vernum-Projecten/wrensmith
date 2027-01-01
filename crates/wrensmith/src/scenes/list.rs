@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeMap;
-use std::mem;
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
@@ -136,9 +135,9 @@ impl SceneList {
     }
 
     fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
-        if mem::take(&mut self.waits) {
-            self.news = Some(about(found.missing));
-        }
+        self.waits = false;
+        // A later look can find the rest, and then the words of before are not true any more.
+        self.news = self.news.map(|_| about(found.missing));
         self.found = Some(found);
         self.fill(window, cx);
         cx.notify();
@@ -589,8 +588,7 @@ mod tests {
         wait(|list| !list.waits, cx);
         assert!(live_words(window, cx).contains(&too_long.to_string()));
         assert!(has("look-again", window, cx));
-        // The next answer is for the person too.
-        list.update(cx, |list, _, _| list.waits = true).unwrap();
+        // Nobody presses anything for this look.
         begin(Duration::from_secs(60), cx);
         assert!(!has("scenes-incomplete", window, cx));
         let complete = SharedString::from(Text::new("scenes.complete"));
