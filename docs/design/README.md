@@ -708,6 +708,30 @@ A game needs a line in two files to load your scenes. The app shows both before 
 
 ![A question that shows one new line in Cargo.toml and one in src/main.rs](add-lines.jpg)
 
+### The newer library of a game
+
+A game loads its scenes with our library, and `Cargo.toml` names the version of it. When a game comes from an older Wrensmith, the page of the game says so, and Problems names it too. "Not now" changes nothing, and the page does not ask again for the same version. The version numbers are examples. Requirements: Q-13, SCN-59.
+
+![The page of a game from an older Wrensmith: a note with See the change and Not now, and the same words in the problems](library-older.jpg)
+
+You see the line before and after. Nothing is written before you choose "Change the line".
+
+![A question that shows the line of the library in Cargo.toml with the old and the new version](library-question.jpg)
+
+When the file changed while you looked, nothing is written, and you see the line as it is now.
+
+![The same question with a red line that says that Cargo.toml has changed and nothing was written](library-changed.jpg)
+
+After that, a button goes back to the version from before.
+
+![The page says that the game has the new version now, with a button to go back to the old one](library-given.jpg)
+
+A game from a newer Wrensmith is left alone.
+
+![The page says that a newer Wrensmith fits this game, with a button to check for updates](library-newer.jpg)
+
+![Every state of the note and the question in the dark and the light, also narrow](library-states.jpg)
+
 ### Unsaved work
 
 One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot and no cross. Requirements: SAV-2.
