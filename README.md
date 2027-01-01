@@ -31,9 +31,9 @@
 ![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
 
 > [!IMPORTANT]
-> Wrensmith is being built. You can [install the first version](docs/guide/install.md) for macOS, Windows and
-> Linux. Windows warns about it, because it has no signature yet. The pictures on this page are drawings of the plan,
-> and [Where it stands](#where-it-stands) says what works today.
+> Version 0.1.0 is out. [Install it](docs/guide/install.md) on macOS, Windows or Linux, open your Bevy game, look around
+> in its scenes and play it. You cannot change a scene with it yet. Windows warns about the download, because it has no signature yet.
+> The pictures on this page are drawings of the plan, and [Where it stands](#where-it-stands) says what works today.
 
 ## What it will be
 
@@ -73,7 +73,7 @@ See [all the screens](docs/design/README.md), or
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
-| 0.1.0 | Open a project and see its scenes | Built: the first version |
+| 0.1.0 | Open a project and see its scenes | [Out since 1 January 2027](https://github.com/Vernum-Projecten/wrensmith/releases/tag/v0.1.0) |
 | 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
 | 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
 | 0.12.0 to 0.15.0 | Finished games for Windows, macOS and Linux, and then for the browser, Android, iPhone and iPad | Planned |
@@ -82,7 +82,7 @@ See [all the screens](docs/design/README.md), or
 
 The [roadmap](docs/roadmap.md) has all eighteen releases.
 
-What is in the code today:
+What version 0.1.0 has:
 
 - A window with the menus of each system, a light, a dark and a strong contrast theme, and one
   size for the whole interface.
@@ -94,13 +94,19 @@ What is in the code today:
 - The main window: panels that you can move, resize and hide, layouts that come back after a
   restart, and a command palette.
 - The scenes of a game in tabs with a live 3D view. An engine of its own, on Bevy, draws them, and
-  the window stays when that stops. You can move through a scene and not change it yet.
+  the window stays when that stops. You can move through a scene and only look at it.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.
-- Checks on Windows, macOS and Linux for every change.
+- New versions in the app. It looks once a day, and installs nothing before you agree.
 
-You cannot edit a scene yet, and there is no AI tool in it. The
+What the code has since then, for 0.2.0:
+
+- Changing a 3D scene by hand. You add shapes, lights and a camera, and move, turn and scale them with handles or the
+  arrow keys.
+- Undo, redo and save for a scene.
+
+There is no AI tool in it yet. GitHub checks every change on Windows, macOS and Linux. The
 [milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) show what is being worked on.
 To try the app, [install it](docs/guide/install.md). To start it from its code, follow
 [CONTRIBUTING.md](CONTRIBUTING.md).
