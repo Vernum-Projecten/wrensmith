@@ -82,6 +82,14 @@ impl Project {
         pending
     }
 
+    /// Makes an edit of what the person still drags, and is answered when everything that was asked before is done. Wait
+    /// for it before [`Project::unsaved`], which has no edit that is still on its way.
+    pub fn finish_edits(&self) -> Pending<()> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::FinishEdits(reply));
+        pending
+    }
+
     /// Names the scenes with unsaved edits, and closes nothing. Ask the person about these, and hand them back with
     /// [`Unsaved::ThrowAway`]. One that is still being saved is among them.
     ///

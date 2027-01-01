@@ -164,6 +164,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
         ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),
+        ReasonCode::SceneInItself => Text::new("reason.scene_in_itself"),
         ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
         ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),
         _ => return None,

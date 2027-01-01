@@ -8,6 +8,7 @@ mod things;
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, AsyncApp, Entity, Focusable, Global, InteractiveElement,
-    ParentElement, SharedString, Styled, Window, WindowId, actions, div,
+    ParentElement, SharedString, Styled, WeakEntity, Window, WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -28,6 +29,7 @@ use wrensmith_link::message::{
 use wrensmith_project::{scenes, shapes};
 
 use super::commands::has_scene;
+use super::reasons;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -103,7 +105,8 @@ impl Chosen {
 
 /// Where a new thing goes.
 struct Target {
-    project: Entity<Project>,
+    /// The window can close while the disk works.
+    project: WeakEntity<Project>,
     scene: PathInProject,
     link: Option<Arc<Link>>,
     ground: Ground,
@@ -136,7 +139,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
         })
         .detach();
     }
-    let project = project.clone();
+    let project = project.downgrade();
     window
         .spawn(cx, async move |cx| {
             let view = match view {
@@ -291,7 +294,7 @@ fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
                     topic: Topic::NotAdded,
                     kind: NotificationType::Error,
                     title: words(Text::new("add.failed.title")),
-                    lines: vec![words(why)],
+                    lines: vec![Rc::new(move || why.clone())],
                     offers: Vec::new(),
                     on_close: None,
                 };
@@ -302,39 +305,36 @@ fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     .detach();
 }
 
-async fn bring_and_edit(chosen: &Chosen, target: &Target, cx: &AsyncApp) -> Result<(), Text> {
+/// Returns why it did not work.
+async fn bring_and_edit(
+    chosen: &Chosen,
+    target: &Target,
+    cx: &AsyncApp,
+) -> Result<(), SharedString> {
     if matches!(chosen, Chosen::Thing(thing) if thing.needs_shapes()) {
         let place = target.project.read_with(cx, |project, _| {
             Some((project.trusted()?.root().clone(), project.game_folder()?))
         });
         let brought = match place {
-            Some((root, game)) => {
+            Ok(Some((root, game))) => {
                 let work =
                     async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
                 cx.background_executor().spawn(work).await
             }
-            None => return Err(Text::new("add.failed.scene")),
+            _ => return Err(Text::new("add.failed.scene").into()),
         };
         if let Err(error) = brought {
             tracing::warn!(%error, "the shapes did not get into the project");
-            return Err(Text::new("add.failed.file"));
-        }
-    }
-    if let Chosen::File(file) = chosen
-        && let Some(game) = target.project.read_with(cx, |it, _| it.game_folder())
-    {
-        let (file, scene) = (file.clone(), target.scene.clone());
-        let look = move || file.has_in_it(&game, &scene);
-        if cx
-            .update(|cx| tasks::on_own_thread("scenes in a scene", look, cx))
-            .await
-        {
-            return Err(Text::new("add.failed.circle"));
+            return Err(Text::new("add.failed.file").into());
         }
     }
     let opened = target
         .project
         .read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    let Ok(opened) = opened else {
+        // The window closed in the meantime.
+        return Ok(());
+    };
     let scene = || target.scene.clone();
     let there = opened.read_with(cx, |opened, _| {
         opened.ask(ListThings {
@@ -367,12 +367,10 @@ async fn bring_and_edit(chosen: &Chosen, target: &Target, cx: &AsyncApp) -> Resu
         })
     });
     let Some(edited) = edited else {
-        return Err(Text::new("add.failed.scene"));
+        return Err(Text::new("add.failed.scene").into());
     };
-    let edited = edited.answer().await.map_err(|error| {
-        tracing::warn!(%error, "the scene took no new thing");
-        Text::new("add.failed.scene")
-    })?;
+    let edited = edited.answer().await;
+    let edited = edited.map_err(|error| reasons::not_changed(&error))?;
     if let Some(link) = &target.link {
         let select = Select {
             scene: scene(),

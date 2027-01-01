@@ -224,7 +224,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 78] = [
+const REASONS: [ReasonCode; 79] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -283,6 +283,7 @@ const REASONS: [ReasonCode; 78] = [
     ReasonCode::ValuesAroundUnknown,
     ReasonCode::NotTheLast,
     ReasonCode::IntoItself,
+    ReasonCode::SceneInItself,
     ReasonCode::NothingNamed,
     ReasonCode::UndoLost,
     ReasonCode::WorkDamaged,

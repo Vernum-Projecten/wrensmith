@@ -201,6 +201,8 @@ pub enum ReasonCode {
     NotTheLast,
     /// A thing cannot move into itself.
     IntoItself,
+    /// A scene would be inside itself, perhaps through others. Its value is the file of that scene.
+    SceneInItself,
     /// The command names nothing to change.
     NothingNamed,
     /// The list of undo did not fit the scene and is empty now. The scene is whole.

@@ -126,7 +126,7 @@ fn a_scene_that_has_this_one_in_it_is_refused_with_a_reason(cx: &mut TestAppCont
     }
     wait_words("town.bsn", cx);
     press(window, "enter", cx);
-    wait_words("a scene cannot be inside itself", cx);
+    wait_words("herd.bsn would be inside itself", cx);
     wait_without("herd.bsn, Not saved yet", cx);
 }
 

@@ -5,9 +5,11 @@
 
 mod run;
 
+use std::collections::BTreeSet;
+
 use wrensmith_project::Foreign;
 
-use crate::document::ThingId;
+use crate::document::{Document, ThingId};
 use crate::edit::FieldPath;
 
 /// Edits that count as one step of undo.
@@ -24,6 +26,14 @@ pub struct Command {
 }
 
 impl Command {
+    /// Returns the files of the other scenes that it brings, such as `:"tree.bsn"`, as they are written.
+    #[must_use]
+    pub fn other_scenes(&self) -> BTreeSet<String> {
+        let texts = self.edits.iter().filter_map(Edit::brings);
+        let documents = texts.filter_map(|text| Document::read(text).ok());
+        documents.flat_map(|it| it.other_scenes()).collect()
+    }
+
     /// Makes a command from its edits, and finds its name from them.
     #[must_use]
     pub fn new(author: Author, edits: Vec<Edit>) -> Self {
@@ -251,6 +261,16 @@ pub enum Edit {
 }
 
 impl Edit {
+    /// Returns the text that it brings into the scene, when things or parts are in it.
+    const fn brings(&self) -> Option<&String> {
+        match self {
+            Self::Add { things, .. } | Self::Paste { things, .. } => Some(things),
+            Self::AddPart { part, .. } => Some(part),
+            Self::ReplacePart { new, .. } => Some(new),
+            _ => None,
+        }
+    }
+
     /// Returns what the edit is called.
     #[must_use]
     pub const fn name(&self) -> CommandName {

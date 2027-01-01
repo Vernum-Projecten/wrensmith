@@ -3,14 +3,13 @@
 
 //! The models and scenes of the project that can stand in a scene.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::SharedString;
 use gpui_kit::assets::IconName;
 use wrensmith_link::message::{PathInProject, SceneText};
 use wrensmith_project::{Foreign, ProjectRoot, scenes, shapes};
-use wrensmith_scene::{Document, file, is_name};
+use wrensmith_scene::is_name;
 
 use super::things::Ground;
 
@@ -61,41 +60,7 @@ pub(super) fn find(game: &Path, scene: &PathInProject) -> Files {
     }
 }
 
-/// Whether the file of the first scene leads to the other one, however many scenes are between them. Call it on a thread of
-/// its own.
-fn leads_to(game: &ProjectRoot, first: &str, scene: &PathInProject) -> bool {
-    let mut seen = BTreeSet::new();
-    let mut waiting = vec![first.to_owned()];
-    while let Some(path) = waiting.pop() {
-        // One that is missing or cannot be read leads nowhere.
-        let Ok(place) = game.resolve(format!("{}/{path}", scenes::ASSETS)) else {
-            continue;
-        };
-        let Ok(name) = PathInProject::new(&place) else {
-            continue;
-        };
-        if name == *scene {
-            return true;
-        }
-        if !seen.insert(name) {
-            continue;
-        }
-        let text = file::read(&place).ok();
-        if let Some(document) = text.and_then(|text| Document::read(&text).ok()) {
-            waiting.extend(document.other_scenes());
-        }
-    }
-    false
-}
-
 impl File {
-    /// Whether this is a scene that has the other one in it. Bevy reads no scene that is inside itself. Call it on a
-    /// thread of its own.
-    pub(super) fn has_in_it(&self, game: &Path, scene: &PathInProject) -> bool {
-        self.kind == Kind::Scene
-            && ProjectRoot::open(game).is_ok_and(|game| leads_to(&game, &self.path, scene))
-    }
-
     fn new(path: &PathInProject, kind: Kind) -> Option<Self> {
         let path = path.as_str().strip_prefix(scenes::ASSETS)?;
         let path = path.strip_prefix('/')?;
@@ -157,34 +122,6 @@ mod tests {
     use wrensmith_link::message::PathInProject;
 
     use super::{File, Ground, find};
-
-    /// The game would show nothing of the first scene.
-    #[test]
-    fn a_scene_knows_which_ones_are_in_it_also_behind_others() {
-        let around = tempfile::tempdir().unwrap();
-        let assets = around.path().join("assets");
-        fs::create_dir_all(assets.join("levels")).unwrap();
-        for (file, text) in [
-            ("island.bsn", ""),
-            (
-                "levels/town.bsn",
-                "#Town Children [ #House :\"levels/house.bsn\" ]",
-            ),
-            ("levels/house.bsn", ":\"island.bsn\" #Garden"),
-            // These two have each other, and not the island.
-            ("one.bsn", ":\"two.bsn\" #One"),
-            ("two.bsn", ":\"one.bsn\" #Two -- :\"gone.bsn\" #Gone"),
-        ] {
-            fs::write(assets.join(file), text).unwrap();
-        }
-        let scene = PathInProject::try_from("assets/island.bsn".to_owned()).unwrap();
-        let found = find(around.path(), &scene).all.into_iter();
-        let has = found.filter(|file| file.has_in_it(around.path(), &scene));
-        assert_eq!(
-            has.map(|file| file.path).collect::<Vec<_>>(),
-            ["levels/house.bsn", "levels/town.bsn"]
-        );
-    }
 
     #[test]
     fn every_model_and_every_other_scene_can_be_added() {
