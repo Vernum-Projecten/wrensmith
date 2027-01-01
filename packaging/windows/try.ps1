@@ -406,6 +406,7 @@ function Get-Heard {
     $ask = { param($what) [__ComObject].InvokeMember($what, [Reflection.BindingFlags]::GetProperty, $null, $found, @(0)) }
     $state = [int](& $ask accState)
     $role = [int](& $ask accRole)
+    if ($role -eq 42) { "inside | $(& $ask accValue)" }
     "$($kinds[$role] ?? $role) | $(& $ask accName) | $(if ($state -band 0x10) { 'on' } else { 'off' }) | $(if ($state -band 1) { 'closed' } else { 'open' })"
   }
 }
@@ -420,6 +421,7 @@ function Send-Agreement([string] $Picture) {
   $null = $keys.AppActivate('Install Wrensmith')
   $keys.SendKeys('{ENTER}')
   Start-Sleep 3
+  Check 'and it can read the terms' True ([bool]($heard -like 'inside | *only as part of Wrensmith*without its window*'))
   Check 'Enter without the tick installs nothing' True ($keys.AppActivate('Install Wrensmith'))
   $keys.SendKeys('%a')
   Start-Sleep 1

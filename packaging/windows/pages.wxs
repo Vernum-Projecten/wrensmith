@@ -21,10 +21,11 @@
       <DialogRef Id="OutOfDiskDlg" />
 
       <Dialog Id="InstallPage" Width="370" Height="270" Title="Install Wrensmith">
-        <!-- The keyboard goes through these in this order. A screen reader takes the words before a field as its name. -->
+        <!-- The keyboard goes through these in this order. A screen reader takes the words before a field as its name, and
+             without TabSkip="no" Windows puts a text behind all of these. -->
         <Control Id="Desktop" Type="CheckBox" X="128" Y="78" Width="234" Height="14" Property="WRENSMITH_DESKTOP" CheckBoxValue="1" Text="Show it on the &amp;desktop" />
         <Control Id="Start" Type="CheckBox" X="128" Y="94" Width="234" Height="14" Property="WRENSMITH_START" CheckBoxValue="1" Text="&amp;Start Wrensmith when it is ready" />
-        <Control Id="TermsName" Type="Text" X="128" Y="114" Width="234" Height="12" Text="&amp;Terms for the parts of Microsoft in it:" />
+        <Control Id="TermsName" Type="Text" X="128" Y="114" Width="234" Height="12" TabSkip="no" Text="&amp;Terms for the parts of Microsoft in it:" />
         <Control Id="Terms" Type="ScrollableText" X="128" Y="127" Width="234" Height="68" Sunken="yes" TabSkip="no">
           <Text SourceFile="$(Terms)" />
         </Control>
