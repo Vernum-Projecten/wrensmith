@@ -356,10 +356,11 @@ fn a_shell_that_fails_is_named_before_a_tool_that_is_missing(cx: &mut TestAppCon
 fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext) {
     // The app looks there too, and then it finds the Rust of this computer.
     let usual = ["/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/bin"];
-    if usual
+    if let Some(folder) = usual
         .iter()
-        .any(|it| std::path::Path::new(it).join("rustc").exists())
+        .find(|it| std::path::Path::new(it).join("rustc").exists())
     {
+        eprintln!("NOT TESTED: this computer has Rust in {folder}, so the app always sees it");
         return;
     }
     let mut desk = new_desk();
@@ -385,6 +386,22 @@ fn a_tool_that_was_not_seen_keeps_its_help_and_its_doubt(cx: &mut TestAppContext
     wait_work("https://sh.rustup.rs", cx);
     wait_work("look at the start files of your shell first", cx);
     assert!(!folder.join("target").exists());
+    let window = wait_id("project", cx);
+    // The bar below says the same as the card.
+    let said = words(window, cx).join(" ");
+    assert!(!said.contains("Something is missing"), "{said}");
+    // The person repairs the shell, which knows where Rust is, and comes back to the window.
+    let cargo = std::path::Path::new(env!("CARGO")).parent().unwrap();
+    let rest = std::env::var("PATH").unwrap();
+    let knows = format!("export PATH='{}:{rest}'", cargo.display());
+    desk.script(
+        "shell",
+        &format!("{knows}\nfor command; do :; done\neval \"$command\""),
+    )
+    .unwrap();
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    wait_work("The game is built", cx);
 }
 
 #[gpui_kit::test]
