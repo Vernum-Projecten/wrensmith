@@ -25,8 +25,6 @@ use super::content::{Field, OneNumber, Part, Row};
 use super::texts;
 pub(super) use super::texts::NoValue;
 use super::{Inspector, Shows, names};
-use crate::language::Text;
-use crate::scenes::reasons::not_changed;
 
 /// Which field it is: its part, the way to its value, and which one of several beside each other. The name of the
 /// thing has no part.
@@ -206,6 +204,10 @@ impl Editor {
 impl Inspector {
     /// Gives each value its field. A field in which somebody types keeps its text, unless the thing is another one.
     pub(super) fn fill(&mut self, is_another: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if is_another {
+            self.live_sends_all(cx);
+            self.live = None;
+        }
         let Shows::Thing(shown) = &self.shows else {
             return;
         };
@@ -230,6 +232,8 @@ impl Inspector {
                 continue;
             };
             match self.editors.get_mut(&key) {
+                // The pointer is ahead of the scene.
+                Some(_) if !is_another && self.live.as_ref().is_some_and(|it| it.is_for(&key)) => {}
                 // The scene has the new colour in a moment.
                 Some(_) if !is_another && self.painting.iter().any(|it| it.is_for(&key)) => {}
                 Some(editor) if editor.is_for(&now) => {
@@ -298,7 +302,7 @@ impl Inspector {
                         InputEvent::PressEnter { .. } | InputEvent::Blur => {
                             this.send(&key, window, cx);
                         }
-                        InputEvent::Change => cx.notify(),
+                        InputEvent::Change => this.is_changed(&key, cx),
                         InputEvent::Focus => {}
                     },
                 );
@@ -319,7 +323,9 @@ impl Inspector {
                     &input,
                     window,
                     move |this, _, event: &InputEvent, window, cx| {
-                        cx.notify();
+                        if matches!(event, InputEvent::Change) {
+                            this.is_changed(&key, cx);
+                        }
                         let is_done = match event {
                             // With Shift it begins a new line.
                             InputEvent::PressEnter { shift, .. } => !shift,
@@ -375,8 +381,10 @@ impl Inspector {
 
     /// Sends what a person typed in a field, when that is new.
     pub(super) fn send(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
+        self.typed_in.take_if(|last| last == key);
         let is_typed = self.has_typed(key, cx);
         let Some((scene, _)) = shown_thing(&self.shows).filter(|_| is_typed) else {
+            cx.notify();
             return;
         };
         self.refused = None;
@@ -404,6 +412,8 @@ impl Inspector {
 
     /// Returns the edit for a typed text, or nothing when the value stays the same.
     pub(super) fn edit(&mut self, key: &Key, cx: &App) -> Result<Option<SceneEdit>, NoValue> {
+        // What the panel knows of the scene can be older than the last move of a drag.
+        let is_live = self.live.as_ref().is_some_and(|live| live.is_for(key));
         let Shows::Thing(shown) = &self.shows else {
             return Ok(None);
         };
@@ -423,7 +433,7 @@ impl Inspector {
         let for_file = |one: &OneNumber| {
             let typed = texts::plain(&typed, row.unit.as_deref()).unwrap_or_default();
             texts::number_for_file(&typed, one.number, of_one(row), &one.limits)
-                .map(|text| (text != one.text).then_some(text))
+                .map(|text| (is_live || text != one.text).then_some(text))
         };
         let (way, value) = match &row.field {
             Field::Number(one) => (key.way.clone(), for_file(one)?),
@@ -453,7 +463,7 @@ impl Inspector {
                 let turn = texts::turn_for_file(degrees).ok_or(NoValue::Number)?;
                 let [x, y, z, w] = &turn;
                 let value = format!("glam::Quat {{ x: {x}, y: {y}, z: {z}, w: {w} }}");
-                let is_new = turn != *before;
+                let is_new = is_live || turn != *before;
                 self.turns.push(TypedTurn {
                     scene,
                     thing,
@@ -565,45 +575,9 @@ impl Inspector {
         }
     }
 
-    /// Asks the desk for an edit. With a field, a refusal is said under it.
-    pub(super) fn ask_for(
-        &mut self,
-        scene: PathInProject,
-        edit: SceneEdit,
-        field: Option<(Key, &mut Window)>,
-        cx: &mut Context<Self>,
-    ) {
-        let question = by_person(scene, edit);
-        let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
-        let Some((key, window)) = field else {
-            scenes.update(cx, |scenes, cx| scenes.change(question, cx));
-            return;
-        };
-        let lost = self.says_of(&key, Text::new("inspector.not_taken"), cx);
-        self.hold(&key, window, cx);
-        let Some(answer) = scenes.read(cx).ask(question) else {
-            return;
-        };
-        let thing = shown_thing(&self.shows);
-        cx.spawn_in(window, async move |this, cx| {
-            let Err(error) = answer.answer().await else {
-                return;
-            };
-            if let Some(lost) = lost {
-                scenes.update(cx, |scenes, _| scenes.did_not_take(lost));
-            }
-            drop(this.update_in(cx, |this, window, cx| {
-                if shown_thing(&this.shows) == thing {
-                    this.refuse(key, not_changed(&error), window, cx);
-                }
-            }));
-        })
-        .detach();
-    }
-
     /// Notes that the text of a field is on its way, so that leaving the field does not send it again. Undo is for
     /// the scene from here on.
-    fn hold(&mut self, key: &Key, window: &mut Window, cx: &mut App) {
+    pub(super) fn hold(&mut self, key: &Key, window: &mut Window, cx: &mut App) {
         for editor in self.beside(key) {
             let Some(typed) = editor.typed(cx) else {
                 continue;
@@ -668,6 +642,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> bool {
         let typed = self.editors.get(key).and_then(|editor| editor.typed(cx));
+        self.typed_in.take_if(|last| last == key);
         // A new field gets the value as it is.
         let now = self.now(key);
         if let (Some(editor), Some(now)) = (self.editors.get_mut(key), now) {
@@ -704,12 +679,12 @@ pub(super) fn shown_thing(now: &Shows) -> Option<(PathInProject, ThingNumber)> {
     }
 }
 
-pub(super) fn by_person(scene: PathInProject, edit: SceneEdit) -> EditScene {
+pub(super) fn by_person(scene: PathInProject, edit: SceneEdit, gesture: Option<u64>) -> EditScene {
     let command = SceneCommand {
         name: None,
         author: SceneAuthor::Person,
         edits: vec![edit],
-        gesture: None,
+        gesture,
     };
     EditScene { scene, command }
 }

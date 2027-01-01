@@ -14,6 +14,7 @@ use wrensmith_project::scenes::ASSETS;
 
 use super::content::MATERIAL;
 use super::editing::{Editor, Key, NoValue, by_person, shown_thing};
+use super::live::Moves;
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
 use crate::scenes::reasons::not_changed;
@@ -45,6 +46,14 @@ pub(super) fn colour_in(
     is_code.then(|| picker.preview()).ok_or(NoValue::Colour)
 }
 
+/// Returns what [`colour_in`] says, and nothing for another kind of field.
+pub(super) fn colour_in_field(editor: &Editor, cx: &App) -> Result<Option<Hsla>, NoValue> {
+    match editor {
+        Editor::Colour { picker, .. } => colour_in(picker, cx),
+        _ => Ok(None),
+    }
+}
+
 impl Painting {
     pub(super) fn is_for(&self, key: &Key) -> bool {
         self.key == *key
@@ -69,9 +78,7 @@ impl Inspector {
                 // Another program can have changed it meanwhile.
                 this.look_at_the_colour(cx);
             }
-            if !is_open {
-                this.send(&key, window, cx);
-            }
+            this.colour_moves(&key, is_open, window, cx);
             cx.notify();
         });
         let of_typing = of_choice.clone();
@@ -97,6 +104,52 @@ impl Inspector {
             *chose = true;
         }
         cx.notify();
+    }
+
+    /// Sends each colour while the picker is open, and what they all come to when it closes. A simple shape gets its
+    /// colour only then, because that makes a file.
+    fn colour_moves(
+        &mut self,
+        key: &Key,
+        is_open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor @ Editor::Colour { was, .. }) = self.editors.get(key) else {
+            return;
+        };
+        let (was, now) = (*was, colour_in_field(editor, cx));
+        let sent = self.live.as_ref().and_then(|live| live.colour_of(key));
+        if key.part != MATERIAL
+            && let Ok(Some(now)) = now
+            && let Some((_, thing)) = shown_thing(&self.shows)
+            && now != sent.unwrap_or(was)
+        {
+            self.refused = None;
+            if sent.is_none() {
+                self.live_begins(key.clone(), Moves::Colour(now), cx);
+            }
+            self.live_edit_of(now, Self::colour_edit(key, thing, now), window, cx);
+        }
+        if is_open {
+            return;
+        }
+        let is_live = self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.colour_of(key).is_some());
+        match now {
+            Ok(Some(now)) if is_live && now != was => {
+                self.colour_is_sent(key, now, window, cx);
+                self.live_ends(key, window, cx);
+            }
+            _ => {
+                if is_live {
+                    self.live_is_called_off(key, window, cx);
+                }
+                self.send(key, window, cx);
+            }
+        }
     }
 
     /// Sends the colour that somebody chose.
@@ -163,7 +216,7 @@ impl Inspector {
             let words = match brought.await {
                 Ok(file) => {
                     let edit = set_value(thing, &key, texts::material_for_file(&file));
-                    let question = by_person(scene.clone(), edit);
+                    let question = by_person(scene.clone(), edit, None);
                     let asked = scenes.read_with(cx, |scenes, _| scenes.ask(question));
                     match asked {
                         Some(asked) => asked.answer().await.err().map(|error| not_changed(&error)),
