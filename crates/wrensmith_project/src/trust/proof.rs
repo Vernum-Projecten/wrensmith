@@ -175,6 +175,18 @@ impl TrustedProject {
         &self.root
     }
 
+    /// Returns how long each new look may take. A project that needed more time to open gets more.
+    #[must_use]
+    pub const fn time_to_look(&self) -> Duration {
+        self.time
+    }
+
+    /// Whether another proof is about the same folder, also when one of them knows more settings of the user.
+    #[must_use]
+    pub fn has_the_folder_of(&self, other: &Self) -> bool {
+        self.root == other.root && self.folder == other.folder
+    }
+
     /// Looks again whether the project names only programs that the user saw.
     ///
     /// The files can change while the project is open, for example with a pull. Call this before

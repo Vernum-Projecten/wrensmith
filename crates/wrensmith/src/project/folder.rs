@@ -216,11 +216,15 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use gpui_kit::{AppContext, TestAppContext};
-    use wrensmith_project::look::look_at;
+    use std::time::Duration;
+
+    use wrensmith_project::look::{Found as Finds, Game, look_at, look_while};
     use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
     use wrensmith_project::{Build, Folders};
 
-    use crate::project::{Agreed, Git, Project, Stage};
+    use crate::project::{Agreed, Found, Git, Project, Stage};
+    use crate::scenes::open::Opened;
+    use crate::scenes::open::tests::{game, load, path};
 
     /// A busy computer stops no build and takes back no answer.
     #[gpui_kit::test]
@@ -257,5 +261,69 @@ mod tests {
                 "a broken file is another thing"
             );
         });
+    }
+
+    /// On a slow disk a later look can need more time than the first one. The engine gets it too.
+    #[gpui_kit::test]
+    fn the_engine_gets_the_time_of_a_later_look_and_closes_no_scene(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let (folder, around) = (game(&["a.bsn"]), tempfile::tempdir().unwrap());
+        let manifest = "[package]\nname = \"game\"\n[dependencies]\nbevy = \"0.20\"\n";
+        std::fs::write(folder.path().join("Cargo.toml"), manifest).unwrap();
+        std::fs::create_dir_all(folder.path().join("src")).unwrap();
+        std::fs::write(folder.path().join("src/main.rs"), "fn main() {}").unwrap();
+        let folders = Folders::inside(around.path(), Build::Release);
+        let file = TrustFile::new(&folders);
+        let look = look_while(folder.path(), Duration::MAX, &|| true);
+        let look = look.unwrap().unwrap();
+        let Finds::Game(game) = &look.found else {
+            panic!("there is no game");
+        };
+        let agreed = |seconds, own: &OwnFolders| {
+            let time = Duration::from_secs(seconds);
+            let question = TrustQuestion::about_while(&look, own, time, &|| true).unwrap();
+            Agreed {
+                project: file.user_trusts(&question).unwrap().project,
+                git: Git::NoAnswer,
+                question: question.into(),
+                new_ai_files: Vec::new(),
+            }
+        };
+        let own = OwnFolders::default();
+        cx.update(crate::start);
+        let project = cx.update(|cx| cx.new(|cx| Project::new(look.root.clone(), cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let first = agreed(60, &own);
+        engine.update(cx, |engine, cx| engine.allow(&first.project, game, cx));
+        project.update(cx, |project, _| {
+            project.game = Some(Game::clone(game));
+            project.agreed = Some(first);
+        });
+        let scenes = engine.read_with(cx, |engine, _| engine.scenes().clone());
+        load(&scenes, &folder, "a.bsn", cx).unwrap();
+        let stays = |cx: &mut TestAppContext, seconds| {
+            let time = engine.read_with(cx, |engine, _| engine.time_to_look());
+            assert_eq!(time, Some(Duration::from_secs(seconds)));
+            scenes.read_with(cx, |scenes, _| {
+                assert!(matches!(
+                    scenes.get(&path("a.bsn")),
+                    Some(Opened::IsOpen(_))
+                ));
+            });
+        };
+        stays(cx, 60);
+        let second = agreed(120, &own);
+        engine.update(cx, |engine, cx| engine.allow(&second.project, game, cx));
+        stays(cx, 120);
+        // The question about Git looks too, and can know more settings of the person by then.
+        let knows_more = OwnFolders::of(&folders, None);
+        assert_ne!(own, knows_more);
+        let found = Found {
+            root: look.root.clone(),
+            game: Game::clone(game),
+            agreed: Some(agreed(240, &knows_more)),
+        };
+        project.update(cx, |project, cx| project.take_answer_about_git(found, cx));
+        stays(cx, 240);
     }
 }

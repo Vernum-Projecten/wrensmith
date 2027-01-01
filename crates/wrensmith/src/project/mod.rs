@@ -240,6 +240,10 @@ impl Project {
     pub(crate) fn take_answer_about_git(&mut self, found: Found, cx: &mut Context<Self>) {
         if self.agreed.is_some() && found.agreed.is_some() {
             self.agreed = found.agreed;
+            if let (Some(agreed), Some(game)) = (&self.agreed, &self.game) {
+                self.engine
+                    .update(cx, |engine, cx| engine.follow(&agreed.project, game, cx));
+            }
             self.follow_the_folder(cx);
             cx.notify();
         } else {

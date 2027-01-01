@@ -63,7 +63,8 @@ impl Created {
 
     /// Whether this is the mark of the folder that the app made. Another one can take its place at any moment.
     pub(crate) fn is_marked(&self, now: Option<&FolderMark>) -> bool {
-        self.folder.is_some() && self.folder.as_ref() == now
+        let made = self.folder.as_ref().filter(|mark| !mark.is_over());
+        made.is_some() && made == now
     }
 }
 
@@ -274,6 +275,25 @@ mod tests {
         let created = new.create()?;
         let mark = created.root().folder().join(MARK);
         assert!(!mark.exists());
+        Ok(())
+    }
+
+    /// On FAT and exFAT the system can give the number of a deleted folder to the next one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_project_that_was_deleted_is_no_other_one() -> Result<(), Box<dyn std::error::Error>> {
+        let around = tempfile::tempdir()?;
+        let game = around.path().join("game");
+        fs::create_dir_all(&game)?;
+        let mark = FolderMark::of(&game, true).ok_or("no mark")?;
+        let created = Created {
+            root: ProjectRoot::open(&game)?,
+            folder: Some(mark.clone()),
+        };
+        assert!(created.is_marked(Some(&mark)) && !created.is_marked(None));
+        fs::remove_dir(&game)?;
+        let same_text = FolderMark::try_from(String::from(mark))?;
+        assert!(!created.is_marked(Some(&same_text)));
         Ok(())
     }
 }

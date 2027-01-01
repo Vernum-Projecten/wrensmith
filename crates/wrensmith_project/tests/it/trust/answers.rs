@@ -637,3 +637,20 @@ fn an_adapter_that_cannot_be_read_is_not_trusted() -> Outcome {
     assert_eq!(place.asks()?, AskBecause::Unreadable);
     Ok(())
 }
+
+/// A tool starts in the folder of the project, so what stands there is never left out.
+#[test]
+fn many_files_in_a_package_hide_none_of_the_project() -> Outcome {
+    let place = Place::new()?;
+    place.write("Cargo.toml", "[workspace]\nmembers = [\"part\"]\n")?;
+    place.write("part/Cargo.toml", GAME)?;
+    for number in 0..2_001 {
+        place.write(&format!("part/.claude/f{number}"), "")?;
+    }
+    place.write(".mcp.json", "{}")?;
+    let question = place.question()?;
+    let mut files = question.ai_files.iter();
+    assert!(files.any(|file| file.path.raw() == Path::new(".mcp.json")));
+    assert!(question.incomplete && !question.ai_files_late);
+    Ok(())
+}
