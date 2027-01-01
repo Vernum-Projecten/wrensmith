@@ -14,6 +14,7 @@ use super::{
     Brightness, Contrast, Current, InterfaceSize, Look, ROOT, SMALL, TINTS, colours,
     has_chosen_colours, is_strong, lacks_contrast, scale, set_look, system_has, tint, told,
 };
+use crate::pieces::under_the_mouse;
 
 /// Returns how bright a colour is, from 0 to 1.
 ///
@@ -472,6 +473,25 @@ fn in_windows(contrast: desktop::Contrast) -> SystemLook {
     SystemLook {
         contrast,
         ..SystemLook::default()
+    }
+}
+
+/// Blue is for a chosen row, and a contrast theme has to show the button as well as its menus allow.
+#[gpui_kit::test]
+fn a_flat_button_is_grey_under_the_mouse(cx: &mut TestAppContext) {
+    for (palette, contrast) in Palette::ALL {
+        let theme = theme(palette, contrast, cx);
+        let fill = cx.update(|cx| under_the_mouse(cx));
+        assert!(fill.s < 0.01 && fill.a > 0., "{}: {fill:?}", palette.name);
+        assert_ne!(theme.background.blend(fill), theme.background);
+    }
+    for (name, colours) in THEMES_OF_WINDOWS {
+        let (fill, back) = cx.update(|cx| {
+            told(in_windows(desktop::Contrast::Chosen(colours)), cx);
+            set_look(Look::default(), cx);
+            (under_the_mouse(cx), cx.theme().background)
+        });
+        assert_contrast(name, vec![("button under the mouse", fill, back)], 1.3);
     }
 }
 
