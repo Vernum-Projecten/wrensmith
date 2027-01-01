@@ -10,8 +10,8 @@ use std::{fs, io};
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels, Point,
-    Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
+    AnyWindowHandle, AppContext, Bounds, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels,
+    Point, Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
 };
 use wrensmith::Outside;
 use wrensmith::theme::told;
@@ -368,6 +368,30 @@ pub(crate) fn use_contrast_theme(cx: &mut TestAppContext) {
     };
     cx.update(|cx| told(look, cx));
     cx.run_until_parked();
+}
+
+/// Returns the name of the chosen row with this role, and where it has the blue of a choice.
+pub(crate) fn chosen(
+    role: Role,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> Option<(String, Bounds<Pixels>)> {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let rows = window.find_all_by_role(role);
+        let row = rows.iter().find(|row| row.selected() == Some(true))?;
+        let (at, scale) = (row.bounds(), window.scale_factor());
+        let blue = cx.theme().accent.into();
+        let quads = window.painted_quads().into_iter();
+        let mut fills = quads.filter(|quad| quad.background == blue);
+        let is_blue = fills.any(|quad| {
+            let fill = quad.bounds;
+            (fill.top().as_f32() - f32::from(at.top()) * scale).abs() <= scale
+                && (fill.bottom().as_f32() - f32::from(at.bottom()) * scale).abs() <= scale
+        });
+        is_blue.then(|| (row.label().unwrap_or_default().to_owned(), at))
+    })
+    .unwrap()
 }
 
 /// Fails when the chosen row of a list does not have an edge, or another one has it.

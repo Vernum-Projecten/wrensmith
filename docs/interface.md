@@ -42,6 +42,15 @@ which contrast it has, and the settings say so there.
 - The size of the interface is multiplied with the text size of the system, and goes to 225 percent together.
 - "Strong contrast" in the View menu turns it on or off, also when the system turned it on.
 
+Blue is for a chosen row, and grey is for a button that shows where you are. So a chosen row has the same blue fill in
+lists and trees, in menus, in the command palette and in "Add something", with the mouse and with the keyboard. The
+open page in a bar at the side is grey.
+
+- The blue is as clear as the words, the keys and the status colours on it allow, and a test holds their contrast.
+- A plain button without a fill gets grey under the mouse. It is made with `flat`, because `ghost` of GPUI Kit takes the
+  blue of a menu there. A button that GPUI Kit draws inside a part of its own keeps that, such as "File" in the row of
+  menus on Windows and Linux.
+
 A view takes a colour by its name in the theme, and never writes one:
 
 | In the design | In `cx.theme()` | Dark | Light |

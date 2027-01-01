@@ -6,13 +6,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
-    VisualTestContext, Window, WindowOptions, actions, div,
+    AnyWindowHandle, AppContext, Bounds, ClipboardItem, Context, Entity, InteractiveElement,
+    IntoElement, Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Pixels, Render, Role,
+    TestAppContext, VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
 use wrensmith::{CloseWindow, MainWindow, Text, add_items};
+
+use crate::person::{MAIN, center, chosen, click_at, new_desk, press, start};
+use crate::scenes::open_and_trust;
 
 const SYSTEMS: [OperatingSystem; 3] = [
     OperatingSystem::Mac,
@@ -563,6 +567,33 @@ async fn text_goes_to_the_clipboard_and_back(cx: &mut TestAppContext) {
             assert_eq!(holds(cx), text, "{name}, keys: {with_keys}");
             assert_eq!(copied(cx).unwrap_or_default(), clipboard, "{name}");
         }
+    }
+}
+
+/// The mouse and the arrow keys choose the same item, and it looks the same.
+#[gpui_kit::test]
+fn an_item_looks_the_same_with_the_mouse_and_with_the_keys(cx: &mut TestAppContext) {
+    fn point_at(row: Bounds<Pixels>, window: AnyWindowHandle, cx: &mut TestAppContext) {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.pointer_move(row.center(), None, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    click_at(window, center("layout", window, cx), cx);
+    press(window, "down", cx);
+    let first = chosen(Role::MenuItem, window, cx).unwrap();
+    press(window, "down", cx);
+    let second = chosen(Role::MenuItem, window, cx).unwrap();
+    assert_ne!(first, second);
+    for row in [first, second] {
+        point_at(row.1, window, cx);
+        assert_eq!(chosen(Role::MenuItem, window, cx), Some(row));
     }
 }
 

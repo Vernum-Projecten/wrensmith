@@ -28,6 +28,7 @@ disallowed-methods = [
   { path = "gpui::yellow", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui_component::theme::Colorize::parse_hex", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui::Styled::text_xs", reason = "it is 11 pixels, so use `text_small` of `theme::TextSizes`", allow-invalid = true },
+  { path = "gpui_component::button::ButtonVariants::ghost", reason = "under the mouse it has the blue of a chosen item, so use `flat` of `pieces::Flat`", allow-invalid = true },
   { path = "gpui_base::Disableable::disabled", reason = "a button that is off says why, so use `off_because`", allow-invalid = true },
   # These have a `disabled` of their own. A grey item of a menu needs no words.
   { path = "gpui_component::accordion::Accordion::disabled", reason = "what is off says why, with words beside it", allow-invalid = true },

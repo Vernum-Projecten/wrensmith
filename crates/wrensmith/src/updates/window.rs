@@ -614,10 +614,13 @@ fn plain(link: &Link) -> Option<Link> {
 /// Shows what one version changed. The text comes from our release at GitHub, and it can do nothing: HTML
 /// stays text, no picture is loaded, and only a click opens a page.
 fn change(place: usize, change: &Note, cx: &App) -> AnyElement {
+    // A heading here stands below the version, so it is no larger than the text.
+    let mut style = TextViewStyle::default().heading_font_size(|_, size| size);
+    // GPUI Kit puts the blue of a chosen item behind code.
+    style.inline_code.background_color = Some(cx.theme().muted);
     let markdown = TextView::markdown(("changes", place), change.text.clone())
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
-        // A heading here stands below the version, so it is no larger than the text.
-        .style(TextViewStyle::default().heading_font_size(|_, size| size))
+        .style(style)
         .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
         .link(|link, _| plain(link))
         // The words of a link can say something else than the page that it opens.
