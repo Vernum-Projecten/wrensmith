@@ -54,6 +54,7 @@ use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
 pub(crate) use folder::look_again_with;
+pub(crate) use library::renew_menus;
 pub(crate) use notes::support as about_bevy;
 pub(crate) use page::handle;
 
@@ -102,16 +103,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Text::new("menu.game.stop_build"),
         StopBuild,
     );
-    menus.item(
-        Place(MenuName::Game, 40, 10),
-        Text::new("library.update"),
-        UpdateLibrary,
-    );
-    menus.item(
-        Place(MenuName::Game, 40, 20),
-        Text::new("library.take_back"),
-        TakeLibraryBack,
-    );
+    library::add_items(None, menus);
     let place = |order| Place(MenuName::File, 70, order);
     menus.item(
         place(10),

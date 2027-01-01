@@ -173,7 +173,7 @@ impl Project {
                 Some(Text::new("project.not_trusted_now"))
             }
         } else if is(&TakeLibraryBack) {
-            (!self.library.can_go_back()).then(|| Text::new("library.why.nothing_to_take_back"))
+            (!self.library.can_go_back()).then(|| Text::new("library.why.nothing_to_go_back_to"))
         } else {
             None
         }

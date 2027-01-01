@@ -195,7 +195,7 @@ In the terminal these win over Find in the project, Group and Ask about this.
 | Keep the changed values, Throw them away | CTL-3 | 1 |
 | Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app until Play works |
 | Build, Stop the build | SCN-5 | 1, in the app until Play works, because Play builds by itself |
-| Use the newer library…, Take the newer library back | Q-13 | 1, in the app |
+| Use the newer library…, Go back to version 0.1.0 of the library | Q-13 | 1, in the app |
 | Go to the next error | SCN-9 | 1 |
 | Checks | TSK-10 | Later |
 | Screen size, Controller | SCN-36 | Later |

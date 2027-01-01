@@ -90,7 +90,7 @@ impl Project {
             Some(News::Given { to }) => {
                 let words = Text::new("library.given").with(&[("to", &to.to_string())]);
                 let project = this.clone();
-                let back = button("take-library-back", Text::new("library.take_back"))
+                let back = button("take-library-back", self.library.way_back())
                     .on_click(move |_, _, cx| project.update(cx, Self::take_library_back));
                 (Some(words), vec![back])
             }

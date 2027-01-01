@@ -125,7 +125,7 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Build",
         "Stop the build",
         "Use the newer library…",
-        "Take the newer library back",
+        "Go back to the older library",
     ];
     assert_eq!(dead, expected);
 }
@@ -208,7 +208,7 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "Build",
             "Stop the build",
             "Use the newer library…",
-            "Take the newer library back",
+            "Go back to the older library",
             "Minimise",
             if SYSTEM == OperatingSystem::Mac {
                 "Zoom"
@@ -234,7 +234,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
     let game = (
         "Game",
         "Run the game|Stop the game|-|Build|Stop the build|-|\
-         Use the newer library…|Take the newer library back",
+         Use the newer library…|Go back to the older library",
     );
     let tools = ("Tools", "Check this computer");
     let mac = [

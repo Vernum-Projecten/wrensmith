@@ -153,8 +153,8 @@ bars at the sides, and the project and the branch at the top left, are planned.
   about the project.
   A game from an older Wrensmith has an older version of our library. Then a note says so in one sentence, with "See
   the change…" and "Not now". The question shows the line of `Cargo.toml` before and after, says that the next build
-  takes longer, and writes only after a yes. Only the version in the line changes. The note then offers to take it
-  back, which works while the file stays as the app left it. After "Not now" the app does not ask again for that
+  takes longer, and writes only after a yes. Only the version in the line changes. The note then offers to go
+  back to the old version by its number, which works while the file stays as the app left it. After "Not now" the app does not ask again for that
   version. The problems still name it, and "Use the newer library…" in the menu Game opens the question again. A build
   that runs begins again with the new line, and a game that runs goes on. A newer library than that of this Wrensmith
   stays, and so does a line with a folder, a branch or a commit.

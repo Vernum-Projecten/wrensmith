@@ -359,7 +359,7 @@ fn every_grey_command_in_the_list_says_why() {
             "You do not trust this project now.",
         ),
         (
-            "Take the newer library back",
+            "Go back to the older library",
             "No newer library came into this game since you opened it.",
         ),
         ("Undo", "There is nothing to undo."),

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext};
+use gpui_kit::{AnyWindowHandle, AppContext, OwnedMenuItem, TestAppContext};
 
 use crate::desk::{Desk, write};
 use crate::person::*;
@@ -110,8 +110,19 @@ fn a_person_sees_the_line_and_agrees_and_can_take_it_back(cx: &mut TestAppContex
     assert_eq!(now, old.replace("v0.0.9", &format!("v{NOW}")));
     assert!(!is_a_problem(window, cx));
 
+    // The button and the menu name the version.
+    let back = "Go back to version 0.0.9 of the library";
+    assert!(words(window, cx).iter().any(|text| text == back));
+    let in_menu = |cx: &mut TestAppContext| {
+        let menus = cx.update(|cx| cx.get_menus()).unwrap();
+        let game = menus.iter().find(|menu| menu.name == "Game").unwrap();
+        let mut items = game.items.iter();
+        items.any(|item| matches!(item, OwnedMenuItem::Action { name, .. } if name == back))
+    };
+    assert!(in_menu(cx));
     act(window, "wrensmith::TakeLibraryBack", cx);
     wait_gone("note-library", window, cx);
+    assert!(!in_menu(cx));
     assert_eq!(fs::read_to_string(&file).unwrap(), old);
     wait_so("the problem", cx, |cx| is_a_problem(window, cx));
 }
@@ -168,7 +179,7 @@ fn a_file_that_changed_is_not_written(cx: &mut TestAppContext) {
     wait_so("the reason", cx, |cx| {
         words(window, cx)
             .join("\n")
-            .contains("nothing was taken back")
+            .contains("has changed since then, so nothing was written")
     });
     assert_eq!(fs::read_to_string(&file).unwrap(), other);
 }

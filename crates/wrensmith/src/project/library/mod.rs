@@ -9,15 +9,70 @@ mod question;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::DialogId;
-use gpui_kit::{AnyWindowHandle, Context, Task};
+use gpui_kit::{AnyWindowHandle, App, Context, SharedString, Task};
 use semver::Version;
 use wrensmith_project::loader::{Library, LoaderSource, TextChange, WriteProblem, library};
 
-use super::{Project, Stage};
+use super::{Project, Stage, TakeLibraryBack, UpdateLibrary};
 use crate::language::Text;
+use crate::menus::{self, Item, MenuName, Menus, Name, Place};
 use crate::{projects, tasks, tools};
 
 pub(super) use question::ask;
+
+/// The group of these commands in the menu Game.
+const GROUP: u16 = 40;
+
+/// Adds the commands. The second one names the version that a person can go back to.
+pub(super) fn add_items(back_to: Option<&Version>, menus: &mut Menus) {
+    menus.item(
+        Place(MenuName::Game, GROUP, 10),
+        Text::new("library.update"),
+        UpdateLibrary,
+    );
+    menus.item(
+        Place(MenuName::Game, GROUP, 20),
+        name_of_the_way_back(back_to),
+        TakeLibraryBack,
+    );
+}
+
+fn name_of_the_way_back(version: Option<&Version>) -> Name {
+    let Some(version) = version else {
+        return Text::new("library.back").into();
+    };
+    Name::Named(Text::new("library.back_to"), version.to_string().into())
+}
+
+/// Lets the menus name the version of the project in front. All windows have the same menus.
+pub(crate) fn renew_menus(cx: &mut App) {
+    // The project can be busy with what changed.
+    cx.defer(|cx| {
+        let project = projects::the(cx).read(cx).in_front().cloned();
+        let version = project.and_then(|project| {
+            let given = project.read(cx).library.given.as_ref()?;
+            Some(given.from.clone())
+        });
+        let name = name_of_the_way_back(version.as_ref()).words();
+        let items = cx.try_global::<Menus>().map(Menus::items);
+        let is_same = items.is_none_or(|items| {
+            let is_it = |item: &&Item| {
+                item.action()
+                    .is_some_and(|it| it.partial_eq(&TakeLibraryBack))
+            };
+            items
+                .iter()
+                .find(is_it)
+                .is_none_or(|item| item.name() == name)
+        });
+        if !is_same {
+            menus::add(cx, |menus| {
+                menus.clear(MenuName::Game, GROUP);
+                add_items(version.as_ref(), menus);
+            });
+        }
+    });
+}
 
 /// What the app knows about the library of one game.
 #[derive(Default)]
@@ -109,6 +164,11 @@ impl Known {
         self.asks.is_some()
     }
 
+    /// Returns the name of the button that puts the old line back.
+    pub(super) fn way_back(&self) -> SharedString {
+        name_of_the_way_back(self.given.as_ref().map(|given| &given.from)).words()
+    }
+
     pub(super) const fn can_go_back(&self) -> bool {
         self.given.is_some() && !self.is_writing
     }
@@ -161,6 +221,7 @@ impl Project {
                 }
                 known.found = found;
                 known.refused = refused;
+                renew_menus(cx);
                 cx.notify();
             }));
         }));
@@ -261,6 +322,7 @@ impl Project {
                     }
                 }
                 this.look_at_the_library(cx);
+                renew_menus(cx);
                 cx.notify();
             }));
         }));

@@ -986,7 +986,9 @@ change:
 library:
   # In the menu Game.
   update: "Use the newer library…"
-  take_back: "Take the newer library back"
+  # The button, and the command while there is something to go back to.
+  back_to: "Go back to version %{name} of the library"
+  back: "Go back to the older library"
   older: "This game has version %{from} of the Wrensmith library, and things that you add now can need version %{to}."
   newer: "This game has version %{from} of the Wrensmith library, so a newer Wrensmith fits it."
   given: "This game has version %{to} of the Wrensmith library now."
@@ -995,7 +997,7 @@ library:
   not_now: "Not now"
   question:
     title: "Use the newer Wrensmith library in this game?"
-    what: "This game has version %{from}, and things that you add now can need version %{to}. Only this line changes, and you can take it back."
+    what: "This game has version %{from}, and things that you add now can need version %{to}. Only this line changes, and you can go back later."
     build: "The next build takes longer, because Cargo gets the newer library first."
     copy: "Copy the line"
     copied: "Copied"
@@ -1005,7 +1007,7 @@ library:
     close: "Close"
   trouble:
     changed: "Cargo.toml has changed since you saw it, so nothing was written. Look at the line again."
-    changed_since: "Cargo.toml has changed since then, so nothing was taken back. You can write the old version in the line of wrensmith_loader yourself."
+    changed_since: "Cargo.toml has changed since then, so nothing was written. You can write the old version in the line of wrensmith_loader yourself."
     not_saved: "Wrensmith could not write Cargo.toml, so nothing has changed. Check that you may change the file and that the disk has room."
     folder: "Wrensmith could not use the folder of this project, so nothing has changed."
   # Why the commands can do nothing now.
@@ -1015,7 +1017,7 @@ library:
     unknown: "Cargo.toml names no version of the Wrensmith library that the app can change."
     not_read: "Wrensmith has not read the library of this game."
     is_newer: "This game has a library from a newer Wrensmith."
-    nothing_to_take_back: "No newer library came into this game since you opened it."
+    nothing_to_go_back_to: "No newer library came into this game since you opened it."
 
 # The game while it runs in its own window.
 game:

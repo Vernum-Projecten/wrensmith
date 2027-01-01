@@ -48,6 +48,7 @@ pub(crate) fn look_again_with<V: 'static>(
             look.at_once();
         }
         project.update(cx, Project::look_at_the_library);
+        library::renew_menus(cx);
     })
 }
 
@@ -204,6 +205,7 @@ impl Project {
         self.stage = Stage::NotTrusted(why);
         self.follow_the_folder(cx);
         self.library = library::Known::default();
+        library::renew_menus(cx);
         cx.notify();
     }
 }

@@ -8,7 +8,7 @@ use wrensmith_project::{ProjectRoot, readable};
 
 use super::Projects;
 use crate::opening::Again;
-use crate::project::{Project, Stage};
+use crate::project::{self, Project, Stage};
 
 /// A project that has a window, or gets one in a moment.
 pub(super) struct Opened {
@@ -80,6 +80,7 @@ impl Projects {
                 self.stopped_build = Some(project.name());
             }
         }
+        project::renew_menus(cx);
         cx.notify();
     }
 
@@ -123,6 +124,11 @@ impl Projects {
         let open = self.open.iter();
         open.filter_map(|open| Some((open.project.clone(), open.window?)))
             .collect()
+    }
+
+    /// Returns the project whose window the person used last.
+    pub(crate) fn in_front(&self) -> Option<&Entity<Project>> {
+        self.project_of(self.used_last?)
     }
 
     /// Returns the name of the project whose build stopped, because its window was closed.
