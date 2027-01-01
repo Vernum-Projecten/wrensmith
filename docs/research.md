@@ -914,6 +914,24 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
   little idea of what is inside.
   <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
 
+Read on 1 January 2027, for the places at the left and the project and branch at the top
+([#451](https://github.com/Vernum-Projecten/wrensmith/issues/451)):
+
+- Renzora, another editor made with Bevy, at `a5f4e40c`. It has five places: Scene, Scripting, Animation,
+  Materials and Particles. Blueprints, Debug and UI were places too, and are taken out of older saved layouts. The
+  menus of a game went into the scene.
+  <https://github.com/renzora/engine/blob/a5f4e40c/crates/renzora_shell/src/dock.rs>
+  Its code says that a document that you open brings its place, and that a place brings back the document that you
+  had open there last. That memory ends with the session.
+  <https://github.com/renzora/engine/blob/a5f4e40c/crates/renzora_shell/src/documents.rs>
+- RustRover 2026.3: the top of the window has the project and then the Git branch. The project switches to a recent
+  one, makes a new one or opens one. The branch switches, updates, commits and pushes, and took the place of the one
+  at the bottom. The same page still names a branch in the bar at the bottom. The bars at the sides have icons.
+  <https://www.jetbrains.com/help/rust/guided-tour-around-the-user-interface.html>
+- IntelliJ IDEA: a right-click on a bar at the side has "Show Tool Window Names". The page does not say whether the
+  names show from the start, and we found no such page for RustRover.
+  <https://www.jetbrains.com/help/idea/tool-windows.html>
+
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
