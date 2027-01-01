@@ -12,7 +12,7 @@
 mod held;
 mod refused;
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -44,27 +44,74 @@ pub(crate) fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindo
     wait_id("project", cx)
 }
 
-/// Returns the numbers of the processes that were the engine.
-pub(crate) fn starts(desk: &Desk) -> Vec<u32> {
+/// One start of the engine. Its run is used once, and the number of a process comes back.
+pub(crate) struct Engine {
+    run: String,
+    process: u32,
+    /// The engine holds a lock on this file as long as it lives.
+    life: PathBuf,
+}
+
+/// Returns each start of the engine.
+pub(crate) fn starts(desk: &Desk) -> Vec<Engine> {
     let text = fs::read_to_string(desk.path("programs/starts")).unwrap_or_default();
-    text.lines().map(|line| line.parse().unwrap()).collect()
+    let engines = text.lines().map(|line| {
+        let (run, process) = line.split_once(' ').unwrap();
+        Engine {
+            run: run.to_owned(),
+            process: process.parse().unwrap(),
+            life: desk.path("programs/runs").join(run),
+        }
+    });
+    engines.collect()
 }
 
-pub(crate) fn is_running(number: u32) -> bool {
-    let pid = Pid::from_u32(number);
-    let mut system = System::new().unwrap();
-    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-    system
-        .process(pid)
-        .is_some_and(|it| it.status() != sysinfo::ProcessStatus::Zombie)
+impl Engine {
+    pub(crate) fn is_running(&self) -> bool {
+        match File::open(&self.life).unwrap().try_lock_shared() {
+            Ok(()) => false,
+            Err(TryLockError::WouldBlock) => true,
+            Err(TryLockError::Error(error)) => panic!("{error}"),
+        }
+    }
+
+    /// Whether it wrote down that it refused a scene.
+    fn has_refused(&self, desk: &Desk) -> bool {
+        let refused = fs::read_to_string(desk.path("programs/refused")).unwrap_or_default();
+        refused.lines().any(|run| run == self.run)
+    }
+
+    /// Ends it, as the system does it.
+    pub(crate) fn end(&self) {
+        // Its number belongs to it only as long as it runs.
+        assert!(self.is_running());
+        let pid = Pid::from_u32(self.process);
+        let mut system = System::new().unwrap();
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        assert!(system.process(pid).unwrap().kill());
+    }
 }
 
-/// Ends an engine that this test started, as the system does it.
-pub(crate) fn end(number: u32) {
-    let pid = Pid::from_u32(number);
-    let mut system = System::new().unwrap();
-    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-    assert!(system.process(pid).unwrap().kill());
+/// Windows gave the fourth engine of a test the number of the second one, and the test took the answer of the
+/// second one for that of the fourth.
+#[test]
+fn two_engines_with_the_same_number_are_told_apart() {
+    let desk = new_desk();
+    write(&desk.path("programs/starts"), "0 952\n1 952\n").unwrap();
+    write(&desk.path("programs/refused"), "0\n").unwrap();
+    for run in ["0", "1"] {
+        write(&desk.path("programs/runs").join(run), "").unwrap();
+    }
+    let lives = File::open(desk.path("programs/runs/1")).unwrap();
+    lives.lock().unwrap();
+    let now = starts(&desk);
+    assert_eq!([&now[0], &now[1]].map(Engine::is_running), [false, true]);
+    assert_eq!(
+        [&now[0], &now[1]].map(|it| it.has_refused(&desk)),
+        [true, false]
+    );
+    drop(lives);
+    assert!(!now[1].is_running());
 }
 
 /// Opens a scene of the list with the mouse.
@@ -132,7 +179,7 @@ fn an_engine_that_is_gone_comes_back_with_the_scene(cx: &mut TestAppContext) {
     wait_for("the picture", cx, draws("island.bsn"));
     for times in 1..=2 {
         let last = starts(&desk).pop().unwrap();
-        end(last);
+        last.end();
         wait_so("the next engine", cx, |_| starts(&desk).len() == times + 1);
         wait_for("the picture", cx, draws("island.bsn"));
     }
@@ -153,8 +200,8 @@ fn a_scene_that_ends_the_engine_stays_closed_until_a_person_wants_it(cx: &mut Te
     wait_words("This scene stays closed", cx);
     assert_eq!(starts(&desk).len(), 3);
     click("open-again", cx);
-    let island = starts(&desk)[2];
-    wait_so("one more try", cx, |_| !is_running(island));
+    let island = starts(&desk).remove(2);
+    wait_so("one more try", cx, |_| !island.is_running());
     wait_words("This scene stays closed", cx);
     assert_eq!(starts(&desk).len(), 3, "one more try is enough");
 }
@@ -220,15 +267,15 @@ fn the_engine_runs_only_for_a_project_that_is_trusted_and_open(cx: &mut TestAppC
     click("decide", cx);
     click("trust", cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    let first = starts(&desk)[0];
+    let first = starts(&desk).remove(0);
     act(window, "wrensmith::StopTrusting", cx);
-    wait_so("the end of the engine", cx, |_| !is_running(first));
+    wait_so("the end of the engine", cx, |_| !first.is_running());
     click("decide", cx);
     click("trust", cx);
     wait_for("the picture", cx, draws("island.bsn"));
-    let second = starts(&desk)[1];
+    let second = starts(&desk).remove(1);
     act(window, "wrensmith::CloseProject", cx);
-    wait_so("the end of the engine", cx, |_| !is_running(second));
+    wait_so("the end of the engine", cx, |_| !second.is_running());
 }
 
 #[gpui_kit::test]
@@ -352,7 +399,7 @@ fn an_engine_that_hangs_can_be_started_again(cx: &mut TestAppContext) {
     wait_for("the picture", cx, draws("island.bsn"));
     let all = starts(&desk);
     assert_eq!(all.len(), 2);
-    wait_so("the end of the first one", cx, |_| !is_running(all[0]));
+    wait_so("the end of the first one", cx, |_| !all[0].is_running());
 }
 
 /// The signs turn the end of a name around, or show nothing (T-25).
@@ -448,7 +495,7 @@ fn a_scene_that_ends_the_engine_later_is_named_and_the_others_open(cx: &mut Test
     for times in 1..=3 {
         wait_so("the engine", cx, |_| starts(&desk).len() == times);
         wait_for("the picture", cx, draws("late.bsn"));
-        end(starts(&desk)[times - 1]);
+        starts(&desk)[times - 1].end();
     }
     wait_words("This scene stays closed", cx);
     assert_eq!(starts(&desk).len(), 3);
@@ -642,7 +689,7 @@ fn the_scene_that_was_in_the_view_is_blamed_and_not_a_broken_one(cx: &mut TestAp
         go_to("mistake.bsn", window, cx);
         click("open-again", cx);
         wait_words("This scene cannot be opened", cx);
-        end(starts(&desk)[times - 1]);
+        starts(&desk)[times - 1].end();
         if times < 3 {
             wait_so("the next engine", cx, |_| starts(&desk).len() == times + 1);
         }
