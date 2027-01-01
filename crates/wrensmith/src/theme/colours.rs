@@ -9,11 +9,10 @@ use gpui_kit::Hsla;
 use gpui_kit::component::{Colorize, Theme, ThemeConfig, ThemeTokens};
 use serde_json::{Value, json};
 
-use super::Contrast;
 use super::palette::Palette;
 
 /// Puts the colours of a palette in the theme.
-pub(super) fn apply(palette: &Palette, theme: &mut Theme) {
+pub(super) fn apply(palette: &Palette<'_>, theme: &mut Theme) {
     theme.apply_config(&Rc::new(config(palette)));
     // GPUI Kit makes the colour of a selected row at most a fifth visible when it reads a
     // theme. The designs fill the row, so these are set after it.
@@ -21,10 +20,7 @@ pub(super) fn apply(palette: &Palette, theme: &mut Theme) {
     theme.list_active = selection;
     theme.table_active = selection;
     // The outline of a selected row shows in the strong themes only. Elsewhere the fill says it.
-    let outline = match palette.contrast {
-        Contrast::Normal => selection,
-        Contrast::Strong => colour(palette.border),
-    };
+    let outline = colour(palette.selection_edge);
     theme.list_active_border = outline;
     theme.table_active_border = outline;
     // A theme holds every colour twice. When a colour stays the same and its copy does not,
@@ -45,12 +41,12 @@ pub(super) fn colour(hex: &str) -> Hsla {
     clippy::expect_used,
     reason = "the names are the same for every palette, and a test makes all four"
 )]
-fn config(palette: &Palette) -> ThemeConfig {
+fn config(palette: &Palette<'_>) -> ThemeConfig {
     serde_json::from_value(values(palette)).expect("GPUI Kit knows the form of the theme")
 }
 
 /// Returns the theme in the form of a theme file of GPUI Kit.
-pub(super) fn values(palette: &Palette) -> Value {
+pub(super) fn values(palette: &Palette<'_>) -> Value {
     json!({
         "name": palette.name,
         "mode": if palette.dark { "dark" } else { "light" },
@@ -60,7 +56,7 @@ pub(super) fn values(palette: &Palette) -> Value {
 }
 
 /// The names of GPUI Kit for each colour. What is not here follows from these.
-fn colours(p: &Palette) -> Value {
+fn colours(p: &Palette<'_>) -> Value {
     let clear = format!("{}00", p.panel);
     let mut all = json!({
         "background": p.panel,
@@ -68,23 +64,23 @@ fn colours(p: &Palette) -> Value {
         "border": p.border,
         "window.border": p.border,
         "input.border": p.border,
-        "muted.background": p.button,
+        "muted.background": p.fill,
         "muted.foreground": p.muted,
         "caret": p.text,
         "ring": p.mark,
         "selection.background": p.text_selection,
         "overlay": p.overlay,
-        "skeleton.background": p.button,
-        "accent.background": p.hover,
-        "accent.foreground": p.text,
+        "skeleton.background": p.fill,
+        "accent.background": p.item,
+        "accent.foreground": p.on_item,
 
         "primary.background": p.accent,
         "primary.hover.background": p.action_hover,
         "primary.active.background": p.action_active,
         "primary.foreground": p.on_accent,
         "secondary.background": p.button,
-        "secondary.hover.background": p.button_hover,
-        "secondary.active.background": p.button_active,
+        "secondary.hover.background": p.flat_hover,
+        "secondary.active.background": p.flat_active,
         "secondary.foreground": p.text,
 
         "link": p.accent_text,
@@ -107,12 +103,12 @@ fn colours(p: &Palette) -> Value {
     all
 }
 
-fn buttons(p: &Palette) -> Value {
+fn buttons(p: &Palette<'_>) -> Value {
     json!({
         "button.background": p.button,
         "button.hover.background": p.button_hover,
         "button.active.background": p.button_active,
-        "button.foreground": p.text,
+        "button.foreground": p.on_button,
         "button.primary.background": p.action,
         "button.primary.hover.background": p.action_hover,
         "button.primary.active.background": p.action_active,
@@ -120,7 +116,7 @@ fn buttons(p: &Palette) -> Value {
         "button.secondary.background": p.button,
         "button.secondary.hover.background": p.button_hover,
         "button.secondary.active.background": p.button_active,
-        "button.secondary.foreground": p.text,
+        "button.secondary.foreground": p.on_button,
         "button.danger.background": format!("{}1f", p.danger),
         "button.danger.hover.background": format!("{}29", p.danger),
         "button.danger.active.background": format!("{}1f", p.danger),
@@ -128,7 +124,7 @@ fn buttons(p: &Palette) -> Value {
     })
 }
 
-fn surfaces(p: &Palette) -> Value {
+fn surfaces(p: &Palette<'_>) -> Value {
     json!({
         "popover.background": p.panel,
         "popover.foreground": p.text,
@@ -146,8 +142,8 @@ fn surfaces(p: &Palette) -> Value {
         "sidebar.background": p.panel,
         "sidebar.foreground": p.text,
         "sidebar.border": p.border,
-        "sidebar.accent.background": p.button,
-        "sidebar.accent.foreground": p.text,
+        "sidebar.accent.background": p.side_item,
+        "sidebar.accent.foreground": p.on_side_item,
         "sidebar.primary.background": p.accent,
         "sidebar.primary.foreground": p.on_accent,
 
@@ -174,7 +170,7 @@ fn surfaces(p: &Palette) -> Value {
     })
 }
 
-fn statuses(p: &Palette) -> Value {
+fn statuses(p: &Palette<'_>) -> Value {
     json!({
         "danger.background": p.danger,
         "danger.foreground": p.on_status,
@@ -203,7 +199,7 @@ fn statuses(p: &Palette) -> Value {
 }
 
 /// Errors, warnings and changed lines take their colours from the names under `base`.
-fn code(p: &Palette) -> Value {
+fn code(p: &Palette<'_>) -> Value {
     json!({
         "editor.background": p.editor,
         "editor.foreground": p.text,
@@ -215,7 +211,7 @@ fn code(p: &Palette) -> Value {
     })
 }
 
-fn syntax(p: &Palette) -> Value {
+fn syntax(p: &Palette<'_>) -> Value {
     let plain = json!({ "color": p.text });
     let comment = json!({ "color": p.code.comment });
     let keyword = json!({ "color": p.code.keyword });

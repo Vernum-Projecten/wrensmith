@@ -1791,16 +1791,15 @@ Read on 2026-12-29 in the source of `gpui` 0.3.0, its `gpui_platform_*` crates a
 - **Light or dark:** GPUI reads it on all three systems. On Linux it comes from the desktop
   portal, a moment after the start.
 - **Strong contrast:** GPUI reads it on no system. `WindowAppearance` knows light, dark and
-  the two vibrant forms of macOS. On Windows GPUI looks only whether the text colour of the
-  system is light. On Linux it does not ask the portal for `contrast`.
-- **macOS with "Increase contrast":** the system has two more appearances for it. GPUI takes
+  the two vibrant forms of macOS. [ADR 0055](adr/0055-look-of-the-system.md) has what we do.
+- **macOS with "Increase contrast":** the system has more appearances for it. GPUI takes
   every name that it does not know as light. Whether a dark Mac with this setting shows a light
   app is not tried.
-- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. We
-  multiply our size by it, up to 200 percent. X11 puts it in the size of the whole window.
-  Windows has a "Text size" under Accessibility, apart from the size of the screen. GPUI does
-  not report it, so the app does not follow it.
-  <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor>
+- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. X11 puts it in the
+  size of the whole window. Windows has a "Text size" under Accessibility, apart from the size of the screen,
+  and GPUI does not report it.
+- **Motion:** GPUI Kit reads it on all three systems, and follows changes on Linux only. On macOS and Windows
+  `apply_system_reduce_motion` has to be called again (`gpui-base`, `reduce_motion.rs`).
 - **Title bars on Windows:** GPUI colours them as the system is, and `set_window_appearance`
   does something on macOS only. So every window of ours on Windows draws its own title bar.
 - **Sizes in GPUI Kit:** `Theme::font_size` is the root size. `text_sm` is 0.875 of it and
@@ -1928,6 +1927,36 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.
+
+
+### Contrast, text size and motion of each system
+
+Read on 2026-12-31, and tried on computers of GitHub with Windows Server 2025, Ubuntu 24.04 and Ubuntu 26.04.
+
+- **Windows:** [`AccessibilitySettings.HighContrast`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.accessibilitysettings)
+  works in a desktop app, and its event gives "Element not found". `UISettings.ColorValuesChanged` comes within half
+  a second when a contrast theme goes on or off.
+  [`TextScaleFactor`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor)
+  goes from 1 to 2.25. One look takes 0.2 to 0.5 ms.
+- **The colours of a contrast theme** come from
+  [`UISettings.UIElementColor`](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.uielementcolor).
+  The page of [`GetSysColor`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsyscolor) names
+  the eight that count in Windows 10 and 11, and Microsoft says
+  [which ones belong together](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/high-contrast-themes).
+  That page shows the themes as pictures without numbers. Their files in `C:\Windows\Resources\Ease of Access Themes`
+  have the colours. A test holds those of Windows Server 2025 and 2022, read on 2027-01-01. "Aquatic" is
+  `hcblack.theme`, with `#202020` behind `#ffffff` and the selection `#8ee3f0` with `#263b50`.
+- **The [portal for settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)**
+  has `contrast` and `reduced-motion` in `org.freedesktop.appearance`. What answers depends on the desktop:
+
+  | | `contrast` | `reduced-motion` |
+  | --- | --- | --- |
+  | GNOME 46, on Ubuntu 24.04 | Yes | No, and `enable-animations` of GNOME comes through |
+  | GNOME 50, on Ubuntu 26.04 | Yes | Yes |
+  | Portal of GTK 1.15.1, on Ubuntu 24.04 | No, and `high-contrast` of GNOME comes through | No, as above |
+  | Portal of GTK 1.15.3, on Ubuntu 26.04 | Yes | No, as above |
+  | KDE 5.27, on Ubuntu 24.04 | No | No |
+  | KDE 6.6, on Ubuntu 26.04 | No, also not in 6.7 | Yes |
 
 ## Opening, making and building a project
 

@@ -55,7 +55,7 @@ fn live(node: &serde_json::Value) -> Option<String> {
     is_live.then(|| aria["label"].as_str().unwrap_or_default().to_owned())
 }
 
-fn nodes(
+pub(crate) fn nodes(
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) -> serde_json::Map<String, serde_json::Value> {

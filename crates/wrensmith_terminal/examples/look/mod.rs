@@ -46,7 +46,7 @@ pub(crate) fn add_fonts(cx: &App) -> gpui_kit::Result<()> {
 pub(crate) fn show(dark: bool, contrast: Contrast, percent: u16, cx: &mut App) {
     let scale = f32::from(percent) / 100.;
     Theme::update(cx, |theme| {
-        colours::apply(Palette::of(dark, contrast), theme);
+        colours::apply(Palette::of(dark, contrast == Contrast::Strong), theme);
         theme.font_size = Pixels::from(13. / 0.875 * scale);
         theme.mono_font_size = Pixels::from(13. * scale);
         theme.radius = Pixels::from(4. * scale);

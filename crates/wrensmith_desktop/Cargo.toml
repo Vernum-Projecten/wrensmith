@@ -3,7 +3,7 @@
 
 [package]
 name = "wrensmith_desktop"
-description = "Logs, crash reports and the single start of the Wrensmith app"
+description = "Logs, crash reports, the single start and the look of the system for the Wrensmith app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,7 +24,18 @@ tracing-log.workspace = true
 tracing-subscriber.workspace = true
 wrensmith_project.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd.workspace = true
+async-channel.workspace = true
+futures-lite.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSAppearance", "NSApplication", "NSWorkspace"] }
+objc2-foundation.workspace = true
+
 [target.'cfg(windows)'.dependencies]
+wrensmith_windows.workspace = true
 widestring.workspace = true
 # Who may open a pipe.
 wrensmith_link.workspace = true

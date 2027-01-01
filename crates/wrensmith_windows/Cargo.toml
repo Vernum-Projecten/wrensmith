@@ -3,7 +3,7 @@
 
 [package]
 name = "wrensmith_windows"
-description = "The calls to Windows that no library offers without unsafe code"
+description = "The calls to Windows that our other crates need"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ homepage.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Foundation", "UI", "UI_ViewManagement"] }
 windows-sys = { workspace = true, features = [
   "Win32_Globalization",
   "Win32_Security",

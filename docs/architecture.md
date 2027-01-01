@@ -736,7 +736,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_windows` | The calls to Windows that no library has: programs in the terminal hear Ctrl+C, a program is in its job from the start, and the regional format of the person. Our only `unsafe` code | No |
+| `wrensmith_windows` | Our own calls to Windows: programs in the terminal hear Ctrl+C, a program is in its job from the start, the regional format of the person, and the contrast and text size of the system. Our only `unsafe` code | No |
 | `wrensmith_moment` | Days and times in the language of the app, with the region, clock and calendar of the person | No |
 | `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |

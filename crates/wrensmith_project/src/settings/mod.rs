@@ -56,7 +56,7 @@ pub const THEME: Setting<Theme> = Setting::new(
 pub const CONTRAST: Setting<Contrast> = Setting::new(
     "interface.contrast",
     Reach::UserOnly,
-    || Contrast::Normal,
+    || Contrast::System,
     value::read_contrast,
     |contrast| contrast.name().into(),
 );

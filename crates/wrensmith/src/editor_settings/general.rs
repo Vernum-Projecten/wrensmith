@@ -5,14 +5,13 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::setting::{SettingGroup, SettingPage};
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, rems,
 };
@@ -21,9 +20,9 @@ use wrensmith_project::settings::{Contrast, Language, LanguageTag, TextSize, The
 use super::row::{Row, fact};
 use crate::language::{self, Text};
 use crate::preferences::{self, Edit, Name};
-use crate::theme::{InterfaceSize, sample};
+use crate::theme::{InterfaceSize, TextSizes as _, has_chosen_colours, lacks_contrast, sample};
 
-pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
+pub(super) fn page(card: GroupBoxVariant, is_searching: bool, cx: &App) -> SettingPage {
     let theme = Row {
         setting: Name::Theme,
         id: "theme",
@@ -32,11 +31,11 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
         is_wide: true,
         is_divided: false,
     };
-    let strong = Row {
+    let strength = Row {
         setting: Name::Contrast,
         id: "contrast",
         name: Text::new("editor_settings.contrast"),
-        what: Some(Text::new("editor_settings.contrast_what")),
+        what: Some(about_contrast(cx)),
         is_wide: false,
         is_divided: !is_searching,
     };
@@ -59,7 +58,7 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
     let look = SettingGroup::new()
         .variant(card)
         .item(theme.item(themes))
-        .item(strong.item(contrast))
+        .item(strength.item(contrast))
         .item(text_size.item(sizes))
         .item(language.item(languages));
     let privacy = SettingGroup::new().variant(card).item(fact(
@@ -85,6 +84,10 @@ const THEMES: [(Theme, &str, Text); 3] = [
 ];
 
 /// Shows each theme as a small picture of a window.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the line below the themes says why they are off"
+)]
 fn themes(cx: &App) -> AnyElement {
     let now = preferences::current(cx).theme();
     let cards = THEMES.map(|(theme, id, name)| {
@@ -122,7 +125,9 @@ fn themes(cx: &App) -> AnyElement {
                     .child(picture),
             )
     });
-    RadioGroup::horizontal("themes")
+    let is_off = has_chosen_colours(cx);
+    let group = RadioGroup::horizontal("themes")
+        .disabled(is_off)
         .w_full()
         .flex_wrap()
         .gap_3()
@@ -132,7 +137,19 @@ fn themes(cx: &App) -> AnyElement {
             if let Some((theme, ..)) = THEMES.get(*place) {
                 preferences::change(Edit::Theme(*theme), cx);
             }
-        })
+        });
+    let why = is_off.then(|| {
+        h_flex()
+            .flex_row_dir(cx)
+            .gap_2()
+            .child(Icon::new(IconName::TriangleAlert).small().flex_shrink_0())
+            .child(Label::new(Text::new("editor_settings.themes_are_off")).id("themes-are-off"))
+    });
+    v_flex()
+        .w_full()
+        .gap_3()
+        .child(group)
+        .children(why)
         .into_any_element()
 }
 
@@ -149,19 +166,36 @@ fn half(dark: bool, cx: &App) -> impl IntoElement + use<> {
         .child(div().flex_1().h_full().p_2().child(action))
 }
 
+const CONTRASTS: [(Contrast, Text); 3] = [
+    (Contrast::System, Text::new("editor_settings.as_the_system")),
+    (Contrast::Normal, Text::new("editor_settings.normal")),
+    (Contrast::Strong, Text::new("editor_settings.strong")),
+];
+
 fn contrast(cx: &App) -> AnyElement {
-    Switch::new("strong-contrast")
-        .accessibility_label(Text::new("editor_settings.contrast"))
-        .checked(preferences::current(cx).contrast() == Contrast::Strong)
-        .on_change(|on, _, cx| {
-            let contrast = if *on {
-                Contrast::Strong
-            } else {
-                Contrast::Normal
-            };
-            preferences::change(Edit::Contrast(contrast), cx);
-        })
-        .into_any_element()
+    let now = preferences::current(cx).contrast();
+    let mut shown = SharedString::default();
+    let mut choices = Vec::new();
+    for (contrast, name) in CONTRASTS {
+        let name = SharedString::from(name);
+        if contrast == now {
+            shown = name.clone();
+        }
+        choices.push((name, contrast == now, Edit::Contrast(contrast)));
+    }
+    let name = Text::new("editor_settings.contrast");
+    choice("contrasts", name, shown, choices, cx)
+}
+
+/// Returns what stands below the name. It says when the system decides, and when it can not.
+fn about_contrast(cx: &App) -> Text {
+    if has_chosen_colours(cx) {
+        Text::new("editor_settings.contrast_of_windows")
+    } else if lacks_contrast(cx) {
+        Text::new("editor_settings.contrast_unknown")
+    } else {
+        Text::new("editor_settings.contrast_what")
+    }
 }
 
 fn sizes(cx: &App) -> AnyElement {
@@ -173,7 +207,7 @@ fn sizes(cx: &App) -> AnyElement {
         (size_words(percent), percent == now, Edit::Size(size))
     });
     let name = Text::new("editor_settings.text_size");
-    choice("sizes", name, size_words(now), choices.collect())
+    choice("sizes", name, size_words(now), choices.collect(), cx)
 }
 
 fn size_words(percent: u16) -> SharedString {
@@ -205,7 +239,7 @@ fn languages(cx: &App) -> AnyElement {
         }
     }
     let name = Text::new("editor_settings.language");
-    choice("languages", name, now, choices)
+    choice("languages", name, now, choices, cx)
 }
 
 /// Makes a button with a list, of which one is chosen.
@@ -214,10 +248,14 @@ fn choice(
     name: Text,
     now: SharedString,
     choices: Vec<(SharedString, bool, Edit)>,
+    cx: &App,
 ) -> AnyElement {
     let label = format!("{}: {now}", SharedString::from(name));
     Button::new(id)
+        // It looks like a field, so it has the text of one. Without this it has that of a filled button.
+        .with_variant(ButtonVariant::Secondary)
         .outline()
+        .bg_field(cx)
         .dropdown_caret(true)
         .accessibility_label(label)
         .label(now)

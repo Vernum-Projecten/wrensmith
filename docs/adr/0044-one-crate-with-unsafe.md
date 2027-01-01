@@ -3,7 +3,8 @@
 
 # 0044: One small crate calls Windows
 
-Status: accepted, 2026-12-30. The calls for the start of a program and for the regional format are from 2026-12-31. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
+Status: accepted, 2026-12-30. The calls for the start of a program and for the regional format are from 2026-12-31, and those for the look of the
+system from 2027-01-01. It uses the way that [ADR 0011](0011-engineering-standards.md) leaves open for a call to
 the system without a safe library.
 
 ## Context
@@ -39,12 +40,16 @@ The app also has to know the region, the clock and the calendar of the person
 [`GetLocaleInfoEx`](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex), which
 is `unsafe` in Rust too. `winsafe` 0.0.29 does not have it.
 
+And the app follows the contrast and the text size of Windows ([ADR 0055](0055-look-of-the-system.md)). Those calls
+are safe in Rust, with the crate [`windows`](https://docs.rs/windows/0.62.2/windows/) of Microsoft.
+
 ## Decision
 
 1. **The crate `wrensmith_windows` holds these calls and nothing else.** Each module has the calls for one thing:
-   `console` for Ctrl+C, `job` for a group of programs, `start` for a program in such a group, and `regional` for
-   the regional format. What the crate offers is safe to call, and returns the error of Windows. It uses `windows-sys`, which other libraries
-   bring along already. On macOS and Linux it is empty.
+   `console` for Ctrl+C, `job` for a group of programs, `start` for a program in such a group, `regional` for
+   the regional format, and `look` for contrast and text size. The safe calls are here too, so there is one place
+   where we call Windows ourselves. What the crate offers is safe to call, and returns the error of Windows. It uses `windows-sys` and `windows`, which
+   other libraries bring along already. On macOS and Linux it is empty.
 2. **`wrensmith_process` calls `console` right before each program in a terminal.** Microsoft says that a process
    can change this at any time, and that programs which run already do not notice. So the order is right
    whatever else in the app changed it, and an app without a terminal is left as it was started.
@@ -52,8 +57,8 @@ is `unsafe` in Rust too. `winsafe` 0.0.29 does not have it.
    gets no file that another part of the app has open. `wrensmith_process` writes the command line, in safe code
    with tests that run on every system. Its rules are those of the standard library. `process-wrap` goes away.
 4. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
-   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and a third user of this crate. The second one is
-   `wrensmith_moment`, for `regional`. `cargo deny` checks the last one too.
+   `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and another user of this crate than
+   `wrensmith_process`, `wrensmith_moment` for `regional`, and `wrensmith_desktop` for `look`. `cargo deny` checks the last one too.
 
 ## What Ctrl+C changes for the rest
 
@@ -83,7 +88,7 @@ The mark belongs to the whole process, so it holds from the first terminal on:
 
 ## Consequences
 
-- Another call without a safe library needs its own decision. It gets a module of its own here.
+- Another call to Windows needs its own decision. It gets a module of its own here.
 - When a library offers a call in a safe way, its module goes away. For `start` that is the day on which
   `spawn_with_attributes` is stable.
 - A program in the terminal is not started this way, because `alacritty_terminal` starts it.

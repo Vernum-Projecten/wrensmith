@@ -269,7 +269,10 @@ fn a_missing_project_is_shown_as_missing_and_can_go(cx: &mut TestAppContext) {
     assert!(has("there") && has("gone (missing)"), "{menu:?}");
     // The last one that was opened is chosen, and the arrow goes to the missing one.
     let home = wait_id("home", cx);
+    use_contrast_theme(cx);
+    assert_edge_of_choice(home, cx);
     press(home, "down", cx);
+    assert_edge_of_choice(home, cx);
     press(home, "enter", cx);
     wait_words("“gone” cannot be opened", cx);
     click("forget", cx);

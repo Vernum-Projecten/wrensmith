@@ -341,9 +341,31 @@ Show the folder, and read how to give it to a friend. Requirements: SHP-1, SHP-3
 
 ### Editor settings
 
-Theme, strong contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
+Theme, contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Editor settings screen: theme, strong contrast, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, contrast, text size, language and privacy](settings.jpg)
+
+### Strong contrast
+
+The project window with strong contrast, dark and light. The open tab has a line below it. Requirements: Q-18.
+
+![Project window with strong contrast on black](strong-contrast-dark.jpg)
+
+![Project window with strong contrast on white](strong-contrast-light.jpg)
+
+### A contrast theme of Windows
+
+The app uses the eight colours that the person chose in Windows, here those of "Aquatic". Light and dark are no choice then, and the settings say so. Requirements: Q-18.
+
+![Project window in the contrast theme Aquatic of Windows](contrast-theme-windows.jpg)
+
+![Editor settings in a contrast theme of Windows, with the themes switched off](settings-contrast-theme.jpg)
+
+### A desktop that does not tell its contrast
+
+KDE tells no app which contrast it has, so the settings say that the person can choose it here. Requirements: Q-18.
+
+![Editor settings on a desktop that does not tell its contrast](settings-contrast-unknown.jpg)
 
 ### Settings that you changed
 

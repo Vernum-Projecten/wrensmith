@@ -22,12 +22,23 @@ stands in the [settings](settings.md) for the next start.
 | Choice | Values | From the start |
 | --- | --- | --- |
 | Light or dark | As the system, light, dark | As the system |
-| Strong contrast | On, off | Off |
+| Contrast | As the system, normal, strong | As the system |
 | Size of the interface | 75 to 200 percent. The menu goes through 75, 90, 100, 110, 125, 150, 175 and 200 | 100 percent |
 
 Text has a contrast of at least 4.5 to 1, and 7 to 1 with strong contrast. A test checks
-the pairs of text and background that our screens use, so a new pair belongs in it. GPUI does not
-tell which contrast the system asks for, so the person turns it on.
+the pairs of text and background that our screens use, so a new pair belongs in it.
+
+**As the system** follows "Increase contrast" of macOS, the contrast themes of Windows and "High contrast" of
+GNOME, also when they change while the app runs ([ADR 0055](adr/0055-look-of-the-system.md)). KDE tells no app
+which contrast it has, and the settings say so there.
+
+- In a contrast theme of Windows the app has the eight colours of that theme. Light and dark are no choice then.
+  A chosen row has an edge, which every list of ours gets with `edge_of_choice`. The main button and the chosen page at the side are filled, because they have a text
+  colour of their own. Errors and warnings keep their icon and their words. The 3D view keeps the colours of the
+  game.
+- With strong contrast of any kind a line below the open tab says which one it is.
+- The size of the interface is multiplied with the text size of the system, and goes to 225 percent together.
+- "Strong contrast" in the View menu turns it on or off, also when the system turned it on.
 
 A view takes a colour by its name in the theme, and never writes one:
 

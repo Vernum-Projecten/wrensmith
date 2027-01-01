@@ -168,6 +168,4 @@ line when it has the focus. With strong contrast every field has an edge of more
 - An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
 - Sharing the game when it fails.
-- Strong contrast in a whole window. The colours are in the app, and the settings screen shows
-  the dark one.
 - Missing files with hundreds of rows.

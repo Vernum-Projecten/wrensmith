@@ -189,6 +189,8 @@ fn a_scene_opens_from_the_list_while_the_game_is_not_built(cx: &mut TestAppConte
     choose("deep.bsn, caves", window, cx);
     wait_for("the other picture", cx, draws("deep.bsn"));
     assert_eq!(starts(&desk).len(), 1);
+    use_contrast_theme(cx);
+    assert_edge_of_choice(window, cx);
     fs::write(folder.join("go"), "").unwrap();
 }
 

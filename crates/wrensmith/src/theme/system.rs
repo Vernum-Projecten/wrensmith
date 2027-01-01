@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What the system asks for, as far as GPUI does not know it: contrast, text size and motion.
+//!
+//! Only the real app listens, with [`follow`]. A test and a picture have to look the same on every computer.
+
+use gpui_kit::base::{
+    ReduceMotionPreference, apply_system_reduce_motion, set_reduce_motion_preference,
+};
+use gpui_kit::{App, Global};
+use wrensmith_desktop::look::{self, Following, Motion, SystemLook};
+
+use super::told;
+
+/// Is there while the app listens.
+struct Listening {
+    _following: Option<Following>,
+    motion: Option<Motion>,
+}
+
+impl Global for Listening {}
+
+/// Follows the system from now on.
+pub(crate) fn follow(cx: &mut App) {
+    let (sender, changes) = async_channel::unbounded();
+    let following = look::follow(move |look| {
+        // NOTE: async-channel; it only fails when the app ends.
+        let _ended = sender.try_send(look);
+    });
+    let following = following
+        .inspect_err(|error| tracing::warn!(%error, "no change of the system is heard"))
+        .ok();
+    cx.set_global(Listening {
+        _following: following,
+        motion: None,
+    });
+    ask_again(cx);
+    cx.spawn(async move |cx| {
+        while let Ok(look) = changes.recv().await {
+            cx.update(|cx| take(look, cx));
+        }
+    })
+    .detach();
+}
+
+/// Asks the system once more, because not every change is told.
+pub(super) fn ask_again(cx: &mut App) {
+    if !cx.has_global::<Listening>() {
+        return;
+    }
+    if let Some(look) = look::at_once() {
+        take(look, cx);
+    }
+    // GPUI Kit hears this by itself on Linux only.
+    apply_system_reduce_motion(cx);
+}
+
+fn take(look: SystemLook, cx: &mut App) {
+    let listening = cx.global_mut::<Listening>();
+    if listening.motion != look.motion {
+        listening.motion = look.motion;
+        let preference = match look.motion {
+            Some(Motion::Reduced) => ReduceMotionPreference::Reduce,
+            Some(Motion::Usual) => ReduceMotionPreference::Allow,
+            None => ReduceMotionPreference::System,
+        };
+        set_reduce_motion_preference(preference, cx);
+    }
+    told(look, cx);
+}

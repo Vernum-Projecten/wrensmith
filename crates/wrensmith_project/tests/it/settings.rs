@@ -184,7 +184,10 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
             "one of: system, light, dark",
         ),
         ("interface.theme = 1", "a text between quotes"),
-        ("interface.contrast = \"hunter2\"", "one of: normal, strong"),
+        (
+            "interface.contrast = \"hunter2\"",
+            "one of: system, normal, strong",
+        ),
         ("interface.contrast = true", "a text between quotes"),
         ("interface.text_size = 74", "from 75 to 200"),
         ("interface.text_size = 1.5", "a whole number"),
@@ -207,6 +210,9 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
 #[test]
 fn a_person_can_ask_for_a_strong_contrast() -> Outcome {
     let setup = Setup::new()?;
+    assert_eq!(setup.read().get(&CONTRAST), Contrast::System);
+    // What a person chose before there was "system" keeps its meaning.
+    setup.write(At::User, "interface.contrast = \"normal\"")?;
     assert_eq!(setup.read().get(&CONTRAST), Contrast::Normal);
     setup.files.set(Place::User, &CONTRAST, &Contrast::Strong)?;
     let settings = setup.read();

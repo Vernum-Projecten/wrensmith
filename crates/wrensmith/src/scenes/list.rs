@@ -359,28 +359,30 @@ impl ListDelegate for Rows {
         });
         let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
         Some(
-            ListItem::new(SharedString::from(scene.as_str().to_owned())).child(
-                h_flex()
-                    .flex_row_dir(cx)
-                    .w_full()
-                    .items_start()
-                    .gap_2()
-                    .child(
-                        Icon::new(IconName::Clapperboard)
-                            .small()
-                            .mt(rems(0.125))
-                            .flex_shrink_0(),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .text_normal()
-                            .child(text("name", name(scene)))
-                            .children(folder)
-                            .children(work),
-                    ),
-            ),
+            ListItem::new(SharedString::from(scene.as_str().to_owned()))
+                .edge_of_choice(self.selected == Some(index), cx)
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .w_full()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            Icon::new(IconName::Clapperboard)
+                                .small()
+                                .mt(rems(0.125))
+                                .flex_shrink_0(),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .text_normal()
+                                .child(text("name", name(scene)))
+                                .children(folder)
+                                .children(work),
+                        ),
+                ),
         )
     }
 

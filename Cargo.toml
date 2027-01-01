@@ -90,6 +90,8 @@ winapi-util = "0.1.11"
 url = "2.5.9"
 # It wipes what a person typed, which can be a password.
 zeroize = "1.9.2"
+# The version of GPUI, for its safe calls to the settings of Windows.
+windows = { version = "0.62.2", default-features = false, features = ["std"] }
 windows-registry = "0.101"
 windows-sys = "0.101.0"
 winsafe = { version = "0.0.29", features = ["user"] }

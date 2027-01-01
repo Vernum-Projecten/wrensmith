@@ -30,7 +30,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::preferences::{self, Name, Preferences};
-use crate::theme::{self, Contrast, TextSizes, scaled};
+use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
@@ -172,14 +172,15 @@ impl Render for SettingsWindow {
             .border_b_0()
             .pb_0();
         // The cards have the colour of the page in the themes with a strong contrast.
-        let card = match theme::look(cx).contrast {
-            Contrast::Normal => GroupBoxVariant::Fill,
-            Contrast::Strong => GroupBoxVariant::Outline,
+        let card = if theme::is_strong(cx) {
+            GroupBoxVariant::Outline
+        } else {
+            GroupBoxVariant::Fill
         };
         // A search can leave out the row above another one, and with it the need for a line.
         let search = self.state.read(cx).query(cx);
         let is_searching = !search.trim().is_empty();
-        let general = general::page(card, is_searching);
+        let general = general::page(card, is_searching, cx);
         let shortcuts = shortcuts::page(&self.names, &self.find, &search, cx);
         let programs = programs::page(card, &self.programs);
         let updates = updates::page(card, is_searching);

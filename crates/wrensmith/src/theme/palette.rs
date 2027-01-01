@@ -1,96 +1,115 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The colours of the four themes. This is the only file with colours in it.
+//! The colours of the four themes. Only this file and `chosen.rs` name colours.
 
+#[cfg(test)]
 use super::Contrast;
 
 /// The colours of one theme, by what they are for.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Palette {
+pub(super) struct Palette<'a> {
     pub(super) name: &'static str,
     pub(super) dark: bool,
-    pub(super) contrast: Contrast,
     /// Behind the panels, behind a whole page, and behind tabs that are not in front.
-    pub(super) window: &'static str,
+    pub(super) window: &'a str,
     /// Panels, menus and dialogs.
-    pub(super) panel: &'static str,
+    pub(super) panel: &'a str,
     /// The bars at the top and bottom, and the heads of tables.
-    pub(super) header: &'static str,
+    pub(super) header: &'a str,
     /// Where a person types or chooses.
-    pub(super) field: &'static str,
+    pub(super) field: &'a str,
     /// Behind choices that stand in one bar, of which one is chosen.
-    pub(super) segments: &'static str,
-    pub(super) editor: &'static str,
+    pub(super) segments: &'a str,
+    pub(super) editor: &'a str,
     /// The line with the cursor in the editor.
-    pub(super) editor_line: &'static str,
-    pub(super) button: &'static str,
-    pub(super) button_hover: &'static str,
-    pub(super) button_active: &'static str,
-    /// Behind the row or the item under the mouse.
-    pub(super) hover: &'static str,
-    pub(super) border: &'static str,
-    pub(super) text: &'static str,
-    pub(super) muted: &'static str,
+    pub(super) editor_line: &'a str,
+    pub(super) button: &'a str,
+    pub(super) button_hover: &'a str,
+    pub(super) button_active: &'a str,
+    pub(super) on_button: &'a str,
+    /// Behind a button that has no fill of its own, under the mouse and when it is on. It has the normal text.
+    pub(super) flat_hover: &'a str,
+    pub(super) flat_active: &'a str,
+    /// Behind the row under the mouse.
+    pub(super) hover: &'a str,
+    /// Behind the item of a menu that is chosen, and the text on it.
+    pub(super) item: &'a str,
+    pub(super) on_item: &'a str,
+    /// Behind the chosen page in a bar at the side, and its text.
+    pub(super) side_item: &'a str,
+    pub(super) on_side_item: &'a str,
+    /// Behind what stands out a little and has the normal text.
+    pub(super) fill: &'a str,
+    pub(super) border: &'a str,
+    pub(super) text: &'a str,
+    pub(super) muted: &'a str,
     /// The main action.
-    pub(super) action: &'static str,
-    pub(super) action_hover: &'static str,
-    pub(super) action_active: &'static str,
+    pub(super) action: &'a str,
+    pub(super) action_hover: &'a str,
+    pub(super) action_active: &'a str,
     /// What is on, checked or filled.
-    pub(super) accent: &'static str,
-    pub(super) on_accent: &'static str,
+    pub(super) accent: &'a str,
+    pub(super) on_accent: &'a str,
     /// Lines that show a value or the focus, such as a slider.
-    pub(super) mark: &'static str,
+    pub(super) mark: &'a str,
     /// Links, and words that belong to the selection.
-    pub(super) accent_text: &'static str,
-    pub(super) selection: &'static str,
+    pub(super) accent_text: &'a str,
+    pub(super) selection: &'a str,
+    /// Around a chosen row.
+    pub(super) selection_edge: &'a str,
     /// Behind selected text.
-    pub(super) text_selection: &'static str,
+    pub(super) text_selection: &'a str,
     /// A switch that is off.
-    pub(super) off: &'static str,
+    pub(super) off: &'a str,
     /// The part of a switch that moves.
-    pub(super) thumb: &'static str,
-    pub(super) scrollbar: &'static str,
-    pub(super) danger: &'static str,
-    pub(super) success: &'static str,
-    pub(super) warning: &'static str,
+    pub(super) thumb: &'a str,
+    pub(super) scrollbar: &'a str,
+    pub(super) danger: &'a str,
+    pub(super) success: &'a str,
+    pub(super) warning: &'a str,
     /// Text on a fill of `danger`, `success`, `warning` or `accent_text`.
-    pub(super) on_status: &'static str,
+    pub(super) on_status: &'a str,
     /// Over the window behind a dialog.
-    pub(super) overlay: &'static str,
-    pub(super) code: Code,
+    pub(super) overlay: &'a str,
+    pub(super) code: Code<'a>,
 }
 
 /// The colours of code.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Code {
-    pub(super) comment: &'static str,
-    pub(super) keyword: &'static str,
-    pub(super) type_name: &'static str,
-    pub(super) function: &'static str,
-    pub(super) number: &'static str,
-    pub(super) string: &'static str,
+pub(super) struct Code<'a> {
+    pub(super) comment: &'a str,
+    pub(super) keyword: &'a str,
+    pub(super) type_name: &'a str,
+    pub(super) function: &'a str,
+    pub(super) number: &'a str,
+    pub(super) string: &'a str,
 }
 
-impl Palette {
+impl Palette<'static> {
     /// Every palette of the app.
     #[cfg(test)]
-    pub(super) const ALL: [&'static Self; 4] = [&DARK, &LIGHT, &STRONG_DARK, &STRONG_LIGHT];
+    pub(super) const ALL: [(&'static Self, Contrast); 4] = [
+        (&DARK, Contrast::Normal),
+        (&LIGHT, Contrast::Normal),
+        (&STRONG_DARK, Contrast::Strong),
+        (&STRONG_LIGHT, Contrast::Strong),
+    ];
 
-    pub(super) fn of(dark: bool, contrast: Contrast) -> &'static Self {
-        match (dark, contrast) {
-            (true, Contrast::Normal) => &DARK,
-            (false, Contrast::Normal) => &LIGHT,
-            (true, Contrast::Strong) => &STRONG_DARK,
-            (false, Contrast::Strong) => &STRONG_LIGHT,
+    /// Returns the one for these choices.
+    pub(super) const fn of(dark: bool, is_strong: bool) -> &'static Self {
+        match (dark, is_strong) {
+            (true, false) => &DARK,
+            (false, false) => &LIGHT,
+            (true, true) => &STRONG_DARK,
+            (false, true) => &STRONG_LIGHT,
         }
     }
 }
 
-const DARK: Palette = Palette {
+const DARK: Palette<'static> = Palette {
     name: "Wrensmith Dark",
     dark: true,
-    contrast: Contrast::Normal,
     window: "#0a0a0a",
     panel: "#171717",
     header: "#202020",
@@ -101,7 +120,15 @@ const DARK: Palette = Palette {
     button: "#262626",
     button_hover: "#333333",
     button_active: "#404040",
+    on_button: "#f5f5f5",
+    flat_hover: "#333333",
+    flat_active: "#404040",
     hover: "#262626",
+    item: "#262626",
+    on_item: "#f5f5f5",
+    side_item: "#262626",
+    on_side_item: "#f5f5f5",
+    fill: "#262626",
     border: "#2e2e2e",
     text: "#f5f5f5",
     muted: "#a3a3a3",
@@ -113,6 +140,7 @@ const DARK: Palette = Palette {
     mark: "#3b82f6",
     accent_text: "#93c5fd",
     selection: "#1d3963",
+    selection_edge: "#1d3963",
     text_selection: "#1d3963",
     off: "#6b6b6b",
     thumb: "#ffffff",
@@ -132,10 +160,9 @@ const DARK: Palette = Palette {
     },
 };
 
-const LIGHT: Palette = Palette {
+const LIGHT: Palette<'static> = Palette {
     name: "Wrensmith Light",
     dark: false,
-    contrast: Contrast::Normal,
     window: "#e8e8e8",
     panel: "#ffffff",
     header: "#f3f3f3",
@@ -146,7 +173,15 @@ const LIGHT: Palette = Palette {
     button: "#ececec",
     button_hover: "#dddddd",
     button_active: "#d0d0d0",
+    on_button: "#171717",
+    flat_hover: "#dddddd",
+    flat_active: "#d0d0d0",
     hover: "#ececec",
+    item: "#ececec",
+    on_item: "#171717",
+    side_item: "#ececec",
+    on_side_item: "#171717",
+    fill: "#ececec",
     border: "#dbdbdb",
     text: "#171717",
     muted: "#525252",
@@ -158,6 +193,7 @@ const LIGHT: Palette = Palette {
     mark: "#2563eb",
     accent_text: "#1d4ed8",
     selection: "#d2e2fa",
+    selection_edge: "#d2e2fa",
     text_selection: "#bdd7fb",
     off: "#858585",
     thumb: "#ffffff",
@@ -177,10 +213,9 @@ const LIGHT: Palette = Palette {
     },
 };
 
-const STRONG_DARK: Palette = Palette {
+const STRONG_DARK: Palette<'static> = Palette {
     name: "Wrensmith Dark, strong contrast",
     dark: true,
-    contrast: Contrast::Strong,
     window: "#000000",
     panel: "#000000",
     header: "#000000",
@@ -191,7 +226,15 @@ const STRONG_DARK: Palette = Palette {
     button: "#1a1a1a",
     button_hover: "#333333",
     button_active: "#4d4d4d",
+    on_button: "#ffffff",
+    flat_hover: "#333333",
+    flat_active: "#4d4d4d",
     hover: "#363636",
+    item: "#363636",
+    on_item: "#ffffff",
+    side_item: "#1a1a1a",
+    on_side_item: "#ffffff",
+    fill: "#1a1a1a",
     border: "#b3b3b3",
     text: "#ffffff",
     muted: "#e0e0e0",
@@ -203,6 +246,7 @@ const STRONG_DARK: Palette = Palette {
     mark: "#ffff00",
     accent_text: "#bfdbfe",
     selection: "#1b3079",
+    selection_edge: "#b3b3b3",
     text_selection: "#1b3079",
     off: "#8c8c8c",
     thumb: "#000000",
@@ -222,10 +266,9 @@ const STRONG_DARK: Palette = Palette {
     },
 };
 
-const STRONG_LIGHT: Palette = Palette {
+const STRONG_LIGHT: Palette<'static> = Palette {
     name: "Wrensmith Light, strong contrast",
     dark: false,
-    contrast: Contrast::Strong,
     window: "#ffffff",
     panel: "#ffffff",
     header: "#ffffff",
@@ -236,7 +279,15 @@ const STRONG_LIGHT: Palette = Palette {
     button: "#f0f0f0",
     button_hover: "#e0e0e0",
     button_active: "#d0d0d0",
+    on_button: "#000000",
+    flat_hover: "#e0e0e0",
+    flat_active: "#d0d0d0",
     hover: "#d6d6d6",
+    item: "#d6d6d6",
+    on_item: "#000000",
+    side_item: "#f0f0f0",
+    on_side_item: "#000000",
+    fill: "#f0f0f0",
     border: "#4d4d4d",
     text: "#000000",
     muted: "#333333",
@@ -248,6 +299,7 @@ const STRONG_LIGHT: Palette = Palette {
     mark: "#1e3a8a",
     accent_text: "#1e3a8a",
     selection: "#d1e5fe",
+    selection_edge: "#4d4d4d",
     text_selection: "#d1e5fe",
     off: "#666666",
     thumb: "#ffffff",

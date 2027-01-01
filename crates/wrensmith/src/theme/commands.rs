@@ -5,7 +5,7 @@
 
 use gpui_kit::{Action, App, actions};
 
-use super::{Brightness, Contrast, InterfaceSize, Look, look};
+use super::{Brightness, Contrast, InterfaceSize, Look, is_strong, look};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Off, Place, State, WINDOW_CONTEXT};
 use crate::preferences;
@@ -39,11 +39,18 @@ pub(super) fn connect(cx: &mut App) {
     });
     on(cx, |_: &Light, look| look.brightness = Brightness::Light);
     on(cx, |_: &Dark, look| look.brightness = Brightness::Dark);
-    on(cx, |_: &StrongContrast, look| {
-        look.contrast = match look.contrast {
-            Contrast::Normal => Contrast::Strong,
-            Contrast::Strong => Contrast::Normal,
+    cx.on_action(|_: &StrongContrast, cx| {
+        // Also when the system turned it on.
+        let contrast = if is_strong(cx) {
+            Contrast::Normal
+        } else {
+            Contrast::Strong
         };
+        let chosen = Look {
+            contrast,
+            ..look(cx)
+        };
+        preferences::choose(chosen, cx);
     });
 }
 
@@ -72,7 +79,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
     let strong = Text::new("menu.view.strong_contrast");
     menus.item(Place(MenuName::View, 100, 10), strong, StrongContrast);
 
-    mark(menus, Look::default());
+    mark(menus, Look::default(), false);
 }
 
 /// Says why the size of the text can not change in this way.
@@ -88,8 +95,8 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     }
 }
 
-/// Shows the current look in the menu.
-pub(super) fn mark(menus: &mut Menus, look: Look) {
+/// Shows the current look in the menu. The contrast can be strong because the system has it.
+pub(super) fn mark(menus: &mut Menus, look: Look, is_strong: bool) {
     let checked = |checked| State {
         checked,
         ..State::default()
@@ -105,5 +112,5 @@ pub(super) fn mark(menus: &mut Menus, look: Look) {
     menus.mark(&FollowSystem, brightness(Brightness::System));
     menus.mark(&Light, brightness(Brightness::Light));
     menus.mark(&Dark, brightness(Brightness::Dark));
-    menus.mark(&StrongContrast, checked(look.contrast == Contrast::Strong));
+    menus.mark(&StrongContrast, checked(is_strong));
 }

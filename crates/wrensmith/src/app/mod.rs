@@ -62,6 +62,7 @@ pub fn run() {
             begun.hear_folders(&application);
             application.run(move |cx| {
                 start(cx);
+                theme::follow(cx);
                 add_panels(cx);
                 if let Some(folders) = &folders {
                     connect_tools(folders, Outside::usual(folders), cx);

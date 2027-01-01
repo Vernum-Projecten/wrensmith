@@ -255,7 +255,8 @@ impl Palette {
                                     cx,
                                 )
                                 .rounded(cx.theme().radius)
-                                .bg(cx.theme().list_active),
+                                .bg(cx.theme().list_active)
+                                .edge_of_choice(true, cx),
                         )
                     })
                     .child(

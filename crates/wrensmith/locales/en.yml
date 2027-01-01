@@ -313,15 +313,23 @@ editor_settings:
   # %{value} is what counts when nobody chose anything, such as Normal or Off.
   not_used: "This does not work in your settings file, so “%{value}” is used."
   use_usual: "Use “%{value}”"
-  "off": "Off"
   "on": "On"
   normal: "Normal"
   general: "General"
   theme: "Theme"
   # The theme or the language is the one of the system.
   follow_system: "Follow the system"
-  contrast: "Strong contrast"
+  # The contrast is the one of the system.
+  as_the_system: "As the system"
+  strong: "Strong"
+  contrast: "Contrast"
   contrast_what: "Goes with light and with dark"
+  # Below the name of that setting, when the colours are those of a contrast theme.
+  contrast_of_windows: "Windows has a contrast theme on, and the app uses its colours."
+  # Strong is the choice with that name.
+  contrast_unknown: "This desktop does not tell apps which contrast you chose. You can choose Strong here."
+  # Below the light and the dark theme.
+  themes_are_off: "These do nothing now, because Windows has a contrast theme on."
   text_size: "Text size"
   text_size_what: "Changes every panel"
   size_normal: "Normal, %{percent}%"

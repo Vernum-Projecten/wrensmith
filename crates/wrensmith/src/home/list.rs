@@ -485,6 +485,7 @@ impl ListDelegate for Rows {
             ))
             .px_4()
             .py_3()
+            .edge_of_choice(is_selected, cx)
             .when_some(folder, |this, folder| {
                 this.on_mouse_down(MouseButton::Right, move |event, window, cx| {
                     open_menu(&folder, event.position, window, cx);
