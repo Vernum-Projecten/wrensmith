@@ -533,7 +533,8 @@ has the reasons.
   itself whether it is there, gone, or on a disk that is not connected.
 - **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
   `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
-  `{{name}}`, `{{crate}}`, `{{bevy}}`, `{{rust}}` and `{{loader}}` are filled in. The game starts in
+  `{{name}}`, `{{crate}}`, `{{bevy}}`, `{{rust}}`, `{{loader}}` and `{{title}}` are filled in. The title is the
+  name of the game as people read it, and is also there as a text of Rust and of TOML. The game starts in
   `src/lib.rs`, which a phone can start too, and `src/main.rs` only calls it. Each starts with the scene
   `assets/scenes/first.bsn`. The title and picture of a template are texts
   and pictures of the app, found by the name of its folder.

@@ -361,6 +361,9 @@ The app opens with the start screen, without an account or a network. "New proje
 project" are the two decisions up to a build. Another project takes two as well: which
 folder, and trust. A folder with several games asks for one of them, which makes three.
 
+The name of a new project can be any text, such as "My Game". Below the field stands which folder the app makes
+from it. When the name has no letter and no digit, a field for the name of the folder comes below it.
+
 **The start screen** has two pages, Projects and Setup. When there is no room for their names, only the icons
 stand there, with a tooltip.
 

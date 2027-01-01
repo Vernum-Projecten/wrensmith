@@ -232,7 +232,11 @@ folder. It left open what happens when the files change afterwards.
     a whole project or none. The mark that lets the app remove such a folder after a crash goes last,
     after the new name. A crash in that last moment leaves one small file in a whole project, and its
     text says that you can delete it.
-17. A name follows `cargo new`, and has to work on all three systems.
+17. The name of a game can be any text. The folder and the package get a name that the app makes from it with
+    the crate `deunicode`: "Zoë's Farm" goes into `zoes-farm`. That name follows `cargo new`, and has to work on
+    all three systems. When the name of the game has no letter and no digit, the app asks for one for the
+    folder. The name of the game stands in `Cargo.toml` under `[package.metadata.wrensmith]`, a table that Cargo
+    leaves to other tools, and in the title of the window of the game.
 18. The version of Bevy stands in one place in our code. The templates and the check of an opened
     project both take it from there. A new project gets no `Cargo.lock`, so its first build takes
     the newest versions that fit. The run at night builds every template and finds one that broke.

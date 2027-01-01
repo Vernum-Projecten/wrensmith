@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "{{rust}}"
 publish = false
 
+# The name of the game, as people read it.
+[package.metadata.wrensmith]
+name = {{title in TOML}}
+
 [lib]
 name = "{{crate}}"
 

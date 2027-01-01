@@ -71,6 +71,17 @@ impl Manifest {
         self.package()?.get("name")?.as_str()
     }
 
+    /// Returns what people call the game, when Wrensmith or a person wrote it down.
+    ///
+    /// Cargo leaves this table to other tools.
+    /// <https://doc.rust-lang.org/cargo/reference/manifest.html#the-metadata-table>
+    pub(super) fn title(&self) -> Option<&str> {
+        let metadata = self.package()?.get("metadata")?.as_table_like()?;
+        let ours = metadata.get("wrensmith")?.as_table_like()?;
+        let title = ours.get("name")?.as_str()?.trim();
+        (!title.is_empty()).then_some(title)
+    }
+
     pub(super) fn is_workspace(&self) -> bool {
         self.table("workspace").is_some()
     }

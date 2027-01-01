@@ -2884,6 +2884,20 @@ Read on 2026-12-30.
   "Settings" in the menu of the app, people expect Command and comma, and options of one document go
   in another menu.
 
+## Names of games and packages
+
+Read on 2027-01-01.
+
+- Cargo allows letters, digits, `-` and `_` in the name of a package, and `cargo new` wants a name that Rust can use for
+  a crate. [Source](https://doc.rust-lang.org/cargo/reference/manifest.html#the-name-field)
+- Cargo ignores the table `package.metadata` and leaves it to other tools.
+  [Source](https://doc.rust-lang.org/cargo/reference/manifest.html#the-metadata-table)
+- Windows keeps `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9` and `LPT1` to `LPT9`, also with ¹, ² or ³ as the digit.
+  [Source](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)
+- `deunicode` 1.6.2 (BSD-3-Clause) writes any text with the letters of ASCII: "Æneid" becomes "AEneid". It reads Japanese signs the
+  Chinese way. [Source](https://docs.rs/deunicode/1.6.2/deunicode/)
+- `heck`, which is in our tree, only divides a name into words. It keeps letters that Rust does not have.
+
 ## Games for the web, phones and headsets
 
 Read on 31 December 2026 for [ADR 0052](adr/0052-games-for-web-and-phones.md), in the source of Bevy 0.20.1 and on the pages named here.

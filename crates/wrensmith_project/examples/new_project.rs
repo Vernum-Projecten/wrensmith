@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let templates = templates()?;
     let template = templates.iter().find(|one| one.id() == "empty-3d");
     NewProject {
+        title: "Played",
         name: ProjectName::new("played")?,
         parent: &parent,
         template: template.ok_or("no template")?,

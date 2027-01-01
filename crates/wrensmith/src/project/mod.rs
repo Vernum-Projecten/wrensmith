@@ -258,7 +258,7 @@ impl Project {
     /// Returns the name of the game, or else of the folder.
     pub(crate) fn name(&self) -> SharedString {
         match &self.game {
-            Some(game) => game.name.to_string().into(),
+            Some(game) => game.title.to_string().into(),
             None => folder_name(&self.root),
         }
     }

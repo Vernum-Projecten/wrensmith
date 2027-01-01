@@ -40,7 +40,7 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     let desk = new_desk();
     start(&desk, cx);
     click("new-project", cx);
-    wait_words(&shown(&desk, &desk.games()), cx);
+    wait_words("The folder is my-game", cx);
     click("create", cx);
     let window = wait_id("project", cx);
     let folder = desk.games().join("my-game");
@@ -58,12 +58,12 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     assert!(has_repository);
     // The app agrees to the repository that it made itself.
     act(window, "wrensmith::CloseProject", cx);
-    wait_words(&format!("my-game, {}", shown(&desk, &folder)), cx);
+    wait_words(&format!("My Game, {}", shown(&desk, &folder)), cx);
     open_folder(&folder, cx);
     let window = wait_work("The build failed", cx);
     let has_note = look(window, cx, |window| !window.find_all("note-git").is_empty());
     assert_eq!(has_note, Some(false));
-    assert!(file_menu(cx).contains(&"my-game".to_owned()));
+    assert!(file_menu(cx).contains(&"My Game".to_owned()));
 }
 
 #[gpui_kit::test]

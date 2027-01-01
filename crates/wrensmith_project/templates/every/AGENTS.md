@@ -1,4 +1,4 @@
-# {{name}}
+# {{title}}
 
 A game in Rust, made with [Bevy](https://bevy.org) {{bevy}}.
 
@@ -17,6 +17,8 @@ A game in Rust, made with [Bevy](https://bevy.org) {{bevy}}.
 - `assets/scenes/first.bsn` is the scene that the game opens with. The Wrensmith editor changes these
   files, and `wrensmith_loader` reads them in the game. Components of the game need
   `#[derive(Component, Reflect, Default)]` and `#[reflect(Component, Default)]` to stand in one.
+- The name of the game stands in `src/lib.rs`, as the title of its window, and in `Cargo.toml` under
+  `[package.metadata.wrensmith]`, for the Wrensmith editor.
 - `wrensmith.toml` holds settings of the Wrensmith editor. Leave the `id` in it as it is.
 
 ## Working on it

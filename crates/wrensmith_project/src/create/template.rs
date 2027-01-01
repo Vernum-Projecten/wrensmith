@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use toml_edit::{DocumentMut, Item};
+use toml_edit::{DocumentMut, Item, Value};
 
 use super::ProjectName;
 use crate::bevy;
@@ -126,9 +126,10 @@ impl Template {
         self.kind
     }
 
-    /// Returns the files of a project with this name, by their path in it.
+    /// Returns the files of a project, by their path in it. People know the game by its title.
     pub(super) fn files(
         &self,
+        title: &str,
         name: &ProjectName,
         loader: &LoaderSource,
     ) -> Vec<(&'static str, Cow<'static, [u8]>)> {
@@ -138,6 +139,10 @@ impl Template {
             ("{{bevy}}", bevy::SUPPORTED.to_string()),
             ("{{rust}}", bevy::RUST.to_string()),
             ("{{loader}}", loader.value().to_string()),
+            // These come last, because a person can write one of the words above in a title.
+            ("{{title}}", title.to_owned()),
+            ("{{title in Rust}}", format!("{title:?}")),
+            ("{{title in TOML}}", Value::from(title).to_string()),
         ];
         let fill = |bytes: &'static [u8]| match str::from_utf8(bytes) {
             Ok(text) if words.iter().any(|(word, _)| text.contains(word)) => {

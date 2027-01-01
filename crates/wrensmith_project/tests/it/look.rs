@@ -85,6 +85,7 @@ fn a_game_with_the_supported_bevy_is_found() -> Outcome {
     let locked = lock(&[("bevy", "0.20.1", Some(CRATES_IO)), ("game", "0.1.0", None)]);
     let game = with_bevy("[dependencies]\nbevy = \"0.20\"", Some(&locked))?;
     assert_eq!(game.name, "game");
+    assert_eq!(game.title, "game");
     assert_eq!(game.programs, ["game"]);
     assert_eq!(game.default_program, Some("game".into()));
     assert_eq!(game.bevy.extent, Extent::Whole);

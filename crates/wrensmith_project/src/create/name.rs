@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use deunicode::deunicode_with_tofu;
+
 /// The most characters of a name. A path on Windows has room for 260 in all, and the files that
 /// Cargo makes have the name in them twice.
 const LONGEST: usize = 64;
@@ -33,14 +35,14 @@ const TAKEN: [&str; 11] = [
     "wrensmith_loader",
 ];
 
-/// The name of a new project, which is also the name of its folder, its package and its program.
+/// The name of the folder of a new project, its package and its program. People read the name of the
+/// game, which can be any text.
 ///
 /// ```
 /// use wrensmith_project::create::{NameError, ProjectName};
 ///
-/// assert_eq!(ProjectName::new("my-island")?.as_str(), "my-island");
 /// assert_eq!(ProjectName::new("My Island"), Err(NameError::Sign(' ')));
-/// assert_eq!(ProjectName::suggested("My Island").as_deref(), Some("my-island"));
+/// assert_eq!(ProjectName::suggested("My Island"), Some(ProjectName::new("my-island")?));
 /// # Ok::<(), NameError>(())
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -122,27 +124,31 @@ impl ProjectName {
         in_code(&self.0)
     }
 
-    /// Turns what somebody typed into a name that can be used, or nothing when no part of it can.
+    /// Makes a name out of what people call the game, or nothing when it has no letter and no digit.
+    ///
+    /// Rust has only letters from a to z in the name of a crate, so others are written with those.
     #[must_use]
-    pub fn suggested(text: &str) -> Option<String> {
+    pub fn suggested(game: &str) -> Option<Self> {
         let mut name = String::new();
-        for sign in text.chars() {
+        for sign in deunicode_with_tofu(game, " ").chars() {
             if sign.is_ascii_alphanumeric() || sign == '_' {
                 name.push(sign.to_ascii_lowercase());
-            } else if !name.is_empty() && !name.ends_with('-') {
+            } else if sign != '\'' && !name.is_empty() && !name.ends_with('-') {
                 name.push('-');
             }
         }
-        let name = name.trim_start_matches(|sign: char| !sign.is_ascii_alphabetic());
-        let name: String = name.chars().take(LONGEST).collect();
-        let name = name.trim_end_matches('-');
-        match Self::new(name) {
-            Ok(Self(name)) => Some(name),
-            Err(NameError::WordOfRust | NameError::Taken | NameError::KeptByWindows) => {
-                Some(format!("{name}-game"))
-            }
-            Err(_) => None,
-        }
+        let name = name.trim_matches(['-', '_']);
+        let before = if name.starts_with(|sign: char| sign.is_ascii_digit()) {
+            "game-"
+        } else {
+            ""
+        };
+        let name: String = before.chars().chain(name.chars()).take(LONGEST).collect();
+        let name = name.trim_end_matches(['-', '_']);
+        // A word that is taken is free with another one behind it.
+        Self::new(name)
+            .or_else(|_| Self::new(&format!("{name}-game")))
+            .ok()
     }
 
     /// Returns the name as text.

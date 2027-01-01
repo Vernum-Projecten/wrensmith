@@ -498,7 +498,7 @@ impl Opening {
                 let last = looked
                     .games
                     .iter()
-                    .position(|game| Some(game.name.raw()) == last.as_ref());
+                    .position(|game| Some(game.title.raw()) == last.as_ref());
                 if let Some(last) = last {
                     self.ask(number, looked, last, cx);
                 } else if looked.games.len() > 1 {
@@ -610,7 +610,7 @@ impl Opening {
         let into = request.as_ref().and_then(|request| request.into.clone());
         let only_git = request.as_ref().is_some_and(|request| request.only_git);
         let wants_git = request.is_some_and(|request| request.wants_git);
-        let (root, name) = (found.root.clone(), found.game.name.raw().clone());
+        let (root, name) = (found.root.clone(), found.game.title.raw().clone());
         match into {
             Some(project) => {
                 // Fails when the window closed while the person read the question.
@@ -743,7 +743,7 @@ fn game_words(game: &Game) -> (SharedString, SharedString) {
         .parent()
         .unwrap_or_else(|| Path::new(""));
     (
-        game.name.to_string().into(),
+        game.title.to_string().into(),
         projects::words::folder(folder, None),
     )
 }

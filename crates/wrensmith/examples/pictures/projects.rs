@@ -376,13 +376,10 @@ fn new_project(to: &Path) -> Made {
     let window = scene.window().ok_or("no window")?;
     scene.cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        for key in ["end", "space"] {
-            window.press(key, cx);
-        }
-        window.input("x", cx);
+        window.input("?!", cx);
     })?;
     scene.cx.run_until_parked();
-    scene.draw("new-wrong-name", to)
+    scene.draw("new-folder-name", to)
 }
 
 fn refusals(to: &Path) -> Made {

@@ -16,6 +16,7 @@ fn the_first_scene_of_each_template_is_whole_in_the_view() -> Outcome {
     for template in templates()? {
         let around = tempfile::tempdir()?;
         let made = NewProject {
+            title: "Island",
             name: ProjectName::new("island")?,
             parent: around.path(),
             template: &template,

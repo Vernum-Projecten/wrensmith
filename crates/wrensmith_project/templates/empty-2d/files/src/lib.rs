@@ -4,7 +4,13 @@ use bevy::prelude::*;
 #[bevy_main]
 pub fn main() {
     App::new()
-        .add_plugins(DefaultPlugins)
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: {{title in Rust}}.into(),
+                ..default()
+            }),
+            ..default()
+        }))
         .add_plugins(wrensmith_loader::BsnPlugin)
         .add_systems(Startup, first_scene)
         .run();

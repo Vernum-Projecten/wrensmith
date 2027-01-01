@@ -6,9 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::ProjectName;
 use super::place::{self, PlaceProblem};
 use super::template::{INSTRUCTIONS, Template};
-use super::{NameError, ProjectName};
 use crate::loader::LoaderSource;
 use crate::save::{Access, SaveError, move_folder, save};
 use crate::trust::id::{self, ProjectId};
@@ -34,7 +34,9 @@ const LEFT_BEHIND: Duration = Duration::from_hours(1);
 /// What the user chose for a new project.
 #[derive(Clone, Debug)]
 pub struct NewProject<'a> {
-    /// The name of the project and of its folder.
+    /// What people call the game. It can be any text.
+    pub title: &'a str,
+    /// The name of its folder and its package.
     pub name: ProjectName,
     /// The folder that the project goes into. It is made when it is missing.
     pub parent: &'a Path,
@@ -62,9 +64,6 @@ impl Created {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CreateError {
-    /// The name cannot be used.
-    #[error(transparent)]
-    Name(#[from] NameError),
     /// The folder cannot be used.
     #[error(transparent)]
     Place(#[from] PlaceProblem),
@@ -149,7 +148,7 @@ impl NewProject<'_> {
 
     fn write(&self, folder: &Path, id: &ProjectId, loader: &LoaderSource) -> io::Result<()> {
         let settings = id.new_file().into_bytes().into();
-        let mut files = self.template.files(&self.name, loader);
+        let mut files = self.template.files(self.title, &self.name, loader);
         files.push((id::FILE, settings));
         for (path, bytes) in files {
             if path == INSTRUCTIONS && !self.instructions_for_ai {
@@ -250,6 +249,7 @@ mod tests {
         let around = tempfile::tempdir()?;
         let templates = templates()?;
         let new = NewProject {
+            title: "Game",
             name: ProjectName::new("game")?,
             parent: around.path(),
             template: templates.first().ok_or("no template")?,

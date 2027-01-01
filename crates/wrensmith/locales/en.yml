@@ -695,7 +695,10 @@ new_project:
   choose: "Choose…"
   git: "Start a Git repository"
   instructions: "Add instructions for AI tools"
-  place: "The project goes into %{folder}"
+  # Below the name of the game. The folder gets its name from it.
+  folder_is: "The folder is %{folder}"
+  # A field that is there only when the name of the game has no letter and no digit.
+  folder_name: "Name of the folder"
   # The tip of the button while Wrensmith works on it.
   is_making: "Wrensmith makes your project now."
   what: "A normal Rust project with Bevy %{version}. It also runs without Wrensmith, with cargo run in a terminal."
@@ -704,13 +707,7 @@ new_project:
   no_templates: "Wrensmith cannot make a project, because its own files are damaged. Install it again."
   problem:
     empty: "Give the project a name."
-    sign: "The name cannot have “%{sign}”. Use the letters a to z, digits, - and _."
-    space: "The name cannot have a space. Use - or _ in its place."
-    start: "The name has to begin with a letter."
-    too_long: "The name can have at most 64 signs."
-    word_of_rust: "This is a word of the Rust language. Choose another name."
-    taken_name: "Rust, Cargo, Bevy or Wrensmith uses this name. Choose another one."
-    windows: "Windows keeps this name for itself. Choose another one, so that the project opens on every system."
+    folder_name: "The folder needs a name too, with letters or digits."
     not_absolute: "Write the whole path of the folder, from the start of the disk."
     taken: "There is something with this name in the folder already. Choose another name or folder."
     not_a_folder: "This is a file. Choose a folder."

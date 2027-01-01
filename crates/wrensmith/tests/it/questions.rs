@@ -350,13 +350,13 @@ fn a_new_project_that_was_not_opened_is_in_the_list(cx: &mut TestAppContext) {
     write(&settings, "[env]\nA = \"1\"\n").unwrap();
     start(&desk, cx);
     click("new-project", cx);
-    wait_words(&shown(&desk, &desk.games()), cx);
+    wait_words("The folder is my-game", cx);
     click("create", cx);
     wait_id("trust", cx);
     click("cancel", cx);
-    wait_words("my-game, ", cx);
+    wait_words("My Game, ", cx);
     click("new-project", cx);
-    wait_words("my-game-2", cx);
+    wait_words("The folder is my-game-2", cx);
     wait_for("the button", cx, |window| {
         window
             .try_find("create")
