@@ -65,16 +65,21 @@ pub(crate) fn engine() -> App {
     let mut app = plugins::app(graphics, nowhere, Files::default());
     app.finish();
     app.cleanup();
-    // Bevy loads its own shaders on other threads, and each one that arrives asks for a picture.
+    settle(&mut app);
+    app
+}
+
+/// Works until nothing comes any more. Bevy loads its own shaders on other threads, also for the first camera of a
+/// scene, and each one that arrives asks for a picture.
+pub(crate) fn settle(app: &mut App) {
     let (began, mut quiet) = (Instant::now(), Instant::now());
     while quiet.elapsed() < Duration::from_millis(300) && began.elapsed() < Duration::from_secs(30)
     {
-        if round(&mut app) {
+        if round(app) {
             quiet = Instant::now();
         }
         thread::sleep(Duration::from_millis(2));
     }
-    app
 }
 
 /// Lets the engine work once, and says whether it wants to draw.

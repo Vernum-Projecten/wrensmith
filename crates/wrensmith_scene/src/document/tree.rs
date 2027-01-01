@@ -375,6 +375,22 @@ impl Tree {
         all
     }
 
+    /// Puts things in an order in which each comes before those behind it in the same list.
+    pub(crate) fn by_place(&self, things: Vec<ThingId>) -> Vec<ThingId> {
+        let asked: std::collections::BTreeSet<ThingId> = things.iter().copied().collect();
+        let mut ordered = Vec::with_capacity(things.len());
+        for first in things {
+            let before = |id: ThingId| self.things.get(&id)?.before.filter(|id| asked.contains(id));
+            if before(first).is_none() {
+                // The first of a row. Those right behind it follow.
+                let after =
+                    |id: &ThingId| self.things.get(id)?.after.filter(|id| asked.contains(id));
+                ordered.extend(std::iter::successors(Some(first), after));
+            }
+        }
+        ordered
+    }
+
     /// Returns how many bytes the file has.
     pub(crate) fn length(&self) -> usize {
         let mark = if self.mark { MARK.len_utf8() } else { 0 };

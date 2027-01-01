@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
     Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point,
-    ReadView, UnsavedEdits, ViewSize,
+    Question, ReadView, UnsavedEdits, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -249,7 +249,10 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
     let around = tempfile::tempdir()?;
     let door = Door::open(&Folders::inside(around.path(), Build::Release))?;
     process.invite(&door)?;
-    let engine = door.wait(&expected(), LONG)?;
+    let engine = door.wait(&expected(), LONG).map_err(|error| {
+        let (log, ended) = process.last_words();
+        format!("{error}. The process ended: {ended:?}, with {log:#?}")
+    })?;
     Ok(Running {
         engine,
         process,
@@ -297,6 +300,10 @@ impl Running {
     }
 
     /// Loads a scene that has to load.
+    pub(crate) fn ask<Q: Question>(&self, question: Q) -> Result<Q::Answer, AskError> {
+        self.engine.ask(question, LONG).wait()
+    }
+
     pub(crate) fn load(&self, path: &str) -> Outcome<Loaded> {
         self.explain(&format!("load {path}"), self.try_load(path))
     }
