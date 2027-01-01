@@ -87,6 +87,14 @@ impl Stamp {
         self.number != 0 && self == before
     }
 
+    /// Says whether this is still the same file with the same content, as far as the system tells without reading.
+    ///
+    /// Another name, other rights and a mark of the system do not count, unlike in [`Stamp::is_unchanged_since`].
+    #[must_use]
+    pub fn is_same_file_as(&self, before: &Self) -> bool {
+        (self.number, self.size, self.modified) == (before.number, before.size, before.modified)
+    }
+
     /// Says whether a later change of the file would show in the stamp.
     ///
     /// A change in the same moment as the last one does not. Git has the same problem:
@@ -190,6 +198,24 @@ mod tests {
         assert!(stamp(7).is_unchanged_since(&stamp(7)));
         assert!(!stamp(7).is_unchanged_since(&stamp(8)));
         assert!(!stamp(0).is_unchanged_since(&stamp(0)));
+    }
+
+    #[test]
+    fn a_file_stays_the_same_with_another_name_and_not_with_other_bytes() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let path = folder.path().join("app");
+        let stamp =
+            |path: &Path| Ok::<_, std::io::Error>(Stamp::at(path, &path.symlink_metadata()?));
+        std::fs::write(&path, "one")?;
+        let before = stamp(&path)?;
+        let moved = folder.path().join("moved");
+        std::fs::rename(&path, &moved)?;
+        assert!(stamp(&moved)?.is_same_file_as(&before));
+        std::fs::write(&path, "two")?;
+        assert!(!stamp(&path)?.is_same_file_as(&before));
+        std::fs::write(&moved, "more")?;
+        assert!(!stamp(&moved)?.is_same_file_as(&before));
+        Ok(())
     }
 
     #[test]

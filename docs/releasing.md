@@ -150,52 +150,17 @@ auto_updates true
 
 ## A new compiler for DirectX 12
 
-We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has releases of its own, such as `dxc-1.10.2611-1`, and
-the app and the website do not see them. **There is none, and nobody pushes such a tag:** the owner wants only versions of Wrensmith among the
-tags, so issue 276 moves this build into the release of the app, and changes this part. Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
-
-The owner set these three on 31 December 2026. They go away with that change:
-
-1. The ruleset "compiler tags stay" for `refs/tags/dxc-*`: nobody can move or remove such a tag, and it needs a signature.
-2. The ruleset "compiler tags are made by the owner" for the same tags has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
-   who may bypass a ruleset may bypass all of its rules, and the first one is for everybody.
-3. The environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
-
-The workflow refuses a tag while that environment is missing or open for more. A tag on another commit brings its own workflow without
-that check, so the rulesets come first. They do not stop a workflow on a branch, which can publish too. Only who can write to the
-repository can do that, and today that is the owner.
-
-For each new version:
+`windows-download.yml` builds `dxcompiler.dll` from its source for each release, and the installer brings it along
+([ADR 0040](adr/0040-directx-compiler.md)). A release needs no step for it. Look for a new version when wgpu or Bevy goes up, or when its makers
+repair something that we need:
 
 1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
-   Put its commit, with the full hash, in `.github/workflows/directx-compiler-build.yml`. The version goes in
-   `packaging/windows/compiler/version.inc`. Its last number starts at 1 and goes up when we build the same version again.
+   Put its commit, with the full hash, in `.github/workflows/windows-download.yml`. The version goes in
+   `packaging/windows/compiler/version.inc`. Its last number starts at 1, and goes up when we build the same version in another way.
 2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
-3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
-   takes less than an hour. It looks at the version, who signed it and `main` before it builds. When two computers made the same file and all tests of
-   the engine pass with it, it waits for an approval, and then publishes.
-
-   ```sh
-   git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1
-   ```
-
-   Started by hand on a branch, the same workflow builds and tests, and publishes nothing.
-4. Check the file from the release, and keep the hash that the last command prints:
-
-   ```sh
-   commit="$(git rev-parse 'dxc-1.10.2611-1^{commit}')"
-   git fetch origin main && git merge-base --is-ancestor "$commit" origin/main && echo "main has $commit"
-   gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith \
-     --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml \
-     --source-ref refs/tags/dxc-1.10.2611-1 --source-digest "$commit"
-   shasum -a 256 dxcompiler.dll
-   ```
-
-   The first answer has to be there. Without it, the file can come from a commit that nobody looked at.
-
-A run that stops halfway can leave a draft. Delete that on the page of the releases, and run the workflow of the tag again. A release that is
-published cannot be changed, and its tag never comes back, so a repair gets the next number.
+3. Take the same version of Microsoft in `.github/workflows/ci.yml`, with its hash.
+4. Start the workflow "Windows download" by hand on the branch. It builds, tests the engine with the new file, and tries the installer. It publishes nothing.
 
 ## After 60 days of rest
 

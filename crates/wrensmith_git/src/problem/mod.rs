@@ -40,6 +40,11 @@ impl GitError {
         }
     }
 
+    /// Says whether a command said something that tells what the problem was.
+    pub(crate) fn is_known(done: &Done) -> bool {
+        !matches!(reader::read(done), Problem::Other)
+    }
+
     /// Finds the problem in what a command said.
     pub(crate) fn after(done: Done) -> Self {
         Self::with_words(reader::read(&done), done.words)
@@ -118,6 +123,7 @@ impl From<StartError> for GitError {
             StartError::Find(_) => Problem::NoGit,
             StartError::Git(NotForGit::Ended(ended)) => Problem::AskAboutTrust(ended),
             StartError::Git(_) => Problem::AskAboutTrust(TrustEnded::GitChanged),
+            StartError::Stopped => Problem::Stopped,
             other => Problem::DidNotStart(other),
         }
         .into()

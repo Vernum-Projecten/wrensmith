@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The app helps itself: it is its own guard, and on macOS it becomes each program.
+//! The app helps itself: it is its own guard, and on macOS and Linux it becomes each program.
 
 use wrensmith_process::StartError;
 
@@ -34,13 +34,17 @@ fn forgets() -> Answer {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-mod on_macos {
+#[cfg(unix)]
+mod on_unix {
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
-    use wrensmith_process::{Ended, Programs, StartError, Word};
+    use wrensmith_process::{Ended, Programs, StartError};
 
     use crate::support::{Answer, App, HELPER, LONG, all_said};
+
+    /// Plays a guard that does nothing, and ends with the test.
+    const WAITS_FOR_THE_APP: &str = "while kill -0 $PPID; do sleep 1; done 2>/dev/null";
 
     /// Opens an app whose file is a copy that a test may move and change.
     fn with_a_file(app: &App) -> Result<(PathBuf, Programs), Box<dyn std::error::Error>> {
@@ -65,6 +69,7 @@ mod on_macos {
     }
 
     /// macOS takes such variables away from an app that is signed for others.
+    #[cfg(target_os = "macos")]
     #[test]
     #[expect(
         clippy::disallowed_types,
@@ -82,8 +87,11 @@ mod on_macos {
         let programs = open(&app, &file)?;
         let start = app
             .start(HELPER)?
-            .argument(Word::fixed("environment"))
-            .set("DYLD_FALLBACK_LIBRARY_PATH", Word::fixed("/no/such/folder"));
+            .argument(wrensmith_process::Word::fixed("environment"))
+            .set(
+                "DYLD_FALLBACK_LIBRARY_PATH",
+                wrensmith_process::Word::fixed("/no/such/folder"),
+            );
         let said = all_said(&programs.start(start)?);
         assert!(
             said.contains("DYLD_FALLBACK_LIBRARY_PATH=/no/such/folder\0"),
@@ -105,6 +113,7 @@ mod on_macos {
         Ok(())
     }
 
+    /// Linux can still start the file that is gone, because the app has it open.
     #[test]
     fn an_app_that_is_moved_still_starts_programs_and_one_that_is_gone_says_so() -> Answer {
         let app = App::new()?;
@@ -115,7 +124,7 @@ mod on_macos {
         std::fs::rename(&file, &there)?;
         assert!(starts(&app, &programs)?);
         std::fs::remove_file(&there)?;
-        assert!(!starts(&app, &programs)?);
+        assert_eq!(starts(&app, &programs)?, !cfg!(target_os = "macos"));
         Ok(())
     }
 
@@ -141,17 +150,85 @@ mod on_macos {
     #[test]
     fn an_app_that_hangs_does_not_hold_up_the_start_for_ever() -> Answer {
         let app = App::new()?;
-        let file = app.program("Wrensmith", "exec sleep 1000")?;
-        let programs = open(&app, &file)?;
-        let begin = std::time::Instant::now();
+        let mut setup = app.setup();
+        // Only the start hangs. A guard that hangs would stay behind after the test.
+        let hangs = "[ \"$1\" = --wrensmith-becomes-program ] && exec sleep 1000";
+        setup.app = app.program("Wrensmith", &format!("{hangs}\n{WAITS_FOR_THE_APP}"))?;
+        setup.start_limit = Duration::from_secs(1);
+        let programs = Programs::open(setup)?;
         let started = programs.start(app.start("/usr/bin/true")?);
         assert!(
-            matches!(&started, Err(StartError::DidNotStart { error, .. })
-                if error.to_string().contains("in time")),
+            matches!(&started, Err(StartError::NoAnswer(program)) if program.ends_with("true")),
             "{started:?}"
         );
-        // It took four times the limit of one start, which is 30 seconds.
-        assert!(begin.elapsed() < std::time::Duration::from_secs(150));
+        Ok(())
+    }
+
+    /// A guard against malware can look at the app for long, also right after a start in vain.
+    #[test]
+    fn a_slow_start_after_one_in_vain_gets_all_the_time() -> Answer {
+        let app = App::new()?;
+        let hangs = app.path("hangs").display().to_string();
+        let mut setup = app.setup();
+        setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
+        // The guard can still begin when the file is there, and one that hangs would stay behind after the test.
+        let is_a_start = "[ \"$1\" = --wrensmith-becomes-program ]";
+        let text = std::fs::read_to_string(&setup.app)?;
+        std::fs::write(
+            &setup.app,
+            text.replacen(
+                '\n',
+                &format!("\n{is_a_start} && [ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
+                1,
+            ),
+        )?;
+        setup.asks_the_system = false;
+        setup.start_limit = Duration::from_secs(15);
+        let programs = Programs::open(setup)?;
+        std::fs::write(&hangs, "")?;
+        let started = programs.start(app.start("/usr/bin/true")?);
+        assert!(
+            matches!(started, Err(StartError::NoAnswer(_))),
+            "{started:?}"
+        );
+        std::fs::remove_file(&hangs)?;
+        assert!(starts(&app, &programs)?);
+        Ok(())
+    }
+
+    /// Nobody has to wait for the limit.
+    #[test]
+    fn a_start_that_hangs_can_be_stopped() -> Answer {
+        let app = App::new()?;
+        let mut setup = app.setup();
+        setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
+        setup.asks_the_system = false;
+        let programs = Programs::open(setup)?;
+        let ran = app.path("ran");
+        let slow = app.program(
+            "slow",
+            &format!("echo $$ > '{}'; exec sleep 60", ran.display()),
+        )?;
+        let file = app.path("Wrensmith");
+        let text = std::fs::read_to_string(&file)?;
+        std::fs::write(&file, text.replacen('\n', "\nsleep 5\n", 1))?;
+        let begin = Instant::now();
+        let goes_on = || begin.elapsed() < Duration::from_secs(1);
+        let started = programs.start_while(app.start(&slow)?, &goes_on);
+        assert!(matches!(started, Err(StartError::Stopped)), "{started:?}");
+        assert!(
+            begin.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            begin.elapsed()
+        );
+        // What comes too late is ended at once, also when the app stays.
+        std::thread::sleep(Duration::from_secs(9).saturating_sub(begin.elapsed()));
+        let id = std::fs::read_to_string(&ran).unwrap_or_default();
+        assert!(
+            id.is_empty() || crate::killed::signal("-0", id.trim()).is_err(),
+            "{id}"
+        );
+        programs.end_all(LONG)?;
         Ok(())
     }
 

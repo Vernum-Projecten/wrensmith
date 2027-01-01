@@ -33,7 +33,8 @@ Wrensmith uses the fastest way that is safe for each kind of change:
 4. The replacement of code can be turned off per project, and the first version works
    without it.
 5. Projects made by Wrensmith get Bevy's settings for fast development builds.
-   They keep the game's systems in the crate where replacing works.
+   The game stands in a library, because a phone starts it that way ([ADR 0046](0046-engine-with-the-game.md)). Replacing
+   code waits until Subsecond can do that in a library beside the program. Version 0.7.10 cannot.
 6. An agent uses the same ways. The proof of a task always comes from a normal build.
 
 ## Consequences

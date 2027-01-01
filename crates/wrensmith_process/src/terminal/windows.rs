@@ -53,7 +53,7 @@ pub(crate) fn open(
     let options = command::options(blueprint, is_batch, of_the_app)?;
     let poller = Arc::new(Poller::new().map_err(StartError::NoTerminal)?);
     // The app may have been started without it, and the program would inherit that.
-    wrensmith_console::hear_control_c().map_err(StartError::NoTerminal)?;
+    wrensmith_windows::hear_control_c().map_err(StartError::NoTerminal)?;
     #[expect(
         clippy::disallowed_methods,
         reason = "this is the one place that starts programs in a terminal"

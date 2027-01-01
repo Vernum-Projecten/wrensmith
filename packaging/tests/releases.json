@@ -117,14 +117,5 @@
     "html_url": "https://github.com/Vernum-Projecten/wrensmith/releases/tag/nightly",
     "body": null,
     "assets": []
-  },
-  {
-    "tag_name": "dxc-1.10.2611-1",
-    "draft": false,
-    "prerelease": false,
-    "published_at": "2027-03-02T00:00:00Z",
-    "html_url": "https://github.com/Vernum-Projecten/wrensmith/releases/tag/dxc-1.10.2611-1",
-    "body": null,
-    "assets": []
   }
 ]

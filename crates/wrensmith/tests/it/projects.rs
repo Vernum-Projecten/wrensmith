@@ -4,12 +4,19 @@
 //! From the first start to a built game, with real files, real Cargo and real Git on a computer of
 //! the test (FST-1, FST-2, FST-3, PRJ-2, PRJ-3, PRJ-4, GIT-6, DSK-5, DSK-9).
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, px, size};
+use jiff::tz::TimeZone;
+use wrensmith::Writing;
 use wrensmith::theme::{InterfaceSize, Look, set_look};
+use wrensmith_moment::Wishes;
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::recent::RecentFile;
 
 use crate::desk::{LONG, wait_until, write};
 
@@ -271,6 +278,54 @@ fn a_missing_project_is_shown_as_missing_and_can_go(cx: &mut TestAppContext) {
         !all.any(|text| text.contains("gone"))
     });
     assert!(file_menu(cx).contains(&"there".to_owned()));
+}
+
+/// Returns every file and folder in a folder, with the bytes of the files.
+fn everything_in(folder: &Path) -> io::Result<BTreeMap<PathBuf, Option<Vec<u8>>>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            let bytes = if path.is_file() {
+                Some(fs::read(&path)?)
+            } else {
+                folders.push(path.clone());
+                None
+            };
+            found.insert(path, bytes);
+        }
+    }
+    Ok(found)
+}
+
+/// Only a person moves a game to another version of Bevy.
+#[gpui_kit::test]
+fn a_game_with_another_bevy_stays_as_it_is(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    for (name, bevy, helps) in [
+        (
+            "old",
+            "0.19.1",
+            "The guide of Bevy shows how to move a game",
+        ),
+        ("new", "0.21.0", "Look for an update of Wrensmith"),
+    ] {
+        let folder = desk.real_game(name, bevy).unwrap();
+        let lock = format!(
+            "version = 4\n\n[[package]]\nname = \"bevy\"\nversion = \"{bevy}\"\n\
+             source = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+        );
+        write(&folder.join("Cargo.lock"), &lock).unwrap();
+        let before = everything_in(&folder).unwrap();
+        open_folder(&folder, cx);
+        wait_words(&format!("“{name}” uses another version of Bevy"), cx);
+        wait_words(&format!("The game uses Bevy {bevy}."), cx);
+        wait_words(helps, cx);
+        assert_eq!(everything_in(&folder).unwrap(), before);
+        press(cx.windows()[0], "escape", cx);
+    }
 }
 
 /// What a pull brought is not what the person agreed to.
@@ -614,4 +669,32 @@ fn a_right_click_on_a_project_has_the_choices_of_its_button(cx: &mut TestAppCont
     press(home, "escape", cx);
     let shown = words(home, cx);
     assert!(!shown.iter().any(|it| it == "Remove from the list"));
+}
+
+/// Close to midnight the day of the person is another one than in universal time.
+#[gpui_kit::test]
+fn the_list_has_the_days_of_the_person(cx: &mut TestAppContext) {
+    for (place, opened, whole) in [
+        ("en-NL", "Opened 6 January 2020", "6 January 2020 at 01:30"),
+        ("en-US", "Opened January 6, 2020", "January 6, 2020 at 1:30"),
+    ] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        let mut desk = new_desk();
+        desk.writing = Writing {
+            wishes: Wishes::like(place).unwrap(),
+            zone: TimeZone::fixed(jiff::tz::offset(2)),
+        };
+        let folder = desk.game("herd", MAIN).unwrap();
+        let root = ProjectRoot::open(&folder).unwrap();
+        let then = "2020-01-05T23:30:00Z".parse().unwrap();
+        RecentFile::new(&desk.folders().unwrap())
+            .opened(&root, "herd", then)
+            .unwrap();
+        start(&desk, cx);
+        let home = wait_words(opened, cx);
+        let said = words(home, cx).join("\n");
+        assert!(said.contains(whole), "{whole}: {said}");
+        cx.quit();
+    }
 }

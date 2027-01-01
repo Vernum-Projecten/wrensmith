@@ -27,7 +27,7 @@ mod terminal;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -51,6 +51,9 @@ use wrensmith_project::trust::TrustedProject;
 /// How long a shell that took too long may take to end.
 const ENDING_THE_SHELL: Duration = Duration::from_secs(1);
 
+/// How often to look whether somebody still waits for a start.
+const LOOK: Duration = Duration::from_millis(50);
+
 /// Says what [`Programs`] needs to know about the app.
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -69,13 +72,18 @@ pub struct Setup {
     /// Programs wait at most a second longer for it, also when the shell does not even start.
     /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
+    /// How long the app may take to become a program, on macOS and Linux.
+    ///
+    /// Every start gets all of it, because a computer that stood still can be slow for longer. Show that
+    /// the app waits, and let the person stop it with [`Programs::start_while`].
+    pub start_limit: Duration,
     /// Whether to ask the system for the present environment of the user: the login shell, or the
     /// registry on Windows. Without it, programs get [`Setup::environment`] as it is.
     pub asks_the_system: bool,
 }
 
 impl Setup {
-    /// Asks the system, with the usual time limit of 15 seconds for the shell.
+    /// Asks the system, with the usual limits: 15 seconds for the shell, and 30 for the app.
     #[must_use]
     pub fn new(environment: Environment, app: PathBuf, records: PathBuf) -> Self {
         Self {
@@ -83,6 +91,7 @@ impl Setup {
             app,
             records,
             shell_limit: Duration::from_secs(15),
+            start_limit: crate::launch::START_LIMIT,
             asks_the_system: true,
         }
     }
@@ -235,17 +244,7 @@ impl Programs {
         program: &Program,
         project: Option<&std::path::Path>,
     ) -> Result<FoundProgram, FindError> {
-        let mut environment = self.inner.store.wait().environment.clone();
-        if let Some(place) = self.inner.chosen.place(program) {
-            return find::chosen(&place, &environment);
-        }
-        self.inner.chosen.go_first(program, &mut environment);
-        find::find(
-            program.which(),
-            &environment,
-            &self.inner.list.app().place(),
-            project,
-        )
+        self.inner.find(program, project)
     }
 
     /// Starts a program. This waits for the first environment, so call it in the background.
@@ -254,10 +253,48 @@ impl Programs {
     ///
     /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
     pub fn start(&self, start: Start) -> Result<Running, StartError> {
-        let (name, _, blueprint) = self.prepare(start)?;
-        let started = self.inner.list.launch(&name, &blueprint);
-        let started = started.map_err(|error| did_not_start(&blueprint, error))?;
-        started.map(Running::new).ok_or(StartError::Closing)
+        self.inner.start(start)
+    }
+
+    /// Does the same, and gives up as soon as `goes_on` says no.
+    ///
+    /// `goes_on` is called on this thread, many times in a second, until the program runs. A start usually
+    /// takes some milliseconds. It can take much longer on a computer that stands still, or while a guard
+    /// against malware looks at a new program.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StartError::Stopped`] then. A program that comes after that is ended at once.
+    pub fn start_while(
+        &self,
+        start: Start,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Running, StartError> {
+        // With no place in the channel, a program comes only to somebody who still waits for it.
+        let (gives, takes) = mpsc::sync_channel(0);
+        let inner = Arc::clone(&self.inner);
+        thread::Builder::new()
+            .name("start".into())
+            .spawn(move || {
+                if let Err(mpsc::SendError(Ok(late))) = gives.send(inner.start(start)) {
+                    // Whoever wanted it is gone.
+                    let mut late: Running = late;
+                    if let Err(error) = late.end(Duration::ZERO) {
+                        tracing::warn!(%error, "a program that came too late still runs");
+                    }
+                }
+            })
+            .map_err(StartError::System)?;
+        loop {
+            match takes.recv_timeout(LOOK) {
+                Ok(started) => return started,
+                Err(mpsc::RecvTimeoutError::Timeout) if goes_on() => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => return Err(StartError::Stopped),
+                Err(gone @ mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(StartError::System(std::io::Error::other(gone)));
+                }
+            }
+        }
     }
 
     /// Starts `git init` for a project that lies in no repository. The output is kept.
@@ -283,6 +320,65 @@ impl Programs {
     pub fn end_all(&self, limit: Duration) -> Result<(), EndError> {
         self.inner.list.end_all(limit)
     }
+}
+
+/// Says why the system did not start a program.
+fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
+    #[cfg(unix)]
+    if error.get_ref().and_then(|error| error.downcast_ref())
+        == Some(&crate::launch::AppProblem::Moved)
+    {
+        return StartError::AppMoved;
+    }
+    #[cfg(unix)]
+    if error.get_ref().and_then(|error| error.downcast_ref())
+        == Some(&crate::launch::AppProblem::Silent)
+    {
+        return StartError::NoAnswer(blueprint.program.clone());
+    }
+    if error.kind() == std::io::ErrorKind::InvalidInput {
+        StartError::Argument
+    } else {
+        StartError::DidNotStart {
+            program: blueprint.program.clone(),
+            error,
+        }
+    }
+}
+
+impl Drop for Programs {
+    fn drop(&mut self) {
+        if let Err(error) = self.end_all(Duration::ZERO) {
+            tracing::warn!(%error, "a program is still running while the app ends");
+        }
+    }
+}
+
+impl Inner {
+    fn find(
+        &self,
+        program: &Program,
+        project: Option<&std::path::Path>,
+    ) -> Result<FoundProgram, FindError> {
+        let mut environment = self.store.wait().environment.clone();
+        if let Some(place) = self.chosen.place(program) {
+            return find::chosen(&place, &environment);
+        }
+        self.chosen.go_first(program, &mut environment);
+        find::find(
+            program.which(),
+            &environment,
+            &self.list.app().place(),
+            project,
+        )
+    }
+
+    fn start(&self, start: Start) -> Result<Running, StartError> {
+        let (name, _, blueprint) = self.prepare(start)?;
+        let started = self.list.launch(&name, &blueprint);
+        let started = started.map_err(|error| did_not_start(&blueprint, error))?;
+        started.map(Running::new).ok_or(StartError::Closing)
+    }
 
     /// Turns a wish into exactly what the system has to do.
     /// It returns the name of the program, whether it is a batch file, and the rest.
@@ -292,8 +388,8 @@ impl Programs {
             return Err(StartError::NoFolder(folder));
         }
         let found = self.find(&start.program, start.folder.project_root())?;
-        let mut environment = self.inner.store.wait().environment.clone();
-        self.inner.chosen.go_first(&start.program, &mut environment);
+        let mut environment = self.store.wait().environment.clone();
+        self.chosen.go_first(&start.program, &mut environment);
         if found.is_batch() {
             // `cmd.exe` looks in the current folder first, which can be the project.
             // https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw
@@ -339,35 +435,7 @@ impl Programs {
             },
         ))
     }
-}
 
-/// Says why the system did not start a program.
-fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
-    #[cfg(unix)]
-    if error.get_ref().and_then(|error| error.downcast_ref())
-        == Some(&crate::launch::AppProblem::Moved)
-    {
-        return StartError::AppMoved;
-    }
-    if error.kind() == std::io::ErrorKind::InvalidInput {
-        StartError::Argument
-    } else {
-        StartError::DidNotStart {
-            program: blueprint.program.clone(),
-            error,
-        }
-    }
-}
-
-impl Drop for Programs {
-    fn drop(&mut self) {
-        if let Err(error) = self.end_all(Duration::ZERO) {
-            tracing::warn!(%error, "a program is still running while the app ends");
-        }
-    }
-}
-
-impl Inner {
     fn ask_in_the_background(inner: &Arc<Self>, number: u64) -> Result<(), StartError> {
         let inner = Arc::clone(inner);
         thread::Builder::new()

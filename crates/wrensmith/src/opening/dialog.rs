@@ -362,7 +362,7 @@ impl Buttons {
                 move |opening, cx| match &way {
                     Way::Open(folder) => opening.open_instead(folder.clone(), cx),
                     Way::LookAgain => opening.look_again(cx),
-                    Way::HowToMove => cx.open_url(MIGRATION),
+                    Way::HowToMove => wrensmith_ui_open::open_page(MIGRATION, cx),
                     Way::Choose => {
                         opening.finish(cx);
                         cx.defer(choose_folder);

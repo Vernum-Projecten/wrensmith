@@ -275,24 +275,6 @@ earlier() {
   fi
 }
 
-# compiler_only <workflow> <words that publish>   whether it is the one of the compiler for DirectX (ADR 0040), which starts only for its
-# own tags and publishes nothing but the tag that started it. No app looks for those.
-compiler_only() {
-  local starts
-  [[ "$(basename "$1")" = directx-compiler.yml ]] || return 1
-  starts="$(sed -n '/^on:/,/^$/p' "$1")"
-  [[ "$starts" = "$(printf 'on:\n  push:\n    tags: ["dxc-*"]\n  workflow_dispatch:')" ]] || return 1
-  [[ "$(grep -c '^on:' "$1")" = 1 ]] || return 1
-  # It only reads the name of the tag, and nothing gives it another one.
-  ! sed 's/[$]{*GITHUB_REF_NAME//g' "$1" | grep -q GITHUB_REF_NAME || return 1
-  # Word for word, with the line after each, because an option such as --tag or --latest changes what it does.
-  # shellcheck disable=SC2016 # These are the words of the workflow.
-  [[ "$(grep -E -A1 "$2" "$1")" = '          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
-            --title "DirectX compiler ${GITHUB_REF_NAME#dxc-}" --notes-file notes.md made/dxcompiler.dll made/licences.txt
-          gh release edit "$GITHUB_REF_NAME" --draft=false
-          sha256sum made/dxcompiler.dll' ]]
-}
-
 # publishing <root>   prints each workflow that publishes a release, or starts a script that does, and does not
 # call released.yml. GitHub starts no workflow for what a workflow publishes.
 publishing() {
@@ -303,7 +285,6 @@ publishing() {
     case "$script" in */versions.sh | */versions-test.sh) ;; *) words="$words|$(basename "$script")" ;; esac
   done < <(grep -rlE "$changes" "$1/packaging" "$1/scripts" || true)
   while IFS= read -r file; do
-    if compiler_only "$file" "$words"; then continue; fi
     grep -q 'uses: ./.github/workflows/released.yml' "$file" || echo "$file"
   done < <(grep -lE "$words" "$1"/.github/workflows/*.yml || true)
 }
@@ -388,28 +369,6 @@ self_test() {
     echo 'uses: ./.github/workflows/released.yml' >> "$work/.github/workflows/one.yml"
     [[ -z "$(publishing "$work")" ]] || fail "it refuses a good workflow with: $change"
   done
-  # The compiler for DirectX is no version of the app. Nothing else gets away with its name or its tag.
-  local compiler="$work/.github/workflows/directx-compiler.yml" good="$here/../.github/workflows/directx-compiler.yml"
-  rm "$work/.github/workflows/one.yml"
-  cp "$good" "$compiler"
-  [[ -z "$(publishing "$work")" ]] || fail "it refuses the release of the compiler"
-  cp "$good" "$work/.github/workflows/one.yml"
-  [[ "$(publishing "$work")" = */one.yml ]] || fail "another workflow gets away with a tag of the compiler"
-  rm "$work/.github/workflows/one.yml"
-  for change in 's/"\x24GITHUB_REF_NAME" --draft/"v9.9.9" --draft/' 's/^  workflow_dispatch:/$&\n  release:/' \
-    's/dxc-\*/v*/' 's/^          set -euo pipefail/$&\n          GITHUB_REF_NAME=v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          gh api -X POST repos\/a\/b\/releases -f tag_name=v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          scripts\/let-go.sh/' \
-    's/made\/licences.txt$/$& && gh release create v9.9.9/' 's/--draft=false/$& --tag v9.9.9/' \
-    's/--draft=false/$& --prerelease=false --latest/' \
-    's/^          set -euo pipefail/$&\n          gh -R a\/b release create v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          read -r GITHUB_REF_NAME <<< v9.9.9/'; do
-    # Perl, because the sed of macOS knows no \n.
-    perl -pe "$change" "$good" > "$compiler"
-    if cmp -s "$good" "$compiler"; then fail "this changes nothing: $change"; fi
-    [[ -n "$(publishing "$work")" ]] || fail "the workflow of the compiler can publish a version with: $change"
-  done
-  rm "$compiler"
   echo 'gh release list' > "$work/.github/workflows/one.yml"
   [[ -z "$(publishing "$work")" ]] || fail "reading is no publishing"
   rm -r "$work"

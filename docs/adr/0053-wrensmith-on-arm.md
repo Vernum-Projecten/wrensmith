@@ -20,8 +20,8 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 ## Decision
 
 1. **On macOS, Wrensmith supports Apple Silicon only.**
-2. **Our engine switches three parts of Bevy off on Qualcomm graphics:** GPU preprocessing, indirect drawing and GPU clustering. That goes away when Bevy or the
-   driver is repaired. It comes with 0.1.0, because the version for x86-64 runs there too
+2. **Our engine switches two parts of Bevy off on Qualcomm graphics:** GPU preprocessing and indirect drawing. GPU clustering, the third part that has to be off
+   there, is off on every computer for [another reason](../research.md#why-gpu-clustering-is-off). The two go away when Bevy or the driver is repaired. It comes with 0.1.0, because the version for x86-64 runs there too
    ([#341](https://github.com/Vernum-Projecten/wrensmith/issues/341)).
 3. **Both systems are built and tested on ARM at night and before a release,** from 0.7.0
    ([#342](https://github.com/Vernum-Projecten/wrensmith/issues/342)). A pull request does it only when it touches
@@ -37,7 +37,7 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 
 - The computers of GitHub have no such graphics card, so they cannot show the fault of point 2. A person with a Snapdragon computer can help us, and nothing waits for it.
 - Without those parts of Bevy the processor has more to do for each picture on that hardware.
-- Our compiler for DirectX 12 needs a second build, with the same proof ([ADR 0040](0040-directx-compiler.md)).
+- Our compiler for DirectX 12 needs a second build, with the installer for ARM ([ADR 0040](0040-directx-compiler.md)).
 - One night adds about 10 jobs, and about 70 minutes of computers when they are as fast as the present ones.
 
 ## Alternatives

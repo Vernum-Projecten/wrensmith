@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 mod drags;
+mod games;
+mod preview;
 
 use bevy::app::App;
 use bevy::asset::Assets;
@@ -19,13 +21,11 @@ use bevy::mesh::{Mesh, MeshTag};
 use bevy::pbr::StandardMaterial;
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
-    Amount, Button, CameraMove, CameraStand, HandleSpace, HandleTool, Key, MoveThings, NamedKey,
-    Position, SceneAuthor, SnapSteps, ThingMove, ThingNumber, ViewChange,
+    Amount, Button, CameraMove, CameraStand, HandleSpace, HandleTool, Key, NamedKey, Position,
+    SnapSteps, ThingMove, ViewChange,
 };
-use wrensmith_scene::OpenScene;
 
-use crate::questions::{change_view, move_camera, move_things};
-use crate::scene::{self, Scenes, split_done};
+use crate::questions::{change_view, move_camera};
 use crate::show::{AXES, tag};
 use crate::tools::table::{Table, button, camera, key, shift, thing, to};
 use crate::tools::{darker, lighter};
@@ -47,7 +47,7 @@ fn table_and(others: &[String]) -> Table {
         holder,
     ];
     things.extend_from_slice(others);
-    Table::with(&things, &["One", "Two", "Inner"])
+    Table::held(&things, &["One", "Two", "Inner"])
 }
 
 fn change(table: &mut Table, changes: &[ViewChange]) {
@@ -63,17 +63,6 @@ fn pull(table: &mut Table, middle: Vec3, axis: Vec3, by: f32) {
     let unit = (table.in_view(middle + axis * 0.01) - at).length() * 100.0;
     let end = start + along * unit * by;
     table.drag(Button::Left, &[start, start.midpoint(end), end]);
-}
-
-fn undo(table: &mut Table) {
-    let path = table.path.clone();
-    let done = scene::edit(table.app.world_mut(), &path, |opened| {
-        let done = OpenScene::undo(&mut opened.scene)?;
-        let (_, changes) = split_done(done.unwrap_or_default());
-        Ok::<_, wrensmith_scene::Broken>(((), changes))
-    });
-    assert!(matches!(done, Some(Ok(()))));
-    table.rounds(2);
 }
 
 fn near(one: Vec3, other: Vec3, by: f32) -> bool {
@@ -92,7 +81,7 @@ fn a_drag_of_a_handle_is_one_step_of_undo() {
     assert_eq!(table.selected(), ["One"], "the handle is no click");
     assert_eq!(table.steps(), 1);
     table.rest();
-    undo(&mut table);
+    table.undo();
     assert_eq!(table.text(), before);
     assert!(near(table.place("One").translation(), Vec3::ZERO, 1e-6));
 }
@@ -108,12 +97,13 @@ fn escape_takes_a_drag_back() {
     table.rounds(1);
     table.hear(&[button(Button::Left, true)]);
     table.hear(&[to(start + Vec2::new(80.0, 0.0))]);
-    assert_ne!(table.text(), before);
+    assert_ne!(table.place("One").translation(), Vec3::ZERO);
     table.hear(&[key(Key::Named(NamedKey::Escape), true)]);
     assert_eq!(table.text(), before);
     table.hear(&[to(start + Vec2::new(120.0, 0.0))]);
     table.hear(&[button(Button::Left, false)]);
     assert_eq!(table.text(), before, "the button was still down");
+    assert_eq!(table.place("One").translation(), Vec3::ZERO);
     table.rest();
 }
 
@@ -161,28 +151,19 @@ fn shift_moves_a_copy() {
     let place = table.place(copy).translation();
     assert!(near(place, Vec3::NEG_X, 0.05), "{place}");
     assert_eq!(table.steps(), 1, "the copy and its way are one step");
-    undo(&mut table);
+    table.undo();
     assert_eq!(table.text(), before);
 }
 
 #[test]
 fn several_things_turn_around_their_middle() {
     let mut table = table();
-    let (one, two) = (table.thing("One"), table.thing("Two"));
-    let things = [one, two].map(|thing| ThingNumber(thing.number())).to_vec();
-    let up = Position::new(0.0, 1.0, 0.0).expect("an axis");
-    let question = MoveThings {
-        scene: table.path.clone(),
-        things,
-        by: ThingMove::Turn {
-            axis: up,
-            degrees: Amount::new(90.0).expect("a number"),
-        },
-        space: HandleSpace::World,
-        author: SceneAuthor::Person,
+    let things = ["One", "Two"].map(|name| table.thing(name));
+    let quarter = ThingMove::Turn {
+        axis: Position::new(0.0, 1.0, 0.0).expect("an axis"),
+        degrees: Amount::new(90.0).expect("a number"),
     };
-    move_things(table.app.world_mut(), &question).expect("they turn");
-    table.rounds(2);
+    table.moves(&things, quarter, HandleSpace::World);
     let place = table.place("One").translation();
     assert!(near(place, Vec3::new(1.0, 0.0, 1.0), 1e-4), "{place}");
     let place = table.place("Two").translation();
@@ -211,17 +192,10 @@ fn something_inside_a_turned_thing_goes_where_the_handle_goes() {
 #[test]
 fn what_is_inside_another_selected_thing_moves_once() {
     let mut table = table();
-    let things = ["Holder", "Inner"].map(|name| ThingNumber(table.thing(name).number()));
+    let things = ["Holder", "Inner"].map(|name| table.thing(name));
     let before = table.place("Inner").translation();
-    let question = MoveThings {
-        scene: table.path.clone(),
-        things: things.to_vec(),
-        by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a way")),
-        space: HandleSpace::World,
-        author: SceneAuthor::Person,
-    };
-    move_things(table.app.world_mut(), &question).expect("they move");
-    table.rounds(2);
+    let right = ThingMove::Move(Position::new(1.0, 0.0, 0.0).expect("a way"));
+    table.moves(&things, right, HandleSpace::World);
     let after = table.place("Inner").translation();
     assert!(near(after, before + Vec3::X, 1e-4), "{before} {after}");
 }
@@ -231,14 +205,11 @@ fn everything_at_once_moves() {
     let listed = thing("Listed", [4.0, 0.0, 0.0], "");
     let list = format!("bevy_ecs::hierarchy::Children [ {listed} ]");
     let mut table = table_and(&[list]);
-    let path = table.path.clone();
-    let document = table.app.world().resource::<Scenes>().get(&path);
-    let all = document.expect("a scene").scene.document().all_things();
+    let all = table.document().all_things();
     // One of them is a list of others, which has no place.
     assert!(all.len() > 5, "{all:?}");
     let text_of_listed = |table: &Table| {
-        let scenes = table.app.world().resource::<Scenes>();
-        let document = scenes.get(&table.path).expect("a scene").scene.document();
+        let document = table.document();
         let mut things = all.iter().filter_map(|thing| document.thing(*thing));
         let listed = things.find(|thing| {
             let name = thing.name();
@@ -250,18 +221,8 @@ fn everything_at_once_moves() {
     };
     let text = text_of_listed(&table);
     let before = ["One", "Inner"].map(|name| table.place(name).translation());
-    let question = MoveThings {
-        scene: path,
-        things: all
-            .iter()
-            .map(|thing| ThingNumber(thing.number()))
-            .collect(),
-        by: ThingMove::Move(Position::new(0.0, 1.0, 0.0).expect("a way")),
-        space: HandleSpace::World,
-        author: SceneAuthor::Person,
-    };
-    move_things(table.app.world_mut(), &question).expect("they move");
-    table.rounds(2);
+    let up = ThingMove::Move(Position::new(0.0, 1.0, 0.0).expect("a way"));
+    table.moves(&all, up, HandleSpace::World);
     let after = ["One", "Inner"].map(|name| table.place(name).translation());
     for (before, after) in before.into_iter().zip(after) {
         assert!(near(after, before + Vec3::Y, 1e-4), "{before} {after}");

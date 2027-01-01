@@ -72,6 +72,10 @@ pub enum Problem {
     /// The app ended to make place for this version, and the old one started again.
     #[error("version {0} did not take its place")]
     NotInPlace(Version),
+    /// Another app stands in the place of the one that runs, or none. A person or another program did that, so
+    /// nothing replaces it. It can be a newer one.
+    #[error("the app was replaced or removed while it ran")]
+    Replaced,
     /// Something else failed.
     #[error("the update failed")]
     Other(#[source] Cause),

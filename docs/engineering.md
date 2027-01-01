@@ -34,6 +34,7 @@ that people and AI follow while coding.
 flowchart TB
   APP["wrensmith<br/>GPUI shell"]
   TERM["wrensmith_terminal"]
+  OPEN["wrensmith_ui_open"]
   ENG["wrensmith_engine<br/>Bevy"]
   MCP["wrensmith_mcp"]
   AG["wrensmith_agents"]
@@ -47,13 +48,17 @@ flowchart TB
   PRJ["wrensmith_project"]
   PLA["wrensmith_place"]
   PROC["wrensmith_process"]
-  CON["wrensmith_console"]
+  CON["wrensmith_windows"]
+  MOM["wrensmith_moment"]
   BUILD["wrensmith_build"]
   GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
   LOAD["wrensmith_loader"]
+  OPEN["wrensmith_desk"]
   APP --> TERM
+  APP --> OPEN
+  TERM --> OPEN
   APP --> AG
   APP --> CHK
   APP --> TASK
@@ -72,6 +77,11 @@ flowchart TB
   LSP --> PRJ
   ENG --> LINK
   ENG --> SCENE
+  APP --> OPEN
+  OPEN --> LINK
+  OPEN --> SCENE
+  OPEN --> BSN
+  OPEN --> PRJ
   SCENE --> BSN
   ENG --> LOAD
   LOAD --> BSN
@@ -82,6 +92,8 @@ flowchart TB
   BL --> PRJ
   PROC --> PRJ
   PROC --> CON
+  APP --> MOM
+  MOM --> CON
   APP --> PRJ
   APP --> PROC
   APP --> BUILD
@@ -122,6 +134,9 @@ flowchart TB
 - `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
   scene. A game uses that one too, so it stays small and uses none of our crates
   ([ADR 0042](adr/0042-scene-document.md)).
+- `wrensmith_desk` holds the scenes that are open, in the app and on a thread of its own: commands, undo, saving,
+  the watch of the files and recovery. The engine never uses it, and follows a copy
+  ([ADR 0048](adr/0048-scenes-in-the-app.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_update` finds a new version, checks it and puts it in place
@@ -130,9 +145,20 @@ flowchart TB
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
-  the app.
-- `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
-  `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+  the app. What it starts ends with the app. So these few go another way, because they have to stay:
+  - The installer of an update on Windows, with `run_after_this` in `wrensmith_process` itself.
+  - The app itself after an update on macOS and Linux, with `restart` of GPUI in `process::restart`.
+  - A web page or a folder, through `wrensmith_ui_open`.
+  - On Windows, the page with the downloads after starts that showed no window, with `ShellExecute` in
+    `wrensmith_update`. GPUI does not run yet at that moment.
+- `wrensmith_ui_open` opens a web page or a folder outside of the app, for the shell and the terminal. It is the
+  one place that calls `open_url` and `reveal_path` of GPUI, which start a program on Linux. A lint in
+  `clippy.toml` checks it.
+- `wrensmith_windows` holds the calls to Windows that no library has, and is the only crate with `unsafe`
+  code. Only `wrensmith_process` and `wrensmith_moment` use it
+  ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+- `wrensmith_moment` writes a day and a time as the person knows them, and nothing else in the app does
+  ([ADR 0051](adr/0051-days-and-times.md)). It has no texts: the app puts the words around it.
 - `wrensmith_test_disks` makes real disks with FAT and other kinds. Only tests use it, and it is in no app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,

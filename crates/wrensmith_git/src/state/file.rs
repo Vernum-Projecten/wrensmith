@@ -75,6 +75,13 @@ pub enum InIndex {
     Another,
 }
 
+impl ChangedFile {
+    /// Says whether Git knows the file. A new one that is in the index counts, and any other new one not.
+    pub(crate) fn is_known(&self) -> bool {
+        self.change != Change::New || self.index != InIndex::Nothing
+    }
+}
+
 /// What stands at a path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileKind {

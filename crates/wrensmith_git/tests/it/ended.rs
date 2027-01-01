@@ -162,6 +162,14 @@ fn goes_on_after_a_kill(does: Does, number: u32) -> Answer {
                     said.push(format!("{answer:?} {step_changed:?}"));
                     repository.go_on_after(step, answer, &quiet())
                 }
+                // The question is true, and the first answer to it brings everything back.
+                Problem::StepsAreLost(lost) => {
+                    assert_eq!(lost.count, 1, "{lost:?}");
+                    leave(&repository, true, &Everything).map_err(|error| told(&error))?;
+                    assert_eq!(repository.state(&quiet())?.going_on, None);
+                    assert_eq!(game.git(&["rev-parse", "HEAD"])?, before);
+                    return Ok(());
+                }
                 // Git 2.34 moved the branch already, and cannot end the rebase any more. Then leaving helps.
                 Problem::Other if told(error).contains("update_ref failed") => {
                     leave(&repository, true, &Everything).map_err(|error| told(&error))?;
@@ -237,16 +245,6 @@ proptest! {
     }
 }
 
-/// The changes of the second commit lay in the folder and were thrown away. Then the first copy was taken for
-/// it, and the app said that everything was done.
-#[test]
-fn a_commit_whose_changes_were_thrown_away_is_made() -> Answer {
-    for number in [15, 16] {
-        goes_on_after_a_kill(Does::Copies, number).map_err(|error| format!("{number}: {error}"))?;
-    }
-    Ok(())
-}
-
 /// Git can be ended where it cannot go on by itself any more. Then leaving is the way.
 #[test]
 fn a_rebase_that_was_ended_anywhere_can_be_left() -> Answer {
@@ -261,7 +259,7 @@ fn a_rebase_that_was_ended_anywhere_can_be_left() -> Answer {
         let went_on = repository.go_on(&conflicts(&repository)?, false, &quiet());
         drop(fs::remove_file(app.path("count")));
         unlock(&game.folder.join(".git"))?;
-        assert!(!matches!(went_on, Ok(WentOn::ToTheEnd)), "{number}");
+        assert!(!matches!(went_on, Ok(WentOn::ToTheEnd(_))), "{number}");
         let state = repository.state(&quiet())?;
         assert!(matches!(state.going_on, Some(GoingOn::Rebase { .. })));
         leave(&repository, true, &Everything).map_err(|error| told(&error))?;

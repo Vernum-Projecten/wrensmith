@@ -108,9 +108,11 @@ fn try_out(downloads: &OpenDownloads, version: &Version, setup: &Setup) -> Resul
     };
     let start = start().map_err(Problem::Other)?;
     trial::run(&setup.programs, start, limit).map_err(|trouble| {
-        // NOTE: our own design; without a log the problem has a name that says less.
-        let log = fs::read(around.join(UNPACK_LOG)).unwrap_or_default();
-        not_unpacked(trouble, &log)
+        let log = fs::read(around.join(UNPACK_LOG));
+        if let Err(error) = &log {
+            tracing::warn!(%error, "nobody can read what msiexec wrote");
+        }
+        not_unpacked(trouble, log.ok().as_deref(), has_room(around))
     })?;
     let app = find(folder.path(), "wrensmith.exe")
         .map_err(Problem::of_the_system)?
@@ -118,14 +120,37 @@ fn try_out(downloads: &OpenDownloads, version: &Version, setup: &Setup) -> Resul
     setup.try_out(&app, around, version)
 }
 
-/// Names what went wrong. `msiexec` ends with 1618 when another installation runs, and with 1603 for almost
-/// everything else. Then its log has the number of the message, which is the same in every language:
+/// Whether the disk has room to unpack the package now. Windows first copies it, and what comes out of it is at
+/// least as large. When nobody knows, it has.
+fn has_room(around: &Path) -> bool {
+    let known = || -> Result<bool, Cause> {
+        let package = fs::metadata(around.join(PACKAGE))?.len();
+        let folder = around.to_str().ok_or("the folder is no text")?;
+        let mut free = 0;
+        winsafe::GetDiskFreeSpaceEx(Some(folder), Some(&mut free), None, None)?;
+        Ok(free >= package.saturating_mul(2))
+    };
+    known().unwrap_or_else(|error| {
+        tracing::warn!(%error, "nobody knows how much room the disk has");
+        true
+    })
+}
+
+/// Names what went wrong. `msiexec` ends with 112 when there is no room for a copy of the package, with 1618 when
+/// another installation runs, and with 1603 for almost everything else. Then its log has the number of the message,
+/// which is the same in every language:
 ///
+/// - <https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499->
 /// - <https://learn.microsoft.com/en-us/windows/win32/msi/error-codes>
 /// - <https://learn.microsoft.com/en-us/windows/win32/msi/windows-installer-error-messages>
-fn not_unpacked(trouble: Trouble, log: &[u8]) -> Problem {
+fn not_unpacked(trouble: Trouble, log: Option<&[u8]>, has_room: bool) -> Problem {
     // It is in UTF-16.
-    let log: Vec<u8> = log.iter().copied().filter(|byte| *byte != 0).collect();
+    let log: Vec<u8> = log
+        .unwrap_or_default()
+        .iter()
+        .copied()
+        .filter(|byte| *byte != 0)
+        .collect();
     let log = String::from_utf8_lossy(&log);
     match trouble {
         Trouble::NotInTime(_) => Problem::TooSlow(trouble.into()),
@@ -134,13 +159,20 @@ fn not_unpacked(trouble: Trouble, log: &[u8]) -> Problem {
             how: Ended::Code(1618),
             ..
         } => Problem::AnotherInstallation(trouble.into()),
+        Trouble::Ended {
+            how: Ended::Code(112),
+            ..
+        } => Problem::DiskFull(trouble.into()),
         Trouble::Ended { .. }
-            if ["1: 1307 2:", "1: 1601 2:"]
-                .iter()
-                .any(|full| log.contains(full)) =>
+            if !has_room
+                || ["1: 1307 2:", "1: 1601 2:"]
+                    .iter()
+                    .any(|full| log.contains(full)) =>
         {
             Problem::DiskFull(trouble.into())
         }
+        // Nothing says that the package is not whole.
+        Trouble::Ended { .. } if log.is_empty() => Problem::Other(trouble.into()),
         Trouble::Ended { .. } => Problem::NotWhole(trouble.into()),
     }
 }
@@ -209,20 +241,45 @@ mod tests {
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect();
+        let full = |code, log, has_room| {
+            matches!(
+                not_unpacked(ended(code), log, has_room),
+                Problem::DiskFull(_)
+            )
+        };
+        let else_wrong = Some(b"Note: 1: 1335 2: wix.cab".as_slice());
+        assert!(full(1603, Some(&log), true));
+        assert!(full(112, None, true));
+        assert!(full(1603, else_wrong, false));
+        assert!(full(1603, None, false));
         assert!(matches!(
-            not_unpacked(ended(1603), &log),
-            Problem::DiskFull(_)
-        ));
-        assert!(matches!(
-            not_unpacked(ended(1603), b""),
+            not_unpacked(ended(1603), else_wrong, true),
             Problem::NotWhole(_)
         ));
+        for nothing in [None, Some(b"".as_slice())] {
+            assert!(matches!(
+                not_unpacked(ended(1603), nothing, true),
+                Problem::Other(_)
+            ));
+        }
         assert!(matches!(
-            not_unpacked(ended(1618), b""),
+            not_unpacked(ended(1618), None, false),
             Problem::AnotherInstallation(_)
         ));
         let slow = Trouble::NotInTime(std::time::Duration::from_secs(1));
-        assert!(matches!(not_unpacked(slow, b""), Problem::TooSlow(_)));
+        assert!(matches!(
+            not_unpacked(slow, None, true),
+            Problem::TooSlow(_)
+        ));
+    }
+
+    #[test]
+    fn a_disk_has_room_for_a_small_package_and_when_nobody_knows() {
+        let folder = tempfile::tempdir().unwrap();
+        // There is no package yet.
+        assert!(has_room(folder.path()));
+        fs::write(folder.path().join(PACKAGE), "small").unwrap();
+        assert!(has_room(folder.path()));
     }
 
     /// `packaging/windows/try.ps1` runs it.
