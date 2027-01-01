@@ -86,6 +86,16 @@ fn the_colours_stay_the_same_however_often_the_look_changes(cx: &mut TestAppCont
     });
 }
 
+/// A chosen row is the same blue in a list and in a menu, and the page that is open at the side is grey.
+#[gpui_kit::test]
+fn what_is_chosen_has_one_colour(cx: &mut TestAppContext) {
+    for (palette, contrast) in Palette::ALL {
+        let t = theme(palette, contrast, cx);
+        assert_eq!(t.accent, t.list_active, "{}", palette.name);
+        assert_ne!(t.sidebar_accent, t.list_active, "{}", palette.name);
+    }
+}
+
 /// Every text with everything that it stands on, as the components and our views use them.
 fn texts(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
     let mut pairs = Vec::new();

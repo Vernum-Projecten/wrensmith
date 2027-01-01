@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::{Confirm, SelectDown, SelectUp};
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::list::{List, ListDelegate, ListState};
@@ -25,7 +25,7 @@ use crate::home::{NewProject, ShowProjects};
 use crate::language::Text;
 use crate::menus::{self, WINDOW_CONTEXT};
 use crate::opening::{self, OpenProject};
-use crate::pieces::{muted, text, when_focus_goes};
+use crate::pieces::{Flat, muted, text, when_focus_goes};
 use crate::projects::{self, Projects, Recent};
 use crate::theme::{TextSizes, top_bar_height};
 
@@ -171,7 +171,7 @@ impl Chooser {
     ) -> Button {
         let keys = Kbd::binding_for_action(&action, Some(WINDOW_CONTEXT), window);
         Button::new(id)
-            .ghost()
+            .flat(cx)
             .accessibility_label(name)
             .w_full()
             .h_auto()

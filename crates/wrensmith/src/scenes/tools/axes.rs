@@ -5,17 +5,17 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{
-    Action, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
 };
 use wrensmith_link::message::{HandleSpace, ViewChange};
 
 use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State};
-use crate::pieces::WithTip;
+use crate::pieces::{Flat, WithTip};
 
 actions!(
     scene,
@@ -70,7 +70,7 @@ pub(super) fn handle<E: InteractiveElement>(element: E, engine: &Entity<Engine>)
 }
 
 /// Makes the button that says whose axes they are, and opens the choice.
-pub(super) fn button(now: HandleSpace, focus: &FocusHandle) -> impl IntoElement {
+pub(super) fn button(now: HandleSpace, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let short = match now {
         HandleSpace::Local => Text::new("tools.own"),
         _ => Text::new("tools.world"),
@@ -78,7 +78,7 @@ pub(super) fn button(now: HandleSpace, focus: &FocusHandle) -> impl IntoElement 
     let name = Text::new("tools.axes").with(&[("now", &SharedString::from(short))]);
     let focus = focus.clone();
     Button::new("axes")
-        .ghost()
+        .flat(cx)
         .small()
         .compact()
         .icon(IconName::Globe)

@@ -11,7 +11,7 @@ use gpui_kit::assets::IconName;
 use std::rc::Rc;
 
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
@@ -41,7 +41,7 @@ pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
 /// Makes a button for the bar at the bottom. The bar has no room for the ring of the focus, so it has a line.
 pub(crate) fn bar_button(id: &'static str, cx: &App) -> Button {
     Button::new(id)
-        .ghost()
+        .flat(cx)
         .small()
         .text_small()
         .focus_ring(false)
@@ -66,6 +66,28 @@ pub(crate) fn when_focus_goes<V: 'static>(
             then(this, cx);
         }
     })
+}
+
+/// A button without a fill, which gets a grey one under the mouse.
+///
+/// `ghost` of GPUI Kit 1.2.0 takes the blue of a chosen item of a menu there, and its theme has no other colour for it.
+pub(crate) trait Flat {
+    fn flat(self, cx: &App) -> Self;
+}
+
+impl Flat for Button {
+    fn flat(self, cx: &App) -> Self {
+        let theme = cx.theme();
+        let hover = if theme.is_dark() {
+            theme.list_hover.opacity(0.5)
+        } else {
+            theme.list_hover
+        };
+        let look = ButtonCustomVariant::new(cx)
+            .hover(hover)
+            .active(theme.secondary_active);
+        self.custom(look)
+    }
 }
 
 /// What a button says while the pointer rests on it.

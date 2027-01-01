@@ -30,7 +30,7 @@ use super::NewProject;
 use crate::computer::{self, Computer, ShowComputer};
 use crate::language::Text;
 use crate::opening::{self, OpenProject};
-use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text, tip};
+use crate::pieces::{Flat, WithTip, button, button_with_icon, card, mark, muted, text, tip};
 use crate::projects::{
     self, Badge, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread,
     is_missing, state_of, words,
@@ -461,7 +461,7 @@ impl ListDelegate for Rows {
         let folder = folder.map(|folder| SharedString::from(folder.to_owned()));
         let menu = folder
             .clone()
-            .map(|folder| more(folder, &row.name, is_selected));
+            .map(|folder| more(folder, &row.name, is_selected, cx));
         let state = (!row.state.is_empty()).then(|| {
             let state = text("state", row.state)
                 .text_small()
@@ -567,10 +567,10 @@ fn open_menu(folder: &SharedString, at: Point<Pixels>, window: &mut Window, cx: 
 
 /// Makes the button with what else can be done with a project. The Tab key goes from the list
 /// to the one of the chosen row.
-fn more(folder: SharedString, name: &str, is_selected: bool) -> impl IntoElement + use<> {
+fn more(folder: SharedString, name: &str, is_selected: bool, cx: &App) -> impl IntoElement + use<> {
     let label = Text::new("projects.more").with(&[("name", name)]);
     let button = Button::new("more")
-        .ghost()
+        .flat(cx)
         .small()
         .icon(Icon::new(IconName::Ellipsis))
         .accessibility_label(label.clone())

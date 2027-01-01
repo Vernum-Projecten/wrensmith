@@ -33,7 +33,7 @@ pub(super) struct Palette<'a> {
     pub(super) flat_active: &'a str,
     /// Behind the row under the mouse.
     pub(super) hover: &'a str,
-    /// Behind the item of a menu that is chosen, and the text on it.
+    /// Behind the item of a menu that is chosen, and the text on it. Our own themes have the blue of a chosen row.
     pub(super) item: &'a str,
     pub(super) on_item: &'a str,
     /// Behind the chosen page in a bar at the side, and its text.
@@ -126,7 +126,7 @@ const DARK: Palette<'static> = Palette {
     flat_hover: "#333333",
     flat_active: "#404040",
     hover: "#262626",
-    item: "#262626",
+    item: "#1d3963",
     on_item: "#f5f5f5",
     side_item: "#262626",
     on_side_item: "#f5f5f5",
@@ -180,7 +180,7 @@ const LIGHT: Palette<'static> = Palette {
     flat_hover: "#dddddd",
     flat_active: "#d0d0d0",
     hover: "#ececec",
-    item: "#ececec",
+    item: "#d2e2fa",
     on_item: "#171717",
     side_item: "#ececec",
     on_side_item: "#171717",
@@ -234,7 +234,7 @@ const STRONG_DARK: Palette<'static> = Palette {
     flat_hover: "#333333",
     flat_active: "#4d4d4d",
     hover: "#363636",
-    item: "#363636",
+    item: "#1b3079",
     on_item: "#ffffff",
     side_item: "#1a1a1a",
     on_side_item: "#ffffff",
@@ -288,7 +288,7 @@ const STRONG_LIGHT: Palette<'static> = Palette {
     flat_hover: "#e0e0e0",
     flat_active: "#d0d0d0",
     hover: "#d6d6d6",
-    item: "#d6d6d6",
+    item: "#b9d8fd",
     on_item: "#000000",
     side_item: "#f0f0f0",
     on_side_item: "#000000",
@@ -304,7 +304,7 @@ const STRONG_LIGHT: Palette<'static> = Palette {
     mark: "#1e3a8a",
     focus: "#111c44",
     accent_text: "#1e3a8a",
-    selection: "#d1e5fe",
+    selection: "#b9d8fd",
     selection_edge: "#4d4d4d",
     text_selection: "#d1e5fe",
     off: "#666666",
