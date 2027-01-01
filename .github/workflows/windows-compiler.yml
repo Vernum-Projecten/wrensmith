@@ -6,7 +6,8 @@
 # removed it. A release takes nothing from here and builds it new.
 #
 # Every test of the engine has to pass with a new one, or nobody gets it. A pull request that changes it tries it here,
-# because its normal checks only have the compiler of Windows then.
+# because its normal checks only have the compiler of Windows then. This is no required check, so GitHub does not wait
+# for it: merge such a pull request by hand, after this is green.
 #
 # A pull request can read what `main` saved and cannot change it:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache
@@ -25,6 +26,11 @@ on:
   workflow_dispatch:
   # The night calls it.
   workflow_call:
+
+concurrency:
+  # A new commit of a pull request stops the run of the one before. Nothing stops a run for `main`, which saves the file.
+  group: ${{ github.event_name == 'pull_request' && format('windows-compiler-{0}', github.ref) || format('windows-compiler-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
