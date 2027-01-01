@@ -4,6 +4,7 @@
 # 0033: You open the thing that you want to change
 
 Status: accepted, 2026-12-29. Changes the modes of [ADR 0017](0017-full-editor.md).
+[ADR 0057](0057-places-at-the-left.md) replaces points 1, 3 and 6, and the mixer in point 4.
 
 ## Context
 

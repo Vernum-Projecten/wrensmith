@@ -36,6 +36,19 @@ The releases for phones depend on tests with real devices, in 0.7.0 for Android 
 faults of Bevy that we cannot avoid, such a release moves behind 1.0.0
 ([ADR 0052](adr/0052-games-for-web-and-phones.md)).
 
+The bar with the places ([ADR 0057](adr/0057-places-at-the-left.md)) grows with them:
+
+| Release | What comes into the window |
+| --- | --- |
+| 0.3.0 | The bar with Scene and Code. Home and the project at the top left, and the icons of the panels |
+| 0.4.0 | The branch at the top left |
+| 0.5.0 | The agent at the right edge |
+| 0.7.0 | Animation, first for frames of pictures |
+| 0.8.0 | Materials |
+| 0.9.0 | Menus |
+| 0.10.0 | Effects and Sound, and skeletons in Animation |
+| 0.11.0 | Cutscenes in Animation |
+
 The [milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) hold the issues of each
 release. Releases stand together in phases, and a phase ends when its proof is shown on all three
 systems.

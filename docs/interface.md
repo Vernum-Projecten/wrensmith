@@ -115,25 +115,32 @@ game maker finds things where they expect them. The
 [screen designs](design/README.md) show every screen and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
+This is the window as it is planned from 0.3.0 on. The bars at both sides show icons, and the sketch has the first letter
+of each.
+
 ```text
-+------------------------------------------------------------------+
-| Save Undo Redo | Scene Code | Play Pause Step Stop | Search ...    |
-+-----------+------------------------------------+-----------------+
-| In this   | island.bsn | Game                  | Inspector|Agent |
-| scene     | Move Rotate Scale Terrain Lit View | Transform       |
-|           |                                    | Mesh, material  |
-|           |              3D view               | Every component |
-|           |        [selected] + message box    | of the entity   |
-+-----------+------------------------------------+                 |
-| Assets | Console | Problems                    |                 |
-| folders | previews of every asset             | Add component   |
-+------------------------------------------------+-----------------+
-| [Work] Saved     Errors  Warnings  Git branch  [MCP 1 *]         |
-+------------------------------------------------------------------+
++--------------------------------------------------------------------+
+| Home Project Branch | Save Undo Redo |  Play Pause Stop  | Find ... |
++---+-----------+-------------------------------+----------------+---+
+| S | Scenes |  | island.bsn                    | Inspector      | I |
+| M | In this   | Move Turn Scale      Lit View | Transform      | A |
+| E | scene     |                               | Mesh, material |   |
+| A |           |            3D view            | Every          |   |
+| M |           |     [selected] + message box  | component      |   |
+| S +-----------+-------------------------------+ of the thing   |   |
+| C | Assets                                    |                |   |
+| - | folders | previews of every asset         |                |   |
+| A |                                           |                |   |
+| C |                                           |                |   |
+| P |                                           | Add component  |   |
++---+-------------------------------------------+----------------+---+
+| [Work] Saved                      Errors  Warnings   [MCP 1 *]     |
++--------------------------------------------------------------------+
 ```
 
 **What works today.** The frame has its bars, its panels, layouts and the command palette. A
-project opens in it with these panels. A bar shows only what works.
+project opens in it with these panels. A bar shows only what works. The
+bars at the sides, and the project and the branch at the top left, are planned.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
   tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
@@ -317,9 +324,82 @@ with the reason. The arrow keys reach it too, so that you learn that it exists, 
 there. The chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
 next one closes. An open menu closes when the palette opens.
 
-**The bars** have a fixed place for each part: saving, Scene and Code, playing, finding, the project
-and the layout at the top, and work, saving, errors, warnings, the branch and the MCP button at the
-bottom.
+**The bars** have a fixed spot for each part. At the top stand home, the project, the branch, saving, playing, finding,
+checkpoints and the layout. At the bottom stand work, saving, errors, warnings and the MCP button.
+
+### The places
+
+Planned from 0.3.0 on ([ADR 0057](adr/0057-places-at-the-left.md)). The [roadmap](roadmap.md) says which release brings
+which place.
+
+| Place | What you do there | Its own panel at the bottom |
+| --- | --- | --- |
+| Scene | Put things in the world, with ground, light, paths and physics | None |
+| Materials | Say how a surface looks | Pictures |
+| Effects | Make fire, smoke and rain | Over its life |
+| Animation | Move skeletons and frames, and make cutscenes | Timeline |
+| Menus | Lay out the title screen and what stands over the game | None |
+| Sound | Choose sounds and music, and mix them | Mixer |
+| Code | Write Rust, with the running game beside it | None |
+
+**The bar at the left**
+
+- Above are the places, and below a line the panels for the bottom. The chosen place has a blue field, and an open panel
+  a grey one.
+- It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
+  and the command palette have **Show names**, which puts the names below the icons at both sides. The choice stays.
+- **Nothing else changes its width.** The pointer, the focus, a dot or a longer word never moves anything.
+- A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
+  reader says "Code, not saved yet".
+- To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
+  arrow keys go through it. `F6` goes to the bar as to a panel.
+- A second click on an open panel hides it, and the view gets the room. An open panel has its name and a cross at its
+  top. A click on the chosen place changes nothing.
+
+**In a place**
+
+- It keeps its tabs, the sizes of its panels and its layout, for each project. Choosing it brings back what was open
+  last.
+- Its tools belong to it. Move, Turn and Scale stand above a scene and never above a material.
+- Undo, Redo and Save are about what is open in the place, and their tips name it: "Undo in creature_skin". Save all is
+  in the File menu.
+- Play plays the game from every place, and the view of the place stays.
+- **Every place except Scene has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel 41` and
+  `creature_skin`. Back selects Kestrel 41 in the scene again. A file that you open from the assets has its folder there
+  and no Back. The row is always there, so nothing moves.
+- Materials and Effects have a small picture of your scene at the left, where you see a change on the thing that you
+  came from. Without such a thing the picture is not there.
+- When nothing is open, the place says what belongs in it, with a button that makes one and the newest ones to open.
+
+**The scene has two tabs at the left**
+
+- **Scenes** lists every scene of the project with its name. A second line has what you need to know: "The game starts
+  here", "Not saved yet", "Not on the disk", "Flat scene, 2D", or else its folder. A dot marks work that is not saved.
+- "New scene…" stands below the list. The [right-click menu](menus.md#right-click-menus) has the rest. You type a new
+  name in the row, without `.bsn`.
+- A project without a scene says "No scenes yet. A scene is a part of your game, such as a level."
+- **In this scene** has the things of the open scene.
+
+**Home, the project and the branch**
+
+- Home shows all projects, and the open one stays open.
+- The name of the project opens a [menu](menus.md#file). Typing finds a project by its name or folder, the arrow keys go
+  through the list, and Enter opens one. The first and the last entries stay when the list scrolls.
+- Each project has a badge with one or two letters of its name. Its colour comes from the folder, so it is the same each
+  time, also on the start screen. White letters have a contrast of more than 7 to 1 on each colour. The badge is the same
+  in every theme.
+- A project without Git says "No Git". One whose folder is gone stays in the list with "Its folder is not there" or "Its
+  disk is not connected". A long name or folder ends in dots and is whole in its tip.
+- The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
+
+**In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
+and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
+the place, and its menu has all places with their names and dots. "…" has the panels, the branch and the rest.
+
+**What GPUI Kit has for it.** `DockArea` holds the panels. In 1.2.0 its bottom stands below the middle or below
+everything. The way that we need, from the left bar to the inspector, comes with a later release
+([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). The bars stand outside the dock, so a layout never
+moves them.
 
 **Adding to the frame**
 
@@ -330,15 +410,13 @@ bottom.
 | A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes. Words at the bottom use `StatusWords`, which ends with dots when there is no room, and has all the words in its tooltip and its name |
 | A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |
 
-- **Scene and Code** are the only two places at the top, and they never change
-  ([ADR 0033](adr/0033-open-what-you-change.md)).
 - **You open what you want to change.** A double-click or Enter on a material, effect, game
-  menu or animation opens it in a tab beside your scene. A small button beside its name in the
+  menu or animation opens it in [its place](#the-places). A small button beside its name in the
   inspector does the same.
 - **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
   the left when you choose it or select the ground.
 - **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
-  **Scenes**, and only the switch at the top is called **Scene**. Planned for 0.2.0.
+  **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
   The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
 - **"You cannot see this, because Creatures is hidden."** Such a line stands at the top of the inspector when
@@ -362,12 +440,12 @@ bottom.
   is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
-- **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
-  appears there with the animation or cutscene that you open.
+- **Panels at the bottom** are Assets, Console and Problems in every place. A place can have one of its own, such as the
+  timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
   few words what each one is for. **Add** puts something in the scene.
-- **A full page,** such as Git or the project settings, is a tab too. Your scene stays open
-  beside it.
+- **A full page,** such as Git or the project settings, fills the room between the bars. No place is marked while it is
+  open, and a click on a place brings back what was there.
 - **The editor settings are a window of their own.** You can move it beside the editor, and both keep
   working, so a new theme or text size shows at once in the editor. There is one settings window
   for the whole app, also with several projects open. Choosing Settings again brings it to the
@@ -648,7 +726,7 @@ look different.
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
 | Git | Commit changes, see the history, answer pull requests | Commit |
-| Branches | Switch, make or merge a branch, from the status bar | Switch |
+| Branches | Switch, make or merge a branch, from the top left | Switch |
 | Get a project from Git | Copy a project to this computer | Get |
 | Resources, states and systems | See what the running game holds | Open the code |
 | Checks | Run tests and the rules of the game | Run all |

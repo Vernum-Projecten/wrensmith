@@ -1,0 +1,59 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0057: Each kind of work has its own place, in a bar at the left
+
+Status: accepted, 2027-01-01. Replaces points 1, 3 and 6 of [ADR 0033](0033-open-what-you-change.md), and the mixer in
+its point 4.
+
+## Context
+
+ADR 0033 has two places at the top, Scene and Code, and opens everything else in a tab beside the scene. The owner
+expects that this gets crowded: the top says "Scene" while you work on a material, the tools for moving things stand
+above it, and tabs of every kind share one row.
+
+He compared four ways on 1 January 2027, with our own screens:
+
+| Way | Good | Not good |
+| --- | --- | --- |
+| Two places, as in ADR 0033 | Little to learn | What the top says is often not what you do |
+| All places at the top | Known from Blender and Godot | Seven words push Play aside and do not fit in a small window. Nothing leads you back |
+| One thing at a time | The calmest | Slow for someone who goes from a material to code and back all day |
+| Places at the left | Calm and quick, and opening a thing leads you there and back | Someone new has to learn seven icons, or show their names |
+
+Renzora, an editor that is also made with Bevy, has five such places. Opening a document brings its place there
+([sources](../research.md#where-other-editors-put-their-tools)).
+
+## Decision
+
+1. **A bar at the left has the places:** Scene, Materials, Effects, Animation, Menus, Sound and Code.
+2. **Something gets a place when you work on it apart from the scene and it has tools of its own.** Ground, light,
+   paths and physics stay in Scene, because they need the world around them. A cutscene belongs to Animation, a template
+   to Scene and the mixer to Sound.
+3. **A place appears in the release that builds it.** Nobody sees an empty one.
+4. **Opening a thing brings its place.** "Back" returns to the same thing in the same scene. You still open it in the
+   ways of ADR 0033: a double-click or Enter in the assets, or the button beside its name in the inspector.
+5. **Each place keeps its own tabs, tools, panels and their sizes,** for each project. Undo changes what is open in the
+   place. The inspector and the agent are the same two panels everywhere.
+6. **The bar shows icons, and each has its name in a tip.** "Show names" puts the names below them. Only the person
+   changes the width of the bar.
+7. **The panels at the bottom open from the lower end of the same bar,** and the inspector and the agent from a narrow
+   bar at the right. So the bottom has no row of tabs, and a hidden panel leaves no empty strip.
+8. **Home, the project and its branch stand at the top left,** in this order. The branch leaves the bar at the bottom.
+9. **In a window that is too narrow** the bars give way to one button at the top with the name of the place. Its menu
+   has all of them.
+
+## Consequences
+
+- Terrain as a tool of the 3D view, Create, Add and the command palette stay as ADR 0033 says.
+- The app keeps one layout for each project now. It needs one for each place in it. A project from an older version
+  opens with its tabs in the right places.
+- The bottom goes from the bar at the left to the inspector
+  ([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). `DockArea` of GPUI Kit 1.2.0 cannot do that.
+  The owner's change to it ([longbridge/gpui-kit#5343](https://github.com/longbridge/gpui-kit/pull/5343)) was merged on
+  31 December 2026 and has `LeftAndCenter` for it. We wait for the release that has it. Until then the bottom stays
+  below the middle.
+- `Sidebar` of GPUI Kit 1.2.0 folds to 48 pixels at every text size and cuts its icons at 200%
+  ([components](../components.md)). We use it when a release repairs that. Otherwise the bar is a column of its buttons.
+- Icons without names are harder for someone new. The tips, "Show names" and opening things from the scene answer a part
+  of that. People who try the app show whether the names should be on at the first start.

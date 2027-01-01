@@ -78,7 +78,7 @@ far, and will sometimes need help.
 | DSK-4 | Must | Use the system's file dialogs, and follow its light or dark setting. |
 | DSK-5 | Should | List recent projects in the File menu, the macOS Dock menu and the Windows jump list. |
 | DSK-6 | Must | Reach every action through a command palette. |
-| DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project. |
+| DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project and place. |
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
 | DSK-9 | Should | Open more than one project, each in its own window. |
 | DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |

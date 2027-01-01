@@ -37,7 +37,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | --- | --- | --- | --- |
 | New project… | `Mod+Shift+N` | PRJ-1 | 1, in the app |
 | Open project… | `Mod+O` | PRJ-2 | 1, in the app |
-| Get from Git… | | GIT-4, GIT-10 | 1, lists in 2 |
+| Get a project from Git… | | GIT-4, GIT-10 | 1, lists in 2 |
 | Open recent, with the last 10. A missing one says so | | DSK-5 | 1, in the app |
 | Projects, the start screen | | FST-1 | 1, in the app |
 | Show the folder | | PRJ-2 | 1, in the app |
@@ -53,6 +53,15 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Share the game… | | SHP-1, SHP-4 | 2 for your own system, 3 for the others |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
+
+The name of the project at the top left opens a menu of its own. It is planned for 0.3.0.
+
+| Part | Items |
+| --- | --- |
+| Top | Search projects, New project…, Open project…, Get a project from Git… (0.4.0) |
+| Open now | The projects with a window. A choice brings that window to the front |
+| Opened before | The others, the newest first. A choice opens one |
+| End | All projects, and Project settings… from the release that has them |
 
 ## Edit
 
@@ -95,7 +104,7 @@ search field is built, and the groups with pictures come in 0.3.0.
 ## Create
 
 This menu opens from the button in the assets. It makes a file in the open folder and opens it
-in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
+in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the-left.md)).
 
 | Item | For | Phase |
 | --- | --- | --- |
@@ -114,6 +123,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
+| Show names, for the bars at the left and the right | | DSK-7 | 1 |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
@@ -142,6 +152,8 @@ shows them with their keys. They come with the first panel.
 | Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
+| Go to a place, one command for each. Planned for 0.3.0 | | DSK-7 |
+| Back to where this was opened from. Planned for 0.7.0 | | DSK-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
 | Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
@@ -213,6 +225,9 @@ has "Start using Git…".
 | Stash the changes…, Bring back a stash… | GIT-9 | 2 |
 | Pull requests, New pull request… | GIT-13 | 3 |
 | Open on GitHub, or the server of the project | GIT-10 | 2 |
+
+The branch at the top left opens a shorter menu: Pull, Commit, Push, New branch and the branches with a search field.
+Planned for 0.4.0.
 
 ## Tools
 
@@ -305,6 +320,8 @@ opens it at the chosen row with `Shift+F10` too.
 | On | Items |
 | --- | --- |
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
+| A scene in the list | Open, Rename, Duplicate, Show in Finder or the file manager, Delete |
+| The bar with the places | Show names |
 | A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
