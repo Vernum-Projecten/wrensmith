@@ -173,6 +173,14 @@ fn run(app: &mut App, wanted: Edit) -> bool {
     }
 }
 
+/// Lets Bevy see a model as changed, as after its file was read again.
+fn touch_model(app: &mut App, name: &'static str) {
+    let model = model(app, name);
+    let mut all = app.world_mut().resource_mut::<Assets<WorldAsset>>();
+    let changed = all.get_mut(&model).expect("a model");
+    drop(changed);
+}
+
 /// Returns what models brought into each thing, after Bevy had time for that.
 fn models(app: &mut App) -> BTreeMap<ThingId, Vec<String>> {
     for _ in 0..4 {
@@ -404,6 +412,21 @@ fn many_things_that_move_or_go_keep_their_order() {
 
 /// Bevy forgets a model without removing it when its component goes.
 #[test]
+fn a_changed_model_of_a_thing_that_is_gone_breaks_nothing() {
+    let mut app = app();
+    open(&mut app, &text());
+    let tree = named(&app, "Tree");
+    let brought = |app: &mut App| models(app).into_values().flatten().count();
+    let before = brought(&mut app);
+    let things = vec![tree];
+    let part = MODEL.to_owned();
+    assert!(run(&mut app, Edit::RemovePart { things, part }));
+    assert!(run(&mut app, Edit::Remove { things: vec![tree] }));
+    touch_model(&mut app, "one.model");
+    assert!(brought(&mut app) < before);
+}
+
+#[test]
 fn a_model_goes_with_its_part_and_never_stands_there_twice() {
     let mut app = app();
     open(&mut app, &text());
@@ -425,6 +448,9 @@ fn a_model_goes_with_its_part_and_never_stands_there_twice() {
     assert!(run(&mut app, set("two.model")));
     assert_eq!(there(&mut app), 1);
     assert!(run(&mut app, part(MODEL)));
+    assert_eq!(there(&mut app), 0);
+    // Bevy makes the things of a changed model again, where it still has one.
+    touch_model(&mut app, "two.model");
     assert_eq!(there(&mut app), 0);
     // Several edits before Bevy comes to it.
     for step in 0..3 {

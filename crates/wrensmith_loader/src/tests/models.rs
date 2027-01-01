@@ -167,6 +167,30 @@ fn a_model_that_the_file_has_no_more_goes_and_the_things_of_the_game_stay() -> A
     game.change("a.bsn", &text, |world| count(world, "Rock") == 1)
 }
 
+/// Bevy makes the things of a changed model again, and must not do it for one that is gone.
+#[test]
+fn a_changed_model_does_not_come_back_where_the_file_has_it_no_more() -> Answer {
+    let text = scene(&format!("#Top {MODEL}(\"rock.gltf#Scene0\")"));
+    let files = [("a.bsn", &*text), ("b.bsn", &text), ("rock.gltf", ROCK)];
+    for is_removed in [false, true] {
+        let mut game = Game::with(&files, reads_models)?;
+        let top = game.spawn("a.bsn")?;
+        game.spawn("b.bsn")?;
+        game.until(|world| count(world, "Rock") == 2)?;
+        game.change("a.bsn", "#Top", |world| count(world, "Rock") == 1)?;
+        if is_removed {
+            game.app.world_mut().despawn(top);
+        }
+        let changed = ROCK.replace("\"Rock\"", "\"Other\"");
+        game.change("rock.gltf", &changed, |world| count(world, "Other") > 0)?;
+        for _ in 0..5 {
+            game.app.update();
+        }
+        assert_eq!(count(game.app.world_mut(), "Other"), 1);
+    }
+    Ok(())
+}
+
 fn count(world: &mut World, name: &str) -> usize {
     let mut names = world.query::<&Name>();
     names.iter(world).filter(|it| it.as_str() == name).count()
