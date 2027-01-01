@@ -21,11 +21,14 @@ pub(super) struct Found {
     pub(super) scenes: Vec<PathInProject>,
     /// Something could not be read, so a scene can be missing.
     pub(super) is_incomplete: bool,
+    /// The look stopped before its end, because the disk was slow or there was too much.
+    pub(super) is_cut_off: bool,
 }
 
 /// Looks into the folder of a game now, and tells each time when something is different.
 pub(super) fn begin(folder: PathBuf, cx: &App) -> (Look, Receiver<Found>) {
-    Look::begin("scenes", move |last| find(&folder, last), cx)
+    let find = move |last: Option<&Found>| find(&folder, last);
+    Look::begin("scenes", find, |found| found.is_cut_off, cx)
 }
 
 fn find(folder: &Path, last: Option<&Found>) -> Found {
@@ -33,6 +36,7 @@ fn find(folder: &Path, last: Option<&Found>) -> Found {
         return Found {
             scenes: Vec::new(),
             is_incomplete: true,
+            is_cut_off: false,
         };
     };
     let found = scenes::find(&game);
@@ -52,6 +56,7 @@ fn find(folder: &Path, last: Option<&Found>) -> Found {
     Found {
         scenes,
         is_incomplete,
+        is_cut_off: found.cut_short,
     }
 }
 

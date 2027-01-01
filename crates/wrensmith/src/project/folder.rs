@@ -86,7 +86,7 @@ impl Project {
             project.still_holds()
         };
         // A look tells its first answer, also when that is the same as before.
-        let (look, found) = Look::begin("folder", find, cx);
+        let (look, found) = Look::begin("folder", find, |_| false, cx);
         let listens = cx.spawn(async move |this, cx| {
             while let Ok(found) = found.recv().await {
                 if this.update(cx, |this, cx| this.saw(found, cx)).is_err() {

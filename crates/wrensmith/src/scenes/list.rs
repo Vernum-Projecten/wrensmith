@@ -427,13 +427,42 @@ impl ListDelegate for Rows {
 mod tests {
     use std::fs;
 
-    use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
+    use gpui_kit::{AppContext, SharedString, TestAppContext, VisualTestContext};
     use wrensmith_project::ProjectRoot;
 
-    use super::SceneList;
+    use super::{Found, SceneList};
+    use crate::language::Text;
+    use crate::messages::tests::nodes;
     use crate::process::tests::start_app;
     use crate::project::Project;
     use crate::tasks::EVERY;
+
+    #[gpui_kit::test]
+    fn a_look_that_went_well_takes_the_message_away(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        start_app(around.path(), cx);
+        let root = ProjectRoot::open(around.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let window = cx.add_window(|window, cx| SceneList::new(project, window, cx));
+        for is_cut_off in [true, false] {
+            let found = Found {
+                scenes: Vec::new(),
+                is_incomplete: is_cut_off,
+                is_cut_off,
+            };
+            window
+                .update(cx, |list, window, cx| {
+                    // Only what the test says arrives.
+                    list.listens = None;
+                    list.take(found, window, cx);
+                })
+                .unwrap();
+            cx.run_until_parked();
+            let words = format!("{:?}", nodes(window.into(), cx));
+            let message: SharedString = Text::new("scenes.incomplete").into();
+            assert_eq!(words.contains(message.as_ref()), is_cut_off, "{words}");
+        }
+    }
 
     #[gpui_kit::test]
     fn no_timer_runs_while_the_window_is_not_in_front(cx: &mut TestAppContext) {

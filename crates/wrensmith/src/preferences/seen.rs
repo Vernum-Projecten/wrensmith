@@ -26,7 +26,7 @@ impl Follows {
     pub(super) fn begin(files: &Arc<Files>, cx: &App) -> Self {
         let files = Arc::clone(files);
         let find = move |last: Option<&Seen>| Seen::next(last, files.stamp(), SystemTime::now());
-        let (look, changes) = Look::begin("settings", find, cx);
+        let (look, changes) = Look::begin("settings", find, |_| false, cx);
         let listens = cx.spawn(async move |cx| {
             // The first answer comes too, because a file can change while the app starts.
             while changes.recv().await.is_ok() {
