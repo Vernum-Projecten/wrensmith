@@ -26,7 +26,7 @@ use wrensmith_project::{ChangeError, Folders};
 use crate::language::Text;
 use crate::menus::{self, MenuName};
 use crate::messages::{self, Message, Offer, Topic, words};
-use crate::tasks;
+use crate::tasks::{self, LastWork};
 use crate::workspace::Workspace;
 use files::{Change, Files, Named};
 use shape::Arrangement;
@@ -110,15 +110,15 @@ pub(crate) fn save(owner: LayoutOwner, layout: Layout, cx: &App) {
     }
 }
 
-/// Saves every layout that did not settle yet. The end of the app waits for the task.
-pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
+/// Returns what saves every layout that did not settle yet, for the end of the app.
+pub(crate) fn save_the_rest(cx: &mut App) -> Option<LastWork> {
     let open = cx.try_global::<Layouts>()?.open.clone();
     for window in open.iter().filter_map(WeakEntity::upgrade) {
         window.update(cx, |window, cx| window.save_now(cx));
     }
     let files = cx.global::<Layouts>().files.clone()?;
     // It also waits for a job that is busy.
-    Some(cx.background_spawn(async move { files.work() }))
+    Some(Box::new(move || files.work()))
 }
 
 /// Returns the names of the layouts that a person saved.

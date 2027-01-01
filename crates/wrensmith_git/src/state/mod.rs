@@ -7,23 +7,39 @@
 //! - `reader`: the answer of `git status`
 //! - `moved`: files that got another place, which `git status` shows as gone and new
 //! - `going_on`: a merge, a rebase and the like
+//! - `handed`: solved steps that the app gave to Git to end
 //! - `plan`: the lists of commits that Git goes through
+//! - `waits`: whether the changes in the index are those of the present step
+//! - `lists`: what a rebase lost between them, and what has to be there at its end
 
+mod began;
 mod file;
 mod going_on;
+mod handed;
+mod joined;
+mod lists;
 mod moved;
 mod plan;
 pub(crate) mod reader;
+mod waits;
 
 use std::time::SystemTime;
 
 use wrensmith_project::Foreign;
 
+pub(crate) use began::{
+    GoesOn, after_an_empty_message, began, is_beside, keeps_its_message, step_waits,
+    waits_in_the_index,
+};
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
-pub use plan::OpenStep;
-pub(crate) use plan::{Began, Step, began, rebase_list_with, still_to_come};
+pub(crate) use handed::{Handed, hand_over, not_made};
+pub(crate) use joined::joined_message;
+pub(crate) use lists::Expected;
+pub use lists::LostSteps;
+pub(crate) use plan::{Began, Step, is_first_pick, present, rebase_list_with, still_to_come};
+pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
@@ -111,7 +127,8 @@ pub struct Apart {
 }
 
 impl Repository {
-    /// Looks at the state. It changes nothing, also not the index.
+    /// Looks at the state. It changes nothing, also not the index. Only a commit that Git was copying when the app
+    /// was ended in the middle of its own commit gets its name back.
     ///
     /// # Errors
     ///
@@ -170,10 +187,18 @@ impl Repository {
             }
             _ => return Err(Problem::StrangeAnswer.into()),
         };
+        let mut going_on = what_goes_on(self, watch)?;
+        if let Some(GoingOn::Rebase { unsure, lost, .. }) = &mut going_on {
+            match began(self, &answer.files, watch)? {
+                Began::Unsure(_, step) => *unsure = Some(step),
+                Began::Lost(steps) => *lost = Some(steps),
+                Began::Done | Began::Past | Began::Open(_) => {}
+            }
+        }
         Ok(State {
             head,
             upstream: answer.upstream,
-            going_on: what_goes_on(self, watch)?,
+            going_on,
             files: answer.files,
             left_behind: self.left_behind(watch)?,
             repositories: answer.repositories,

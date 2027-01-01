@@ -144,7 +144,7 @@ jobs:
           cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
             -E 'test(every_kill_point)'
       # The oldest Git that the app takes does other things after a kill.
-      - name: The same with the oldest Git
+      - name: The same with the oldest Git, and random steps
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           set -euo pipefail
@@ -158,6 +158,7 @@ jobs:
           git --version | grep -F 2.34.1
           cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
             -E 'test(every_kill_point)'
+          cargo nextest run --release --locked -p wrensmith_git -E 'test(mixed::)'
       # No limit of the engine may refuse a model that Bevy shows, and the view rests (ADR 0039).
       - name: Show every model of the examples of Bevy
         if: ${{ !cancelled() }}

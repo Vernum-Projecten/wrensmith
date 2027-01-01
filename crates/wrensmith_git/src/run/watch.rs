@@ -16,6 +16,9 @@ pub enum News {
     Progress(Progress),
     /// Git or SSH waits for an answer. Keep the question until the person gives one.
     Question(Question),
+    /// Git takes very long to start. Show that the app waits, with a way to stop. It comes once for a
+    /// command, and the next news or the end of the command says that it goes on.
+    StartsSlowly,
     /// SSH tells something, such as to touch a security key.
     Notice(Foreign<String>),
 }

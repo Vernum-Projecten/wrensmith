@@ -4,25 +4,18 @@
 use std::io::{self, PipeReader, PipeWriter, Read as _, Write as _};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process};
 
 use super::order::{READY, UNKNOWN};
-use crate::launch::AppProblem;
-
-/// How long the app may take to become the program. It takes about 10 ms.
-///
-/// A computer that stands still can take much longer. 10 seconds were not enough for a Mac with a guard
-/// against malware under full load, and then a command fails that has nothing wrong. With much more, a
-/// file of the app that hangs would hold up everything, because one command can start several programs.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
+use crate::launch::{App, AppProblem};
 
 /// Gives the order to a new process that is the app, and waits until it is the program.
 ///
 /// When that fails, the process is ended and collected.
 pub(super) fn hand_over(
     id: u32,
+    app: &App,
     order: Vec<u8>,
     mut to: PipeWriter,
     mut from: PipeReader,
@@ -38,7 +31,7 @@ pub(super) fn hand_over(
         drop(says.send(from.read_to_end(&mut answer).map(|_| answer)));
     });
     let answer = hears
-        .recv_timeout(ANSWERS_WITHIN)
+        .recv_timeout(app.limit())
         .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
     if matches!(answer.as_deref(), Ok([READY])) {
         return Ok(());

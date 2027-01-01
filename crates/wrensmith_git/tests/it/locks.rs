@@ -115,6 +115,28 @@ fn a_lock_that_somebody_can_hold_stays() -> Answer {
     Ok(())
 }
 
+/// After the question another one comes with the same size and time.
+#[test]
+fn another_lock_of_the_same_moment_stays() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let repository = game.open()?;
+    let file = game.folder.join(".git/index.lock");
+    lock(&file, Some(GONE))?;
+    let old = repository.locks()?.remove(0);
+    fs::write(&file, "HALF")?;
+    File::options()
+        .write(true)
+        .open(&file)?
+        .set_modified(old.since)?;
+    let refused = problem(repository.remove_lock(&old))?;
+    assert!(matches!(refused, Problem::Locked));
+    assert_eq!(fs::read_to_string(&file)?, "HALF");
+    repository.remove_lock(&repository.locks()?.remove(0))?;
+    assert!(!file.exists());
+    Ok(())
+}
+
 /// A real Git holds the lock, and tells its number when it is new enough for that.
 #[cfg(unix)]
 #[test]

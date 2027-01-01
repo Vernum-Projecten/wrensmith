@@ -35,6 +35,14 @@ pub enum StartError {
         #[source]
         error: io::Error,
     },
+    /// Its start took too long, and nothing runs. It is there, so never tell the person to install it.
+    ///
+    /// The computer stood still, or something looks at each new program. Offer to try it again.
+    #[error("{} did not start in time", .0.display())]
+    NoAnswer(PathBuf),
+    /// The person did not want to wait for it any more.
+    #[error("the start was stopped")]
+    Stopped,
     /// The file of the app was moved, deleted or replaced while the app runs, on macOS and Linux.
     ///
     /// Nothing can start any more. Tell the user to start the app again.

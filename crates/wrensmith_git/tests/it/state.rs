@@ -149,7 +149,7 @@ fn what_goes_on_is_known() -> Answer {
     game.git(&["revert", "--abort"])?;
 
     assert!(game.git(&["rebase", "--quiet", "other"]).is_err());
-    let Some(GoingOn::Rebase { branch, at }) = is()? else {
+    let Some(GoingOn::Rebase { branch, at, .. }) = is()? else {
         return Err("no rebase".into());
     };
     assert_eq!(branch.map(|name| name.to_string()).as_deref(), Some("main"));

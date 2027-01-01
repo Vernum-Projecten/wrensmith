@@ -44,6 +44,8 @@ pub(crate) fn start(desk: &Desk, cx: &mut TestAppContext) {
 
 pub(crate) fn start_with(desk: &Desk, outside: io::Result<Outside>, cx: &mut TestAppContext) {
     cx.executor().allow_parking();
+    // GPUI draws by chance how many steps the end of the app waits, and a few are too short for a save.
+    cx.executor().set_block_on_ticks(1000..=1000);
     cx.update(wrensmith::start);
     let folders = desk.folders().unwrap();
     cx.update(|cx| {

@@ -70,7 +70,7 @@ pub(super) fn libraries(programs: &Programs, places: &Places) -> State {
             Answer::Said { .. } => missing.push(name.to_owned()),
             // The crates of Bevy ask it too, so nothing builds without it.
             Answer::NotFound => return State::Missing(vec!["pkg-config".to_owned()]),
-            Answer::NotStarted | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
+            Answer::NotStarted(_) | Answer::ChosenDoesNotStart(_) | Answer::TookTooLong => {
                 unknown.push(name.to_owned());
             }
         }
@@ -103,7 +103,7 @@ fn can_be_opened(programs: &Programs, places: &Places, library: &str) -> Option<
                 }
                 Answer::Said { .. }
                 | Answer::NotFound
-                | Answer::NotStarted
+                | Answer::NotStarted(_)
                 | Answer::ChosenDoesNotStart(_)
                 | Answer::TookTooLong => None,
             },
