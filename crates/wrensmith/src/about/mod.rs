@@ -6,7 +6,6 @@
 mod computer;
 mod facts;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
@@ -17,17 +16,18 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    WindowBounds, WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
+    FocusHandle, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, actions, div, prelude::FluentBuilder, px, rems, size,
 };
 
-use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite, logo};
+use crate::app::logo::Logo;
+use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::pieces::{WithTip, at_start};
 use crate::theme::{self, TextSizes, scaled};
-use crate::window::places::{self, Remembered, Which};
+use crate::window::places::{Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, CheckForUpdates, moments, preferences, window};
@@ -70,8 +70,8 @@ const SHOWS_COPIED: Duration = Duration::from_secs(2);
 const NARROW: Rems = Rems(26.);
 
 fn open(cx: &mut App) {
-    let options = places::restore(&Which::About, options(SYSTEM, cx), cx);
     let failed = Text::new("about.failed");
+    let options = options(SYSTEM, cx);
     single::open(Single::About, options, failed, AboutWindow::new, cx);
 }
 
@@ -92,7 +92,7 @@ fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(360.), px(320.))),
+        window_min_size: Some(window::smallest(system, size(px(360.), px(320.)))),
         ..single::options(TITLE, system, cx)
     }
 }
@@ -103,7 +103,7 @@ struct AboutWindow {
     reading: Option<Task<()>>,
     /// Runs while the button says that the facts were copied.
     copied: Option<Task<()>>,
-    logo: Arc<Image>,
+    logo: Logo,
     focus: FocusHandle,
     /// The main button, which has the focus first.
     close: FocusHandle,
@@ -136,7 +136,7 @@ impl AboutWindow {
                     cx.notify();
                 }));
             })),
-            logo: logo::large(),
+            logo: Logo::large(),
             focus: cx.focus_handle(),
             close,
             _place: Remembered::new(Which::About, window, cx),
@@ -155,7 +155,7 @@ impl AboutWindow {
         } else {
             row.flex_row_dir(cx).items_center()
         };
-        row.child(at_start(img(Arc::clone(&self.logo)).size_20(), cx).w_auto())
+        row.child(at_start(self.logo.show(rems(5.)), cx).w_auto())
             .child(
                 v_flex()
                     .min_w_0()

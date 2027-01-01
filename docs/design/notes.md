@@ -44,7 +44,8 @@ line when it has the focus. With strong contrast every field has an edge of more
 ## The frame
 
 - **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
-- **Windows and Linux:** in a narrow window the project name goes first.
+- **Windows and Linux:** the project name stands in the middle of the room between the menus and
+  the window buttons. In a narrow window it goes first.
 - **Linux:** the window buttons follow the desktop, so they may stand at the left or be
   missing. When the system draws its own title bar there are two bars.
 

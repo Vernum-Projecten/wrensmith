@@ -45,7 +45,12 @@ fn open_on(
     why: AlreadyOpen,
     cx: &mut App,
 ) -> Task<Result<(), crate::StartError>> {
-    let opening = gpui_kit::open_window(options(system, cx), cx, move |window, cx| {
+    let options = options(system, cx);
+    let room = window::wanted_size(&options);
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+        window.on_next_frame(move |window, cx| {
+            window::make_room(room, window, cx);
+        });
         cx.new(|cx| AlreadyOpenWindow::new(system, why, window, cx))
     });
     cx.spawn(async move |_| match opening.await {
@@ -71,7 +76,10 @@ fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
     let wanted = scaled(480., 230.);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, wanted, cx))),
-        window_min_size: Some(size(px(360.), px(200.)).max(&scaled(360., 200.))),
+        window_min_size: Some(window::smallest(
+            system,
+            size(px(360.), px(200.)).max(&scaled(360., 200.)),
+        )),
         is_minimizable: windows,
         ..options
     }
