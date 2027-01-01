@@ -75,7 +75,9 @@ impl Files {
     /// Watches a scene that is read now.
     pub(super) fn watch(&self, path: &Path, read: State) {
         let mut now = self.shared().read.now();
-        now.files.insert(path.to_owned(), Seen { read, last: read });
+        // One that is known already stays, because other scenes in the view can still have what was read then.
+        let seen = Seen { read, last: read };
+        now.files.entry(path.to_owned()).or_insert(seen);
         if !now.is_watched {
             let files = self.downgrade();
             let started = thread::Builder::new()

@@ -96,16 +96,35 @@ impl Problems {
                 self.has_new = true;
             }
         }
-        self.waiting.push_back(gone);
+        self.kind_is_over(trouble);
     }
 
     /// Takes back what is not in the view of a scene, because another scene in it changed.
     pub(super) fn scene_is_over(&mut self, scene: &PathInProject, told: &[Trouble]) {
         self.known.retain(|(file, _)| file.as_ref() != Some(scene));
-        let gone = told
-            .iter()
-            .map(|trouble| trouble.is_gone(Some(scene.clone())));
-        self.waiting.extend(gone);
+        for trouble in told {
+            self.kind_is_over(trouble);
+        }
+    }
+
+    /// Takes back everything of a kind, also what the app did not take yet.
+    fn kind_is_over(&mut self, trouble: &Trouble) {
+        let gone = trouble.is_gone(self.scene.clone());
+        self.waiting.retain(|event| match event {
+            Event::Problem {
+                scene,
+                reason: Some(reason),
+                ..
+            } => {
+                let of_it = Event::ProblemGone {
+                    scene: scene.clone(),
+                    reason: reason.code,
+                };
+                of_it != gone
+            }
+            event => *event != gone,
+        });
+        self.waiting.push_back(gone);
     }
 
     /// Tells the app something that belongs to no scene, or that was looked at already.
@@ -181,13 +200,12 @@ fn note_missing_files(
             trouble.text = format!("{path}: {}", trouble.text);
             trouble = trouble.with(&path);
         }
-        let mut failed = std::mem::take(&mut problems.failed);
         // A file that changed can be wrong in another way.
-        for (_, file, old) in failed.extract_if(.., |(id, ..)| *id == failure.id) {
+        let old = problems.failed.extract_if(.., |(id, ..)| *id == failure.id);
+        for (_, file, old) in old.collect::<Vec<_>>() {
             problems.file_is_over(file, &old);
         }
-        failed.push((failure.id, file, trouble));
-        problems.failed = failed;
+        problems.failed.push((failure.id, file, trouble));
         problems.has_new = true;
     }
     if problems.rounds > 0 {

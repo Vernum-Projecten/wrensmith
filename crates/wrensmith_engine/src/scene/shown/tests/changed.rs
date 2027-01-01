@@ -56,6 +56,16 @@ fn has(both: &Both, name: &str) -> bool {
     in_the_shed(both).iter().any(|it| it.contains(name))
 }
 
+fn count(both: &Both, name: &str) -> usize {
+    let mut waiting = both.view();
+    let mut found = 0;
+    while let Some(node) = waiting.pop() {
+        found += usize::from(node.name.contains(name));
+        waiting.extend(node.children);
+    }
+    found
+}
+
 /// Returns the kinds of problems that the app shows now.
 fn problems(both: &Both) -> Vec<ReasonCode> {
     let mut codes = Vec::new();
@@ -69,7 +79,9 @@ fn problems(both: &Both) -> Vec<ReasonCode> {
                 .as_ref()
                 .is_some_and(|file| file.as_str().contains(".model")) =>
             {
-                codes.push(reason.code);
+                if !codes.contains(&reason.code) {
+                    codes.push(reason.code);
+                }
             }
             Event::ProblemGone { reason, .. } => codes.retain(|code| code != reason),
             _ => {}
@@ -133,4 +145,93 @@ fn a_scene_that_cannot_be_read_any_more_says_so_until_it_can() -> Outcome {
         has(both, "Hoe") && problems(both).is_empty()
     })?;
     both.check()
+}
+
+/// An agent changes several files one after the other, and one of them is read while another one changes.
+#[test]
+fn a_scene_inside_two_others_changes_in_both() -> Outcome {
+    let holds_it = "#It CHILDREN [ #Shed :\"shed.bsn\" ]";
+    let mut both = Both::new(&[
+        (
+            "a.bsn",
+            "#Farm CHILDREN [ #House :\"house.bsn\" -- #Barn :\"barn.bsn\" ]",
+        ),
+        ("house.bsn", holds_it),
+        ("barn.bsn", holds_it),
+        ("shed.bsn", "#One CHILDREN [ #Rake ]"),
+    ])?;
+    both.write("barn.bsn", "#It CHILDREN [ #Shed :\"shed.bsn\" -- #Hay ]")?;
+    thread::sleep(Duration::from_millis(490));
+    both.write("shed.bsn", "#One CHILDREN [ #Spade ]")?;
+    until(&mut both, "a spade in both", |both| {
+        count(both, "Spade") == 2
+    })?;
+    assert_eq!((count(&both, "Hay"), count(&both, "Rake")), (1, 0));
+    both.check()
+}
+
+#[test]
+fn what_is_wrong_in_the_outer_scene_stays_told() -> Outcome {
+    let mut both = Both::new(&[
+        (
+            "a.bsn",
+            "#Wood village::Gone village::Riders [ #Crow ] CHILDREN [ #Hut :\"house.bsn\" ]",
+        ),
+        (
+            "house.bsn",
+            "#House village::Old CHILDREN [ #Shed CHILDREN [ #Rake ] ]",
+        ),
+    ])?;
+    let all = [ReasonCode::UnknownComponents, ReasonCode::OwnRelationships];
+    assert_eq!(problems(&both), all);
+    both.write("house.bsn", "#House CHILDREN [ #Shed CHILDREN [ #Spade ] ]")?;
+    until(&mut both, "the spade", |both| has(both, "Spade"))?;
+    until(&mut both, "what is still wrong", |both| {
+        let words = format!(
+            "{:?}",
+            both.view
+                .world()
+                .resource::<Problems>()
+                .waiting()
+                .collect::<Vec<_>>()
+        );
+        problems(both) == all && !words.contains("village::Old")
+    })
+}
+
+#[test]
+fn a_save_of_the_inner_scene_leaves_unsaved_work_in_the_outer_one() -> Outcome {
+    let mut both = open()?;
+    let hut = named(&both.view, "Hut");
+    let moved = Edit::SetValue {
+        things: vec![hut],
+        part: TRANSFORM.to_owned(),
+        field: "translation.x".parse()?,
+        value: "7.0".to_owned(),
+    };
+    assert!(super::run(&mut both.view, moved));
+    let unsaved = scene(&both.view).document().write();
+
+    let files = both.view.world().resource::<crate::scene::Files>().clone();
+    let file = files
+        .project()
+        .ok_or("a project")?
+        .resolve("assets/house.bsn")?;
+    let mut inner = OpenScene::from_file(&wrensmith_scene::file::read(&file)?)?;
+    let shed = inner.document().all_things()[1];
+    inner.run(&Command::new(
+        Author::Person,
+        vec![Edit::Rename {
+            thing: shed,
+            name: Some("Shed and barn".to_owned()),
+        }],
+    ))?;
+    inner.to_save().save(&file)?;
+    until(&mut both, "the new name", |both| {
+        format!("{:?}", both.view()).contains("Shed and barn")
+    })?;
+    assert_eq!(scene(&both.view).document().write(), unsaved);
+    let place = both.view.world().get::<Transform>(entity(&both.view, hut));
+    assert_eq!(place.ok_or("a place")?.translation.x, 7.0);
+    Ok(())
 }

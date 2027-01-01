@@ -103,6 +103,22 @@ impl<'a> Builder<'a> {
         name(world, shown, &view);
     }
 
+    /// Notes what the view leaves out of a thing, and changes nothing.
+    pub(super) fn look_at(&mut self, world: &mut World, shown: &ShownScene, thing: ThingId) {
+        let Some(view) = self.document.thing(thing) else {
+            return;
+        };
+        if let Some(limit) = shown.limit_of(world, self.document, &view) {
+            self.left_out.add_limit(&view, limit);
+        }
+        if let Some(scene) = shown.scene_of(thing) {
+            self.left_out.add_scene(scene);
+        }
+        for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
+            self.value(shown, thing, kind, &parts, &mut Vec::new());
+        }
+    }
+
     /// Makes the components of a thing again that have changed parts.
     pub(super) fn make_again(
         &mut self,

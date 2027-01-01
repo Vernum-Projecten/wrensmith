@@ -99,13 +99,21 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[Thing
     });
 }
 
-/// Makes some things of the scene in the view again, because a file that they need was read. After a change of that
-/// file, what was wrong can be right.
-pub(super) fn make_again(world: &mut World, things: &[ThingId], is_changed: bool) {
+/// Makes some things of the scene in the view again, because a file that they need was read.
+pub(super) fn make_again(world: &mut World, things: &[ThingId]) {
     world.resource_scope(|world, copy: Mut<SceneCopy>| {
         if let Some(now) = &copy.now {
-            shown::make_again(world, &now.path, &now.document, things, is_changed);
+            shown::make_again(world, &now.path, &now.document, things);
             world.resource_mut::<Redraw>().ask();
+        }
+    });
+}
+
+/// Tells anew what is not in the view.
+pub(super) fn tell_again(world: &mut World) {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        if let Some(now) = &copy.now {
+            shown::tell_again(world, &now.path, &now.document);
         }
     });
 }

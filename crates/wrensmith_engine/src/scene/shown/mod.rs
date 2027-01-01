@@ -39,7 +39,7 @@ use super::files::name_of;
 use super::problems::Problems;
 use super::source::Loader;
 use crate::view::{self, Stand};
-use base::Base;
+use base::{Base, ChangedBases};
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
@@ -70,8 +70,8 @@ pub(crate) struct ShownScene {
     size_of_bases: Size,
     /// The files that the scene uses. The watch of the files looks at them from its own thread.
     files: Arc<Mutex<HashSet<UntypedAssetId>>>,
-    /// The other scenes that are read again, because their files changed.
-    read_again: HashSet<UntypedAssetId>,
+    /// The other scenes whose files changed.
+    changed: ChangedBases,
     /// What the user heard already.
     told: LeftOut,
 }
@@ -166,25 +166,14 @@ pub(super) fn make_again(
     path: &PathInProject,
     document: &Document,
     things: &[ThingId],
-    is_changed: bool,
 ) {
     let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
-    let told = shown.told.explain();
-    let mut problems = world.resource_mut::<Problems>();
-    let all;
-    let things = if is_changed && !told.is_empty() {
-        // Nobody knows which of these are right now, so the whole scene says it again.
-        problems.scene_is_over(path, &told);
-        shown.told = LeftOut::default();
-        all = document.all_things();
-        &*all
-    } else {
-        things
-    };
     // The values of these things are others now, and the scene itself is the same.
-    problems.push(Event::OtherScenesRead {
-        scene: path.clone(),
-    });
+    world
+        .resource_mut::<Problems>()
+        .push(Event::OtherScenesRead {
+            scene: path.clone(),
+        });
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
@@ -198,6 +187,34 @@ pub(super) fn make_again(
     };
     let changed = things.iter().filter_map(|thing| shown.things.get(thing));
     forget_old_places(world, changed.copied());
+    tell(world, path, &mut shown, left_out);
+    world.insert_resource(shown);
+}
+
+/// Tells anew what is not in the view, because what was told can be right since another scene changed.
+pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Document) {
+    let told = world.resource::<ShownScene>().told.explain();
+    if told.is_empty() {
+        return;
+    }
+    let left_out = {
+        let registry = world.resource::<AppTypeRegistry>().clone();
+        let registry = registry.read();
+        let files = Loader::of(world).now();
+        let things = document.all_things();
+        look(world, |world, shown: &ShownScene| {
+            let mut builder = Builder::new(&registry, &files, document);
+            builder.look_at_owners(&things);
+            for thing in &things {
+                builder.look_at(world, shown, *thing);
+            }
+            builder.left_out
+        })
+    };
+    let mut problems = world.resource_mut::<Problems>();
+    problems.scene_is_over(path, &told);
+    let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    shown.told = LeftOut::default();
     tell(world, path, &mut shown, left_out);
     world.insert_resource(shown);
 }
