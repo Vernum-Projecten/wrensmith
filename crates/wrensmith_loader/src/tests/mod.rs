@@ -9,6 +9,7 @@
 )]
 
 mod limits;
+mod models;
 mod random;
 mod reload;
 mod values;
@@ -105,6 +106,14 @@ struct Game {
 
 impl Game {
     fn new(files: &[(&str, &str)]) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::with(files, |_| {})
+    }
+
+    /// Starts one that has more plugins of Bevy.
+    fn with(
+        files: &[(&str, &str)],
+        more: impl FnOnce(&mut App),
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let folder = Dir::default();
         for (name, text) in files {
             folder.insert_asset_text(Path::new(name), text);
@@ -121,13 +130,13 @@ impl Game {
         });
         let mut app = App::new();
         app.register_asset_source(AssetSourceId::Default, source);
-        let app = Self::start(app, AssetPlugin::default());
+        let app = Self::start(app, AssetPlugin::default(), more);
         let changed = told.recv()?;
         let files = Some(Files { folder, changed });
         Ok(Self { app, files })
     }
 
-    fn start(mut app: App, assets: AssetPlugin) -> App {
+    fn start(mut app: App, assets: AssetPlugin, more: impl FnOnce(&mut App)) -> App {
         app.add_plugins((
             TaskPoolPlugin::default(),
             AssetPlugin {
@@ -138,6 +147,7 @@ impl Game {
             TransformPlugin,
             BsnPlugin,
         ));
+        more(&mut app);
         app.register_type::<Transform>()
             .register_type::<GlobalTransform>()
             .register_type::<House>()
@@ -476,7 +486,8 @@ fn a_game_without_pictures_has_the_places_and_the_code_of_a_scene() -> Answer {
     let scene = patches.get(&file.0).and_then(LoadedScene::of);
     let scene = scene.ok_or("a scene")?;
     assert_ne!(scene.left_out().len(), 0);
-    assert!(scene.left_out().iter().all(LeftOut::is_part_of_bevy));
+    let is_no_mistake = |it: &LeftOut| it.is_part_of_bevy() || it.why == Why::NoLoader;
+    assert!(scene.left_out().iter().all(is_no_mistake));
     Ok(())
 }
 

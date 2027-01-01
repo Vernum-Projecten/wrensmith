@@ -4,7 +4,7 @@
 //! A scene with the scenes in it, ready to be spawned.
 
 use std::any::TypeId;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -36,8 +36,6 @@ pub(crate) struct Flat {
     pub(crate) is_blank: bool,
     /// Loads the files that its values name.
     pub(crate) loads: Files,
-    /// The kinds of files that nothing in this program loads.
-    no_loader: HashSet<TypeId>,
     pub(crate) size: Size,
     /// How many things stand inside each other.
     pub(crate) depth: usize,
@@ -98,7 +96,6 @@ impl Flat {
         sources: &Sources,
         registry: &TypeRegistry,
         files: Files,
-        no_loader: HashSet<TypeId>,
     ) -> Result<Self, TooLarge> {
         let mut flat = Self {
             path: path.clone(),
@@ -109,7 +106,6 @@ impl Flat {
             left_out: Notes::default(),
             missing: Vec::new(),
             is_blank: sources.get(path).is_some_and(|source| source.is_blank),
-            no_loader,
             size: Size::default(),
             depth: 1,
         };
@@ -201,7 +197,7 @@ impl Flat {
                 };
                 let what = path.type_path().into_owned();
                 let mut maker = Maker::new(registry, loads, &find);
-                maker.no_loader = Some(&self.no_loader);
+                maker.needs_loader = true;
                 made = maker.component(kind, &[(path, fields)], made);
                 let mut note = |what, why, times| {
                     left_out.add(LeftOut {

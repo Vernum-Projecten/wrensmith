@@ -64,7 +64,6 @@ impl LeftOut {
     pub fn is_part_of_bevy(&self) -> bool {
         match self.why {
             Why::UnknownType => self.what.starts_with("bevy_"),
-            Why::NoLoader => true,
             _ => false,
         }
     }
@@ -125,7 +124,7 @@ pub enum Why {
     #[error("{0}")]
     Relationship(&'static str),
     /// The program has nothing that loads files like this.
-    #[error("this program loads no files of this kind")]
+    #[error("nothing in this program loads this file")]
     NoLoader,
     /// The value does not fit its type.
     #[error("{0}")]
