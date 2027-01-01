@@ -1,0 +1,254 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Builds all packages, signs them and proves where they come from (ADR 0054). Only release.yml calls it, and everything
+# that changes a package stands here, because the proof names this file:
+# https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
+# No job here takes anything from a cache.
+name: Packages
+
+on:
+  workflow_call:
+    outputs:
+      artifact:
+        description: The number of the artifact with all packages.
+        value: ${{ jobs.attest.outputs.artifact }}
+      signed-for-windows:
+        description: Whether there was a certificate for Windows.
+        value: ${{ jobs.sign-windows.outputs.signed }}
+
+permissions: {}
+
+jobs:
+  windows:
+    name: Windows
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-download.yml
+
+  linux:
+    name: Linux
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux-download.yml
+
+  # Code of others runs while this builds, so no secret is near.
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-about@0.9.3
+      # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
+      - name: Build
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+          mkdir programs
+          cp target/release/wrensmith target/release/wrensmith_engine programs/
+          packaging/version.sh --check programs
+          scripts/licences.sh programs/licences
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: macos-programs
+          path: programs
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  # This job and the next are the only ones with a key, and they start nothing that was built. Both wait for the same jobs,
+  # so that one approval can let both begin.
+  sign-windows:
+    name: sign for Windows
+    needs: [windows, linux, macos]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+      signed: ${{ steps.there.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.programs }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.compiler }}
+          path: programs
+      - name: Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          pwsh packaging/windows/tools.ps1 'C:\wix'
+          pwsh packaging/windows/sign.ps1 -Fetch jsign.jar
+          MINISIGN="$(packaging/release.sh tool minisign)"
+          echo "MINISIGN=$PWD/$MINISIGN" >> "$GITHUB_ENV"
+          echo "VERSION=$(packaging/version.sh)" >> "$GITHUB_ENV"
+      - id: there
+        name: Is there a certificate?
+        shell: bash
+        env:
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: |
+          if [[ -n "$CERTUM_OTP" ]]; then echo "signed=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No certificate, so Windows will warn about this download"; fi
+      # When the certificate is there and this fails, the release stops.
+      - name: Sign the programs
+        if: steps.there.outputs.signed
+        shell: pwsh
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: packaging\windows\sign.ps1 -Tool jsign.jar programs\wrensmith.exe programs\wrensmith_engine.exe programs\dxcompiler.dll
+      - name: Package for Windows
+        shell: pwsh
+        run: packaging\windows\package.ps1 programs packages C:\wix $env:VERSION
+      - name: Sign the package
+        if: steps.there.outputs.signed
+        shell: pwsh
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
+        run: packaging\windows\sign.ps1 -Tool jsign.jar (Get-ChildItem packages\*.msi).FullName
+      - name: Sign it for installed apps
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
+        run: packaging/release.sh sign packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: packages-windows
+          path: packages
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  sign:
+    name: sign for macOS and Linux
+    needs: [windows, linux, macos]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.macos.outputs.artifact }}
+          path: programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact }}
+          path: packages
+      # Before the keys come, so that nothing is fetched while they are there.
+      - name: Tools
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          echo "MINISIGN=$(packaging/release.sh tool "$RUNNER_TEMP/minisign")" >> "$GITHUB_ENV"
+      - name: Certificate and sign-in at Apple, when they are there
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: packaging/macos/keychain.sh make
+      - name: Package for macOS
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh programs made
+          mv made/*.dmg made/*.tar.gz packages/
+      - name: Forget the certificate
+        if: always()
+        run: packaging/macos/keychain.sh delete
+      - name: Sign them for installed apps
+        if: github.ref_type == 'tag'
+        env:
+          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
+        run: packaging/release.sh sign packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: packages-macos-linux
+          path: packages
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  # It starts nothing that was built, and it is the only job here that GitHub vouches for. So no step that builds our code
+  # can reach what signs the proof.
+  attest:
+    name: proof
+    needs: [sign-windows, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write # GitHub vouches for this workflow with it.
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign-windows.outputs.artifact }},${{ needs.sign.outputs.artifact }}
+          path: packages
+          merge-multiple: true
+      - name: All packages are there, with our signature
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          MINISIGN="$(packaging/release.sh tool "$RUNNER_TEMP/minisign")"
+          export MINISIGN
+          packaging/release.sh whole packages
+      # The files as people download them, so after every signature. Everybody can read a proof for good.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+        with:
+          subject-path: |
+            packages/*.dmg
+            packages/*.tar.gz
+            packages/*.msi
+            packages/*.AppImage
+            packages/*.deb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: packages
+          path: packages
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true

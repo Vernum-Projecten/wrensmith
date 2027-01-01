@@ -83,6 +83,13 @@ gh release verify-asset v0.1.0 <the file> --repo Vernum-Projecten/wrensmith
 gh attestation verify <the file> --repo Vernum-Projecten/wrensmith
 ```
 
+From 0.2.0 on you can also ask for the workflow that made it. Then a file that another workflow of ours made does not pass:
+
+```sh
+gh attestation verify <the file> --repo Vernum-Projecten/wrensmith \
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/packages.yml
+```
+
 Without it, compare the file with `SHA256SUMS` on the same page. `shasum -a 256 <the file>` prints the number on macOS
 and Linux, and `Get-FileHash <the file>` in PowerShell on Windows.
 

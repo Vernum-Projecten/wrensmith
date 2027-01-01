@@ -7,7 +7,7 @@ name: Windows download
 
 on:
   workflow_dispatch:
-  # release.yml calls it.
+  # packages.yml calls it.
   workflow_call:
     # Any job of a run can put another artifact in the place of one with a name, and the play jobs run code of others.
     # Its number changes then, so what is packed, signed or published goes by the number:

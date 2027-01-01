@@ -1619,7 +1619,11 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
   between two files leaves one of each version, which we measured on 2026-12-30.
   <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
-- An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
+- An attestation of GitHub gives SLSA 1.0 build level 2, and level 3 when a workflow that others only call builds and
+  attests. Read on 2027-01-01, with the requirements of SLSA 1.2.
+  <https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating>
+  <https://slsa.dev/spec/v1.2/build-requirements>
+- An immutable release locks its files and its tag.
   <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
 - WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7.0.1 is of 26 October
   2026. Its [terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) ask a fee only from who uses it in

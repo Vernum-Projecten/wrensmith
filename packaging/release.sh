@@ -8,6 +8,7 @@
 #   release.sh tool <folder>   fetch minisign by its hash, and print where it is
 #   release.sh sign <folder>   sign the packages there with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
 #   release.sh whole <folder>  are all packages there, with our signature? Then write their hashes
+#   release.sh proven <folder> does GitHub prove that our workflow made each package from this commit?
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -95,8 +96,25 @@ whole() {
   shasum -a 256 "${packages[@]}" > SHA256SUMS
 }
 
+# https://cli.github.com/manual/gh_attestation_verify
+comes_from() {
+  gh attestation verify "$2" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$1" \
+    --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+}
+
+proven() {
+  local name
+  cd "$1"
+  for name in "${packages[@]}"; do comes_from packages.yml "$name" || fail "nothing proves where $name comes from"; done
+  # The check itself has to say no.
+  if comes_from release.yml "$name" > /dev/null 2>&1; then fail "another workflow was taken for ours"; fi
+  cp "$name" changed
+  echo changed >> changed
+  if comes_from packages.yml changed > /dev/null 2>&1; then fail "a changed file was taken"; fi
+}
+
 case "${1:-}" in
   tag | check | text) "$1" ;;
-  tool | sign | whole) "$1" "${2:?which folder}" ;;
-  *) echo "usage: release.sh tag | check | text | tool <folder> | sign <folder> | whole <folder>" >&2; exit 2 ;;
+  tool | sign | whole | proven) "$1" "${2:?which folder}" ;;
+  *) echo "usage: release.sh tag | check | text | tool <folder> | sign <folder> | whole <folder> | proven <folder>" >&2; exit 2 ;;
 esac
