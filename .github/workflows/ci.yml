@@ -277,6 +277,11 @@ jobs:
             jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')"
           rustup toolchain install "$oldest" --profile minimal
           cargo "+$oldest" check --locked -p wrensmith_loader -p wrensmith_bsn
+      # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
+      # for 30 seconds.
+      - name: Pictures between two processes
+        # In a folder of its own, so that the saved libraries do not grow.
+        run: cargo run --release --locked --target-dir "$RUNNER_TEMP/speed" -p wrensmith_link --example speed -- 2
       - name: The answers of the script for the download
         if: runner.os == 'macOS'
         run: |
@@ -289,13 +294,17 @@ jobs:
         run: scripts/checks/keep-used.sh lint
 
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}, ${{ matrix.slice }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+        slice: [1/1]
+        include:
+          - { os: windows-latest, slice: 1/2 }
+          - { os: windows-latest, slice: 2/2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -306,6 +315,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
+      SLICE: ${{ matrix.slice }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -322,7 +332,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
@@ -337,19 +347,21 @@ jobs:
         # The job `system` runs the tests of these three. They are built here all the same, because Cargo would build
         # some libraries differently without them, and the next steps would build those again.
         run: |
-          cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast \
+          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked --workspace --exclude wrensmith_engine \
             -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
       # The window of a project on a disk that somebody pulls out. The other tests with disks are in the job
       # `disks`, which does not build the app.
       - name: A project on a disk that goes away
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.slice != '1/2' }}
         run: |
           cargo nextest run --locked --workspace --exclude wrensmith_engine --run-ignored only \
             --no-fail-fast -E 'package(wrensmith) & test(/^disks::/)'
       - name: Examples in the documentation
+        if: matrix.slice != '1/2'
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # The step with the tests has built both programs.
       - name: Open the real window
+        if: matrix.slice != '1/2'
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
@@ -358,6 +370,7 @@ jobs:
             target/debug/examples/open_window
           fi
       - name: Start, end and crash the real app
+        if: matrix.slice != '1/2'
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
@@ -366,19 +379,23 @@ jobs:
             target/debug/examples/whole_app
           fi
       - name: Without the builds that nobody uses
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/checks/keep-used.sh test
 
   # What the system does with files and other programs. This needs a few small crates and no window, so
   # it runs beside the tests of the app, which are long enough (ADR 0029).
   system:
-    name: system (${{ matrix.os }})
+    name: system (${{ matrix.os }}, ${{ matrix.slice }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+        slice: [1/1]
+        include:
+          - { os: windows-latest, slice: 1/2 }
+          - { os: windows-latest, slice: 2/2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -389,6 +406,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
+      SLICE: ${{ matrix.slice }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -401,22 +419,22 @@ jobs:
           tool: cargo-nextest@0.9.154
       # These start many programs and write many files, and they open no window.
       - name: Checkpoints, Git and other programs
-        run: cargo nextest run --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process --no-fail-fast
-      # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
-      # for 30 seconds.
-      - name: Pictures between two processes
-        run: cargo run --release --locked -p wrensmith_link --example speed -- 2
+        run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process
 
   # The tests with real disks. They run one after the other and mostly wait for the system, so they have a
   # computer of their own.
   disks:
-    name: disks (${{ matrix.os }})
+    name: disks (${{ matrix.os }}, ${{ matrix.slice }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+        slice: [1/1]
+        include:
+          - { os: windows-latest, slice: 1/2 }
+          - { os: windows-latest, slice: 2/2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -427,6 +445,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
+      SLICE: ${{ matrix.slice }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -449,19 +468,23 @@ jobs:
       - name: Files, trust, checkpoints and updates on disks of other kinds
         run: |
           set -euo pipefail
-          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint -p wrensmith_update \
-            --run-ignored only --no-fail-fast -E 'test(/^disks::/)'
+          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_project -p wrensmith_checkpoint \
+            -p wrensmith_update --run-ignored only -E 'test(/^disks::/)'
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
   # and Windows with the processor.
   engine:
-    name: engine (${{ matrix.os }})
+    name: engine (${{ matrix.os }}, ${{ matrix.slice }})
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+        slice: [1/1]
+        include:
+          - { os: windows-latest, slice: 1/2 }
+          - { os: windows-latest, slice: 2/2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -472,6 +495,7 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
+      SLICE: ${{ matrix.slice }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -488,7 +512,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
@@ -496,18 +520,45 @@ jobs:
           tool: cargo-nextest@0.9.154
       # The job of the app formats every crate, and does not run for a change of the engine alone.
       - name: Format
+        if: startsWith(matrix.slice, '1/')
         run: cargo fmt -p wrensmith_engine --check
       - name: Clippy
+        if: startsWith(matrix.slice, '1/')
         run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
       - name: The first picture
+        if: matrix.slice != '1/2'
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
+      # The tests draw with the compiler that people get, our own build (ADR 0040). `main` makes and saves it in
+      # windows-compiler.yml, because that takes too long here. Right after a change of its version it is not there yet.
+      - name: Our compiler for DirectX 12
+        id: compiler
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: windows-compiler-${{ hashFiles('.github/actions/windows-compiler/**', 'packaging/windows/compiler/**') }}
+      - name: Put it beside the engine
+        if: runner.os == 'Windows'
+        env:
+          THERE: ${{ steps.compiler.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [ "$THERE" = true ]; then
+            cp made/dxcompiler.dll target/debug/
+            # Two tests fail when the engine uses another one.
+            echo "WRENSMITH_COMPILER=dxcompiler.dll" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Our compiler for DirectX 12 is not saved, so the tests use FXC, the one of Windows."
+          fi
       # A test that fails prints the log of its engine, with the warnings of Bevy and wgpu.
       - name: Tests
         env:
           WRENSMITH_ENGINE_LOG: all
-        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+          # As in the app that people get, wgpu makes no shaders for a debugger. Its checks stay on.
+          WGPU_DEBUG: ${{ runner.os == 'Windows' && '0' || '1' }}
+        run: cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked -p wrensmith_engine
       # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
       # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
       # the count of our engine's errors.
@@ -521,42 +572,13 @@ jobs:
             awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
               END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
                 if (!NR) print "none" }'
-      # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which use the one of Windows. People get our
-      # own build of the same version. It takes long to make, so windows-download.yml tests with it. The library stays in
-      # this job, and without the download only this number lacks.
-      - name: The compiler of Microsoft for DirectX 12
-        id: compiler
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          DXC: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
-          DXC_SHA256: c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $folder = Join-Path $env:RUNNER_TEMP 'dxc'
-          try {
-            Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip" -MaximumRetryCount 2 -RetryIntervalSec 10
-          } catch {
-            Write-Output "::warning::No compiler of Microsoft to measure: $_"
-            exit 0
-          }
-          if ((Get-FileHash "$folder.zip" -Algorithm SHA256).Hash -ne $env:DXC_SHA256) {
-            throw 'This is another file than the one that we looked at.'
-          }
-          Expand-Archive "$folder.zip" $folder
-          $library = Join-Path $folder 'bin/x64/dxcompiler.dll'
-          $signature = Get-AuthenticodeSignature $library
-          if ($signature.Status -ne 'Valid') { throw "The signature is $($signature.Status)." }
-          Copy-Item $library target/debug
-          'there=true' >> $env:GITHUB_OUTPUT
-      - name: The first picture with the compiler of Microsoft
-        if: steps.compiler.outputs.there == 'true'
-        env:
-          WRENSMITH_COMPILER: dxcompiler.dll
+      - name: The first picture with our compiler
+        if: steps.compiler.outputs.cache-hit == 'true' && matrix.slice != '1/2'
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
       - name: Documentation and its examples
+        if: startsWith(matrix.slice, '1/')
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
@@ -564,7 +586,7 @@ jobs:
           cargo doc --locked -p wrensmith_engine --no-deps
           cargo test --doc --locked -p wrensmith_engine
       - name: Without the builds that nobody uses
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/checks/keep-used.sh engine
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here

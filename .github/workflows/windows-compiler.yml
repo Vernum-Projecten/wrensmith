@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Keeps our own build of the compiler for DirectX 12 for the checks of pull requests (ADR 0029, ADR 0040). It takes about
+# a quarter of an hour to make, so `main` makes it once for each version of it. The night makes it again when GitHub
+# removed it. A release takes nothing from here and builds it new.
+#
+# Every test of the engine has to pass with a new one, or nobody gets it. A pull request that changes it tries it here,
+# because its normal checks only have the compiler of Windows then. This is no required check, so GitHub does not wait
+# for it: merge such a pull request by hand, after this is green.
+#
+# A pull request can read what `main` saved and cannot change it:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache
+name: Windows compiler
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/actions/windows-compiler/**
+      - .github/workflows/windows-compiler.yml
+      - packaging/windows/compiler/**
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+  # The night calls it.
+  workflow_call:
+
+concurrency:
+  # A new commit of a pull request stops the run of the one before. Nothing stops a run for `main`, which saves the file.
+  group: ${{ github.event_name == 'pull_request' && format('windows-compiler-{0}', github.ref) || format('windows-compiler-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  save:
+    name: build, test and save the compiler
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      NEW: ${{ github.workspace }}/made/dxcompiler.dll
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is it there already
+        id: there
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: windows-compiler-${{ hashFiles('.github/actions/windows-compiler/**', 'packaging/windows/compiler/**') }}
+          lookup-only: true
+      - if: steps.there.outputs.cache-hit != 'true'
+        uses: ./.github/actions/windows-compiler
+      - if: steps.there.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: All tests of the engine with it
+        if: steps.there.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          # Two tests fail when the engine uses another one.
+          WRENSMITH_COMPILER: dxcompiler.dll
+          WRENSMITH_ENGINE_LOG: all
+          WGPU_DEBUG: "0"
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          mkdir -p target/debug
+          cp "$NEW" target/debug/
+          cargo test --locked -p wrensmith_engine --test it -- --ignored --nocapture --exact measure::the_first_whole_picture
+          cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      - if: steps.there.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: made/dxcompiler.dll
+          key: ${{ steps.there.outputs.cache-primary-key }}

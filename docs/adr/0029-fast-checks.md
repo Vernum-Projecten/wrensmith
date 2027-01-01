@@ -30,6 +30,10 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
 4. **Work runs side by side.** Lints and tests are separate jobs on each system.
    What needs no window runs in the job `system`, such as the tests of checkpoints, Git and other programs.
    The tests with real disks run one after the other, in the job `disks`. With it one run uses the 5 macOS jobs of GitHub.
+   On Windows two computers share the tests of `engine`, `system`, `test` and `disks`, with the
+   [slices of nextest](https://nexte.st/docs/ci-features/partitioning/).
+   macOS has no slices, because one run already takes all its computers.
+   The tests of the engine on Windows use our own build of DXC, which `main` saves ([ADR 0040](0040-directx-compiler.md)), and no shaders for a debugger.
 5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
    performance, and long tests with random input. A failure there opens an issue, and is
    fixed before new work.
@@ -58,6 +62,17 @@ touches.
   of GitHub is no way around that (read on 31 December 2026). Each pull request passes its checks first, and then gets another run in the queue, joined with those before it: "Merge limits
   do not combine `merge_group` builds". So it is one more run for each, and `main` would still need this rule. It saves joining by hand, which is worth another look when many people send pull requests.
   `ci.yml` is ready for it.
+- On 1 January 2027 the slices took the longest job on Windows from 950 to 635 seconds, `system` from 929 to 502, `disks` from 730 to 467 and `test`
+  from 705 to 560. With the DXC that Microsoft built, a second run took 407 seconds for `engine`, and 551 for everything without macOS. These are single
+  runs, and GitHub's computers differ by up to two times. macOS is the slowest since then, with up to 866 seconds.
+- We tried more on one computer with Windows. The engine's tests took 655 seconds with FXC, 451 with DXC of Microsoft and `WGPU_DEBUG=0`, and 282 with all
+  libraries at `opt-level = 1` too. We leave out the last one, because those libraries took 1144 seconds to build, and a run without saved ones has to stay
+  below 20 minutes. The tests with disks fail when two run at once. Eight tests at a time in `system` in place of four saved 10 to 18 %, and twice as
+  many of them became slow.
+- `WGPU_DEBUG=0` takes no check away. wgpu 30.0.2 only asks it whether to make shaders for a debugger on DirectX 12. Our release has it off too.
+- While our DXC is saved, no pull request runs all tests with FXC. People only get that one when our file is missing or damaged, and `windows-download.yml` tests that it is taken then.
+  A change of its version is tested with FXC in the normal checks, so `windows-compiler.yml` builds the new one for that pull request and runs all
+  tests of the engine with it. `main` does the same before it saves the file, so no other pull request uses a compiler that fails.
 - A pull request that was not joined with `main` before the merge gets the whole run on `main`.
 - GitHub's runners are free for public projects, with 5 macOS jobs at a time. If waiting for
   a runner becomes the problem, faster runners of our own are the next step. They need care,

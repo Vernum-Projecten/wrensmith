@@ -108,8 +108,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # The checks of a pull request use the compiler of Windows, so this is where the engine is tested with the one that
-  # people get.
+  # The checks of a pull request use a saved build of this compiler. This one tests the very file that people get.
   engine:
     name: engine with that compiler
     needs: compiler

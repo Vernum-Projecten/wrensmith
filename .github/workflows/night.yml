@@ -26,6 +26,13 @@ jobs:
       contents: read
     uses: ./.github/workflows/ubuntu-packages.yml
 
+  # Makes it only when GitHub removed the saved one.
+  compiler:
+    name: compiler
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-compiler.yml
+
   # All checks of a pull request. `main` skips those that a pull request passed with the same files, and this
   # saves the builds again that GitHub removed.
   checks:
@@ -322,7 +329,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [packages, checks, release, random, templates, disks, versions, told, appimage]
+    needs: [packages, compiler, checks, release, random, templates, disks, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
