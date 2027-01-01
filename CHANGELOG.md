@@ -1,9 +1,14 @@
-<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
-<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+# Changelog
 
-## New
+What is new for people who use Wrensmith. The form is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+<!-- towncrier release notes start -->
+
+## [0.1.0] - 2027-01-01
 
 This is the first version of Wrensmith. You can open your Bevy game and look around in its scenes.
+
+### Added
 
 - Start a new game from a template, or open one that you have. Nothing of it runs before you say that you trust it
 - See what your computer still needs for making a Bevy game, and how to install it

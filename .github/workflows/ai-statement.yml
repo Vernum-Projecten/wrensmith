@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # towncrier compares with main.
       - name: The description has a complete AI statement
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -39,3 +40,8 @@ jobs:
             exit 0
           fi
           printf '%s\n' "$BODY" | scripts/checks/ai-statement.sh
+      - name: A change that people notice has its file in changelog.d
+        if: >-
+          startsWith(github.event.pull_request.title, 'feat') || startsWith(github.event.pull_request.title, 'fix') ||
+          startsWith(github.event.pull_request.title, 'perf') || contains(github.event.pull_request.title, '!:')
+        run: pipx run towncrier==26.9.0 check --compare-with origin/main
