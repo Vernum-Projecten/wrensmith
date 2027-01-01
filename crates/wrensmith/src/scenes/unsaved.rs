@@ -14,7 +14,7 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::ButtonVariants;
-use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::dialog::{DialogFooter, DialogId};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::spinner::Spinner;
@@ -26,12 +26,12 @@ use gpui_kit::{
     Styled, Subscription, Task, WeakEntity, Window, div,
 };
 use wrensmith_desk::{DeskError, UnsavedScene};
-use wrensmith_link::message::{PathInProject, Refusal};
+use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
 use wrensmith_project::Foreign;
 
 use super::gone;
 use super::name;
-use super::open::{Deciding, NotSaved, OpenScenes};
+use super::open::{Deciding, NotSaved, OpenScenes, Opened};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, mark, muted, text};
@@ -225,6 +225,7 @@ fn open(
             news: None,
             then: Some(then),
             save: cx.focus_handle(),
+            dialog: None,
             work: None,
         }
     });
@@ -282,9 +283,10 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
         question: question.clone(),
     });
     let before = window.focused(cx);
-    let (question, is_new) = (question.clone(), Cell::new(true));
+    let (shown, is_new) = (question.clone(), Cell::new(true));
     let gives_back = Rc::new(give_back(before));
-    window.open_dialog(cx, move |dialog, window, cx| {
+    let dialog = window.open_dialog(cx, move |dialog, window, cx| {
+        let question = &shown;
         if is_new.replace(false) {
             question.read(cx).save.clone().focus(window, cx);
         }
@@ -303,6 +305,7 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
                 gives_back(event, window, cx);
             })
     });
+    question.update(cx, |question, _| question.dialog = Some(dialog));
 }
 
 fn is_over(cx: &mut App) {
@@ -320,6 +323,7 @@ struct Question {
     news: Option<Text>,
     then: Option<Then>,
     save: FocusHandle,
+    dialog: Option<DialogId>,
     /// Dropping it takes back what did not begin yet.
     work: Option<Task<()>>,
 }
@@ -383,18 +387,18 @@ impl Question {
                 let is_known = |row: &Row| this.rows.iter().any(|it| it.seen == row.seen);
                 if !now.iter().all(is_known) {
                     this.look_again(now, window, cx);
-                    return Vec::new();
+                    return None;
                 }
                 let going = now.into_iter().filter_map(|row| {
                     let asked = this.asked.get(row.of)?;
                     Some(asked.deciding.throw_away(row.seen))
                 });
-                going.collect()
+                Some(going.collect::<Vec<_>>())
             });
-            let going = going.unwrap_or_default();
-            if going.is_empty() {
+            // It is empty when nothing is unsaved any more, and then the question ends below too.
+            let Ok(Some(going)) = going else {
                 return;
-            }
+            };
             let clock = cx.background_executor().clone();
             let all_gone = async {
                 for gone in going {
@@ -417,7 +421,9 @@ impl Question {
     fn look_again(&mut self, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) {
         self.rows = rows;
         if self.rows.is_empty() {
-            window.close_dialog(cx);
+            if let Some(dialog) = self.dialog {
+                window.close_dialog_by_id(dialog, cx);
+            }
             is_over(cx);
             self.go(window, cx);
         } else {
@@ -449,8 +455,14 @@ impl Question {
             }
             None => folder.into(),
         };
+        let scenes = self.asked.get(row.of).map(|asked| asked.scenes.read(cx));
+        let state = scenes.and_then(|scenes| scenes.get(row.seen.scene()));
+        let is_gone = matches!(state, Some(Opened::IsOpen(state)) if state.file == SceneFile::Gone);
         let theme = cx.theme();
         let sign = match &row.how {
+            How::Waits if is_gone => mark(IconName::TriangleAlert)
+                .text_color(theme.warning)
+                .into_any_element(),
             How::Waits => mark(IconName::Clapperboard)
                 .text_color(theme.muted_foreground)
                 .into_any_element(),
@@ -485,6 +497,7 @@ impl Question {
                     .min_w_0()
                     .child(text("name", name(row.seen.scene())).font_semibold())
                     .child(muted("folder", more, cx).text_small())
+                    .children(is_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()))
                     .children(says.map(|says| text("says", says).text_small())),
             )
     }

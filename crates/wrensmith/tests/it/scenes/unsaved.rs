@@ -211,3 +211,39 @@ fn save_all_writes_every_scene_with_work(cx: &mut TestAppContext) {
     act(window, "wrensmith::CloseProject", cx);
     wait_id("projects", cx);
 }
+
+/// A game with an open scene that stands only in the app, and the question about its tab.
+fn ask_about_a_gone_scene(cx: &mut TestAppContext) -> (Desk, PathBuf) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_words("island.bsn, Not on the disk", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    (desk, folder)
+}
+
+/// Nobody else has this scene, so it is more than a small edit.
+#[gpui_kit::test]
+fn the_question_says_that_a_whole_scene_would_be_lost(cx: &mut TestAppContext) {
+    let (_desk, folder) = ask_about_a_gone_scene(cx);
+    wait_words("Without saving, the whole scene is lost.", cx);
+    click("save-and-close", cx);
+    wait_without("3D view of island.bsn", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
+}
+
+/// The file comes back while the person reads, such as with Git, so nothing is left to throw away.
+#[gpui_kit::test]
+fn a_question_with_nothing_left_in_it_closes(cx: &mut TestAppContext) {
+    let (_desk, folder) = ask_about_a_gone_scene(cx);
+    fs::write(folder.join("assets/island.bsn"), HUT).unwrap();
+    wait_without("ot on the disk", cx);
+    click("close-without-saving", cx);
+    wait_for_the_end_of_the_question(cx);
+    wait_without("3D view of island.bsn", cx);
+    assert!(folder.join("assets/island.bsn").is_file());
+}

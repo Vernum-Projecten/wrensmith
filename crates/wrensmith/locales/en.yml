@@ -1262,6 +1262,8 @@ unsaved:
   cancel: "Cancel"
   in_project: "%{project}, %{folder}"
   ends_game: "The game still runs, and it stops too."
+  # Below a scene that only the app still has.
+  gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
   is_saving: "Saving…"
   # Why the other buttons are off meanwhile.
   wait: "The scenes are being saved."

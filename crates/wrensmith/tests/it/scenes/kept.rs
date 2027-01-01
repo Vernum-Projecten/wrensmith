@@ -9,6 +9,7 @@ use wrensmith_scene::file::{Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::*;
+use crate::desk::{LONG, wait_until};
 
 /// The file is gone, so the next picture can only come from what the app has.
 #[gpui_kit::test]
@@ -92,6 +93,25 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
     wait_without("ot on the disk", cx);
     wait_words("island.bsn is saved.", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
+}
+
+/// The file goes right before the person closes the tab, so the app asks nothing. The desk knows it already.
+#[gpui_kit::test]
+fn a_scene_without_a_tab_opens_again_from_the_list(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    let kept = Recovery::folder(&desk.folders().unwrap());
+    let is_kept = || fs::read_dir(&kept).is_ok_and(|mut files| files.next().is_some());
+    assert!(wait_until(LONG, || (), is_kept));
+    act(window, "panel::CloseTab", cx);
+    wait_without("3D view of island.bsn", cx);
+    choose("island.bsn, Not on the disk", window, cx);
+    wait_words("3D view of island.bsn", cx);
+    wait_words("island.bsn is not on the disk any more", cx);
 }
 
 /// The project asks for trust again in the same window, and the desk closes with every scene.

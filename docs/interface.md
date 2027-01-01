@@ -184,11 +184,11 @@ nobody saved, the bar asks: "Use the file" takes what the file has, and undo bri
 writes the scene. A file that is no scene any more has that button too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
 
-A tab with unsaved work has a dot before its name. Before such a tab, its project, the app or a restart for a new version
-closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes only when
-every scene is saved. When a save fails, the dialog stays and says why below that scene. "Close without saving" throws
-away the work that the dialog names, and no other. When the system ends the app, such as at a shutdown, nothing asks, and
-the work comes back at the next start.
+A tab with unsaved work has a dot before its name. Before such a tab, its project, the app or a restart for a new
+version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
+only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
+gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
+other. When the system ends the app, such as at a shutdown, nothing asks, and the work comes back at the next start.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
