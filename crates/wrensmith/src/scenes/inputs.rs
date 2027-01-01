@@ -27,8 +27,8 @@ pub(super) struct Held {
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
-    /// Command on a Mac.
-    has_platform: bool,
+    /// What was down the last time that GPUI said it.
+    modifiers: gpui_kit::Modifiers,
 }
 
 impl SceneView {
@@ -76,7 +76,7 @@ impl SceneView {
         if down {
             self.held.drag = number;
             if let Some(press) = number {
-                scenes.drag_begins(press);
+                scenes.drag_begins(press, self.held.modifiers.shift);
             }
         } else if let Some(press) = self.held.drag.take() {
             scenes.drag_ends(press);
@@ -136,13 +136,11 @@ impl SceneView {
         self.snap(event.modifiers, cx);
         // NOTE: AppKit, `NSApplication.sendEvent`: a key that goes up while Command is down is told
         // to nobody. So the keys go up with Command.
-        if cfg!(target_os = "macos") && !event.modifiers.platform {
-            let was_down = std::mem::take(&mut self.held.has_platform);
-            if was_down {
-                self.release(|_| true, cx);
-            }
+        let goes_up = self.held.modifiers.platform && !event.modifiers.platform;
+        if cfg!(target_os = "macos") && goes_up {
+            self.release(|_| true, cx);
         }
-        self.held.has_platform = event.modifiers.platform;
+        self.held.modifiers = event.modifiers;
         let down = modifiers(event.modifiers);
         self.give(Input::Modifiers { down }, cx);
     }
@@ -258,6 +256,7 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                     view.pointer(event.position, place, cx);
                     // The key can have gone down in another window.
                     view.snap(event.modifiers, cx);
+                    view.held.modifiers = event.modifiers;
                     view.press(event.button, true, cx);
                 }
             });

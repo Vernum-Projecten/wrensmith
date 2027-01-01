@@ -25,7 +25,7 @@ pub(crate) struct Hand {
     told: u8,
     /// How many steps the app asked for.
     steps: u8,
-    asked: Option<(InputNumber, Reply<FollowDrag>)>,
+    asked: Option<(FollowDrag, Reply<FollowDrag>)>,
 }
 
 impl Hand {
@@ -67,7 +67,7 @@ impl Hand {
                 reply.give(found);
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
-                self.asked = Some((question.press, reply));
+                self.asked = Some((question, reply));
                 self.answer();
             }
             FromApp::Input { number, input } => {
@@ -115,13 +115,20 @@ impl Hand {
 
     /// Answers when something is new.
     fn answer(&mut self) {
-        let Some((press, reply)) = self.asked.take() else {
+        let Some((question, reply)) = self.asked.take() else {
             return;
         };
-        let places = vec![self.place()];
+        let copy = question.copies.iter().flatten().next().copied();
+        let mut place = self.place();
+        place.thing = copy.unwrap_or(FIRST);
+        let places = vec![place];
         let has_handles = self.state.tool != HandleTool::Select;
-        if press != self.press || self.is_called_off || !has_handles {
+        if question.press != self.press || self.is_called_off || !has_handles {
             reply.give(Dragged::Nothing {});
+        } else if question.with_copies && copy.is_none() && self.moves > 0 {
+            reply.give(Dragged::Copy {
+                things: vec![FIRST],
+            });
         } else if !self.is_held {
             reply.give(if self.moves > 0 {
                 Dragged::LetGo { places }
@@ -132,7 +139,7 @@ impl Hand {
             self.told = self.moves;
             reply.give(Dragged::To { places });
         } else {
-            self.asked = Some((press, reply));
+            self.asked = Some((question, reply));
         }
     }
 

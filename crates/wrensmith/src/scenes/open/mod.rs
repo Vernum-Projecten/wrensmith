@@ -547,10 +547,11 @@ impl OpenScenes {
         self.dragged.as_ref().filter(|drag| drag.scene == *scene)
     }
 
-    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already.
-    pub(crate) fn drag_begins(&self, press: InputNumber) {
+    /// Lets the desk follow a press in the view, which can be a drag. The engine has to have the press already. With
+    /// copies, the things stay where they are and copies of them move.
+    pub(crate) fn drag_begins(&self, press: InputNumber, with_copies: bool) {
         if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
-            project.drag_begins(press, false);
+            project.drag_begins(press, with_copies);
         }
     }
 

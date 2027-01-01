@@ -356,3 +356,27 @@ fn the_handles_follow_the_axes_that_a_person_chose(cx: &mut TestAppContext) {
     act(window, "scene::WorldAxes", cx);
     wait_words("Axes of the handles: World", cx);
 }
+
+#[gpui_kit::test]
+fn a_drag_with_shift_moves_a_copy_in_one_step(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    let before = save(&file, window, cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    let at = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let (to, shift) = (at + point(px(30.), px(0.)), Modifiers::shift());
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(at, MouseButton::Left, shift);
+    person.simulate_mouse_move(to, MouseButton::Left, shift);
+    wait_for("the drag", cx, can_undo);
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(to, MouseButton::Left, shift);
+    wait_so("the copy", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(&file).unwrap();
+        text.matches("#Hut").count() == 2 && text.matches("x: 5.0").count() == 1
+    });
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(NOT_SAVED, cx);
+    assert_eq!(save(&file, window, cx), before);
+    wait_for("no more steps", cx, |window| !can_undo(window));
+}
