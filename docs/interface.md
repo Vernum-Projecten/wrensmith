@@ -209,8 +209,8 @@ step of undo.
 
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
-Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see. The
-search ends when you choose something else in the 3D view, or when another scene comes to the front.
+Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
+apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
 
 Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
 comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
