@@ -24,7 +24,7 @@ use super::{End, Finished, Job, Says, Way, Work, the, words};
 use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::moments;
-use crate::pieces::{WithTip, button, button_with_icon, heading, muted, text};
+use crate::pieces::{WithTip, bar_button, button, button_with_icon, heading, muted, text};
 use crate::projects;
 use crate::theme::{TextSizes, bottom_bar_height};
 use crate::window::reading;
@@ -137,7 +137,7 @@ impl InTheBar {
 
     fn button(&self, cx: &App) -> Button {
         let title = Text::new("work.title");
-        let open = Button::new("work").ghost().small().text_small();
+        let open = bar_button("work", cx);
         let (sign, says) = match self.work.read(cx).says() {
             Says::Nothing => {
                 return open

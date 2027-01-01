@@ -100,9 +100,10 @@ fn a_restart_opens_the_projects_and_scenes_of_before(cx: &mut TestAppContext) {
     press(without, "down", cx);
     press(without, "enter", cx);
     wait_words(NOT_TRUSTED, cx);
-    // The button stands in both windows, and the click brings one of them to the front.
-    click("update", cx);
+    // The button stands in both windows, and the person uses the one of the first project.
     activate(window, cx);
+    let button = center("update", window, cx);
+    click_at(window, button, cx);
 
     let mut next = restart_now(&desk, cx);
     // The one that was used last opens last, so it is in front again.

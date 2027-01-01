@@ -5,10 +5,10 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, FocusableExt, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    Action, App, Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Styled,
-    Subscription, Window, div,
+    Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
+    div,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -16,9 +16,8 @@ use super::build::AtWork;
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::WithTip;
+use crate::pieces::{WithTip, bar_button};
 use crate::projects;
-use crate::theme::TextSizes;
 
 /// One part of a bar.
 #[derive(Clone, Copy)]
@@ -142,15 +141,7 @@ fn state(project: &Project) -> Option<SharedString> {
 
 /// Shows a number of problems. A click goes to them.
 fn count(id: &'static str, icon: IconName, words: SharedString, cx: &App) -> Button {
-    Button::new(id)
-        .ghost()
-        .small()
-        .text_small()
-        // The bar has no room for a ring.
-        .focus_ring(false)
-        .border_1()
-        .border_color(cx.theme().transparent)
-        .focus_visible(|style| style.border_color(cx.theme().ring))
+    bar_button(id, cx)
         .icon(icon)
         .label(words.clone())
         .accessibility_label(words)

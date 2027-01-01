@@ -67,7 +67,7 @@ read a part of it.
    - We keep the ring of 3 pixels. `Theme::focus_ring` can turn it into a line of 1 pixel that nothing cuts off, and
      every button and field would be harder to see.
    - A tab has a line of 1 pixel in both cases. It has enough contrast and misses the 2 pixels of the highest level
-     of WCAG 2.2 (2.4.13). The counts in the bar at the bottom have such a line too, because the bar has no room for
+     of WCAG 2.2 (2.4.13). The buttons in the bar at the bottom have such a line too, because the bar has no room for
      a ring.
 
 ## What we looked at
