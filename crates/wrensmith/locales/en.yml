@@ -1131,6 +1131,13 @@ tools:
   move: "Move"
   turn: "Turn"
   scale: "Scale"
+  # The tool says what a step does: it moves, turns or scales what is selected.
+  step_x: "One step on the X axis"
+  step_back_x: "One step back on the X axis"
+  step_y: "One step on the Y axis"
+  step_back_y: "One step back on the Y axis"
+  step_z: "One step on the Z axis"
+  step_back_z: "One step back on the Z axis"
 
 scene:
   view: "3D view of %{name}"

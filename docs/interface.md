@@ -176,6 +176,10 @@ button of the mouse is down, the same keys fly the camera. With Select a click o
 handles at what is selected. The engine has the last word about the tool, and a new engine gets the same one. A
 flat scene has no handles, so it has no bar.
 
+The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse, on the axes of the world: half a
+metre, 15 degrees or a tenth of the size for each press, and each press is one step of undo. Left and right are the X
+axis, up and down the Z axis, and the page keys the Y axis. Scaling follows the axes of the thing.
+
 A drag of a handle goes on outside the window. It is one step of undo, and nothing of it is in the scene before
 the person lets go. `Escape` and undo both take a drag back while it goes on.
 

@@ -1,17 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The tools of the engine that stands in. Each drag with one of them changes the first thing of the scene, and
+//! The tools of the engine that stands in. Each click selects the first thing of the scene. Each drag and each step with one of them changes the first thing of the scene, and
 //! [`Hand::place`] says how.
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, Dragged, Event, FollowDrag, HandleTool, Input, InputNumber, Key, PathInProject,
-    ThingAt, ThingNumber, ViewChange, ViewState,
+    Asked, Button, Dragged, Event, FollowDrag, FoundPlaces, HandleTool, Input, InputNumber, Key,
+    PathInProject, SelectWhat, Selection, ThingAt, ThingNumber, ViewChange, ViewState,
 };
+
+/// The thing that each click selects.
+const FIRST: ThingNumber = ThingNumber(1);
 
 #[derive(Default)]
 pub(crate) struct Hand {
+    scene: Option<PathInProject>,
     state: ViewState,
     press: InputNumber,
     is_held: bool,
@@ -25,6 +29,7 @@ pub(crate) struct Hand {
 impl Hand {
     /// Takes a scene into the view.
     pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
+        self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
         self.tell(Some(scene.clone()), link)
     }
@@ -50,12 +55,33 @@ impl Hand {
                 self.tell(None, link)?;
                 reply.give(self.state);
             }
+            FromApp::Asked(Asked::Select(question, reply)) => {
+                if let SelectWhat::Things(things) = question.what {
+                    reply.give(Selection::new(things));
+                }
+            }
+            FromApp::Asked(Asked::FindPlaces(_, reply)) => {
+                let mut found = FoundPlaces::default();
+                found.places.push(self.place());
+                reply.give(found);
+            }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question.press, reply));
                 self.answer();
             }
             FromApp::Input { number, input } => {
                 self.take(number, &input);
+                if matches!(
+                    input,
+                    Input::Button {
+                        button: Button::Left,
+                        down: true
+                    }
+                ) && let Some(scene) = self.scene.clone()
+                {
+                    let selection = Selection::new(vec![FIRST]);
+                    link.tell(Event::SelectionChanged { scene, selection })?;
+                }
                 return Ok(Some(FromApp::Input { number, input }));
             }
             other => return Ok(Some(other)),
@@ -113,7 +139,7 @@ impl Hand {
     fn place(&self) -> ThingAt {
         let tool = self.state.tool;
         ThingAt {
-            thing: ThingNumber(1),
+            thing: FIRST,
             translation: (tool == HandleTool::Move).then_some([5.0, 0.0, 0.0]),
             rotation: (tool == HandleTool::Turn).then_some([0.0, 1.0, 0.0, 0.0]),
             scale: (tool == HandleTool::Scale).then_some([1.0, 2.0, 1.0]),

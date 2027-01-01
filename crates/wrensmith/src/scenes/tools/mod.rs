@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The tools for the handles in the 3D view: their commands, their keys and the bar over the picture.
+//!
+//! - `steps`: the same with the keys, one step at a time
+
+mod steps;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
@@ -85,10 +89,21 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.shortcut(tool.key, tool.action.boxed_clone(), KEY_CONTEXT);
         menus.boxed_command(Place(MenuName::Edit, 40, order), tool.name, tool.action);
     }
+    steps::add_items(menus);
 }
 
 /// Lets the view hear the commands. Call it only while the scene has handles.
-pub(super) fn handle<E: InteractiveElement>(element: E, cx: &Context<SceneView>) -> E {
+pub(super) fn handle<E: InteractiveElement>(
+    element: E,
+    now: HandleTool,
+    has_selection: bool,
+    cx: &Context<SceneView>,
+) -> E {
+    let element = if has_selection {
+        steps::handle(element, now, cx)
+    } else {
+        element
+    };
     all().into_iter().fold(element, |element, tool| {
         let take = cx.listener(move |this, (): &(), _, cx| {
             if this.held.has_buttons() {

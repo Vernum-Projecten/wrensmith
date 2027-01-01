@@ -140,6 +140,7 @@ shows them with their keys. They come with the first panel.
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 | Select, Move, Turn or Scale in the 3D view | `Q`, `W`, `E`, `R` | SCN-7 |
+| Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 
 ### In the terminal
 
@@ -257,6 +258,12 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `w` | Shows the handles that move |
 | `SceneView && !Input` | `e` | Shows the handles that turn |
 | `SceneView && !Input` | `r` | Shows the handles that scale |
+| `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
+| `SceneView && !Input` | `left` | The same step back on the X axis |
+| `SceneView && !Input` | `pageup` | The same step on the Y axis |
+| `SceneView && !Input` | `pagedown` | The same step back on the Y axis |
+| `SceneView && !Input` | `down` | The same step on the Z axis, which comes towards you |
+| `SceneView && !Input` | `up` | The same step back on the Z axis |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 

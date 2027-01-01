@@ -44,7 +44,10 @@ fn texts(menus: Vec<Menu>) -> Vec<(String, Vec<String>)> {
 }
 
 /// Returns the items that the window in front does not handle.
-fn unhandled(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Result<Vec<String>> {
+pub(crate) fn unhandled(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> gpui_kit::Result<Vec<String>> {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         window.draw(cx).clear(cx);
@@ -78,6 +81,12 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "Move",
         "Turn",
         "Scale",
+        "One step on the X axis",
+        "One step back on the X axis",
+        "One step on the Y axis",
+        "One step back on the Y axis",
+        "One step on the Z axis",
+        "One step back on the Z axis",
         "Add something…",
         "Run the game",
         "Stop the game",
@@ -120,6 +129,12 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "Move",
             "Turn",
             "Scale",
+            "One step on the X axis",
+            "One step back on the X axis",
+            "One step on the Y axis",
+            "One step back on the Y axis",
+            "One step on the Z axis",
+            "One step back on the Z axis",
             "Add something…",
             "Find a command…",
             "Run the game",

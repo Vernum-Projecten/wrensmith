@@ -5,6 +5,7 @@
 
 use super::kept::wait_without;
 use super::*;
+use crate::menus::unhandled;
 
 const NOT_SAVED: &str = "island.bsn, Not saved yet";
 
@@ -191,4 +192,45 @@ fn undo_takes_the_very_first_drag_back(cx: &mut TestAppContext) {
     let_go(at, window, cx);
     cx.run_until_parked();
     assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
+}
+
+/// Nobody may need a mouse to move something.
+#[gpui_kit::test]
+fn the_arrows_take_a_step_with_each_tool(cx: &mut TestAppContext) {
+    let (desk, file, window) = open_in("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    // Nothing is selected, so the engine gets the key.
+    press(window, "right", cx);
+    wait_so("the key", cx, |_| {
+        inputs(&desk).contains("Right), down: true")
+    });
+    click("view", cx);
+    wait_so("the selection", cx, |cx| {
+        unhandled(window, cx)
+            .unwrap()
+            .iter()
+            .all(|name| !name.contains("axis"))
+    });
+    let before = fs::read_to_string(&file).unwrap();
+    // A new engine still has the selection and the tool.
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, |window| {
+        draws("island.bsn")(window) && is_chosen("move")(window)
+    });
+    for (tool, key, part) in [
+        ("w", "left", "translation"),
+        ("e", "pageup", "rotation"),
+        ("r", "down", "scale"),
+    ] {
+        press(window, tool, cx);
+        press(window, key, cx);
+        wait_words(NOT_SAVED, cx);
+        let text = save(&file, window, cx);
+        assert!(text.contains(part), "{text}");
+        press(window, keys("cmd-z", "ctrl-z"), cx);
+        wait_words(NOT_SAVED, cx);
+        assert_eq!(save(&file, window, cx), before);
+    }
 }
