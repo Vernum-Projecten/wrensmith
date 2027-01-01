@@ -33,8 +33,9 @@ use wrensmith_update::{Asked, Keeper, Next, State, Step};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::preferences::{self, Preferences};
+use crate::scenes::unsaved;
 use crate::work::Running;
-use crate::{process, tasks, tools};
+use crate::{tasks, tools};
 
 pub(crate) use button::{add as add_button, update_button};
 pub(crate) use start::ThisStart;
@@ -313,5 +314,5 @@ pub(crate) fn put_in_place(next: Next, cx: &App) -> Option<PathBuf> {
 
 /// Ends the app, installs the version that is ready, and starts it.
 fn restart(cx: &mut App) {
-    cx.defer(process::restart);
+    unsaved::restart(cx);
 }

@@ -9,7 +9,9 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{Action, App, Context, Entity, Focusable, Global, Render, SharedString, Window};
+use gpui_kit::{
+    Action, App, Context, Entity, Focusable, Global, Render, SharedString, Subscription, Window,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use wrensmith_project::Foreign;
@@ -48,14 +50,33 @@ pub(crate) fn is_one(name: &str) -> bool {
 pub(crate) trait Document: Render + Focusable {
     /// Hears whether the tab is the one that a person sees, each time when that changes.
     fn set_seen(&mut self, is_seen: bool, window: &mut Window, cx: &mut Context<Self>);
+
+    /// Whether the file does not have everything that a person did.
+    fn is_unsaved(&self, cx: &App) -> bool;
+
+    /// Asks what becomes of unsaved work, and then calls `then`, unless the person stays.
+    fn before_close(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>);
 }
+
+/// What closes the tab.
+pub(crate) type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
 
 /// The content of the tab, and who hears whether it is seen.
 #[derive(Clone)]
 pub(crate) struct Shown {
     pub(crate) content: Content,
     pub(crate) set_seen: SetSeen,
+    pub(crate) is_unsaved: Rc<dyn Fn(&App) -> bool>,
+    pub(crate) before_close: BeforeClose,
+    /// Calls back when the content changed.
+    pub(crate) follow: Follow,
 }
+
+pub(crate) type BeforeClose = Rc<dyn Fn(Then, &mut Window, &mut App)>;
+
+pub(crate) type Changed = Rc<dyn Fn(&mut App)>;
+
+pub(crate) type Follow = Rc<dyn Fn(Changed, &mut App) -> Subscription>;
 
 pub(crate) type SetSeen = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
@@ -94,8 +115,22 @@ pub(crate) fn add<V: Document>(
     let build = move |file: &str, window: &mut Window, cx: &mut App| {
         let view = build(file, window, cx)?;
         let hears = view.downgrade();
+        let [unsaved, closing, followed] = std::array::from_fn(|_| view.downgrade());
         Some(Shown {
             content: Content::new(view, cx),
+            is_unsaved: Rc::new(move |cx| {
+                let view = unsaved.upgrade();
+                view.is_some_and(|view| view.read(cx).is_unsaved(cx))
+            }),
+            before_close: Rc::new(move |then, window, cx| {
+                if let Some(view) = closing.upgrade() {
+                    view.update(cx, |view, cx| view.before_close(then, window, cx));
+                }
+            }),
+            follow: Rc::new(move |changed, cx| match followed.upgrade() {
+                Some(view) => cx.observe(&view, move |_, cx| changed(cx)),
+                None => Subscription::new(|| {}),
+            }),
             set_seen: Rc::new(move |is_seen, window, cx| {
                 // Fails when the tab is closing.
                 drop(hears.update(cx, |view, cx| view.set_seen(is_seen, window, cx)));

@@ -17,11 +17,12 @@ use wrensmith_project::{ProjectRoot, WrongFolder};
 use wrensmith_scene::Done;
 
 use crate::News;
+use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
 use crate::disk::Disk;
 use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
-use crate::project::{self, DragSlot, ProjectNumber};
+use crate::project::{self, DragSlot, ProjectNumber, UnsavedScene};
 use crate::questions::Questions;
 use crate::view::View;
 
@@ -89,6 +90,15 @@ impl Room {
 
     pub(crate) fn project_number(&self) -> Option<ProjectNumber> {
         self.project.as_ref().map(|project| project.number)
+    }
+
+    /// Names the scenes with unsaved edits as they are now, whatever waits in the row.
+    pub(crate) fn list_unsaved(&self, project: ProjectNumber, reply: Reply<Vec<UnsavedScene>>) {
+        reply.send(if Some(project) == self.project_number() {
+            Ok(self.scenes.iter().filter_map(Opened::unsaved).collect())
+        } else {
+            Err(DeskError::OtherProject)
+        });
     }
 
     pub(crate) fn folder(&self) -> Option<&ProjectRoot> {

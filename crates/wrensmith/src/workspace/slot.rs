@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::rc::Rc;
+
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -12,14 +14,14 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Anchor, App, Axis, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    WeakEntity, Window, div,
+    Subscription, WeakEntity, Window, div,
 };
 
 use super::Workspace;
 use super::tree::Abilities;
 use crate::language::Text;
 use crate::layouts::shape;
-use crate::panels::documents::{DOCUMENT_CONTEXT, SetSeen, Shown, Tab};
+use crate::panels::documents::{BeforeClose, DOCUMENT_CONTEXT, SetSeen, Shown, Tab};
 use crate::panels::{
     CloseTab, Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower,
     NextTab, PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
@@ -36,12 +38,20 @@ pub(super) enum What {
 }
 
 /// The place of one panel in a window. It stays when the panel is hidden or moves.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is so or not by itself"
+)]
 pub(super) struct Slot {
     what: What,
     /// Built when the panel is shown for the first time.
     content: Option<Content>,
     /// Hears whether a person sees the content.
     set_seen: Option<SetSeen>,
+    before_close: Option<BeforeClose>,
+    /// The file does not have everything that a person did.
+    is_unsaved: bool,
+    follows: Option<Subscription>,
     is_seen: bool,
     is_shown: bool,
     /// There is room for the part that it is in.
@@ -65,6 +75,9 @@ impl Slot {
             what,
             content: None,
             set_seen: None,
+            before_close: None,
+            is_unsaved: false,
+            follows: None,
             is_seen: false,
             is_shown: false,
             fits: true,
@@ -107,15 +120,45 @@ impl Slot {
             match &self.what {
                 What::Panel(kind) => self.content = kind.build(window, cx),
                 What::Document(tab) => {
-                    if let Some(Shown { content, set_seen }) = tab.build(window, cx) {
-                        self.content = Some(content);
-                        self.set_seen = Some(set_seen);
+                    if let Some(shown) = tab.build(window, cx) {
+                        self.take(shown, cx);
                     }
                 }
                 What::Gone(_) => {}
             }
         }
         cx.notify();
+    }
+
+    fn take(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        let Shown {
+            content,
+            set_seen,
+            is_unsaved,
+            before_close,
+            follow,
+        } = shown;
+        self.is_unsaved = is_unsaved(cx);
+        self.content = Some(content);
+        self.set_seen = Some(set_seen);
+        self.before_close = Some(before_close);
+        let slot = cx.weak_entity();
+        let changed = move |cx: &mut App| {
+            let is_unsaved = is_unsaved(cx);
+            // Fails when the tab is closing.
+            drop(slot.update(cx, |slot, cx| {
+                if slot.is_unsaved != is_unsaved {
+                    slot.is_unsaved = is_unsaved;
+                    cx.notify();
+                }
+            }));
+        };
+        self.follows = Some(follow(Rc::new(changed), cx));
+    }
+
+    /// Returns who asks before unsaved work goes with this tab.
+    pub(super) fn before_close(&self) -> Option<BeforeClose> {
+        self.before_close.clone().filter(|_| self.is_unsaved)
     }
 
     /// Notes whether the panel is the one in front of its tabs, and in a part that is open.
@@ -151,6 +194,9 @@ impl Slot {
     fn title_in_tabs(&self) -> Option<SharedString> {
         match &self.what {
             What::Panel(kind) => Some(kind.title().into()),
+            What::Document(tab) if self.is_unsaved => {
+                Some(Text::new("panel.unsaved").with(&[("name", &tab.title)]))
+            }
             What::Document(tab) => Some(tab.title.clone()),
             What::Gone(_) => None,
         }
@@ -177,8 +223,11 @@ impl BasePanel for Slot {
     }
 
     /// Closing would forget the place of a panel. Hiding keeps it.
+    ///
+    /// NOTE: gpui-base 1.2.0, `TabGroup::close_panel`: GPUI Kit closes without a question. So a tab
+    /// with unsaved work has no cross, and closes with our own command, which asks.
     fn closable(&self, _: &App) -> bool {
-        self.is_document()
+        self.is_document() && !self.is_unsaved
     }
 
     fn dump(&self, _: &App) -> PanelState {
@@ -260,14 +309,16 @@ impl Panel for Slot {
         )
     }
 
-    /// Fills the menu of a tab that can close. GPUI Kit adds that command itself.
+    /// Fills the menu of the tab of a file. GPUI Kit adds the command that closes it, unless it has unsaved work.
     fn dropdown_menu(
         &mut self,
         menu: PopupMenu,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> PopupMenu {
-        if self.is_document() {
+        if self.is_unsaved && !self.abilities.is_filling {
+            self.menu(menu, cx)
+        } else if self.is_document() {
             self.moves(menu, cx)
         } else {
             menu

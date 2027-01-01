@@ -79,8 +79,23 @@ impl Workspace {
         });
     }
 
-    /// Closes the tab of a file.
+    /// Closes the tab of a file, after a question when it has unsaved work.
     pub(super) fn close(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let slot = self.slots.get(name);
+        let Some(ask) = slot.and_then(|slot| slot.read(cx).before_close()) else {
+            self.close_now(name, window, cx);
+            return;
+        };
+        let (this, name) = (cx.weak_entity(), name.to_owned());
+        let then = move |window: &mut Window, cx: &mut App| {
+            // Fails when the window is closing.
+            drop(this.update(cx, |this, cx| this.close_now(&name, window, cx)));
+        };
+        // The question looks at the windows, and this one is busy until then.
+        window.defer(cx, move |window, cx| ask(Box::new(then), window, cx));
+    }
+
+    fn close_now(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(name, window, cx, |this, slot, window, cx| {
             let slot = slot.clone();
             this.area

@@ -83,37 +83,15 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
     wait_words("Not on the disk", cx);
     wait_for("the picture beside it", cx, draws("island.bsn"));
 
-    // Closing throws nothing away, and the list still leads to it.
+    // Closing asks first, because nobody else has the scene.
     act(window, "panel::CloseTab", cx);
-    wait_without("3D view of island.bsn", cx);
-    wait_words("Not on the disk", cx);
-    choose("island.bsn, Not on the disk", window, cx);
+    click("stay", cx);
     wait_words("island.bsn is not on the disk any more", cx);
 
     click("save-again", cx);
     wait_without("ot on the disk", cx);
     wait_words("island.bsn is saved.", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
-}
-
-/// The same program can write it again, such as Git when it goes to another branch and back.
-#[gpui_kit::test]
-fn a_scene_without_a_tab_goes_when_its_file_comes_back(cx: &mut TestAppContext) {
-    let (desk, folder) = prepare(&["island.bsn"]);
-    let file = folder.join("assets/island.bsn");
-    start(&desk, cx);
-    let window = open_and_trust(&folder, cx);
-    choose("island.bsn", window, cx);
-    wait_for("the picture", cx, draws("island.bsn"));
-    fs::remove_file(&file).unwrap();
-    wait_words("Not on the disk", cx);
-    act(window, "panel::CloseTab", cx);
-    wait_without("3D view of island.bsn", cx);
-    write(&file, HUT).unwrap();
-    wait_without("ot on the disk", cx);
-    fs::remove_file(&file).unwrap();
-    activate(window, cx);
-    wait_words("This game has no scenes yet", cx);
 }
 
 /// The project asks for trust again in the same window, and the desk closes with every scene.
@@ -126,8 +104,6 @@ fn kept_work_stays_in_the_list_when_the_trust_ends(cx: &mut TestAppContext) {
     wait_for("the picture", cx, draws("island.bsn"));
     fs::remove_file(folder.join("assets/island.bsn")).unwrap();
     wait_words("island.bsn, Not on the disk", cx);
-    act(window, "panel::CloseTab", cx);
-    wait_without("3D view of island.bsn", cx);
     write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
     activate(window, cx);
     wait_words("This project is not trusted", cx);
@@ -188,12 +164,13 @@ fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut
     wait_for("the picture", cx, draws("island.bsn"));
     fs::remove_file(folder.join("assets/island.bsn")).unwrap();
     wait_words("island.bsn, Not on the disk", cx);
-    act(window, "panel::CloseTab", cx);
-    wait_without("3D view of island.bsn", cx);
-
+    // The work is kept when the trust ends, so then nothing is left to ask.
+    act(window, "wrensmith::StopTrusting", cx);
+    wait_words("This project is not trusted", cx);
     act(window, "wrensmith::CloseProject", cx);
     wait_id("projects", cx);
     open_folder(&folder, cx);
+    click("trust", cx);
     let window = wait_words("island.bsn, Not on the disk", cx);
     wait_words("herd.bsn, Not saved yet", cx);
     choose("island.bsn, Not on the disk", window, cx);

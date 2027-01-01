@@ -7,6 +7,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui_kit::test::TestWindowExt;
 use wrensmith_project::ProjectRoot;
@@ -17,6 +18,7 @@ use wrensmith_scene::{Author, Command, Edit, OpenScene};
 use super::desk::{self, Desk};
 use super::projects::{Made, Scene, new_desk};
 use super::sample;
+use super::stand_in::{StandIn, ready};
 
 const GAME: &str = "fn main() { bevy::run() }\n";
 /// A scene with one thing.
@@ -134,9 +136,94 @@ pub(crate) fn work(to: &Path) -> Made {
         window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
     })?;
     scene.draw("add-done", to)?;
+    scene.run("panel::CloseTab", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-tab", to)?;
+    scene.click("stay")?;
     fs::write(folder.join("assets/island.bsn"), HUT)?;
     scene.wait_for("file-changed")?;
-    scene.draw("scene-file-changed", to)
+    scene.draw("scene-file-changed", to)?;
+    drop(scene);
+    unsaved(to)
+}
+
+/// Leaves an edit of a scene that no file has, as a crash leaves it.
+fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
+    let mut open = OpenScene::from_file(HUT)?;
+    let things = open.document().all_things();
+    open.run(&Command::new(
+        Author::Person,
+        vec![Edit::Duplicate { things }],
+    ))?;
+    let game = ProjectRoot::open(folder)?;
+    let file = game.resolve(format!("assets/{scene}"))?;
+    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    Recovery::of(&open, &name).save(&Recovery::folder(&desk.folders()?))?;
+    Ok(())
+}
+
+/// The question before a project, the app and a restart take unsaved work with them.
+fn unsaved(to: &Path) -> Made {
+    const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+    const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
+    let texts = SCENES.map(|name| (name, HUT));
+    let (mut desk, folder) = game("wrensmith_stand_in", &texts)?;
+    desk::write(&folder.join("src/main.rs"), PLAYS)?;
+    let second = desk.game("farm", GAME)?;
+    desk::write(&second.join("assets/barn.bsn"), HUT)?;
+    for name in SCENES {
+        keep_work(&desk, &folder, name)?;
+    }
+    keep_work(&desk, &second, "barn.bsn")?;
+    desk.updater = Some(Arc::new(StandIn::new(ready())).updater());
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    for name in SCENES {
+        show(&mut scene, name)?;
+        wait_for_the_picture(&mut scene)?;
+    }
+    scene.run("wrensmith::RunGame", None)?;
+    scene.wait_for("bar-stop")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-project", to)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let closed = folder.join("assets/creatures");
+        let usual = fs::metadata(&closed)?.permissions();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o500))?;
+        scene.click("save-and-close")?;
+        // The other scene is saved, and its row goes.
+        scene.wait("the reason", &|window| {
+            window.find_all(("unsaved", 1_usize)).is_empty()
+        })?;
+        scene.settle()?;
+        scene.draw("unsaved-failed", to)?;
+        fs::set_permissions(&closed, usual)?;
+    }
+    scene.click("stay")?;
+
+    let second = second.to_str().ok_or("no text")?;
+    let data = serde_json::json!({ "folder": second });
+    scene.run("projects::OpenRecent", Some(data))?;
+    scene.click("trust")?;
+    scene.wait("the other window", &|window| {
+        window.try_find("trust").is_none() && window.try_find("bar-stop").is_none()
+    })?;
+    show(&mut scene, "barn.bsn")?;
+    // The other window shows a picture too.
+    scene.wait("the work of the other window", &|window| {
+        window.try_find("bar-stop").is_none() && window.try_find("bar-undo").is_some()
+    })?;
+    scene.run("wrensmith::Quit", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-quit", to)?;
+    scene.click("stay")?;
+    scene.click("update")?;
+    scene.click("restart")?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-restart", to)
 }
 
 /// The file of an open scene goes, and the save of it fails at first.

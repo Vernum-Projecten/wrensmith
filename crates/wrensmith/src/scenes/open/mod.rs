@@ -17,8 +17,8 @@ use std::time::Duration;
 use async_channel::Receiver;
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, Global, Task, WeakEntity};
 use wrensmith_desk::{
-    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, Project, ProjectNews, Unsaved,
-    kept_scenes,
+    Ask, Closing, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project,
+    ProjectNews, Unsaved, UnsavedScene, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -107,6 +107,32 @@ pub(crate) struct OpenScenes {
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
     wanted: Option<PathInProject>,
+}
+
+/// The project while a person decides about unsaved work. No agent changes a scene or saves one until this is gone.
+///
+/// Drop it in the background, because the last one of a desk waits for the disk.
+pub(crate) struct Deciding {
+    project: Project,
+    _decides: PersonDecides,
+}
+
+impl Deciding {
+    pub(crate) fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
+        self.project.unsaved()
+    }
+
+    /// Closes a scene without its work, unless it has other work by now.
+    pub(crate) fn throw_away(&self, seen: UnsavedScene) -> Pending<()> {
+        let scene = seen.scene().clone();
+        self.project
+            .close_scene(scene, Unsaved::ThrowAway(vec![seen]))
+    }
+}
+
+/// Whether the app has something of a scene that its file does not have.
+pub(crate) fn has_work(state: &SceneState) -> bool {
+    state.is_unsaved || state.file == SceneFile::Gone
 }
 
 /// The scenes of every window, and the desks that closed and still write what nobody saved.
@@ -638,9 +664,32 @@ impl OpenScenes {
         .detach();
     }
 
+    /// Returns the scenes whose unsaved edits the app knows of.
+    pub(crate) fn unsaved_now(&self) -> impl Iterator<Item = &PathInProject> {
+        let unsaved = self.all_open().filter(|(_, state)| has_work(state));
+        unsaved.map(|(scene, _)| scene)
+    }
+
+    /// Saves every scene with work, also those without a tab.
+    pub(crate) fn save_all(&mut self, cx: &mut Context<Self>) {
+        let all: Vec<_> = self.unsaved_now().cloned().collect();
+        for scene in all {
+            self.save_shown(&scene, cx);
+        }
+    }
+
+    /// Returns what a question about unsaved work needs, or nothing while no project is open.
+    pub(crate) fn deciding(&self) -> Option<Deciding> {
+        let project = self.held.as_ref()?.project.clone()?;
+        Some(Deciding {
+            _decides: project.person_decides(),
+            project,
+        })
+    }
+
     /// Forgets how the last save went when that does not count any more.
     fn forget_the_save(&mut self, scene: &PathInProject, state: &SceneState) {
-        let has_work = state.is_unsaved || state.file == SceneFile::Gone;
+        let has_work = has_work(state);
         let is_over = match self.saving.get(scene) {
             Some(Saving::Failed(_)) => !has_work,
             Some(Saving::Worked) => has_work,

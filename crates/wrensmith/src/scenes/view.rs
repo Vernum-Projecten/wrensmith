@@ -17,10 +17,12 @@ use gpui_kit::{
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
 use super::inputs::{self, Held};
+use super::open::{Opened, has_work};
+use super::unsaved::{self, Closes};
 use super::{name, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
-use crate::panels::documents::Document;
+use crate::panels::documents::{Document, Then};
 use crate::project::Project;
 
 /// Where the keys of the view count. A text field over it keeps its own.
@@ -157,6 +159,19 @@ impl Focusable for SceneView {
 }
 
 impl Document for SceneView {
+    fn is_unsaved(&self, cx: &App) -> bool {
+        let scenes = self.engine.read(cx).scenes().read(cx);
+        matches!(scenes.get(&self.scene), Some(Opened::IsOpen(state)) if has_work(state))
+    }
+
+    fn before_close(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        let (project, scene) = (self.project.clone(), self.scene.clone());
+        // The question reads this view.
+        window.defer(cx, move |window, cx| {
+            unsaved::ask(&project, Closes::Tab(scene), window, cx, then);
+        });
+    }
+
     fn set_seen(&mut self, is_seen: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_in_front = is_seen;
         if !is_seen {

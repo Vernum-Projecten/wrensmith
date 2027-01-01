@@ -159,7 +159,7 @@ impl SceneView {
     }
 }
 
-fn reason(why: &NotSaved) -> SharedString {
+pub(super) fn reason(why: &NotSaved) -> SharedString {
     let refusal = match why {
         NotSaved::TookTooLong => return Text::new("scene.file_gone.no_answer").into(),
         NotSaved::Said(DeskError::Refused(refusal)) => refusal,

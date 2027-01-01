@@ -94,6 +94,8 @@ menu:
 # What a person can do with the panel that has the focus. The command palette shows these too.
 panel:
   scenes: "Scenes"
+  # The tab of a file with work that is not saved. The dot stands before its name.
+  unsaved: "● %{name}"
   game: "Game"
   problems: "Problems"
   next: "Go to the next panel"
@@ -1246,6 +1248,28 @@ tools:
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
+# The question before a tab, a project or the app closes with work that is not saved.
+unsaved:
+  title: "Save before you close?"
+  title_quit: "Save before you quit?"
+  title_restart: "Save before Wrensmith restarts?"
+  save: "Save and close"
+  save_quit: "Save and quit"
+  save_restart: "Save and restart"
+  without: "Close without saving"
+  without_quit: "Quit without saving"
+  without_restart: "Restart without saving"
+  cancel: "Cancel"
+  in_project: "%{project}, %{folder}"
+  ends_game: "The game still runs, and it stops too."
+  is_saving: "Saving…"
+  # Why the other buttons are off meanwhile.
+  wait: "The scenes are being saved."
+  goes: "The work is being thrown away."
+  not_all: "Not everything was saved, so nothing closed."
+  newer: "There is newer work now. Decide about it too."
+  changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
+
 # The tab of one scene, with its 3D view.
 scene:
   view: "3D view of %{name}"
@@ -1253,6 +1277,7 @@ scene:
   not_changed:
     title: "Nothing was changed"
     try_again: "The scene did not take it. Try again."
+  save_all: "Save all"
   # Why a command can do nothing now.
   no_scene: "Open a scene first."
   all_saved: "Everything is saved."

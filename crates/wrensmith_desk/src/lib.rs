@@ -24,8 +24,8 @@
 //! 5. Before the app closes something, it takes [`Project::person_decides`], and keeps that until the person decided and
 //!    the desk answered. Every window that asks takes its own one. Without it a save of an agent that waits still writes
 //!    the file while the person looks at the question.
-//!    Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
-//!    same ones back with [`Unsaved::ThrowAway`].
+//!    [`Project::unsaved`] names the scenes that have unsaved edits, and so does closing with [`Unsaved::Keep`]. The app
+//!    asks the person, and hands the same ones back with [`Unsaved::ThrowAway`].
 //! 6. The app passes a press in the view on to the engine, and tells the desk with [`Project::drag_begins`], and
 //!    after the release with [`Project::let_go`]. The desk makes the edit. [`News::Dragged`] says that the inspector can
 //!    show newer places, which are in [`ProjectNews::dragged`].

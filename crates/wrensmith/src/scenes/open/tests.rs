@@ -147,6 +147,28 @@ fn a_scene_whose_file_is_gone_stays_and_can_be_saved_again(cx: &mut TestAppConte
     assert_eq!(fs::read_to_string(&file).unwrap(), "#Hut\n");
 }
 
+/// The same program can write it again, such as Git when it goes to another branch and back.
+#[gpui_kit::test]
+fn a_scene_without_a_tab_goes_when_its_file_comes_back(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    lose(&scenes, &folder, "a.bsn", cx);
+    scenes.update(cx, |scenes, cx| scenes.close(&path("a.bsn"), cx));
+    let is_there = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        scenes.read_with(cx, |scenes, _| scenes.get(&path("a.bsn")).is_some())
+    };
+    assert!(is_there(cx), "nobody else has it");
+    fs::write(folder.path().join("a.bsn"), "#Hut\n").unwrap();
+    let start = Instant::now();
+    while is_there(cx) {
+        assert!(start.elapsed() < LONG, "it stays");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Waits until no desk that closed writes any more.
 pub(crate) fn wait_for_the_desks(cx: &mut TestAppContext) {
     let start = Instant::now();

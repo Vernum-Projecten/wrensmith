@@ -118,6 +118,13 @@ impl Projects {
         found.map(|open| &open.project)
     }
 
+    /// Returns every project that has a window.
+    pub(crate) fn all_open(&self) -> Vec<(Entity<Project>, AnyWindowHandle)> {
+        let open = self.open.iter();
+        open.filter_map(|open| Some((open.project.clone(), open.window?)))
+            .collect()
+    }
+
     /// Returns the name of the project whose build stopped, because its window was closed.
     pub(crate) const fn stopped_build(&self) -> Option<&SharedString> {
         self.stopped_build.as_ref()

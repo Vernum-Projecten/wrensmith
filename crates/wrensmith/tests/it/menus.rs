@@ -69,6 +69,7 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
     // The start screen has no project either.
     let expected = [
         "Save",
+        "Save all",
         "Show the folder",
         "Stop trusting this project",
         "Close project",
@@ -144,6 +145,7 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
         dead,
         [
             "Save",
+            "Save all",
             "Show the folder",
             "Stop trusting this project",
             "Close window",
@@ -206,7 +208,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.
-    let file = "New project…|Open project…|Projects|-|Save|-|Show the folder|\
+    let file = "New project…|Open project…|Projects|-|Save|Save all|-|Show the folder|\
                 Stop trusting this project|-|Close window|Close project";
     let others_file = format!("{file}|-|Quit Wrensmith");
     let game = ("Game", "Run the game|Stop the game|-|Build|Stop the build");
