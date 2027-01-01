@@ -99,6 +99,8 @@ for ($minute = 1; $minute -le 55 -and -not $game; $minute++) {
   if (-not $game) { Write-Host "no game yet, minute $minute"; Save-Screen building }
 }
 if (-not $game) { Stop-Here 'the game has no window after 55 minutes' }
+# Without this, .NET does not know the exit code later.
+$null = $game.Handle
 Start-Sleep 20
 Save-Screen game
 $game.Refresh()
@@ -116,6 +118,8 @@ if ($colours -lt 100) { Stop-Here "the game shows nothing, only $colours colours
 Write-Host "the game was asked to close: $($game.CloseMainWindow())"
 if (-not $game.WaitForExit(60000)) { Stop-Here 'the game does not end' }
 Write-Host "the game ended with $($game.ExitCode)"
+# A game that Bevy closes gives 0. A panic and a crash give another number.
+if ($game.ExitCode -ne 0) { Stop-Here "the game went wrong when it was closed: $($game.ExitCode)" }
 Start-Sleep 5
 if ($running.HasExited) { Stop-Here 'the app ended with the game' }
 Save-Screen after
