@@ -4,7 +4,7 @@
 //! Everything about a new version of the app, with a version that nobody made.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::MouseButton;
@@ -150,7 +150,7 @@ fn playing(to: &Path) -> Made {
 fn settings(to: &Path) -> Made {
     for (name, state) in [("newest", State::Unknown), ("new", offered())] {
         let mut updater = StandIn::new(state);
-        updater.checked = SystemTime::now().checked_sub(Duration::from_mins(5));
+        updater.checked = Mutex::new(SystemTime::now().checked_sub(Duration::from_mins(5)));
         let mut scene = begin(updater)?;
         scene.run("wrensmith::EditorSettings", None)?;
         scene.wait_for("text-size")?;

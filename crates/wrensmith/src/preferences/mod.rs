@@ -505,15 +505,15 @@ fn look_while_in_front(cx: &mut App) {
 
 /// Asks once, and says whether a person can see the answer.
 fn look_for_changes(cx: &mut App) -> bool {
-    let is_in_front = cx.active_window().is_some();
-    let this = cx.global_mut::<Preferences>();
-    if !is_in_front {
-        if let Some(repeats) = this.repeats.take() {
+    if cx.active_window().is_none() {
+        if let Some(repeats) = cx.global_mut::<Preferences>().repeats.take() {
             // It runs this very function, and ends with it.
             repeats.detach();
         }
         return false;
     }
+    // A change of a global draws the editor settings again, and most looks change nothing.
+    let this = cx.global::<Preferences>();
     this.follows.look.again();
     if this.reading == Reading::Refused {
         // The end of a lock changes nothing that the system tells about the file.

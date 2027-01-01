@@ -14,7 +14,7 @@ use wrensmith_update::{Amount, Asked, Change, Keeper, Next, Offer, Problem, Stat
 
 pub(crate) struct StandIn {
     pub(crate) keeper: Keeper,
-    pub(crate) checked: Option<SystemTime>,
+    pub(crate) checked: Mutex<Option<SystemTime>>,
     pub(crate) is_due: bool,
     /// What a restart starts.
     pub(crate) installed: Option<PathBuf>,
@@ -32,7 +32,7 @@ impl StandIn {
     pub(crate) fn new(state: State) -> Self {
         Self {
             keeper: Keeper::App,
-            checked: None,
+            checked: Mutex::default(),
             is_due: false,
             installed: None,
             takes_its_place: true,
@@ -85,7 +85,7 @@ impl Updater for StandIn {
     }
 
     fn last_checked(&self) -> Option<SystemTime> {
-        self.checked
+        *held(&self.checked)
     }
 
     fn is_due(&self, _: SystemTime) -> bool {

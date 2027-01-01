@@ -3,8 +3,8 @@
 
 //! A new version of the app: the button that tells it, the window with its changes, and the settings (Q-7).
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::http_client::FakeHttpClient;
@@ -33,11 +33,11 @@ fn begin_with(updater: StandIn, settings: &str, cx: &mut TestAppContext) -> (Des
     let mut desk = new_desk();
     let updater = Arc::new(updater);
     desk.updater = Some(updater.updater());
-    write(
-        &desk.folders().unwrap().settings().join("settings.toml"),
-        settings,
-    )
-    .unwrap();
+    // A file that just changed is read again and again for some seconds.
+    if !settings.is_empty() {
+        let file = desk.folders().unwrap().settings().join("settings.toml");
+        write(&file, settings).unwrap();
+    }
     start(&desk, cx);
     wait_id("home", cx);
     (desk, updater)
@@ -719,7 +719,7 @@ fn the_app_asks_by_itself_only_when_it_may(cx: &mut TestAppContext) {
 fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContext) {
     let mut updater = StandIn::new(offered());
     updater.is_due = true;
-    updater.checked = SystemTime::now().checked_sub(Duration::from_mins(5));
+    updater.checked = Mutex::new(SystemTime::now().checked_sub(Duration::from_mins(5)));
     let (desk, updater) = begin(updater, cx);
     wait_wanted(&updater, &["check by the app"], cx);
     cx.update(|cx| cx.dispatch_action(&EditorSettings));
@@ -792,6 +792,30 @@ fn a_person_can_get_test_versions(cx: &mut TestAppContext) {
             std::fs::read_to_string(&file).unwrap().contains(line)
         });
     }
+}
+
+/// Nobody touches the app, and the words get older.
+#[gpui_kit::test]
+fn the_last_look_in_the_settings_gets_older_by_itself(cx: &mut TestAppContext) {
+    let ago = |minutes| SystemTime::now().checked_sub(Duration::from_mins(minutes));
+    let mut updater = StandIn::new(offered());
+    updater.checked = Mutex::new(ago(5));
+    let (_desk, updater) = begin(updater, cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    let window = wait_id("text-size", cx);
+    let place = look(window, cx, |window| {
+        window.find_by_label("Updates").bounds().center()
+    });
+    click_at(window, place.unwrap(), cx);
+    let has = |words: Vec<String>, text: &str| words.iter().any(|it| it.contains(text));
+    assert!(has(words(window, cx), "5 minutes ago"));
+    // A tip and the like come after the click, and they draw the window too.
+    cx.executor().advance_clock(Duration::from_secs(10));
+    cx.run_until_parked();
+    *updater.checked.lock().unwrap() = ago(20);
+    cx.executor().advance_clock(Duration::from_mins(1));
+    cx.run_until_parked();
+    assert!(has(drawn_words(window, cx), "20 minutes ago"));
 }
 
 /// About is too small to have the window over it.

@@ -173,7 +173,11 @@ fn a_build_that_goes_on_with_another_cargo_is_told(cx: &mut TestAppContext) {
     click_name("Put back: Cargo", window, cx);
     wait_words(words, cx);
     fs::write(folder.join("go"), "").unwrap();
-    wait_so("the end of the words", cx, |cx| !says(words, window, cx));
+    // The window has to draw itself again, because nobody touches it.
+    wait_so("the end of the words", cx, |cx| {
+        let drawn = drawn_words(window, cx);
+        !drawn.iter().any(|it| it.contains(words))
+    });
 }
 
 fn says(part: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
