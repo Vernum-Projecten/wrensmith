@@ -20,7 +20,7 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
-    Event, FolderFound, OpenProject, PathInProject, ProjectFolder, Question, UnsavedEdits,
+    Event, FolderFound, OpenProject, PathInProject, ProjectFolder, Question,
 };
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
@@ -114,7 +114,6 @@ impl Room {
         desk.app.world().resource::<Files>().tell_main_loop(handle);
         desk.ask(OpenProject {
             folder: self.project()?,
-            unsaved: UnsavedEdits::Keep,
         })?;
         Ok(desk)
     }

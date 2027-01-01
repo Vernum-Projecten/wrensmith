@@ -17,7 +17,7 @@ use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{
     CameraMove, ChangeView, CloseProject, HelperKind, MoveCamera, OpenProject, ProjectFolder,
     Question, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ShowScene,
-    ThingNumber, UnsavedEdits, ViewChange, ViewSide,
+    ThingNumber, ViewChange, ViewSide,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
@@ -137,7 +137,6 @@ fn open_project(around: &Path) -> Outcome<OpenProject> {
     let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
     Ok(OpenProject {
         folder: ProjectFolder::new(project.folder(), mark)?,
-        unsaved: UnsavedEdits::ThrowAway,
     })
 }
 

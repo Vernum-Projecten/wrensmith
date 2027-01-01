@@ -6,12 +6,10 @@
 use std::error::Error;
 use std::time::Duration;
 
-use wrensmith_link::app::{
-    AskError, Engine, Gone, LastState, MOST_QUESTIONS, News, Pending, Pulse,
-};
+use wrensmith_link::app::{AskError, Engine, Gone, MOST_QUESTIONS, News, Pending, Pulse};
 use wrensmith_link::message::{
-    CloseScene, Done, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    ProjectFolder, Refusal, Text, UnsavedEdits,
+    Done, End, Event, ForgetScene, Input, Leaving, Loaded, OpenProject, PathInProject,
+    ProjectFolder, Refusal, ShowScene, Text,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
@@ -19,26 +17,15 @@ use wrensmith_project::trust::FolderMark;
 use crate::stand_in::{hear, meet, within};
 use crate::{LONG, Outcome};
 
-/// A project with some scenes in it.
+/// A project. The engine of these tests knows its scenes only by name.
 pub(crate) struct Game {
-    pub(crate) root: ProjectRoot,
+    root: ProjectRoot,
     _folder: tempfile::TempDir,
 }
 
 impl Game {
-    pub(crate) fn new() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
-        for name in [
-            "one.bsn",
-            "two.bsn",
-            "three.bsn",
-            "crash.bsn",
-            "later.bsn",
-            "hang.bsn",
-            "long.bsn",
-        ] {
-            std::fs::write(folder.path().join(name), "")?;
-        }
         let root = ProjectRoot::open(folder.path())?;
         Ok(Self {
             root,
@@ -46,57 +33,44 @@ impl Game {
         })
     }
 
-    pub(crate) fn path(&self, name: &str) -> PathInProject {
-        let path = self.root.resolve(name).expect("a place in the project");
-        PathInProject::new(&path).expect("a simple name")
-    }
-
     pub(crate) fn open(&self, engine: &Engine) -> Pending<Done> {
         let folder = trusted(&self.root);
-        engine.ask(
-            OpenProject {
-                folder,
-                unsaved: UnsavedEdits::Keep,
-            },
-            LONG,
-        )
-    }
-
-    /// Returns what an engine leaves behind that was asked for these scenes.
-    pub(crate) fn last_state(&self, scenes: &[&str]) -> Result<LastState, Box<dyn Error>> {
-        let (engine, _process) = meet(Pulse::default())?;
-        self.open(&engine).let_go();
-        for scene in scenes {
-            self.load(&engine, scene, LONG).let_go();
-        }
-        Ok(engine.state())
-    }
-
-    pub(crate) fn load(&self, engine: &Engine, name: &str, limit: Duration) -> Pending<Loaded> {
-        let scene = self.path(name);
-        engine.ask(LoadScene { scene }, limit)
+        engine.ask(OpenProject { folder }, LONG)
     }
 }
 
+pub(crate) fn show(engine: &Engine, name: &str, limit: Duration) -> Pending<Loaded> {
+    let piece = ShowScene {
+        scene: scene(name),
+        version: 1,
+        at: 0,
+        more: 0,
+        piece: Vec::new().into(),
+    };
+    engine.ask(piece, limit)
+}
+
+pub(crate) fn scene(name: &str) -> PathInProject {
+    name.to_owned().try_into().expect("a simple name")
+}
+
 #[test]
-fn a_project_and_its_scenes_open_and_the_engine_ends_in_good_order() -> Outcome {
+fn a_project_and_its_scene_open_and_the_engine_ends_in_good_order() -> Outcome {
     let game = Game::new()?;
     let (engine, process) = meet(Pulse::default())?;
     // Several at once, without waiting for the one before.
-    let early = game.load(&engine, "one.bsn", LONG);
+    let early = show(&engine, "one.bsn", LONG);
     let opened = game.open(&engine);
-    let loaded = game.load(&engine, "one.bsn", LONG);
-    let missing = game.load(&engine, "missing.bsn", LONG);
-    let scene = game.path("two.bsn");
-    let closed = engine.ask(
-        CloseScene {
-            scene,
-            unsaved: UnsavedEdits::Keep,
+    let loaded = show(&engine, "one.bsn", LONG);
+    let missing = show(&engine, "broken.bsn", LONG);
+    let forgotten = engine.ask(
+        ForgetScene {
+            scene: scene("two.bsn"),
         },
         LONG,
     );
     assert_eq!(missing.wait(), Err(Refusal::SceneNotFound.into()));
-    assert_eq!(closed.wait(), Err(Refusal::SceneNotOpen.into()));
+    assert_eq!(forgotten.wait(), Err(Refusal::SceneNotOpen.into()));
     assert_eq!(loaded.wait(), Ok(Loaded::new(false)));
     assert_eq!(opened.wait(), Ok(Done::new()));
     assert_eq!(early.wait(), Err(Refusal::NoProject.into()));
@@ -107,13 +81,7 @@ fn a_project_and_its_scenes_open_and_the_engine_ends_in_good_order() -> Outcome 
         return Err("the engine left".into());
     };
     assert_eq!(how, Gone::Left(Leaving::Asked));
-    assert_eq!(
-        state
-            .project()
-            .map(wrensmith_link::message::ProjectFolder::path),
-        Some(game.root.folder())
-    );
-    assert!(state.scenes().eq([&game.path("one.bsn")]));
+    assert_eq!(state.reached(), Some(&scene("one.bsn")));
     assert!(process.finish()?.success());
     Ok(())
 }
@@ -123,23 +91,23 @@ fn a_question_that_takes_too_long_is_taken_back() -> Outcome {
     let game = Game::new()?;
     let (engine, process) = meet(Pulse::default())?;
     game.open(&engine).wait()?;
-    let short = game.load(&engine, "long.bsn", Duration::from_millis(20));
+    let short = show(&engine, "long.bsn", Duration::from_millis(20));
     assert_eq!(short.wait(), Err(AskError::TimedOut));
     assert_eq!(
         (process.hear()?, process.hear()?),
         ("loading".into(), "cancelled".into())
     );
 
-    let dropped = game.load(&engine, "long.bsn", LONG);
+    let dropped = show(&engine, "long.bsn", LONG);
     assert_eq!(process.hear()?, "loading");
     drop(dropped);
     assert_eq!(process.hear()?, "cancelled");
     // The engine goes on with the next one.
     assert_eq!(
-        game.load(&engine, "one.bsn", LONG).wait(),
+        show(&engine, "one.bsn", LONG).wait(),
         Ok(Loaded::new(false))
     );
-    let long = game.path("long.bsn");
+    let long = scene("long.bsn");
     assert!(engine.state().suspects().all(|scene| *scene != long));
     Ok(())
 }
@@ -150,23 +118,21 @@ fn a_project_that_is_taken_back_in_time_leaves_the_old_one_open() -> Outcome {
     let other = Game::new()?;
     let (engine, process) = meet(Pulse::default())?;
     game.open(&engine).wait()?;
-    game.load(&engine, "one.bsn", LONG).wait()?;
-    let busy = game.load(&engine, "long.bsn", LONG);
+    show(&engine, "one.bsn", LONG).wait()?;
+    let busy = show(&engine, "long.bsn", LONG);
     assert_eq!(process.hear()?, "loading");
     // The engine still works on the scene, so it cannot begin with this.
     drop(other.open(&engine));
     drop(busy);
-    game.load(&engine, "two.bsn", LONG).wait()?;
-    let state = engine.state();
-    let project = state
-        .project()
-        .map(wrensmith_link::message::ProjectFolder::path);
-    assert_eq!(project, Some(game.root.folder()));
-    assert!(
-        state
-            .scenes()
-            .eq([&game.path("one.bsn"), &game.path("two.bsn")])
+    // An answer to something later, so the engine has said all about the others.
+    let later = engine.ask(
+        ForgetScene {
+            scene: scene("two.bsn"),
+        },
+        LONG,
     );
+    assert_eq!(later.wait(), Err(Refusal::SceneNotOpen.into()));
+    assert_eq!(engine.state().reached(), Some(&scene("one.bsn")));
     Ok(())
 }
 
@@ -175,10 +141,10 @@ fn too_many_questions_are_refused_here_and_not_there() -> Outcome {
     let game = Game::new()?;
     let (engine, process) = meet(Pulse::default())?;
     game.open(&engine).wait()?;
-    let long = game.load(&engine, "long.bsn", LONG);
+    let long = show(&engine, "long.bsn", LONG);
     assert_eq!(process.hear()?, "loading");
     let more: Vec<_> = (0..MOST_QUESTIONS)
-        .map(|_| game.load(&engine, "one.bsn", LONG))
+        .map(|_| show(&engine, "one.bsn", LONG))
         .collect();
     drop(long);
     let answers: Vec<_> = more.into_iter().map(Pending::wait).collect();

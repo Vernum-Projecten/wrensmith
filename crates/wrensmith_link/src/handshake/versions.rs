@@ -6,11 +6,12 @@ use serde::{Deserialize, Serialize};
 
 /// The newest version of the protocol that this version of Wrensmith speaks.
 ///
-/// It goes up when a message changes its meaning. A new message or field does not need that.
-pub const PROTOCOL: u32 = 1;
+/// It goes up when a message changes its meaning. A new message or field does not need that. Since 2, the app holds the
+/// scenes and the engine only shows one (ADR 0048).
+pub const PROTOCOL: u32 = 2;
 
 /// The oldest version of the protocol that this version of Wrensmith speaks.
-pub const OLDEST_PROTOCOL: u32 = 1;
+pub const OLDEST_PROTOCOL: u32 = 2;
 
 /// The versions of the protocol that one side speaks.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

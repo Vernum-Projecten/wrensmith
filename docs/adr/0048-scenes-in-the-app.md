@@ -142,8 +142,9 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
   and the refusal to close. Done. The engine has no code any more that opens, keeps, watches or writes such a scene, and
   a check in CI fails when that comes back (`scripts/checks/crate-borders.sh`).
 - `EditScene`, `Undo`, `Redo`, `SaveScene`, `KeepWork`, `ListThings` and the others about the document leave the
-  protocol and become functions of the desk. The two messages of point 2 take their place. The engine refuses
-  them since the first step. The desk still takes the same messages, so they stay in `wrensmith_link` for now.
+  protocol and become questions to the desk. The messages of point 2 take their place. Done with version 2 of the
+  protocol. An engine that speaks another version is not let in, and the app says so. Their types stay in
+  `wrensmith_link`, because an agent asks the desk the same things.
 - The tools in the view (#93) keep their arithmetic and stop running commands. Done.
 
 ## Tests that decide

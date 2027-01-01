@@ -36,8 +36,6 @@ pub(super) struct Shared {
     pub(super) waits: Waits,
     last_input: AtomicU64,
     state: Mutex<LastState>,
-    /// Has never anything in it, and wakes when scenes are not new any more.
-    pub(super) settled: Queue<()>,
     /// Closed when the connection is over.
     pub(super) over: Queue<()>,
     /// Whether somebody said already how it ended.
@@ -54,7 +52,6 @@ impl Shared {
             waits: Waits::new(pulse, Instant::now()),
             last_input: AtomicU64::new(0),
             state: Mutex::new(LastState::default()),
-            settled: Queue::new(0),
             over: Queue::new(1),
             ended: Mutex::new(false),
         }
@@ -86,15 +83,12 @@ impl Shared {
 
     /// Notes a picture that arrived.
     pub(super) fn shown(&self, input: InputNumber) {
-        if self.state().shown(input) {
-            self.settled.change(|_| {});
-        }
+        self.state().shown(input);
     }
 
     /// Notes that the scenes of these questions are not new any more.
     pub(super) fn settle(&self, questions: &[u64]) {
         self.state().settle(questions);
-        self.settled.change(|_| {});
     }
 
     /// Tells the app when the engine became silent, or answers again.
@@ -154,7 +148,6 @@ impl Shared {
         self.outbox.close();
         self.waits.close();
         self.pictures.close();
-        self.settled.close();
         self.news.put_always(News::Gone { how, state });
         self.news.close();
         self.connection.pictures.say_gone();

@@ -7,6 +7,9 @@
 //! - An [`Input`] goes to the engine and gets none. The next picture shows what it did.
 //! - An [`Event`] comes from the engine by itself.
 //!
+//! What is asked about the scenes themselves, such as [`EditScene`], [`Undo`] and [`SaveScene`], is no question for
+//! the engine. The desk of the app answers it (ADR 0048).
+//!
 //! # Adding a message
 //!
 //! A new question is a new type and a new line in `question.rs`. The engine names the
@@ -47,19 +50,18 @@ pub use path::{PathInProject, PathInProjectError};
 pub use place::{NotAbsolute, ProjectFolder};
 pub(crate) use question::{AnyQuestion, reply_to};
 pub use question::{
-    Asked, CloseProject, CloseScene, Done, End, LoadScene, Loaded, OpenProject, QUESTIONS,
-    Question, UnsavedEdits,
+    Asked, CloseProject, Done, End, LoadScene, Loaded, OpenProject, QUESTIONS, Question,
 };
 pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
 pub use scene::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
     Dragged, EditScene, EndDrag, FileAnswer, FindPlaces, FollowDrag, ForgetScene, ForgetWork,
-    FoundPlaces, GoToStep, KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, ReadThing, Redo,
+    FoundPlaces, GoToStep, ListSteps, ListThings, LookAtScene, PartInfo, ReadThing, Redo,
     RelatedInfo, SaveScene, SceneAuthor, SceneBytes, SceneChanges, SceneCommand, SceneEdit,
     SceneEdited, SceneFile, SceneState, SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt,
     ThingContent, ThingHolder, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, Undo,
-    UnixMillis, ValueInside, WorkFolder,
+    UnixMillis, ValueInside,
 };
 pub use text::{Text, TextTooLong};
 pub use values::{

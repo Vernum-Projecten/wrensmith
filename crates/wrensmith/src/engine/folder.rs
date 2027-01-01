@@ -5,7 +5,7 @@
 
 use gpui_kit::{Context, EventEmitter};
 use wrensmith_link::app::AskError;
-use wrensmith_link::message::{OpenProject, ProjectFolder, Refusal, UnsavedEdits};
+use wrensmith_link::message::{OpenProject, ProjectFolder, Refusal};
 
 use super::Engine;
 use super::process::Why;
@@ -42,7 +42,6 @@ impl Engine {
         }
         let question = OpenProject {
             folder: folder.clone(),
-            unsaved: UnsavedEdits::Keep,
         };
         let opened = running.link.ask(question, ANSWERS);
         let opens = cx.spawn(async move |this, cx| {

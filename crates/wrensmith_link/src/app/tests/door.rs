@@ -12,7 +12,7 @@ use super::{Door, LONG, NO_PULSE, Outcome, expected, introduction};
 use crate::app::{AskError, MeetError};
 use crate::channel::Stream;
 use crate::engine::{FromApp, JoinError, Link, knock_for_tests};
-use crate::handshake::{Greeting, Protocols, Token};
+use crate::handshake::{Greeting, PROTOCOL, Protocols, Token};
 use crate::in_time::finish;
 use crate::message::{Asked, CloseProject, Done, End};
 use crate::wire::{Kind, LARGEST_GREETING, Writer};
@@ -141,15 +141,15 @@ fn versions_that_do_not_fit_are_explained_to_both() -> Outcome {
     let cases = [
         (
             Protocols {
-                oldest: 0,
-                newest: 0,
+                oldest: 1,
+                newest: 1,
             },
             "0.20.1",
         ),
         (
             Protocols {
-                oldest: 2,
-                newest: 9,
+                oldest: PROTOCOL + 1,
+                newest: PROTOCOL + 1,
             },
             "0.20.1",
         ),
@@ -164,9 +164,9 @@ fn versions_that_do_not_fit_are_explained_to_both() -> Outcome {
         let told = crate::engine::hear_welcome_for_tests(&engine).err();
         match (app, told) {
             (Some(MeetError::EngineTooOld { .. }), Some(JoinError::AppTooNew { .. }))
-                if protocols.newest == 0 => {}
+                if protocols.newest == 1 => {}
             (Some(MeetError::EngineTooNew { .. }), Some(JoinError::AppTooOld { .. }))
-                if protocols.oldest == 2 => {}
+                if protocols.oldest > PROTOCOL => {}
             (Some(MeetError::OtherBevy { expected, found }), Some(JoinError::OtherBevy)) => {
                 assert_eq!(
                     (expected.to_string(), found.to_string()),

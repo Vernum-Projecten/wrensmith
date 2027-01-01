@@ -23,7 +23,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
     Button, End, Event, Input, Key, Modifiers, NamedKey, OpenProject, PathInProject, ProjectFolder,
-    SelectHow, SelectWhat, UnsavedEdits,
+    SelectHow, SelectWhat,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
@@ -164,7 +164,6 @@ fn a_picture_of_each_scene() -> Outcome {
     let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
     let project_folder = ProjectFolder::new(project.folder(), mark)?;
     let question = OpenProject {
-        unsaved: UnsavedEdits::Keep,
         folder: project_folder,
     };
     running.engine.ask(question, LONG).wait()?;

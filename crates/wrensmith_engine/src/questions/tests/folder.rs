@@ -6,7 +6,7 @@
 use std::fs;
 
 use wrensmith_link::app::AskError;
-use wrensmith_link::message::{FolderFound, OpenProject, ProjectFolder, Refusal, UnsavedEdits};
+use wrensmith_link::message::{FolderFound, OpenProject, ProjectFolder, Refusal};
 use wrensmith_project::move_folder;
 use wrensmith_project::trust::FolderMark;
 
@@ -55,7 +55,6 @@ fn a_project_opens_only_with_the_mark_of_its_folder() -> Outcome {
     fs::create_dir_all(game.join("assets"))?;
     let opened = desk.ask(OpenProject {
         folder: ProjectFolder::new(&*game, mark)?,
-        unsaved: UnsavedEdits::Keep,
     });
     assert_eq!(opened, Err(AskError::Refused(Refusal::NotTheTrustedFolder)));
     let shown = Held::new("#Top")?.show(&mut desk);

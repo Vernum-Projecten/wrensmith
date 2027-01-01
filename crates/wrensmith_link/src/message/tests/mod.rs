@@ -16,7 +16,7 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::FolderMark;
 
 use super::{
-    AnyQuestion, Event, Input, Key, LoadScene, MOST_PIXELS, NamedKey, PathInProject,
+    AnyQuestion, Event, ForgetScene, Input, Key, MOST_PIXELS, NamedKey, PathInProject,
     PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Reason, ReasonCode,
     Refusal, SceneFile, SceneState, Text, UnixMillis, ViewSize,
 };
@@ -185,8 +185,8 @@ mod tomorrow {
 
     #[derive(Serialize)]
     pub(super) enum Question {
-        #[serde(rename = "load_scene")]
-        LoadScene { scene: &'static str, layer: u8 },
+        #[serde(rename = "forget_scene")]
+        ForgetScene { scene: &'static str, layer: u8 },
         #[serde(rename = "paint_scene")]
         PaintScene { scene: &'static str },
     }
@@ -202,9 +202,9 @@ mod tomorrow {
 #[test]
 fn an_old_engine_reads_what_it_knows_of_a_new_app() -> Outcome {
     let scene = "a.bsn";
-    let known = read_as(&tomorrow::Question::LoadScene { scene, layer: 3 });
+    let known = read_as(&tomorrow::Question::ForgetScene { scene, layer: 3 });
     let path = PathInProject::try_from(scene.to_owned())?;
-    assert_eq!(known, Some(LoadScene { scene: path }.into_any()));
+    assert_eq!(known, Some(ForgetScene { scene: path }.into_any()));
     let unknown = read_as::<AnyQuestion>(&tomorrow::Question::PaintScene { scene });
     assert_eq!(unknown, None);
     Ok(())

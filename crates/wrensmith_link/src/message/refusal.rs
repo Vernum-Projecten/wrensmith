@@ -70,13 +70,6 @@ pub enum Refusal {
         /// The name by which it is open.
         scene: PathInProject,
     },
-    /// Scenes have unsaved edits, so nothing was closed. Save them, or ask again with
-    /// [`UnsavedEdits::ThrowAway`](super::UnsavedEdits::ThrowAway).
-    #[error("there are unsaved edits")]
-    HasUnsavedEdits {
-        /// The scenes that have some.
-        scenes: Vec<PathInProject>,
-    },
     /// The scene is not open.
     #[error("the scene is not open")]
     SceneNotOpen,

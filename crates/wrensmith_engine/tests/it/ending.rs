@@ -242,7 +242,7 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
     let began = Instant::now();
-    assert!(state.scenes().eq([&scene("assets/a.bsn")]), "{state:?}");
+    assert_eq!(state.reached(), Some(&scene("assets/a.bsn")));
     next.open(&project)?;
     next.load("assets/a.bsn")?;
     println!("opened again in {:?}", began.elapsed());

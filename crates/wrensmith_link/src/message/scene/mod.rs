@@ -27,7 +27,7 @@ pub use drag::{Dragged, EndDrag, FindPlaces, FollowDrag, FoundPlaces, ThingAt};
 pub use follow::{
     ChangeShown, CompleteValues, CompletedValues, ForgetScene, SceneBytes, ShowScene, ValueInside,
 };
-pub use keep::{ForgetWork, KeepWork, WorkFolder};
+pub use keep::ForgetWork;
 pub use state::{
     AnswerFileChange, FileAnswer, LookAtScene, SaveScene, SceneChanges, SceneFile, SceneState,
     ThingParts,

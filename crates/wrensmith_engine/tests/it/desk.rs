@@ -14,7 +14,7 @@ use wrensmith_link::message::{
     Button, CameraMove, CameraStand, ChangeView, EditScene, HandleSpace, HandleTool, Input,
     InputNumber, ListSteps, ListThings, LoadScene, MoveCamera, MoveThings, OpenProject, Position,
     SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, ThingHolder,
-    ThingMove, ThingNumber, Undo, UnsavedEdits, ViewChange,
+    ThingMove, ThingNumber, Undo, ViewChange,
 };
 
 use crate::ENGINE;
@@ -92,7 +92,6 @@ impl App {
         engine.input(view(640, 400, 1.0));
         let open = OpenProject {
             folder: self.files.trusted()?,
-            unsaved: UnsavedEdits::Keep,
         };
         engine.ask(open, LONG).wait()?;
         self.opened.draw_with(Some(Arc::clone(&engine)));

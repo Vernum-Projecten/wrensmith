@@ -10,7 +10,7 @@ use std::time::Duration;
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
     CloseProject, Event, ForgetScene, HelperKind, OpenProject, Reason, ReasonCode, Refusal,
-    UnsavedEdits, ViewChange,
+    ViewChange,
 };
 
 use crate::ENGINE;
@@ -41,16 +41,7 @@ fn a_scene_needs_a_project() -> Outcome {
     let gone = Project::new()?;
     let folder = gone.trusted()?;
     drop(gone);
-    let opened = running
-        .engine
-        .ask(
-            OpenProject {
-                folder,
-                unsaved: UnsavedEdits::Keep,
-            },
-            LONG,
-        )
-        .wait();
+    let opened = running.engine.ask(OpenProject { folder }, LONG).wait();
     assert!(matches!(
         refusal(opened),
         Refusal::ProjectNotReadable { .. }
@@ -139,13 +130,7 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
         for (project, fits) in turns {
             // Nobody waits between these two.
             let folder = project.trusted()?;
-            let opened = running.engine.ask(
-                OpenProject {
-                    folder,
-                    unsaved: UnsavedEdits::Keep,
-                },
-                LONG,
-            );
+            let opened = running.engine.ask(OpenProject { folder }, LONG);
             running.reads_from(project.root()?);
             let pieces = running.pieces("assets/deep.bsn")?.into_iter();
             let shown: Vec<_> = pieces

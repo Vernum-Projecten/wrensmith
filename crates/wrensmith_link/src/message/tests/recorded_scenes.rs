@@ -4,14 +4,10 @@
 //! The messages about open scenes, for `recorded.rs`.
 
 use super::super::{
-    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, Event, FileAnswer, FindPlaces, FollowDrag, ForgetScene,
-    ForgetWork, FoundPlaces, GoToStep, HandleSpace, InputNumber, KeepWork, ListSteps, ListThings,
-    LookAtScene, PartInfo, Position, Question as _, ReadThing, Reason, ReasonCode, Redo, Refusal,
-    RelatedInfo, SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
-    SceneFile, SceneState, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent,
-    ThingHolder, ThingInfo, ThingMove, ThingNumber, ThingParts, ThingPlace, Things, Undo,
-    UnixMillis, ValueInside, WorkFolder,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindPlaces, FollowDrag,
+    ForgetScene, FoundPlaces, HandleSpace, InputNumber, Position, Reason, ReasonCode, Refusal,
+    SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber,
+    ThingParts, ValueInside,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -27,142 +23,9 @@ pub(super) fn samples() -> Vec<Sample> {
         .collect()
 }
 
-fn agent() -> SceneAuthor {
-    SceneAuthor::Agent {
-        tool: text("claude"),
-        task: text("a house"),
-    }
-}
-
-fn command(edits: Vec<SceneEdit>) -> SceneCommand {
-    SceneCommand {
-        name: None,
-        author: SceneAuthor::Person,
-        edits,
-        gesture: None,
-    }
-}
-
-fn children() -> ThingHolder {
-    ThingHolder::Thing {
-        thing: WALL,
-        relationship: "bevy_ecs::hierarchy::Children".into(),
-    }
-}
-
-/// One of each edit.
-fn edits() -> Vec<SceneEdit> {
-    let things = || vec![DOOR, WALL];
-    let part = || TRANSFORM.into();
-    vec![
-        SceneEdit::Add {
-            place: ThingPlace::LastIn(ThingHolder::Top),
-            things: "#Door".into(),
-        },
-        SceneEdit::Paste {
-            place: ThingPlace::FirstIn(children()),
-            things: "#Door -- #Wall".into(),
-        },
-        SceneEdit::Remove { things: things() },
-        SceneEdit::Duplicate { things: things() },
-        SceneEdit::Rename {
-            thing: DOOR,
-            name: Some("Front door".into()),
-        },
-        SceneEdit::Rename {
-            thing: DOOR,
-            name: None,
-        },
-        SceneEdit::Move {
-            things: things(),
-            place: ThingPlace::Before(DOOR),
-        },
-        SceneEdit::Move {
-            things: things(),
-            place: ThingPlace::After(DOOR),
-        },
-        SceneEdit::SetValue {
-            things: things(),
-            part: part(),
-            field: "translation.x".into(),
-            value: "1.5".into(),
-        },
-        SceneEdit::ResetValue {
-            things: things(),
-            part: part(),
-            field: "scale".into(),
-        },
-        SceneEdit::AddPart {
-            things: things(),
-            part: part(),
-        },
-        SceneEdit::RemovePart {
-            things: things(),
-            part: part(),
-        },
-        SceneEdit::ReplacePart {
-            things: things(),
-            part: part(),
-            new: "village::House(2)".into(),
-        },
-    ]
-}
-
 fn questions() -> Vec<Sample> {
     let scene = || path("assets/village.bsn");
-    // The folder is recorded for Unix, because Windows has other paths.
-    let folder = if cfg!(windows) {
-        r"C:\data\recovery"
-    } else {
-        "/home/ann/data/recovery"
-    };
-    let folder = WorkFolder::new(folder.into()).expect("a complete path");
-    let edit = |command| {
-        let scene = scene();
-        EditScene { scene, command }.into_any()
-    };
-    let dragged = SceneCommand {
-        name: Some(text("cut")),
-        author: agent(),
-        gesture: Some(4),
-        ..command(Vec::new())
-    };
     vec![
-        sample("edit_scene", Kind::Question, &edit(command(edits()))),
-        sample("edit_scene_by_agent", Kind::Question, &edit(dragged)),
-        question(Undo { scene: scene() }),
-        question(Redo { scene: scene() }),
-        question(GoToStep {
-            scene: scene(),
-            step: Some(StepNumber(12)),
-        }),
-        question(LookAtScene { scene: scene() }),
-        question(SaveScene { scene: scene() }),
-        question(AnswerFileChange {
-            scene: scene(),
-            answer: FileAnswer::TakeFile,
-        }),
-        question(ListThings {
-            scene: scene(),
-            of: ThingHolder::Top,
-            from: 1000,
-            most: 500,
-        }),
-        question(ReadThing {
-            scene: scene(),
-            thing: DOOR,
-        }),
-        question(CopyThings {
-            scene: scene(),
-            things: vec![DOOR, WALL],
-        }),
-        question(ListSteps {
-            scene: scene(),
-            from: 0,
-            most: 50,
-        }),
-        question(KeepWork { folder }),
-        question(ForgetWork { scene: scene() }),
         question(ShowScene {
             scene: scene(),
             version: 7,
@@ -207,58 +70,9 @@ fn questions() -> Vec<Sample> {
     ]
 }
 
-fn door() -> ThingInfo {
-    ThingInfo {
-        thing: DOOR,
-        name: Some("Door".into()),
-        parts: vec!["#".into(), TRANSFORM.into()],
-        lists: vec![RelatedInfo {
-            relationship: "Children".into(),
-            things: 2,
-        }],
-    }
-}
-
 fn answers() -> Vec<Sample> {
-    let edited = SceneEdited {
-        step: Some(StepNumber(3)),
-        things: vec![DOOR],
-    };
-    let things = Things {
-        things: vec![door()],
-        all: 1,
-    };
-    let content = ThingContent {
-        thing: door(),
-        holder: children(),
-        parts: vec![PartInfo {
-            key: "#".into(),
-            text: "#Door".into(),
-        }],
-    };
-    let step = StepInfo {
-        step: StepNumber(3),
-        name: text("set-value"),
-        author: agent(),
-        things: 1,
-        subject: Some(text("Door")),
-        detail: Some(text("Transform.translation.x")),
-        is_done: false,
-    };
-    let changed_outside = StepInfo {
-        author: SceneAuthor::AnotherProgram,
-        is_done: true,
-        ..step.clone()
-    };
-    let steps = Steps {
-        steps: vec![step, changed_outside],
-        all: 2,
-    };
     let completed = CompletedValues {
         values: vec![Some("glam::Vec3 { x: 2.0 }".into()), None],
-    };
-    let copied = CopiedThings {
-        text: "#Door".into(),
     };
     let places = vec![ThingAt {
         thing: DOOR,
@@ -280,18 +94,7 @@ fn answers() -> Vec<Sample> {
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),
         sample("found_places", Kind::Answer, &found),
-        sample("scene_edited", Kind::Answer, &edited),
-        sample("things", Kind::Answer, &things),
-        sample("thing_content", Kind::Answer, &content),
-        sample("steps", Kind::Answer, &steps),
-        sample("copied_things", Kind::Answer, &copied),
         sample("completed_values", Kind::Answer, &completed),
-        sample("scene_state", Kind::Answer, &SceneState::new(5)),
-        sample(
-            "answers_about_files",
-            Kind::Answer,
-            &[FileAnswer::TakeFile, FileAnswer::KeepScene].to_vec(),
-        ),
     ]
 }
 
@@ -320,10 +123,6 @@ fn from_the_engine() -> Vec<Sample> {
         things: 214,
         ..SceneState::new(9)
     };
-    let saved = SceneState {
-        saved_at: Some(UnixMillis(1_767_225_600_123)),
-        ..SceneState::new(9)
-    };
     let files = [
         SceneFile::Known,
         SceneFile::Changed,
@@ -345,7 +144,6 @@ fn from_the_engine() -> Vec<Sample> {
     vec![
         sample("scene_changed", Kind::Event, &event(changes, state)),
         sample("scene_came", Kind::Event, &everything),
-        sample("scene_saved", Kind::Answer, &saved),
         sample("files_of_scenes", Kind::Event, &files.to_vec()),
         sample("no_such_thing", Kind::Refusal, &Refusal::NoSuchThing),
         sample("edit_refused", Kind::Refusal, &refused),

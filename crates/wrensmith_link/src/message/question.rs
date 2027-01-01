@@ -7,14 +7,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::scene::{
-    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, FindPlaces, FollowDrag, ForgetScene, ForgetWork, FoundPlaces,
-    GoToStep, KeepWork, ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene,
-    SceneEdited, SceneState, ShowScene, Steps, ThingContent, Things, Undo,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindPlaces, FollowDrag,
+    ForgetScene, FoundPlaces, ShowScene,
 };
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
-    ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
+    ChangeView, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
 };
 use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
@@ -94,22 +92,7 @@ macro_rules! questions {
 questions! {
     OpenProject => Done, "open_project";
     CloseProject => Done, "close_project";
-    LoadScene => Loaded, "load_scene";
-    CloseScene => Done, "close_scene";
     End => Done, "end";
-    EditScene => SceneEdited, "edit_scene";
-    Undo => SceneEdited, "undo";
-    Redo => SceneEdited, "redo";
-    GoToStep => SceneEdited, "go_to_step";
-    LookAtScene => SceneState, "look_at_scene";
-    SaveScene => SceneState, "save_scene";
-    AnswerFileChange => SceneEdited, "answer_file_change";
-    ListThings => Things, "list_things";
-    ReadThing => ThingContent, "read_thing";
-    CopyThings => CopiedThings, "copy_things";
-    ListSteps => Steps, "list_steps";
-    KeepWork => Done, "keep_work";
-    ForgetWork => Done, "forget_work";
     ShowScene => Loaded, "show_scene";
     ChangeShown => Done, "change_shown";
     ForgetScene => Done, "forget_scene";
@@ -124,7 +107,6 @@ questions! {
     ChangeView => ViewState, "change_view";
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
-    MoveThings => SceneEdited, "move_things";
 }
 
 /// It worked, and there is nothing more to say.
@@ -157,32 +139,19 @@ impl Loaded {
     }
 }
 
-/// Opens a project. The one that is open closes first with its scenes, also when the new one
+/// Opens a project. The one that is open closes first with its scene, also when the new one
 /// cannot be opened.
-///
-/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
-/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
     /// Its folder, with the mark of the one that the person trusted.
     pub folder: ProjectFolder,
-    /// What happens to unsaved edits.
-    #[serde(default)]
-    pub unsaved: UnsavedEdits,
 }
 
-/// Closes the project and its scenes. It works too when none is open.
-///
-/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
-/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
+/// Closes the project and its scene. It works too when none is open.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct CloseProject {
-    /// What happens to unsaved edits.
-    #[serde(default)]
-    pub unsaved: UnsavedEdits,
-}
+pub struct CloseProject {}
 
-/// Opens a scene and shows it in the view. A scene that is open already is shown again.
+/// Opens a scene in the desk of the app and puts it in front, also when it is open already. No engine hears it.
 ///
 /// Each file is open once. For another name of an open one, such as a link,
 /// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
@@ -190,31 +159,6 @@ pub struct CloseProject {
 pub struct LoadScene {
     /// The file of the scene.
     pub scene: PathInProject,
-}
-
-/// Closes a scene. When it is the one in the view, the view is empty afterwards.
-///
-/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
-/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct CloseScene {
-    /// The file of the scene.
-    pub scene: PathInProject,
-    /// What happens to unsaved edits.
-    #[serde(default)]
-    pub unsaved: UnsavedEdits,
-}
-
-/// What happens to the unsaved edits of a scene that closes.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum UnsavedEdits {
-    /// The scene stays open while it has some, so nothing is lost before a person decides.
-    #[default]
-    Keep,
-    /// They are thrown away, because the person wants that.
-    ThrowAway,
 }
 
 /// Ends the engine in good order. It answers, says goodbye and ends its process.

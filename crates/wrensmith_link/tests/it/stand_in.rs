@@ -3,7 +3,6 @@
 
 //! A small program that plays the engine, in a process of its own.
 
-use std::collections::VecDeque;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -14,18 +13,13 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Leaving, Loaded, PathInProject, PixelSize, Refusal,
-    Text,
+    Asked, Done, Event, Input, InputNumber, Leaving, Loaded, PixelSize, Refusal, Text,
 };
-use wrensmith_project::{Build, Folders, ProjectRoot};
+use wrensmith_project::{Build, Folders};
 
 use crate::{LONG, Outcome};
 
 const PART: &str = "WRENSMITH_TEST_PART";
-
-/// A text after which the engine only listens, until it gets [`GO_ON`].
-const HOLD: &str = "hold";
-const GO_ON: &str = "go on";
 
 /// The process that the other tests start. On its own it does nothing.
 #[test]
@@ -63,72 +57,46 @@ pub(crate) fn introduction() -> Introduction {
 fn play() -> Outcome {
     let invitation = Invitation::get(io::stdin().lock())?;
     let link = Link::join(invitation, introduction(), LONG)?;
-    let mut project: Option<ProjectRoot> = None;
-    let mut scenes: Vec<PathInProject> = Vec::new();
+    let mut has_project = false;
+    let mut shown = None;
     let mut size = PixelSize::new(4, 4).ok_or("a size")?;
-    let mut crashes_later = false;
-    let mut held = VecDeque::new();
     loop {
-        let message = next(&link, &mut held)?;
-        if crashes_later && matches!(message, FromApp::Input { .. }) {
-            crash()?;
-        }
-        match message {
+        let message = link.next_within(LONG);
+        match message.ok_or("the test forgot this process")? {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
-                scenes.clear();
-                match question.folder.open() {
-                    Ok(root) => {
-                        project = Some(root);
-                        reply.give(Done::new());
-                    }
-                    Err(error) => reply.refuse(not_readable(&error)),
-                }
-            }
-            FromApp::Asked(Asked::CloseProject(_, reply)) => {
-                project = None;
-                scenes.clear();
+                shown = None;
+                has_project = question.folder.open().is_ok();
                 reply.give(Done::new());
             }
-            FromApp::Asked(Asked::LoadScene(question, reply)) => {
-                let Some(project) = &project else {
-                    reply.refuse(Refusal::NoProject);
-                    continue;
-                };
-                let file = question.scene.resolve(project)?;
-                match question.scene.as_str() {
-                    "crash.bsn" => crash()?,
-                    "later.bsn" => {
-                        reply.give(Loaded::new(false));
-                        crashes_later = true;
-                    }
-                    "hang.bsn" => {
-                        tell("hanging")?;
-                        loop {
-                            thread::park();
-                        }
-                    }
-                    "long.bsn" => {
-                        tell("loading")?;
-                        let start = Instant::now();
-                        while !reply.is_cancelled() {
-                            assert!(start.elapsed() < LONG, "nobody took it back");
-                            thread::yield_now();
-                        }
-                        reply.refuse(Refusal::Cancelled);
-                        tell("cancelled")?;
-                    }
-                    _ if !file.absolute().is_file() => reply.refuse(Refusal::SceneNotFound),
-                    _ => {
-                        scenes.retain(|scene| *scene != question.scene);
-                        scenes.push(question.scene);
-                        reply.give(Loaded::new(false));
+            FromApp::Asked(Asked::ShowScene(_, reply)) if !has_project => {
+                reply.refuse(Refusal::NoProject);
+            }
+            FromApp::Asked(Asked::ShowScene(question, reply)) => match question.scene.as_str() {
+                "crash.bsn" => crash()?,
+                "hang.bsn" => {
+                    tell("hanging")?;
+                    loop {
+                        thread::park();
                     }
                 }
-            }
-            FromApp::Asked(Asked::CloseScene(question, reply)) => {
-                let before = scenes.len();
-                scenes.retain(|scene| *scene != question.scene);
-                if scenes.len() < before {
+                "long.bsn" => {
+                    tell("loading")?;
+                    let start = Instant::now();
+                    while !reply.is_cancelled() {
+                        assert!(start.elapsed() < LONG, "nobody took it back");
+                        thread::yield_now();
+                    }
+                    reply.refuse(Refusal::Cancelled);
+                    tell("cancelled")?;
+                }
+                "broken.bsn" => reply.refuse(Refusal::SceneNotFound),
+                _ => {
+                    shown = Some(question.scene);
+                    reply.give(Loaded::new(false));
+                }
+            },
+            FromApp::Asked(Asked::ForgetScene(question, reply)) => {
+                if shown.take_if(|scene| *scene == question.scene).is_some() {
                     reply.give(Done::new());
                 } else {
                     reply.refuse(Refusal::SceneNotOpen);
@@ -156,43 +124,6 @@ fn play() -> Outcome {
             other => return Err(format!("what is {other:?}").into()),
         }
     }
-}
-
-/// Waits for the next message. After [`HOLD`] it first hears all of them until [`GO_ON`].
-fn next(link: &Link, held: &mut VecDeque<FromApp>) -> Result<FromApp, &'static str> {
-    let hear = || link.next_within(LONG).ok_or("the test forgot this process");
-    if let Some(message) = held.pop_front() {
-        return Ok(message);
-    }
-    let first = hear()?;
-    if !is_text(&first, HOLD) {
-        return Ok(first);
-    }
-    loop {
-        let message = hear()?;
-        if is_text(&message, GO_ON) {
-            return next(link, held);
-        }
-        held.push_back(message);
-    }
-}
-
-fn is_text(message: &FromApp, wanted: &str) -> bool {
-    matches!(message, FromApp::Input { input: Input::Text { text }, .. } if text.as_str() == wanted)
-}
-
-/// Asks for several things before the engine begins with the first one.
-///
-/// Without this, an engine that crashes at one of them can be gone before the last is asked for.
-pub(crate) fn all_at_once<T>(engine: &Engine, ask: impl FnOnce() -> T) -> T {
-    let say = |text| {
-        let text = Text::shortened(text);
-        engine.input(Input::Text { text });
-    };
-    say(HOLD);
-    let asked = ask();
-    say(GO_ON);
-    asked
 }
 
 /// Draws every pixel in one colour that comes from the input.
@@ -337,13 +268,6 @@ pub(crate) fn within<T>(limit: Duration, wait: impl Future<Output = T>) -> Optio
         }
         let left = limit.checked_sub(start.elapsed())?;
         thread::park_timeout(left);
-    }
-}
-
-fn not_readable(error: &dyn std::error::Error) -> Refusal {
-    Refusal::ProjectNotReadable {
-        problem: Text::shortened(&error.to_string()),
-        reason: None,
     }
 }
 
