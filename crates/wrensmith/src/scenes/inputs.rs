@@ -90,6 +90,12 @@ impl SceneView {
         self.engine.update(cx, |engine, _| engine.set_busy(is_busy));
     }
 
+    /// Lets the handles move in steps while Control is down, or Command on a Mac.
+    fn snap(&self, modifiers: gpui_kit::Modifiers, cx: &mut Context<Self>) {
+        let snaps = modifiers.secondary(cx);
+        self.engine.update(cx, |engine, cx| engine.set_snaps(snaps, cx));
+    }
+
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         if !self.is_live(cx) {
             return;
@@ -127,6 +133,7 @@ impl SceneView {
     }
 
     pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &mut Context<Self>) {
+        self.snap(event.modifiers, cx);
         // NOTE: AppKit, `NSApplication.sendEvent`: a key that goes up while Command is down is told
         // to nobody. So the keys go up with Command.
         if cfg!(target_os = "macos") && !event.modifiers.platform {
@@ -249,6 +256,8 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             own.update(cx, |view, cx| {
                 if view.is_live(cx) {
                     view.pointer(event.position, place, cx);
+                    // The key can have gone down in another window.
+                    view.snap(event.modifiers, cx);
                     view.press(event.button, true, cx);
                 }
             });

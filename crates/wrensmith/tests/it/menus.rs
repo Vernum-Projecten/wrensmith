@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ClipboardItem, Context, Entity, InteractiveElement, IntoElement,
-    Keystroke, Menu, MenuItem, Modifiers, OperatingSystem, ParentElement, Render, TestAppContext,
+    Keystroke, Menu, MenuItem, OperatingSystem, ParentElement, Render, TestAppContext,
     VisualTestContext, Window, WindowOptions, actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
@@ -87,6 +87,10 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
         "One step back on the Y axis",
         "One step on the Z axis",
         "One step back on the Z axis",
+        "One step larger on all sides",
+        "One step smaller on all sides",
+        "Use the axes of the world",
+        "Use the axes of the thing",
         "Add something…",
         "Run the game",
         "Stop the game",
@@ -135,6 +139,10 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
             "One step back on the Y axis",
             "One step on the Z axis",
             "One step back on the Z axis",
+            "One step larger on all sides",
+            "One step smaller on all sides",
+            "Use the axes of the world",
+            "Use the axes of the thing",
             "Add something…",
             "Find a command…",
             "Run the game",
@@ -154,9 +162,8 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale";
-    let others_edit =
-        "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale|-|Settings…";
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing";
+    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Settings…";
     let view = "Find a command…|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
@@ -272,8 +279,9 @@ fn shortcuts_use_the_modifier_of_the_system() {
             let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
             // Escape and the function keys need no modifier.
             let plain = stroke.key == "escape" || stroke.key == "f11";
-            // In a part, a key can stand for itself.
-            if shortcut.context() != WINDOW_CONTEXT && stroke.modifiers == Modifiers::default() {
+            // In a part, a key can stand for itself or go with Shift.
+            let has_one = stroke.modifiers.control || stroke.modifiers.platform;
+            if shortcut.context() != WINDOW_CONTEXT && !has_one {
                 continue;
             }
             assert_eq!(stroke.modifiers.platform, mac && !plain, "{stroke:?}");

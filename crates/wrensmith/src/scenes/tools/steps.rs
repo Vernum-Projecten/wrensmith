@@ -5,7 +5,7 @@
 
 use gpui_kit::{Action, App, Entity, InteractiveElement, actions};
 use wrensmith_link::message::{
-    HandleSpace, HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
+    HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
 use crate::engine::Engine;
@@ -28,18 +28,30 @@ actions!(
         StepZ,
         /// Takes a step back with the tool on the Z axis.
         StepBackZ,
+        /// Makes the selection one step larger on all sides.
+        Grow,
+        /// Makes the selection one step smaller on all sides.
+        Shrink,
     ]
 );
 
-/// A step, with its direction on each axis.
+/// Where a step goes.
+#[derive(Clone, Copy)]
+enum Way {
+    /// On an axis, with the tool. The numbers are for X, Y and Z.
+    Axis([f32; 3]),
+    /// Larger with 1 and smaller with -1, whatever the tool is.
+    AllSides(f32),
+}
+
 struct Step {
     name: Text,
     key: &'static str,
     action: Box<dyn Action>,
-    way: [f32; 3],
+    way: Way,
 }
 
-fn all() -> [Step; 6] {
+fn all() -> [Step; 8] {
     let step = |name, key, action: Box<dyn Action>, way| Step {
         name,
         key,
@@ -51,37 +63,49 @@ fn all() -> [Step; 6] {
             Text::new("tools.step_x"),
             "right",
             Box::new(StepX),
-            [1., 0., 0.],
+            Way::Axis([1., 0., 0.]),
         ),
         step(
             Text::new("tools.step_back_x"),
             "left",
             Box::new(StepBackX),
-            [-1., 0., 0.],
+            Way::Axis([-1., 0., 0.]),
         ),
         step(
             Text::new("tools.step_y"),
             "pageup",
             Box::new(StepY),
-            [0., 1., 0.],
+            Way::Axis([0., 1., 0.]),
         ),
         step(
             Text::new("tools.step_back_y"),
             "pagedown",
             Box::new(StepBackY),
-            [0., -1., 0.],
+            Way::Axis([0., -1., 0.]),
         ),
         step(
             Text::new("tools.step_z"),
             "down",
             Box::new(StepZ),
-            [0., 0., 1.],
+            Way::Axis([0., 0., 1.]),
         ),
         step(
             Text::new("tools.step_back_z"),
             "up",
             Box::new(StepBackZ),
-            [0., 0., -1.],
+            Way::Axis([0., 0., -1.]),
+        ),
+        step(
+            Text::new("tools.grow"),
+            "shift-pageup",
+            Box::new(Grow),
+            Way::AllSides(1.),
+        ),
+        step(
+            Text::new("tools.shrink"),
+            "shift-pagedown",
+            Box::new(Shrink),
+            Way::AllSides(-1.),
         ),
     ]
 }
@@ -100,8 +124,12 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
 }
 
 /// Returns what a step does with a tool. Nothing for one that changes nothing.
-fn by(tool: HandleTool, way: [f32; 3]) -> Option<ThingMove> {
+fn by(tool: HandleTool, way: Way) -> Option<ThingMove> {
     let steps = SnapSteps::default();
+    let (tool, way) = match way {
+        Way::Axis(way) => (tool, way),
+        Way::AllSides(way) => (HandleTool::Scale, [way; 3]),
+    };
     match tool {
         HandleTool::Move => {
             let [x, y, z] = way.map(|way| way * steps.distance.get());
@@ -146,7 +174,7 @@ pub(super) fn handle<E: InteractiveElement>(
                 things: engine.selected(&scene).to_vec(),
                 scene,
                 by,
-                space: HandleSpace::World,
+                space: engine.space(),
                 author: SceneAuthor::Person,
                 gesture: Some(gesture),
             };
@@ -160,7 +188,7 @@ pub(super) fn handle<E: InteractiveElement>(
 mod tests {
     use wrensmith_link::message::{HandleTool, ThingMove};
 
-    use super::{all, by};
+    use super::{Way, all, by};
 
     fn numbers(by: Option<ThingMove>) -> [f32; 3] {
         match by {
@@ -177,10 +205,18 @@ mod tests {
                 let there = numbers(by(tool, there.way)).into_iter();
                 there.zip(numbers(by(tool, back.way)))
             };
-            assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));
+            if matches!(there.way, Way::Axis(_)) {
+                assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));
+            }
             assert!(both(HandleTool::Scale).all(|(there, back)| (there * back - 1.).abs() < 1e-6));
         }
-        let mut all = all().into_iter();
-        assert!(all.all(|step| by(HandleTool::Select, step.way).is_none()));
+        let with_select = all()
+            .into_iter()
+            .filter(|step| by(HandleTool::Select, step.way).is_some());
+        assert_eq!(
+            with_select.count(),
+            2,
+            "only all sides at once need no tool"
+        );
     }
 }

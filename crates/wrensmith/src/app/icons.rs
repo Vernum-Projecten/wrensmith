@@ -22,6 +22,7 @@ icon_assets!(
         Cylinder,
         FolderX,
         GitBranch,
+        Globe,
         House,
         Keyboard,
         Lightbulb,

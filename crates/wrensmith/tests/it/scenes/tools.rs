@@ -224,6 +224,8 @@ fn the_arrows_take_a_step_with_each_tool(cx: &mut TestAppContext) {
         ("w", "left", "translation"),
         ("e", "pageup", "rotation"),
         ("r", "down", "scale"),
+        // All sides at once need no tool.
+        ("q", "shift-pageup", "scale"),
     ] {
         press(window, tool, cx);
         press(window, key, cx);
@@ -322,4 +324,35 @@ fn an_edit_that_does_not_work_says_why(cx: &mut TestAppContext) {
     wait_without(why, cx);
     press(window, "right", cx);
     wait_words(why, cx);
+}
+
+#[gpui_kit::test]
+fn a_drag_goes_in_steps_while_the_key_is_down(cx: &mut TestAppContext) {
+    let held = cx.update(|cx| Modifiers::secondary_key(cx));
+    let (_desk, file, window) = open_in("island.bsn", cx);
+    press(window, "w", cx);
+    wait_for("move", cx, is_chosen("move"));
+    for (modifiers, x) in [(held, "4.5"), (Modifiers::default(), "5.0")] {
+        let at = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_down(at, MouseButton::Left, modifiers);
+        person.simulate_mouse_move(at + point(px(30.), px(0.)), MouseButton::Left, modifiers);
+        person.simulate_mouse_up(at, MouseButton::Left, modifiers);
+        wait_words(NOT_SAVED, cx);
+        let text = save(&file, window, cx);
+        assert!(text.contains(&format!("x: {x}")), "{text}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_handles_follow_the_axes_that_a_person_chose(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Axes of the handles: World", cx);
+    act(window, "scene::OwnAxes", cx);
+    wait_words("Axes of the handles: Own", cx);
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_words("Axes of the handles: Own", cx);
+    act(window, "scene::WorldAxes", cx);
+    wait_words("Axes of the handles: World", cx);
 }

@@ -6,8 +6,8 @@
 use gpui_kit::Context;
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    ChangeView, HandleTool, PathInProject, Select, SelectHow, SelectWhat, ThingNumber, ViewChange,
-    ViewState,
+    ChangeView, HandleSpace, HandleTool, PathInProject, Select, SelectHow, SelectWhat, ThingNumber,
+    ViewChange, ViewState,
 };
 
 use super::Engine;
@@ -17,6 +17,9 @@ use super::running::{ANSWERS, Stage};
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Viewing {
     tool: HandleTool,
+    space: HandleSpace,
+    /// What the app asked for last, so that it asks only for something new.
+    snaps: bool,
     /// A flat scene has no handles.
     is_flat: bool,
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
@@ -53,19 +56,28 @@ impl Engine {
         self.viewing.gesture = None;
     }
 
-    /// Takes another tool. It counts at once, because the next key can come before the engine answers.
-    pub(crate) fn take_tool(&mut self, tool: HandleTool, cx: &mut Context<Self>) {
+    /// Returns whose axes the handles follow.
+    pub(crate) const fn space(&self) -> HandleSpace {
+        self.viewing.space
+    }
+
+    /// Changes how the view stands. It counts at once, because the next key can come before the engine answers.
+    pub(crate) fn change_view(&mut self, change: ViewChange, cx: &mut Context<Self>) {
         let Stage::Runs(running) = &self.stage else {
             return;
         };
-        let answer = ask_for(tool, &running.link);
-        self.viewing.tool = tool;
-        self.tools_asked = self.tools_asked.saturating_add(1);
+        match &change {
+            ViewChange::Tool(tool) => self.viewing.tool = *tool,
+            ViewChange::Space(space) => self.viewing.space = *space,
+            _ => {}
+        }
+        let answer = ask_for(vec![change], &running.link);
+        self.changes_asked = self.changes_asked.saturating_add(1);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let answer = answer.await;
             drop(this.update(cx, |this, cx| {
-                this.tools_asked = this.tools_asked.saturating_sub(1);
+                this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
                     this.hear_of_the_view(&state, cx);
                 }
@@ -74,27 +86,34 @@ impl Engine {
         .detach();
     }
 
-    /// Gives a new engine the tool of the one before.
-    pub(super) fn give_tool(&self, link: &Link) {
-        if self.viewing.tool != HandleTool::default() {
-            ask_for(self.viewing.tool, link).let_go();
+    /// Lets the handles move in steps, or not, also in the middle of a drag.
+    pub(crate) fn set_snaps(&mut self, snaps: bool, cx: &mut Context<Self>) {
+        if self.viewing.snaps != snaps {
+            self.viewing.snaps = snaps;
+            self.change_view(ViewChange::Snaps(snaps), cx);
+        }
+    }
+
+    /// Gives a new engine the tool and the axes of the one before.
+    pub(super) fn give_tool(&mut self, link: &Link) {
+        self.viewing.snaps = false;
+        let Viewing { tool, space, .. } = self.viewing;
+        if (tool, space) != Default::default() {
+            ask_for(vec![ViewChange::Tool(tool), ViewChange::Space(space)], link).let_go();
         }
     }
 
     /// Notes how the view stands. While the camera moves this comes with every picture, and mostly nothing of it
     /// is new here.
     pub(super) fn hear_of_the_view(&mut self, state: &ViewState, cx: &mut Context<Self>) {
-        // What it said before it heard of the newest tool is old.
-        let is_old = self.tools_asked > 0;
-        let now = Viewing {
-            tool: if is_old {
-                self.viewing.tool
-            } else {
-                state.tool
-            },
+        let mut now = Viewing {
             is_flat: state.is_flat,
             ..self.viewing
         };
+        // What it said before it heard of the newest change is old.
+        if self.changes_asked == 0 {
+            (now.tool, now.space) = (state.tool, state.space);
+        }
         if self.viewing != now {
             self.viewing = now;
             cx.notify();
@@ -164,7 +183,6 @@ impl Engine {
     }
 }
 
-fn ask_for(tool: HandleTool, link: &Link) -> Pending<ViewState> {
-    let changes = vec![ViewChange::Tool(tool)];
+fn ask_for(changes: Vec<ViewChange>, link: &Link) -> Pending<ViewState> {
     link.ask(ChangeView { changes }, ANSWERS)
 }

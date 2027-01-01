@@ -184,6 +184,7 @@ impl Render for SceneView {
             },
         );
         let tool = self.engine.read(cx).tool(&self.scene).filter(|_| is_live);
+        let space = self.engine.read(cx).space();
         let card = self.card(window, cx);
         let file = self.about_the_file(cx);
         let view = div()
@@ -215,7 +216,7 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(tool.map(|tool| tools::bar(tool, cx)));
+            .children(tool.map(|tool| tools::bar(tool, space, &self.focus, cx)));
         v_flex()
             .relative()
             .size_full()

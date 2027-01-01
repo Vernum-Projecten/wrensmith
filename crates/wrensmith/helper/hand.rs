@@ -50,8 +50,11 @@ impl Hand {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
                 for change in &question.changes {
-                    if let ViewChange::Tool(tool) = change {
-                        self.state.tool = *tool;
+                    match change {
+                        ViewChange::Tool(tool) => self.state.tool = *tool,
+                        ViewChange::Space(space) => self.state.space = *space,
+                        ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
+                        _ => {}
                     }
                 }
                 self.tell(None, link)?;
@@ -144,12 +147,13 @@ impl Hand {
         }
     }
 
-    /// Moves 5 along X, turns half around Y, or makes it twice as high.
+    /// Moves 5 along X, or 4.5 in steps, turns half around Y, or makes it twice as high.
     fn place(&self) -> ThingAt {
         let tool = self.state.tool;
+        let x = if self.state.snaps { 4.5 } else { 5.0 };
         ThingAt {
             thing: FIRST,
-            translation: (tool == HandleTool::Move).then_some([5.0, 0.0, 0.0]),
+            translation: (tool == HandleTool::Move).then_some([x, 0.0, 0.0]),
             rotation: (tool == HandleTool::Turn).then_some([0.0, 1.0, 0.0, 0.0]),
             scale: (tool == HandleTool::Scale).then_some([1.0, 2.0, 1.0]),
         }

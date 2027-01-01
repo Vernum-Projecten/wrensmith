@@ -3,8 +3,10 @@
 
 //! The tools for the handles in the 3D view: their commands, their keys and the bar over the picture.
 //!
+//! - `axes`: whose axes the handles follow
 //! - `steps`: the same with the keys, one step at a time
 
+mod axes;
 mod steps;
 
 use gpui_kit::assets::IconName;
@@ -13,10 +15,10 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    Action, App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Styled, Subscription, Window, actions, div,
+    Action, App, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Styled, Subscription, Window, actions, div,
 };
-use wrensmith_link::message::HandleTool;
+use wrensmith_link::message::{HandleSpace, HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
 use crate::engine::Engine;
@@ -91,13 +93,14 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.shortcut(tool.key, tool.action.boxed_clone(), KEY_CONTEXT);
         menus.boxed_item(Place(MenuName::Edit, 40, order), tool.name, tool.action);
     }
+    axes::add_items(menus);
     steps::add_items(menus);
 }
 
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     let is_tool = all().iter().any(|tool| tool.action.partial_eq(action));
-    let why = is_tool.then(|| Text::new("tools.why_no_tool"));
+    let why = (is_tool || axes::is_one(action)).then(|| Text::new("tools.why_no_tool"));
     why.or_else(|| steps::why_not(action))
 }
 
@@ -110,9 +113,10 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     let element = all().into_iter().fold(element, |element, tool| {
         let does = tool.does;
         on(element, tool.action.as_ref(), engine, move |engine, cx| {
-            engine.take_tool(does, cx);
+            engine.change_view(ViewChange::Tool(does), cx);
         })
     });
+    let element = axes::handle(element, engine);
     steps::handle(element, now, engine, cx)
 }
 
@@ -150,30 +154,38 @@ pub(crate) fn follow<V: 'static>(
         cx.observe_in(&engine, window, move |_, engine, window, cx| {
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
-            let now = (tool_now(engine), selected.is_some_and(|it| !it.is_empty()));
+            let has_selection = selected.is_some_and(|it| !it.is_empty());
+            let now = (tool_now(engine), engine.space(), has_selection);
             if last.replace(now) != Some(now) {
-                mark(now.0, window, cx);
+                mark(now.0, now.1, window, cx);
                 cx.notify();
             }
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
-            mark(tool_now(of_window.read(cx)), window, cx);
+            let engine = of_window.read(cx);
+            mark(tool_now(engine), engine.space(), window, cx);
         }),
     ]
 }
 
-fn mark(now: Option<HandleTool>, window: &Window, cx: &mut App) {
+fn mark(now: Option<HandleTool>, space: HandleSpace, window: &Window, cx: &mut App) {
     if window.is_window_active() {
         let marks = all().into_iter().map(|tool| {
             let checked = now == Some(tool.does);
             (tool.action, State { checked, off: None })
         });
-        menus::mark(marks.collect(), cx);
+        let axes = axes::marks(now.map(|_| space));
+        menus::mark(marks.chain(axes).collect(), cx);
     }
 }
 
 /// Makes the bar that lies over the picture.
-pub(super) fn bar(now: HandleTool, cx: &Context<SceneView>) -> impl IntoElement {
+pub(super) fn bar(
+    now: HandleTool,
+    space: HandleSpace,
+    focus: &FocusHandle,
+    cx: &Context<SceneView>,
+) -> impl IntoElement {
     let group = ToolbarGroup::new("tool")
         .label(Text::new("tools.tools"))
         .flex()
@@ -188,8 +200,9 @@ pub(super) fn bar(now: HandleTool, cx: &Context<SceneView>) -> impl IntoElement 
             .aria_selected(is_chosen)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                let tool = ViewChange::Tool(tool.does);
                 this.engine
-                    .update(cx, |engine, cx| engine.take_tool(tool.does, cx));
+                    .update(cx, |engine, cx| engine.change_view(tool, cx));
                 if !event.is_keyboard() {
                     // The next key belongs to the view.
                     this.focus.focus(window, cx);
@@ -210,6 +223,10 @@ pub(super) fn bar(now: HandleTool, cx: &Context<SceneView>) -> impl IntoElement 
         .border_color(cx.theme().border)
         .rounded(cx.theme().radius_lg)
         .shadow_md()
-        .child(Toolbar::new("tools").content(group));
+        .child(
+            Toolbar::new("tools")
+                .content(group)
+                .content(axes::button(space, focus)),
+        );
     at_start(bar, cx).absolute().top_0().p_2()
 }

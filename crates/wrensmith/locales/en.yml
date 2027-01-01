@@ -1225,6 +1225,14 @@ tools:
   step_back_y: "One step back on the Y axis"
   step_z: "One step on the Z axis"
   step_back_z: "One step back on the Z axis"
+  grow: "One step larger on all sides"
+  shrink: "One step smaller on all sides"
+  # %{now} is "World" or "Own".
+  axes: "Axes of the handles: %{now}"
+  world: "World"
+  own: "Own"
+  world_axes: "Use the axes of the world"
+  own_axes: "Use the axes of the thing"
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 

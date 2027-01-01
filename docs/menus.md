@@ -64,9 +64,10 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Duplicate, Delete | `Mod+D` | SCN-7 | 1 |
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
+| Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
-| Snap, and its steps | | SCN-7 | 1 |
+| Snap, and its steps. `Mod` during a drag snaps already | | SCN-7 | 1 |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 
@@ -141,6 +142,7 @@ shows them with their keys. They come with the first panel.
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
+| Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
 
 ### In the terminal
 
@@ -268,6 +270,8 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `pagedown` | The same step back on the Y axis |
 | `SceneView && !Input` | `down` | The same step on the Z axis, which comes towards you |
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
+| `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
+| `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 

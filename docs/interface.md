@@ -193,9 +193,13 @@ button of the mouse is down, the same keys fly the camera. With Select a click o
 handles at what is selected. The engine has the last word about the tool, and a new engine gets the same one. A
 flat scene has no handles, so it has no bar.
 
-The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse, on the axes of the world: half a
+The arrows, `Page Up` and `Page Down` do the same as the handles without the mouse: half a
 metre, 15 degrees or a tenth of the size for each press, and each press is one step of undo. Left and right are the X
-axis, up and down the Z axis, and the page keys the Y axis. Scaling follows the axes of the thing.
+axis, up and down the Z axis, and the page keys the Y axis. Scaling always follows the axes of the thing.
+`Shift` with the page keys makes the selection larger or smaller on all sides.
+
+The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
+thing that was selected last. The Edit menu has both choices too.
 
 When a scene does not take an edit, a message in the corner says "Nothing was changed" with the reason, and the things in
 the view go back. A panel with a place of its own, such as a field of the inspector, says the reason there.
@@ -212,6 +216,7 @@ same.
 | `Shift` and click | Adds a thing to the selection, or takes it out |
 | Drag | Draws a box. Everything with its middle in the box is selected, also what stands behind something |
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
+| `Control` while you drag a handle, `Command` on a Mac | Goes in steps, as large as those of the keys |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
 | Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |

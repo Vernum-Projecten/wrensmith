@@ -76,8 +76,8 @@ pub(crate) struct Engine {
     /// The scene that the engine has in its view.
     in_view: Option<PathInProject>,
     viewing: Viewing,
-    /// How many tools the engine did not answer yet.
-    tools_asked: u32,
+    /// How many changes of the view the engine did not answer yet.
+    changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
     /// The scenes that are open and that the engine did not take.
@@ -148,7 +148,7 @@ impl Engine {
             view: None,
             in_view: None,
             viewing: Viewing::default(),
-            tools_asked: 0,
+            changes_asked: 0,
             selected: BTreeMap::new(),
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
