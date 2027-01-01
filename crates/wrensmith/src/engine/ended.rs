@@ -12,8 +12,9 @@ use wrensmith_link::message::Leaving;
 use super::blame::{LONG_WORK, With};
 use super::problems::Problem;
 use super::process::Why;
+use super::running::Stage;
 use super::tries::Tries;
-use super::{Engine, Scene, Stage};
+use super::{Engine, Scene};
 
 impl Engine {
     /// Goes on after the engine ended without being asked.
