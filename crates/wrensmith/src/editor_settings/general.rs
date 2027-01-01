@@ -20,7 +20,9 @@ use wrensmith_project::settings::{Contrast, Language, LanguageTag, TextSize, The
 use super::row::{Row, fact};
 use crate::language::{self, Text};
 use crate::preferences::{self, Edit, Name};
-use crate::theme::{InterfaceSize, TextSizes as _, has_chosen_colours, lacks_contrast, sample};
+use crate::theme::{
+    InterfaceSize, TextSizes as _, edge_of_card, has_chosen_colours, lacks_contrast, sample,
+};
 
 pub(super) fn page(card: GroupBoxVariant, is_searching: bool, cx: &App) -> SettingPage {
     let theme = Row {
@@ -96,11 +98,7 @@ fn themes(cx: &App) -> AnyElement {
             Theme::Dark => &[true],
             Theme::System => &[true, false],
         };
-        let edge = if theme == now {
-            cx.theme().ring
-        } else {
-            cx.theme().border
-        };
+        let edge = edge_of_card(theme == now, cx);
         let picture = h_flex()
             .w_full()
             .h(rems(4.))

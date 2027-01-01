@@ -9,7 +9,8 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, ThemeStyled, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
@@ -197,7 +198,7 @@ impl Focusable for SceneList {
 }
 
 impl Render for SceneList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = v_flex().size_full().min_h_0().bg(cx.theme().sidebar);
         let Some(found) = &self.found else {
             return panel.track_focus(&self.focus).child(
@@ -238,13 +239,22 @@ impl Render for SceneList {
                 .children(incomplete)
                 .child(nothing);
         }
-        panel.children(incomplete).child(
-            div().id("scenes").test_support().flex_1().min_h_0().child(
-                List::new(&self.list)
-                    .search_placeholder(Text::new("scenes.search"))
-                    .size_full(),
-            ),
-        )
+        // The search field of the list has no edge of its own, and the arrow keys choose a row from there. So the
+        // ring goes around both.
+        let has_focus = self.list.focus_handle(cx).is_focused(window);
+        let list = List::new(&self.list)
+            .search_placeholder(Text::new("scenes.search"))
+            .size_full();
+        let list = div()
+            .id("scenes")
+            .test_support()
+            .size_full()
+            .rounded(cx.theme().radius)
+            .when(has_focus, |this| this.focus_ring_style(window, cx))
+            .child(list);
+        panel
+            .children(incomplete)
+            .child(div().flex_1().min_h_0().p_1().child(list))
     }
 }
 

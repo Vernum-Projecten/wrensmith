@@ -221,6 +221,21 @@ fn shapes(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
     ]
 }
 
+/// GPUI Kit draws the ring with half of its colour around each control, on everything that one stands on.
+fn rings(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
+    let grounds = [
+        ("focus on content", t.background),
+        ("focus at the side", t.sidebar),
+        ("focus in a dialog", t.popover),
+        ("focus in the title bar", t.title_bar),
+        ("focus beside the tabs", t.tab_bar),
+        ("focus in the bar at the bottom", t.status_bar),
+    ];
+    grounds
+        .map(|(name, back)| (name, back.blend(t.ring.alpha(0.5)), back))
+        .to_vec()
+}
+
 fn assert_contrast(theme: &str, pairs: Vec<(&'static str, Hsla, Hsla)>, least: f32) {
     let weak: Vec<_> = pairs
         .into_iter()
@@ -466,6 +481,7 @@ fn every_contrast_theme_of_windows_is_readable(cx: &mut TestAppContext) {
         });
         assert_contrast(name, texts, 4.5);
         assert_contrast(name, shapes(&theme), 3.);
+        assert_contrast(name, rings(&theme), 3.);
         assert_contrast(name, vec![("menu item", theme.accent, theme.popover)], 2.);
         let edges = [theme.background, theme.sidebar, theme.popover];
         let edges = edges.map(|back| ("edge", theme.border, back));
@@ -531,7 +547,10 @@ fn shapes_that_say_something_are_visible(cx: &mut TestAppContext) {
             Contrast::System | Contrast::Normal => 3.,
             Contrast::Strong => 4.5,
         };
-        assert_contrast(palette.name, shapes(&theme(palette, contrast, cx)), least);
+        let theme = theme(palette, contrast, cx);
+        assert_contrast(palette.name, shapes(&theme), least);
+        // WCAG 2.2 asks for it of each part of the interface (1.4.11) and of the focus (2.4.13).
+        assert_contrast(palette.name, rings(&theme), 3.);
     }
 }
 

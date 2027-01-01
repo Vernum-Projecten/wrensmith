@@ -53,6 +53,8 @@ pub(super) struct Palette<'a> {
     pub(super) on_accent: &'a str,
     /// Lines that show a value or the focus, such as a slider.
     pub(super) mark: &'a str,
+    /// What has the focus. GPUI Kit draws its ring with half of it, so it is stronger than the others.
+    pub(super) focus: &'a str,
     /// Links, and words that belong to the selection.
     pub(super) accent_text: &'a str,
     pub(super) selection: &'a str,
@@ -138,6 +140,7 @@ const DARK: Palette<'static> = Palette {
     accent: "#2563eb",
     on_accent: "#ffffff",
     mark: "#3b82f6",
+    focus: "#93c5fd",
     accent_text: "#93c5fd",
     selection: "#1d3963",
     selection_edge: "#1d3963",
@@ -191,6 +194,7 @@ const LIGHT: Palette<'static> = Palette {
     accent: "#2563eb",
     on_accent: "#ffffff",
     mark: "#2563eb",
+    focus: "#111c44",
     accent_text: "#1d4ed8",
     selection: "#d2e2fa",
     selection_edge: "#d2e2fa",
@@ -244,6 +248,7 @@ const STRONG_DARK: Palette<'static> = Palette {
     accent: "#ffff00",
     on_accent: "#000000",
     mark: "#ffff00",
+    focus: "#ffff00",
     accent_text: "#bfdbfe",
     selection: "#1b3079",
     selection_edge: "#b3b3b3",
@@ -297,6 +302,7 @@ const STRONG_LIGHT: Palette<'static> = Palette {
     accent: "#1e3a8a",
     on_accent: "#ffffff",
     mark: "#1e3a8a",
+    focus: "#111c44",
     accent_text: "#1e3a8a",
     selection: "#d1e5fe",
     selection_edge: "#4d4d4d",

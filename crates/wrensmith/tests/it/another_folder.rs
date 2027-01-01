@@ -9,9 +9,10 @@ use std::{fs, thread, time};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 
-#[cfg(unix)]
 use crate::desk::wait_until;
 use crate::desk::{Desk, write};
+#[cfg(unix)]
+use crate::focus::lost;
 use crate::person::*;
 use crate::scenes::{HUT, act_with, activate, choose, draws, open_and_trust, prepare, starts};
 
@@ -81,6 +82,7 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     // The build was over, and a look came after it.
     wait_words("nothing in the new folder was started", cx);
     wait_so("the end of the engine", cx, |_| !first.is_running());
+    assert_eq!(lost("another folder", window, cx), [""; 0]);
     // Whoever closes the question keeps a window in which nothing runs, and it says why.
     press(window, "escape", cx);
     wait_so("the window", cx, |cx| !asks(window, cx));

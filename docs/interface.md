@@ -37,6 +37,8 @@ which contrast it has, and the settings say so there.
   colour of their own. Errors and warnings keep their icon and their words. The 3D view keeps the colours of the
   game.
 - With strong contrast of any kind a line below the open tab says which one it is.
+- What has the focus has a ring of 3 pixels around it with a contrast of at least 3 to 1, or a line of 1 pixel where
+  there is no room. Nothing else has that colour. A test goes through the windows with the Tab key and looks for it.
 - The size of the interface is multiplied with the text size of the system, and goes to 225 percent together.
 - "Strong contrast" in the View menu turns it on or off, also when the system turned it on.
 

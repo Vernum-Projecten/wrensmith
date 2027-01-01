@@ -341,6 +341,16 @@ pub(crate) fn tab_bar_height(cx: &App) -> Pixels {
     cx.theme().font_size * height
 }
 
+/// Returns the edge of a card that a person can choose. The colour of the focus says only where the keyboard is.
+pub(crate) fn edge_of_card(is_chosen: bool, cx: &App) -> Hsla {
+    let theme = cx.theme();
+    if is_chosen {
+        theme.slider_bar
+    } else {
+        theme.border
+    }
+}
+
 /// Returns the height of the bar at the bottom of the main window.
 pub(crate) fn bottom_bar_height(cx: &App) -> Pixels {
     cx.theme().font_size * BOTTOM_BAR

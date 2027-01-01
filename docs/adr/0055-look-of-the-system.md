@@ -59,6 +59,16 @@ read a part of it.
      it.
 10. **With strong contrast a line says which tab is open.** All tabs have the same background then. GPUI Kit draws
    the line, and then the sign that closes a tab is readable too.
+11. **The focus has a colour of its own, and it says only where the keyboard is.** GPUI Kit draws its ring with half
+   of that colour, which no theme can change (`FOCUS_RING_OPACITY`). So the colour is stronger than our blue: `#93c5fd`
+   in the dark look and `#111c44` in both light ones. The ring then has 3 to 1 on everything that a control stands on,
+   as WCAG 2.2 asks (1.4.11). In a contrast theme it is the colour of the selection, made stronger until the ring has
+   3 to 1. The chosen card in a list of cards keeps our blue.
+   - We keep the ring of 3 pixels. `Theme::focus_ring` can turn it into a line of 1 pixel that nothing cuts off, and
+     every button and field would be harder to see.
+   - A tab has a line of 1 pixel in both cases. It has enough contrast and misses the 2 pixels of the highest level
+     of WCAG 2.2 (2.4.13). The counts in the bar at the bottom have such a line too, because the bar has no room for
+     a ring.
 
 ## What we looked at
 

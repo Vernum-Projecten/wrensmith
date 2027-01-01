@@ -14,6 +14,12 @@ mod disks;
 mod drawn;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod edges;
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "a helper of a test may fail the test"
+)]
+mod focus;
 #[path = "../../examples/pictures/gallery/mod.rs"]
 mod gallery;
 mod language;

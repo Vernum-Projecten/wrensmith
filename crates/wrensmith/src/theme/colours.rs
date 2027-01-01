@@ -67,7 +67,7 @@ fn colours(p: &Palette<'_>) -> Value {
         "muted.background": p.fill,
         "muted.foreground": p.muted,
         "caret": p.text,
-        "ring": p.mark,
+        "ring": p.focus,
         "selection.background": p.text_selection,
         "overlay": p.overlay,
         "skeleton.background": p.fill,

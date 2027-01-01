@@ -64,6 +64,12 @@ fn with_chosen<T>(colours: &ChosenColours, use_it: impl FnOnce(&Palette<'_>) -> 
     } else {
         (text, ground)
     };
+    let strong_colour = if strong == selection {
+        colours.selection
+    } else {
+        colours.text
+    };
+    let focus = &*hex(strong_as_half(strong_colour, colours.background));
     let overlay = &*format!("{ground}b3");
     use_it(&Palette {
         name: "Contrast theme of Windows",
@@ -97,6 +103,7 @@ fn with_chosen<T>(colours: &ChosenColours, use_it: impl FnOnce(&Palette<'_>) -> 
         accent: strong,
         on_accent: on_strong,
         mark: strong,
+        focus,
         accent_text: link,
         selection: ground,
         selection_edge: strong,
@@ -145,6 +152,20 @@ fn as_far_as_readable(background: [u8; 3], text: [u8; 3]) -> [u8; 3] {
         }
     }
     fill
+}
+
+/// Returns the colour, or a stronger one when a ring with half of it would not be seen on the background.
+fn strong_as_half(colour: [u8; 3], background: [u8; 3]) -> [u8; 3] {
+    let end = if luminance(background) < luminance(colour) {
+        [255; 3]
+    } else {
+        [0; 3]
+    };
+    let is_seen = |colour: &[u8; 3]| {
+        contrast(mixed(background, *colour, 128), background) >= LEAST_FOR_A_LINE
+    };
+    let stronger = (0..=256).map(|parts| mixed(colour, end, parts));
+    stronger.clone().find(is_seen).unwrap_or(end)
 }
 
 /// Returns the fill of a button while it is pressed. GPUI Kit has one for buttons with a fill and for those

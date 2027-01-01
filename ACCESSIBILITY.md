@@ -36,9 +36,11 @@ The app has a main window without panels, its menus and an About window. For the
 
 - **Screen readers:** no person has tried the app with one yet. Our tests read what the app offers
   to the system, and cannot prove what Narrator, VoiceOver or Orca says.
-- **Settings of your system:** the app does not follow the contrast setting of Windows, macOS or
-  Linux, or the text size of Windows. Choose them in the View menu until
-  [this is built](https://github.com/Vernum-Projecten/wrensmith/issues/110).
+- **Contrast on KDE:** the app follows the contrast of macOS, Windows and GNOME. KDE tells no app which contrast it
+  has, so choose strong contrast in the View menu there.
+- **Pages of the settings:** with the arrow keys you see only the corners of the ring around the page that has the
+  focus. Enter or Space opens it, and then its row is filled. This
+  [waits for GPUI Kit](https://github.com/Vernum-Projecten/wrensmith/issues/412).
 - **Small text:** a few labels inside components of GPUI Kit are 11 pixels at 100 percent. A larger
   interface size makes them larger too.
 - **The 3D view** is not built yet. A screen reader cannot read a picture, so the scene tree and

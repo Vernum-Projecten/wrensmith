@@ -34,7 +34,7 @@ use crate::opening;
 use crate::pieces::{WithTip, button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
 use crate::tasks;
-use crate::theme::TextSizes;
+use crate::theme::{TextSizes, edge_of_card};
 use crate::window::reading;
 use crate::work::{Begin, End, Now, Running, Way};
 
@@ -306,11 +306,7 @@ impl NewProjectPage {
                 .p_4()
                 .bg(cx.theme().background)
                 .border_1()
-                .border_color(if is_chosen {
-                    cx.theme().ring
-                } else {
-                    cx.theme().border
-                })
+                .border_color(edge_of_card(is_chosen, cx))
                 .rounded(cx.theme().radius_lg)
                 .child(heading("name", name))
                 .child(muted("what", what, cx))
