@@ -22,6 +22,8 @@
    gh workflow run update-trial.yml --ref main
    ```
 
+   Without such a change there is no trial, and a release is the tag and one approval.
+
 3. Make the tag. The script looks at the commit and its checks, shows the text and asks once. **A tag stays for good:**
    nobody can move or remove it, and its number is used up.
 
@@ -30,7 +32,7 @@
    ```
 
 4. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) builds and tries
-   the packages. Then it waits for one approval, signs them and publishes. The apps hear of it within a day.
+   the packages. Then it waits for one approval, signs them, plays a game with each and publishes. The apps hear of it within a day.
 
 When it stops, people see nothing yet. Run the jobs that failed again with `gh run rerun <run> --failed`, and remove a draft that
 is left. A fault in the code needs a new version. Nothing in a published release can change except its text. A bad one can be deleted, and then no app

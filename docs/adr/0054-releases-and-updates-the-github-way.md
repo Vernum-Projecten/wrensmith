@@ -26,12 +26,13 @@ yet, so there is no old way to support.
    On macOS the app inside also has to come from our team and from the notary of Apple.
 3. **The app offers the newest version, and the person decides.** There are no lines of releases. A version that is too new for
    the system fails its own start beside the old one. The app says so, and does not offer that version again by itself.
-4. **A tag starts one release.** It builds and tries the packages, waits for one approval, signs them, and plays a game
-   with the signed app on macOS. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and
+4. **A tag starts one release.** It builds and tries the packages, waits for one approval and signs them. A game is played
+   with each package as soon as that one is there: for Linux beside the signing, for macOS and Windows with the signed app.
+   Nothing is published before all of them are green. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and
    publishes. A release of ours is
    [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so nobody
    can change a file after that.
-5. **All keys stand in the environment `release`.** One job gets them, and it starts nothing that was built.
+5. **All keys stand in the environment `release`.** Two jobs get them, and these start nothing that was built.
 6. **The text comes from `CHANGELOG.md`.** The release, the app and the website show the same one.
 7. **Everybody can prove where a file comes from,** with the
    [proof of the release](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
@@ -43,7 +44,7 @@ yet, so there is no old way to support.
 
 Since 1 January 2027, for the first release after 0.1.0. `packages.yml` is a workflow that others only call, which
 [GitHub names](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
-as its way to this level. It builds all packages, signs them, and its last job makes the proof. `release.yml` calls it,
+as its way to this level. It builds all packages, signs them, plays a game with each and makes the proof. `release.yml` calls it,
 checks the proof of each file, and only then publishes. This is held against the
 [requirements of SLSA 1.2](https://slsa.dev/spec/v1.2/build-requirements):
 
@@ -54,9 +55,9 @@ checks the proof of each file, and only then publishes. This is held against the
 | People can get the proof | GitHub keeps it in public, and `gh attestation verify` finds it | The release checks it |
 | The proof names each file by its hash, and how it was made | `actions/attest`, in the form of SLSA | The release checks the workflow, the commit and the tag |
 | The proof is signed by the platform | With a key that lives for minutes, which Sigstore gives to the identity of the workflow | The same check |
-| No step that builds can reach what signs the proof | Only the last job may ask for that identity (`id-token: write`). It starts nothing that was built. The jobs that build may only read the repository | The permissions in the file |
+| No step that builds can reach what signs the proof | Only the job `proof` may ask for that identity (`id-token: write`). It starts nothing that was built. The jobs that build may only read the repository | The permissions in the file |
 | No step that builds can change what the proof says | GitHub fills in the workflow, the commit and the tag. The names and hashes of the files come from our jobs, and SLSA allows that | The action and GitHub's word |
-| Builds run on a hosted platform | Only computers of GitHub | `runs-on` of each job. The check of the proof sees it for the last job alone |
+| Builds run on a hosted platform | Only computers of GitHub | `runs-on` of each job. The check of the proof sees it for the job `proof` alone |
 | No build can reach another one, or leave something for the next | Each job gets a new computer | GitHub's word |
 | Nothing comes from a cache that another build could fill | No job of this workflow restores a cache | The files |
 

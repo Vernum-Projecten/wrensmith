@@ -188,9 +188,9 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  try:
-    name: try
-    needs: [compiler, package]
+  # Small programs stand for the app here, so this waits for no build.
+  cases:
+    name: installer and updates
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -199,37 +199,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-download
-          path: made
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-compiler
-          path: built
       # The small programs of the test are built here.
       - name: Toolchain
         run: rustup toolchain install
-      - name: Try it
+      - name: Try all cases
         shell: pwsh
         run: |
           packaging\windows\tools.ps1 C:\wix
           $made = cargo test --locked -p wrensmith_update --test it --no-run --message-format=json | ConvertFrom-Json
           $updater = ($made | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'it' }).executable
-          packaging\windows\try.ps1 C:\wix C:\try $updater (Get-ChildItem made\*.msi).FullName built\dxcompiler.dll
+          packaging\windows\try.ps1 -Work C:\try -Tools C:\wix -Updater $updater
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: windows-pictures
+          name: windows-pictures-cases
           path: C:\try\pictures
           retention-days: 7
+          overwrite: true # When the job runs again.
 
-  play:
-    name: play
-    if: ${{ !inputs.plays-later }}
-    needs: package
+  try:
+    name: try
+    needs: [compiler, package]
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -238,20 +230,33 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-download
+          artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compiler.outputs.artifact }}
+          path: built
+      # Small tools of the test are built here.
       - name: Toolchain
         run: rustup toolchain install
-      - name: Install, open a new project and play it
+      - name: Try it
         shell: pwsh
-        run: |
-          $projects = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'projects')).FullName
-          cargo run --locked -p wrensmith_project --example new_project -- $projects
-          if ($LASTEXITCODE -ne 0) { throw 'no project' }
-          packaging\windows\play.ps1 (Get-ChildItem made\*.msi).FullName $projects pictures
+        run: packaging\windows\try.ps1 -Work C:\try -Real (Get-ChildItem made\*.msi).FullName -Compiler built\dxcompiler.dll
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: windows-pictures-play
-          path: pictures
-          retention-days: 3
+          name: windows-pictures
+          path: C:\try\pictures
+          retention-days: 7
+          overwrite: true # When the job runs again.
+
+  play:
+    name: play
+    if: ${{ !inputs.plays-later }}
+    needs: package
+    permissions:
+      contents: read
+    uses: ./.github/workflows/play.yml
+    with:
+      os: windows-latest
+      artifact: ${{ needs.package.outputs.artifact }}
