@@ -21,8 +21,9 @@ yet, so there is no old way to support.
    [REST API of GitHub](https://docs.github.com/en/rest/releases/releases?apiVersion=2022-11-28#list-releases)** for the
    releases of our repository. It takes the newest version that is no draft and no test, and that has a package for
    this computer with its signature. It shows the text of each release since its own.
-2. **One key signs the packages.** The signature lies beside each package in the release, and names the version and the
-   file. The app never installs a package without it, never goes back to an older version, and asks before it installs.
+2. **One key signs the packages.** The signature lies beside each package that the app looks for, and names the version and
+   the file. The `.dmg` has none, because only people take it, and macOS checks the signature of Apple. A person installs
+   the `.deb`, and its signature stays because 0.1.0 offers no version without one. The app never installs a package without it, never goes back to an older version, and asks before it installs.
    On macOS the app inside also has to come from our team and from the notary of Apple.
 3. **The app offers the newest version, and the person decides.** There are no lines of releases. A version that is too new for
    the system fails its own start beside the old one. The app says so, and does not offer that version again by itself.
@@ -37,6 +38,9 @@ yet, so there is no old way to support.
 7. **Everybody can prove where a file comes from,** with the
    [proof of the release](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
    and with an attestation of our workflow. From 0.2.0 that one follows [SLSA Build Level 3](#slsa-build-level-3).
+   GitHub also
+   [shows the SHA-256](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/) of each
+   file, so the release has no list of our own.
 8. **The real app updates itself in a trial** on all three systems before a release that changed something there. A key of
    that run signs it, and a server on the same computer answers as GitHub does.
 

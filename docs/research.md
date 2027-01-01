@@ -1657,6 +1657,9 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource> (2027-01-01)
 - An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
   deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
+- GitHub computes the SHA-256 of each file of a release when it is uploaded. It shows the number on the page of the release,
+  in both APIs and in `gh`, and it cannot change.
+  <https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/> (2027-01-01)
 - GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
   before, no way to prevent it, and not what counts as activity. `gh workflow enable` turns one on again.
   <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> (2026-12-31)

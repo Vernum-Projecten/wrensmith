@@ -92,8 +92,9 @@ gh attestation verify <the file> --repo Vernum-Projecten/wrensmith \
   --source-ref refs/tags/v<version>
 ```
 
-Without them, compare the file with `SHA256SUMS` on the same page. `shasum -a 256 <the file>` prints the number on macOS
-and Linux, and `Get-FileHash <the file>` in PowerShell on Windows.
+Without them, compare the number of the file with the one behind `sha256:` beside its name on the page of the release.
+`shasum -a 256 <the file>` prints it on macOS and Linux, and `Get-FileHash <the file>` in PowerShell on Windows, there in
+capital letters.
 
 ## Remove it
 
