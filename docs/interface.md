@@ -339,6 +339,9 @@ command for the chosen things does nothing and a message says so, until the pers
 dim view is the same. What was pressed behind that command does not happen
 either, such as undo, but a save always does. Closing waits in the same way before it asks about unsaved work.
 
+The plus at the end of the field above the tree opens "Add something…", and its tip has the keys. Without an open scene
+neither of them is there.
+
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
@@ -865,7 +868,9 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Background work** has a button at the bottom left. It says how much is running, and opens
-  the list of work and messages. Beside it stands if your work is saved. The list is the same in
+  the list of work and messages. Beside it stands if your work is saved. While the first build of a game runs, it says
+  there "Building, 214 of 391. You can run the game after it.", because that takes minutes. In a narrow window the sentence
+  goes and the progress stays, and with large text in a small one the words "1 running" go too. The number has its room from the start, so nothing moves while it grows. The list is the same in
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
   and the list says so. A check of this computer, a new project and a scene that opens or is saved

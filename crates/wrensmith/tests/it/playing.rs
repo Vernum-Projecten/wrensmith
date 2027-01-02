@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, VisualTestContext};
+use gpui_kit::{TestAppContext, VisualTestContext, px, size};
 
 use crate::desk::{LONG, wait_until, write};
 use crate::person::*;
@@ -54,6 +54,58 @@ fn a_built_game_runs_and_stops_from_its_card(cx: &mut TestAppContext) {
     step(cx);
     assert!(words(window, cx).iter().any(|text| text == "The game runs"));
     click("stop-game", cx);
+    wait_work("The game is built", cx);
+    wait_for_the_end(&folder, cx);
+}
+
+/// The first build takes minutes, and then the keys play the game.
+#[gpui_kit::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+fn the_bar_says_when_a_new_game_can_run_and_keys_run_it(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", BEATS).unwrap();
+    let script = "fn main() {\n    while !std::path::Path::new(\"go\").exists() {\n        \
+        std::thread::sleep(std::time::Duration::from_millis(20));\n    }\n}\n";
+    write(&folder.join("build.rs"), script).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let waits = "You can run the game after it.";
+    let in_the_bar = |window, cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            let all = window.find_all("project-state");
+            all.first().and_then(|it| it.label().map(str::to_owned))
+        })
+        .flatten()
+    };
+    let window = wait_work(waits, cx);
+    let said = in_the_bar(window, cx).unwrap();
+    assert!(
+        said.starts_with("Building") && said.ends_with(waits),
+        "{said}"
+    );
+    let shows = |cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            let line = window.find("project-state").bounds();
+            ["build-progress", "then-run"].map(|id| line.intersects(&window.find(id).bounds()))
+        })
+        .unwrap()
+    };
+    assert_eq!(shows(cx), [true, true]);
+    // Without room for both, the sentence goes and the progress stays.
+    cx.simulate_window_resize(window, size(px(420.), px(600.)));
+    cx.run_until_parked();
+    assert_eq!(shows(cx), [true, false]);
+    cx.simulate_window_resize(window, size(px(1280.), px(800.)));
+    fs::write(folder.join("go"), "").unwrap();
+    wait_work("The game is built", cx);
+    assert_eq!(in_the_bar(window, cx), None);
+    press(window, keys("cmd-r", "f5"), cx);
+    wait_work("The game runs", cx);
+    press(window, keys("cmd-.", "f8"), cx);
     wait_work("The game is built", cx);
     wait_for_the_end(&folder, cx);
 }

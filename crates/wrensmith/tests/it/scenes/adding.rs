@@ -3,12 +3,47 @@
 
 //! Adding something to the scene in the view.
 
+use gpui_kit::test::ElementSnapshot;
+use gpui_kit::{Pixels, Size};
+
 use super::kept::wait_without;
 use super::*;
 
 fn open_add(window: AnyWindowHandle, cx: &mut TestAppContext) {
     press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
     wait_id("add", cx);
+}
+
+/// Somebody new sees no menu and knows no keys.
+#[gpui_kit::test]
+fn the_plus_beside_the_search_of_the_tree_opens_the_window(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    let has_plus = |cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            !window.find_all("add-to-scene").is_empty()
+        })
+    };
+    assert_eq!(has_plus(cx), Some(false), "no scene is open");
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    let (button, icon) = look(window, cx, |window| {
+        let button = window.find("add-to-scene").bounds();
+        let icons = window.find_all("icon");
+        let mut icons = icons.iter().map(ElementSnapshot::bounds);
+        let icon = icons.find(|icon| button.contains(&icon.center()));
+        (button.size, icon.map(|icon| icon.size))
+    })
+    .unwrap();
+    let is = |size: Size<Pixels>, width, height| {
+        (size.width - px(width)).abs() <= px(1.) && (size.height - px(height)).abs() <= px(1.)
+    };
+    assert!(is(button, 32., 28.), "{button:?}");
+    assert!(icon.is_some_and(|icon| is(icon, 20., 20.)), "{icon:?}");
+    click("add-to-scene", cx);
+    wait_id("add", cx);
+    wait_words("What do you want to add?", cx);
 }
 
 #[gpui_kit::test]
@@ -101,9 +136,12 @@ fn add_at(down: f32, window: AnyWindowHandle, cx: &mut TestAppContext) {
             items.iter().any(|it| it.label() == Some("Add something…"))
         });
         let item = look(window, cx, |window| {
-            window.find_by_label("Add something…").bounds().center()
+            let items = window.find_all_by_role(Role::MenuItem);
+            let mut items = items.iter();
+            let item = items.find(|it| it.label() == Some("Add something…"));
+            item.map(|item| item.bounds().center())
         });
-        click_at(window, item.unwrap(), cx);
+        click_at(window, item.flatten().unwrap(), cx);
     }
     wait_id("add", cx);
 }

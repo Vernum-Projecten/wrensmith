@@ -30,6 +30,7 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
+use crate::menus::WINDOW_CONTEXT;
 use crate::theme::{TextSizes, has_chosen_colours};
 use crate::window::reading;
 
@@ -130,10 +131,12 @@ pub(crate) trait WithTip: Sized {
     ) -> Self;
 
     /// Does the same as [`Self::off_because`], or shows the name without a reason. An open tip reads the reason
-    /// again each time it is drawn, for a button that changes while the pointer rests on it.
+    /// again each time it is drawn, for a button that changes while the pointer rests on it. The keys of the action stand
+    /// behind the words.
     fn with_name_or_reason(
         self,
         name: Text,
+        action: &dyn Action,
         reason: impl Fn(&App) -> Option<Text> + 'static,
         cx: &App,
     ) -> Self;
@@ -185,6 +188,7 @@ impl WithTip for Button {
     fn with_name_or_reason(
         mut self,
         name: Text,
+        action: &dyn Action,
         reason: impl Fn(&App) -> Option<Text> + 'static,
         cx: &App,
     ) -> Self {
@@ -192,9 +196,11 @@ impl WithTip for Button {
             self = self.disabled(true).described(reason);
         }
         let words = Rc::new(move |cx: &App| reason(cx).unwrap_or(name));
+        let action = action.boxed_clone();
         self.interactivity().tooltip(move |window, cx| {
             let words = Rc::clone(&words);
             let tip = Tooltip::element(move |_, cx| div().child(SharedString::from(words(cx))));
+            let tip = tip.action(action.as_ref(), Some(WINDOW_CONTEXT));
             tip.max_w(rems(TIP)).build(window, cx)
         });
         self
@@ -590,6 +596,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::project::RunGame;
     use crate::theme::{InterfaceSize, Look, set_look};
 
     #[test]
@@ -690,7 +697,7 @@ mod tests {
             let is_off = Rc::clone(&self.0);
             let reason = move |_: &App| is_off.get().then(|| Text::new("game.run_after_trust"));
             let button = Button::new("changes").child("Run");
-            let button = button.with_name_or_reason(Text::new("game.run"), reason, cx);
+            let button = button.with_name_or_reason(Text::new("game.run"), &RunGame, reason, cx);
             div().size_full().p_8().child(button)
         }
     }

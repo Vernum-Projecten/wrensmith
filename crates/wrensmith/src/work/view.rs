@@ -41,6 +41,9 @@ const WIDTH: f32 = 31.;
 /// What stays free beside and above the list, in root sizes.
 const FREE: f32 = 1.;
 
+/// In a window narrower than this, in root sizes, how far a build is needs the room of "1 running".
+const NARROW: f32 = 32.;
+
 pub(super) struct InTheBar {
     work: Entity<Work>,
     is_open: bool,
@@ -152,7 +155,7 @@ impl InTheBar {
         cx.notify();
     }
 
-    fn button(&self, cx: &App) -> Button {
+    fn button(&self, window: &Window, cx: &App) -> Button {
         let title = Text::new("work.title");
         let open = bar_button("work", cx);
         let (sign, says) = match self.work.read(cx).says() {
@@ -174,10 +177,18 @@ impl InTheBar {
             ),
         };
         let name = Text::new("work.button").with(&[("says", &says)]);
+        let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
+        let is_short = is_narrow && matches!(self.work.read(cx).says(), Says::Running(_));
         open.accessibility_label(name)
             .with_tip(title)
             .flex_shrink_0()
-            .child(h_flex().flex_row_dir(cx).gap_1().child(sign).child(says))
+            .child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .gap_1()
+                    .child(sign)
+                    .children((!is_short).then_some(says)),
+            )
     }
 }
 
@@ -194,7 +205,7 @@ impl Render for InTheBar {
                 // Fails when the window closes.
                 drop(turns.update(cx, |this, cx| this.turn(*is_open, cx)));
             })
-            .trigger(self.button(cx))
+            .trigger(self.button(window, cx))
             .content(move |popover, window, cx| match this.upgrade() {
                 Some(this) => {
                     let content = popover.focus_handle(cx);

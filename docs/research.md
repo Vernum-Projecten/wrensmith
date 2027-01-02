@@ -729,6 +729,17 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     names no key with `Ctrl+Shift` and F5 to F8.
   - So the size of a panel changes with `Ctrl+Shift`, or `Command+Shift`, and F5 to F8. A person
     can give these keys to something else, and other desktops were not looked at.
+- Keys to run and stop a game, read on 2027-01-02:
+  - [Godot](https://github.com/godotengine/godot/blob/master/editor/run/editor_run_bar.cpp): F5 and F8, and on macOS
+    `Command+B` and `Command+.`. There `Command+R` runs only the open scene.
+  - [Unity 2018.3](https://docs.unity3d.com/2018.3/Documentation/Manual/UnityHotkeys.html): `Ctrl+P`, or `Command+P`. The newer
+    manual has no list of them.
+  - [RustRover](https://resources.jetbrains.com/storage/products/rustrover/docs/RustRoverKeymapReferenceCard.pdf):
+    `Shift+F10` and `Ctrl+F2`, and on macOS `Control+R` and `Command+F2`.
+  - [Apple](https://developer.apple.com/design/human-interface-guidelines/keyboards) has `Command+.` for "Cancel an
+    operation", `Command+B` for bold and `Command+P` for printing. It names nothing for `Command+R`, and asks for Command
+    as the main key.
+  - So ours are F5 and F8, and on macOS `Command+R` and `Command+.`. Programs in a terminal use F5 and F8 too.
 
 ### Messages and pictures between processes
 

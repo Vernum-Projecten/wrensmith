@@ -406,7 +406,7 @@ fn shortcuts_use_the_modifier_of_the_system() {
         for shortcut in menus.shortcuts() {
             let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
             // Escape and the function keys need no modifier.
-            let plain = stroke.key == "escape" || stroke.key == "f11";
+            let plain = matches!(stroke.key.as_str(), "escape" | "f5" | "f8" | "f11");
             // In a part, a key can stand for itself or go with Shift.
             let has_one = stroke.modifiers.control || stroke.modifiers.platform;
             if shortcut.context() != WINDOW_CONTEXT && !has_one {

@@ -85,8 +85,7 @@ The name of the project at the top left opens a menu of its own.
 ## Add
 
 What you add stands where you look, and is selected. The + in the tree "In this scene" opens a window
-with the same things in groups, with pictures and a search field. It offers what fits the scene. The list with the
-search field is built, and the groups with pictures come in 0.3.0.
+with the same things in groups, with pictures and a search field. It offers what fits the scene. All of this is in the app.
 
 | Item | For | Phase |
 | --- | --- | --- |
@@ -200,7 +199,7 @@ In the terminal these win over Find in the project, Group and Ask about this.
 | Play from here | SCN-3 | 1 |
 | Speed of the game | SCN-3 | 1 |
 | Keep the changed values, Throw them away | CTL-3 | 1 |
-| Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app until Play works |
+| Run the game (`F5`, macOS: `Command+R`), Stop the game (`F8`, macOS: `Command+.`), in a window of its own | FST-2 | 1, in the app until Play works |
 | Build, Stop the build | SCN-5 | 1, in the app until Play works, because Play builds by itself |
 | Use the newer library…, Go back to version 0.1.0 of the library | Q-13 | 1, in the app |
 | Show your own code in the view…, for a game where a person said No to that | SCN-1 | 1 |
