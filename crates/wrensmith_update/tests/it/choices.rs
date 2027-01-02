@@ -56,8 +56,7 @@ fn later_is_a_day() -> Answer {
 #[test]
 fn a_test_version_comes_and_goes_with_the_wish_for_it() -> Answer {
     let world = World::empty()?;
-    let package = package(world.path(), "0.3.0-rc.1")?;
-    world.offer_as("0.3.0-rc.1", package)?;
+    world.offer_as("0.3.0-rc.1", package(world.path(), "0.3.0-rc.1")?)?;
     let app = world.start(OLD)?;
     assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
     assert!(!app.updates.is_due(SystemTime::now()));
@@ -104,9 +103,16 @@ fn a_test_version_comes_and_goes_with_the_wish_for_it() -> Answer {
     // Who has one and wants no more keeps it, and gets the finished one.
     let app = world.start("0.3.0-rc.1".parse()?)?;
     assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
-    world.offer_as("0.3.0", b"package".to_vec())?;
+    world.offer_as("0.3.0", package(world.path(), "0.3.0")?)?;
     let offer = offered(app.check(Asked::ByPerson)?)?;
     assert_eq!(offer.version.to_string(), "0.3.0");
+    app.updates.download();
+    assert!(matches!(app.rest()?, State::Ready(_)));
+    if cfg!(not(windows)) {
+        let next = app.updates.put_in_place(Next::End);
+        assert_eq!(next.map_err(|problem| problem.whole())?, None);
+        assert_eq!(world.installed()?, "0.3.0");
+    }
     Ok(())
 }
 

@@ -40,6 +40,8 @@ use crate::{tasks, tools};
 pub(crate) use button::{add as add_button, update_button};
 pub(crate) use start::ThisStart;
 pub use updater::{NewUpdater, Tell, Updater};
+#[cfg(test)]
+pub(crate) use words::named;
 pub(crate) use words::{checked, this_version};
 
 actions!(

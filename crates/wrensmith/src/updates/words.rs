@@ -20,7 +20,7 @@ pub(crate) fn this_version() -> SharedString {
 }
 
 /// Says of a test version which finished one it belongs to.
-fn named(version: &str) -> SharedString {
+pub(crate) fn named(version: &str) -> SharedString {
     match version.parse().ok().filter(is_test) {
         Some(test) => {
             let finished = finished(&test);

@@ -311,10 +311,40 @@ fn link(id: &'static str, text: Text, action: impl Action) -> Button {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{OperatingSystem, TestAppContext};
+    use gpui_kit::component::Root;
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    use gpui_kit::{AppContext, OperatingSystem, TestAppContext};
 
-    use super::options;
+    use super::{AboutWindow, options};
     use crate::theme::{InterfaceSize, Look, set_look};
+    use crate::updates;
+
+    #[gpui_kit::test]
+    fn a_test_version_says_what_it_is(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let window = cx.add_window(|window, cx| {
+            let about = cx.new(|cx| {
+                let mut about = AboutWindow::new(window, cx);
+                about.facts.version = updates::named("0.3.0-rc.1");
+                about
+            });
+            Root::new(about, window, cx)
+        });
+        cx.run_until_parked();
+        let said = cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let all = window.elements();
+            let said = all
+                .iter()
+                .filter_map(|it| it.label().or_else(|| it.value()));
+            said.collect::<Vec<_>>().join("\n")
+        });
+        let said = said.unwrap();
+        assert!(
+            said.contains("0.3.0-rc.1, a test version of 0.3.0"),
+            "{said}"
+        );
+    }
 
     #[gpui_kit::test]
     fn windows_leaves_the_title_bar_to_the_app(cx: &mut TestAppContext) {
