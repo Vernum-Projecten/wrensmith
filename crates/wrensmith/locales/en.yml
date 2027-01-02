@@ -1303,6 +1303,10 @@ reason:
 # The panel with the things of the scene in front.
 scene_tree:
   no_scene: "Open a scene to see what is in it."
+  # Both also in the panel with the values. A scene has its tab, and its folder is away, closed or another one.
+  waits_for_folder: "You see what is in this scene when Wrensmith can look into the folder again."
+  # The file has a mistake, is gone or gives no answer.
+  waits_for_file: "You see what is in this scene when its file can be read again."
   search: "Search in this scene"
   no_match: "Nothing here has this name."
   # A thing without a name that says nothing about itself.

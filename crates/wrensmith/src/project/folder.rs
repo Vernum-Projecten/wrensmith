@@ -9,13 +9,14 @@
 //! is only away asks nothing. A build and a game end then too, because another one can come in its
 //! place, and the engine waits.
 
-use gpui_kit::{AsyncApp, Context, Entity, Subscription, Task, WeakEntity, Window};
+use gpui_kit::{App, AsyncApp, Context, Entity, Subscription, Task, WeakEntity, Window};
 use wrensmith_project::trust::TrustEnded;
 
 use super::build::{AtWork, Why as NotStarted};
 use super::ended::Why;
 use super::{Project, Stage, ended, library};
 use crate::engine::Engine;
+use crate::language::Text;
 use crate::scenes::open::{LeftWork, send_typed};
 use crate::tasks::{EVERY, Look};
 use crate::{projects, tools};
@@ -88,6 +89,15 @@ impl Project {
     /// Returns why nothing of the folder can start now, when it can come back by itself.
     pub(crate) const fn gone(&self) -> Option<TrustEnded> {
         self.follows.gone
+    }
+
+    /// Returns what a panel without a scene says when one has a tab here. "No scene is open" is not true then.
+    pub(crate) fn why_no_scene(&self, cx: &App) -> Option<Text> {
+        let engine = self.engine.read(cx);
+        if (self.gone().is_some() || self.trusted().is_none()) && engine.has_tabs() {
+            return Some(Text::new("scene_tree.waits_for_folder"));
+        }
+        (engine.lacks_its_scene(cx)).then(|| Text::new("scene_tree.waits_for_file"))
     }
 
     /// Looks at the folder now, and from now on for the answer that the person gave last.

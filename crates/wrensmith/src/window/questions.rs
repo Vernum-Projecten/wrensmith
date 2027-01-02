@@ -125,11 +125,16 @@ fn note_dialog(window: &mut Window, cx: &mut App) -> Option<Instant> {
     let on_top = window.active_dialog(cx);
     let now = cx.background_executor().now();
     let known = &mut seen(window, cx).dialog;
-    *known = on_top.map(|dialog| match *known {
+    let before = *known;
+    let after = on_top.map(|dialog| match before {
         Some((same, since)) if same == dialog => (dialog, since),
         _ => (dialog, now),
     });
-    known.map(|(_, since)| since)
+    *known = after;
+    if before.is_some() != after.is_some() {
+        messages::look_for_a_place(cx);
+    }
+    after.map(|(_, since)| since)
 }
 
 /// Whether a press at this moment comes before a person could read what opened at that moment. The first press in

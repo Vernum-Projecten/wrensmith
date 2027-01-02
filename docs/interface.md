@@ -91,7 +91,9 @@ Enter or Space, before it was there for half a second. Escape and what you type 
 in one place for the whole app (`window/questions.rs`), so a new question needs nothing for it.
 
 What the app itself has to say stands in one card at the bottom end of the main window. At the
-top it would cover the buttons of a page. It never takes the focus and never goes away by itself. While the app asks about unsaved work, the card waits, because it would cover the buttons that keep the work.
+top it would cover the buttons of a page. It never takes the focus and never goes away by itself. While a
+dialog is open in the window, the card goes to another window of the app, or waits until the dialog is gone. In a small
+window it would cover the buttons. So a dialog that stays open after something went wrong says that itself.
 
 - **One at a time.** The most important one comes first: a choice that was not saved, then a
   part that stopped, then the settings file, then the start, then an earlier crash. The card says how many follow.
