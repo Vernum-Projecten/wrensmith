@@ -58,6 +58,7 @@ use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
+pub(crate) use ended::leave_when_known;
 pub(crate) use folder::look_again_with;
 pub(crate) use library::renew_menus;
 pub(crate) use moved::leave_the_old_place;

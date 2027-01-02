@@ -817,7 +817,7 @@ window with nothing running. Its page then says why.
 When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
 copy elsewhere…" below it. The focus starts there, and the question scrolls so far that the button is in sight, also with large text in a small window. A text that you still typed in a field is in the copy. What you do not
 save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
-another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. The question after any other reason names the scenes too, when their work could not be kept, and only then one comes when you stop trusting the project yourself. When that
+another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. The question after any other reason names the scenes too, when their work could not be kept, and only then one comes when you stop trusting the project yourself. While the disk is still busy with that work, nothing is asked. Whoever closes the project or the app then waits up to two seconds, and it closes as soon as the work is kept. After that the question comes. When that
 data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a
 copy or "Close without saving" does. While a copy is on its way to a disk that gives no answer, you can choose another
 place. Nothing of this reads or changes the new folder, unless you choose a

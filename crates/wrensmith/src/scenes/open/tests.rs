@@ -51,6 +51,24 @@ pub(crate) fn agent(scenes: &Entity<OpenScenes>, cx: &TestAppContext) -> wrensmi
     })
 }
 
+/// Does something in a scene that nobody saves.
+pub(crate) fn work(scenes: &Entity<OpenScenes>, scene: &str, cx: &TestAppContext) {
+    let edit = EditScene {
+        scene: path(scene),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Add {
+                place: ThingPlace::LastIn(ThingHolder::Top),
+                things: "#New".into(),
+            }],
+            gesture: None,
+        },
+    };
+    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
+    edited.wait().unwrap();
+}
+
 /// Opens a scene, and returns how it stands when it is open.
 pub(crate) fn load(
     scenes: &Entity<OpenScenes>,
@@ -346,20 +364,7 @@ fn work_with_a_copy_is_not_lost(cx: &mut TestAppContext) {
     let folder = game(&["a.bsn"]);
     let scenes = cx.update(|cx| cx.new(OpenScenes::new));
     load(&scenes, &folder, "a.bsn", cx).unwrap();
-    let edit = EditScene {
-        scene: path("a.bsn"),
-        command: SceneCommand {
-            name: None,
-            author: SceneAuthor::Person,
-            edits: vec![SceneEdit::Add {
-                place: ThingPlace::LastIn(ThingHolder::Top),
-                things: "#New".into(),
-            }],
-            gesture: None,
-        },
-    };
-    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
-    edited.wait().unwrap();
+    work(&scenes, "a.bsn", cx);
     let left = scenes.update(cx, OpenScenes::let_go).unwrap();
     assert_eq!(block_on(left.copies()).len(), 1);
     assert_eq!(block_on(left.not_kept()), Some(vec![path("a.bsn")]));

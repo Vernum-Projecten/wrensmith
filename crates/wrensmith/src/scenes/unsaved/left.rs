@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use async_channel::Sender;
+use async_channel::Receiver;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{StyledExt, v_flex};
@@ -45,6 +45,12 @@ pub(crate) struct Left {
     work: LeftWork,
     /// The scenes that do not come back by themselves. Nothing as long as nobody knows it, also after a mistake.
     not_kept: Option<Vec<PathInProject>>,
+    /// Closes when it is known what becomes of the work.
+    ends: Receiver<()>,
+    /// Whether the question with this work is in front of the person.
+    is_shown: bool,
+    /// The person wants to leave, and waits for that.
+    leaves: bool,
     /// Gets the focus when there is nothing more to save.
     goes_on: FocusHandle,
     /// The row for which the person chooses a place, in a dialog of the system.
@@ -62,14 +68,14 @@ pub(crate) struct Left {
 }
 
 impl Left {
-    /// Gets the work from the scenes that close. The channel closes when it is known what becomes of it.
+    /// Gets the work from the scenes that close.
     pub(crate) fn new(
         work: LeftWork,
         root: PathBuf,
         goes_on: FocusHandle,
-        until_then: Sender<()>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (until_then, ends) = async_channel::bounded(1);
         let left = work.clone();
         let comes = cx.spawn(async move |this, cx| {
             let copies = left.copies().await;
@@ -99,6 +105,9 @@ impl Left {
             rows: Vec::new(),
             work,
             not_kept: None,
+            ends,
+            is_shown: false,
+            leaves: false,
             goes_on,
             chooses: None,
             chosen: None,
@@ -118,6 +127,28 @@ impl Left {
     /// Says what the person has to finish first. A disk that gives no answer to a copy holds nobody here.
     pub(crate) fn busy(&self) -> Option<Text> {
         self.chooses.map(|_| Text::new("unsaved.chooses"))
+    }
+
+    /// Returns a channel that closes when it is known what becomes of the work.
+    pub(crate) fn ends(&self) -> Receiver<()> {
+        self.ends.clone()
+    }
+
+    pub(crate) const fn goes_on(&self) -> &FocusHandle {
+        &self.goes_on
+    }
+
+    pub(crate) const fn is_shown(&self) -> bool {
+        self.is_shown
+    }
+
+    pub(crate) const fn stands_in_a_question(&mut self) {
+        self.is_shown = true;
+    }
+
+    /// Notes that the person wants to leave, or that this is over. Returns whether that is new.
+    pub(crate) const fn wants_to_leave(&mut self, leaves: bool) -> bool {
+        std::mem::replace(&mut self.leaves, leaves) != leaves
     }
 
     /// Whether it is known what becomes of the work.
