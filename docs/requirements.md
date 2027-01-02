@@ -101,6 +101,8 @@ far, and will sometimes need help.
 | SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
 | SAV-6 | Should | Show the undo steps as a list with their author, and go to any step. |
 | SAV-7 | Must | Keep recovery data on disk while someone works, so ending the app or the computer loses at most a few seconds. |
+| SAV-8 | Must | Save every open scene and code file with unsaved work before the game starts, and start nothing when one cannot be saved. |
+| SAV-9 | Must | Save a code file by itself when the person goes to another window. A scene is saved only when the person says so or starts the game. |
 
 ### Tasks and proof
 
