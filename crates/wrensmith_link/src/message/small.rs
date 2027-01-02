@@ -8,7 +8,7 @@ use super::{PathInProject, SceneBytes};
 /// Makes a small picture of a model or a picture of the project, for a list of files.
 ///
 /// The engine makes one after the other, in the order of asking. It does so only without a scene in its view, so the app
-/// has an engine of its own for this (ADR 0059). Without a picture the answer is
+/// has an engine of its own for this (ADR 0061). Without a picture the answer is
 /// [`Refusal::NoPicture`](super::Refusal::NoPicture).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct DrawSmallPicture {

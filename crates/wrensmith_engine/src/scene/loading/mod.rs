@@ -189,11 +189,13 @@ impl Loading {
     }
 
     /// Notes the name of each file that is asked for from now on.
+    #[cfg(feature = "own")]
     pub(crate) fn listen(&self) {
         self.now().asked_for = Some(BTreeSet::new());
     }
 
     /// Returns these names, and notes no more of them.
+    #[cfg(feature = "own")]
     pub(crate) fn heard(&self) -> BTreeSet<String> {
         self.now().asked_for.take().unwrap_or_default()
     }
@@ -488,6 +490,9 @@ impl Underway {
     /// Notes the files that this one names, and that Bevy reads later.
     pub(super) fn names(&self, files: BTreeSet<String>) {
         let mut now = self.loading.now();
+        if let Some(asked_for) = &mut now.asked_for {
+            asked_for.extend(files.iter().cloned());
+        }
         let name = now.files.get(&self.number).map(|file| file.name.clone());
         if let Some(name) = name {
             now.named.insert(name, files);

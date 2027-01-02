@@ -16,7 +16,7 @@ use std::time::SystemTime;
 use sha2::{Digest as _, Sha256};
 use wrensmith_place::{ProjectRoot, readable};
 
-use crate::folders::Folders;
+use crate::Folders;
 use crate::save::{Access, SaveError, save};
 use crate::stamp::Stamp;
 
@@ -33,6 +33,11 @@ pub enum Small {
     Picture(Vec<u8>),
     /// It ended the engine that drew it. The next try would do the same.
     EndedTheEngine,
+    /// It took too long in this run. That can be the fault of a busy computer, so it counts for that run only.
+    TookTooLong {
+        /// What tells this run from others.
+        run: u128,
+    },
 }
 
 /// The pictures that were made. Every call works with the disk, so make them in a background task.
@@ -71,13 +76,19 @@ impl SmallPictures {
         match kind {
             "picture" => Some(Small::Picture(content.to_vec())),
             "ended" => Some(Small::EndedTheEngine),
-            _ => None,
+            late => {
+                let run = late.strip_prefix("late ")?.parse().ok()?;
+                Some(Small::TookTooLong { run })
+            }
         }
     }
 
     /// Keeps what came of a file. `files` are all that belong to it, and `asked` is the moment before the first one was
     /// read. Returns false when one of them changed since or right before, because then nobody knows which content the
     /// picture shows.
+    ///
+    /// Who got no picture often knows only the file itself. Then the others that belonged to it the last time count too,
+    /// so that it is tried again when one of them is repaired.
     ///
     /// # Errors
     ///
@@ -90,7 +101,16 @@ impl SmallPictures {
         asked: SystemTime,
         what: &Small,
     ) -> Result<bool, SaveError> {
-        let marks = marks_of(project, files);
+        let place = self.place(project, file, side);
+        let before = match what {
+            Small::Picture(_) => None,
+            Small::EndedTheEngine | Small::TookTooLong { .. } => fs::read(&place).ok(),
+        };
+        let before = before.as_deref().and_then(split);
+        let before = before.map_or_else(Vec::new, |(head, _)| head.lines().skip(2).collect());
+        let others = before.into_iter().filter(|other| !files.contains(other));
+        let files: Vec<&str> = files.iter().copied().chain(others).collect();
+        let marks = marks_of(project, &files);
         if !marks
             .stamps
             .iter()
@@ -101,11 +121,11 @@ impl SmallPictures {
             return Ok(false);
         }
         let (kind, content) = match what {
-            Small::Picture(png) => ("picture", png.as_slice()),
-            Small::EndedTheEngine => ("ended", &[][..]),
+            Small::Picture(png) => ("picture".to_owned(), png.as_slice()),
+            Small::EndedTheEngine => ("ended".to_owned(), &[][..]),
+            Small::TookTooLong { run } => (format!("late {run}"), &[][..]),
         };
         let head = format!("{}\n{kind}\n{}\n\n", marks.digest, files.join("\n"));
-        let place = self.place(project, file, side);
         save(
             &place,
             &[head.as_bytes(), content].concat(),

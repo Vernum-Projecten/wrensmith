@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0059: Small pictures of files come from a second engine
+# 0061: Small pictures of files come from a second engine
 
 Status: accepted, 2027-01-02.
 
@@ -20,14 +20,18 @@ large for the memory, and it can break the driver of the graphics card. Both end
 2. **It runs only when it has something to draw.** It starts with the first picture that nobody kept, and ends after 30
    seconds without work, and after a file of more than 64 MiB, because Bevy keeps the memory of a large one. It waits
    while the engine of the view starts. When it fails twice in a row, files show their icon until the project opens again.
-3. **It makes one picture at a time**, in the order of asking. A list that closes calls off what it waited for.
+3. **It makes one picture at a time**, in the order of asking. A list that closes calls off what did not begin yet. One
+   that began is finished and kept, because the engine is busy with it anyway.
 4. **Nothing of a project is read before the person trusts it**, as for the view.
 5. **An empty picture is never kept.** A model fills its picture however large it is and wherever it stands. When fewer
    than 8 pixels show something, the camera looks from behind, and after that the answer is that the model shows nothing.
 6. **Pictures stand in the cache folder of the system**, and never in the project. Each one knows all files that belong to
    it, also missing ones, and counts only as long as none of them changed. All together take 64 MiB at most, and those
    that nobody needed for the longest time go first.
-7. **A file that ended the engine is remembered** in the same way, and is not tried again until it changes.
+7. **A file that ends two engines in a row is remembered** in the same way, and is not tried again until it changes. The
+   second engine is a new one, so no file is blamed for the one before it, or for a graphics card that started again. A
+   file that takes longer than a minute is left alone until the project opens again, because a busy computer can be the
+   reason.
 
 ## What else was possible
 

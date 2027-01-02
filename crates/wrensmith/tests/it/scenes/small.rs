@@ -17,7 +17,7 @@ type Asked = Task<Result<Arc<RenderImage>, String>>;
 /// Opens a project in which nobody looks at a scene, with these files. A file that changed just now is drawn and not
 /// kept, because nobody knows whether it is whole. So this waits until they are old enough.
 fn open_with(files: &[&str], cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
-    let (desk, folder) = prepare(&[]);
+    let (desk, folder) = prepare(&["island.bsn"]);
     let files = files.iter().map(|file| folder.join("assets").join(file));
     let files: Vec<_> = files.collect();
     for file in &files {
@@ -52,6 +52,14 @@ fn answer(mut asked: Asked, cx: &mut TestAppContext) -> Result<Arc<RenderImage>,
     told.borrow_mut().take().unwrap()
 }
 
+/// A scene in front asks whether the person trusts the project.
+fn trust_again(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    choose("island.bsn", window, cx);
+    click("decide", cx);
+    click("trust", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
 fn lines(desk: &Desk, name: &str) -> Vec<String> {
     let text = fs::read_to_string(desk.path("programs").join(name)).unwrap_or_default();
     text.lines().map(ToOwned::to_owned).collect()
@@ -73,20 +81,95 @@ fn a_picture_is_drawn_once_and_then_kept(cx: &mut TestAppContext) {
     assert_eq!(lines(&desk, "small").len(), 2, "the file changed");
 }
 
-/// The view does not hear of it, and nobody tries that file again.
+/// A new engine says whether it was the file. After that nobody tries it again, and the view hears of none of it.
 #[gpui_kit::test]
-fn a_file_that_ends_the_engine_is_tried_once(cx: &mut TestAppContext) {
+fn a_file_that_ends_the_engine_is_left_alone(cx: &mut TestAppContext) {
     let (desk, _, window) = open_with(&["ends.glb", "hut.glb", "nothing.glb"], cx);
     for _ in 0..2 {
         let asked = ask(window, "ends.glb", cx);
         assert_eq!(answer(asked, cx).unwrap_err(), "EndedTheEngine");
     }
-    assert_eq!(lines(&desk, "small"), ["assets/ends.glb"]);
+    assert_eq!(lines(&desk, "small"), ["assets/ends.glb"; 2]);
     let asked = ask(window, "hut.glb", cx);
     answer(asked, cx).unwrap();
     let asked = ask(window, "nothing.glb", cx);
     assert!(answer(asked, cx).unwrap_err().contains("NothingToSee"));
-    assert_eq!(lines(&desk, "starts").len(), 2);
+    assert_eq!(lines(&desk, "starts").len(), 3);
+}
+
+/// The driver of the graphics card starts again, and then it is the same once more.
+#[gpui_kit::test]
+fn a_file_that_breaks_the_graphics_card_is_left_alone(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["lost.glb"], cx);
+    for _ in 0..2 {
+        let asked = ask(window, "lost.glb", cx);
+        assert_eq!(answer(asked, cx).unwrap_err(), "EndedTheEngine");
+    }
+    assert_eq!(lines(&desk, "small").len(), 2);
+}
+
+/// The list closes while the engine is busy with a file, and that file ends it. The next one has no part in it.
+#[gpui_kit::test]
+fn the_file_after_one_that_ended_the_engine_is_not_blamed(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["slow-ends.glb", "hut.glb"], cx);
+    let first = ask(window, "slow-ends.glb", cx);
+    wait_for_the_disk("the first file", cx, |_| lines(&desk, "small").len() == 1);
+    drop(first);
+    let second = ask(window, "hut.glb", cx);
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    answer(second, cx).unwrap();
+    let all = lines(&desk, "small");
+    assert_eq!(all, ["assets/slow-ends.glb", "assets/hut.glb"]);
+}
+
+#[gpui_kit::test]
+fn an_engine_that_ended_in_between_blames_no_file(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["hut.glb", "barn.glb"], cx);
+    let asked = ask(window, "hut.glb", cx);
+    answer(asked, cx).unwrap();
+    let first = starts(&desk).remove(0);
+    first.end();
+    wait_for_the_disk("the end of the engine", cx, |_| !first.is_running());
+    let asked = ask(window, "barn.glb", cx);
+    answer(asked, cx).unwrap();
+}
+
+/// A busy computer can be the reason, so the file gets another chance when the project opens again.
+#[gpui_kit::test]
+fn a_file_that_takes_too_long_waits_until_the_project_opens_again(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["never.glb"], cx);
+    let asked = ask(window, "never.glb", cx);
+    wait_for_the_disk("the file", cx, |_| lines(&desk, "small").len() == 1);
+    cx.executor().advance_clock(Duration::from_secs(61));
+    assert_eq!(answer(asked, cx).unwrap_err(), "EndedTheEngine");
+    let asked = ask(window, "never.glb", cx);
+    assert_eq!(answer(asked, cx).unwrap_err(), "EndedTheEngine");
+    assert_eq!(lines(&desk, "small").len(), 1);
+    act(window, "wrensmith::StopTrusting", cx);
+    trust_again(window, cx);
+    let _asked = ask(window, "never.glb", cx);
+    wait_for_the_disk("another try", cx, |_| lines(&desk, "small").len() == 2);
+}
+
+/// What was asked before does not count any more, and pictures come when the person trusts the project again.
+#[gpui_kit::test]
+fn the_end_of_the_trust_ends_the_pictures(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["slow.glb", "hut.glb", "barn.glb"], cx);
+    let drawn = ask(window, "slow.glb", cx);
+    wait_for_the_disk("the file", cx, |_| lines(&desk, "small").len() == 1);
+    // These two are still looked up when the trust ends.
+    let looked_up = ["hut.glb", "barn.glb"].map(|file| ask(window, file, cx));
+    act(window, "wrensmith::StopTrusting", cx);
+    assert_eq!(answer(drawn, cx).unwrap_err(), "NotNow");
+    for asked in looked_up {
+        assert_eq!(answer(asked, cx).unwrap_err(), "NotNow");
+    }
+    let first = starts(&desk).remove(0);
+    wait_for_the_disk("the end of the engine", cx, |_| !first.is_running());
+    assert_eq!(starts(&desk).len(), 1);
+    trust_again(window, cx);
+    let asked = ask(window, "hut.glb", cx);
+    answer(asked, cx).unwrap();
 }
 
 /// Nothing of a project is read before the person trusts it.

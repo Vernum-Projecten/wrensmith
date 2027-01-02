@@ -12,7 +12,7 @@ use wrensmith_link::app::AskError;
 use wrensmith_link::message::{DrawSmallPicture, ReasonCode, Refusal, SmallPicture};
 
 use crate::ENGINE;
-use crate::app_side::{Outcome, Running, is_red, start};
+use crate::app_side::{LONG, Outcome, Running, is_red, start};
 use crate::project::{Project, scene, write_cube};
 
 const SIDE: u32 = 112;
@@ -133,10 +133,8 @@ fn a_file_without_a_picture_says_why() -> Outcome {
     Ok(())
 }
 
-/// A model whose texture is missing shows its shape, and the app hears of every file that belongs to it.
-#[test]
-fn a_model_shows_without_its_texture_and_again_when_it_is_there() -> Outcome {
-    let project = Project::new()?;
+/// Returns a cube with the texture `paint.png` beside it.
+fn painted() -> Outcome<String> {
     // Only a shape that says where its texture lies shows one.
     let mut cube: serde_json::Value = serde_json::from_str(SHAPES)?;
     let parts = cube.as_object_mut().ok_or("a model")?;
@@ -148,7 +146,14 @@ fn a_model_shows_without_its_texture_and_again_when_it_is_there() -> Outcome {
         "materials".into(),
         serde_json::json!([{ "pbrMetallicRoughness": paint }]),
     );
-    project.write("assets/models/painted.gltf", cube.to_string())?;
+    Ok(cube.to_string())
+}
+
+/// A model whose texture is missing shows its shape, and the app hears of every file that belongs to it.
+#[test]
+fn a_model_shows_without_its_texture_and_again_when_it_is_there() -> Outcome {
+    let project = Project::new()?;
+    project.write("assets/models/painted.gltf", painted()?)?;
     let running = start(ENGINE)?;
     running.open(&project)?;
     let file = "assets/models/painted.gltf";
@@ -161,6 +166,40 @@ fn a_model_shows_without_its_texture_and_again_when_it_is_there() -> Outcome {
     // Nothing of the time before comes back.
     let red = draw(&running, file)?;
     let [red, green, blue, _] = red.get_pixel(MIDDLE, MIDDLE).0;
+    assert!(is_red([red, green, blue]), "{red} {green} {blue}");
+    Ok(())
+}
+
+/// Models of one kit often share a texture. Each says so, and none shows the colour from before.
+#[test]
+fn two_models_with_one_texture_both_name_it() -> Outcome {
+    let project = Project::new()?;
+    let paint = |colour| {
+        let picture = RgbImage::from_pixel(4, 4, Rgb(colour));
+        picture.save(project.path("assets/models/paint.png"))
+    };
+    for name in ["one", "two"] {
+        project.write(&format!("assets/models/{name}.gltf"), painted()?)?;
+    }
+    paint([0, 0, 220])?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    // Both wait at once, so the second begins right behind the first.
+    let asked = ["one", "two", "one"].map(|name| {
+        let question = DrawSmallPicture {
+            file: scene(&format!("assets/models/{name}.gltf")),
+            side: SIDE,
+        };
+        running.engine.ask(question, LONG)
+    });
+    for asked in asked {
+        let made = running.explain("a model of the kit", asked.wait())?;
+        let paint = scene("assets/models/paint.png");
+        assert!(made.files.contains(&paint), "{:?}", made.files);
+    }
+    paint([220, 0, 0])?;
+    let two = draw(&running, "assets/models/two.gltf")?;
+    let [red, green, blue, _] = two.get_pixel(MIDDLE, MIDDLE).0;
     assert!(is_red([red, green, blue]), "{red} {green} {blue}");
     Ok(())
 }

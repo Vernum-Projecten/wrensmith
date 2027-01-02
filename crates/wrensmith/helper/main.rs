@@ -106,7 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 reply.give(Loaded::new(false));
             }
             FromApp::Asked(Asked::DrawSmallPicture(question, reply)) => {
-                draw_small(&program, question, reply)?;
+                draw_small(&link, &program, question, reply)?;
             }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
@@ -141,15 +141,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Draws a red square. A file with `ends` in its name ends this process, one with `nothing` shows nothing, and one with
+/// Draws a red square. A file with `slow` in its name first waits for the file `goes-on`, one with `ends` ends this
+/// process, one with `lost` says before that the graphics card is gone, one with `nothing` shows nothing, and one with
 /// `never` gets no answer. The list `small` has each file that the app asked for.
 fn draw_small(
+    link: &Link,
     program: &Path,
     question: DrawSmallPicture,
     reply: Reply<DrawSmallPicture>,
 ) -> Result<(), Box<dyn Error>> {
     let file = question.file.as_str();
     add_line(program, "small", file)?;
+    if file.contains("slow") {
+        wait(&program.with_file_name("goes-on"));
+    }
+    if file.contains("never") {
+        thread::sleep(LONG);
+    }
+    if file.contains("lost") {
+        end_with(link, lost())?;
+    }
     if file.contains("ends") {
         crash();
     }

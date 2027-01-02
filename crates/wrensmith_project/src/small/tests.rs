@@ -8,7 +8,7 @@ use tempfile::TempDir;
 use wrensmith_place::ProjectRoot;
 
 use super::{Small, SmallPictures};
-use crate::folders::{Build, Folders};
+use crate::{Build, Folders};
 
 const HUT: (&str, u32) = ("assets/hut.glb", 112);
 
@@ -51,6 +51,15 @@ fn a_picture_is_there_until_its_file_or_its_texture_changes() {
             .unwrap()
     );
     assert_eq!(find(), Some(ended));
+    fs::write(root.folder().join("assets/wood.png"), "better wood").unwrap();
+    assert_eq!(
+        find(),
+        None,
+        "its texture is another one, so it can work now"
+    );
+    let late = Small::TookTooLong { run: 7 };
+    assert!(small.keep(&root, HUT, &files[..1], later(), &late).unwrap());
+    assert_eq!(find(), Some(late));
 }
 
 /// Nobody knows which content the engine read then.

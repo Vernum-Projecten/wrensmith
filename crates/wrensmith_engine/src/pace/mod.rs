@@ -29,6 +29,7 @@ use crate::picture::Outlook;
 use crate::questions::Questions;
 use crate::scene::{Files, Problems};
 use crate::select::{self, Selected};
+#[cfg(feature = "own")]
 use crate::small::SmallPictures;
 use crate::start::CardWatch;
 use crate::{input, picture, questions, scene, show, view};
@@ -116,8 +117,9 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             told_late = is_late;
         }
         let world = app.world();
-        let draws_small = world.resource::<SmallPictures>().is_busy();
-        let busy = moves || draws_small || world.resource::<Questions>().is_busy();
+        let busy = moves || world.resource::<Questions>().is_busy();
+        #[cfg(feature = "own")]
+        let busy = busy || world.resource::<SmallPictures>().is_busy();
         if let Some(still) = &mut still
             && still.note(app.world(), busy, heard, outlook)
         {

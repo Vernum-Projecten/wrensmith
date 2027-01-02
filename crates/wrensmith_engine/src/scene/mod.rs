@@ -38,9 +38,14 @@ pub(crate) use copy::{
     in_view, put_back, read_values, show,
 };
 pub(crate) use explain::refuse_project;
-pub(crate) use files::{ASSETS, Files};
+#[cfg(feature = "own")]
+pub(crate) use files::ASSETS;
+pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
-pub(crate) use problems::{Problems, explain as explain_file, file_of, tell_about_the_folder};
+#[cfg(feature = "own")]
+pub(crate) use problems::explain as explain_file;
+pub(crate) use problems::{Problems, file_of, tell_about_the_folder};
+#[cfg(feature = "own")]
 pub(crate) use shapes::leave_out_missing;
 pub(crate) use shown::ShownScene;
 #[cfg(test)]

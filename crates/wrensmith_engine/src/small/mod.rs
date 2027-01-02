@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Small pictures of the models and pictures of a project, for a list of files (ADR 0059).
+//! Small pictures of the models and pictures of a project, for a list of files (ADR 0061).
 //!
 //! The app starts an engine of its own for them, without a view. A model that takes too much memory or breaks the graphics
 //! card ends only that one, and the view of the person never waits. So what is drawn here has the world for itself.
@@ -14,9 +14,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use bevy::app::{App, Last, Plugin};
-use bevy::asset::{
-    AssetPath, AssetServer, LoadState, RecursiveDependencyLoadState, UntypedAssetId, UntypedHandle,
-};
+use bevy::asset::{AssetPath, AssetServer, LoadState, RecursiveDependencyLoadState, UntypedHandle};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::gltf::Gltf;
@@ -50,8 +48,9 @@ impl Plugin for SmallPlugin {
 pub(crate) struct SmallPictures {
     waiting: VecDeque<Wanted>,
     now: Option<Work>,
-    /// The file before. Bevy gives the same content for the same path until it let go of it.
-    before: Option<UntypedAssetId>,
+    /// The files of the one before. Bevy gives the same content for the same path until it let go of it, also when the
+    /// file has another one now.
+    before: Vec<AssetPath<'static>>,
 }
 
 impl SmallPictures {
@@ -142,11 +141,11 @@ fn next(world: &mut World) -> Option<Work> {
     if all.waiting.is_empty() {
         return None;
     }
-    if let Some(before) = all.before
-        && world
-            .resource::<AssetServer>()
-            .get_load_states(before)
-            .is_some()
+    let server = world.resource::<AssetServer>();
+    let before = &world.resource::<SmallPictures>().before;
+    if before
+        .iter()
+        .any(|file| !server.get_path_ids(file).is_empty())
     {
         return None;
     }
@@ -229,16 +228,20 @@ fn end(world: &mut World, work: Work, made: Result<Vec<u8>, Refusal>) {
     if let Stage::Draws(model) = stage {
         model.remove(world);
     }
+    drop(file);
     let heard = world.resource::<Files>().loading().heard();
-    world.resource_mut::<SmallPictures>().before = Some(file.id());
+    let files: Vec<PathInProject> = heard
+        .into_iter()
+        .filter_map(|name| name.try_into().ok())
+        .collect();
+    let server = scene::files_now(world);
+    let paths = files.iter().filter_map(in_assets);
+    world.resource_mut::<SmallPictures>().before = paths.map(|path| server.whole(path)).collect();
     match made {
         Ok(png) => {
             let mut picture = SmallPicture::default();
             picture.png = png.into();
-            picture.files = heard
-                .into_iter()
-                .filter_map(|name| name.try_into().ok())
-                .collect();
+            picture.files = files;
             wanted.reply.give(picture);
         }
         Err(refusal) => wanted.reply.refuse(refusal),

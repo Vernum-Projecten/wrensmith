@@ -1,18 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Small pictures of the files of a project, for the lists in which a person looks for one (ADR 0059).
+//! Small pictures of the files of a project, for the lists in which a person looks for one (ADR 0061).
 //!
 //! A second engine draws them, one after the other. A model that is too large or breaks the graphics card ends only that
 //! one, and the view of the scene goes on. It starts with the first picture that nobody kept, and ends when nobody wanted
 //! one for a while.
 
-use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use async_channel::{Receiver, Sender};
-use futures_lite::future;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Context, FutureExt as _, RenderImage, Task,
     WeakEntity,
@@ -20,7 +19,7 @@ use gpui_kit::{
 use image::{Frame, ImageFormat};
 use wrensmith_link::app::{AskError, Engine as Link, News};
 use wrensmith_link::message::{
-    DrawSmallPicture, End, Event, OpenProject, PathInProject, ProjectFolder, ReasonCode, Refusal,
+    DrawSmallPicture, End, OpenProject, PathInProject, ProjectFolder, Refusal,
 };
 use wrensmith_project::small::{Small, SmallPictures};
 
@@ -49,13 +48,17 @@ const LARGE: u64 = 64 * 1024 * 1024;
 /// After so many starts in a row that came to nothing, there are no more pictures until the project opens again.
 const MOST_FAILED: u8 = 2;
 
+/// After so many engines in a row that ended over a file, that file is not tried again.
+const MOST_ENDS: u8 = 2;
+
 /// Why a file has no small picture.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum NoPicture {
     /// Nothing is wrong with the file. There can be one later.
     NotNow,
     Because(Problem),
-    /// It ended the engine, which does not try it again until the file changes.
+    /// It ended the engine, or took too long. It is not tried again until the file changes, and after a long wait also
+    /// when the project opens again.
     EndedTheEngine,
 }
 
@@ -75,12 +78,28 @@ pub fn small_picture(
 }
 
 /// What draws the pictures of one project.
-#[derive(Default)]
 pub(super) struct Painter {
+    /// What tells the time in which this project is open from others. What was asked before the trust ended does not
+    /// count after it.
+    run: u128,
     wants: Option<Sender<Wanted>>,
     failed: u8,
     /// Dropping it ends the engine.
     work: Option<Task<()>>,
+}
+
+impl Default for Painter {
+    fn default() -> Self {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let now = now.unwrap_or_default().as_nanos();
+        Self {
+            run: now.saturating_add(LAST.fetch_add(1, Ordering::Relaxed).into()),
+            wants: None,
+            failed: 0,
+            work: None,
+        }
+    }
 }
 
 struct Wanted {
@@ -91,7 +110,8 @@ struct Wanted {
 }
 
 impl Engine {
-    /// Returns a small picture of a model or a picture of the project. Dropping the task calls it off.
+    /// Returns a small picture of a model or a picture of the project. Dropping the task calls it off, unless it is
+    /// drawn already. Then it is kept for the next time.
     pub(crate) fn small_picture(
         &self,
         file: PathInProject,
@@ -103,6 +123,7 @@ impl Engine {
         };
         let looking = game.folder(cx);
         let kept = SmallPictures::new(&folders);
+        let run = self.painter.run;
         cx.spawn(async move |this, cx| {
             let folder = looking.await.map_err(|_why| NoPicture::NotNow)?;
             let found = {
@@ -114,15 +135,22 @@ impl Engine {
             let png = match found.await {
                 Some(Small::Picture(png)) => png,
                 Some(Small::EndedTheEngine) => return Err(NoPicture::EndedTheEngine),
-                None => {
+                Some(Small::TookTooLong { run: at }) if at == run => {
+                    return Err(NoPicture::EndedTheEngine);
+                }
+                _ => {
                     let (gives, answer) = async_channel::bounded(1);
                     let wanted = Wanted {
                         file,
                         folder,
                         gives,
                     };
-                    let asked = this.update(cx, |this, cx| this.paint(wanted, cx));
-                    asked.map_err(|_closed| NoPicture::NotNow)?;
+                    let asked = this.update(cx, |this, cx| {
+                        // The trust can have ended meanwhile.
+                        let is_same = this.painter.run == run;
+                        is_same.then(|| this.paint(wanted, cx))
+                    });
+                    asked.ok().flatten().ok_or(NoPicture::NotNow)?;
                     answer.recv().await.unwrap_or(Err(NoPicture::NotNow))?
                 }
             };
@@ -171,8 +199,8 @@ struct Hand {
     link: Arc<Link>,
     /// The project that is open in it.
     folder: ProjectFolder,
-    /// Ends with the engine, and returns what it said last.
-    listens: Task<Option<Problem>>,
+    /// Ends with the engine.
+    listens: Task<()>,
     /// Dropping it ends the process.
     _process: Process,
 }
@@ -218,6 +246,9 @@ async fn work(this: &WeakEntity<Engine>, wants: Receiver<Wanted>, cx: &mut Async
 }
 
 /// Makes the picture, and keeps what came of it.
+///
+/// A file is blamed only when two engines in a row ended over it. The second one is new, so it ends over nothing that was
+/// before, such as another model or the driver of the graphics card that started again.
 async fn make(
     this: &WeakEntity<Engine>,
     wanted: &Wanted,
@@ -228,84 +259,76 @@ async fn make(
     if !can_paint.unwrap_or(false) {
         return Err(NoPicture::NotNow);
     }
-    if hand
-        .as_ref()
-        .is_none_or(|hand| hand.folder != wanted.folder)
-    {
-        *hand = None;
-        *hand = start(this, wanted.folder.clone(), cx).await;
-    }
-    let Some(own) = hand.as_ref() else {
-        fail(this, cx);
-        return Err(NoPicture::NotNow);
-    };
-    let asked = SystemTime::now();
-    let question = DrawSmallPicture {
-        file: wanted.file.clone(),
-        side: SIDE,
-    };
-    let answer = own.link.ask(question, LONGEST);
-    let answer = {
-        let called_off = pin!(async {
-            wanted.gives.closed().await;
-            None
-        });
-        future::or(async { Some(answer.await) }, called_off).await
-    };
-    match answer {
-        None => Err(NoPicture::NotNow),
-        Some(Ok(picture)) => {
-            drop(this.update(cx, |this, _| this.painter.failed = 0));
-            let png = picture.png.into_bytes();
-            let files = picture.files;
-            if keep(wanted, files, asked, Small::Picture(png.clone()), cx).await {
+    let clock = cx.background_executor().clone();
+    let mut asked = SystemTime::now();
+    for _ in 0..MOST_ENDS {
+        // The one before ended, and nobody waits for a second try.
+        if wanted.gives.is_closed() {
+            return Err(NoPicture::NotNow);
+        }
+        if hand.as_ref().is_none_or(|hand| !hand.can_draw_for(wanted)) {
+            *hand = None;
+            *hand = start(this, wanted.folder.clone(), cx).await;
+        }
+        let Some(own) = hand.as_ref() else {
+            fail(this, cx);
+            return Err(NoPicture::NotNow);
+        };
+        asked = SystemTime::now();
+        let question = DrawSmallPicture {
+            file: wanted.file.clone(),
+            side: SIDE,
+        };
+        // It is drawn to the end, also when nobody waits for it any more. The next one would wait for it in any case,
+        // and would look like the one that ended the engine. The link only has to wait longer than the clock here.
+        let answer = own.link.ask(question, LONGEST.saturating_mul(2));
+        match answer.with_timeout(LONGEST, &clock).await {
+            Ok(Ok(picture)) => {
+                drop(this.update(cx, |this, _| this.painter.failed = 0));
+                let png = picture.png.into_bytes();
+                let files = picture.files;
+                if keep(wanted, files, asked, Small::Picture(png.clone()), cx).await {
+                    *hand = None;
+                }
+                return Ok(png);
+            }
+            Ok(Err(AskError::Refused(Refusal::NoPicture { problem, reason }))) => {
+                return Err(NoPicture::Because(Problem {
+                    file: Some(wanted.file.clone()),
+                    text: problem,
+                    reason,
+                }));
+            }
+            Ok(Err(AskError::Gone)) => {
+                tracing::warn!("the engine for small pictures ended over a file");
                 *hand = None;
             }
-            Ok(png)
-        }
-        Some(Err(AskError::Refused(Refusal::NoPicture { problem, reason }))) => {
-            Err(NoPicture::Because(Problem {
-                file: Some(wanted.file.clone()),
-                text: problem,
-                reason,
-            }))
-        }
-        Some(Err(AskError::Gone)) => {
-            let last = match hand.take() {
-                Some(hand) => hand.last_words().await,
-                None => None,
-            };
-            if last.is_some_and(|why| is_of_the_computer(&why)) {
-                fail(this, cx);
+            Err(_) | Ok(Err(AskError::TimedOut)) => {
+                tracing::warn!("a small picture took too long");
+                *hand = None;
+                let run = this.read_with(cx, |this, _| this.painter.run);
+                let run = run.map_err(|_closed| NoPicture::NotNow)?;
+                let files = vec![wanted.file.clone()];
+                keep(wanted, files, asked, Small::TookTooLong { run }, cx).await;
+                return Err(NoPicture::EndedTheEngine);
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "no small picture came");
+                *hand = None;
                 return Err(NoPicture::NotNow);
             }
-            ended_by(wanted, asked, cx).await
-        }
-        Some(Err(AskError::TimedOut)) => {
-            *hand = None;
-            ended_by(wanted, asked, cx).await
-        }
-        Some(Err(error)) => {
-            tracing::warn!(%error, "no small picture came");
-            *hand = None;
-            Err(NoPicture::NotNow)
         }
     }
+    let files = vec![wanted.file.clone()];
+    keep(wanted, files, asked, Small::EndedTheEngine, cx).await;
+    Err(NoPicture::EndedTheEngine)
 }
 
 impl Hand {
-    async fn last_words(mut self) -> Option<Problem> {
-        std::mem::replace(&mut self.listens, Task::ready(None)).await
+    /// Whether it still lives and has the project of this file open.
+    fn can_draw_for(&self, wanted: &Wanted) -> bool {
+        self.folder == wanted.folder && !self.listens.is_ready()
     }
-}
-
-/// Whether the graphics card or the system ended the engine, which is the fault of no file.
-fn is_of_the_computer(why: &Problem) -> bool {
-    let code = why.reason.as_ref().map(|reason| reason.code);
-    matches!(
-        code,
-        Some(ReasonCode::GraphicsLost | ReasonCode::GraphicsNotOpened | ReasonCode::SystemRefused)
-    )
 }
 
 fn fail(this: &WeakEntity<Engine>, cx: &mut AsyncApp) {
@@ -313,20 +336,6 @@ fn fail(this: &WeakEntity<Engine>, cx: &mut AsyncApp) {
     drop(this.update(cx, |this, _| {
         this.painter.failed = this.painter.failed.saturating_add(1);
     }));
-}
-
-/// Remembers that this file ended the engine, so that it does not do so again each time.
-async fn ended_by(wanted: &Wanted, asked: SystemTime, cx: &AsyncApp) -> Result<Vec<u8>, NoPicture> {
-    tracing::warn!("a file ended the engine for small pictures");
-    keep(
-        wanted,
-        vec![wanted.file.clone()],
-        asked,
-        Small::EndedTheEngine,
-        cx,
-    )
-    .await;
-    Err(NoPicture::EndedTheEngine)
 }
 
 /// Keeps what came of a file. Returns whether the file is a large one.
@@ -376,18 +385,13 @@ async fn start(
         }
     };
     let own = Arc::clone(&link);
+    // The app stops listening to an engine whose news nobody takes.
     let listens = cx.background_spawn(async move {
-        let mut last = None;
         while let Some(news) = own.next_news().await {
-            match news {
-                News::Event(Event::Problem {
-                    file, text, reason, ..
-                }) => last = Some(Problem { file, text, reason }),
-                News::Gone { .. } => break,
-                _ => {}
+            if matches!(news, News::Gone { .. }) {
+                return;
             }
         }
-        last
     });
     let question = OpenProject {
         folder: folder.clone(),
