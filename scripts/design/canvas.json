@@ -2244,6 +2244,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "ViewBeforeBuildV2.dc.html": {
+   "x": 48720,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.30 The first build, with the scene already there",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "GameViewStatesV2.dc.html": {
+   "x": 50400,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.31 Your own game in the 3D view, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2469,7 +2489,9 @@
   "ComponentRemoveV2.dc.html",
   "BringInV2.dc.html",
   "BringInStatesV2.dc.html",
-  "AssetChangeStatesV2.dc.html"
+  "AssetChangeStatesV2.dc.html",
+  "ViewBeforeBuildV2.dc.html",
+  "GameViewStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2485,7 +2507,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 48640,
+   "maxW": 52000,
    "page": "updated"
   },
   "t2u": {

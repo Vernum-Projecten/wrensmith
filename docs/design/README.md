@@ -368,6 +368,16 @@ A card while the graphics card gets ready, which on Windows can happen at each s
 
 ![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
 
+### Your own game in the 3D view
+
+The view runs the code of your game, so your own components and add-ons show in it. Until the first build is ready you see the scene with what Bevy brings, and you can work in it. A line at the bottom says what is missing and why. In the inspector a component of your code has the values of the file until then. Requirements: SCN-1, SCN-8.
+
+![The first build screen: the island with a line that says that your own code comes after the build, and components of the game without fields in the inspector](view-before-build.jpg)
+
+When the code has an error, the last picture stays. When the game stops or does not answer, the scene goes on without it, and nothing of your work is lost. A line that asks nothing of you is grey, and one that does is yellow.
+
+![Your own game in the 3D view, every state in the dark and the light: the first build, the finished game, an error in the code, a game that stopped, one that does not answer, a project without trust, a component of the game before and after the build, a thing that the game moves, and a game that needs one more line](game-view-states.jpg)
+
 ## Make things for the game
 
 ### Material
