@@ -2264,6 +2264,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "OwnCodeStatesV2.dc.html": {
+   "x": 52080,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.32 Your own code in the editor: the offer and the components",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "ListStatesV2.dc.html": {
+   "x": 42000,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.26 Lists of values in the inspector",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2491,7 +2511,9 @@
   "BringInStatesV2.dc.html",
   "AssetChangeStatesV2.dc.html",
   "ViewBeforeBuildV2.dc.html",
-  "GameViewStatesV2.dc.html"
+  "GameViewStatesV2.dc.html",
+  "OwnCodeStatesV2.dc.html",
+  "ListStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2507,7 +2529,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 52000,
+   "maxW": 53680,
    "page": "updated"
   },
   "t2u": {
@@ -2515,7 +2537,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 41920,
+   "maxW": 43600,
    "page": "updated"
   },
   "t3u": {

@@ -202,6 +202,10 @@ A right-click on the title of a component has "Remove". When it has to stay, "Re
 
 ![Take a component off a thing, in the dark and the light: the menu on a title, a component that another one needs, one from another scene, a locked thing, several things, the palette, and the smallest window with text at 200%](component-remove.jpg)
 
+A list has a row for each entry, and a button below it adds one. A row with one or two values has its fields in the row. One with more shows them in short and opens below itself. Rows move by dragging, or with `Alt` and the arrows. Requirements: SCN-37.
+
+![Lists of values in the dark and the light: shadows with an open and with closed rows, an empty list, colours that flow, a row that moves with the keyboard, and layers with numbers](list-states.jpg)
+
 ### Every kind of value
 
 The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
@@ -377,6 +381,10 @@ The view runs the code of your game, so your own components and add-ons show in 
 When the code has an error, the last picture stays. When the game stops or does not answer, the scene goes on without it, and nothing of your work is lost. A line that asks nothing of you is grey, and one that does is yellow.
 
 ![Your own game in the 3D view, every state in the dark and the light: the first build, the finished game, an error in the code, a game that stopped, one that does not answer, a project without trust, a component of the game before and after the build, a thing that the game moves, and a game that needs one more line](game-view-states.jpg)
+
+A game that somebody has already gets the offer once. One question has the change in both files and the plugins that draw. Nothing changes before a yes.
+
+![Your own code in the editor, in the dark and the light: the offer with both files, a game whose start was not found, the components of the game in Add component, before a build and with an error, a picture that the game cannot show, and two versions in one game](own-code-states.jpg)
 
 ## Make things for the game
 
