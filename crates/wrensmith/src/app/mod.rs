@@ -219,7 +219,7 @@ pub fn start(cx: &mut App) {
         if open.all(|window| window::single::is_one(window.window_id(), cx)) {
             process::quit(cx);
         } else {
-            messages::look_for_a_window(cx);
+            messages::look_for_a_place(cx);
             opening::look_for_a_window(cx);
         }
     })

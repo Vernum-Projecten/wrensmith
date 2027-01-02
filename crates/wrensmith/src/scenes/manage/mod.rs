@@ -23,8 +23,8 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{
-    Action, App, AsyncWindowContext, Entity, FutureExt as _, InteractiveElement, SharedString,
-    Window, actions,
+    Action, App, AsyncWindowContext, Entity, FutureExt as _, Global, InteractiveElement,
+    SharedString, Window, actions,
 };
 use wrensmith_desk::{DeskError, Project as Desk, SceneUses, Unsaved};
 use wrensmith_desktop::DeletedForGood;
@@ -578,6 +578,10 @@ async fn desk(project: &Entity<Project>, cx: &mut AsyncWindowContext) -> Option<
                 offers: Vec::new(),
                 on_close: None,
             };
+            // It is about the folder, and no longer true when something works again.
+            if cx.has_global::<LastFailure>() {
+                cx.remove_global::<LastFailure>();
+            }
             messages::show(message, cx);
         })
         .ok()?;
@@ -660,6 +664,11 @@ fn reason(error: &DeskError) -> SharedString {
     }
 }
 
+/// The scene that the last failure was about.
+struct LastFailure(PathInProject);
+
+impl Global for LastFailure {}
+
 fn failed(title: Text, scene: &PathInProject, why: SharedString, cx: &mut AsyncWindowContext) {
     tell(NotificationType::Error, title, scene, why, cx);
 }
@@ -682,6 +691,15 @@ fn show(
     what: SharedString,
     cx: &mut App,
 ) {
+    if matches!(kind, NotificationType::Error) {
+        cx.set_global(LastFailure(scene.clone()));
+    } else if messages::has_failure(Topic::SceneFile, cx)
+        && let Some(LastFailure(other)) = cx.try_global()
+        && other != scene
+    {
+        // That one file went to the trash matters less than that another one did not, until the person closes that.
+        return;
+    }
     let name = name_of(scene);
     let message = Message {
         topic: Topic::SceneFile,
@@ -698,8 +716,41 @@ fn show(
 mod tests {
     use std::fs;
 
+    use gpui_kit::TestAppContext;
+
     use super::*;
+    use crate::MainWindow;
+    use crate::messages::tests::{click, settle, words_of};
     use crate::scenes::open::tests::{game, marked, path};
+
+    /// The question about the second file can close before the trash answers.
+    #[gpui_kit::test]
+    fn good_news_takes_no_place_of_a_failure_about_another_scene(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let say = |is_failure: bool, name: &str, cx: &mut TestAppContext| {
+            let (kind, title) = if is_failure {
+                let title = Text::new("scene_file.delete.failed");
+                (NotificationType::Error, title)
+            } else {
+                (NotificationType::Info, trash_words().0)
+            };
+            cx.update(|cx| show(kind, title, &path(name), "why".into(), cx));
+            settle(cx);
+            words_of(window, cx)[0].clone()
+        };
+        let failure = say(true, "a.bsn", cx);
+        assert!(failure.contains("a.bsn"), "{failure}");
+        assert_eq!(say(false, "b.bsn", cx), failure);
+        let worked = say(false, "a.bsn", cx);
+        assert!(worked != failure && worked.contains("a.bsn"), "{worked}");
+        say(true, "a.bsn", cx);
+        click("close-message", window, cx);
+        assert!(say(false, "b.bsn", cx).contains("b.bsn"));
+    }
 
     /// Another project can stand in the place of this one, with a scene of the same name.
     #[test]

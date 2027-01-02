@@ -358,9 +358,7 @@ impl Rows {
 
     fn filter(&mut self) {
         let query = self.query.to_lowercase();
-        let fits = |row: &Row| {
-            row.name.to_lowercase().contains(&query) || row.place.to_lowercase().contains(&query)
-        };
+        let fits = |row: &Row| words::finds(&query, &row.name, &row.place);
         let all = self.all.iter().enumerate();
         self.shown = all
             .filter(|(_, row)| fits(row))

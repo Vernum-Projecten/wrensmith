@@ -88,7 +88,9 @@ struct SceneTree {
     /// Why the last change did not work, or what came out of it in another way.
     says: Option<SharedString>,
     reading: Option<Task<()>>,
-    _changes: [Subscription; 7],
+    /// What stands here when a scene has a tab and the app does not have it.
+    why_no_scene: Option<Text>,
+    _changes: [Subscription; 8],
 }
 
 impl SceneTree {
@@ -124,6 +126,7 @@ impl SceneTree {
                             this.tree.focus_handle(cx).focus(window, cx);
                         }
                     }),
+                    cx.observe(project, |this, _, cx| this.look_for_a_reason(cx)),
                     cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                     cx.subscribe_in(&engine, window, |this, _, wants: &Wants, window, cx| {
                         match wants {
@@ -170,13 +173,22 @@ impl SceneTree {
                 drop: None,
                 says: None,
                 reading: None,
+                why_no_scene: None,
             };
         this.look(window, cx);
         this
     }
 
+    fn look_for_a_reason(&mut self, cx: &mut Context<Self>) {
+        let why = self.project.read(cx).why_no_scene(cx);
+        if std::mem::replace(&mut self.why_no_scene, why) != why {
+            cx.notify();
+        }
+    }
+
     /// Takes over what is new about the scene in front and about what is chosen.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_for_a_reason(cx);
         let engine = self.engine.read(cx);
         let scenes = self.scenes.read(cx);
         let revision = |scene: &PathInProject| match scenes.get(scene) {
@@ -508,9 +520,9 @@ impl Render for SceneTree {
             .bg(cx.theme().sidebar)
             .key_context(KEY_CONTEXT);
         if self.scene.is_none() {
-            return panel
-                .p_3()
-                .child(muted("no-scene", Text::new("scene_tree.no_scene"), cx));
+            let why = self.why_no_scene;
+            let words = why.unwrap_or(Text::new("scene_tree.no_scene"));
+            return panel.p_3().child(muted("no-scene", words, cx));
         }
         let rows = tree(&self.tree, {
             let this = this.clone();

@@ -156,7 +156,7 @@ impl Desk {
 
     /// Returns a folder of the person, where new projects go too.
     pub(crate) fn games(&self) -> PathBuf {
-        self.home().join("games")
+        self.home().join("WrensmithProjects")
     }
 
     /// Returns the folders of the app.

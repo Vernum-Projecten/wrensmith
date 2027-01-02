@@ -91,7 +91,9 @@ Enter or Space, before it was there for half a second. Escape and what you type 
 in one place for the whole app (`window/questions.rs`), so a new question needs nothing for it.
 
 What the app itself has to say stands in one card at the bottom end of the main window. At the
-top it would cover the buttons of a page. It never takes the focus and never goes away by itself. While the app asks about unsaved work, the card waits, because it would cover the buttons that keep the work.
+top it would cover the buttons of a page. It never takes the focus and never goes away by itself. While a
+dialog is open in the window, the card goes to another window of the app, or waits until the dialog is gone. In a small
+window it would cover the buttons. So a dialog that stays open after something went wrong says that itself.
 
 - **One at a time.** The most important one comes first: a choice that was not saved, then a
   part that stopped, then the settings file, then the start, then an earlier crash. The card says how many follow.
@@ -772,7 +774,9 @@ from it. When the name has no letter and no digit, a field for the name of the f
 stand there, with a tooltip.
 
 - The list has the project that you opened last on top, and it is chosen, so Enter opens it. The
-  search field has the focus. A project that is open says so, or shows how far its build is.
+  search field has the focus. A project that is open says so, or shows how far its build is. The search looks at
+  the name and the folder, here and in the menu of the projects. Most projects are in `WrensmithProjects`, so that
+  name finds nothing by itself.
 - A missing project stays in the list and says whether its folder is gone or its disk is not
   connected. "…" has "Remove from the list", which touches no file of the project.
 - File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The Dock and the jump
@@ -803,7 +807,11 @@ stand there, with a tooltip.
 A folder inside your home folder is written with `~` on macOS and Linux. On Windows the
 whole path stands there, as in VS Code. You can type `~` on each system.
 
-**A new project** finds a free name by itself, so Enter is enough. What is wrong with a name or folder
+**A new project** goes into `WrensmithProjects` in your home folder, on all three systems. After you made one in
+another folder, the next one goes there. A project that you only open changes nothing. "Documents" is no good place,
+because iCloud and OneDrive often copy it, and a build is many gigabytes. The app makes the folder with the project.
+
+It finds a free name by itself, so Enter is enough. What is wrong with a name or folder
 stands below its own field while you type. The name is selected, so typing replaces it, and Escape
 leaves the page. You trust what you just made, so no question follows.
 

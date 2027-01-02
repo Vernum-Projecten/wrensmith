@@ -47,6 +47,7 @@ struct Answer {
 impl Inspector {
     /// Looks at what is selected, and asks when that is new or has changed.
     pub(super) fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_for_a_reason(cx);
         let engine = self.project.read(cx).engine().read(cx);
         let scenes = engine.scenes().read(cx);
         self.turns
@@ -95,6 +96,13 @@ impl Inspector {
                 None => this.show_nothing(Shows::NothingSelected, cx),
             }));
         }));
+    }
+
+    pub(super) fn look_for_a_reason(&mut self, cx: &mut Context<Self>) {
+        let why = self.project.read(cx).why_no_scene(cx);
+        if std::mem::replace(&mut self.why_no_scene, why) != why {
+            cx.notify();
+        }
     }
 
     fn show_nothing(&mut self, shows: Shows, cx: &mut Context<Self>) {

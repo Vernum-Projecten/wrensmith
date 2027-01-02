@@ -99,8 +99,6 @@ struct Board {
     open: BTreeMap<Topic, Rc<Message>>,
     /// The message that is there now, and its window.
     shown: Option<Shown>,
-    /// The window in which the app asks about unsaved work.
-    asks: Option<WindowId>,
 }
 
 /// The message that a person sees.
@@ -192,6 +190,13 @@ pub(crate) fn show(message: Message, cx: &mut App) {
     cx.defer(refresh);
 }
 
+/// Whether a failure about this topic is there that nobody closed.
+pub(crate) fn has_failure(topic: Topic, cx: &App) -> bool {
+    let board = cx.try_global::<Board>();
+    let message = board.and_then(|board| board.open.get(&topic));
+    message.is_some_and(|message| matches!(message.kind, NotificationType::Error))
+}
+
 /// Takes away a message that is no longer true.
 pub(crate) fn withdraw(topic: Topic, cx: &mut App) {
     if cx.default_global::<Board>().open.remove(&topic).is_some() {
@@ -199,15 +204,8 @@ pub(crate) fn withdraw(topic: Topic, cx: &mut App) {
     }
 }
 
-/// Lets the messages wait while this window asks about unsaved work, or not any more. In a small window a card would cover
-/// the buttons that keep the work.
-pub(crate) fn wait_for_the_question(asks: Option<WindowId>, cx: &mut App) {
-    cx.default_global::<Board>().asks = asks;
-    cx.defer(refresh);
-}
-
-/// Moves the message to another window when its own one closed.
-pub(crate) fn look_for_a_window(cx: &mut App) {
+/// Looks again where a message can stand, after a window closed or a dialog came or went.
+pub(crate) fn look_for_a_place(cx: &mut App) {
     if cx.has_global::<Board>() {
         cx.defer(refresh);
     }
@@ -284,16 +282,37 @@ fn refresh(cx: &mut App) {
     board
         .places
         .retain(|place| open.contains(&place.window.window_id()));
-    let Some(place) = board.places.last() else {
+    let first = board.open.values().next();
+    let shown = board.shown.as_ref();
+    let shown = shown.filter(|shown| first.is_some_and(|first| Rc::ptr_eq(first, &shown.message)));
+    let now_in = shown.map(|shown| shown.window);
+    let windows = board.places.iter();
+    let windows: Vec<_> = windows
+        .map(|place| (place.window, place.beside.is_some()))
+        .collect();
+    // In a small window a card would cover the buttons of a dialog, so it goes to a window without one, or waits until the
+    // dialog is gone. What went wrong in a dialog that stays open is said in that dialog.
+    let mut is_free = |(window, is_beside): &(AnyWindowHandle, bool)| {
+        let has_dialog = window.update(cx, |_, window, cx| window.has_active_dialog(cx));
+        *is_beside || !has_dialog.unwrap_or(false)
+    };
+    // One that a person reads stays where it is, because a click for its button can be on its way.
+    let now_in = now_in.and_then(|now_in| {
+        let at = windows.iter().position(|it| it.0.window_id() == now_in)?;
+        windows.get(at).is_some_and(&mut is_free).then_some(at)
+    });
+    let free = now_in.or_else(|| windows.iter().rposition(is_free));
+    let waits = free.is_none();
+    let board = cx.default_global::<Board>();
+    let place = free.and_then(|at| board.places.get(at));
+    let Some(place) = place.or(board.places.last()) else {
         return;
     };
     let (window, id) = (place.window, place.window.window_id());
     let card = place.card.clone();
     let (work, home) = (place.work.clone(), place.home.clone());
     let is_beside = place.beside.is_some();
-    // A window that closed took its question with it.
-    let is_asked = board.asks.is_some_and(|asks| open.contains(&asks));
-    let first = board.open.values().next().filter(|_| !is_asked).cloned();
+    let first = board.open.values().next().filter(|_| !waits).cloned();
     let before = board.shown.take();
     let is_same = |before: &Shown, first: &Rc<Message>| {
         before.window == id && Rc::ptr_eq(&before.message, first)

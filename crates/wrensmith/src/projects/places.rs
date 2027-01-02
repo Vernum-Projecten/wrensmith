@@ -204,6 +204,7 @@ mod tests {
             name: Foreign::default(),
             package: Foreign::default(),
             opened: None,
+            is_made_here: false,
         }
     }
 

@@ -11,6 +11,26 @@ use wrensmith_project::Foreign;
 use crate::language::Text;
 use crate::moments::Words;
 
+/// The folder in the home folder that new projects go into.
+///
+/// It is not in "Documents", because the cloud of the system often copies that one, and a build is very large.
+pub(crate) const OWN_FOLDER: &str = "WrensmithProjects";
+
+/// Whether a search in small letters finds a project by its name or its folder.
+///
+/// Most projects are in [`OWN_FOLDER`], so its name counts only in a path that somebody types.
+pub(crate) fn finds(query: &str, name: &str, folder: &str) -> bool {
+    let separators = ['/', MAIN_SEPARATOR];
+    let (folder, own) = (folder.to_lowercase(), OWN_FOLDER.to_lowercase());
+    let in_folder = if query.contains(separators) {
+        folder.contains(query)
+    } else {
+        let mut parts = folder.split(separators);
+        parts.any(|part| part != own && part.contains(query))
+    };
+    name.to_lowercase().contains(query) || in_folder
+}
+
 /// Writes a folder for the screen, with `~` for the home folder on macOS and Linux.
 ///
 /// On Windows it is the whole path, as other editors show it there.
@@ -60,9 +80,9 @@ pub(crate) fn opened(words: Words) -> SharedString {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{MAIN_SEPARATOR, Path};
 
-    use super::{folder, opened};
+    use super::{finds, folder, opened};
     use crate::moments::Words;
 
     #[test]
@@ -76,6 +96,24 @@ mod tests {
             (Words::Day("12 December".to_owned()), "Opened 12 December"),
         ] {
             assert_eq!(opened(when), words);
+        }
+    }
+
+    #[test]
+    fn the_folder_of_our_own_finds_nothing_by_its_name_alone() {
+        let owl =
+            format!("~{MAIN_SEPARATOR}WrensmithProjects{MAIN_SEPARATOR}birds{MAIN_SEPARATOR}owl");
+        let typed = format!("wrensmithprojects{MAIN_SEPARATOR}birds");
+        for (query, is_found) in [
+            ("", true),
+            ("night", true),
+            ("owl", true),
+            ("bird", true),
+            (&typed, true),
+            ("wren", false),
+            ("projects", false),
+        ] {
+            assert_eq!(finds(query, "Night flight", &owl), is_found, "{query}");
         }
     }
 

@@ -93,14 +93,13 @@ impl Engine {
             return;
         }
         self.misses.count += 1;
-        self.scenes.update(cx, |scenes, _| scenes.ask_anew());
         match &self.stage {
             Stage::Rests if self.misses.count > MOST_MISSES => {
                 self.misses.count = 0;
                 self.gave_up(Some(Why::Project), cx);
             }
             Stage::Rests => {
-                self.load(cx);
+                self.load_anew(cx);
                 self.go_on(cx);
             }
             Stage::Runs(_) if self.misses.count > MOST_MISSES => {
@@ -109,14 +108,20 @@ impl Engine {
             }
             Stage::GaveUp(Some(Why::SilentDisk)) => {
                 self.stage = Stage::Rests;
-                self.load(cx);
+                self.load_anew(cx);
                 self.go_on(cx);
             }
             // The scene in front asks for the folder, and that shows whether its mark is still the same. It opens
             // without an engine too.
-            Stage::Runs(_) | Stage::Starts { .. } | Stage::GaveUp(_) => self.load(cx),
+            Stage::Runs(_) | Stage::Starts { .. } | Stage::GaveUp(_) => self.load_anew(cx),
         }
         cx.notify();
+    }
+
+    /// Asks for the scene again, also when the last question has no answer yet.
+    fn load_anew(&mut self, cx: &mut Context<Self>) {
+        self.scenes.update(cx, |scenes, _| scenes.ask_anew());
+        self.load(cx);
     }
 
     /// Ends the engine and starts it with the new mark. It refuses every file with the old one, for

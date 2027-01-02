@@ -163,7 +163,8 @@ impl Render for Shown {
             .gap_3()
             .child(news.when(!comparing.is_again, Styled::absolute))
             .children(parts);
-        let words = words_of_a_question("compare", &self.scroll, parts.into_any_element(), cx);
+        let words =
+            words_of_a_question("compare", &self.scroll, None, parts.into_any_element(), cx);
         // How many choices are left stays in sight, because it is why "Keep both" is off.
         let stays = (is_tight && comparing.has_choices()).then(|| {
             let intro = Text::new("scene.compare.choose_short");
