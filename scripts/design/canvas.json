@@ -2354,6 +2354,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "PointAtV2.dc.html": {
+   "x": 45360,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.28 Point at another thing for a value",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2590,7 +2600,8 @@
   "AssetViewSizesV2.dc.html",
   "CodeKindsV2.dc.html",
   "CameraNotesV2.dc.html",
-  "CompareMoreV2.dc.html"
+  "CompareMoreV2.dc.html",
+  "PointAtV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2614,7 +2625,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 45280,
+   "maxW": 46960,
    "page": "updated"
   },
   "t3u": {

@@ -274,6 +274,8 @@ What a field shows when you click it: a colour, a file, another thing, layers, a
 
 ![Fields that open screen: a colour, a file, another thing, layers, a number, a ready curve and a choice](fields-that-open.jpg)
 
+![Pointing at another thing for a value, in the dark and the light: the line over the 3D view while the next click answers the field, the pressed button beside it, the same when another scene is in the view, the list with Nothing first, a search, and the smallest window with text at 200%](point-at.jpg)
+
 ### Choose a colour
 
 The picker beside the base colour of a material. Requirements: SCN-17, SCN-37.
