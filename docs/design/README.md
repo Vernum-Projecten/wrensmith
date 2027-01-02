@@ -806,6 +806,10 @@ Somebody moved the project that you have open, and another folder has its name n
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
 
+When a scene has its copy, its row says where. When the work could not be kept, no key closes the question, and only a copy or "Close without saving" does. A project that only moved has one window: the old one stays open when some of its work could not go along.
+
+![Every state in the dark and the light: a copy that is there and one on its way, a copy of every scene, work that could not be kept, a project that moved, and the smallest window with text at 200%](folder-replaced-states.jpg)
+
 ### Wrensmith asks about a project again
 
 The trust can end for other reasons, for example because the project starts other programs now or it was away and its disk says too little to know it again. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
