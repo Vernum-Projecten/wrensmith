@@ -542,7 +542,7 @@ impl Render for Buttons {
             .then(|| Text::new("scene.compare.is_busy"))
             .or_else(|| comparing.looks());
         let save = button("save-over", Text::new("scene.file_changed.save"))
-            .off_because(is_busy.clone())
+            .off_because(is_busy)
             .on_click(on(FileAnswer::KeepScene));
         let take = button("use-the-file", Text::new("scene.file_changed.take"))
             .off_because(is_busy)
