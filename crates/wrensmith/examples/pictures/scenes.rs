@@ -23,7 +23,7 @@ use super::stand_in::{StandIn, ready};
 
 const GAME: &str = "fn main() { bevy::run() }\n";
 /// A scene with one thing.
-const HUT: &str = "#Hut\n";
+pub(super) const HUT: &str = "#Hut\n";
 /// A scene with a ball that stands above the ground, for use in another one.
 const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
     bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh1/Primitive0\") \
@@ -513,7 +513,7 @@ fn group(scene: &mut Scene, to: &Path) -> Made {
 }
 
 /// Returns the middle of a row.
-fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
+pub(super) fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
     let place = |window: &Window| {
         let rows = window.find_all_by_role(Role::TreeItem);
         // A hidden or a locked one says so behind its name.
@@ -529,7 +529,7 @@ fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> 
     Ok(at.ok_or("no row")?)
 }
 
-fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
+pub(super) fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
     let window = scene.window().ok_or("no window")?;
     // A window behind another one tells nobody that the focus went.
     scene
