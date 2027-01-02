@@ -1,0 +1,62 @@
+<title>Import a model</title>
+<meta name="picture" content="import">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running"/>
+		<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+		<div role="dialog" aria-label="New version of slow_creature from Blender" style="position: absolute; left: 310px; top: 150px; width: 980px; box-sizing: border-box; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px">
+			<div style="display: flex; align-items: center; padding: 18px 18px 4px 22px">
+				<h1 style="margin: 0; flex: 1; font-size: 17px; line-height: 24px; font-weight: 600">New version of slow_creature from Blender</h1>
+				<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="close" size="20" color="currentColor"/></button></div>
+			<div style="display: flex; gap: 20px; padding: 12px 22px 20px">
+				<div style="width: 520px; flex: none; display: flex; flex-direction: column; gap: 10px">
+					<img src="pictures/model.jpg" alt="Preview of the blue slow creature" style="display: block; width: 520px; height: 404px; object-fit: cover; object-position: center; border-radius: 8px">
+					<div style="display: flex; gap: 6px">
+						<div role="group" aria-label="Which version" style="display: inline-flex; padding: 2px; border: 1px solid #2e2e2e; border-radius: 7px; background: #0f0f0f">
+							<button type="button" aria-pressed="true" style="height: 24px; padding: 0 12px; border: 0; border-radius: 5px; background: #3a3a3a; color: #f5f5f5; white-space: nowrap">New version</button>
+							<button type="button" aria-pressed="false" style="height: 24px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #bdbdbd; white-space: nowrap">Current version</button></div>
+						<span style="flex: 1"></span>
+						<button type="button"  style="height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+							<icon name="cube" size="16" color="currentColor"/>Open in Blender</button></div></div>
+				<div style="flex: 1; display: flex; flex-direction: column; gap: 14px">
+					<div style="display: flex; flex-direction: column; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+						<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+							<icon name="cube" size="20" color="#93c5fd"/>
+							<div style="flex: 1"><div style="font-weight: 600">Shape changed</div><div style="color: #a8a8a8">1,240 triangles, was 1,980</div></div></div>
+						<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+							<icon name="bone" size="20" color="#a8a8a8"/>
+							<div style="flex: 1"><div style="font-weight: 600">Skeleton is the same</div><div style="color: #a8a8a8">All 11 bones match</div></div></div>
+						<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+							<icon name="warning" size="20" color="#fbbf24"/>
+							<div style="flex: 1"><div style="font-weight: 600">One material is new</div><div style="color: #a8a8a8">belly_skin has no game material yet</div></div>
+							<button type="button"  style="height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Choose…</button></div></div>
+					<h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Bring in</h2>
+					<div style="display: flex; flex-direction: column; gap: 9px">
+						<label style="display: flex; align-items: center; gap: 8px">
+							<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Shape and materials</label>
+						<label style="display: flex; align-items: center; gap: 8px">
+							<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Skeleton and 5 animations</label>
+						<label style="display: flex; align-items: center; gap: 8px">
+							<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Collision shape, made from the body</label>
+						<label style="display: flex; align-items: center; gap: 8px"><input type="checkbox"  onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Cameras and lights</label></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Scale</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">1 m in Blender is 1 m here</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+					<div style="color: #a8a8a8">Used in 4 places. They all update.</div></div></div>
+			<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #2e2e2e">
+				<label style="flex: 1; display: flex; align-items: center; gap: 8px; padding-left: 4px">
+					<input type="checkbox" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">Do this every time I save in Blender</label>
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Not now</a>
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Update model</a></div></div></div>
+</div>
+</x-dc>
+<part name="script-3"/>

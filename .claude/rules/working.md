@@ -16,8 +16,10 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - Decide what fits the decisions that stand, and say afterwards what you decided. Ask the owner only for:
   - keys, passwords, sign-ins and payments
   - a message to another project, or a first publication on crates.io
-  - closing a warning of SonarQube Cloud or CodeQL, one yes for each
   - merging past a failing check
+- Claude decides about an exception for a check, and about closing a warning that is a false alarm (the owner,
+  2 January 2027). It is as small as it can be, its reason stands beside it, and the owner hears of it afterwards. A real
+  fault is repaired, and a red test never gets an exception.
 - A page that shows old and new is made for the owner to look at. The work does not wait for the answer.
 - Explain things to the owner in plain words, with what it means for a person who uses the app.
 
@@ -75,6 +77,16 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 ## Design
 
 - Claude Design is the original, and `docs/design/` has the same pictures. Both change on the day a screen changes.
+- The sources of its boards are in `scripts/design/`, and the README there has the commands. Without access to Claude
+  Design you change the sources, and somebody with access brings them over.
+- The words on a board come letter for letter from `en.yml` of the branch that builds the screen. When the words
+  change there, the board follows.
+- To update Claude Design:
+  1. Write all boards with `board.py --online`, once from the commit that was brought over last and once from yours.
+  2. List the files that are live, and compare their SHA-256 with the first set. A file that differs was changed there
+     by somebody: bring that into the sources first.
+  3. Send only the boards that differ between the two sets, always together with `canvas.json`. Name the live version
+     that you compared with, and give no label.
 - The design is an idea and may change. The measure is whether a screen limits a person.
 - Never draw a screen smaller because its first code is simpler. The missing part gets an issue.
 - Before a screen that exists changes there, show the owner the old and the new picture.

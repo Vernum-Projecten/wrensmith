@@ -1,0 +1,149 @@
+<title>A lock that Git left behind</title>
+<meta name="picture" content="git-lock">
+<x-dc>
+<part name="head"/>
+<div style="position: relative; width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<part name="wrensmith-file"/>
+<part name="evolution-feature-night"/>
+	<main style="height: 898px; flex: none; display: flex">
+		<part name="places-12"/>
+		<div style="width: 1504px; flex: none; display: flex; flex-direction: column">
+			<div style="height: 898px; flex: none; display: flex; flex-direction: column; font-size: 13px; line-height: 17px">
+				<part name="back-2-commits-to-push"/>
+				<div style="flex: 1; min-height: 0; display: flex">
+					<div style="width: 400px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; background: #171717; border-right: 1px solid #2e2e2e">
+						<div style="height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #a8a8a8">
+							<span style="flex: 1">6 changed files</span>
+							<button type="button" aria-label="Throw away…" title="Throw away…"  style="width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+								<icon name="undo" size="18" color="currentColor"/></button>
+							<button type="button" aria-label="Stash: put these changes aside" title="Stash: put these changes aside"  style="width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+								<icon name="stash" size="18" color="currentColor"/></button></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
+							<input type="checkbox" aria-label="Include island.bsn" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="scene" size="16" color="#93c5fd"/>
+							<span style="white-space: nowrap">island.bsn</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">scenes</span>
+							<span style="color: #fbbf24">3 things</span></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: #1d3a63">
+							<input type="checkbox" aria-label="Include energy.rs" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="code-file" size="16" color="#fdba74"/>
+							<span style="white-space: nowrap">energy.rs</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">src</span>
+							<span style="color: #fbbf24">1 of 2 parts</span></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
+							<input type="checkbox" aria-label="Include energy.rs" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="code-file" size="16" color="#fdba74"/>
+							<span style="white-space: nowrap">energy.rs</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">tests</span>
+							<span style="color: #4ade80">new</span></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
+							<input type="checkbox" aria-label="Include fast.glb" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="cube" size="16" color="#93c5fd"/>
+							<span style="white-space: nowrap">fast.glb</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">assets/creatures, 64 MB</span>
+							<span style="color: #fbbf24">large</span></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
+							<input type="checkbox" aria-label="Include wrensmith.toml"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="sliders" size="16" color="#a8a8a8"/>
+							<span style="white-space: nowrap">wrensmith.toml</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8"></span>
+							<span style="color: #fbbf24">changed</span></div>
+						<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
+							<input type="checkbox" aria-label="Include old_rock.glb"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<icon name="cube" size="16" color="#93c5fd"/>
+							<span style="white-space: nowrap">old_rock.glb</span>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">assets</span>
+							<span style="color: #f87171">deleted</span></div>
+						<div style="margin: 8px 14px 0; padding: 10px 12px; border: 1px solid #5a4312; border-radius: 7px; background: #221a08; display: flex; gap: 9px">
+							<icon name="warning" size="18" color="#fbbf24"/>
+							<div style="flex: 1">fast.glb is large. Git LFS keeps large files apart, so the project stays fast to get.
+								<div style="padding-top: 7px; display: flex; gap: 6px">
+									<button type="button"  style="height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+										<icon name="check" size="16" color="currentColor"/>Use LFS for .glb files</button>
+									<button type="button"  style="height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Not now</button></div></div></div>
+						<div style="padding: 14px; display: flex; flex-direction: column; gap: 9px">
+							<textarea aria-label="Commit message" rows="4" style="resize: none; box-sizing: border-box; width: 100%; padding: 9px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f; color: #f5f5f5; font: inherit">Creatures that are fast use more energy</textarea>
+							<div style="display: flex; align-items: center">
+								<label style="display: flex; align-items: center; gap: 8px">
+									<input type="checkbox" aria-label="Add to the last commit"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">Add to the last commit</label>
+								<span style="flex: 1"></span></div>
+							<div style="display: flex; gap: 8px">
+								<button type="button"  style="height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; white-space: nowrap; flex: 1">
+									<icon name="commit" size="16" color="currentColor"/>Commit 4 files</button>
+								<button type="button"  style="height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Commit and push</button></div></div>
+						<span style="flex: 1"></span>
+						<div style="border-top: 1px solid #2e2e2e; padding: 4px 0 10px">
+							<div style="height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #a8a8a8"><span style="flex: 1">Stashed, 1</span></div>
+							<div style="display: flex; align-items: center; gap: 9px; padding: 0 14px">
+								<icon name="stash" size="16" color="#a8a8a8"/>
+								<span style="flex: 1">Faster rain<br><span style="color: #a8a8a8">2 files, yesterday</span></span>
+								<button type="button"  style="height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Bring back</button>
+								<button type="button" aria-label="Throw this stash away…" title="Throw this stash away…"  style="width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+									<icon name="erase" size="18" color="currentColor"/></button></div></div></div>
+					<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: #121212">
+						<div style="height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px">
+							<icon name="code-file" size="18" color="#fdba74"/>
+							<span style="font-weight: 600">src/energy.rs</span>
+							<span style="flex: 1; color: #a8a8a8">2 parts changed, you commit 1</span>
+							<button type="button" aria-label="Change before this" title="Change before this"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+								<icon name="arrow-up" size="20" color="currentColor"/></button>
+							<button type="button" aria-label="Next change" title="Next change"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+								<icon name="down" size="20" color="currentColor"/></button>
+							<div role="group" aria-label="How to compare" style="display: inline-flex; padding: 2px; border: 1px solid #2e2e2e; border-radius: 7px; background: #0f0f0f">
+								<button type="button" aria-pressed="true" style="height: 22px; padding: 0 12px; border: 0; border-radius: 5px; background: #3a3a3a; color: #f5f5f5; white-space: nowrap">Below each other</button>
+								<button type="button" aria-pressed="false" style="height: 22px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #bdbdbd; white-space: nowrap">Side by side</button></div>
+							<a href="Code.dc.html" style="height: 26px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Open the code</a></div>
+						<div style="height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 14px; background: #1f1f1f; border-top: 1px solid #2e2e2e; border-bottom: 1px solid #2e2e2e">
+							<input type="checkbox" aria-label="Use energy by speed" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<span style="flex: 1">Use energy by speed</span>
+							<span style="color: #a8a8a8">line 29</span>
+							<button type="button"  style="height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Throw away…</button></div>
+						<part name="fn-use-energy-time-res"/>
+						<div style="height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 14px; background: #1f1f1f; border-top: 1px solid #2e2e2e; border-bottom: 1px solid #2e2e2e">
+							<input type="checkbox" aria-label="Start with more energy"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
+							<span style="flex: 1">Start with more energy</span>
+							<span style="color: #a8a8a8">line 7</span>
+							<button type="button"  style="height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Throw away…</button></div>
+						<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 21px; padding: 6px 0">
+							<div style="display: flex; background: transparent; color: #d4d4d4">
+								<span style="width: 44px; text-align: right; color: #a8a8a8">6</span>
+								<span style="width: 44px; text-align: right; color: #a8a8a8">6</span>
+								<span style="width: 26px; text-align: center"></span>
+								<span style="white-space: pre">/// Energy that a creature starts with.</span></div>
+							<div style="display: flex; background: #2a1215; color: #fca5a5">
+								<span style="width: 44px; text-align: right; color: #a8a8a8">7</span>
+								<span style="width: 44px; text-align: right; color: #a8a8a8"></span>
+								<span style="width: 26px; text-align: center">-</span>
+								<span style="white-space: pre">const START: f32 = 80.0;</span></div>
+							<div style="display: flex; background: #0d2818; color: #86efac">
+								<span style="width: 44px; text-align: right; color: #a8a8a8"></span>
+								<span style="width: 44px; text-align: right; color: #a8a8a8">7</span>
+								<span style="width: 26px; text-align: center">+</span>
+								<span style="white-space: pre">const START: f32 = 100.0;</span></div>
+							<div style="display: flex; background: transparent; color: #d4d4d4">
+								<span style="width: 44px; text-align: right; color: #a8a8a8">8</span>
+								<span style="width: 44px; text-align: right; color: #a8a8a8">8</span>
+								<span style="width: 26px; text-align: center"></span>
+								<span style="white-space: pre"></span></div></div></div></div></div></div>
+		<part name="panels-3"/></main>
+	<part name="background-work-nothing-running"/>
+	<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+	<div role="dialog" aria-label="Git was stopped in the middle" style="position: absolute; left: 500px; top: 270px; width: 600px; box-sizing: border-box; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px">
+		<div style="display: flex; align-items: center; padding: 18px 18px 4px 22px">
+			<h1 style="margin: 0; flex: 1; font-size: 17px; line-height: 24px; font-weight: 600">Git was stopped in the middle</h1>
+			<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+				<icon name="close" size="20" color="currentColor"/></button></div>
+		<div style="padding: 8px 22px 20px; display: flex; flex-direction: column; gap: 14px">
+			<p style="margin: 0; color: #f5f5f5">Git left a lock in this project, so nothing can be committed now. The Git that made it was started by Wrensmith, and it is gone.</p>
+			<div style="border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+				<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+					<icon name="lock" size="20" color="#fbbf24"/>
+					<div style="flex: 1"><div style="font-weight: 600">.git/index.lock</div><div style="color: #a8a8a8">Made 6 minutes ago</div></div></div></div>
+			<p style="margin: 0; color: #a8a8a8">Remove it only when no other program works with Git here, such as a terminal.</p></div>
+		<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #2e2e2e">
+			<span style="flex: 1"></span>
+			<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; box-shadow: 0 0 0 2px #171717, 0 0 0 4px #93c5fd">Cancel</button>
+			<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; white-space: nowrap; ">Remove the lock</button></div></div>
+</div>
+</x-dc>
+<part name="script"/>

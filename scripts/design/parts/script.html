@@ -1,0 +1,13 @@
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1000}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { right: 'inspector', bottom: 'assets', v: {"gspeed": "3.2", "gstam": "0.44", "gleg": "0.82", "gsize": "0.86", "gsight": "14", "ghear": "9", "gcour": "0.35", "gmut": "0.04", "bsize": "10", "bstr": "0.35", "bfall": "0.60", "doak": "20", "dtree": "25", "drock": "12", "dfood": "18", "mrough": "0.42", "mmetal": "0.00", "mbump": "0.65", "mtile": "2.0", "mglow": "0.0", "mcoat": "0.10", "pcount": "150", "plife": "1.4", "psize": "0.75", "pspeed": "2.1", "pspread": "12", "pturb": "0.35", "plight": "60", "avol": "0.70", "anear": "2", "afar": "18", "apitch": "0.10", "uop": "1.00", "urad": "8", "pmass": "24", "pfric": "0.60", "pboun": "0.10", "lsun": "400", "lhour": "19.4", "lfog": "0.45", "lexp": "1.1", "lamb": "0.75", "lbloom": "0.20", "nrad": "0.40", "nslope": "35", "nstep": "0.3", "qshadow": "2", "qview": "150", "sdead": "0.15"} }; }
+renderVals() {
+const s = this.state, o = { yes: true, keep: () => {} };
+const put = (k, key) => { const on = s[key] === k; o[k] = () => this.setState({ [key]: k }); o[k + 'On'] = on; o[k + 'Bg'] = on ? '#171717' : 'transparent'; o[k + 'Fg'] = on ? '#f5f5f5' : '#a8a8a8'; };
+['inspector', 'agent'].forEach((k) => put(k, 'right'));
+['assets', 'console', 'problems', 'profiler'].forEach((k) => put(k, 'bottom'));
+Object.keys(s.v).forEach((k) => { o[k] = s.v[k]; o['set' + k] = (e) => { const x = e.target.value; this.setState((q) => ({ v: Object.assign({}, q.v, { [k]: x }) })); }; });
+return o;
+}
+}
+</script>
