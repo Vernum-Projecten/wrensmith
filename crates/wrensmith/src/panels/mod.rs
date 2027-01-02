@@ -50,7 +50,7 @@ pub enum Side {
     Left,
     /// Between the others, for what a person works on.
     Middle,
-    /// Below the middle, and below the sides that [`BottomPlace`] says.
+    /// Below the middle, and below the sides that `BottomPlace` says.
     Bottom,
     /// Where the line ends.
     Right,
