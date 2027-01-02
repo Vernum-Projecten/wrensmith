@@ -174,7 +174,7 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ### Look from a side, and the speed of the camera
 
-The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. In a narrow view the second bar becomes the button "View". Requirements: SCN-13.
+The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. In a narrow view the second bar becomes the button "View" below the tools, so that the tools stay on one line. A view that is lower than 210 pixels has no mark. "Wireframe" is "Wire" on its button. Requirements: SCN-13.
 
 ![The two open menus, the view from the top, a flat scene, the mark over a dark and a light scene, and the button View in a narrow view, in the dark and the light](view-states.jpg)
 
