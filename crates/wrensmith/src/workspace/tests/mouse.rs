@@ -722,6 +722,59 @@ fn the_tab_in_front_is_in_sight_in_a_smaller_window(cx: &mut TestAppContext) {
     }
 }
 
+/// The places to drop make the row narrower, and the tabs stay where the person scrolled them.
+#[gpui_kit::test]
+fn the_tabs_stay_while_a_person_drags_one(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "File", "Edit", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    act(window, toggle("scene"), cx);
+    resize_window(window, 400., 900., cx);
+    // The row starts behind the place to drop.
+    let first = |window: &Window, cx: &App| {
+        let tabs = window.find_all_by_role(Role::Tab);
+        tabs[0].bounds().left() - workspace_bounds(cx).left()
+    };
+    let tab = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let row = workspace_bounds(cx).origin + point(px(60.), px(16.));
+        assert!(first(window, cx) < px(0.), "the last tab is in front");
+        window.pointer_move(row, None, cx);
+        let far = gpui_kit::ScrollDelta::Pixels(point(px(900.), px(0.)));
+        let scroll = gpui_kit::ScrollEvent {
+            position: row,
+            delta: far,
+            ..gpui_kit::ScrollEvent::default()
+        };
+        window.dispatch_event(gpui_kit::InputEvent::to_platform_input(scroll), cx);
+        window.render_frame(cx);
+        assert_eq!(first(window, cx), px(0.));
+        row
+    });
+    let tab = tab.unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_down(tab, MouseButton::Left, cx);
+        for down in [20., 100., 120.] {
+            window.pointer_move(tab + point(px(20.), px(down)), Some(MouseButton::Left), cx);
+            window.render_frame(cx);
+        }
+        assert!(cx.has_active_drag());
+        assert!(
+            workspace_bounds(cx).size.width < px(400.),
+            "a place to drop"
+        );
+        assert_eq!(first(window, cx), px(0.));
+        window.press("escape", cx);
+        window.pointer_up(tab, MouseButton::Left, cx);
+    })
+    .unwrap();
+}
+
 /// A person can put two panels of the bottom beside each other.
 #[gpui_kit::test]
 fn the_minus_leaves_the_part_beside_it(cx: &mut TestAppContext) {

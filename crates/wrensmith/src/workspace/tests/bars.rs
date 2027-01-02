@@ -243,6 +243,36 @@ fn one_button_takes_the_place_of_both_bars(cx: &mut TestAppContext) {
 
     size_text(100, cx);
     assert_eq!(shown(cx), [true, true, false]);
+    // Wide enough, and too low for the icons of the left bar.
+    resize_window(window, 1440., 160., cx);
+    assert_eq!(shown(cx), [false, false, true]);
+}
+
+/// Nothing stands there first and then goes.
+#[gpui_kit::test]
+fn a_start_in_a_small_window_has_the_button_at_once(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 800., 500., cx);
+    wait(cx);
+    act(window, CloseWindow, cx);
+    cx.quit();
+    let mut cx = cx.new_app();
+    let settings = around.path().join("settings");
+    fs::create_dir_all(&settings).unwrap();
+    fs::write(
+        settings.join("settings.toml"),
+        "interface.text_size = 200\n",
+    )
+    .unwrap();
+    let window = start(around.path(), &mut cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.viewport_size(), size(px(800.), px(500.)));
+        assert!(window.try_find("place").is_some());
+        assert!(window.try_find("left-bar").is_none());
+    })
+    .unwrap();
 }
 
 /// Somebody without a mouse reads the name too, and hears whether a panel is open.

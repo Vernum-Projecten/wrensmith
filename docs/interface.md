@@ -309,7 +309,9 @@ too.
 
 Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
-take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line, and the two buttons for the look stand below it.
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line and
+shows only icons, and one button "View" below it has what the bar at the end has. In a view that is also low, such as
+with a panel open below, one line has the four tools and "View", and the axes and the steps are in the Edit menu.
 
 `End` puts the selection on the ground, and the Edit menu and the right-click menu have it too. Each thing falls by
 itself, the lowest one first, until it stands on what is below it. What is in one group stays together. Without
@@ -408,8 +410,8 @@ same.
   of the height in a smaller window. The sides get smaller first. When both would become less
   than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes
   whole and leaves no strip, because its buttons stand in the bar at the left. These sizes grow with the text. With more
-  room everything comes back. The bottom opens by itself only when 60% of the height stays for the middle. The tab in
-  front stays in sight. The picture of the smallest window shows none of the sides and no bottom.
+  room everything comes back. The bottom opens by itself only when there is room for it beside 60% of the height for the
+  middle, and gets up to half. The tab in front stays in sight. The picture of the smallest window shows none of the sides and no bottom.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a

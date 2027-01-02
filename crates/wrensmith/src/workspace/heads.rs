@@ -108,7 +108,10 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
     let row = window.use_keyed_state("row", cx, |_, _| Row::default());
     let scroll = row.read(cx).scroll.clone();
     let width = scroll.bounds().size.width;
-    if row.read(cx).front != front || row.read(cx).width != width {
+    // While a person drags a tab, the place to drop makes the row narrower for a moment. It has its old width again
+    // after that, so nothing scrolls then either.
+    let has_other_width = row.read(cx).width != width && !cx.has_active_drag();
+    if row.read(cx).front != front || has_other_width {
         // Without a notice, because this drawing shows it already.
         row.update(cx, |row, _| {
             row.front = front;

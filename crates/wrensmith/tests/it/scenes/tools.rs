@@ -722,8 +722,13 @@ fn everything_over_the_smallest_view_can_be_reached(cx: &mut TestAppContext) {
     let (desk, window) = open("island.bsn", cx);
     wait_words("Side of the view: Perspective", cx);
     VisualTestContext::from_window(window, cx).simulate_resize(size(px(800.), px(500.)));
-    for percent in [100, 200] {
+    // The panel below takes half of the height the last time.
+    for (percent, has_bottom) in [(100, false), (200, false), (200, true)] {
         size_text(percent, &desk, window, cx);
+        if has_bottom {
+            act(window, "panel::ToggleBottom", cx);
+            wait_words("There are no problems.", cx);
+        }
         let all = [
             "select",
             "move",
@@ -735,6 +740,12 @@ fn everything_over_the_smallest_view_can_be_reached(cx: &mut TestAppContext) {
             "view-menu",
         ];
         for id in all {
+            // A low view leaves these to the Edit menu.
+            if has_bottom && matches!(id, "axes" | "steps" | "angles") {
+                let is_there = move |window: &Window| window.try_find(id).is_some();
+                assert_eq!(look(window, cx, is_there), Some(false), "{id}");
+                continue;
+            }
             wait_for(id, cx, move |window| {
                 let view = window.find("view").bounds();
                 let found = window.try_find(id).map(|found| found.bounds());
@@ -743,7 +754,9 @@ fn everything_over_the_smallest_view_can_be_reached(cx: &mut TestAppContext) {
                 })
             });
         }
-        wait_words("Steps for moving: 0.5 m", cx);
+        if !has_bottom {
+            wait_words("Steps for moving: 0.5 m", cx);
+        }
         click("view-menu", cx);
         wait_words("4 m/s", cx);
         press(window, "escape", cx);
