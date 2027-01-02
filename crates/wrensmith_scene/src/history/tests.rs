@@ -729,6 +729,28 @@ fn the_newest_step_stays_in_a_small_list() {
     assert!(scene.unsaved_edits().and_older);
 }
 
+/// The step that took the file is part of the scene for good, and the save that has it is no work of somebody else.
+#[test]
+fn a_full_list_during_a_save_asks_nothing() {
+    let mut scene = OpenScene::from_file("#A Size(1)\n").unwrap();
+    scene.limits.steps = 2;
+    scene.read_again("#A Size(2)\n").unwrap();
+    let save = scene.to_save();
+    for size in ["3", "4"] {
+        let edit = Edit::SetValue {
+            things: scene.document.all_things(),
+            part: "Size".to_owned(),
+            field: "0".parse().unwrap(),
+            value: size.to_owned(),
+        };
+        scene
+            .run(&Command::new(Author::Person, vec![edit]))
+            .unwrap();
+    }
+    scene.was_saved(save.saved);
+    assert!(!scene.lacks_work_of_others());
+}
+
 /// Another program can write the file with other line ends, and undo brings the old ones back.
 #[test]
 fn undo_over_another_file_brings_its_line_ends_back() {

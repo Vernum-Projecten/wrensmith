@@ -119,15 +119,17 @@ fn each_project_at_one_place_has_its_own_data() -> Outcome {
 }
 
 #[test]
-fn data_from_a_newer_version_is_refused() {
+fn data_from_another_version_is_refused() {
     let mut bytes = Recovery::of(&edited(), &SceneName::new(FILE, None))
         .bytes()
         .to_vec();
-    bytes[8] = 2;
+    bytes[8] = 3;
     assert!(matches!(
         Recovery::open(&bytes),
-        Err(RecoverError::Newer(2))
+        Err(RecoverError::Newer(3))
     ));
+    bytes[8] = 1;
+    assert!(matches!(Recovery::open(&bytes), Err(RecoverError::Damaged)));
 }
 
 proptest! {

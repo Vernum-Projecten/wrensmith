@@ -72,6 +72,11 @@ pub(crate) struct Step {
 }
 
 impl Step {
+    /// Whether it took in what another program wrote.
+    pub(super) fn is_of_others(&self) -> bool {
+        self.author == Author::AnotherProgram
+    }
+
     pub(super) fn new(
         tree: &Tree,
         id: StepId,

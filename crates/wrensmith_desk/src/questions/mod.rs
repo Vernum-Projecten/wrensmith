@@ -596,7 +596,10 @@ impl Room {
         let Some(opened) = self.scenes.get(&question.scene) else {
             return reply.refuse(Refusal::SceneNotOpen);
         };
-        if !matches!(opened.file, SceneFile::Changed | SceneFile::NoScene { .. }) {
+        if !matches!(
+            opened.file(),
+            SceneFile::Changed | SceneFile::NoScene { .. }
+        ) {
             return reply.refuse(Refusal::NothingAsked);
         }
         let (place, known) = (opened.place.clone(), opened.scene.known());
