@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::{Context, SharedString};
 use wrensmith_link::message::{PathInProject, SceneText};
 use wrensmith_project::scenes::IsThere;
@@ -16,6 +15,7 @@ use wrensmith_scene::is_name;
 
 use super::super::look::{Missing, Patience};
 use super::things::Ground;
+use crate::kinds;
 use crate::language::Text;
 use crate::tasks;
 
@@ -168,6 +168,11 @@ impl File {
         &self.path
     }
 
+    /// Returns where it is, seen from the project.
+    pub(super) fn in_project(&self) -> Option<PathInProject> {
+        PathInProject::try_from(format!("{}/{}", scenes::ASSETS, self.path)).ok()
+    }
+
     /// Whether it is still on the disk.
     fn is_in(&self, game: &ProjectRoot) -> bool {
         scenes::are_there(game, [self.path.as_str()]) == [IsThere::Yes]
@@ -200,10 +205,11 @@ impl File {
         stem.to_string().into()
     }
 
-    pub(super) const fn icon(&self) -> IconName {
+    /// Returns its kind in the lists of the app.
+    pub(super) const fn sign(&self) -> kinds::Kind {
         match self.kind {
-            Kind::Model => IconName::Box,
-            Kind::Scene => IconName::Mountain,
+            Kind::Model => kinds::Kind::Model,
+            Kind::Scene => kinds::Kind::Scene,
         }
     }
 

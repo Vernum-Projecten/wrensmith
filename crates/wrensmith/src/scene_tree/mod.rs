@@ -338,6 +338,18 @@ impl SceneTree {
 
     /// Returns what a screen reader hears for a row.
     fn says(&self, thing: ThingNumber, name: SharedString, cx: &App) -> SharedString {
+        // Without a name of its own, a thing says its kind already.
+        let kind = self.rows.own_name(thing).and_then(|own| {
+            let kind = SharedString::from(self.rows.look(thing).of_a_thing()?);
+            let is_said = own.to_lowercase().contains(&kind.to_lowercase());
+            (!is_said).then_some(kind)
+        });
+        let name = match kind {
+            Some(kind) => {
+                Text::new("scene_tree.row_kind").with(&[("name", &name), ("kind", &kind)])
+            }
+            None => name,
+        };
         let name = if self.is_first(thing) {
             Text::new("scene_tree.row_first").with(&[("name", &name)])
         } else {

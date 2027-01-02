@@ -13,8 +13,8 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{StyledExt, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FocusHandle, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled,
-    Task, Window, div,
+    App, Context, FocusHandle, IntoElement, ParentElement, Render, ScrollHandle, SharedString,
+    Styled, Task, Window, div,
 };
 use wrensmith_desk::SceneCopy;
 use wrensmith_link::message::PathInProject;
@@ -57,8 +57,8 @@ pub(crate) struct Left {
     /// Closes when it is known what becomes of the work.
     ends: Receiver<()>,
     question: Question,
-    /// The person wants to leave, and waits for that.
-    leaves: bool,
+    /// What a person who leaves wants as soon as that is known. Only their last wish counts.
+    wish: Option<Wish>,
     /// Gets the focus when there is nothing more to save.
     goes_on: FocusHandle,
     /// The words of the question. They have the focus while nobody knows yet what there is to save.
@@ -76,6 +76,9 @@ pub(crate) struct Left {
     shows: Cell<Option<usize>>,
     _comes: Task<()>,
 }
+
+/// Something that happens once nobody has to wait any more, such as the end of the app.
+type Wish = Box<dyn FnOnce(&mut App)>;
 
 impl Left {
     /// Gets the work from the scenes that close.
@@ -117,7 +120,7 @@ impl Left {
             not_kept: None,
             ends,
             question: Question::NotShown,
-            leaves: false,
+            wish: None,
             goes_on,
             words: cx.focus_handle(),
             chooses: None,
@@ -157,9 +160,13 @@ impl Left {
         self.question = Question::IsShown;
     }
 
-    /// Notes that the person wants to leave, or that this is over. Returns whether that is new.
-    pub(crate) const fn wants_to_leave(&mut self, leaves: bool) -> bool {
-        std::mem::replace(&mut self.leaves, leaves) != leaves
+    /// Keeps what the person wants, in the place of an earlier wish. Returns whether there was none.
+    pub(crate) fn wants(&mut self, wish: Wish) -> bool {
+        self.wish.replace(wish).is_none()
+    }
+
+    pub(crate) const fn take_wish(&mut self) -> Option<Wish> {
+        self.wish.take()
     }
 
     /// Whether it is known what becomes of the work.

@@ -244,10 +244,7 @@ fn a_project_closes_while_the_window_is_open(cx: &mut TestAppContext) {
 fn delete(thing: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let tree = serde_json::json!({ "tab": "scene" });
     act_with(window, "panel::Open", tree, cx);
-    let has_row = |window: &Window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
-        rows.iter().any(|row| row.label() == Some(thing))
-    };
+    let has_row = |window: &Window| row_of(thing, window).is_some();
     wait_for("the thing", cx, has_row);
     tree::click_row(thing, Modifiers::default(), window, cx);
     wait_until_on("keep-both-in-line", window, cx);

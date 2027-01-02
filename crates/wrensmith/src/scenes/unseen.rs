@@ -23,6 +23,7 @@ use super::open::OpenScenes;
 use super::report::{Change, Changes};
 use super::{add, reasons};
 use crate::engine::{Apart, Engine};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::messages::{self, Topic};
 use crate::panels::documents::Open;
@@ -183,8 +184,8 @@ impl Unseen {
                 if scenes::is_model(Path::new(file.as_str())) =>
             {
                 let (scene, file) = (scene.clone(), file.clone());
-                let (icon, name) = (IconName::Box, Text::new("unseen.another"));
-                let button = button_with_icon("another-file", icon, name, cx);
+                let name = Text::new("unseen.another");
+                let button = button_with_icon("another-file", Kind::Model, name, cx);
                 Some(button.on_click(cx.listener(move |this, _, window, cx| {
                     this.focus.focus(window, cx);
                     let scene = scene.clone();

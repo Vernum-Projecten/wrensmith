@@ -20,8 +20,9 @@ use wrensmith_link::message::{ThingNumber, ThingPlace};
 
 use super::SceneTree;
 use super::commands::into;
-use super::rows::{self, Look, Rows, SCENE};
+use super::rows::{self, Rows, SCENE};
 use crate::engine::Apart;
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::pieces::tip;
 use crate::theme::TextSizes;
@@ -117,18 +118,9 @@ pub(super) fn row(
     let thing = rows::thing(&id);
     let this = tree.read(cx);
     let theme = cx.theme();
-    let (icon, colour) = match thing.map(|thing| this.rows.look(thing)) {
-        None => (IconName::Mountain, theme.blue),
-        Some(look) => (
-            look.icon(),
-            match look {
-                Look::Light | Look::Folder => theme.yellow,
-                Look::Sound => theme.green,
-                Look::Camera | Look::Picture | Look::Sky => theme.cyan,
-                Look::Thing => theme.blue,
-            },
-        ),
-    };
+    let icon = thing
+        .map_or(Kind::Scene, |thing| this.rows.look(thing))
+        .icon(cx);
     let renaming = this.renaming.as_ref();
     let field = renaming.filter(|it| Some(it.thing) == thing);
     let is_free = field.is_none();
@@ -183,7 +175,7 @@ pub(super) fn row(
         .text_normal()
         .child(div().flex_shrink_0().w(rems(f32::from(depth))))
         .child(arrow(tree, entry, cx))
-        .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
+        .child(icon.small().flex_shrink_0())
         .child(words)
         .children(count)
         .children(first)

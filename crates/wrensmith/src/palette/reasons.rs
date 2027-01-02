@@ -11,7 +11,7 @@ use crate::language::Text;
 use crate::menus::Item;
 use crate::project::CloseProject;
 use crate::scenes::{things, tools};
-use crate::{panels, scene_tree, theme};
+use crate::{assets, panels, scene_tree, theme};
 
 /// `is_there` says whether the part of the window with the focus can run a command.
 pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Option<Text> {
@@ -36,6 +36,9 @@ pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Opti
     }
     if is(&RemoveComponent) {
         return Some(Text::new("inspector.remove.nothing"));
+    }
+    if let Some(why) = item.action().and_then(assets::commands::why_not) {
+        return Some(why);
     }
     if item.is_edit() {
         return Some(Text::new("palette.why.no_text"));

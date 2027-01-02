@@ -7,6 +7,7 @@ mod about;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod after_update;
 mod another_folder;
+mod assets;
 mod commit;
 #[path = "../../examples/pictures/desk.rs"]
 mod desk;

@@ -88,6 +88,43 @@ pub(super) struct Code<'a> {
     pub(super) string: &'a str,
 }
 
+/// The colours of the kinds of files and things in the themes without strong contrast. There the shape says it alone.
+pub(super) struct Kinds {
+    pub(super) folders: &'static str,
+    pub(super) lights: &'static str,
+    pub(super) seen: &'static str,
+    pub(super) heard: &'static str,
+    pub(super) scenes: &'static str,
+    pub(super) code: &'static str,
+    pub(super) looks: &'static str,
+}
+
+impl Kinds {
+    pub(super) const fn of(dark: bool) -> &'static Self {
+        if dark { &DARK_KINDS } else { &LIGHT_KINDS }
+    }
+}
+
+const DARK_KINDS: Kinds = Kinds {
+    folders: "#d6b26a",
+    lights: "#fbbf24",
+    seen: "#7dd3fc",
+    heard: "#86efac",
+    scenes: "#93c5fd",
+    code: "#d68c5c",
+    looks: "#c4b5fd",
+};
+
+const LIGHT_KINDS: Kinds = Kinds {
+    folders: "#927036",
+    lights: "#a16207",
+    seen: "#0369a1",
+    heard: "#15803d",
+    scenes: "#1d4ed8",
+    code: "#b4581f",
+    looks: "#6d28d9",
+};
+
 impl Palette<'static> {
     /// Every palette of the app.
     #[cfg(test)]

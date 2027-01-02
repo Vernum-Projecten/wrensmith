@@ -7,7 +7,7 @@ use std::path::Path;
 
 use gpui_kit::component::input::Copy;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Action, AnyWindowHandle, Keystroke, TestAppContext};
+use gpui_kit::{Action, AnyWindowHandle, Keystroke, TestAppContext, px, size};
 
 use super::tests::{click_name, look_now, open, press, read, says, see, write};
 use crate::menus::{Menus, SYSTEM};
@@ -35,9 +35,14 @@ fn percent(cx: &mut TestAppContext) -> u16 {
 }
 
 /// Opens the settings at the shortcuts, and finds the few commands with "er" in their name, such
-/// as Larger and Smaller.
+/// as Larger and Smaller. The window has room for all of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
 fn open_page(cx: &mut TestAppContext) -> AnyWindowHandle {
     let settings = open(cx);
+    cx.simulate_window_resize(settings, size(px(900.), px(1000.)));
     press(&["e", "r"], settings, cx);
     click_name("Shortcuts", settings, cx);
     settings

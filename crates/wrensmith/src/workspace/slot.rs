@@ -3,14 +3,13 @@
 
 use std::rc::Rc;
 
-use gpui_kit::assets;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
 use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Axis, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -20,6 +19,7 @@ use gpui_kit::{
 
 use super::Workspace;
 use super::tree::Abilities;
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::layouts::shape;
 use crate::panels::documents::{BeforeClose, DOCUMENT_CONTEXT, SetSeen, Shown, Tab};
@@ -201,11 +201,11 @@ impl Slot {
         self.abilities.has_title
     }
 
-    pub(super) fn icon(&self) -> Option<assets::IconName> {
+    pub(super) fn icon(&self, cx: &App) -> Option<Icon> {
         match &self.what {
-            What::Panel(kind) => Some(kind.its_icon()),
+            What::Panel(kind) => Some(kind.its_icon().into()),
             // Only scenes open in tabs until there is an editor for code.
-            What::Document(_) => Some(assets::IconName::Mountain),
+            What::Document(_) => Some(Kind::Scene.icon(cx)),
             What::Gone(_) => None,
         }
     }
@@ -275,7 +275,11 @@ impl Panel for Slot {
         let title = self.title_in_tabs()?;
         let is_filling = self.abilities.is_filling;
         // The middle has a button for this, as in the designs. The menu has it for every panel.
-        let has_fill = is_filling || self.abilities.side == Some(Side::Middle);
+        let tools = self.content.as_ref().and_then(|it| it.tools.as_ref());
+        let tools = tools.filter(|tools| (tools.is_needed)(cx));
+        let tools = tools.map(|tools| tools.view.clone());
+        let is_in_the_middle = self.abilities.side == Some(Side::Middle);
+        let has_fill = is_filling || is_in_the_middle || tools.is_some();
         let workspace = self.workspace.clone();
         let fill = has_fill.then(|| {
             let text = Text::new("panel.fill_window");
@@ -309,6 +313,7 @@ impl Panel for Slot {
             h_flex()
                 .flex_row_dir(cx)
                 .gap_1()
+                .children(tools)
                 .children(fill.map(look))
                 .children(hide.map(look)),
         )

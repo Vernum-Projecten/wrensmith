@@ -160,7 +160,7 @@ pub(super) fn follow(
 }
 
 /// Helps somebody who wants to leave before it is known whether their work is kept. As soon as it is, `goes` does what
-/// they want. When it is not, or a slow disk does not say it in time, they see the question.
+/// they want. Whoever then wants something else gets that, such as the end of the app. When it is not, or a slow disk does not say it in time, they see the question.
 pub(crate) fn leave_when_known(
     project: &Entity<Project>,
     left: Entity<Left>,
@@ -168,16 +168,16 @@ pub(crate) fn leave_when_known(
     goes: impl FnOnce(&mut App) + 'static,
     cx: &mut App,
 ) {
-    if !left.update(cx, |left, _| left.wants_to_leave(true)) {
+    if !left.update(cx, |left, _| left.wants(Box::new(goes))) {
         return;
     }
     let (project, is_known) = (project.clone(), left.read(cx).ends());
     let work = cx.spawn(async move |cx| {
         until_known(is_known, cx).await;
         cx.update(|cx| {
-            left.update(cx, |left, _| left.wants_to_leave(false));
+            let goes = left.update(cx, |left, _| left.take_wish());
             if !left.read(cx).can_be_lost() {
-                return goes(cx);
+                return goes.into_iter().for_each(|goes| goes(cx));
             }
             // Fails when the window closed in the meantime.
             drop(window.update(cx, |_, window, cx| {
@@ -506,6 +506,18 @@ mod tests {
         drop(until_then);
         wait("the end", cx, |_| closed.get());
         assert!(!asks(window, cx));
+    }
+
+    /// Somebody closes the project, and then wants the app to end before the first one happened.
+    #[gpui_kit::test]
+    fn the_last_wish_counts_while_the_work_is_late(cx: &mut TestAppContext) {
+        let (window, project, until_then, _folder) = stop_trusting_on_a_slow_disk(false, cx);
+        let first = close(&project, window, cx);
+        pass(COMES / 2, cx);
+        let last = close(&project, window, cx);
+        drop(until_then);
+        wait("the end", cx, |_| last.get());
+        assert!(!first.get(), "it would close the window of the last one");
     }
 
     /// The writing fails long after the trust ended, while the person works in another window.

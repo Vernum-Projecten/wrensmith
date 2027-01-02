@@ -6,6 +6,8 @@
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
 mod change;
+mod name;
+mod size;
 
 use gpui_kit::assets::IconName;
 use std::rc::Rc;
@@ -30,6 +32,8 @@ use crate::theme::{TextSizes, has_chosen_colours};
 use crate::window::reading;
 
 pub(crate) use change::change;
+pub(crate) use name::{in_two_lines, width_of};
+pub(crate) use size::size_of;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;
@@ -277,7 +281,7 @@ pub(crate) fn at_start(part: impl IntoElement, cx: &App) -> Div {
 /// Makes the same button with a picture before its name.
 pub(crate) fn button_with_icon(
     id: impl Into<ElementId>,
-    icon: IconName,
+    icon: impl Into<Icon>,
     name: impl Into<SharedString>,
     cx: &App,
 ) -> Button {

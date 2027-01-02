@@ -22,6 +22,7 @@ mod manage;
 mod refused;
 mod saving;
 mod small;
+mod small_shown;
 pub(crate) mod tools;
 mod tree;
 mod unsaved;
@@ -78,6 +79,12 @@ pub(crate) fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindo
         act_with(window, "panel::Toggle", tree, cx);
     }
     window
+}
+
+/// Brings Problems to the front, where the assets stand at first.
+pub(crate) fn show_problems(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let problems = serde_json::json!({ "panel": "problems" });
+    act_with(window, "panel::Toggle", problems, cx);
 }
 
 pub(crate) fn open_with_the_tree(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
@@ -569,6 +576,7 @@ fn what_the_engine_says_stands_in_the_problems_until_the_scene_closes(cx: &mut T
     let (desk, folder) = prepare(&["odd.bsn", "island.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     wait_words("There are no problems.", cx);
     choose("odd.bsn", window, cx);
     wait_words(

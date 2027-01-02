@@ -286,6 +286,31 @@ a key held down would delete a scene right behind it. Delete is also in the menu
 A scene with work from an earlier time has to open before its file can change, and one without a file has to be saved.
 None of this is a step of undo in a scene. You give the old name back, or put the file back from the trash.
 
+### The assets
+
+The panel "Assets" at the bottom shows every file below `assets`, and only once you trust the project. Before that nobody
+reads the folder. Hidden files stay out.
+
+- **Folders and files.** At the left is the tree of the folders, each with the number of files in it and below it. At the
+  right is the open folder, as pictures or as a list. A double click or Enter opens a folder here and a scene in its tab.
+  The path at the top goes back to each folder around it. The back and forward buttons of a mouse work, and so do the keys of the file manager:
+  `Cmd+Up`, `Cmd+[` and `Cmd+]`, or `Alt` with the arrows on Windows and Linux. Whoever goes up sees where they were.
+- **"View"** in the bar has pictures or the list, what the files are sorted by, and with which end they begin.
+- **The list** has Name, Kind, Size and Changed. A click on a title sorts by it, and the next click turns the order.
+- **Search** begins with a letter while the files have the focus. It looks in the open folder and everything below it, and
+  each match says its folder. Beside it you choose the type. When nothing is found, the panel offers
+  "Search in all folders" and "Show all types", each only when it helps.
+- **The line at the bottom** counts what is here. For the chosen file it says how many scenes use it. The app reads the
+  scenes only for that one file, as they are on the disk, and the line says when one could not be read.
+- **A look takes its time in the background,** every two seconds while the window is in front, so the files of other programs
+  come by themselves. When a look does not finish, a line over the bottom says so, and everything that was found can be used. The numbers
+  then say "More than" or "At least". Only where more time can help there is "Look again".
+- **With little room,** such as at 200% in the smallest window, the panel is a list without the tree. Its first row goes up
+  a folder. The search is a button beside the title, the types and orders are in "View", and a button lets the panel
+  fill the window.
+
+Each project remembers its open folders, the folder in front, and whether you want pictures or the list.
+
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
@@ -491,6 +516,57 @@ next one closes. An open menu closes when the palette opens.
 **The bars** have a fixed spot for each part. At the top stand home, the project, the branch, saving,
 undo and redo with the checkpoints beside them, playing, finding, Export… and the cog. At the bottom stand work, saving,
 errors, warnings and the MCP button.
+
+### Icons of files and things
+
+One place in the code says which icon and which colour each kind has (`crates/wrensmith/src/kinds.rs`), and every list
+asks it: the assets, the scene and its tab, the window "Add something", the components and the inspector. The designs are
+`design/kinds.jpg` and `design/code-kinds.jpg`. The second one comes with the code editor.
+
+- The shape says what something is. The colour only helps, so two kinds beside each other never differ by colour alone.
+  In a strong contrast every icon has the colour of the text beside it.
+- Each colour stands for a family: amber for folders, yellow for lights, cyan for what you see, green for what you hear,
+  blue for scenes and models, orange for code, violet for how something looks or moves, and grey for everything else.
+- A file says its kind in the list. A screen reader also says it behind the name of a thing in a scene, such as "Kestrel
+  41, Model", unless the name says it already.
+- The icons are from Lucide. Four are our own: the crab, the mountains with a sun, the surface light and the folder assets.
+
+| Kind | Icon | Family |
+| --- | --- | --- |
+| Rust code | Crab, ours | Code |
+| `Cargo.toml` | `package` | Code |
+| `Cargo.lock` | `file-lock` | Code |
+| Other TOML | `sliders-horizontal` | Others |
+| Scene, and a thing from another scene | Mountains with a sun, ours | Scenes |
+| Model | `chess-knight` | Scenes |
+| File of Blender | `file-box` | Scenes |
+| Shader | `blend` | How it looks |
+| Picture | `image` | What you see |
+| Film | `film` | What you see |
+| Sound | `volume-2` | What you hear |
+| Font | `case-sensitive` | Others |
+| Text, Markdown | `file-text` | Others |
+| JSON, RON | `braces` | Others |
+| Licence | `scale` | Others |
+| File for AI tools, such as `AGENTS.md` | `bot` | Others |
+| File for Git | `git-branch` | Others |
+| Any other file | `file` | Others |
+| The folder `assets` | Folder with two signs, ours | Folders |
+| Any other folder, and a thing that only holds others | `folder` | Folders |
+| Empty thing | `square-dashed` | Others |
+| Thing or component from your code | `code-xml` | Code |
+| Sun | `sun` | Lights |
+| Lamp | `lightbulb` | Lights |
+| Spotlight | `spotlight` | Lights |
+| Surface light | Ours | Lights |
+| Sky | `cloud-sun` | What you see |
+| Camera | `video` | What you see |
+| Text | `type` | Others |
+| Button, panel | `panel-top` | Others |
+| Cube, ball, capsule | `box`, `circle`, `pill` | Others |
+| Cylinder, cone, ring | `cylinder`, `cone`, `torus` | Others |
+| Floor, stairs | `square`, `chart-no-axes-column-increasing` | Others |
+| Animation | `spline` | How it looks |
 
 ### The places
 
@@ -711,6 +787,13 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   row moves. A group with a name that begins with your letters comes before one that has them only inside a word. A
   screen reader hears what is chosen, from the opening on. A name has two lines below its picture, and a longer one has
   a tip.
+  Shapes and the models of the project show what they look like. A model is drawn while it is in sight, on the same dark
+  field in light and dark, and its picture is kept until the file changes
+  ([ADR 0061](adr/0061-small-pictures-from-a-second-engine.md)). A window that is open shows the change when it opens
+  again, or after "Look again". Until then, and when there is none, its icon stands in the
+  same room, so nothing moves. When something is wrong with the file of the chosen model, the line at
+  the bottom says what, in a small window the line beside the groups, and a screen reader says it too. Lights, cameras, the sky and the
+  groups have icons in the colours of the tree.
   A flat scene gets only the empty thing, for groups, and a line says that the rest is for a scene in 3D. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,

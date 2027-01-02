@@ -148,7 +148,7 @@ impl Engine {
                 asked.ok().flatten().ok_or(NoPicture::NotNow)?;
                 answer.recv().await.unwrap_or(Err(NoPicture::NotNow))?
             };
-            let image = cx.background_spawn(async move { decode(&png) });
+            let image = cx.background_spawn(async move { picture_from(&png) });
             image.await.ok_or(NoPicture::NotNow)
         })
     }
@@ -192,8 +192,8 @@ fn known(
     }
 }
 
-/// GPUI has blue first, as in `screen.rs`.
-fn decode(png: &[u8]) -> Option<Arc<RenderImage>> {
+/// Reads a PNG. GPUI has blue first, as in `screen.rs`.
+pub(crate) fn picture_from(png: &[u8]) -> Option<Arc<RenderImage>> {
     let picture = image::load_from_memory_with_format(png, ImageFormat::Png).ok()?;
     let mut picture = picture.into_rgba8();
     for pixel in picture.pixels_mut() {
@@ -460,4 +460,34 @@ async fn start(
         _process: process,
     };
     opened.is_ok().then_some(hand)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::{Build, Folders, ProjectRoot};
+
+    use super::*;
+    use crate::project::Project;
+    use crate::scenes::open::tests::path;
+    use crate::tools::Outside;
+
+    /// Nothing of a project is read before the person trusts it.
+    #[gpui_kit::test]
+    async fn a_project_without_trust_has_no_pictures(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let folders = Folders::inside(around.path(), Build::Release);
+        let outside = Outside::usual(&folders).unwrap();
+        cx.update(|cx| tools::connect(&folders, outside, cx));
+        let root = ProjectRoot::open(around.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let hut = path("assets/hut.glb");
+        let asked = engine.update(cx, |engine, cx| engine.small_picture(hut, cx));
+        assert_eq!(asked.await.err(), Some(NoPicture::NotNow));
+        engine.read_with(cx, |engine, _| {
+            assert!(engine.painter.work.is_none(), "no engine starts for it");
+        });
+    }
 }

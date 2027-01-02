@@ -23,6 +23,7 @@ use super::editing::{Editor, Key};
 use super::row_view::with_escape;
 use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows};
+use crate::kinds;
 use crate::language::Text;
 use crate::pieces::{Flat, button_with_icon, mark, muted, text, tip};
 use crate::scenes::commands::{self, Save};
@@ -275,6 +276,7 @@ impl Inspector {
                 .map(|row| self.draw_row(part, row, window, cx))
         });
         let help = part.help.clone();
+        let sign = kinds::of_a_part(&part.kind, cx);
         let does_nothing = part
             .belongs_on
             .map(|thing| Text::new("inspector.note.belongs_on").with(&[("thing", thing)]));
@@ -336,6 +338,7 @@ impl Inspector {
                                     .flex_row_dir(cx)
                                     .items_center()
                                     .gap_2()
+                                    .child(sign.small().flex_shrink_0())
                                     .child(div().min_w_0().font_semibold().child(title))
                                     // The title has the whole room without it. Only another component brings it,
                                     // and its sentence comes below the title then.

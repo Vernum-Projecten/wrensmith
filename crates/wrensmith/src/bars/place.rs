@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
@@ -12,6 +11,7 @@ use gpui_kit::{
 };
 
 use super::sides::{self, SideBar};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::panels::{Side, Toggle};
 use crate::pieces::{Flat, WithTip};
@@ -74,7 +74,7 @@ impl Render for PlaceButton {
                     .child(
                         div()
                             .relative()
-                            .child(Icon::new(IconName::Mountain).small())
+                            .child(Icon::new(Kind::Scene).small())
                             .children(is_unsaved.then(|| sides::dot([-2., -5.], cx))),
                     )
                     .child(name),
@@ -100,7 +100,7 @@ fn fill(
 ) -> PopupMenu {
     let go = workspace.clone();
     let place = PopupMenuItem::new(place)
-        .icon(IconName::Mountain)
+        .icon(Kind::Scene)
         .checked(true)
         .on_click(move |_, window, cx| {
             go.update(cx, |it, cx| it.work_in_place(window, cx));

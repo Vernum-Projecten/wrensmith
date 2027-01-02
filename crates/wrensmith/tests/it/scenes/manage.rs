@@ -18,6 +18,11 @@ pub(super) fn type_text(window: AnyWindowHandle, text: &str, cx: &mut TestAppCon
 }
 
 pub(super) fn focus_the_list(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    // The assets can show a scene before the list has it.
+    wait_so("a scene in the list", cx, |cx| {
+        let rows = look(window, cx, |window| window.find_all_by_role(Role::ListItem));
+        rows.is_some_and(|rows| !rows.is_empty())
+    });
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
         fields.first().map(|field| field.bounds().center())

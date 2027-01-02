@@ -56,7 +56,7 @@ fn open_with_its_file(
 
 /// Returns the rows as a person reads them. A chosen one has a star.
 fn rows(window: &Window) -> String {
-    let rows = window.find_all_by_role(Role::TreeItem);
+    let rows = rows_of_the_scene(window);
     let rows = rows.iter().map(|row| {
         let star = if row.selected() == Some(true) {
             "*"
@@ -71,7 +71,7 @@ fn rows(window: &Window) -> String {
 /// Waits for the things of the scene. Its own row comes before them.
 fn wait_for_things(cx: &mut TestAppContext) {
     wait_for("the things", cx, |window| {
-        window.find_all_by_role(Role::TreeItem).len() > 1
+        rows_of_the_scene(window).len() > 1
     });
 }
 
@@ -137,9 +137,7 @@ fn place(
     cx: &mut TestAppContext,
 ) -> Point<Pixels> {
     let bounds = look(window, cx, |window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
-        let found = rows.iter().find(|it| it.label() == Some(row));
-        found.map(gpui_kit::test::ElementSnapshot::bounds)
+        row_of(row, window).map(|row| row.bounds())
     });
     let bounds = bounds.flatten().unwrap_or_else(|| panic!("{row}"));
     point(
@@ -509,6 +507,7 @@ fn the_answer_of_a_click_takes_no_letter_and_a_later_click_ends_the_search(
     cx: &mut TestAppContext,
 ) {
     let (desk, _file, window) = open_with_its_file("tardy.bsn", TEXT, cx);
+    show_problems(window, cx);
     let answer = desk.path("programs/answer");
     let typed = |cx: &mut TestAppContext| {
         let typed = look(window, cx, |window| {

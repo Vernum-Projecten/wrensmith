@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 use gpui_kit::component::{ActiveTheme, WindowExt};
-use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::test::{ElementSnapshot, TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Pixels,
     Point, Role, ScaledPixels, TestAppContext, VisualTestContext, Window,
@@ -391,6 +391,23 @@ pub(crate) fn use_contrast_theme(cx: &mut TestAppContext) {
     };
     cx.update(|cx| told(look, cx));
     cx.run_until_parked();
+}
+
+/// Returns the rows of the tree of the scene. The assets have a tree too.
+pub(crate) fn rows_of_the_scene(window: &Window) -> Vec<ElementSnapshot> {
+    let mut rows = window.find_all_by_role(Role::TreeItem);
+    let folders = ElementId::from("asset-folders");
+    rows.retain(|row| !row.path().contains(&folders));
+    rows
+}
+
+/// Returns the row of a thing in the tree of the scene. Behind the name the label can say what it is.
+pub(crate) fn row_of(name: &str, window: &Window) -> Option<ElementSnapshot> {
+    let mut rows = rows_of_the_scene(window).into_iter();
+    rows.find(|row| {
+        let after = row.label().and_then(|label| label.strip_prefix(name));
+        after.is_some_and(|after| after.is_empty() || after.starts_with(", "))
+    })
 }
 
 /// Returns the name of the chosen row with this role, and where it has the blue of a choice.

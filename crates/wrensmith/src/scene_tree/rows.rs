@@ -6,11 +6,11 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use gpui_kit::SharedString;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::tree::TreeItem;
 use wrensmith_link::message::{SceneText, ThingInTree, ThingNumber};
 use wrensmith_project::Foreign;
 
+use crate::kinds::{Kind, is_of_the_game, of_another_file};
 use crate::language::Text;
 
 /// The row of the scene itself.
@@ -134,8 +134,8 @@ impl Rows {
         Some(self.get(thing)?.1.info.name.as_ref()?.as_str())
     }
 
-    pub(super) fn look(&self, thing: ThingNumber) -> Look {
-        self.get(thing).map_or(Look::Thing, |(_, row)| look(row))
+    pub(super) fn look(&self, thing: ThingNumber) -> Kind {
+        self.get(thing).map_or(Kind::Empty, |(_, row)| look(row))
     }
 
     /// Returns the things with all of these words in their names, in the order of the tree.
@@ -231,45 +231,25 @@ fn name(row: &ThingInTree) -> SharedString {
     )
 }
 
-/// The sign before a name, by what the thing is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Look {
-    Camera,
-    Light,
-    Sky,
-    Sound,
-    Picture,
-    /// It does nothing but hold others, as a group does.
-    Folder,
-    Thing,
-}
-
-impl Look {
-    pub(super) const fn icon(self) -> IconName {
-        match self {
-            Self::Camera => IconName::Video,
-            Self::Light => IconName::Sun,
-            Self::Sky => IconName::CloudSun,
-            Self::Sound => IconName::Volume2,
-            Self::Picture => IconName::Image,
-            Self::Folder => IconName::Folder,
-            Self::Thing => IconName::Box,
+/// Says what a thing is, for the icon before its name.
+fn look(row: &ThingInTree) -> Kind {
+    let looks = kinds(row).find_map(Kind::of_a_type);
+    let keys = || row.info.parts.iter().map(SceneText::as_str);
+    looks.unwrap_or_else(|| {
+        let holds_others = row.info.lists.iter().any(|list| list.things > 0);
+        let is_plain = kinds(row).all(|kind| COMMON.contains(&kind));
+        if let Some(file) = keys().find_map(of_another_file) {
+            file
+        } else if kinds(row).any(|kind| matches!(kind, "Mesh3d" | "Mesh2d")) {
+            Kind::Cube
+        } else if keys().any(is_of_the_game) {
+            Kind::OfTheGame
+        } else if holds_others && is_plain {
+            Kind::Folder
+        } else {
+            Kind::Empty
         }
-    }
-}
-
-fn look(row: &ThingInTree) -> Look {
-    let looks = kinds(row).find_map(|kind| match kind {
-        "Camera" | "Camera2d" | "Camera3d" => Some(Look::Camera),
-        "PointLight" | "SpotLight" | "DirectionalLight" | "RectLight" => Some(Look::Light),
-        "Atmosphere" => Some(Look::Sky),
-        "AudioPlayer" => Some(Look::Sound),
-        "Sprite" => Some(Look::Picture),
-        _ => None,
-    });
-    let holds_others = row.info.lists.iter().any(|list| list.things > 0);
-    let is_folder = holds_others && kinds(row).all(|kind| COMMON.contains(&kind));
-    looks.unwrap_or(if is_folder { Look::Folder } else { Look::Thing })
+    })
 }
 
 #[cfg(test)]
@@ -279,7 +259,7 @@ mod tests {
     use gpui_kit::component::tree::TreeItem;
     use wrensmith_link::message::{RelatedInfo, ThingInTree, ThingInfo, ThingNumber};
 
-    use super::{Look, Rows, SCENE, id};
+    use super::{Kind, Rows, SCENE, id};
 
     fn row(number: u64, depth: u32, name: Option<&str>, parts: &[&str]) -> ThingInTree {
         let info = ThingInfo {
@@ -326,9 +306,9 @@ mod tests {
     fn a_row_says_what_a_thing_without_a_name_is() {
         let rows = rows();
         assert_eq!(rows.name(ThingNumber(5)), "DirectionalLight");
-        assert_eq!(rows.look(ThingNumber(5)), Look::Light);
-        assert_eq!(rows.look(ThingNumber(3)), Look::Picture);
-        assert_eq!(rows.look(ThingNumber(1)), Look::Thing);
+        assert_eq!(rows.look(ThingNumber(5)), Kind::Sun);
+        assert_eq!(rows.look(ThingNumber(3)), Kind::Picture);
+        assert_eq!(rows.look(ThingNumber(1)), Kind::Empty);
     }
 
     #[test]
@@ -363,9 +343,15 @@ mod tests {
             Rows::new(vec![group]).look(ThingNumber(1))
         };
         let shown = "bevy_camera::visibility::Visibility::Inherited";
-        assert_eq!(look(&["#Group", place, shown], 2), Look::Folder);
-        assert_eq!(look(&["#Group", place], 0), Look::Thing);
-        assert_eq!(look(&["#Group", place, "village::House"], 2), Look::Thing);
+        assert_eq!(look(&["#Group", place, shown], 2), Kind::Folder);
+        assert_eq!(look(&["#Group", place], 0), Kind::Empty);
+        assert_eq!(
+            look(&["#Group", place, "village::House"], 2),
+            Kind::OfTheGame
+        );
+        assert_eq!(look(&["@\"oak.bsn\"", place], 2), Kind::Scene);
+        let mesh = "bevy_mesh::components::Mesh3d";
+        assert_eq!(look(&["#Body", mesh, "village::House"], 0), Kind::Cube);
     }
 
     #[test]

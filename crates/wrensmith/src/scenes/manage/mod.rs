@@ -80,7 +80,7 @@ pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) 
 }
 
 /// Whether the folder of the game is known, and the person trusts it.
-pub(super) fn can_make(project: &Entity<Project>, cx: &App) -> bool {
+pub(crate) fn can_make(project: &Entity<Project>, cx: &App) -> bool {
     let project = project.read(cx);
     project.trusted().is_some() && project.game_folder().is_some()
 }
@@ -159,13 +159,23 @@ pub(super) fn first(game: &ProjectRoot) -> Option<PathInProject> {
 
 /// Asks for a name and makes a scene.
 pub(super) fn new(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
+    new_in(project, None, window, cx);
+}
+
+/// Does the same in this folder, seen from `assets`.
+pub(crate) fn new_in(
+    project: &Entity<Project>,
+    folder: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let project = project.clone();
     window
         .spawn(cx, async move |cx| {
             let known = look(&project, cx).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
-                Form::open(project, known, window, cx);
+                Form::open(project, known, folder, window, cx);
             }));
         })
         .detach();

@@ -8,6 +8,7 @@ mod browse;
 mod draw;
 mod files;
 mod lately;
+mod pictures;
 #[cfg(test)]
 mod tests;
 mod things;
@@ -19,12 +20,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyElement, App, AppContext, AsyncApp, Div, Entity, FocusHandle, FutureExt, Global,
     InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window,
@@ -43,6 +43,7 @@ use super::look::Missing;
 use super::parts::sky;
 use super::reasons;
 use super::report::{Change, Changes};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
@@ -139,13 +140,14 @@ impl Chosen {
         }
     }
 
-    const fn icon(&self) -> IconName {
-        match self {
-            Self::Thing(thing) => thing.icon(),
-            Self::File(file) => file.icon(),
-            Self::Empty => IconName::Box,
-            Self::FlatCamera => Thing::Camera.icon(),
-        }
+    fn icon(&self, cx: &App) -> Icon {
+        let kind = match self {
+            Self::Thing(thing) => thing.kind(),
+            Self::File(file) => file.sign(),
+            Self::Empty => Kind::Empty,
+            Self::FlatCamera => Kind::Camera,
+        };
+        kind.icon(cx)
     }
 
     /// Returns where it goes: on what stands there already, or on the ground.
@@ -240,6 +242,7 @@ fn open(
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
     let files = look_for_files(project, &scene, cx);
+    let engine = project.read(cx).engine().downgrade();
     let lately = lately::read(project.read(cx).game_folder(), scene.clone(), cx);
     let project = project.downgrade();
     window
@@ -276,6 +279,7 @@ fn open(
                     height,
                 };
                 let offer = browse::Offer {
+                    engine,
                     files,
                     lately: lately.unwrap_or_default(),
                     is_flat: view.is_some_and(|view| view.is_flat),

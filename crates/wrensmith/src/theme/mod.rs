@@ -14,6 +14,7 @@
 mod chosen;
 mod colours;
 mod commands;
+mod family;
 mod fonts;
 mod look;
 mod palette;
@@ -38,6 +39,7 @@ use chosen::Strength;
 pub(crate) use commands::{
     Dark, FollowSystem, Larger, Light, NormalSize, Smaller, StrongContrast, add_items, why_not,
 };
+pub(crate) use family::Family;
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 pub(crate) use system::follow;
 pub(crate) use tints::{TINTS, tint};
@@ -47,7 +49,7 @@ const NORMAL_TEXT: f32 = 13.;
 /// The smallest text of the designs, in pixels at 100 percent.
 const SMALL_TEXT: f32 = 12.;
 /// The part of the root size at which GPUI Kit draws normal text.
-const TEXT_SM: f32 = 0.875;
+pub(crate) const TEXT_SM: f32 = 0.875;
 /// The root size in pixels at 100 percent.
 const ROOT: f32 = NORMAL_TEXT / TEXT_SM;
 

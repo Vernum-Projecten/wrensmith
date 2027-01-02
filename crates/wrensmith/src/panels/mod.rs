@@ -84,6 +84,20 @@ impl Side {
 pub(crate) struct Content {
     pub(crate) view: AnyView,
     pub(crate) focus: FocusHandle,
+    pub(crate) tools: Option<Tools>,
+}
+
+/// What a panel puts beside its title while it has no room for a bar of its own. It can fill the window then too.
+#[derive(Clone)]
+pub(crate) struct Tools {
+    pub(crate) view: AnyView,
+    pub(crate) is_needed: Rc<dyn Fn(&App) -> bool>,
+}
+
+impl std::fmt::Debug for Tools {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tools").finish_non_exhaustive()
+    }
 }
 
 impl Content {
@@ -91,6 +105,7 @@ impl Content {
         Self {
             focus: view.focus_handle(cx),
             view: view.into(),
+            tools: None,
         }
     }
 }
@@ -166,6 +181,20 @@ impl PanelKind {
                 let view = cx.new(|cx| build(project, window, cx));
                 Some(Content::new(view, cx))
             }),
+        }
+    }
+
+    /// Lets the panel put something beside its title. `V` is the view that the panel builds.
+    pub(crate) fn with_tools<V: Render>(self, tools: fn(&Entity<V>, &mut App) -> Tools) -> Self {
+        let build = self.build;
+        Self {
+            build: Rc::new(move |window, cx| {
+                let mut content = build(window, cx)?;
+                let view = content.view.clone().downcast::<V>();
+                content.tools = view.ok().map(|view| tools(&view, cx));
+                Some(content)
+            }),
+            ..self
         }
     }
 
