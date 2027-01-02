@@ -779,6 +779,7 @@ first = [
 
 [part."bevy_camera::visibility::Visibility"]
 name = "Shown"
+says = "Says whether players see a thing. \"Hidden\" counts in the game too, and the eye in the tree only while you work."
 group = "place"
 use = "with"
 first = [

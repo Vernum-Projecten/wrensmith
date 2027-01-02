@@ -793,3 +793,67 @@ fn a_wrong_click_after_a_long_selection_costs_nothing(cx: &mut TestAppContext) {
     wait_rows("island.bsn House Sun PointLight", cx);
     wait_for("nothing to undo", cx, |window| !can_undo(window));
 }
+
+/// The inspector counts all of them and shows the last one.
+#[gpui_kit::test]
+fn the_inspector_follows_the_tree_and_the_view(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    let shows = |name: &'static str, cx: &mut TestAppContext| {
+        wait_for(name, cx, move |window| {
+            let fields = window.find_all_by_label("Name of the thing");
+            fields.iter().any(|it| it.value() == Some(name))
+        });
+    };
+    click_row("Sun", Modifiers::default(), window, cx);
+    shows("Sun", cx);
+    click_row("PointLight", more(), window, cx);
+    wait_words("2 things are selected.", cx);
+    click_row("House", more(), window, cx);
+    wait_words("3 things are selected.", cx);
+    shows("House", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    shows("Sun", cx);
+    wait_for("one thing", cx, |window| {
+        window.find_all("several").is_empty()
+    });
+    // The stand-in selects the house with a click in the view.
+    click("view", cx);
+    shows("House", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn cut_is_one_step_for_everything_in_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    wait_rows("island.bsn House", cx);
+    wait_for("the step", cx, can_undo);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+}
+
+/// Only what Ungroup gave goes away again.
+#[gpui_kit::test]
+fn a_thing_that_was_hidden_before_its_group_stays_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group, hidden", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun, hidden *PointLight, hidden", cx);
+    undo(window, cx);
+    wait_rows(
+        "island.bsn House *Group, hidden Sun, hidden PointLight, hidden",
+        cx,
+    );
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group Sun, hidden PointLight", cx);
+}

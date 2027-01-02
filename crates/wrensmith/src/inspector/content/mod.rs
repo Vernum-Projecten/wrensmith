@@ -315,7 +315,10 @@ fn part(now: &PartNow, thing: &ThingContent, types: &Types) -> Part {
     let (first, more) = in_order(rows.all, name);
     let is_empty = first.is_empty() && more.is_empty();
     Part {
-        help: info.and_then(|info| info.help.as_ref().map(raw)),
+        // Our own words come before those of Bevy.
+        help: name
+            .and_then(|name| name.says.clone())
+            .or_else(|| info.and_then(|info| info.help.as_ref().map(raw))),
         is_in_file: written.is_some(),
         note: is_empty.then_some(Note::NoValues),
         rows: first,

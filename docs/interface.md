@@ -588,7 +588,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
   **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
-  The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
+  The value "Shown" in the inspector hides it in the game, and its tip says so.
 - **"You cannot see this, because Creatures is hidden."** Such a line comes over the bottom of the inspector, where it moves no value, when
   a chosen thing cannot be seen and the app knows why: it or something around it is hidden, its size is zero, a file
   is missing or broken, it has no shape or no material, or it is outside of the view or too far away. Its button
