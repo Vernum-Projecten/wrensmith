@@ -246,7 +246,8 @@ pub(crate) fn of_a_group(group: &str, cx: &App) -> Icon {
         "controls" => IconName::SlidersHorizontal,
         "input" => IconName::MousePointer2,
         "states" => IconName::Play,
-        "tests" => IconName::Search,
+        // Nearly all of them draw lines to look at, such as the triangles of a shape.
+        "tests" => IconName::Grid3x3,
         _ => IconName::Settings,
     };
     in_colour(icon, Family::Others, cx)
@@ -267,6 +268,10 @@ pub(crate) fn of_a_part(part: &str, cx: &App) -> Icon {
     }
     match Kind::of_a_type(part.rsplit("::").next().unwrap_or(part)) {
         Some(kind) => kind.icon(cx),
+        // Its group has the sign for moving.
+        None if part == "bevy_camera::visibility::Visibility" => {
+            in_colour(IconName::Eye, Family::Others, cx)
+        }
         None => of_a_group(bevy_names::part(part).map_or("", |part| &part.group), cx),
     }
 }

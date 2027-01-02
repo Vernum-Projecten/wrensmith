@@ -12,9 +12,9 @@ use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle,
-    Focusable, HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    Render, RenderImage, Role, ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement,
+    AnyElement, App, AppContext, Bounds, Context, Corners, CursorStyle, DevicePixels, Entity,
+    FocusHandle, Focusable, HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Point, Render, RenderImage, Role, ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement,
     Styled, Subscription, Task, Window, canvas, div, point, relative, rems,
 };
 use wrensmith_link::message::{PathInProject, PixelArea, PixelSize, Position, ViewSize};
@@ -25,7 +25,7 @@ use super::inputs::{self, Held};
 use super::open::{Opened, has_work, send_typed};
 use super::unsaved::{self, Closes};
 use super::{name, small, things, through, tools};
-use crate::engine::{Engine, Status};
+use crate::engine::{Engine, Seen, Status};
 use crate::language::Text;
 use crate::panels::documents::{Document, Then};
 use crate::pieces::LINE_ROOM;
@@ -57,6 +57,7 @@ pub(super) struct SceneView {
     pub(super) comparing: Entity<Comparing>,
     /// The same for the words about what is hidden.
     pub(super) about_hidden: ScrollHandle,
+    pub(super) about_pointing: ScrollHandle,
     /// Where the line itself is, when it scrolls with its buttons.
     line_place: ScrollHandle,
     /// Where the keyboard opens the menu.
@@ -146,6 +147,7 @@ impl SceneView {
             words: ScrollHandle::default(),
             comparing,
             about_hidden: ScrollHandle::default(),
+            about_pointing: ScrollHandle::default(),
             line_place: ScrollHandle::default(),
             middle: Rc::default(),
             clicked: None,
@@ -199,7 +201,8 @@ impl SceneView {
     /// Returns the one line over the picture that matters most.
     fn line_over_it(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         // Two of them would cover a small view.
-        let other = self.about_the_file(window, cx);
+        let other = self.about_the_click(window, cx);
+        let other = other.or_else(|| self.about_the_file(window, cx));
         let other = other.or_else(|| self.about_the_circle(window, cx));
         if let Some(through) = self.about_the_camera_of_the_view(other.is_some(), window, cx) {
             // The way back stays in sight, and what is above it scrolls when there is too little room.
@@ -255,7 +258,7 @@ impl SceneView {
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
         let (middle, room) = (Rc::clone(&self.middle), Rc::clone(&self.room));
-        let drawn = cx.weak_entity();
+        let (drawn, screen) = (cx.weak_entity(), self.engine.read(cx).screen().clone());
         canvas(
             move |bounds, window, cx| {
                 middle.set(bounds.center());
@@ -274,10 +277,16 @@ impl SceneView {
                 }
                 window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, hitbox, window, _| {
+            move |bounds, hitbox, window, cx| {
                 inputs::listen(&own, &hitbox, window);
                 if let Some(picture) = picture {
-                    paint(picture, bounds, window);
+                    let place = paint(Arc::clone(&picture), bounds, window);
+                    let seen = Seen {
+                        picture,
+                        place,
+                        view: hitbox,
+                    };
+                    screen.update(cx, |screen, _| screen.is_seen(seen));
                 }
             },
         )
@@ -291,9 +300,11 @@ impl Render for SceneView {
         let small = self.small(cx);
         let measured = self.measured(small.is_some(), cx);
         let engine = self.engine.read(cx);
+        let points = engine.points_for(&self.scene).is_some();
         let looks = engine
             .looks()
-            .filter(|_| is_live && engine.has_in_view(&self.scene));
+            // No tool counts while the next click is for a field, and a small view has room for the things then.
+            .filter(|_| is_live && !points && engine.has_in_view(&self.scene));
         let over = looks.map(|looks| tools::Over {
             tools: engine.tools(),
             looks,
@@ -342,6 +353,7 @@ impl Render for SceneView {
                     .absolute()
                     .inset_0()
                     .child(measured.size_full())
+                    .when(points, |view| view.cursor(CursorStyle::Crosshair))
                     // An old picture is no scene that a person can work in.
                     .when(!is_live, |view| view.opacity(0.35)),
             )
@@ -405,9 +417,9 @@ pub(super) fn between(from: Pixels, to: Pixels, scale: f32) -> u32 {
     u32::try_from(whole(to).saturating_sub(whole(from))).unwrap_or(0)
 }
 
-/// Paints the picture over the whole view. One of another size keeps its form, and loses a part
-/// of its edges until the next one comes.
-fn paint(picture: Arc<RenderImage>, bounds: Bounds<Pixels>, window: &mut Window) {
+/// Paints the picture over the whole view, and returns where all of it stands. One of another size keeps its form, and
+/// loses a part of its edges until the next one comes.
+fn paint(picture: Arc<RenderImage>, bounds: Bounds<Pixels>, window: &mut Window) -> Bounds<Pixels> {
     let size = picture.size(0);
     let view = pixels(bounds, window.scale_factor()).map(DevicePixels::from);
     let whole = if size == view {
@@ -419,6 +431,7 @@ fn paint(picture: Arc<RenderImage>, bounds: Bounds<Pixels>, window: &mut Window)
     if let Err(error) = painted {
         tracing::error!(%error, "a picture of the scene was not painted");
     }
+    whole
 }
 
 /// Returns the smallest place in the form of the picture that leaves no part of the view free.

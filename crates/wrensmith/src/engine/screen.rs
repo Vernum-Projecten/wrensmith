@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use gpui_kit::RenderImage;
+use gpui_kit::{Bounds, DevicePixels, Hitbox, Pixels, Point, RenderImage, Window};
 use image::{Frame, RgbaImage};
 use wrensmith_link::app::{Picture, PixelFormat};
 use wrensmith_link::message::{InputNumber, PathInProject, PixelArea};
@@ -23,6 +23,17 @@ pub(crate) struct Screen {
     /// Where the small picture of a camera goes, from each of these inputs on.
     small: VecDeque<(InputNumber, Option<PixelArea>)>,
     is_live: bool,
+    seen: Option<Seen>,
+}
+
+/// What the view painted last.
+#[derive(Debug)]
+pub(crate) struct Seen {
+    pub(crate) picture: Arc<RenderImage>,
+    /// Where all of the picture stands in the window, also what is outside of the view.
+    pub(crate) place: Bounds<Pixels>,
+    /// The view itself, which knows what of ours is over it.
+    pub(crate) view: Hitbox,
 }
 
 /// A picture of the view, and where in it the small one of a camera is.
@@ -37,6 +48,7 @@ impl Screen {
             picture: None,
             small: std::mem::take(&mut self.small),
             is_live: false,
+            seen: None,
         };
     }
 
@@ -90,6 +102,36 @@ impl Screen {
         true
     }
 
+    pub(crate) fn is_seen(&mut self, seen: Seen) {
+        self.seen = Some(seen);
+    }
+
+    /// Returns red, green and blue at a place of the window, as the view shows them. There is no colour where a bar or
+    /// a menu is over the view.
+    pub(super) fn colour_at(&self, at: Point<Pixels>, window: &Window) -> Option<[u8; 3]> {
+        let Seen {
+            picture,
+            place,
+            view,
+        } = self.seen.as_ref()?;
+        if !place.contains(&at) || !view.is_hovered_at(at, window) {
+            return None;
+        }
+        let size = picture.size(0);
+        let way = at - place.origin;
+        let column = pixel(way.x / place.size.width, size.width)?;
+        let row = pixel(way.y / place.size.height, size.height)?;
+        let width = usize::try_from(i32::from(size.width)).ok()?;
+        let first = row
+            .checked_mul(width)?
+            .checked_add(column)?
+            .checked_mul(4)?;
+        let &[blue, green, red, _] = picture.as_bytes(0)?.get(first..first.checked_add(4)?)? else {
+            return None;
+        };
+        Some([red, green, blue])
+    }
+
     /// Whether a picture of this scene arrived since it opened.
     pub(crate) fn shows(&self, scene: &PathInProject) -> bool {
         self.is_live && self.scene.as_ref() == Some(scene)
@@ -102,6 +144,14 @@ impl Screen {
         }
         self.picture.take()
     }
+}
+
+/// Returns which of so many pixels is at a part of the way.
+fn pixel(part: f32, count: DevicePixels) -> Option<usize> {
+    let count = i32::from(count);
+    let at = (f64::from(part) * f64::from(count)).floor();
+    let at = at.clamp(0., f64::from(count.checked_sub(1)?));
+    format!("{at:.0}").parse().ok()
 }
 
 /// Gives the pixels to GPUI without a copy.

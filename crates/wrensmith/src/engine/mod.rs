@@ -29,6 +29,7 @@ mod closed;
 mod ended;
 mod folder;
 mod order;
+mod pointing;
 mod problems;
 mod process;
 mod running;
@@ -45,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
+use gpui_kit::{App, AppContext, Context, Entity, Pixels, Point, Subscription, Task, Window};
 use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -62,6 +63,7 @@ use apart::{OfScene, Unsaved};
 use blame::{Ends, Refusals};
 use closed::{Closed, Known};
 use folder::Misses;
+use pointing::Pointing;
 use problems::Problems;
 use running::Stage;
 use showing::NotTaken;
@@ -75,7 +77,7 @@ pub(crate) use folder::LacksTheFolder;
 pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
-pub(crate) use screen::Screen;
+pub(crate) use screen::{Screen, Seen};
 pub use small::small_picture;
 pub(crate) use small::{NoPicture, picture_from};
 pub(crate) use through::SeenThrough;
@@ -98,6 +100,8 @@ pub(crate) struct Engine {
     /// The scene that the engine has in its view.
     in_view: Option<PathInProject>,
     viewing: Viewing,
+    /// The field that the next click in the view is for.
+    pointing: Option<Pointing>,
     /// Where the camera of the view stands.
     camera: Entity<Eye>,
     /// Where it stood last in each scene with a tab, for an engine that starts again.
@@ -195,6 +199,7 @@ impl Engine {
             is_seen: false,
             has_focus: false,
             view: None,
+            pointing: None,
             in_view: None,
             viewing: Viewing::new(cx),
             camera: cx.new(|_| Eye::default()),
@@ -244,6 +249,23 @@ impl Engine {
     /// Returns the scenes that are open in the app.
     pub(crate) const fn scenes(&self) -> &Entity<OpenScenes> {
         &self.scenes
+    }
+
+    /// Returns red, green and blue at a place of the window, when nothing is over the scene there.
+    pub(crate) fn colour_at(
+        &self,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<[u8; 3]> {
+        self.shows_a_scene()
+            .then(|| self.screen.read(cx).colour_at(at, window))?
+    }
+
+    /// Whether a person sees a scene in the view.
+    pub(crate) fn shows_a_scene(&self) -> bool {
+        self.scene_in_view()
+            .is_some_and(|scene| self.has_in_view(scene))
     }
 
     /// Returns where the pictures arrive.

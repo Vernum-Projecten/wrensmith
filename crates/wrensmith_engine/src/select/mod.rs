@@ -220,6 +220,12 @@ pub(crate) fn is_hidden_or_locked(world: &World, thing: ThingId) -> bool {
     entity.is_some_and(|entity| world.resource::<HiddenOrLocked>().has(entity))
 }
 
+/// Finds the nearest thing at a place in the view, given in units of the interface.
+pub(crate) fn thing_at(world: &mut World, at: Vec2) -> Option<ThingId> {
+    let found = world.run_system_cached_with(pick::things_at, at);
+    found.ok()?.first().copied()
+}
+
 /// Whether a thing of the scene in the view is locked.
 pub(crate) fn is_locked(world: &World, thing: ThingId) -> bool {
     let entity = world.resource::<ShownScene>().entity_of(thing);

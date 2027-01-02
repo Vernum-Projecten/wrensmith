@@ -33,7 +33,9 @@ pub enum EditError {
     NotARelationship,
     /// This other thing has the same name, and something points to it. So nobody can say which of
     /// the two is meant, and the name cannot change or go.
-    #[error("the thing {0} has this name too, and something points to one of them")]
+    #[error(
+        "the thing {0} has this name too, and something points to it. Change one of the two names in the file first"
+    )]
     NameIsTaken(ThingId),
     /// Something points to the thing by its name, so it cannot go without one.
     #[error("something points to this thing by its name")]

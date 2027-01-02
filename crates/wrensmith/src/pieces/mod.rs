@@ -6,6 +6,7 @@
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
 mod change;
+mod colour;
 mod icons;
 mod name;
 mod size;
@@ -35,7 +36,8 @@ use crate::theme::{TextSizes, has_chosen_colours};
 use crate::window::reading;
 
 pub(crate) use change::change;
-pub(crate) use icons::{BESIDE, WithIcon, beside_words};
+pub(crate) use colour::{colour_square, see_through_ground};
+pub(crate) use icons::{BESIDE, WithIcon, beside_words, icon_in_row};
 pub(crate) use name::{in_one_line, in_two_lines, width_of};
 pub(crate) use size::size_of;
 pub(crate) use summary::Summary;

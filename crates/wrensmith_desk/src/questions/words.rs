@@ -68,17 +68,16 @@ pub(super) fn command(asked: SceneCommand) -> Result<Command, Refusal> {
 
 /// Returns nothing for an edit of a newer app.
 fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
-    let to_place = |wanted| place(wanted);
     Ok(Some(match wanted {
-        SceneEdit::Add { place, things } => {
-            let Some(place) = to_place(place) else {
+        SceneEdit::Add { place: at, things } => {
+            let Some(place) = place(at) else {
                 return Ok(None);
             };
             let things = things.into_string();
             Edit::Add { place, things }
         }
-        SceneEdit::Paste { place, things } => {
-            let Some(place) = to_place(place) else {
+        SceneEdit::Paste { place: at, things } => {
+            let Some(place) = place(at) else {
                 return Ok(None);
             };
             let things = things.into_string();
@@ -94,8 +93,11 @@ fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
             thing: thing(one),
             name: name.map(SceneText::into_string),
         },
-        SceneEdit::Move { things: all, place } => {
-            let Some(place) = to_place(place) else {
+        SceneEdit::Move {
+            things: all,
+            place: at,
+        } => {
+            let Some(place) = place(at) else {
                 return Ok(None);
             };
             let things = things(&all);
@@ -111,6 +113,19 @@ fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
             part: part.into_string(),
             field: way(&field)?,
             value: value.into_string(),
+        },
+        SceneEdit::PointTo {
+            things: all,
+            part,
+            field,
+            to,
+            is_optional,
+        } => Edit::PointTo {
+            things: things(&all),
+            part: part.into_string(),
+            field: way(&field)?,
+            to: thing(to),
+            is_optional,
         },
         SceneEdit::ResetValue {
             things: all,
@@ -137,6 +152,13 @@ fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
                 change,
             }
         }
+        other => return Ok(edit_of_parts(other)),
+    }))
+}
+
+/// Returns an edit of whole parts, or nothing for an edit of a newer app.
+fn edit_of_parts(wanted: SceneEdit) -> Option<Edit> {
+    Some(match wanted {
         SceneEdit::AddPart { things: all, part } => Edit::AddPart {
             things: things(&all),
             part: part.into_string(),
@@ -154,8 +176,8 @@ fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
             part: part.into_string(),
             new: new.into_string(),
         },
-        _ => return Ok(None),
-    }))
+        _ => return None,
+    })
 }
 
 fn way(field: &SceneText) -> Result<FieldPath, Trouble> {

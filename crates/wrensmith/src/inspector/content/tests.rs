@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use wrensmith_link::message::{LeftOutPart, PartInfo};
+use wrensmith_link::message::{ChoiceInfo, LeftOutPart, PartInfo};
 
 use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SIGN, SKY, SOIL, WEATHER};
 use super::*;
@@ -466,6 +466,111 @@ fn a_value_that_names_a_file_has_its_kind() {
     assert!(matches!(mesh.rows[0].field, Field::Locked { .. }));
     let named = mesh.rows[0].asset.as_deref();
     assert_eq!(named, Some("models/shapes.gltf#Mesh0/Primitive0"));
+}
+
+/// Bevy tells no limits for its own numbers. A light of less than nothing would take light away.
+#[test]
+fn a_number_of_bevy_stays_in_its_limits() {
+    const SPOT: &str = "bevy_light::spot_light::SpotLight";
+    let (thing, mut values) = sample::thing(1);
+    values.parts = vec![wrensmith_link::message::PartNow {
+        name: SPOT.into(),
+        from: PartFrom::File,
+        without_file: None,
+        value: ValueNow::Fields(vec![
+            ValueNow::One("0.7".into()),
+            // It stays until somebody changes it.
+            ValueNow::One("-5.0".into()),
+        ]),
+    }];
+    let mut types = sample::types();
+    let fields = ["outer_angle", "intensity"].map(|name| sample::field(name, "f32"));
+    types.extend([sample::kind(
+        SPOT,
+        ValueKind::Fields {
+            fields: fields.to_vec(),
+        },
+        None,
+    )]);
+    let content = content(&thing, Some(&values), &types);
+    let limits = |way| {
+        let Field::Number(one) = &row(&content, SPOT, way).field else {
+            panic!("no number");
+        };
+        let limits = [&one.limits.least, &one.limits.most];
+        limits.map(|limit| limit.as_ref().map(|limit| limit.as_str().to_owned()))
+    };
+    let some = |limit: &str| Some(limit.to_owned());
+    assert_eq!(limits("outer_angle"), [some("0.0"), some("1.5707")]);
+    assert_eq!(limits("intensity"), [some("0.0"), None]);
+    let strength = &row(&content, SPOT, "intensity").field;
+    assert!(matches!(strength, Field::Number(one) if one.text == "-5.0"));
+}
+
+/// The values of a camera stand inside a choice.
+#[test]
+fn the_angle_of_a_camera_has_its_limits() {
+    const PROJECTION: &str = "bevy_camera::projection::Projection";
+    const INSIDE: &str = "bevy_camera::projection::PerspectiveProjection";
+    let (thing, mut values) = sample::thing(1);
+    let angle = ValueNow::Fields(vec![ValueNow::One("0.7".into())]);
+    values.parts = vec![wrensmith_link::message::PartNow {
+        name: PROJECTION.into(),
+        from: PartFrom::File,
+        without_file: None,
+        value: ValueNow::Choice {
+            name: "Perspective".into(),
+            values: vec![angle],
+        },
+    }];
+    let mut types = sample::types();
+    let fields = vec![sample::field("fov", "f32")];
+    types.extend([
+        sample::kind(INSIDE, ValueKind::Fields { fields }, None),
+        sample::kind(
+            PROJECTION,
+            ValueKind::Choices {
+                choices: vec![ChoiceInfo {
+                    name: "Perspective".into(),
+                    fields: vec![FieldInfo {
+                        name: None,
+                        of: INSIDE.into(),
+                        limits: ValueLimits::default(),
+                        help: None,
+                    }],
+                    help: None,
+                }],
+            },
+            None,
+        ),
+    ]);
+    let content = content(&thing, Some(&values), &types);
+    let part = content.parts.iter().find(|part| part.kind == PROJECTION);
+    let mut rows = part.unwrap().rows.iter().chain(&part.unwrap().more);
+    let angle = rows.find(|row| row.known == "Perspective.0.fov").unwrap();
+    let Field::Number(angle) = &angle.field else {
+        panic!("no number");
+    };
+    let limits = [&angle.limits.least, &angle.limits.most];
+    assert_eq!(
+        limits.map(|it| it.as_ref().unwrap().as_str()),
+        ["0.01", "3.13"]
+    );
+}
+
+/// The list has a line for nothing only where the value can be missing.
+#[test]
+fn a_value_that_is_another_thing_has_a_list() {
+    let (thing, values) = sample::follower(1);
+    let content = content(&thing, Some(&values), &sample::types());
+    for (way, now, is_optional) in [
+        ("leader", Some(ThingNumber(2)), false),
+        ("rival", None, true),
+    ] {
+        let row = row(&content, sample::FOLLOWS, way);
+        assert_eq!(row.field, Field::Thing { now, is_optional });
+        assert!(row.optional.is_none(), "{way}");
+    }
 }
 
 /// The engine has no words for it, as for the brightness of a camera.

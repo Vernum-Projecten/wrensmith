@@ -54,6 +54,7 @@ impl Render for Inspector {
             .bg(cx.theme().sidebar)
             .text_normal();
         let panel = self.with_commands(panel, cx);
+        let panel = Self::hears_escape(panel, cx);
         match &self.shows {
             Shows::NoScene if let Some(why) = self.why_no_scene => {
                 panel.child(div().p_3().child(muted("why-no-scene", why, cx)))

@@ -25,6 +25,7 @@ use crate::small;
 #[cfg(test)]
 pub(crate) use held::find_places;
 use held::{Following, Values};
+pub(crate) use held::{end_picking, is_picking};
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]
@@ -39,9 +40,15 @@ impl Plugin for QuestionPlugin {
             .init_resource::<Following>()
             .init_resource::<Values>()
             .init_resource::<held::Selections>()
+            .init_resource::<held::Picking>()
             .add_systems(
                 Last,
-                (held::tell_drag, held::tell_values, held::tell_selections),
+                (
+                    held::tell_drag,
+                    held::tell_values,
+                    held::tell_selections,
+                    held::watch_picking,
+                ),
             );
     }
 }

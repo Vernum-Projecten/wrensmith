@@ -3,12 +3,16 @@
 
 //! How many pictures the questions about a scene of the app cost.
 
-use wrensmith_link::app::AskError;
+use bevy::app::App;
+use bevy::asset::Assets;
+use bevy::mesh::{Mesh, Mesh3d};
+use bevy::prelude::Cuboid;
+use wrensmith_link::app::{AskError, Pending};
 use wrensmith_link::message::{
-    Button, ChangeShown, ChangeView, CompleteValues, DescribeTypes, Dragged, EndDrag, FindPlaces,
-    FollowDrag, ForgetScene, HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position,
-    ReadSelection, ReadValues, Refusal, Select, SelectHow, SelectWhat, ThingMove, ThingNumber,
-    ViewChange, ViewSize,
+    Button, ChangeShown, ChangeView, CompleteValues, DescribeTypes, Dragged, EndDrag, EndPick,
+    FindPlaces, FollowDrag, ForgetScene, HandleSpace, HandleTool, HideAndLock, Input, InputNumber,
+    Key, NamedKey, PickThing, Picked, PixelSize, Position, ReadSelection, ReadValues, Refusal,
+    Select, SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange, ViewSize,
 };
 use wrensmith_scene::{Author, Command, Edit, ThingId};
 
@@ -17,7 +21,8 @@ use super::copy::Held;
 use crate::desk::{LONG, Outcome, scene};
 use crate::input;
 use crate::pace::tests::{hear, round, settle};
-use crate::tools::table::{button, camera, thing, to};
+use crate::scene::ShownScene;
+use crate::tools::table::{button, camera, key, thing, to};
 
 /// The number of the only press.
 const PRESS: u64 = 2;
@@ -136,6 +141,87 @@ fn what_is_selected_is_told_after_the_click_before_the_question() -> Outcome {
     Ok(())
 }
 
+/// A field of the app asks for a thing, and the selection stays.
+#[test]
+fn a_click_answers_the_question_for_a_thing_and_selects_nothing() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut hand = Hand::on_one(Asker::in_project(around.path())?)?;
+    hand.does(button(Button::Left, false));
+    let one = one(&hand.held)?;
+    give_cube(&mut hand.asker.app, one)?;
+    let thing = number(one);
+    let (beside, middle) = ((20.0, 580.0), (400.0, 300.0));
+    let question = PickThing { scene: scene() };
+    let waits = hand.waits(question.clone())?;
+    for (from, to) in [(beside, beside), (middle, (600.0, 500.0))] {
+        hand.goes(from, to);
+        assert!(
+            crate::questions::is_picking(hand.asker.app.world()),
+            "{from:?} to {to:?}"
+        );
+    }
+    hand.goes(middle, middle);
+    assert_eq!(waits.wait()?, Picked::Thing(thing));
+    let selection = ReadSelection { scene: scene() };
+    let (_, selected) = hand.asker.asks(selection)?;
+    assert_eq!(selected?.things, [thing], "the drag and the clicks left it");
+
+    let first = hand.waits(question.clone())?;
+    let second = hand.waits(question.clone())?;
+    assert_eq!(first.wait()?, Picked::Ended {}, "another question came");
+    hand.does(key(Key::Named(NamedKey::Escape), true));
+    assert_eq!(second.wait()?, Picked::Ended {}, "Escape");
+    let third = hand.waits(question)?;
+    hand.asker.pictures(EndPick {})?;
+    assert_eq!(third.wait()?, Picked::Ended {}, "the field closed");
+    Ok(())
+}
+
+/// As for a selection, a click goes past what a person hid or locked.
+#[test]
+fn a_hidden_or_locked_thing_answers_no_click() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut hand = Hand::on_one(Asker::in_project(around.path())?)?;
+    hand.does(button(Button::Left, false));
+    let one = one(&hand.held)?;
+    give_cube(&mut hand.asker.app, one)?;
+    let middle = (400.0, 300.0);
+    let waits = hand.waits(PickThing { scene: scene() })?;
+    let all = || vec![number(one)];
+    for (hidden, locked) in [(all(), vec![]), (vec![], all())] {
+        let scene = scene();
+        hand.asker.pictures(HideAndLock {
+            scene,
+            hidden,
+            locked,
+        })?;
+        hand.goes(middle, middle);
+        assert!(crate::questions::is_picking(hand.asker.app.world()));
+    }
+    let (hidden, locked) = (vec![], vec![]);
+    let scene = scene();
+    hand.asker.pictures(HideAndLock {
+        scene,
+        hidden,
+        locked,
+    })?;
+    hand.goes(middle, middle);
+    assert_eq!(waits.wait()?, Picked::Thing(number(one)));
+    Ok(())
+}
+
+/// Gives a thing a body, because a click finds nothing else.
+fn give_cube(app: &mut App, thing: ThingId) -> Outcome<()> {
+    let world = app.world_mut();
+    let cube = Cuboid::from_length(1.0);
+    let mesh = world.resource_mut::<Assets<Mesh>>().into_inner().add(cube);
+    let entity = world.resource::<ShownScene>().entity_of(thing);
+    world
+        .entity_mut(entity.ok_or("the thing")?)
+        .insert(Mesh3d(mesh));
+    Ok(())
+}
+
 /// The side of the app in a drag.
 struct Hand {
     asker: Asker,
@@ -180,6 +266,24 @@ impl Hand {
             still = if draws { 0 } else { still + 1 };
         }
         pictures
+    }
+
+    /// Asks for a thing, and lets the engine hear it.
+    fn waits(&mut self, question: PickThing) -> Outcome<Pending<Picked>> {
+        let asker = &mut self.asker;
+        let answer = asker.editor.ask(question, LONG);
+        super::hear(&asker.link, &mut asker.app)?;
+        super::work(asker.app.world_mut());
+        settle(&mut asker.app);
+        Ok(answer)
+    }
+
+    /// Presses at one place and lets go at another one.
+    fn goes(&mut self, (from_x, from_y): (f32, f32), (to_x, to_y): (f32, f32)) {
+        self.does(to((from_x, from_y).into()));
+        self.does(button(Button::Left, true));
+        self.does(to((to_x, to_y).into()));
+        self.does(button(Button::Left, false));
     }
 
     fn drags_to(&mut self, x: f32) {

@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::Path;
 
 use gpui_kit::test::{ElementSnapshot, TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, MouseButton, Role, Window, point, rems};
+use gpui_kit::{AnyWindowHandle, MouseButton, Role, ScrollDelta, Window, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
@@ -98,10 +98,13 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw("inspector-changed", to)?;
     drop(scene);
     colour(to)?;
+    shades(to)?;
     unseen(to)?;
     choices(to)?;
     titles(to)?;
     tips(to)?;
+    things(to)?;
+    turns(to)?;
     files(to)?;
     add_component(to)?;
     others(to)
@@ -145,6 +148,90 @@ fn colour(to: &Path) -> Made {
     scene.draw("inspector-colour", to)?;
     drag(&mut scene, window, to)?;
     troubles(&mut scene, &assets.join("materials/d8593b.gltf"), to)
+}
+
+/// The list with the ready curves, for a component of a game.
+fn curve(to: &Path) -> Made {
+    const DOOR: &str =
+        "#Inn\nvillage::Door { opens: bevy_curve::easing::EaseFunction::CubicInOut }\n";
+    let (desk, folder) = game("wrensmith_stand_in", &[("door.bsn", DOOR)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "door.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.click("value-opens")?;
+    scene.settle()?;
+    scene.draw("inspector-curves", to)?;
+    // A list keeps the side where it opened, so this size gets its own.
+    let window = scene.window().ok_or("no window")?;
+    scene
+        .cx
+        .update_window(window, |_, window, cx| window.press("escape", cx))?;
+    scene.make_smallest_at_200()?;
+    scene.click("choice")?;
+    scene.settle()?;
+    scene.draw_now("inspector-curves-light-smallest-200", to)
+}
+
+/// A light that glows, in a scene with other colours.
+pub(crate) fn shades(to: &Path) -> Made {
+    let light = |name: &str, colour: &str| {
+        format!(
+            "--\n#{name}\nbevy_light::point_light::PointLight {{ color: bevy_color::color::Color::{colour} }}\n\
+             bevy_transform::components::transform::Transform {{ translation: glam::Vec3 {{ x: 9.0 }} }}\n"
+        )
+    };
+    let plain = |parts: [f32; 3]| {
+        let [red, green, blue] = parts;
+        format!(
+            "Srgba(bevy_color::srgba::Srgba {{ red: {red:?}, green: {green:?}, blue: {blue:?}, alpha: 1.0 }})"
+        )
+    };
+    let glow = "bevy_light::point_light::PointLight { color: bevy_color::color::Color::LinearRgba(\
+                bevy_color::linear_rgba::LinearRgba { red: 4.0, green: 0.6, blue: 0.25, alpha: 1.0 }) }";
+    let (cube, _) = CUBE.split_once("--").ok_or("no cube")?;
+    let lights = [
+        [0.5, 0.75, 0.3],
+        [0.1, 0.25, 0.4],
+        [1., 0.9, 0.75],
+        [0.95, 0.7, 0.2],
+    ];
+    let lights = lights.map(plain).map(|colour| light("Lamp", &colour));
+    let text = format!("{cube}{glow}\n{}", lights.concat());
+    let (desk, folder) = game("wrensmith_engine", &[("glow.bsn", &text)])?;
+    let assets = folder.join("assets");
+    std::fs::create_dir_all(assets.join("models"))?;
+    sample::write_cube(&assets, [0.3, 0.6, 0.2])?;
+    colours::bring(&ProjectRoot::open(&folder)?, Path::new("assets"), [0xcb; 3])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "glow.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    scene.click("value-color")?;
+    scene.wait_for("here")?;
+    scene.settle()?;
+    scene.draw("inspector-shades-field", to)?;
+    for name in ["Sliders", "Colours"] {
+        let window = scene.window().ok_or("no window")?;
+        scene.cx.update_window(window, |_, window, cx| {
+            let tabs = window.find_all_by_role(Role::Tab);
+            let tab = tabs.iter().find(|it| it.label() == Some(name));
+            if let Some(place) = tab.map(|it| it.bounds().center()) {
+                window.pointer_down(place, MouseButton::Left, cx);
+                window.pointer_up(place, MouseButton::Left, cx);
+            }
+        })?;
+        scene.settle()?;
+        scene.draw(&format!("inspector-shades-{}", name.to_lowercase()), to)?;
+    }
+    drop(scene);
+    curve(to)
 }
 
 /// Drags the cube up by the letter of its height. The view has the new place while the button is still down.
@@ -505,6 +592,104 @@ village::Sign { picture: Some(\"gone.png\"), sound: \"step.ogg\" }
         }
     }
     Ok(())
+}
+
+/// A rotation as the four numbers of Bevy, and what it says about four times 0.
+fn turns(to: &Path) -> Made {
+    const INN: &str = "#Inn
+village::House { rooms: 3 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.0 } }
+";
+    let (desk, folder) = game("wrensmith_stand_in", &[("inn.bsn", INN)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "inn.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    scene.draw("inspector-degrees", to)?;
+    let window = scene.window().ok_or("no window")?;
+    let menu = |scene: &mut Scene| -> Made {
+        scene.cx.update_window(window, |_, window, cx| {
+            let all = window.elements();
+            let mut titles = all.iter().filter(|it| it.label() == Some("Transform"));
+            let title = titles.next().map(ElementSnapshot::bounds);
+            if let Some(title) = title {
+                let place = point(title.left() + window.rem_size(), title.center().y);
+                window.pointer_down(place, MouseButton::Right, cx);
+                window.pointer_up(place, MouseButton::Right, cx);
+            }
+        })?;
+        scene.settle()
+    };
+    menu(&mut scene)?;
+    scene.draw_usual("inspector-menu-of-transform", to)?;
+    type_keys(&mut scene.cx, window, "down enter");
+    scene.settle()?;
+    scene.draw("inspector-four-numbers", to)?;
+    menu(&mut scene)?;
+    scene.draw_usual("inspector-menu-with-its-mark", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    type_in(&mut scene, "Rooms", "300")?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.settle()?;
+    scene.draw_usual("inspector-past-its-limit", to)?;
+    type_in(&mut scene, "Rotation W", "0")?;
+    scene.draw_usual("inspector-no-rotation", to)?;
+    scene.make_smallest_at_200()?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let down = ScrollDelta::Lines(point(0., -5.));
+        window.scroll("parts", down, cx);
+    })?;
+    scene.settle()?;
+    scene.draw_now("inspector-four-numbers-light-smallest-200", to)
+}
+
+/// A thing that follows another one: the list of things, and the wait for a click in the view.
+fn things(to: &Path) -> Made {
+    const SCENE: &str = "#Inn
+village::Follows { leader: #Oak }
+--
+#Oak village::Tree
+--
+bevy_ecs::name::Name(\"Kestrel 41\") village::Bird
+--
+#Creatures bevy_transform::components::transform::Transform Children [
+    #Forager village::Fox
+    --
+    bevy_ecs::name::Name(\"Slow creature 3\") village::Fox
+]
+--
+#Lamp bevy_light::point_light::PointLight
+--
+#Camera bevy_camera::components::Camera3d
+";
+    let (desk, folder) = game("wrensmith_stand_in", &[("follows.bsn", SCENE)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "follows.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    scene.draw("inspector-things", to)?;
+    let window = scene.window().ok_or("no window")?;
+    let press = |scene: &mut Scene, label: &str| -> Made {
+        scene.cx.update_window(window, |_, window, cx| {
+            let place = window.find_by_label(label).bounds().center();
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        })?;
+        scene.settle()
+    };
+    press(&mut scene, "Rival")?;
+    scene.draw_usual("inspector-things-open", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    press(&mut scene, "Leader, point at it in the 3D view")?;
+    scene.draw("inspector-things-pointing", to)?;
+    scene.make_smallest_at_200()?;
+    scene.draw_now("inspector-things-pointing-light-smallest-200", to)
 }
 
 /// The menus on the titles of two components. One of them has to stay.

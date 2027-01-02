@@ -109,6 +109,7 @@ impl Inspector {
         if matches!(self.shows, Shows::Thing(_)) {
             drop(self.send_all(cx));
         }
+        self.stop_pointing(cx);
         self.asked = None;
         self.reading = None;
         self.refused = None;
@@ -126,6 +127,7 @@ impl Inspector {
         if is_another {
             // What a person typed belongs to the thing before.
             drop(self.send_all(cx));
+            self.stop_pointing(cx);
             self.refused = None;
         }
         self.shows = Shows::Thing(Shown {
@@ -139,6 +141,7 @@ impl Inspector {
         self.fill(is_another, window, cx);
         self.look_at_the_colour(cx);
         self.look_at_the_files(window, cx);
+        self.look_at_the_things(window, cx);
         cx.notify();
     }
 
@@ -163,6 +166,7 @@ impl Inspector {
             return cx.notify();
         }
         drop(self.send_all(cx));
+        self.stop_pointing(cx);
         self.refused = None;
         self.shows = Shows::Thing(Shown {
             scene: asked.scene,

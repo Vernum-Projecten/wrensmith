@@ -37,6 +37,7 @@ pub(crate) mod manage;
 mod menu;
 pub(crate) mod open;
 pub(crate) mod parts;
+mod pointing;
 pub(crate) mod reasons;
 pub(crate) mod report;
 mod small;

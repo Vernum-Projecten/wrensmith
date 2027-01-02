@@ -66,7 +66,7 @@ mod village {
     }
 }
 
-fn read(desk: &mut Desk, held: &Held, thing: u64) -> Result<ThingValues, AskError> {
+pub(super) fn read(desk: &mut Desk, held: &Held, thing: u64) -> Result<ThingValues, AskError> {
     desk.ask(ReadValues {
         scene: scene(),
         version: held.version,
@@ -225,7 +225,7 @@ fn count_failed(mut news: MessageReader<UntypedAssetLoadFailedEvent>, mut failed
 }
 
 /// Carries out an edit as the desk does: what only the engine knows comes from a question.
-fn edit(desk: &mut Desk, held: &mut Held, edit: Edit) -> Outcome<Option<String>> {
+pub(super) fn edit(desk: &mut Desk, held: &mut Held, edit: Edit) -> Outcome<Option<String>> {
     let command = Command::new(Author::Person, vec![edit]);
     let mut found = FoundValues::default();
     loop {
@@ -262,7 +262,7 @@ fn edit(desk: &mut Desk, held: &mut Held, edit: Edit) -> Outcome<Option<String>>
     Ok(refused)
 }
 
-fn set(part: &str, field: &str, value: &str) -> Edit {
+pub(super) fn set(part: &str, field: &str, value: &str) -> Edit {
     Edit::SetValue {
         things: vec![ThingId::from_number(1)],
         part: part.to_owned(),

@@ -205,6 +205,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "add-component" => inspector::add_component(folder),
         "sky" => inspector::sky(folder),
         "tips" => inspector::tips(folder),
+        "shades" => inspector::shades(folder),
         "inspector" => inspector::draw_all(folder),
         "settings" => editor_settings::draw_all(folder),
         "assets" => assets::draw_all(folder),

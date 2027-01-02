@@ -11,18 +11,26 @@
 //! - `dragged`: how far a number goes while a person drags it
 //! - `live`: a value that changes while the pointer moves
 //! - `typed`: what stands in a field and is in no scene yet
-//! - `colour`: a colour that a person chose, also for a simple shape, and `colour_field` how its field looks
+//! - `colour`: a colour that a person chose, also for a simple shape, `colour_field` how its field looks, and
+//!   `chooser` what a person does in it
+//! - `light`: a colour that can be brighter than white
+//! - `curves`: the pictures of the ready curves
+//! - `used_colours`: the colours of the game, and those that the person chose last
 //! - `view`: how it looks
 
+mod chooser;
 mod colour;
 mod colour_field;
+mod colour_square;
 mod content;
+mod curves;
 mod documentation;
 mod dragged;
 mod editing;
 mod fields;
 mod files;
 mod first;
+mod light;
 mod live;
 mod number_field;
 mod reading;
@@ -30,8 +38,13 @@ mod remove;
 mod row_view;
 #[cfg(test)]
 mod sample;
+mod searched;
+mod sums;
 mod texts;
+mod things;
+mod turns;
 mod typed;
+mod used_colours;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,14 +63,15 @@ use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
 use crate::scenes::unseen::Unseen;
-pub(crate) use colour_field::piece as colour_piece;
 pub(crate) use content::written_value;
 use content::{Content, Types};
-use editing::{Editor, Key, Refused, TypedTurn};
+use editing::{Editor, Key, Refused};
 use reading::Asked;
 use remove::Handles;
 pub(crate) use remove::{RemoveComponent, add_items};
 pub(crate) use texts::colour_in_file;
+use things::{PointsFor, Things};
+use turns::TypedTurn;
 use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {
@@ -111,10 +125,14 @@ struct Inspector {
     editors: BTreeMap<Key, Editor>,
     /// The degrees as a person typed them, as long as the scene is open.
     turns: Vec<TypedTurn>,
+    /// The parts whose rotations show the four numbers of Bevy.
+    as_four: BTreeSet<String>,
     refused: Option<Refused>,
     painting: Vec<Painting>,
     live: Option<Live>,
     files: Files,
+    things: Things,
+    points_for: Option<PointsFor>,
     /// The field that a person typed in since it has the focus.
     typed_in: Option<TypedIn>,
     /// The file of the colour that is shown, when it is not there or says something else.
@@ -166,10 +184,13 @@ impl Inspector {
             types: Types::new(),
             editors: BTreeMap::new(),
             turns: Vec::new(),
+            as_four: BTreeSet::new(),
             refused: None,
             painting: Vec::new(),
             live: None,
             files: Files::default(),
+            things: Things::default(),
+            points_for: None,
             typed_in: None,
             colour_file: None,
             colour_look: None,

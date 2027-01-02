@@ -45,6 +45,7 @@ use super::preview;
 use super::shift::{Group, Shift};
 use crate::gaze::Through;
 use crate::pace::Redraw;
+use crate::questions::is_picking;
 use crate::scene;
 use crate::select::{self, DeepOutline, Selected};
 use crate::show::{Helper, Samples, unit_at};
@@ -168,7 +169,9 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
     if preview::goes_on(world) {
         return;
     }
-    let is_wanted = world.resource::<Tools>().tool != HandleTool::Select;
+    let has_handles = world.resource::<Tools>().tool != HandleTool::Select;
+    // A click for a question can be on what stands behind them.
+    let is_wanted = has_handles && !is_picking(world);
     let mut views = world.query_filtered::<(), (With<ViewCamera>, With<bevy::camera::Camera3d>)>();
     let is_deep = views.iter(world).next().is_some();
     let group = if is_wanted && is_deep {

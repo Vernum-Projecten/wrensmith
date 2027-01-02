@@ -178,8 +178,16 @@ branch are planned.
   fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` brings back
   the value from before, also after a save in the middle. A save, or an edit by an AI tool, splits the drag into more steps.
   A colour follows in the same way while its picker is open, but that of a simple shape comes when the picker closes.
-  What has no field yet, such
-  as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
+  The field of a colour opens with its code, and three ways to choose: a square with all shades of a hue, sliders, and ready
+  colours. The pipette takes the next click in the 3D view, on all three systems, and `Escape` puts it away first. Below are
+  the colours that the scenes of the game have most, and those that the person chose last, in `colours.toml` in the folder
+  with the data of the app. "Brighter than white" multiplies the light of a colour. The file has only the light, so a dark colour
+  that glows comes back as a light one with less glow the next time.
+  A ready curve of Bevy for a movement has its picture in the list, with the usual ones first. No component of Bevy 0.20.1 has
+  one, but those of a game can.
+  A colour that is too dark to be brighter than white says so, and so does a number that its field cannot have. A click on
+  a bar or a menu over the view is no click for the pipette. The pipette and the click for another thing end each other.
+  What has no field yet, such as a list, shows its value with a lock and the reason. While the 3D view does not have the
   scene, the panel shows what the file says, and nothing can change.
   A simple shape has the row "Colour" below "Mesh". Each colour is a small file of the game, such as
   `assets/materials/ff8800.gltf`, that Bevy reads by itself. It comes when the person closes the field of the colour,
@@ -1063,10 +1071,10 @@ from the type, so the components of a game work the same way. The design has
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
-| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed while the scene is open, because several sets of degrees mean the same rotation. After opening we work them out again, because the file holds only the four numbers |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. The right-click menu of the component shows the four numbers, with a check mark. Together they make 1, and we correct them when you press Enter or leave the last of the four, as one step of undo. What you typed stays as typed while the scene is open, because several sets of degrees mean the same rotation. After opening we work them out again, because the file holds only the four numbers |
 | Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
 | Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
-| Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
+| Numbers | A field you can type in or drag, with the unit and limits when they are known. It also takes a sum, such as `90/2`. A number past its limit becomes the limit, and a line below says so. Whole numbers stay whole, and very large ids keep every digit |
 | Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
 | Loudness | Decibels, or 0 to 1 after a click on the unit |
 | Colour | A picker with a colour field, sliders and ready colours. It has opacity, the code of the colour, a pipette for the 3D view, the colours of the project and those used last. For glow, a switch allows values brighter than white |
@@ -1090,7 +1098,7 @@ from the type, so the components of a game work the same way. The design has
 | Sizes of game menus | A number with its unit, such as pixels or percent |
 | Layers | A list of names with check marks, and a way to name them |
 | File | A field that takes only the right kind, with a preview. It opens a list with a search, and can make a new one |
-| Link to another thing | Its name. Click to go there, or pick one in the 3D view |
+| Link to another thing | Its name, in a list of all things with a search. A button beside it lets the next click in the 3D view choose one |
 | Component without values | Only its name. Being there is what it does |
 | Worked out by Bevy | Shown, and locked |
 | Not readable, such as a function | Its name, and why it cannot be changed |
@@ -1110,6 +1118,9 @@ These rules hold for every component:
 - **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
   A new component stands there by its name, and a line says that its values come. What was there before stays with
   its values. For another thing it shows all names, until the view answers.
+- **Room for three numbers:** the inspector starts 340 wide at a text size of 100%. Then numbers such as -156.01 fit
+  beside each other and beside their name. A number with its last digit cut reads as another number. In a narrower
+  inspector five signs fit, such as -12.5, before the third number goes below the others.
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.

@@ -9,7 +9,9 @@
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Icon, Sizable};
-use gpui_kit::{InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, rems};
+use gpui_kit::{
+    InteractiveElement, IntoElement, ParentElement, Rems, SharedString, Styled, div, rems,
+};
 
 use crate::theme::of_design;
 
@@ -27,6 +29,11 @@ const AT_BOTTOM: f32 = 1.5;
 
 /// An icon beside a word or inside a row.
 pub(crate) const BESIDE: f32 = 16.;
+
+/// The width and the height of a button with an icon inside a row, for the room that waits for one.
+pub(crate) const fn icon_in_row() -> Rems {
+    of_design(IN_A_ROW)
+}
 
 pub(crate) trait WithIcon: Sized {
     /// Makes it a button with only this icon.
@@ -57,7 +64,7 @@ impl WithIcon for Button {
     fn only_icon_in_row(self, icon: impl Into<Icon>) -> Self {
         self.small()
             .p_0()
-            .size(of_design(IN_A_ROW))
+            .size(icon_in_row())
             .child(measured(beside_words(icon)))
     }
 

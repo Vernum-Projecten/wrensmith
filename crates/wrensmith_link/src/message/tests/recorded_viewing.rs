@@ -4,10 +4,11 @@
 //! The messages about the view and the selection, for `recorded.rs`.
 
 use super::super::{
-    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn, Event,
-    HandleSpace, HandleTool, HelperKind, HideAndLock, LineUp, MoveCamera, NamedThing, PixelSize,
-    Position, ReadSelection, ReadView, Refusal, Select, SelectHow, SelectWhat, Selection, Shading,
-    SnapSteps, Text, ThingAt, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
+    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn, EndPick,
+    Event, HandleSpace, HandleTool, HelperKind, HideAndLock, LineUp, MoveCamera, NamedThing,
+    PickThing, Picked, PixelSize, Position, ReadSelection, ReadView, Refusal, Select, SelectHow,
+    SelectWhat, Selection, Shading, SnapSteps, Text, ThingAt, ThingMove, ThingNumber, ViewChange,
+    ViewSide, ViewState, WhyUnseen,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -211,7 +212,16 @@ fn selection() -> Vec<Sample> {
             hidden: vec![DOOR],
             locked: vec![WALL],
         }),
-        question(ReadSelection { scene }),
+        question(ReadSelection {
+            scene: scene.clone(),
+        }),
+        question(PickThing { scene }),
+        question(EndPick {}),
+        sample(
+            "picked",
+            Kind::Answer,
+            &[Picked::Thing(DOOR), Picked::Ended {}],
+        ),
         sample("select_what", Kind::Question, &what.to_vec()),
         sample("select_how", Kind::Question, &how.to_vec()),
         sample("selection", Kind::Answer, &selection),

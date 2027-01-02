@@ -3,13 +3,14 @@
 
 //! What stands in the fields and is in no scene yet. A save and a close take it along.
 
-use gpui_kit::{App, Context, Hsla, SharedString, Task, Window};
+use gpui_kit::{App, Context, SharedString, Task, Window};
 use wrensmith_link::message::{PathInProject, SceneEdit};
 use wrensmith_project::Foreign;
 
 use super::colour::colour_in_field;
 use super::content::{Field, MATERIAL};
 use super::editing::{Editor, Key, NoValue, Refused, by_person, shown_thing};
+use super::light::Light;
 use super::{CONTEXT, Inspector, Shows, texts};
 use crate::language::Text;
 use crate::scenes::open::{Sent, until_done};
@@ -145,13 +146,18 @@ impl Inspector {
         })
     }
 
-    pub(super) fn new_colour(&self, key: &Key, cx: &App) -> Result<Option<Hsla>, NoValue> {
+    pub(super) fn new_colour(&self, key: &Key, cx: &App) -> Result<Option<Light>, NoValue> {
         let Some(editor) = self.editors.get(key) else {
             return Ok(None);
         };
+        if let Editor::Colour { picker, .. } = editor
+            && let Some((_, why)) = picker.read(cx).no_number(cx)
+        {
+            return Err(why);
+        }
         // The scene has what the last move of the pointer sent.
         if let Some(sent) = self.live.as_ref().and_then(|live| live.colour_of(key)) {
-            return Ok(colour_in_field(editor, cx)?.filter(|now| *now != sent));
+            return Ok(colour_in_field(editor, cx)?.filter(|now| !now.looks_like(sent)));
         }
         let file = self.row(key).and_then(|row| row.file.as_deref());
         editor.colour(self.colour_trouble(file).is_some(), cx)
@@ -160,8 +166,8 @@ impl Inspector {
     /// Sends what a person typed or chose in any field. A text that is no value stays in its field.
     pub(super) fn send_all(&mut self, cx: &mut Context<Self>) -> Sent {
         self.live_sends_all(cx);
-        let typed = self.editors.keys().cloned();
-        let typed: Vec<Key> = typed.filter(|key| self.has_typed(key, cx)).collect();
+        let mut typed = self.each_that_speaks(cx);
+        typed.retain(|key| self.has_typed(key, cx));
         let Some((scene, thing)) = shown_thing(&self.shows) else {
             return Sent {
                 wait: self.until_painted(cx),
@@ -187,6 +193,8 @@ impl Inspector {
                     scenes.update(cx, |scenes, cx| scenes.change(question, cx));
                     self.is_sent(&key, cx);
                 }
+                // The four numbers are the same rotation as before, and none of them may go by itself later.
+                Ok(None) if self.that_go_together(&key).len() > 1 => self.is_sent(&key, cx),
                 Ok(None) => {}
                 Err(_) => no_value.extend(self.says_no_value(&key, cx)),
             }
@@ -227,7 +235,11 @@ impl Inspector {
     /// Says something about the text in a field that is in no scene yet.
     pub(super) fn says_of(&self, key: &Key, words: Text, cx: &App) -> Option<SharedString> {
         let text = match self.editors.get(key)? {
-            Editor::Colour { picker, .. } => picker.read(cx).hex_input().read(cx).value(),
+            Editor::Colour { picker, .. } => {
+                let picker = picker.read(cx);
+                let wrong = picker.no_number(cx).map(|(text, _)| text);
+                wrong.unwrap_or_else(|| picker.code(cx).read(cx).value())
+            }
             editor => editor.typed(cx)?.into(),
         };
         let row = self.row(key)?;
@@ -237,7 +249,7 @@ impl Inspector {
                 let ends = [Text::new("inspector.from"), Text::new("inspector.to")];
                 SharedString::from(*ends.get(key.at)?).to_string()
             }
-            Field::Turn(_) => ["X", "Y", "Z"].get(key.at)?.to_string(),
+            Field::Turn(_) => ["X", "Y", "Z", "W"].get(key.at)?.to_string(),
             _ => String::new(),
         };
         let name = if row.label.is_empty() {
@@ -253,7 +265,7 @@ impl Inspector {
     /// Does the same, and says under a field why its text is no value.
     pub(super) fn send_each(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Sent {
         self.live_sends_all(cx);
-        let keys: Vec<Key> = self.editors.keys().cloned().collect();
+        let keys = self.each_that_speaks(cx);
         let mut wrong = Vec::new();
         for key in keys {
             match self.why_no_value(&key, cx) {
@@ -266,7 +278,8 @@ impl Inspector {
             no_value.extend(self.says_no_value(&key, cx));
             self.refused = Some(Refused {
                 key,
-                words: why.words().into(),
+                words: why.words(),
+                is_taken: false,
             });
         }
         Sent {

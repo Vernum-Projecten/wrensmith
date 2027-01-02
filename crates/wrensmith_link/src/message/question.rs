@@ -14,7 +14,8 @@ use super::scene::{
 use super::small::{DrawSmallPicture, SmallPicture};
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
-    ChangeView, HideAndLock, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
+    ChangeView, EndPick, HideAndLock, MoveCamera, PickThing, Picked, ReadSelection, ReadView,
+    Select, Selection, ViewState,
 };
 use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
@@ -112,6 +113,8 @@ questions! {
     ChangeView => ViewState, "change_view";
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
+    PickThing => Picked, "pick_thing";
+    EndPick => Done, "end_pick";
     HideAndLock => Done, "hide_and_lock";
     DrawSmallPicture => SmallPicture, "draw_small_picture";
 }

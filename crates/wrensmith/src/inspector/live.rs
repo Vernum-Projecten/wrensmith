@@ -9,7 +9,7 @@
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     AnyElement, AppContext, Context, CursorStyle, Div, DragMoveEvent, Empty, Entity, Focusable,
-    Hsla, InteractiveElement, IntoElement, Modifiers, MouseButton, Pixels, Render, Stateful,
+    InteractiveElement, IntoElement, Modifiers, MouseButton, Pixels, Render, Stateful,
     StatefulInteractiveElement, Styled, Window,
 };
 use wrensmith_link::message::{PathInProject, ReadThing, SceneEdit, ThingNumber};
@@ -18,6 +18,7 @@ use super::content::Field;
 use super::dragged::Dragged;
 use super::editing::{Editor, Key, by_person, shown_thing};
 use super::first::First;
+use super::light::Light;
 use super::{Inspector, Shows};
 use crate::scenes::reasons::not_changed;
 
@@ -45,7 +46,7 @@ pub(super) enum Moves {
     /// A number, with the last place of the pointer.
     Number(Pixels, Dragged),
     /// A colour that an edit has already.
-    Colour(Hsla),
+    Colour(Light),
 }
 
 impl Live {
@@ -54,7 +55,7 @@ impl Live {
     }
 
     /// Returns the last colour on its way to the scene, while the picker of this field is open.
-    pub(super) fn colour_of(&self, key: &Key) -> Option<Hsla> {
+    pub(super) fn colour_of(&self, key: &Key) -> Option<Light> {
         match self.what {
             Moves::Colour(colour) if self.is_for(key) && !self.is_over => Some(colour),
             _ => None,
@@ -216,7 +217,7 @@ impl Inspector {
 
     pub(super) fn live_edit_of(
         &mut self,
-        colour: Hsla,
+        colour: Light,
         edit: SceneEdit,
         window: &mut Window,
         cx: &mut Context<Self>,

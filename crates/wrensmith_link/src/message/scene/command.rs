@@ -163,6 +163,20 @@ pub enum SceneEdit {
         /// The value, such as `glam::Vec3 { x: 1.0 }`.
         value: SceneText,
     },
+    /// Lets a value of each thing point to another thing of the scene. That one gets a name that a value can use when it
+    /// has none, and keeps the name that people see.
+    PointTo {
+        /// The things.
+        things: Vec<ThingNumber>,
+        /// The key of the part.
+        part: SceneText,
+        /// The way to the value.
+        field: SceneText,
+        /// The other thing. It can be one of them.
+        to: ThingNumber,
+        /// Whether the value can be missing, as one of the type `Option<Entity>`.
+        is_optional: bool,
+    },
     /// Leaves a value out, so that the type gives it.
     ResetValue {
         /// The things.

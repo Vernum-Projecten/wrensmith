@@ -7,15 +7,16 @@ mod coming;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui_kit::{Hsla, SharedString};
+use gpui_kit::SharedString;
 use wrensmith_bsn::{Fields, Limits, PartKind, Value, ValueKind as Written, read_part};
 use wrensmith_link::message::{
-    FieldInfo, PartFrom, PartInfo, PartNow, SceneText, ThingContent, ThingValues, TypeInfo,
-    ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
+    FieldInfo, PartFrom, PartInfo, PartNow, SceneText, ThingContent, ThingNumber, ThingValues,
+    TypeInfo, ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
 use wrensmith_project::scenes::FileKind;
 use wrensmith_scene::misplaced;
 
+use super::light::Light;
 use super::texts::{self, Number};
 pub(super) use crate::bevy_names::MATERIAL;
 use crate::bevy_names::{self as names, MESH, PartName};
@@ -152,7 +153,7 @@ pub(super) enum Field {
         /// The choice that the part starts with.
         start: Option<String>,
     },
-    Colour(Hsla),
+    Colour(Light),
     File {
         /// The files that fit.
         kind: FileKind,
@@ -160,6 +161,11 @@ pub(super) enum Field {
         inside: &'static str,
         /// As the file of the scene has it, and empty for none.
         now: String,
+        is_optional: bool,
+    },
+    Thing {
+        /// Nothing also when it is in another scene, which gives it no number here.
+        now: Option<ThingNumber>,
         is_optional: bool,
     },
     Locked {
@@ -226,7 +232,7 @@ pub(super) enum Why {
     /// What the air of a sky is made of. Bevy loads no file with another one.
     Air,
     List,
-    /// Brighter than white, or of a kind that the picker does not have.
+    /// Of a kind that the field does not have.
     Colour,
     /// The material of a model or of the game.
     Material,
@@ -382,7 +388,7 @@ fn join_mesh_and_material(parts: &mut Vec<Part>) {
         if let Some(colour) = texts::colour_of_material(path) {
             row.label = SharedString::from(Text::new("inspector.colour")).into();
             row.file = path.split('#').next().map(ToOwned::to_owned);
-            row.field = Field::Colour(colour);
+            row.field = Field::Colour(colour.into());
             row.is_changed = false;
         } else {
             *why = Why::Material;
@@ -640,7 +646,7 @@ fn turn(values: &[ValueNow]) -> Option<[String; 4]> {
     all?.try_into().ok()
 }
 
-fn colour(now: &ValueNow) -> Option<Hsla> {
+fn colour(now: &ValueNow) -> Option<Light> {
     let ValueNow::Choice { name, values } = now else {
         return None;
     };

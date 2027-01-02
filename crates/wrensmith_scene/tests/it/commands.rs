@@ -267,6 +267,75 @@ fn rename(old: &str, new: Option<&str>) -> impl FnOnce(&OpenScene) -> Edit {
     }
 }
 
+fn point(old: usize, to: usize, is_optional: bool) -> impl FnOnce(&OpenScene) -> Edit {
+    move |scene| {
+        let all = scene.document().all_things();
+        let thing = |at: usize| *all.get(at).unwrap();
+        Edit::PointTo {
+            things: vec![thing(old)],
+            part: "L".to_owned(),
+            field: "to".parse().unwrap(),
+            to: thing(to),
+            is_optional,
+        }
+    }
+}
+
+/// A value finds a thing by one word behind `#`, and it has to be the only one. People go on seeing the name they know.
+#[test]
+fn a_value_points_to_any_thing() {
+    let long = |name: &str| format!("bevy_ecs::name::Name(\"{name}\")");
+    let [oak, door] = ["Old oak", "Door"].map(long);
+    for (before, after) in [
+        (
+            "#A -- L { to: 1 }".to_owned(),
+            "#A -- L { to: #A }".to_owned(),
+        ),
+        (
+            format!("{oak} -- L {{ to: 1 }}"),
+            format!("#Oldoak {oak} -- L {{ to: #Oldoak }}"),
+        ),
+        // No thing has the name, and a value looks for it.
+        (
+            format!("{oak} -- L {{ to: 1 }} M(#Oldoak)"),
+            format!("#Oldoak2 {oak} -- L {{ to: #Oldoak2 }} M(#Oldoak)"),
+        ),
+        // Bevy would take the first of the two.
+        (
+            "#Door -- L { to: 1 } -- #Door".to_owned(),
+            format!("#Door2 {door} -- L {{ to: #Door2 }} -- #Door"),
+        ),
+        (
+            "village::Tree -- L { to: 1 }".to_owned(),
+            "#Tree village::Tree -- L { to: #Tree }".to_owned(),
+        ),
+        // What nearly everything has says nothing, and a choice has its type before it.
+        (
+            "b::Transform c::Visibility::Hidden a::Sun -- L { to: 1 }".to_owned(),
+            "#Sun b::Transform c::Visibility::Hidden a::Sun -- L { to: #Sun }".to_owned(),
+        ),
+        (
+            "b::Kind::Oak -- L { to: 1 }".to_owned(),
+            "#Kind b::Kind::Oak -- L { to: #Kind }".to_owned(),
+        ),
+        (
+            "b::Transform -- L { to: 1 }".to_owned(),
+            "#Thing b::Transform -- L { to: #Thing }".to_owned(),
+        ),
+        (
+            ":\"trees/old oak.bsn\" -- L { to: 1 }".to_owned(),
+            ":\"trees/old oak.bsn\" #oldoak -- L { to: #oldoak }".to_owned(),
+        ),
+    ] {
+        check(&before, point(1, 0, false), &after);
+        let optional = after
+            .replacen("to: ", "to: Some(", 1)
+            .replacen(" }", ") }", 1);
+        check(&before, point(1, 0, true), &optional);
+    }
+    check("L { to: 1 }", point(0, 0, false), "#L\nL { to: #L }");
+}
+
 /// Bevy looks a name up in the whole file, so two things with one name would be mixed up. The person
 /// gets the name all the same, in the component that no value looks at.
 #[test]

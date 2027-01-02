@@ -20,10 +20,14 @@ const CHOICE: &str = "Visibility::Ghost { since: 1 }";
 #[test]
 fn what_nobody_knows_stays_as_it_is_through_every_edit() -> Outcome {
     let text = format!(
-        "#Door\n{COMPONENT}\nTransform {{ translation: glam::Vec3 {{ x: 1.0, w: 9.0 }}, {FIELD} }}\n{CHOICE}\n"
+        "#Door\n{COMPONENT}\nTransform {{ translation: glam::Vec3 {{ x: 1.0, w: 9.0 }}, {FIELD} }}\n{CHOICE}\n--\n#Box\n"
     );
     let mut both = Both::new(&[("a.bsn", &text)])?;
-    let door = named(&both.view, "Door");
+    let (door, side) = (named(&both.view, "Door"), named(&both.view, "Box"));
+    let inside = |thing| Holder::Thing {
+        thing,
+        relationship: CHILDREN.to_owned(),
+    };
     let now = |both: &Both| scene(&both.view).document().write();
     let holds = |both: &Both, when: &str| {
         for part in [
@@ -54,6 +58,53 @@ fn what_nobody_knows_stays_as_it_is_through_every_edit() -> Outcome {
             things: vec![door],
             part: format!("{LINK}(#Gate)"),
         },
+        Edit::ResetValue {
+            things: vec![door],
+            part: TRANSFORM.to_owned(),
+            field: "translation.y".parse()?,
+        },
+        Edit::PointTo {
+            things: vec![door],
+            part: LINK.to_owned(),
+            field: "0".parse()?,
+            to: side,
+            is_optional: false,
+        },
+        Edit::AddPartAround {
+            things: vec![door],
+            part: VISIBILITY.to_owned(),
+        },
+        Edit::Add {
+            place: Place::Before(door),
+            things: "#Mat\n".to_owned(),
+        },
+        Edit::ReplacePart {
+            things: vec![door],
+            part: LINK.to_owned(),
+            new: format!("{LINK}(#Box)"),
+        },
+        Edit::RemovePart {
+            things: vec![door],
+            part: LINK.to_owned(),
+        },
+        Edit::Move {
+            things: vec![door],
+            place: Place::LastIn(inside(side)),
+        },
+        Edit::Gather {
+            things: vec![door],
+            into: "#Group".to_owned(),
+            relationship: CHILDREN.to_owned(),
+        },
+        Edit::Move {
+            things: vec![door],
+            place: Place::FirstIn(Holder::Top),
+        },
+        Edit::Paste {
+            place: Place::LastIn(inside(door)),
+            things: "#Lamp\n".to_owned(),
+        },
+        Edit::Remove { things: vec![side] },
         Edit::Duplicate { things: vec![door] },
     ] {
         let name = format!("after {edit:?}");

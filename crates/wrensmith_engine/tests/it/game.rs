@@ -11,10 +11,13 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use wrensmith_link::app::Picture;
-use wrensmith_link::message::{DescribeTypes, ValueKind};
+use wrensmith_link::message::{
+    ChangeShown, DescribeTypes, ReadValues, SceneText, ThingNumber, ValueKind, ValueNow,
+};
+use wrensmith_scene::{Author, Command, Done, Edit, Handover, OpenScene};
 
 use crate::app_side::{Outcome, Process, Running, let_in, view};
-use crate::project::Project;
+use crate::project::{Project, scene};
 
 /// The crates of ours that a finished game may have, because they read its scenes (ADR 0049).
 const ALLOWED: [&str; 2] = ["wrensmith_loader", "wrensmith_bsn"];
@@ -165,5 +168,68 @@ fn a_game_shows_its_own_parts_and_keeps_nothing_of_us() -> Outcome {
         assert!(matches!(found.kind, ValueKind::Fields { .. }), "{found:?}");
         assert!(found.start.is_some(), "{name} has no start value");
     }
+    a_value_of_the_game_changes(&running, scene, &fs::read_to_string(project.path(scene))?)
+}
+
+/// The inspector makes its field from what the game tells, and sends this edit.
+fn a_value_of_the_game_changes(running: &Running, path: &str, text: &str) -> Outcome {
+    const RING: &str = "yard::looks::Ring";
+    let told = running.ask(DescribeTypes {
+        types: vec![RING.into()],
+    });
+    let told = running.explain("describe the ring", told)?;
+    let ring = told.types.iter().find(|one| one.name.as_str() == RING);
+    let Some(ValueKind::Fields { fields }) = ring.map(|ring| &ring.kind) else {
+        return Err(format!("{ring:?}").into());
+    };
+    let limits = &fields.first().ok_or("no field")?.limits;
+    let limits = [&limits.least, &limits.most].map(|it| it.as_ref().map(SceneText::as_str));
+    assert_eq!(limits, [Some("0.1"), Some("10.0")]);
+
+    let mut opened = OpenScene::from_file(text)?;
+    let things = opened.document().all_things();
+    let guard = things.into_iter().find(|thing| {
+        let thing = opened.document().thing(*thing);
+        let name = thing.and_then(|thing| thing.name());
+        name.is_some_and(|name| name == "Guard")
+    });
+    let guard = guard.ok_or("no guard")?;
+    let radius = |version| {
+        let values = running.ask(ReadValues {
+            scene: scene(path),
+            version,
+            thing: ThingNumber(guard.number()),
+        });
+        let values = running.explain("read the values", values)?;
+        let ring = values.parts.iter().find(|it| it.name.as_str() == RING);
+        let ring = ring.ok_or("the guard has no ring")?;
+        Outcome::Ok(ring.value.clone())
+    };
+    let is = |number: &str| ValueNow::Fields(vec![ValueNow::One(number.into())]);
+    assert_eq!(radius(0)?, is("1.5"));
+    let edit = Edit::SetValue {
+        things: vec![guard],
+        part: RING.to_owned(),
+        field: "radius".parse()?,
+        value: "2.5".to_owned(),
+    };
+    let done = opened.run(&Command::new(Author::Person, vec![edit]))?;
+    let undone = |opened: &mut OpenScene| opened.undo()?.ok_or_else(|| "no step".into());
+    let change = opened.document().hand_over_change(&done);
+    let send = |from, change: Handover| {
+        let change = running.ask(ChangeShown {
+            scene: scene(path),
+            from,
+            to: from + 1,
+            change: change.into_bytes().into(),
+        });
+        running.explain("change the ring", change)
+    };
+    send(0, change)?;
+    assert_eq!(radius(1)?, is("2.5"));
+    let done: Outcome<Done> = undone(&mut opened);
+    let change = opened.document().hand_over_change(&done?);
+    send(1, change)?;
+    assert_eq!(radius(2)?, is("1.5"));
     Ok(())
 }

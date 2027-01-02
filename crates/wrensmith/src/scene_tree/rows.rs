@@ -9,15 +9,13 @@ use gpui_kit::SharedString;
 use gpui_kit::component::tree::TreeItem;
 use wrensmith_link::message::{SceneText, ThingInTree, ThingNumber};
 use wrensmith_project::Foreign;
+use wrensmith_scene::{is_common, is_other_scene, says_what_it_is, short_kind};
 
 use crate::kinds::{Kind, is_of_the_game, of_another_file};
 use crate::language::Text;
 
 /// The row of the scene itself.
 pub(super) const SCENE: &str = "scene";
-
-/// Parts that nearly every thing has, so they do not say what it is.
-const COMMON: [&str; 4] = ["Transform", "Visibility", "Children", "Name"];
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Rows {
@@ -213,23 +211,9 @@ fn keys(row: &ThingInTree) -> impl Iterator<Item = &str> {
     keys.filter(|key| !key.starts_with('#'))
 }
 
-/// Returns the names of the types of a thing, without the modules that they are in.
-fn kinds(row: &ThingInTree) -> impl Iterator<Item = &str> {
-    keys(row).map(name_of_type)
-}
-
-fn name_of_type(key: &str) -> &str {
-    let key = key.split('<').next().unwrap_or(key);
-    let mut names = key.rsplit("::");
-    let last = names.next().unwrap_or(key);
-    // A value such as `Visibility::Inherited` has its type before it.
-    let is_type = |name: &&str| name.starts_with(char::is_uppercase);
-    names.next().filter(is_type).unwrap_or(last)
-}
-
 fn name(row: &ThingInTree) -> SharedString {
     let own = row.info.name.as_ref().map(SceneText::as_str);
-    let says = own.or_else(|| kinds(row).find(|kind| !COMMON.contains(kind)));
+    let says = own.or_else(|| says_what_it_is(keys(row)));
     says.map_or_else(
         || Text::new("scene_tree.no_name").into(),
         |says| Foreign::<String>::from(says).to_string().into(),
@@ -241,15 +225,15 @@ fn look(row: &ThingInTree) -> Kind {
     // A type of the game can have the name of one of Bevy.
     let of_bevy = || {
         keys(row)
-            .filter(|key| !is_of_the_game(key))
-            .map(name_of_type)
+            .filter(|key| !is_of_the_game(key) && !is_other_scene(key))
+            .map(short_kind)
     };
     let looks = || of_bevy().filter_map(Kind::of_a_type);
     // Bevy writes a picture or a text of an interface with its place there, and that is only the place.
     let says = looks().find(|kind| *kind != Kind::Interface);
     says.or_else(|| looks().next()).unwrap_or_else(|| {
         let holds_others = row.info.lists.iter().any(|list| list.things > 0);
-        let is_plain = kinds(row).all(|kind| COMMON.contains(&kind));
+        let is_plain = keys(row).all(is_common);
         if let Some(file) = keys(row).find_map(of_another_file) {
             file
         } else if of_bevy().any(|kind| matches!(kind, "Mesh3d" | "Mesh2d")) {
@@ -264,6 +248,11 @@ fn look(row: &ThingInTree) -> Kind {
             Kind::Empty
         }
     })
+}
+
+/// Returns the name and the kind of a row, for a list of things elsewhere.
+pub(crate) fn title_of(row: &ThingInTree) -> (SharedString, Kind) {
+    (name(row), look(row))
 }
 
 #[cfg(test)]
@@ -323,6 +312,9 @@ mod tests {
         assert_eq!(rows.look(ThingNumber(5)), Kind::Sun);
         assert_eq!(rows.look(ThingNumber(3)), Kind::Picture);
         assert_eq!(rows.look(ThingNumber(1)), Kind::Empty);
+        let scene = Rows::new(vec![row(1, 0, None, &[":\"parts/Camera.bsn\""])]);
+        assert_eq!(scene.name(ThingNumber(1)), "Camera");
+        assert_eq!(scene.look(ThingNumber(1)), Kind::Scene);
     }
 
     #[test]

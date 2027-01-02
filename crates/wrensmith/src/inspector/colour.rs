@@ -5,19 +5,20 @@
 
 use async_channel::Receiver;
 use gpui_kit::component::Colorize;
-use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
-use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, AppContext, Context, Entity, Hsla, SharedString, Window};
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{SceneEdit, ThingNumber};
 use wrensmith_project::colours::{self, ColourError, Found};
 use wrensmith_project::scenes::ASSETS;
 
+use super::chooser::{Chooser, Chose};
 use super::content::MATERIAL;
 use super::editing::{Editor, Key, NoValue, by_person, shown_thing};
+use super::light::Light;
 use super::live::Moves;
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
+use crate::project::Project;
 use crate::scenes::reasons::not_changed;
 use crate::scenes::report::{Change, Changes};
 use crate::{tasks, tools};
@@ -30,27 +31,36 @@ pub(super) struct Painting {
 }
 
 /// Returns the colour that a picker stands for, also one that somebody typed without Enter.
-pub(super) fn colour_in(
-    picker: &Entity<ColorPickerState>,
-    cx: &App,
-) -> Result<Option<Hsla>, NoValue> {
-    let picker = picker.read(cx);
+pub(super) fn colour_in(picker: &Entity<Chooser>, cx: &App) -> Result<Option<Light>, NoValue> {
+    let times = picker.read(cx).times();
+    let is_of_shape = picker.read(cx).is_of_shape;
+    let light = |colour: Option<Hsla>| {
+        let colour = colour.map(|colour| if is_of_shape { opaque(colour) } else { colour });
+        colour.map(|colour| Light { colour, times })
+    };
+    let picker = picker.read(cx).state.read(cx);
     let value = picker.value();
     let code = picker.hex_input().read(cx).value();
     // It is empty until the picker was open once.
     let is_same = |colour: Hsla| colour.to_hex().eq_ignore_ascii_case(&code);
     if code.is_empty() && !picker.is_open() || value.is_some_and(is_same) {
-        return Ok(value);
+        return Ok(light(value));
     }
     let digits = code.strip_prefix('#').unwrap_or(&code);
     let is_code =
         matches!(digits.len(), 3 | 4 | 6 | 8) && digits.chars().all(|it| it.is_ascii_hexdigit());
     // Nothing else makes a preview in our own picker.
-    is_code.then(|| picker.preview()).ok_or(NoValue::Colour)
+    is_code
+        .then(|| light(picker.preview()))
+        .ok_or(NoValue::Colour)
+}
+
+pub(super) fn opaque(colour: Hsla) -> Hsla {
+    Hsla { a: 1., ..colour }
 }
 
 /// Returns what [`colour_in`] says, and nothing for another kind of field.
-pub(super) fn colour_in_field(editor: &Editor, cx: &App) -> Result<Option<Hsla>, NoValue> {
+pub(super) fn colour_in_field(editor: &Editor, cx: &App) -> Result<Option<Light>, NoValue> {
     match editor {
         Editor::Colour { picker, .. } => colour_in(picker, cx),
         _ => Ok(None),
@@ -66,16 +76,18 @@ impl Painting {
 impl Inspector {
     pub(super) fn colour_editor(
         key: Key,
-        was: Hsla,
+        was: Light,
+        project: Entity<Project>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Editor {
-        let picker = cx.new(|cx| ColorPickerState::new(window, cx).default_value(was));
-        let (of_choice, code) = (key.clone(), picker.read(cx).hex_input().clone());
+        let is_of_shape = key.part == MATERIAL;
+        let picker = cx.new(|cx| Chooser::new(was, is_of_shape, project, window, cx));
+        let of_choice = key.clone();
         // It tells every move of a slider, and one step is what the person wants to undo.
         let mut was_open = false;
         let closes = cx.observe_in(&picker, window, move |this, picker, window, cx| {
-            let is_open = picker.read(cx).is_open();
+            let is_open = picker.read(cx).is_open(cx);
             if was_open != is_open {
                 was_open = is_open;
                 // Another program can have changed it meanwhile.
@@ -84,21 +96,14 @@ impl Inspector {
             this.colour_moves(&key, is_open, window, cx);
             cx.notify();
         });
-        let of_typing = of_choice.clone();
-        let choice = cx.subscribe(&picker, move |this, _, _: &ColorPickerEvent, cx| {
+        let choice = cx.subscribe(&picker, move |this, _, _: &Chose, cx| {
             this.chose_colour(&of_choice, cx);
-        });
-        // The code only tells what a person typed there.
-        let types = cx.subscribe(&code, move |this, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.chose_colour(&of_typing, cx);
-            }
         });
         Editor::Colour {
             picker,
             was,
             chose: false,
-            _hears: [closes, choice, types],
+            _hears: [closes, choice],
         }
     }
 
@@ -106,6 +111,7 @@ impl Inspector {
         if let Some(Editor::Colour { chose, .. }) = self.editors.get_mut(key) {
             *chose = true;
         }
+        self.refused.take_if(|refused| refused.key == *key);
         cx.notify();
     }
 
@@ -126,7 +132,7 @@ impl Inspector {
         if key.part != MATERIAL
             && let Ok(Some(now)) = now
             && let Some((_, thing)) = shown_thing(&self.shows)
-            && now != sent.unwrap_or(was)
+            && !now.looks_like(sent.unwrap_or(was))
         {
             self.refused = None;
             if sent.is_none() {
@@ -142,7 +148,7 @@ impl Inspector {
             .as_ref()
             .is_some_and(|live| live.colour_of(key).is_some());
         match now {
-            Ok(Some(now)) if is_live && now != was => {
+            Ok(Some(now)) if is_live && !now.looks_like(was) => {
                 self.colour_is_sent(key, now, window, cx);
                 self.live_ends(key, window, cx);
             }
@@ -159,7 +165,7 @@ impl Inspector {
     pub(super) fn send_colour(
         &mut self,
         key: &Key,
-        colour: Hsla,
+        colour: Light,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -175,7 +181,7 @@ impl Inspector {
     fn colour_is_sent(
         &mut self,
         key: &Key,
-        colour: Hsla,
+        colour: Light,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -184,24 +190,24 @@ impl Inspector {
         }) = self.editors.get_mut(key)
         {
             (*was, *chose) = (colour, false);
-            picker.update(cx, |picker, cx| picker.set_value(colour, window, cx));
+            picker.update(cx, |picker, cx| picker.show(colour, window, cx));
         }
     }
 
     /// Returns the edit for a colour that is a value of a part.
-    pub(super) fn colour_edit(key: &Key, thing: ThingNumber, colour: Hsla) -> SceneEdit {
+    pub(super) fn colour_edit(key: &Key, thing: ThingNumber, colour: Light) -> SceneEdit {
         set_value(thing, key, texts::colour_for_file(colour))
     }
 
     /// Gives a shape a material of this colour. Its file has to be there before the scene names it.
-    pub(super) fn paint(&mut self, key: &Key, colour: Hsla, cx: &mut Context<Self>) {
+    pub(super) fn paint(&mut self, key: &Key, colour: Light, cx: &mut Context<Self>) {
         self.refused = None;
         let project = self.project.read(cx);
         let root = project.trusted().map(|trusted| trusted.root().clone());
         let (Some(root), Some(game), Some(colour), Some((scene, thing))) = (
             root,
             project.game_folder(),
-            texts::red_green_blue(colour),
+            texts::red_green_blue(colour.colour),
             shown_thing(&self.shows),
         ) else {
             return;

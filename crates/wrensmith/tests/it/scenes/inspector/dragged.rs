@@ -296,3 +296,31 @@ bevy_light::atmosphere::Atmosphere { inner_radius: 6360000.0, ground_albedo: gla
     press(window, "enter", cx);
     holds("inner_radius: 6400000.0", cx);
 }
+
+/// 450 degrees are the same rotation as 90. The engine that stands in reads the rotation from the scene itself.
+#[gpui_kit::test]
+fn typed_degrees_stay_until_the_scene_closes(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open("turned.bsn", cx);
+    assert_eq!(value("Rotation Y", window, cx), "0");
+    type_in("Rotation Y", "450", window, cx);
+    press(window, "enter", cx);
+    wait_words(&not_saved(&file), cx);
+    let text = save(&file, window, cx);
+    assert!(
+        text.contains("glam::Quat { x: 0.0, y: -0.70710677, z: 0.0, w: -0.70710677 }"),
+        "{text}"
+    );
+    press(window, "tab", cx);
+    for _ in 0..20 {
+        step(cx);
+    }
+    assert_eq!(value("Rotation Y", window, cx), "450");
+    click("view", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_words("No scene is open", cx);
+    choose("turned.bsn", window, cx);
+    wait_for("the picture", cx, draws("turned.bsn"));
+    click("view", cx);
+    wait_id("parts", cx);
+    assert_eq!(value("Rotation Y", window, cx), "90");
+}

@@ -44,6 +44,7 @@ use crate::scenes::things::{self, Choice, Delete, DeleteFromMenu, Rename, Rename
 use crate::theme::{TextSizes, of_design};
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
+pub(crate) use rows::title_of;
 use rows::{Rows, SCENE};
 
 /// The name of the panel. It is that of the tabs of scenes too, so the panel comes to the front with each of them.

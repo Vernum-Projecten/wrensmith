@@ -252,6 +252,20 @@ pub enum Edit {
         /// The value, such as `Vec3 { x: 1.0 }`.
         value: String,
     },
+    /// Lets a value of each thing point to another thing. That one gets a name that a value can use when it has none,
+    /// and keeps the name that people see.
+    PointTo {
+        /// The things.
+        things: Vec<ThingId>,
+        /// The key of the part.
+        part: String,
+        /// The way to the value.
+        field: FieldPath,
+        /// The other thing. It can be one of them.
+        to: ThingId,
+        /// Whether the value can be missing, so the file has `Some` around it.
+        is_optional: bool,
+    },
     /// Leaves a value out, so that the type or the scene below gives it.
     ResetValue {
         /// The things.
@@ -328,7 +342,7 @@ impl Edit {
             Self::Rename { .. } => CommandName::Rename,
             Self::Move { .. } => CommandName::Move,
             Self::Gather { .. } => CommandName::Group,
-            Self::SetValue { .. } => CommandName::SetValue,
+            Self::SetValue { .. } | Self::PointTo { .. } => CommandName::SetValue,
             Self::ResetValue { .. } => CommandName::ResetValue,
             Self::ChangeList { .. } => CommandName::ChangeList,
             Self::AddPart { .. } | Self::AddPartAround { .. } => CommandName::AddPart,
@@ -341,6 +355,7 @@ impl Edit {
     pub(crate) fn detail(&self) -> Option<String> {
         match self {
             Self::SetValue { part, field, .. }
+            | Self::PointTo { part, field, .. }
             | Self::ResetValue { part, field, .. }
             | Self::ChangeList { part, field, .. } => Some(format!("{part}.{field}")),
             Self::RemovePart { part, .. } | Self::ReplacePart { part, .. } => Some(part.clone()),
