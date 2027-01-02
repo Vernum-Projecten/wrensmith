@@ -2054,6 +2054,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "BelongsStatesV2.dc.html": {
+   "x": 31920,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.20 Where a component belongs, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2260,7 +2270,8 @@
   "SceneFileStatesV2.dc.html",
   "SkyV2.dc.html",
   "SkyStatesV2.dc.html",
-  "ClosingWaitsV2.dc.html"
+  "ClosingWaitsV2.dc.html",
+  "BelongsStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2284,7 +2295,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 31840,
+   "maxW": 33520,
    "page": "updated"
   },
   "t3u": {

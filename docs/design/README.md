@@ -227,6 +227,13 @@ One list while you type, also with your project and the values that the thing ha
 
 ![Find a component screen: one list while you type, also with your project and the values that the thing has](find-a-component.jpg)
 
+### Where a component belongs, every state
+
+The window says what a component belongs on, and the question adds what is missing in the same step. The inspector marks
+a component that does nothing where it stands. Requirements: SCN-8, SCN-53.
+
+![Where a component belongs, every state screen: the line in the window, the question that adds what is missing, and the mark in the inspector](component-belongs-states.jpg)
+
 ### The sun and its shadows
 
 The sun with the sharpness of its shadows and its size in the sky. The air of the sky belongs to the thing "Sky". Requirements: SCN-54.
