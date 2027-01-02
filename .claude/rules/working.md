@@ -46,6 +46,7 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - The Macs at GitHub are what everything waits for. Cancel a run that a newer commit replaces.
 - A branch on top of an open pull request clashes once that one is squashed, and needs a whole new run. Join the two, or
   wait with the second.
+- When two open pull requests both need a new round, join them, also without a clash. The Macs then run once.
 - When finished pieces clash with each other, one builder joins them in one branch, and they go up as one pull request with a part
   for each. Repairs come on top, so nobody moves twice.
 - GitHub tests a pull request joined with `main`. When a test is red there and green here, put `main` into the branch first.
@@ -99,6 +100,11 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - A builder has one build folder of at most 25 GB, with `CARGO_INCREMENTAL=0` and
   `CARGO_PROFILE_DEV_DEBUG=line-tables-only`. Clean up as you go. Look with `df`, because `du` over build folders takes
   many minutes.
+- Several builders wait for one lock of Cargo. Each takes a home of its own that shares the downloads, with a folder `$D` of
+  its own, and `RUSTC_WRAPPER=` because sccache is slower here. Only a new dependency needs the normal home:
+  `mkdir -p "$D/cargo-home"; for x in registry git bin; do ln -s ~/.cargo/$x "$D/cargo-home/$x"; done; export CARGO_HOME="$D/cargo-home" CARGO_NET_OFFLINE=true RUSTC_WRAPPER=`
+- Ask for no builder more when the load of the Mac is above 30. The others only become slower.
+- A long test on a branch takes all Macs at GitHub, so start one only when nothing else waits.
 - A loop that waits has a time limit. Stop what you started before you report.
 - Never touch the folders of other projects.
 
