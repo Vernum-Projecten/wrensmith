@@ -38,7 +38,7 @@ fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext)
     let window = open_with_the_tree(&folder, cx);
     activate(window, cx);
     choose("island.bsn", window, cx);
-    wait_for("the tree", cx, |window| !rows(window).is_empty());
+    wait_for_things(cx);
     click_row("House", Modifiers::default(), window, cx);
     press(window, "h", cx);
     wait_for("one that is hidden", cx, |window| marks(window) == [1, 0]);
