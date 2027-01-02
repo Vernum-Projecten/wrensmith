@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -62,6 +63,43 @@ enum Shape {
     Both(f32, u8),
 }
 
+/// A part of a game whose start value fails. Only the test that wants it gets it, because another one tries all parts.
+#[derive(Component, Reflect)]
+#[reflect(Component, Default, no_auto_register)]
+struct Fussy {
+    size: u8,
+}
+
+impl Default for Fussy {
+    fn default() -> Self {
+        panic!("this part needs something of the game");
+    }
+}
+
+/// A part of a game that fails when somebody reads its value.
+#[derive(Clone, Component, Default, Reflect)]
+#[reflect(opaque, Component, Debug, Default, no_auto_register)]
+struct Silent;
+
+impl fmt::Debug for Silent {
+    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+        panic!("this part does not say what it is");
+    }
+}
+
+/// A part of a game that fails when it goes.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default, no_auto_register)]
+struct Clingy {
+    size: u8,
+}
+
+impl Drop for Clingy {
+    fn drop(&mut self) {
+        panic!("this part wants to stay");
+    }
+}
+
 /// Bevy knows nothing of its inside.
 #[derive(Clone, Debug, Default, Reflect)]
 #[reflect(opaque, Debug)]
@@ -91,7 +129,24 @@ fn limits(least: Option<&str>, most: Option<&str>, below: Option<&str>) -> Value
 }
 
 const LAMP: &str = "wrensmith_engine::values::tests::Lamp";
+const FUSSY: &str = "wrensmith_engine::values::tests::Fussy";
+const SILENT: &str = "wrensmith_engine::values::tests::Silent";
+const CLINGY: &str = "wrensmith_engine::values::tests::Clingy";
 const SHAPE: &str = "wrensmith_engine::values::tests::Shape";
+
+#[test]
+fn a_start_value_that_fails_leaves_the_rest() {
+    let mut app = with_lamp();
+    app.register_type::<Fussy>()
+        .register_type::<Silent>()
+        .register_type::<Clingy>();
+    let types = described(&app, &[FUSSY, SILENT, CLINGY, LAMP]);
+    for name in [FUSSY, SILENT, CLINGY] {
+        assert!(types[name].start.is_none(), "{name}");
+    }
+    assert!(matches!(types[FUSSY].kind, ValueKind::Fields { .. }));
+    assert!(types[LAMP].start.is_some());
+}
 
 #[test]
 fn a_part_of_a_game_says_what_it_is_made_of() {

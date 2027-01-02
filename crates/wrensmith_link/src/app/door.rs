@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use semver::Version;
-use wrensmith_project::Folders;
+use wrensmith_place::Folders;
 
 use super::shared::Connection;
 use super::{Engine, Expected};

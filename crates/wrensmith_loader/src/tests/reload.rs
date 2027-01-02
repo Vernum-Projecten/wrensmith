@@ -253,7 +253,7 @@ fn a_file_that_is_empty_for_a_moment_keeps_what_it_showed() -> Answer {
     let top = game.spawn("a.bsn")?;
     let own = game.app.world_mut().spawn(ChildOf(top)).id();
     let file = game.load("a.bsn");
-    game.change("a.bsn", " \n", |world| {
+    game.change("a.bsn", "", |world| {
         let patches = world.resource::<Assets<ScenePatch>>();
         let scene = patches.get(&file).and_then(LoadedScene::of);
         scene.is_some_and(|scene| scene.name().is_none())
@@ -264,6 +264,30 @@ fn a_file_that_is_empty_for_a_moment_keeps_what_it_showed() -> Answer {
     assert_eq!(game.named("Top"), top);
     change_until_lamp(&mut game, "#Top LAMP", top)?;
     assert_eq!(game.children(top), [own]);
+    Ok(())
+}
+
+/// Wrensmith writes this when somebody removes everything from a scene and saves.
+#[test]
+fn a_scene_that_somebody_emptied_is_empty_in_the_game_too() -> Answer {
+    let files = [
+        (
+            "top.bsn",
+            "#Top HOUSE { rooms: 1 } CHILDREN [ :\"inner.bsn\" #Inner ]",
+        ),
+        ("inner.bsn", "LAMP"),
+    ]
+    .map(|(name, text)| (name, scene(text)));
+    let files = [0, 1].map(|at: usize| (files[at].0, &*files[at].1));
+    let mut game = Game::new(&files)?;
+    let top = game.spawn("top.bsn")?;
+    let inner = game.named("Inner");
+    game.change("inner.bsn", "\n", |world| {
+        world.get::<Lamp>(inner).is_none()
+    })?;
+    assert_eq!(rooms(&mut game, top)?, 1);
+    game.change("top.bsn", "\n", |world| world.get::<House>(top).is_none())?;
+    assert!(game.app.world().get_entity(inner).is_err());
     Ok(())
 }
 
@@ -477,6 +501,46 @@ fn a_place_in_the_world_that_the_file_changes_gives_way_to_the_transform() -> An
             assert_eq!(place.translation().x, stands, "{transform} {x}");
         }
     }
+    Ok(())
+}
+
+/// Bevy works out no place for a thing without a `Transform`, so the one that it has is from the game.
+#[test]
+fn a_place_that_the_game_gave_stays_until_the_file_says_another() -> Answer {
+    let world_place = |x: u8| {
+        format!(
+            "bevy_transform::components::global_transform::GlobalTransform(
+                glam::Affine3A {{ translation: glam::Vec3A {{ x: {x}.0 }} }})"
+        )
+    };
+    let text = |rooms: u8, x: u8, more: &str| {
+        let inside = format!("#In {} {more}", world_place(x));
+        format!("#Top HOUSE {{ rooms: {rooms} }} CHILDREN [ {inside} ]")
+    };
+    let mut game = Game::new(&[("a.bsn", &scene(&text(1, 3, "")))])?;
+    let top = game.spawn("a.bsn")?;
+    let inside = game.named("In");
+    let stands = |game: &mut Game| {
+        let place = game.get::<GlobalTransform>(inside);
+        place.map(|place| place.translation().x).ok_or("a place")
+    };
+    assert_eq!(stands(&mut game)?, 3.0);
+    let by_game = GlobalTransform::from(Transform::from_xyz(9.0, 0.0, 0.0));
+    game.app.world_mut().entity_mut(inside).insert(by_game);
+    // Something else changes, two times, and then something else on the same thing comes and goes.
+    for text in [
+        text(2, 3, ""),
+        text(3, 3, ""),
+        text(3, 3, "HOUSE"),
+        text(3, 3, ""),
+    ] {
+        save(&mut game, top, &text)?;
+        game.app.update();
+        assert_eq!(stands(&mut game)?, 9.0, "{text}");
+    }
+    save(&mut game, top, &text(3, 5, ""))?;
+    game.app.update();
+    assert_eq!(stands(&mut game)?, 5.0);
     Ok(())
 }
 

@@ -19,7 +19,7 @@ alacritty_terminal = "0.26"
 ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "settings"] }
 async-channel = "2.5"
 async-io = "2.7"
-base64 = "0.23.1"
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 bevy = { version = "=0.20.1", default-features = false }
 cap-std = "4.0.3"
 cargo_metadata = "0.23.1"
@@ -28,7 +28,7 @@ dhat = "0.3.3"
 embed-resource = "3.0.12"
 flate2 = "1.2.0"
 futures-lite = "2.7"
-getrandom = { version = "0.4.4", features = ["std"] }
+getrandom = "0.4.4"
 gix-config = "0.63"
 gix-sec = "0.17"
 # The version of Bevy, for the same arithmetic of rotations.
@@ -40,7 +40,7 @@ icu_calendar = { version = "2.4", default-features = false }
 icu_datetime = { version = "2.4", default-features = false, features = ["compiled_data"] }
 icu_locale_core = "2.4"
 icu_plurals = "2.4"
-icu_properties = "2.4"
+icu_properties = { version = "2.4", default-features = false }
 image = { version = "0.25.10", default-features = false }
 interprocess = "2.4.11"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -87,8 +87,8 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-ident = "1.0.27"
 unicode-width = "0.2.3"
 ureq = { version = "3.6.1", default-features = false, features = ["platform-verifier", "rustls"] }
-# The version of Bevy. With `std`, a mistake in one shader is not mixed up with those of other threads.
-wgpu = { version = "=30.0.2", default-features = false, features = ["std"] }
+# The version of Bevy.
+wgpu = { version = "=30.0.2", default-features = false }
 widestring = "1.2"
 win32job = "2.1"
 winapi-util = "0.1.11"
@@ -114,7 +114,7 @@ wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
 wrensmith_moment = { path = "crates/wrensmith_moment" }
 wrensmith_update = { path = "crates/wrensmith_update" }
-wrensmith_scene = { path = "crates/wrensmith_scene" }
+wrensmith_scene = { path = "crates/wrensmith_scene", default-features = false }
 wrensmith_test_disks = { path = "crates/wrensmith_test_disks" }
 wrensmith_ui_open = { path = "crates/wrensmith_ui_open" }
 

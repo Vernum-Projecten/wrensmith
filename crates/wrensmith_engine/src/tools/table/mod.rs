@@ -17,7 +17,7 @@ use wrensmith_link::message::{
     Button, Input, InputNumber, Key, Modifiers, PathInProject, PixelSize, Point, SelectHow,
     ViewSize,
 };
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 use wrensmith_scene::{Document, ThingId};
 
 use crate::gaze::{Eye, Look};

@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use toml_edit::{Array, Item, value};
 
+use crate::Folders;
 use crate::document::{self, ChangeError, Changed};
-use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
 use crate::save::{Access, ChangeLock, StillHeld};
 

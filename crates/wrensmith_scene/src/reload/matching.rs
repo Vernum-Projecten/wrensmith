@@ -69,7 +69,7 @@ impl<'a> Side<'a> {
             }
             let look = Look {
                 contents: contents.finish(),
-                name: view.name().map(wrensmith_project::Foreign::into_raw),
+                name: view.name().map(wrensmith_place::Foreign::into_raw),
                 kinds: kinds.finish(),
             };
             looks.insert(id, look);

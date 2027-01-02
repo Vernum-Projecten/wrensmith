@@ -22,6 +22,7 @@ pub(crate) use change::{Change, Held, Seen, Touched};
 pub(crate) use known::{Numbers, pointers, pointers_in};
 pub(crate) use tree::{Frame, Kind, List, ListId, Listed, Part, Thing, Tree, key_of};
 pub(crate) use view::{is_name_part, name_in};
+#[cfg(feature = "saving")]
 pub(crate) use weight::Weight;
 
 use crate::command::Edit;

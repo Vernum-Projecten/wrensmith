@@ -9,8 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::asset::io::AssetSourceId;
 use bevy::camera::Camera;
-use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator;
-use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use bevy::core_pipeline::oit::OrderIndependentTransparencySettings;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -25,12 +23,14 @@ use bevy::reflect::{
 };
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
+use bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator;
+use bevy_camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene, Nowhere};
 use wrensmith_loader::parts::camera::{free::FreeCamera, pan::PanCamera};
 use wrensmith_loader::parts::light::AtmosphereEnvironmentMapLight;
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;

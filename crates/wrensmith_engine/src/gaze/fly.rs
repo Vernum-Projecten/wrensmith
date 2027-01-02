@@ -4,9 +4,6 @@
 //! Flying through the scene, with the free camera of Bevy.
 
 use bevy::app::{App, RunFixedMainLoop, RunFixedMainLoopSystems};
-use bevy::camera_controller::free_camera::{
-    FreeCamera, FreeCameraState, run_freecamera_controller,
-};
 use bevy::ecs::bundle::Bundle;
 use bevy::ecs::change_detection::{DetectChangesMut as _, Res, ResMut};
 use bevy::ecs::query::With;
@@ -19,6 +16,7 @@ use bevy::input::keyboard::KeyCode;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::math::{EulerRot, Quat, Vec3};
 use bevy::transform::components::Transform;
+use bevy_camera_controller::free_camera::{FreeCamera, FreeCameraState, run_freecamera_controller};
 
 use crate::view::ViewCamera;
 

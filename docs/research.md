@@ -2513,7 +2513,8 @@ Read and tried on 1 January 2027, with macOS 27.2 on an Apple M5 Pro, for [#372]
 
 **What happened.** The engine ended four times while it made shaders, in Apple's code: with SIGSEGV on 31 December 2026 at 04:29 and 16:50
 (`fscache_release` in `libCoreFSCache`), and with SIGBUS on 1 January at 00:03 and 06:46 (`MTLCompilerFSCache::getElementImpl` in Metal). Our tests had started the last three. What
-started the first one is not known.
+started the first one is not known. It came twice more, both with SIGSEGV in `fscache_release`, with macOS 27.2 (26B123) and while several agents worked:
+on 1 January at 17:22, when Metal prepared a copy to a texture, and on 2 January at 07:56, when the engine made a compute shader in the full run of our tests.
 
 **What is shown:**
 

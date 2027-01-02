@@ -7,7 +7,7 @@ use std::error::Error;
 
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{ReasonCode, Refusal};
-use wrensmith_project::{PathError, WrongFolder};
+use wrensmith_place::{PathError, WrongFolder};
 
 /// Refuses to work without the folder that the person trusted.
 const fn refuse_folder(wrong: WrongFolder) -> Refusal {

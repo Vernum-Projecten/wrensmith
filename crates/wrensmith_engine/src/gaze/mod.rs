@@ -24,10 +24,6 @@ use std::time::Duration;
 
 use bevy::app::{App, Plugin, PreUpdate};
 use bevy::camera::{PerspectiveProjection, Projection};
-use bevy::camera_controller::pan_orbit_camera::controller::momentum::Momentum;
-use bevy::camera_controller::pan_orbit_camera::controller::smoothing::Smoothing;
-use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicatorPlugin;
-use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use bevy::ecs::bundle::Bundle;
 use bevy::ecs::query::With;
 use bevy::ecs::schedule::{IntoScheduleConfigs as _, SystemSet};
@@ -35,6 +31,10 @@ use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use bevy::input::InputSystems;
 use bevy::math::Vec3;
+use bevy_camera_controller::pan_orbit_camera::controller::momentum::Momentum;
+use bevy_camera_controller::pan_orbit_camera::controller::smoothing::Smoothing;
+use bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicatorPlugin;
+use bevy_camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use wrensmith_link::message::ViewSide;
 
 use crate::view::ViewCamera;

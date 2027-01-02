@@ -32,10 +32,12 @@ bevy_light = ["bevy/bevy_light"]
 bevy_pbr = ["bevy/bevy_pbr"]
 bevy_post_process = ["bevy/bevy_post_process"]
 bevy_text = ["bevy/bevy_text"]
-free_camera = ["bevy/free_camera"]
-pan_camera = ["bevy/pan_camera", "bevy/bevy_picking"]
-pan_orbit_camera = ["bevy/pan_orbit_camera", "dep:bevy_camera_controller"]
-pan_orbit_gizmo = ["bevy/pan_orbit_gizmo", "pan_orbit_camera"]
+# These say nothing to `bevy` itself. A game that uses such a camera has the feature there too, and for any other one
+# Cargo would build nearly all of Bevy again when the editor shows it (ADR 0046).
+free_camera = ["bevy_camera_controller/free_camera"]
+pan_camera = ["bevy_camera_controller/pan_camera", "bevy/bevy_picking"]
+pan_orbit_camera = ["bevy_camera_controller/extension_independent_skybox", "bevy_camera_controller/pan_orbit_camera"]
+pan_orbit_gizmo = ["bevy_camera_controller/extension_anchor_indicator", "pan_orbit_camera"]
 
 # Any 0.20 of the game does. The rest of Wrensmith holds on to one.
 [dependencies.bevy]
@@ -44,7 +46,7 @@ default-features = false
 # Every game in 2D or 3D has the last one too. It is for the models in a scene.
 features = ["bevy_asset", "bevy_scene", "bevy_world_serialization"]
 
-# Bevy turns off what makes its cameras readable, and has no feature to turn it on. The code uses them through `bevy`.
+# Bevy turns off what makes its cameras readable, and has no feature to turn it on.
 [dependencies.bevy_camera_controller]
 version = "0.20.1"
 default-features = false

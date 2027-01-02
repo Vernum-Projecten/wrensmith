@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// A piece of a scene, as it stands in its file. Only the size of a message limits it.
 ///
 /// It comes from the project, so from somebody else. Show it as
-/// [`Foreign`](wrensmith_project::Foreign) text, and leave it out of logs.
+/// [`Foreign`](wrensmith_place::Foreign) text, and leave it out of logs.
 #[derive(Clone, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct SceneText(String);
 

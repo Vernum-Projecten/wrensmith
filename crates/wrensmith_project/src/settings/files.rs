@@ -12,8 +12,8 @@ use super::setting::{Check, Layer, Setting, Settings};
 use super::{
     ALL, Kind, Level, Place, Problem, ProblemKind, Shortcut, ValueMark, ValueProblem, shortcuts,
 };
+use crate::Folders;
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
-use crate::folders::Folders;
 use crate::save::{Access, ChangeLock, StillHeld};
 use wrensmith_place::{PathError, ProjectRoot};
 

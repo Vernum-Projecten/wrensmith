@@ -34,8 +34,10 @@ pub(crate) struct Flat {
     pub(crate) needs: Vec<AssetPath<'static>>,
     /// The scenes in it that are not there.
     pub(crate) missing: Vec<AssetPath<'static>>,
-    /// Nothing at all stands in its own file.
+    /// Its own file has no bytes now.
     pub(crate) is_blank: bool,
+    /// The scenes in it that are empty or no scenes now, so somebody can be in the middle of writing them.
+    pub(crate) unfinished: Vec<AssetPath<'static>>,
     /// Loads the files that its values name.
     pub(crate) loads: Files,
     pub(crate) size: Size,
@@ -109,6 +111,7 @@ impl Flat {
             needs: sources.keys().cloned().collect(),
             missing: Vec::new(),
             is_blank: sources.get(path).is_some_and(|source| source.is_blank),
+            unfinished: Vec::new(),
             size: Size::default(),
             depth: 1,
         };
@@ -129,6 +132,10 @@ impl Flat {
         }
         let missing = sources.iter().filter(|(_, source)| source.is_missing);
         flat.missing = missing.map(|(path, _)| path.clone()).collect();
+        let unfinished = sources
+            .iter()
+            .filter(|(inside, source)| *inside != path && (source.is_blank || source.has_mistake));
+        flat.unfinished = unfinished.map(|(path, _)| path.clone()).collect();
         flat.make_values(registry);
         for left_out in &mut flat.left_out.list {
             left_out.file = flat.loads.as_written(&left_out.file);

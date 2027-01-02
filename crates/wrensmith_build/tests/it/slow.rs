@@ -26,6 +26,9 @@ const HOUR: Duration = Duration::from_hours(1);
 /// A game that does not work ends sooner than this.
 const PLAYED: Duration = Duration::from_secs(15);
 
+/// The game starts and shows a changed scene sooner than this, also on a slow computer.
+const SHOWS: Duration = Duration::from_mins(5);
+
 fn app() -> Result<App, Box<dyn std::error::Error>> {
     let mut app = App::new()?;
     let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("templates");
@@ -152,9 +155,39 @@ fn report(template: &Template, begun: Instant, steps: usize) {
     eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
 }
 
-/// Starts the game as the app does, and sees that it goes on without a mistake.
+/// Saves a scene, and then one inside it, until the running game shows each.
+fn follows(game: &RunningGame, scenes: &Path) -> Answer {
+    let (first, inner) = (scenes.join("first.bsn"), scenes.join("inner.bsn"));
+    let text = std::fs::read_to_string(&first)?;
+    std::fs::write(&inner, "#Inner\n")?;
+    let with_inner = format!("{text}\n--\n:\"scenes/inner.bsn\"\n");
+    for (file, text) in [(&first, with_inner.as_str()), (&inner, "#Inner\n")] {
+        // The loader writes this into the log each time when the first scene shows something new.
+        let count = || {
+            let says = "first.bsn changed, and shows in 1 places";
+            game.details().raw().matches(says).count()
+        };
+        let (before, begun) = (count(), Instant::now());
+        let mut more = String::new();
+        while count() == before {
+            if let Some(end) = game.wait(Duration::ZERO) {
+                return Err(format!("{end:?}: {}", game.details()).into());
+            }
+            assert!(begun.elapsed() < SHOWS, "{}", game.details());
+            // Nobody knows when the game has read the scene for the first time.
+            more.push('\n');
+            std::fs::write(file, format!("{text}{more}"))?;
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }
+    Ok(())
+}
+
+/// Starts the game as the app does, and sees that it shows a changed scene and goes on without a mistake.
 fn plays(programs: &Arc<Programs>, project: &TrustedProject) -> Answer {
-    let game = RunningGame::start(programs, project, &the_game(project.root().folder())?)?;
+    let folder = project.root().folder();
+    let game = RunningGame::start(programs, project, &the_game(folder)?)?;
+    follows(&game, &folder.join("assets/scenes"))?;
     let ended = game.wait(PLAYED);
     let words = game.details().raw().clone();
     if let Some(end) = ended {

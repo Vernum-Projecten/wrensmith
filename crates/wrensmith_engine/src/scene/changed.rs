@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use bevy::asset::io::AssetReaderError;
 use tracing::error;
-use wrensmith_project::About;
+use wrensmith_place::About;
 
 use super::files::{Files, Shared};
 

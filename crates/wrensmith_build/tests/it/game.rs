@@ -58,6 +58,22 @@ fn a_crash_comes_with_its_last_words() -> Answer {
     Ok(())
 }
 
+/// The loader in the game waits for this name, and it is a crate that the app does not use.
+#[test]
+fn a_game_hears_that_somebody_works_on_it() -> Answer {
+    let app = App::new()?;
+    let folder =
+        app.game("fn main() { assert_eq!(std::env::var(\"WRENSMITH_FOLLOW\").unwrap(), \"1\"); }")?;
+    let game = RunningGame::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+    let end = game.wait(LONG);
+    assert!(
+        matches!(end, Some(GameEnd::Closed)),
+        "{end:?}: {}",
+        game.details()
+    );
+    Ok(())
+}
+
 /// A game that writes a file again and again shows whether it still runs.
 const BEATS: &str = "fn main() { for beat in 0..6000 { \
     std::fs::write(\"beat\", beat.to_string()).unwrap(); \

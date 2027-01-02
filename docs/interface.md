@@ -806,7 +806,7 @@ shows the scene. A game does not start again by itself.
 
 **Running the game** is the main button once it is built. The app builds what changed, starts the game
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the
-details. After a crash its last words stand on the page. When Cargo itself fails, the page tells that as a
+details. A saved scene, model or picture shows in it at once, and nothing in the app says so. After a crash its last words stand on the page. When Cargo itself fails, the page tells that as a
 failed build, and a project with several programs hears about `default-run`. The game ends with the window of its project
 and with the app. This is apart from Play, which will run the game inside the editor and takes the place of this button.
 

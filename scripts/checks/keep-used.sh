@@ -94,6 +94,7 @@ job() {
     test) echo "test --no-run --workspace --exclude wrensmith_engine" ;;
     engine)
       echo "clippy -p wrensmith_engine --all-targets -- -D warnings"
+      [[ "$(uname -s)" != Linux ]] || echo "clippy -p wrensmith_engine --lib --no-default-features -- -D warnings"
       echo "test --no-run -p wrensmith_engine"
       echo "doc -p wrensmith_engine --no-deps"
       ;;

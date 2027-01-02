@@ -10,7 +10,7 @@ use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
 use interprocess::os::windows::named_pipe::{DuplexPipeStream, PipeListener, PipeListenerOptions};
 use interprocess::os::windows::security_descriptor::SecurityDescriptor;
 use widestring::U16CString;
-use wrensmith_project::Folders;
+use wrensmith_place::Folders;
 
 use super::{Address, ROOM_FOR_PICTURES, random_name, rights};
 

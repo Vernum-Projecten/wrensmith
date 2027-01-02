@@ -19,7 +19,7 @@ use super::{
     copy_to_new_file, look_and_try, move_to_free_place, open_real_file, save, save_if, swap,
     with_patience,
 };
-use crate::folders::{Build, Folders};
+use crate::{Build, Folders};
 
 type Outcome = Result<(), Box<dyn Error>>;
 

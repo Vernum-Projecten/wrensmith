@@ -5,6 +5,7 @@ use std::fmt;
 use std::hint::black_box;
 use std::io;
 
+use crate::channel::no_random;
 use serde::{Deserialize, Serialize};
 
 const BYTES: usize = 32;
@@ -17,7 +18,7 @@ pub(crate) struct Token([u8; BYTES]);
 impl Token {
     pub(crate) fn random() -> io::Result<Self> {
         let mut bytes = [0; BYTES];
-        getrandom::fill(&mut bytes)?;
+        getrandom::fill(&mut bytes).map_err(no_random)?;
         Ok(Self(bytes))
     }
 

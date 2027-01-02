@@ -37,7 +37,7 @@ struct Pieces {
     picture: Handle<Image>,
 }
 
-fn reads_models(app: &mut App) {
+pub(super) fn reads_models(app: &mut App) {
     app.add_plugins((
         ImagePlugin::default(),
         MeshPlugin,

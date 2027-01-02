@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::create_private_folder;
-use crate::folders::Folders;
+use crate::Folders;
 
 /// How long one change waits for another one. A change takes far less than this.
 const LIMIT: Duration = Duration::from_secs(5);

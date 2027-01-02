@@ -31,8 +31,9 @@
 //! - `:"tree.bsn"` starts a thing from another file, and what stands behind it goes over that.
 //! - A file with several things at the top becomes one entity with these things in it. It has a
 //!   place, so they stand where the file says.
-//! - When Bevy watches the files (its feature `file_watcher`), a changed file shows at once. The
-//!   next part says what the game keeps.
+//! - A changed file shows at once when the variable `WRENSMITH_FOLLOW` is set while the game starts, or when Bevy watches
+//!   the files (its feature `file_watcher`). Wrensmith sets it for a game that it starts. Pictures and models show too,
+//!   and a game without it does no work for this. The next part says what the game keeps.
 //! - Another scene is a file of the same assets. A path that leads out of them is left out, and a file is
 //!   refused when it gets too large or too deep with the scenes in it.
 //!
@@ -64,6 +65,7 @@
 mod build;
 mod compile;
 mod flat;
+mod follow;
 #[doc(hidden)]
 pub mod host;
 mod left_out;
@@ -101,6 +103,9 @@ impl Plugin for BsnPlugin {
                 (reload::follow_files, reload::await_missing)
                     .after(SceneSpawnerSystems::SceneSpawn),
             );
+        if std::env::var_os(follow::VARIABLE).is_some() {
+            follow::start(app);
+        }
     }
 
     fn finish(&self, app: &mut App) {

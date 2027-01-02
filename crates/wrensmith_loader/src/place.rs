@@ -43,10 +43,17 @@ pub(crate) fn stand_as_usual(thing: &mut EntityWorldMut<'_>, place: GlobalTransf
     }
 }
 
-/// Forgets what [`stand_as_usual`] noted.
+/// Forgets what [`stand_as_usual`] noted, and takes that place away when the thing still has it.
 #[cfg(feature = "bevy_light")]
 pub(crate) fn forget_usual_place(thing: &mut EntityWorldMut<'_>) {
-    thing.remove::<Usual>();
+    let usual = thing.take::<Usual>().map(|usual| usual.0);
+    let own = own_place(thing.as_readonly()).unwrap_or_default();
+    if !thing.contains::<Transform>()
+        && let Some(mut place) = thing.get_mut::<GlobalTransform>()
+        && Some(*place) == usual
+    {
+        *place = own;
+    }
 }
 
 /// Returns the place in the world that a thing has without a `Transform`.
@@ -93,10 +100,22 @@ pub fn remove_place(thing: &mut EntityWorldMut<'_>) {
 /// Bevy works out no place for them, so they would keep the one from before. When the way to the top has places
 /// again, it looks only at what changed. So they count as changed then, with everything inside them. A model or the
 /// game can have put more there, and nobody noted that.
+///
+/// One that stood nowhere before keeps its place. Bevy worked out none for it, so the game gave it that one.
 pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity>) {
+    note_what_stands_nowhere(world, changed, true);
+    give_places_again(world);
+}
+
+/// Notes what stands nowhere before anything changes. With `is_new` it did not before, and the place from then goes.
+pub(crate) fn note_what_stands_nowhere(
+    world: &mut World,
+    things: impl Iterator<Item = Entity>,
+    is_new: bool,
+) {
     let mut known: EntityHashMap<bool> = EntityHashMap::default();
     let mut lost: Vec<Entity> = Vec::new();
-    for thing in changed {
+    for thing in things {
         let is_lost = parent_of(world, thing)
             .is_some_and(|parent| !leads_to_the_top(world, parent, &mut known));
         if is_lost || world.get::<Transform>(thing).is_none() {
@@ -108,18 +127,23 @@ pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity
         if !seen.insert(thing) {
             continue;
         }
-        let own = world.get_entity(thing).ok().and_then(own_place);
-        if let Some(mut place) = world.get_mut::<GlobalTransform>(thing) {
-            place.set_if_neq(own.unwrap_or_default());
-        }
         if let Ok(mut thing) = world.get_entity_mut(thing)
             && !thing.contains::<Nowhere>()
         {
             thing.insert(Nowhere);
+            let own = own_place(thing.as_readonly());
+            if is_new && let Some(mut place) = thing.get_mut::<GlobalTransform>() {
+                place.set_if_neq(own.unwrap_or_default());
+            }
         }
         let children = world.get::<Children>(thing).into_iter();
         lost.extend(children.flat_map(|children| children.iter().copied()));
     }
+}
+
+/// Lets Bevy work out the places of what stands somewhere again.
+fn give_places_again(world: &mut World) {
+    let mut known: EntityHashMap<bool> = EntityHashMap::default();
     let mut nowhere = world.query_filtered::<Entity, With<Nowhere>>();
     let mut found: Vec<Entity> = nowhere.iter(world).collect();
     found.retain(|thing| leads_to_the_top(world, *thing, &mut known));
@@ -162,4 +186,27 @@ fn leads_to_the_top(world: &World, from: Entity, known: &mut EntityHashMap<bool>
 
 fn parent_of(world: &World, thing: Entity) -> Option<Entity> {
     world.get::<ChildOf>(thing).map(ChildOf::parent)
+}
+
+#[cfg(all(test, feature = "bevy_light"))]
+mod tests {
+    use super::*;
+
+    /// The sky has a usual place. When it goes, the place goes with it, and one that the game gave stays.
+    #[test]
+    fn a_usual_place_goes_with_the_part_that_has_it() {
+        let usual = GlobalTransform::from(Transform::from_xyz(0.0, -50.0, 0.0));
+        let by_game = GlobalTransform::from(Transform::from_xyz(9.0, 0.0, 0.0));
+        for (given, left) in [(None, GlobalTransform::default()), (Some(by_game), by_game)] {
+            let mut world = World::new();
+            let mut thing = world.spawn(GlobalTransform::default());
+            stand_as_usual(&mut thing, usual);
+            assert_eq!(thing.get(), Some(&usual));
+            if let Some(given) = given {
+                thing.insert(given);
+            }
+            forget_usual_place(&mut thing);
+            assert_eq!(thing.get(), Some(&left));
+        }
+    }
 }

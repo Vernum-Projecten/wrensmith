@@ -412,7 +412,7 @@ fn note_code(mut world: DeferredWorld<'_>, about: HookContext) {
 }
 
 fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_code: &[Given]) {
-    if world.resource::<AssetServer>().watching_for_changes() {
+    if crate::follow::follows(world) {
         mark(world, flat, entities, by_code);
     }
     // Bevy tells it for the first thing and its children. Those deepest inside come first.

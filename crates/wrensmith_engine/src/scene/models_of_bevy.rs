@@ -18,7 +18,7 @@ use bevy::ecs::entity::Entity;
 use bevy::gltf::Gltf;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::WorldAssetRoot;
-use wrensmith_project::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 use super::Files;
 use crate::pace::tests::{engine, round};

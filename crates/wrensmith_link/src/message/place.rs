@@ -5,8 +5,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use wrensmith_project::trust::FolderMark;
-use wrensmith_project::{PathError, ProjectRoot};
+use wrensmith_place::FolderMark;
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The folder of a project that the person trusted, on its way to the engine.
 ///
@@ -50,7 +50,7 @@ impl ProjectFolder {
     /// # Errors
     ///
     /// Returns an error when the folder is missing or cannot be read, and with
-    /// [`WrongFolder`](wrensmith_project::WrongFolder) when it is not in its place.
+    /// [`WrongFolder`](wrensmith_place::WrongFolder) when it is not in its place.
     pub fn open(&self) -> Result<ProjectRoot, PathError> {
         ProjectRoot::open(&self.path)?.trusted(self.mark.clone())
     }

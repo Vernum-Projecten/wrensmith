@@ -17,7 +17,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{Asked, Done, OpenProject, Question, Refusal};
-use wrensmith_project::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 use crate::scene::{self, Files};
 #[cfg(test)]
