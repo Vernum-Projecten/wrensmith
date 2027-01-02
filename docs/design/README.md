@@ -706,9 +706,9 @@ A value that differs says "Mixed" in grey, and X, Y and Z do so each by itself. 
 
 ![Line up screen: the pointer is on Left, its tip says what happens, and a line in the view shows where the left edges will be](line-up.jpg)
 
-"Left" and "Right" use the outermost edge of all of them, and "Middle" the middle between the two. "Even gaps" leaves the outer two where they are and needs three things. "Same turn" takes the turn of the last one that you chose. The menu Edit and a right-click have "Line up" too, beside "Put on the ground".
+"Left", "Right", "Top" and "Bottom" use the outermost edge of all of them. "Centre" is the middle between left and right, and "Middle" the one between top and bottom. "Even gaps" leaves the outer two where they are and needs three things. A flat scene has no "On the ground", and no other button moves for that. "Same turn" takes the turn of the last one that you chose. The menu Edit and a right-click have "Line up" too, beside "Put on the ground".
 
-![Line up, every state in the dark and the light: three things before and after each button, the menus, the palette, two things, the tip of Same turn, a thing that cannot move, and the smallest window with text at 200%](line-up-states.jpg)
+![Line up, every state in the dark and the light: three things before and after each button, the menus, two things in a flat scene, the tip of Same turn, a thing that cannot move, and the smallest window with text at 200%](line-up-states.jpg)
 
 ### Template
 

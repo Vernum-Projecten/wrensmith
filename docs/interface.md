@@ -1007,8 +1007,10 @@ These rules hold for every component:
   are only in some. A value that differs says "Mixed", also to a screen reader. Typing sets it in all of them, and a drag
   moves each from where it stands. Each is one step to undo. Leaving a field that says "Mixed" without typing changes
   nothing. When one of them cannot take a value, none changes, and a line over the bottom of the inspector names it.
-- **Line up** (planned for 0.3.0) stands there too. "Left", "Middle" and "Right" go along the axis that is nearest to
-  left and right in the view. The outermost edge of all of them counts, and the middle between the two edges. A thing without
+- **Line up** (planned for 0.3.0) stands there too. "Left", "Centre" and "Right" go along the axis that is nearest to
+  left and right in the view. "Top", "Middle" and "Bottom" go along Y, also while the view turns. Only the straight views from
+  the top and the bottom are different: there they go along the axis that is up in the picture. The outermost edge of all of
+  them counts, and the middle between the two edges. "Even gaps" goes along the axis on which the things are furthest apart. A thing without
   a shape counts as a point. What is inside another selected thing moves with that one.
 - **More than one thing:** when several things are selected, all of them get the component in one step of undo, and
   the title says how many they are. Those that have it already stay as they are. When only some can take it, such as
