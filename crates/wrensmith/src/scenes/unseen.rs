@@ -8,12 +8,9 @@ use std::path::Path;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::v_flex;
 use gpui_kit::{
-    App, AsyncApp, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, relative,
+    App, AsyncApp, ClickEvent, Context, Entity, FocusHandle, IntoElement, Pixels, ScrollHandle,
+    SharedString, Styled, Subscription, Window, relative,
 };
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
@@ -214,20 +211,9 @@ impl Unseen {
             window,
             cx,
         );
-        // The values above it stay in sight. A longer line scrolls with its buttons.
-        let whole = v_flex()
-            .id("unseen-place")
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.place)
-            .child(div().w_full().flex_shrink_0().child(line));
-        let place = v_flex()
-            .relative()
-            .flex_shrink_0()
-            .max_h(relative(0.5))
-            .child(whole)
-            .vertical_scrollbar(&self.place);
-        Some(reading::scrolls_with_keys(place, &self.place))
+        // The values above it stay in sight.
+        let whole = reading::whole("unseen-place", line, &self.place);
+        Some(whole.flex_shrink_0().max_h(relative(0.5)))
     }
 }
 

@@ -4,7 +4,7 @@
 //! The line at the bottom of the inspector for a thing that nobody can see. The engine that stands in takes the reason from the name of
 //! the scene.
 
-use super::kept::wait_without;
+use super::kept::{focus_with_keys, wait_without};
 use super::*;
 use gpui_kit::{Bounds, OperatingSystem, Pixels};
 use wrensmith::menus::Menus;
@@ -74,17 +74,8 @@ fn the_keyboard_reaches_both_buttons_with_large_text(cx: &mut TestAppContext) {
     let inspector = serde_json::json!({ "tab": "inspector" });
     act_with(window, "panel::Open", inspector, cx);
     wait_id("another-file", cx);
-    // Backwards, because Tab types in a text with more than one line.
-    for id in ["repair-unseen", "another-file"] {
-        let has_focus = |window: &Window| window.find(id).focused() == Some(true);
-        for _ in 0..80 {
-            if look(window, cx, has_focus) == Some(true) {
-                break;
-            }
-            press(window, "shift-tab", cx);
-        }
-        assert_eq!(look(window, cx, has_focus), Some(true), "{id}");
-        read(cx);
+    for id in ["another-file", "repair-unseen"] {
+        focus_with_keys(id, "tab", window, cx);
         let [panel, button] = ["view", id]
             .map(|id| look(window, cx, move |window| window.find(id).bounds()).unwrap());
         // Both panels end at the same height, and the line has the lower half.

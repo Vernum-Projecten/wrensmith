@@ -206,6 +206,46 @@ fn a_line_with_two_buttons_covers_no_button_of_the_card(cx: &mut TestAppContext)
     let save = bounds("save-again", window, cx);
     assert!(save.top() > line.center().y, "{save:?} {line:?}");
     assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
+
+    // With large text both scroll in a half of their own, and the keyboard brings each button into sight.
+    size_text(200, &desk, window, cx);
+    for (id, is_below) in [
+        ("take-file", true),
+        ("save-again", true),
+        ("add-first", false),
+    ] {
+        focus_with_keys(id, "shift-tab", window, cx);
+        let (view, button) = (bounds("view", window, cx), bounds(id, window, cx));
+        let middle = view.center().y;
+        let (top, bottom) = if is_below {
+            (middle, view.bottom())
+        } else {
+            (view.top(), middle)
+        };
+        assert!(button.top() >= top - px(1.), "{id}: {button:?} {view:?}");
+        assert!(
+            button.bottom() <= bottom + px(1.),
+            "{id}: {button:?} {view:?}"
+        );
+    }
+}
+
+/// Goes with this key until the button has the focus, and lets it come into sight.
+pub(super) fn focus_with_keys(
+    id: &'static str,
+    key: &str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
+    let has_focus = |window: &Window| window.find(id).focused() == Some(true);
+    for _ in 0..80 {
+        if look(window, cx, has_focus) == Some(true) {
+            break;
+        }
+        press(window, key, cx);
+    }
+    assert_eq!(look(window, cx, has_focus), Some(true), "{id}");
+    read(cx);
 }
 
 /// The file goes right before the person closes the tab. The desk can know that before the window does.

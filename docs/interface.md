@@ -222,7 +222,7 @@ select what the step was about, so you see what came back. When a click loses tw
 again, until the next edit. When a save fails, the same line over the picture gives the reason. With large text in
 a small window the words of such a line have the whole width, and the button stands below them with its name. The line can
 cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the inspector it
-takes no more than half, and in the inspector it scrolls with its buttons. When another program changed the file and the scene has work that
+takes no more than half, and scrolls with its buttons. When another program changed the file and the scene has work that
 nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. Undo that takes the work of the other program out of the scene brings the question back, so no save writes
 over that work by itself. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
