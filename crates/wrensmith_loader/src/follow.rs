@@ -19,7 +19,13 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use bevy::app::{App, SpawnScene};
-use bevy::asset::{AssetPath, AssetPlugin, AssetServer, Assets, ReflectAsset};
+use bevy::asset::io::AssetSourceId;
+use bevy::asset::{
+    AssetLoadFailedEvent, AssetPath, AssetPlugin, AssetServer, Assets, Handle, LoadedUntypedAsset,
+    ReflectAsset,
+};
+use bevy::ecs::change_detection::Mut;
+use bevy::ecs::message::{MessageCursor, Messages};
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -34,13 +40,21 @@ pub(crate) const VARIABLE: &str = "WRENSMITH_FOLLOW";
 /// How long to wait between two looks.
 const WAIT: Duration = Duration::from_millis(250);
 
-/// A look at very many files is a small part of the time all the same.
+/// A look at many files is a small part of the time all the same.
 const PART: u32 = 20;
+
+/// The longest wait, for a slow disk or very many files.
+const LONGEST: Duration = Duration::from_secs(5);
 
 /// Tells which files changed. The thread that looks at them ends when this goes.
 #[derive(Resource)]
 struct Follows {
     changed: Mutex<Receiver<Vec<PathBuf>>>,
+    /// The scenes that could not be loaded since the last change.
+    failed: HashSet<AssetPath<'static>>,
+    reads: MessageCursor<AssetLoadFailedEvent<ScenePatch>>,
+    /// The models of which the game itself holds only parts. So the next change finds them in use.
+    models: HashMap<AssetPath<'static>, Handle<LoadedUntypedAsset>>,
     _ends: Mutex<Sender<()>>,
 }
 
@@ -64,6 +78,9 @@ pub(crate) fn start(app: &mut App) {
         Ok(_) => {
             app.insert_resource(Follows {
                 changed: Mutex::new(told),
+                failed: HashSet::new(),
+                reads: MessageCursor::default(),
+                models: HashMap::new(),
                 _ends: Mutex::new(ends),
             });
             app.add_systems(SpawnScene, load_again);
@@ -94,7 +111,9 @@ fn look_again_and_again(folder: &Path, tell: &Sender<Vec<PathBuf>>, end: &Receiv
     let mut last = shown.clone();
     let mut took = Duration::ZERO;
     // Nobody sends anything, so the other answer is the end of the game.
-    while end.recv_timeout(WAIT.max(took.saturating_mul(PART))) == Err(RecvTimeoutError::Timeout) {
+    while end.recv_timeout(took.saturating_mul(PART).clamp(WAIT, LONGEST))
+        == Err(RecvTimeoutError::Timeout)
+    {
         let begun = Instant::now();
         let now = look(folder);
         took = begun.elapsed();
@@ -139,48 +158,84 @@ fn look(folder: &Path) -> Files {
     files
 }
 
+/// Returns a path in one form for all systems. Windows and macOS open `Tree.glb` for `tree.glb` too.
+fn key(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
 fn load_again(world: &mut World) {
-    let changed: HashSet<AssetPath<'static>> = {
-        let told = world.resource::<Follows>().changed.lock();
-        let told = told.unwrap_or_else(PoisonError::into_inner);
-        told.try_iter().flatten().map(AssetPath::from).collect()
-    };
-    if changed.is_empty() {
-        return;
-    }
-    let server = world.resource::<AssetServer>();
-    let mut again = changed.clone();
-    // Bevy notes which file is made of which others only while it watches.
-    for (id, patch) in world.resource::<Assets<ScenePatch>>().iter() {
-        let flat = patch.resolved.as_ref().and_then(|it| flat_of(&it.scene));
-        if flat.is_some_and(|flat| flat.needs.iter().any(|path| changed.contains(path)))
-            && let Some(path) = server.get_path(id)
-        {
-            again.insert(path.into_owned());
+    world.resource_scope(|world, mut follows: Mut<'_, Follows>| follows.load_again(world));
+}
+
+impl Follows {
+    fn load_again(&mut self, world: &World) {
+        let failed = world.resource::<Messages<AssetLoadFailedEvent<ScenePatch>>>();
+        let failed = self.reads.read(failed).map(|event| event.path.clone());
+        self.failed.extend(failed);
+        let changed = self.changed.get_mut();
+        let changed = changed.unwrap_or_else(PoisonError::into_inner);
+        let changed: Vec<PathBuf> = changed
+            .try_iter()
+            .flatten()
+            // What stands in `rock.png.meta` is about `rock.png`.
+            .map(|path| match path.extension() {
+                Some(kind) if kind == "meta" => path.with_extension(""),
+                _ => path,
+            })
+            .collect();
+        if changed.is_empty() {
+            return;
+        }
+        let server = world.resource::<AssetServer>();
+        let keys: HashSet<String> = changed.iter().map(|path| key(path)).collect();
+        let is_changed = |path: &AssetPath<'_>| {
+            *path.source() == AssetSourceId::Default && keys.contains(&key(path.path()))
+        };
+        // What failed before can work now, such as a scene whose inner one had it inside again.
+        let mut again: HashSet<AssetPath<'static>> = self.failed.drain().collect();
+        again.extend(changed.into_iter().map(AssetPath::from));
+        // Bevy notes which file is made of which others only while it watches.
+        for (id, patch) in world.resource::<Assets<ScenePatch>>().iter() {
+            let flat = patch.resolved.as_ref().and_then(|it| flat_of(&it.scene));
+            if flat.is_some_and(|flat| flat.needs.iter().any(is_changed))
+                && let Some(path) = server.get_path(id)
+            {
+                again.insert(path.into_owned());
+            }
+        }
+        for path in files_in_use(world) {
+            if !is_changed(&path) {
+                continue;
+            }
+            if server.get_handle_untyped(&path).is_none() {
+                // Only parts of the model are in use, and Bevy cannot load it again for one that is not in it any more.
+                let whole = server.load_builder().load_untyped(path.clone());
+                self.models.insert(path, whole);
+            } else {
+                again.insert(path);
+            }
+        }
+        // Each is loaded by itself, so the order is no matter.
+        let again: Vec<_> = again.into_iter().collect();
+        for path in again {
+            debug!("{path} changed");
+            server.reload(path);
         }
     }
-    // It also forgets then that a part of a model is there, when nobody holds the model itself.
+}
+
+/// Returns the files of everything that Bevy can list, such as meshes, pictures and materials.
+fn files_in_use(world: &World) -> Vec<AssetPath<'static>> {
+    let server = world.resource::<AssetServer>();
     let registry = world.resource::<AppTypeRegistry>().read();
-    let mut models = HashSet::new();
+    let mut files = HashSet::new();
     for (_, assets) in registry.iter_with_data::<ReflectAsset>() {
         // A type can be known although its plugin is missing, and then nobody holds such files.
         let held = world.components().get_id(assets.assets_resource_type_id());
         if held.is_some_and(|held| world.contains_resource_by_id(held)) {
-            for id in assets.ids(world) {
-                let path = server.get_path(id).filter(|path| path.label().is_some());
-                if let Some(path) = path
-                    && changed.contains(&path.without_label().into_owned())
-                    && models.insert(path.without_label().into_owned())
-                {
-                    again.insert(path.into_owned());
-                }
-            }
+            let paths = assets.ids(world).filter_map(|id| server.get_path(id));
+            files.extend(paths.map(|path| path.without_label().into_owned()));
         }
     }
-    // Each is loaded by itself, so the order is no matter.
-    let again: Vec<_> = again.into_iter().collect();
-    for path in again {
-        debug!("{path} changed");
-        server.reload(path);
-    }
+    files.into_iter().collect()
 }

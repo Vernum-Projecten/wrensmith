@@ -234,6 +234,7 @@ impl BsnLoader {
                 Source {
                     left_out: notes,
                     is_missing,
+                    has_mistake: !is_missing,
                     ..Source::default()
                 }
             });

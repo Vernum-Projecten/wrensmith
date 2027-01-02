@@ -26,6 +26,8 @@ pub(crate) struct Source {
     pub(crate) left_out: Notes,
     /// The file is not there, so nothing says when it comes.
     pub(crate) is_missing: bool,
+    /// The file is there and is no scene now.
+    pub(crate) has_mistake: bool,
     /// Nothing at all stands in the file.
     pub(crate) is_blank: bool,
 }

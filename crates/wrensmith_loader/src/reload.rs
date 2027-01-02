@@ -58,9 +58,16 @@ pub(crate) fn follow_files(
             info!("{} is empty now, and what it showed stays", new.path);
             continue;
         }
+        let mut waits_for = None;
         let mut scenes: HashMap<(Entity, usize), Old> = HashMap::new();
         for (entity, thing) in things {
             if thing.flat.path != new.path || Arc::ptr_eq(&thing.flat, new) {
+                continue;
+            }
+            let was_whole = |path: &&AssetPath<'static>| !thing.flat.unfinished.contains(path);
+            if let Some(inside) = new.unfinished.iter().find(was_whole) {
+                // Its things would go and come back new, without what the game did to them.
+                waits_for = Some(inside);
                 continue;
             }
             let key = (thing.first, Arc::as_ptr(&thing.flat).addr());
@@ -75,6 +82,9 @@ pub(crate) fn follow_files(
             if let Some(place) = old.entities.get_mut(thing.at) {
                 *place = Some(entity);
             }
+        }
+        if let Some(inside) = waits_for {
+            info!("{} stays as it is until {inside} is right", new.path);
         }
         if !scenes.is_empty() {
             info!("{} changed, and shows in {} places", new.path, scenes.len());
