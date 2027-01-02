@@ -4711,7 +4711,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.2.0"
-source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
+source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b34d4e28c655976bd19fabfa6492b4d0#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -4757,7 +4757,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "1.2.0"
-source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
+source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b34d4e28c655976bd19fabfa6492b4d0#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -4806,7 +4806,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "1.2.0"
-source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
+source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b34d4e28c655976bd19fabfa6492b4d0#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5188,7 +5188,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "1.2.0"
-source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
+source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b34d4e28c655976bd19fabfa6492b4d0#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
 dependencies = [
  "anyhow",
  "futures-channel",
@@ -5215,7 +5215,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "1.2.0"
-source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
+source = "git+https://github.com/longbridge/gpui-kit?rev=89ce3fd8b34d4e28c655976bd19fabfa6492b4d0#89ce3fd8b34d4e28c655976bd19fabfa6492b4d0"
 dependencies = [
  "anyhow",
  "gpui",

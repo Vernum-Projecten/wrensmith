@@ -302,6 +302,8 @@ A new page gets a decision in `pages.txt` before the version of GPUI Kit goes up
 - The shell uses GPUI Kit 1.2.0, pinned in `Cargo.toml`. A newer version comes in
   through its own pull request.
 - Releases use published crates only. A Git dependency is allowed in a spike.
+  The owner allowed one exception on 2 January 2027: GPUI Kit from one exact commit of its `main`, until its next
+  release (#166).
 - Bevy and GPUI Kit are upgraded in their own pull requests, one at a
   time.
 - A fix to a dependency goes to its project first, following that project's
