@@ -20,6 +20,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
 use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -552,33 +553,7 @@ impl Render for SceneTree {
         })
         .context_menu({
             let this = this.clone();
-            move |_, entry, menu, window, cx| {
-                let thing = rows::thing(&entry.item().id);
-                if !thing.is_some_and(|thing| this.read(cx).can_choose(thing)) {
-                    return menu;
-                }
-                let menu = menu.action_context(this.read(cx).tree.focus_handle(cx));
-                let aim = thing.and_then(|thing| this.read(cx).aim_from(thing, cx));
-                let count = thing.map_or(0, |thing| this.read(cx).count_from(thing));
-                things::on_a_thing(count, aim)
-                    .into_iter()
-                    .fold(menu, |menu, group| {
-                        let choices = group.into_iter();
-                        choices.fold(menu.separator(), |menu, choice| match choice {
-                            Choice::Does(name, action) => menu.menu(name, action),
-                            Choice::Inside(name, groups) => {
-                                menu.submenu(name, window, cx, move |menu, _, _| {
-                                    groups.iter().fold(menu, |menu, group| {
-                                        group.iter().fold(menu.separator(), |menu, item| {
-                                            let action = item.action.boxed_clone();
-                                            menu.menu_with_disabled(item.name, action, item.is_off)
-                                        })
-                                    })
-                                })
-                            }
-                        })
-                    })
-            }
+            move |_, entry, menu, window, cx| row_menu(&this, &entry.item().id, menu, window, cx)
         });
         let keys = self.tree.focus_handle(cx);
         let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);
@@ -642,6 +617,41 @@ impl Render for SceneTree {
             )
             .children(says)
     }
+}
+
+/// Puts what one can do with the things of a row into its right-click menu.
+fn row_menu(
+    this: &Entity<SceneTree>,
+    row: &SharedString,
+    menu: PopupMenu,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let thing = rows::thing(row);
+    if !thing.is_some_and(|thing| this.read(cx).can_choose(thing)) {
+        return menu;
+    }
+    let menu = menu.action_context(this.read(cx).tree.focus_handle(cx));
+    let aim = thing.and_then(|thing| this.read(cx).aim_from(thing, cx));
+    let count = thing.map_or(0, |thing| this.read(cx).count_from(thing));
+    things::on_a_thing(count, aim)
+        .into_iter()
+        .fold(menu, |menu, group| {
+            let choices = group.into_iter();
+            choices.fold(menu.separator(), |menu, choice| match choice {
+                Choice::Does(name, action) => menu.menu(name, action),
+                Choice::Inside(name, groups) => {
+                    menu.submenu(name, window, cx, move |menu, _, _| {
+                        groups.iter().fold(menu, |menu, group| {
+                            group.iter().fold(menu.separator(), |menu, item| {
+                                let action = item.action.boxed_clone();
+                                menu.menu_with_disabled(item.name, action, item.is_off)
+                            })
+                        })
+                    })
+                }
+            })
+        })
 }
 
 /// Whether a key puts a letter or a sign in a text.
