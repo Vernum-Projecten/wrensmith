@@ -2214,6 +2214,36 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "BringInV2.dc.html": {
+   "x": 31920,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.20 Files from outside over the assets",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "BringInStatesV2.dc.html": {
+   "x": 33600,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.21 Bring files in, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetChangeStatesV2.dc.html": {
+   "x": 35280,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.22 Move, delete and make files, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2436,7 +2466,10 @@
   "MixedStatesV2.dc.html",
   "AssetListV2.dc.html",
   "AssetStatesV2.dc.html",
-  "ComponentRemoveV2.dc.html"
+  "ComponentRemoveV2.dc.html",
+  "BringInV2.dc.html",
+  "BringInStatesV2.dc.html",
+  "AssetChangeStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2500,7 +2533,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 31840,
+   "maxW": 36880,
    "page": "updated"
   },
   "t8u": {

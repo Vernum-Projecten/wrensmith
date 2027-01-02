@@ -676,6 +676,22 @@ The line about a look that did not finish lies over the bottom, and everything t
 
 ![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%](asset-states.jpg)
 
+### Bring files in
+
+Files that you drag from outside are copied into the folder below the pointer. What a model needs and has beside it comes along. Requirements: AST-2.
+
+![Files from outside over the assets screen: the pictures have a blue frame, and a label says that 3 files are copied to creatures](bring-in.jpg)
+
+Nothing is written over without a question, and a file that is replaced goes to the trash first. A file is there whole or not at all, also after "Stop" and on a full disk. Bevy reads no .fbx and no .obj, so the app says how Blender makes a .glb of them.
+
+![Bring files in, every state in the dark and the light: a name that is taken, a model in .fbx and one in .obj, a .gltf without its files, a large copy, a full disk, and a model that is very large or very small](bring-in-states.jpg)
+
+### Move, delete and make files
+
+A file that scenes use asks before it goes, and names them. A file that nothing uses goes at once. When a move could not change every scene, you choose what happens. Requirements: AST-4, AST-8.
+
+![Move, delete and make files, every state in the dark and the light: deleting a file and a folder that scenes use, a file that nothing uses, a move that did not reach every scene, an undo that left a file alone, the menu Create, and a new folder that gets its name](asset-change-states.jpg)
+
 ### Add while you search
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
