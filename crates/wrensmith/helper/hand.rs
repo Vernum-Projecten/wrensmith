@@ -223,7 +223,7 @@ impl Hand {
                 for change in &question.changes {
                     self.change_view(change);
                 }
-                self.tell(None, link)?;
+                self.tell(self.scene.clone(), link)?;
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
@@ -239,6 +239,7 @@ impl Hand {
                     let to = format!("{:?} {}", question.to, self.selected.len());
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
+                self.tell(self.scene.clone(), link)?;
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::Select(question, reply)) => {

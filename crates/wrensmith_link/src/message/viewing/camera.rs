@@ -14,7 +14,8 @@ use crate::message::ThingNumber;
 pub struct MoveCamera {
     /// Where it goes.
     pub to: CameraMove,
-    /// The number that the app gives it, which goes up with each question for the view.
+    /// The number that the app gives it, which goes up with each question for the view. Only the app asks this. An AI
+    /// tool that asks it later needs a number of the app.
     pub number: u64,
 }
 
