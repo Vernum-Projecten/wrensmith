@@ -129,28 +129,27 @@ impl Work<'_> {
         steps: &[Step],
         change: &RowChange,
     ) -> Result<(), EditError> {
-        let (at, is_new) = self.write_list(thing, key, steps)?;
+        let at = self.write_list(thing, key, steps)?;
         let (part, indent) = (self.part(thing, at)?, self.tree.part_indent(thing, at));
-        let core = rows::change(part.core(), steps, change, is_new, self.style(&indent))?;
+        let core = rows::change(part.core(), steps, change, self.style(&indent))?;
         self.set_core(thing, at, &core)
     }
 
-    /// Writes a list as it is now, when the file leaves it out. Returns the place of its part, and whether
-    /// it was written.
+    /// Writes a list as it is now, when the file leaves it out. Returns the place of its part.
     pub(crate) fn write_list(
         &mut self,
         thing: ThingId,
         key: &str,
         steps: &[Step],
-    ) -> Result<(usize, bool), EditError> {
+    ) -> Result<usize, EditError> {
         let known = match self.find_part(thing, key) {
             Ok(at) => self.part(thing, at)?.key(),
             Err(EditError::NoPart(_)) => key.to_owned(),
             Err(error) => return Err(error),
         };
         match self.part_with(thing, &known, steps)? {
-            Some(at) => Ok((at, false)),
-            None => Ok((self.write_out(thing, &known, steps)?, true)),
+            Some(at) => Ok(at),
+            None => self.write_out(thing, &known, steps),
         }
     }
 

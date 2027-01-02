@@ -941,9 +941,15 @@ fn a_row_of_a_list_from_the_scene_inside_changes_as_in_the_game() -> Outcome {
         let way = both.view.world().get::<Way>(entity(&both.view, top));
         way.map(|way| way.points.clone())
     };
+    // The scene inside changed since somebody looked.
+    let other = change(RowChange::Remove {
+        at: 1,
+        row: "3".to_owned(),
+    })?;
+    assert!(!run(&mut both.view, other));
     both.run(change(RowChange::Remove {
         at: 1,
-        row: "2".to_owned(),
+        row: "2.0".to_owned(),
     })?)?;
     both.check()?;
     assert_eq!(points(&both), Some(vec![1, 3]));

@@ -855,6 +855,28 @@ fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
         Some(ReasonCode::ListNeedsLibrary)
     );
     assert_eq!(app.text(), text);
+    // The refusal names the edit that brings the list.
+    let set = |field: &str| SceneEdit::SetValue {
+        things: vec![cart],
+        part: "village::Way".into(),
+        field: field.into(),
+        value: "3".into(),
+    };
+    let row = SceneEdit::ChangeList {
+        things: vec![cart],
+        part: "village::Way".into(),
+        field: "stops".into(),
+        change: ListChange::Add {
+            at: 2,
+            value: "3".into(),
+        },
+    };
+    let both = command(scene(), vec![set("speed"), set("place.x"), row]);
+    let Err(DeskError::Refused(Refusal::EditRefused { edit, .. })) = app.ask(both) else {
+        return Err("it is refused".into());
+    };
+    assert_eq!(edit, 2);
+    assert_eq!(app.text(), text);
     for (reads, notes) in [
         (ReadsLists::Yes, vec![]),
         (ReadsLists::Unknown, vec![ReasonCode::ListMayNeedLibrary]),

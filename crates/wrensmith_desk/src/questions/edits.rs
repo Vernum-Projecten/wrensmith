@@ -38,8 +38,8 @@ pub(super) struct Editing {
     scene: PathInProject,
     command: Command,
     found: FoundValues,
-    /// Whether the engine wrote a list of values for it.
-    found_list: bool,
+    /// The first edit for which the engine wrote a list of values.
+    found_list: Option<usize>,
     reply: Reply<SceneEdited>,
 }
 
@@ -57,7 +57,7 @@ impl Editing {
             scene,
             command,
             found: FoundValues::default(),
-            found_list: false,
+            found_list: None,
             reply,
         }
     }
@@ -148,7 +148,11 @@ impl Asking {
                 let mut wholes = whole_texts(completed);
                 for missing in self.missing {
                     let whole = wholes.next().flatten();
-                    editing.found_list |= whole.as_ref().is_some_and(|it| it.contains(LIST));
+                    if editing.found_list.is_none()
+                        && whole.as_ref().is_some_and(|it| it.contains(LIST))
+                    {
+                        editing.found_list = edit_about(&editing.command, &missing);
+                    }
                     editing.found.add(missing, whole);
                 }
                 editing.run(room)
@@ -165,6 +169,17 @@ impl Asking {
             }
         }
     }
+}
+
+/// Returns the edit that needs a value.
+fn edit_about(command: &Command, missing: &MissingValue) -> Option<usize> {
+    command.edits.iter().position(|edit| match edit {
+        Edit::SetValue { part, field, .. } | Edit::ChangeList { part, field, .. } => {
+            // The type of a part that is a choice stands at the start of its key.
+            *field == missing.field && missing.part.starts_with(part)
+        }
+        _ => false,
+    })
 }
 
 fn whole_texts(completed: CompletedValues) -> impl Iterator<Item = Option<String>> {
@@ -208,7 +223,7 @@ fn first_list(scene: &OpenScene, editing: &Editing) -> Option<(usize, FirstList)
         Edit::Paste { things, .. } => has_one(things).then_some((at, FirstList::Copied)),
         _ => None,
     });
-    let found = found.or_else(|| editing.found_list.then_some((0, FirstList::Written)));
+    let found = found.or_else(|| editing.found_list.map(|at| (at, FirstList::Written)));
     found.filter(|_| !has_one(&scene.document().write()))
 }
 

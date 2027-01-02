@@ -40,14 +40,15 @@ impl Library {
     /// Whether the game reads the lists of values in a scene. Nothing when nobody knows its version.
     #[must_use]
     pub fn reads_lists(&self) -> Option<bool> {
-        match self {
-            Self::Fits | Self::Newer { .. } => Some(true),
-            Self::Older { from, .. } => {
-                let last = LAST_WITHOUT_LISTS.parse();
-                last.ok().map(|last: Version| *from > last)
-            }
-            Self::Unknown => None,
-        }
+        let this = || env!("CARGO_PKG_VERSION").parse().ok();
+        let has: Version = match self {
+            // A build that is not released still has the number of the last release, and so has the library of that one.
+            Self::Fits => this()?,
+            Self::Newer { from } | Self::Older { from, .. } => from.clone(),
+            Self::Unknown => return None,
+        };
+        let last: Version = LAST_WITHOUT_LISTS.parse().ok()?;
+        Some(has > last)
     }
 }
 
@@ -110,7 +111,10 @@ mod tests {
             (older("0.1.0"), Some(false)),
             (older("0.2.0-alpha.3"), Some(false)),
             (older("0.2.0"), Some(true)),
-            (Library::Fits, Some(true)),
+            (
+                Library::Fits,
+                Some(env!("CARGO_PKG_VERSION") != "0.2.0-alpha.3"),
+            ),
             (Library::Unknown, None),
         ] {
             assert_eq!(library.reads_lists(), reads, "{library:?}");

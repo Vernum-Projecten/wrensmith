@@ -50,9 +50,10 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
 7. **When Bevy gets a form of its own, that one is written.** The library then reads both, and the app rewrites the lists
    in the step that moves a project to that version of Bevy.
 8. **A row is added, moved or removed by a command of its own,** as one step of undo. The other rows keep their text, and
-   the comments above a row and behind it go with it. A list that the file leaves out is written first, with the rows that
-   it has now. When another scene brings it and left a row out there, it is not written. The command names the value of
-   the row that it means, and does nothing when another one stands there by now.
+   the comments right above a row and behind it go with it. A comment with an empty line behind it stays. A list that the
+   file leaves out is written first, with the rows that it has now. When another scene brings it and left a row out there,
+   it is not written. The command names the value of the row that it means, and does nothing when another one stands there
+   by now.
 
 ## Consequences
 
