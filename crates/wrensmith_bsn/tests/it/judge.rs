@@ -150,6 +150,7 @@ fn both_read_a_list_of_values_in_a_type() {
         ("\"a.png\", \"b.png\"", 2),
         ("glam::Vec3 { x: 1.0, y: 2.5 }, glam::Vec3 { z: 0.5 }", 2),
         ("wrensmith_loader::List(1, 2), wrensmith_loader::List()", 2),
+        ("1, 2.5, \"c\", true", 4),
         ("wrensmith_loader::Pair(\"egg\", 0.5)", 1),
         ("wrensmith_loader::Pair(1, wrensmith_loader::List(2)),", 1),
         (

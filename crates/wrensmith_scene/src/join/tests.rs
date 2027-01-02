@@ -455,6 +455,15 @@ fn a_list_is_one_value() {
         joined(&mut scene, &file, &Choices::new()),
         file.replace("\"a\"", "\"c\"")
     );
+    let differences = |file: &str| {
+        let scene = OpenScene::from_file(start).unwrap();
+        scene.compare(file, &Choices::new()).unwrap().file.len()
+    };
+    let other_space = start.replace("(\"a\", \"b\")", "(\n    \"a\",\n    \"b\",\n)");
+    assert_eq!(differences(&other_space), 0);
+    // Only the type knows whether the order means something, as for the points of a way.
+    let other_order = start.replace("\"a\", \"b\"", "\"b\", \"a\"");
+    assert_eq!(differences(&other_order), 1);
 }
 
 #[test]

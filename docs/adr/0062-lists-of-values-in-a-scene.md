@@ -32,12 +32,13 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
 2. **The same form is for every type with rows in Bevy's reflection:** lists, arrays, sets and maps. A map has a pair in
    each row. A row with three values or more is a list itself. A `HashMap` and a `HashSet` are written in the order of
    their text, so a file does not change by itself. Every other type keeps its own order.
-3. **The app writes only what can be read again.** That leaves out a list of ranges or of letters, because Bevy's reader
-   refuses the whole file for one, and a list of things. It also leaves out an `IndexSet`, which Bevy cannot make from a
-   file. Such a list stays locked in the inspector.
+3. **The app writes only what can be read again.** That leaves out a list whose rows have ranges, letters, types in
+   angle brackets or names with letters outside of ASCII, because Bevy's reader refuses the whole file for one. It also
+   leaves out a list of things, and an `IndexSet`, which Bevy cannot make from a file. Such a list stays locked in the
+   inspector.
 4. **A file says all rows or none.** The list of a file takes the place of the whole list that was there, also over that
    of another scene. Single rows have no name that would hold when somebody adds one.
-   For the same reason a list counts as one value when two versions of a scene are joined
+   For the same reason a list counts as one value, with its order, when two versions of a scene are joined
    ([ADR 0059](0059-joining-a-scene-and-its-file.md)).
 5. **A row that does not fit is left out, and the log names its place.** An array needs all of its rows, so there the
    whole array is left out.
