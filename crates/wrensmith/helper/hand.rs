@@ -119,6 +119,23 @@ impl Hand {
         link.tell(Event::ViewChanged { scene, state })
     }
 
+    fn change_view(&mut self, change: &ViewChange) {
+        match change {
+            ViewChange::Tool(tool) => self.state.tool = *tool,
+            ViewChange::Space(space) => self.state.space = *space,
+            ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
+            ViewChange::Steps(steps) => self.state.steps = *steps,
+            ViewChange::Shading(shading) => self.state.shading = *shading,
+            ViewChange::Speed(speed) => self.state.speed = *speed,
+            ViewChange::UpIsDown(is) => {
+                if let Ok(program) = std::env::current_exe() {
+                    drop(super::add_line(&program, "up_is_down", &is.to_string()));
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Listens to everything that the app says, and returns what is not only for the tools.
     pub(crate) fn hear(
         &mut self,
@@ -128,20 +145,7 @@ impl Hand {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
                 for change in &question.changes {
-                    match change {
-                        ViewChange::Tool(tool) => self.state.tool = *tool,
-                        ViewChange::Space(space) => self.state.space = *space,
-                        ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
-                        ViewChange::Steps(steps) => self.state.steps = *steps,
-                        ViewChange::Shading(shading) => self.state.shading = *shading,
-                        ViewChange::Speed(speed) => self.state.speed = *speed,
-                        ViewChange::UpIsDown(is) => {
-                            if let Ok(program) = std::env::current_exe() {
-                                drop(super::add_line(&program, "up_is_down", &is.to_string()));
-                            }
-                        }
-                        _ => {}
-                    }
+                    self.change_view(change);
                 }
                 self.tell(None, link)?;
                 reply.give(self.state);

@@ -47,6 +47,8 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - When finished pieces clash with each other, one builder joins them in one branch, and they go up as one pull request with a part
   for each. Repairs come on top, so nobody moves twice.
 - GitHub tests a pull request joined with `main`. When a test is red there and green here, put `main` into the branch first.
+- Two pull requests that are green apart can be red together. Run Clippy over both joined before the second one goes in, when
+  they touch the same file.
 - After several merges only the newest run on `main` counts. Cancel the older ones, so the Macs are free.
 - A red test gets one builder, and everybody hears who it is.
 - Run Clippy and `scripts/checks/file-length.sh` before every push, also for one line in a test.
