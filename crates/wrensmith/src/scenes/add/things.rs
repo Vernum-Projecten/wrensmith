@@ -6,7 +6,7 @@
 use std::fmt;
 
 use gpui_kit::assets::IconName;
-use wrensmith_link::message::{CameraStand, Position, SceneText};
+use wrensmith_link::message::{CameraStand, Position, SceneText, ViewState};
 use wrensmith_project::shapes;
 
 use crate::bevy_names::{MATERIAL, MESH};
@@ -289,9 +289,13 @@ impl Ground {
 
     /// Returns where the middle of the view meets the ground. When that is far behind what the camera looks at,
     /// or nowhere, it is the place that the camera looks at.
-    pub(super) fn in_view(camera: CameraStand) -> Self {
-        let [x, y, z] = camera.target.get();
-        Self::where_it_meets(camera).unwrap_or(Self { x, y, z })
+    /// In a flat scene it is at the height 0 of what is drawn over each other, where other things are too.
+    pub(super) fn in_view(view: &ViewState) -> Self {
+        let [x, y, z] = view.camera.target.get();
+        if view.is_flat {
+            return Self { x, y, z: 0. };
+        }
+        Self::where_it_meets(view.camera).unwrap_or(Self { x, y, z })
     }
 
     /// Returns where the middle of the view meets the ground, when that is not far behind what the camera looks at.
@@ -323,16 +327,18 @@ const FAR: f32 = 3.;
 
 #[cfg(test)]
 mod tests {
-    use wrensmith_link::message::{CameraStand, Position};
+    use wrensmith_link::message::{CameraStand, Position, ViewState};
 
     use super::{Ground, Number, Thing};
 
     fn looks(at: [f32; 3], target: [f32; 3]) -> Ground {
         let place = |[x, y, z]: [f32; 3]| Position::new(x, y, z).unwrap();
-        Ground::in_view(CameraStand {
+        let mut view = ViewState::default();
+        view.camera = CameraStand {
             at: place(at),
             target: place(target),
-        })
+        };
+        Ground::in_view(&view)
     }
 
     #[test]

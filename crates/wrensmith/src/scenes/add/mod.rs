@@ -239,7 +239,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                     project,
                     scene,
                     link,
-                    ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+                    ground: view.map_or_else(Ground::default, |view| Ground::in_view(&view)),
                     height,
                 };
                 let is_flat = view.is_some_and(|view| view.is_flat);
@@ -423,7 +423,7 @@ pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, c
         project: project.downgrade(),
         scene,
         link,
-        ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+        ground: view.map_or_else(Ground::default, |view| Ground::in_view(&view)),
         height: Height::default(),
     };
     let camera = if is_flat {

@@ -143,7 +143,8 @@ fn a_flat_scene_gets_only_an_empty_thing(cx: &mut TestAppContext) {
     press(window, keys("cmd-s", "ctrl-s"), cx);
     wait_without("Not saved yet", cx);
     let text = fs::read_to_string(folder.join("assets/flat.bsn")).unwrap();
-    assert!(text.contains("#Empty"), "{text}");
+    // What is drawn over each other starts at 0, and a group at the place of the camera would be behind it.
+    assert!(text.contains("#Empty") && text.contains("z: 0.0"), "{text}");
     assert!(!folder.join("assets/models").exists());
 }
 
