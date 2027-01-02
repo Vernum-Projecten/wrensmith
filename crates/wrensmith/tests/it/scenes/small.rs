@@ -183,6 +183,19 @@ fn a_file_that_takes_too_long_waits_until_the_project_opens_again(cx: &mut TestA
     wait_for_the_disk("another try", cx, |_| lines(&desk, "small").len() == 2);
 }
 
+/// Nobody has to open the project again for a file that they repaired.
+#[gpui_kit::test]
+fn a_file_that_took_too_long_is_tried_again_when_it_changes(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open_with(&["never.glb"], cx);
+    let asked = ask(window, "never.glb", cx);
+    wait_for_the_disk("the file", cx, |_| lines(&desk, "small").len() == 1);
+    cx.executor().advance_clock(Duration::from_secs(61));
+    assert_eq!(answer(asked, cx).unwrap_err(), "EndedTheEngine");
+    write(&folder.join("assets/never.glb"), "a smaller model").unwrap();
+    let _asked = ask(window, "never.glb", cx);
+    wait_for_the_disk("another try", cx, |_| lines(&desk, "small").len() == 2);
+}
+
 /// What was asked before does not count any more, and pictures come when the person trusts the project again.
 #[gpui_kit::test]
 fn the_end_of_the_trust_ends_the_pictures(cx: &mut TestAppContext) {

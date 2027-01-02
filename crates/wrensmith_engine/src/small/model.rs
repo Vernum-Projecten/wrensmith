@@ -5,7 +5,7 @@
 
 use std::f32::consts::{FRAC_PI_6, PI};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use bevy::app::App;
 use bevy::asset::{Assets, Handle, RenderAssetUsages, UntypedHandle};
@@ -14,7 +14,7 @@ use bevy::camera::{
     RenderTarget,
 };
 use bevy::color::{Color, ColorToPacked as _, LinearRgba};
-use bevy::ecs::change_detection::{Res, ResMut};
+use bevy::ecs::change_detection::Res;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
@@ -27,7 +27,7 @@ use bevy::gltf::Gltf;
 use bevy::image::Image;
 use bevy::light::{DirectionalLight, EnvironmentMapLight, PointLight, SpotLight};
 use bevy::math::{EulerRot, Quat, Vec3};
-use bevy::render::gpu_readback::{ReadbackComplete, ReadbackOnce};
+use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::render_resource::{
     Extent3d, PipelineCache, TextureDimension, TextureFormat, TextureUsages,
 };
@@ -65,22 +65,29 @@ const LENS: f32 = FRAC_PI_6;
 const ROOM: f32 = 1.03;
 
 pub(super) fn add_to(app: &mut App) {
-    let is_whole = Arc::new(AtomicBool::new(false));
-    app.insert_resource(Whole(Arc::clone(&is_whole)));
+    let whole = Whole::default();
+    app.insert_resource(Whole(Arc::clone(&whole.0)));
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
-            .insert_resource(Whole(is_whole))
+            .insert_resource(whole)
             .add_systems(Render, note_whole.after(RenderSystems::Render));
     }
 }
 
-/// Whether the last picture had everything that Bevy wanted to draw. Both sides of Bevy share it.
-#[derive(Resource)]
-struct Whole(Arc<AtomicBool>);
+/// How many drawings in a row had everything that Bevy wanted to draw. Both sides of Bevy share it. A round that draws
+/// nothing does not count, and there are some when the graphics card is behind.
+#[derive(Default, Resource)]
+struct Whole(Arc<AtomicU8>);
 
-fn note_whole(cache: Res<PipelineCache>, whole: ResMut<Whole>) {
+fn note_whole(cache: Res<PipelineCache>, whole: Res<Whole>) {
     let is_whole = cache.waiting_pipelines().next().is_none();
-    whole.0.store(is_whole, Ordering::Relaxed);
+    let before = whole.0.load(Ordering::Relaxed);
+    let now = if is_whole {
+        before.saturating_add(1)
+    } else {
+        0
+    };
+    whole.0.store(now, Ordering::Relaxed);
 }
 
 /// Bevy made the things of the model.
@@ -108,9 +115,7 @@ enum Stage {
     Measures {
         rounds: u8,
     },
-    Draws {
-        whole: u8,
-    },
+    Draws,
     /// The picture comes from the graphics card to this thing.
     Copies(Entity),
 }
@@ -198,12 +203,10 @@ impl Model {
                 if !fit(world, self.root) {
                     return Step::Done(Err(nothing()));
                 }
-                self.stage = Stage::Draws { whole: 0 };
+                self.draw(world);
             }
-            Stage::Draws { whole } => {
-                let is_whole = world.resource::<Whole>().0.load(Ordering::Relaxed);
-                *whole = if is_whole { whole.saturating_add(1) } else { 0 };
-                if *whole > SETTLED {
+            Stage::Draws => {
+                if world.resource::<Whole>().0.load(Ordering::Relaxed) > SETTLED {
                     self.stage = Stage::Copies(copy(world, self.picture.clone()));
                 }
             }
@@ -215,6 +218,7 @@ impl Model {
                     return Step::Waits;
                 };
                 to.despawn();
+                self.stage = Stage::Draws;
                 return self.look_at(world, &pixels);
             }
         }
@@ -235,13 +239,22 @@ impl Model {
         self.is_behind = true;
         world.entity_mut(self.camera).insert(stand(true));
         world.entity_mut(self.sun).insert(sun_from(true));
-        self.stage = Stage::Draws { whole: 0 };
+        self.draw(world);
         Step::Waits
+    }
+
+    /// Lets some whole pictures come from now on.
+    fn draw(&mut self, world: &World) {
+        world.resource::<Whole>().0.store(0, Ordering::Relaxed);
+        self.stage = Stage::Draws;
     }
 
     pub(super) fn remove(&self, world: &mut World) {
         for thing in [self.root, self.camera, self.sun] {
             world.despawn(thing);
+        }
+        if let Stage::Copies(to) = self.stage {
+            world.despawn(to);
         }
     }
 }
@@ -318,14 +331,18 @@ fn fit(world: &mut World, root: Entity) -> bool {
     true
 }
 
+/// Asks for the pixels with each drawing until they are here. `ReadbackOnce` of Bevy asks for one round alone, and would
+/// be lost when that round draws nothing.
 fn copy(world: &mut World, picture: Handle<Image>) -> Entity {
-    let to = world.spawn_empty().id();
-    world.spawn(ReadbackOnce::texture(picture)).observe(
-        move |done: On<ReadbackComplete>, mut commands: bevy::ecs::system::Commands| {
-            commands.entity(to).insert(Pixels(done.data.clone()));
+    let mut to = world.spawn(Readback::texture(picture));
+    to.observe(
+        |done: On<ReadbackComplete>, mut commands: bevy::ecs::system::Commands| {
+            commands
+                .entity(done.entity)
+                .insert(Pixels(done.data.clone()));
         },
     );
-    to
+    to.id()
 }
 
 /// Takes the space between the rows out, and lets the colour at an edge be that of the model alone.
