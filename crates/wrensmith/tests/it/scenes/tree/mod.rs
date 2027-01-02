@@ -121,7 +121,12 @@ fn place(
     )
 }
 
-fn click_row(row: &str, keys: Modifiers, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn click_row(
+    row: &str,
+    keys: Modifiers,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
     let at = place(row, 0.5, window, cx);
     VisualTestContext::from_window(window, cx).simulate_click(at, keys);
 }

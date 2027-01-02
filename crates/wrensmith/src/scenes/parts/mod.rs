@@ -42,6 +42,7 @@ use super::commands::has_scene;
 use super::reasons::{not_changed, tell_not_changed};
 use super::report::{Change, Changes};
 use crate::bevy_names::{self, PartName};
+use crate::engine::{self, in_order_with};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic};
@@ -69,7 +70,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 /// Says why the command can do nothing now.
 pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) -> Option<Text> {
-    if !action.partial_eq(&AddComponent) || selected(project, cx).is_some() {
+    if !action.partial_eq(&AddComponent) || can_be_for_something(project, cx) {
         return None;
     }
     Some(if has_scene(project, cx) {
@@ -85,15 +86,32 @@ struct OnItsWay(BTreeSet<WindowId>);
 
 impl Global for OnItsWay {}
 
-/// Lets a window hear the command while something is selected in the view.
+/// Whether something is selected, or a click that has no answer yet can select it.
+fn can_be_for_something(project: &Entity<Project>, cx: &App) -> bool {
+    let engine = project.read(cx).engine().read(cx);
+    let can_be_chosen = |scene| engine.can_be_chosen(scene);
+    selected(project, cx).is_some() || engine.scene_in_view().is_some_and(can_be_chosen)
+}
+
+/// Lets a window hear the command while it can be for something.
 pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project>, cx: &App) -> E {
-    if selected(project, cx).is_none() {
+    if !can_be_for_something(project, cx) {
         return element;
     }
     let project = project.clone();
     element.on_action(move |_: &AddComponent, window, cx| {
         let project = project.clone();
-        menus::close_open(window, cx, move |window, cx| open(&project, window, cx));
+        menus::close_open(window, cx, move |window, cx| {
+            let engine = project.read(cx).engine().clone();
+            let Some(scene) = engine.read(cx).scene_in_view().cloned() else {
+                return;
+            };
+            // The window itself changes nothing, so nothing is lost when nobody knows what a click chose.
+            let needs = engine::Needs::Look(scene);
+            in_order_with(&engine, needs, window, cx, move |window, cx| {
+                open(&project, window, cx);
+            });
+        });
     })
 }
 
@@ -193,7 +211,7 @@ fn shown(name: Option<&SceneText>) -> Option<SharedString> {
 /// for it.
 fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     let Some((scene, chosen)) = selected(project, cx) else {
-        return;
+        return tell_gone(cx);
     };
     let id = window.window_handle().window_id();
     if window.has_active_dialog(cx) {

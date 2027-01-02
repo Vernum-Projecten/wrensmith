@@ -4,6 +4,7 @@
 //! The window "Add component" (SCN-8).
 
 use super::kept::wait_without;
+use super::tree::click_row;
 use super::*;
 use crate::library::wait_gone;
 
@@ -393,6 +394,71 @@ fn a_busy_view_holds_up_no_component(cx: &mut TestAppContext) {
     press(window, keys("cmd-s", "ctrl-s"), cx);
     wait_without("Not saved yet", cx);
     assert!(fs::read_to_string(&file).unwrap().contains("FogVolume"));
+}
+
+fn has_row(name: &str, window: &Window) -> bool {
+    let rows = window.find_all_by_role(Role::TreeItem);
+    rows.iter().any(|row| row.label() == Some(name))
+}
+
+/// The view says what was clicked on a moment later, and the window is for that and not for the one before.
+#[gpui_kit::test]
+fn a_component_goes_to_what_a_click_chose_also_when_the_view_is_busy(cx: &mut TestAppContext) {
+    let open = |scene: &str, cx: &mut TestAppContext| {
+        let (desk, folder) = prepare(&[scene]);
+        write(&folder.join("assets").join(scene), LAMP).unwrap();
+        start(&desk, cx);
+        let window = open_with_the_tree(&folder, cx);
+        activate(window, cx);
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+        wait_for("the tree", cx, |it| has_row("Viewer", it));
+        click_row("Viewer", Modifiers::default(), window, cx);
+        click("view", cx);
+        act(window, "scene::AddComponent", cx);
+        (desk, window)
+    };
+    let (_desk, _window) = open("lazy.bsn", cx);
+    wait_words("What should Post get?", cx);
+
+    let mut cx = cx.new_app();
+    let (_desk, window) = open("numb.bsn", &mut cx);
+    wait_words(
+        "The 3D view was too busy to say what you clicked on",
+        &mut cx,
+    );
+    let all = look(window, &mut cx, |it| it.find_all("add-component").len());
+    assert_eq!(all, Some(0));
+}
+
+/// The inspector has the file at once, so nobody adds a component twice. The values come when the view has time.
+#[gpui_kit::test]
+fn a_new_component_stands_in_the_inspector_while_the_view_is_busy(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["blank.bsn"]);
+    write(&folder.join("assets/blank.bsn"), LAMP).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    go_on_in("blank.bsn", window, cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    press(window, "enter", cx);
+    let fog = "bevy_light::volumetric::FogVolume";
+    wait_id(fog, cx);
+    // What was there stays, with its values.
+    wait_id("value-translation", cx);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_so("the end of the component", cx, move |cx| {
+        look(window, cx, |it| it.find_all(fog).is_empty()) == Some(true)
+    });
+    // Nothing is known yet of another thing.
+    wait_for("the tree", cx, |it| has_row("Viewer", it));
+    click_row("Viewer", Modifiers::default(), window, cx);
+    wait_id("parts-coming", cx);
+    wait_id("bevy_camera::components::Camera3d", cx);
+    wait_words("The 3D view is busy. The values come when it is done.", cx);
 }
 
 #[gpui_kit::test]

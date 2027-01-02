@@ -111,7 +111,11 @@ impl Render for Inspector {
                     .iter()
                     .map(|part| self.draw_part(part, cx));
                 let parts = v_flex()
-                    .id("parts")
+                    .id(if shown.is_coming {
+                        "parts-coming"
+                    } else {
+                        "parts"
+                    })
                     .test_support()
                     // Here the bar for scrolling has its place.
                     .pr(rems(0.5))
@@ -729,6 +733,7 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
 fn words_of(note: Note) -> Text {
     match note {
         Note::NoValues => Text::new("inspector.note.no_values"),
+        Note::Coming => Text::new("inspector.note.coming"),
         Note::UnknownType => Text::new("inspector.note.unknown_type"),
         Note::OnlyInGame => Text::new("inspector.note.only_in_game"),
         Note::NoPart => Text::new("inspector.note.no_part"),

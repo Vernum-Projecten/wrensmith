@@ -69,9 +69,11 @@ fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppCon
     cx.run_until_parked();
 }
 
+/// A panel without this field has an empty value, because a busy view says the values of another thing later.
 fn value(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     let value = look(window, cx, |window| {
-        let field = window.find_by_label(field);
+        let all = window.elements();
+        let field = all.iter().find(|it| it.label() == Some(field))?;
         let number = field.numeric_value().map(|number| number.to_string());
         number.or_else(|| field.value().map(ToOwned::to_owned))
     });

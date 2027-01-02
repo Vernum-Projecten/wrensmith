@@ -881,6 +881,9 @@ These rules hold for every component:
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
+- **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
+  A new component stands there by its name, and a line says that its values come. What was there before stays with
+  its values. For another thing it shows all names, until the view answers.
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
@@ -922,6 +925,7 @@ These rules hold for every component:
   and what needs a value first that the app cannot give. Below the list stands why, and a screen reader says it
   with the name. The window opens at once, also while the 3D view is busy: what the view can read stands in
   `data/bevy/not-in-view.txt`, and a test of the engine keeps that list right.
+  Right behind a click in the 3D view, the window waits until the view says what was clicked on, as Delete does.
 - **Not yet, for a whole group:** the menus of a game, sound and the states of a game come later. Their groups
   stand below the others, and one sentence above the list says what they wait for.
 - **More than one thing:** when several things are selected, all of them get the component in one step of undo, and

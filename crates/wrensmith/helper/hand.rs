@@ -47,7 +47,9 @@ pub(crate) struct Hand {
     numb: Vec<Reply<ReadSelection>>,
     /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
     busy: Vec<Reply<DescribeTypes>>,
-    /// Whether somebody asked for values in a scene with "renewed" in its name.
+    /// Each question for values in a scene with "blank" in its name but the first one, which never gets an answer.
+    blank: Vec<Reply<ReadValues>>,
+    /// Whether somebody asked for values in a scene with "renewed" or "blank" in its name.
     is_read: bool,
 }
 
@@ -231,6 +233,10 @@ impl Hand {
         link: &Link,
     ) -> Result<(), NotSent> {
         let scene = question.scene;
+        if scene.as_str().contains("blank") && std::mem::replace(&mut self.is_read, true) {
+            self.blank.push(reply);
+            return Ok(());
+        }
         let is_late =
             scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
         if !is_late {
