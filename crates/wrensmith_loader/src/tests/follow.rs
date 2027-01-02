@@ -47,12 +47,15 @@ fn has_rooms(world: &World, thing: Entity, rooms: u32) -> bool {
 
 #[test]
 fn a_changed_scene_shows_without_news_of_the_system() -> Answer {
-    let folder = tempfile::tempdir()?;
-    let write = |name: &str, text: &str| fs::write(folder.path().join(name), text);
+    let home = tempfile::tempdir()?;
+    // People give a folder such a name, and every system allows it.
+    let folder = home.path().join("Zoë's big game {1} 島");
+    fs::create_dir_all(&folder)?;
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text);
     write("one.bsn", &house(1))?;
     write("outer.bsn", ":\"one.bsn\" #Outer")?;
     write("waits.bsn", ":\"late.bsn\" #Waits")?;
-    let mut game = game(folder.path(), follow::start);
+    let mut game = game(&folder, follow::start);
     let (one, outer) = (game.spawn("one.bsn")?, game.spawn("outer.bsn")?);
     let waits = game.spawn("waits.bsn")?;
     write("one.bsn", &house(22))?;
