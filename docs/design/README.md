@@ -794,7 +794,7 @@ Another program changed the file of a scene, and you have work in it that is not
 
 ### Compare your work with the file
 
-"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. A line under a number marks what differs from before. "Keep both" waits until everything is chosen. In a small window "Cancel" goes, because the x does the same, and both sides of a choice stay beside each other. Requirements: SAV-4.
+"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. A line names up to three things, and from four on it ends with "and 1 more" or a higher number. It also says which value changed, where the app knows it. A line under a number marks what differs from before. "Keep both" waits until everything is chosen. In a small window "Cancel" goes, because the x does the same, and both sides of a choice stay beside each other. Requirements: SAV-4.
 
 ![Compare screen: your changes beside the changes in the file, which do not touch each other](compare.jpg)
 
