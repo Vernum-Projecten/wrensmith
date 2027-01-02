@@ -124,12 +124,14 @@ fn a_change_of_a_scene_shows_in_every_scene_around_it() -> Outcome {
 fn a_scene_that_cannot_be_read_any_more_says_so_until_it_can() -> Outcome {
     let mut both = open()?;
     assert_eq!(problems(&both), []);
-    // The last one would hold itself.
-    for wrong in ["#House ((", "#House [[[", "#House CHILDREN [ :\"a.bsn\" ]"] {
+    for (wrong, code) in [
+        ("#House ((", ReasonCode::FileBroken),
+        ("#House [[[", ReasonCode::FileBroken),
+        // It would hold itself.
+        ("#House CHILDREN [ :\"a.bsn\" ]", ReasonCode::ScenesInCircle),
+    ] {
         both.write("house.bsn", wrong)?;
-        until(&mut both, wrong, |both| {
-            problems(both) == [ReasonCode::FileBroken]
-        })?;
+        until(&mut both, wrong, |both| problems(both) == [code])?;
         assert!(has(&both, "Rake"), "what was there stays: {wrong}");
         both.write("house.bsn", HOUSE)?;
         until(&mut both, "nothing wrong", |both| problems(both).is_empty())?;
