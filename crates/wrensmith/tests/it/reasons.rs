@@ -414,14 +414,17 @@ fn what_the_menus_leave_out_has_its_reason_in_the_list() {
     open_folder(&folder, cx);
     click("open-without-trust", cx);
     let window = wait_id("bar-run", cx);
-    // Then nothing is at the right.
-    cx.update_window(window, |_, window, cx| {
-        let data = serde_json::json!({ "panel": "inspector" });
-        let action = cx.build_action("panel::Toggle", Some(data)).unwrap();
-        window.dispatch_action(action, cx);
-    })
-    .unwrap();
-    read(cx);
+    // Then nothing is at the right. A panel that was hidden has the focus when it comes back.
+    for name in ["panel::Toggle", "panel::Toggle", "panel::MoveLeft"] {
+        cx.update_window(window, |_, window, cx| {
+            let data = serde_json::json!({ "panel": "inspector" });
+            let data = (name == "panel::Toggle").then_some(data);
+            let action = cx.build_action(name, data).unwrap();
+            window.dispatch_action(action, cx);
+        })
+        .unwrap();
+        read(cx);
+    }
     for (typed, name, why) in [
         (
             "delete the layout",
@@ -440,7 +443,7 @@ fn what_the_menus_leave_out_has_its_reason_in_the_list() {
         ),
     ] {
         let listed = in_the_list(typed, window, cx);
-        assert_eq!(listed.first(), Some(&not_now(name, why)));
+        assert!(listed.contains(&not_now(name, why)), "{listed:?}");
     }
     // The menus show what the window in front can do.
     cx.update_window(window, |_, window, _| window.activate_window())

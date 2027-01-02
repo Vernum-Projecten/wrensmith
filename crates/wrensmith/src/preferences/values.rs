@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use wrensmith_project::Changed;
 use wrensmith_project::settings::{
-    CARGO, CHECK_FOR_UPDATES, CONTRAST, Contrast, GIT, LANGUAGE, Language, Level, Place,
+    BAR_NAMES, CARGO, CHECK_FOR_UPDATES, CONTRAST, Contrast, GIT, LANGUAGE, Language, Level, Place,
     ProgramPlace, SHOW, SNAP, SetError, Settings, SettingsFiles, Shortcut, Show, Snap,
     TEST_VERSIONS, TEXT_SIZE, THEME, TextSize, Theme, UP_IS_DOWN,
 };
@@ -15,6 +15,10 @@ use wrensmith_project::settings::{
 use crate::theme::{self, Brightness, InterfaceSize, Look};
 
 /// The values that count, and which of them the person chose.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own in the settings"
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Values {
     theme: Theme,
@@ -23,6 +27,7 @@ pub(crate) struct Values {
     pub(crate) language: Language,
     pub(crate) git: ProgramPlace,
     pub(crate) cargo: ProgramPlace,
+    shows_bar_names: bool,
     looks_for_updates: bool,
     takes_test_versions: bool,
     pub(crate) snap: Snap,
@@ -40,6 +45,8 @@ pub(crate) enum Name {
     Contrast,
     Size,
     Language,
+    /// Whether the bars at the sides have names below their icons.
+    BarNames,
     Git,
     Cargo,
     /// Whether the app looks for new versions by itself.
@@ -63,6 +70,7 @@ pub(crate) enum Edit {
     Contrast(Contrast),
     Size(TextSize),
     Language(Language),
+    BarNames(bool),
     Git(ProgramPlace),
     Cargo(ProgramPlace),
     Updates(bool),
@@ -132,6 +140,7 @@ impl Name {
             Self::Contrast => CONTRAST.name(),
             Self::Size => TEXT_SIZE.name(),
             Self::Language => LANGUAGE.name(),
+            Self::BarNames => BAR_NAMES.name(),
             Self::Git => GIT.name(),
             Self::Cargo => CARGO.name(),
             Self::Updates => CHECK_FOR_UPDATES.name(),
@@ -155,6 +164,7 @@ impl Edit {
             Self::Cargo(_) => Name::Cargo,
             Self::Updates(_) => Name::Updates,
             Self::TestVersions(_) => Name::TestVersions,
+            Self::BarNames(_) => Name::BarNames,
             Self::Snap(_) => Name::Snap,
             Self::Show(_) => Name::Show,
             Self::UpIsDown(_) => Name::UpIsDown,
@@ -173,6 +183,7 @@ impl Edit {
             Self::Cargo(place) => values.cargo = place.clone(),
             Self::Updates(looks) => values.looks_for_updates = *looks,
             Self::TestVersions(takes) => values.takes_test_versions = *takes,
+            Self::BarNames(shows) => values.shows_bar_names = *shows,
             Self::Snap(snap) => values.snap = *snap,
             Self::Show(show) => values.show = *show,
             Self::UpIsDown(is) => values.up_is_down = *is,
@@ -184,6 +195,7 @@ impl Edit {
                     Name::Contrast => values.contrast = of_the_app.contrast,
                     Name::Size => values.size = of_the_app.size,
                     Name::Language => values.language = of_the_app.language,
+                    Name::BarNames => values.shows_bar_names = of_the_app.shows_bar_names,
                     Name::Git => values.git = of_the_app.git,
                     Name::Cargo => values.cargo = of_the_app.cargo,
                     Name::Updates => {
@@ -218,6 +230,7 @@ impl Edit {
             Self::Snap(snap) => files.set(Place::User, &SNAP, snap),
             Self::Show(show) => files.set(Place::User, &SHOW, show),
             Self::UpIsDown(is) => files.set(Place::User, &UP_IS_DOWN, is),
+            Self::BarNames(shows) => files.set(Place::User, &BAR_NAMES, shows),
             Self::Shortcuts(keys) => keys.save(files),
             Self::PutBack(Name::Theme) => files.reset(Place::User, &THEME),
             Self::PutBack(Name::Contrast) => files.reset(Place::User, &CONTRAST),
@@ -230,6 +243,7 @@ impl Edit {
             Self::PutBack(Name::Snap) => files.reset(Place::User, &SNAP),
             Self::PutBack(Name::Show) => files.reset(Place::User, &SHOW),
             Self::PutBack(Name::UpIsDown) => files.reset(Place::User, &UP_IS_DOWN),
+            Self::PutBack(Name::BarNames) => files.reset(Place::User, &BAR_NAMES),
             Self::PutBack(Name::Shortcuts) => {
                 let all_back = NewKeys {
                     all_back: true,
@@ -267,6 +281,7 @@ impl Values {
             (Name::Contrast, settings.level(&CONTRAST)),
             (Name::Size, settings.level(&TEXT_SIZE)),
             (Name::Language, settings.level(&LANGUAGE)),
+            (Name::BarNames, settings.level(&BAR_NAMES)),
             (Name::Git, settings.level(&GIT)),
             (Name::Cargo, settings.level(&CARGO)),
             (Name::Updates, settings.level(&CHECK_FOR_UPDATES)),
@@ -289,6 +304,7 @@ impl Values {
             language: settings.get(&LANGUAGE),
             git: settings.get(&GIT),
             cargo: settings.get(&CARGO),
+            shows_bar_names: settings.get(&BAR_NAMES),
             looks_for_updates: settings.get(&CHECK_FOR_UPDATES),
             takes_test_versions: settings.get(&TEST_VERSIONS),
             snap: settings.get(&SNAP),
@@ -311,6 +327,10 @@ impl Values {
         self.size
     }
 
+    pub(crate) const fn shows_bar_names(&self) -> bool {
+        self.shows_bar_names
+    }
+
     pub(crate) const fn looks_for_updates(&self) -> bool {
         self.looks_for_updates
     }
@@ -327,6 +347,7 @@ impl Values {
             Name::Contrast => Edit::Contrast(self.contrast),
             Name::Size => Edit::Size(self.size),
             Name::Language => Edit::Language(self.language.clone()),
+            Name::BarNames => Edit::BarNames(self.shows_bar_names),
             Name::Git => Edit::Git(self.git.clone()),
             Name::Cargo => Edit::Cargo(self.cargo.clone()),
             Name::Updates => Edit::Updates(self.looks_for_updates),
@@ -477,6 +498,7 @@ mod tests {
             Edit::Updates(false),
             Edit::TestVersions(true),
             Edit::UpIsDown(true),
+            Edit::BarNames(true),
             Edit::Snap(Snap {
                 is_on: true,
                 ..Snap::default()

@@ -354,6 +354,18 @@ impl Room {
                     self.go_on_moving(Moving::new(Wanted::To(question), number, reply));
                 }
             }
+            Asked::GroupThings(question, reply) => {
+                if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
+                    self.go_on_moving(Moving::new(Wanted::Group(question), number, reply));
+                }
+            }
+            Asked::UngroupThings(question, reply) => {
+                if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
+                    self.go_on_moving(Moving::new(Wanted::Ungroup(question), number, reply));
+                }
+            }
             Asked::Undo(question, reply) => answer(reply, || {
                 edits::travel(self, &question.scene, OpenScene::undo)
             }),

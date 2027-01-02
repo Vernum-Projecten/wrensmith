@@ -3,18 +3,19 @@
 
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
-use gpui_kit::Context;
+use gpui_kit::{App, Context};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
     Amount, CameraMove, ChangeView, HandleSpace, HandleTool, HelperKind, MoveCamera, PathInProject,
-    Point, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingNumber, ViewChange,
-    ViewState, WhyUnseen,
+    Point, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, StepNumber, ThingNumber,
+    ViewChange, ViewState, WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
 use super::Engine;
 use super::running::{ANSWERS, Stage};
 use crate::preferences;
+use crate::scenes::open::Opened;
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,6 +80,14 @@ impl Viewing {
     const fn goes_in_steps(self) -> bool {
         self.snap.is_on != self.is_other_way
     }
+}
+
+/// Several things that were selected until a person clicked on something else.
+#[derive(Debug)]
+pub(super) struct Lost {
+    things: Vec<ThingNumber>,
+    /// The newest step of undo at that moment. After an edit it is another one.
+    pub(super) step: Option<StepNumber>,
 }
 
 /// A choice from here that the engine has not answered.
@@ -319,6 +328,62 @@ impl Engine {
         }
     }
 
+    /// Selects what a person chose in the tree.
+    pub(crate) fn select_by_hand(
+        &mut self,
+        scene: &PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        self.note_the_loss(scene, &things, cx);
+        self.select(scene, things, cx);
+    }
+
+    /// Notes what was selected before a click, when the click loses two things or more. One is found again at once.
+    fn note_the_loss(&mut self, scene: &PathInProject, now: &[ThingNumber], cx: &Context<Self>) {
+        let before = self.selected(scene);
+        let lost = before.iter().filter(|thing| !now.contains(thing));
+        if lost.count() < 2 {
+            return;
+        }
+        let lost = Lost {
+            things: before.to_vec(),
+            step: self.newest_step(scene, cx),
+        };
+        let all = self.lost.entry(scene.clone()).or_default();
+        // An edit came between them.
+        all.retain(|it| it.step == lost.step);
+        all.push(lost);
+    }
+
+    fn newest_step(&self, scene: &PathInProject, cx: &App) -> Option<StepNumber> {
+        match self.scenes.read(cx).get(scene) {
+            Some(Opened::IsOpen(state)) => state.undo,
+            _ => None,
+        }
+    }
+
+    /// Whether undo brings a selection back before it takes an edit back.
+    pub(crate) fn has_lost_a_selection(&self, scene: &PathInProject, cx: &App) -> bool {
+        let last = self.lost.get(scene).and_then(|all| all.last());
+        last.is_some_and(|last| last.step == self.newest_step(scene, cx))
+    }
+
+    /// Selects again what the last wrong click lost. Returns whether there was something.
+    pub(crate) fn select_the_lost(
+        &mut self,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let is_there = self.has_lost_a_selection(scene, cx);
+        let all = self.lost.get_mut(scene).filter(|_| is_there);
+        let Some(lost) = all.and_then(Vec::pop) else {
+            return false;
+        };
+        self.select(scene, lost.things, cx);
+        true
+    }
+
     /// Gives the engine what is selected in the scene in its view.
     pub(super) fn give_selection(&mut self, cx: &Context<Self>) {
         let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
@@ -379,6 +444,10 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
+        // This can come before the answer to the click itself.
+        if self.is_waiting() {
+            self.note_the_loss(&scene, &things, cx);
+        }
         let Some(own) = self.own_selects.get_mut(&scene) else {
             self.is_clear_again(&scene);
             return self.note_the_selection(scene, things, cx);
@@ -397,6 +466,7 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
+        self.note_the_loss(&scene, &things, cx);
         // A choice from before the click can have come behind it, such as with a scene that was shown anew.
         if self.own_selects.contains_key(&scene) {
             return self.select(&scene, things, cx);

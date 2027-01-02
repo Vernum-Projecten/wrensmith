@@ -8,7 +8,9 @@ mod dragged;
 
 use super::kept::wait_without;
 use super::*;
-use gpui_kit::{Bounds, Pixels, Point};
+use crate::drawn::Drawn;
+use gpui_kit::test::{ElementSnapshot, TestEventExt};
+use gpui_kit::{Bounds, Pixels, Point, px};
 
 const NOT_SAVED: &str = "valued.bsn, Not saved yet";
 
@@ -155,6 +157,34 @@ fn each_kind_of_value_changes_in_one_step(cx: &mut TestAppContext) {
     click_field("Let Rooms be as at the start", window, cx);
     wait_words(NOT_SAVED, cx);
     assert!(!save(&file, window, cx).contains("rooms"));
+}
+
+/// The eye in the tree says that players still see the thing, and the tip of this value says the other half.
+#[test]
+fn the_value_shown_says_that_it_counts_in_the_game() {
+    let (mut cx, drawn) = Drawn::context();
+    let (_desk, _, window) = open("valued.bsn", &mut cx);
+    let title = look(window, &mut cx, |window| {
+        let all = window.elements();
+        let title = all.iter().find(|it| it.label() == Some("Shown"));
+        title.map(ElementSnapshot::bounds)
+    });
+    let title = title.flatten().unwrap();
+    drawn.take();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        // The name stands at the start of the line.
+        let at = Point::new(title.left() + px(40.), title.center().y);
+        window.pointer_move(at, None, cx);
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_secs(2));
+    look(window, &mut cx, |_| ()).unwrap();
+    let texts = drawn.take().into_iter().collect::<Vec<_>>().join(" ");
+    assert!(
+        texts.contains("counts in the game too"),
+        "{title:?}: {texts}"
+    );
 }
 
 #[gpui_kit::test]
@@ -702,7 +732,8 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
     for (width, height, text) in [
         (1440., 900., 100),
         (800., 500., 100),
-        (1440., 900., 200),
+        // Windows and Linux have their menus in the window, and the rooms have to be in sight there too.
+        (1440., 1000., 200),
         (800., 500., 200),
     ] {
         size_text(text, &desk, window, cx);

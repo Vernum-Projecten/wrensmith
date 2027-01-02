@@ -62,8 +62,11 @@ pub struct GoToStep {
 pub struct SceneEdited {
     /// The step in the list of undo, or nothing when all of it was so already.
     pub step: Option<StepNumber>,
-    /// The things that it added, without those inside them, and at most 1,000 others that it is about.
+    /// The things that it is about and that are still there: what it added, and at most 1,000 others. What is inside
+    /// something that it added is not named.
     pub things: Vec<ThingNumber>,
+    /// Whether it is about more things than it names.
+    pub has_others: bool,
     /// What came out in another way than somebody expects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<Reason>,
@@ -219,6 +222,30 @@ pub struct PlaceThings {
     pub things: Vec<ThingNumber>,
     /// Where they go.
     pub place: ThingPlace,
+    /// Who does it.
+    pub author: SceneAuthor,
+}
+
+/// Puts things into a new group, as one step of undo. It comes in the place of the first one, and its own place is the
+/// middle of them. They stay where they are in the world, so this needs the 3D view.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GroupThings {
+    /// The file of the scene.
+    pub scene: PathInProject,
+    /// The things. One that is in another one of them goes along with that one.
+    pub things: Vec<ThingNumber>,
+    /// Who does it.
+    pub author: SceneAuthor,
+}
+
+/// Takes the things out of a group and removes it, as one step of undo. They stay where they are in the world, so this
+/// needs the 3D view.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct UngroupThings {
+    /// The file of the scene.
+    pub scene: PathInProject,
+    /// The group. It has nothing of its own but a name, a place and the things in it.
+    pub group: ThingNumber,
     /// Who does it.
     pub author: SceneAuthor,
 }

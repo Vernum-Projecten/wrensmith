@@ -132,5 +132,6 @@ fn find_places_in(world: &World, question: &FindPlacesIn) -> Result<FoundPlaces,
         world,
         &things,
         question.inside.as_ref().map(id),
+        question.in_a_new_one,
     ))
 }

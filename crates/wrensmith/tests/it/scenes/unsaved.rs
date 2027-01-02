@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use gpui_kit::test::TestEventExt;
+
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 
@@ -56,7 +58,22 @@ fn a_tab_closes_only_when_its_work_is_safe_or_given_up(cx: &mut TestAppContext) 
     start(&desk, cx);
     let window = open_it(&folder, cx);
     for ways in ["escape", "stay"] {
-        act(window, "panel::CloseTab", cx);
+        // The x and a middle click ask in the same way as the command.
+        let cross = look(window, cx, |window| {
+            window.find_by_label("Close herd.bsn").bounds().center()
+        });
+        let cross = cross.unwrap();
+        if ways == "escape" {
+            click_at(window, cross, cx);
+        } else {
+            cx.update_window(window, |_, window, cx| {
+                let tab = cross - point(px(40.), px(0.));
+                window.pointer_down(tab, MouseButton::Middle, cx);
+                window.pointer_up(tab, MouseButton::Middle, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
         wait_id("unsaved-question", cx);
         if ways == "escape" {
             press(window, ways, cx);
@@ -205,6 +222,10 @@ fn a_copy_never_takes_the_place_of_the_copy_of_another_scene(cx: &mut TestAppCon
     start(&desk, cx);
     let window = open_it(&folder, cx);
     let second = open_beside(&other, window, "herd.bsn", cx);
+    // The list has the file before the app read what it kept of it.
+    wait_so("the kept work", cx, |cx| {
+        words(second, cx).iter().any(|one| one == NOT_SAVED)
+    });
     choose(NOT_SAVED, second, cx);
     wait_so("the work of both", cx, |cx| {
         [window, second].map(|it| words(it, cx).iter().any(|one| one == "● herd.bsn")) == [true; 2]
@@ -533,4 +554,21 @@ fn a_question_with_nothing_left_in_it_closes(cx: &mut TestAppContext) {
     wait_for_the_end_of_the_question(cx);
     wait_without("3D view of island.bsn", cx);
     assert!(folder.join("assets/island.bsn").is_file());
+}
+
+/// The bar counts a scene that nobody opened yet too, as the list of the scenes does.
+#[gpui_kit::test]
+fn the_place_says_when_a_scene_is_not_saved(cx: &mut TestAppContext) {
+    const DOT: &str = "Scene, not saved yet";
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words(DOT, cx);
+    choose(NOT_SAVED, window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    wait_words(DOT, cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without(DOT, cx);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(DOT, cx);
 }

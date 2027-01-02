@@ -28,7 +28,7 @@ use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
 use wrensmith_link::message::{
     AnswerFileChange, Event, FileAnswer, InputNumber, LoadScene, LookAtScene, PathInProject,
-    ProjectFolder, Redo, Refusal, SaveScene, SceneFile, SceneState, Undo,
+    ProjectFolder, Refusal, SaveScene, SceneFile, SceneState,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
@@ -697,16 +697,6 @@ impl OpenScenes {
     /// Takes what another program made of the file. That is a step, so undo brings the scene back.
     pub(crate) fn take_file(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.answer(scene, FileAnswer::TakeFile, cx);
-    }
-
-    pub(crate) fn undo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        let scene = scene.clone();
-        self.change(Undo { scene }, cx);
-    }
-
-    pub(crate) fn redo(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        let scene = scene.clone();
-        self.change(Redo { scene }, cx);
     }
 
     fn answer(&self, scene: &PathInProject, answer: FileAnswer, cx: &Context<Self>) {

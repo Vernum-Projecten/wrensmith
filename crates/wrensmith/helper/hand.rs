@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag,
-    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
-    ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber,
-    ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
+    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FindPlacesIn,
+    FollowDrag, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing,
+    PathInProject, ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove,
+    ThingNumber, ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -38,6 +38,8 @@ pub(crate) struct Hand {
     unanswered: Vec<(Selection, Reply<Select>)>,
     /// Each step in a scene with "stuck" in its name, which never gets an answer.
     stuck: Vec<Reply<FindPlaces>>,
+    /// The same for what goes into a group, until the next click.
+    stuck_in: Vec<(FoundPlaces, Reply<FindPlacesIn>)>,
     /// Each step in a scene with "behind" in its name, until somebody asks what a click chose, and a moment longer.
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
@@ -66,6 +68,24 @@ fn describe(question: DescribeTypes) -> DescribedTypes {
     }
     let mut found = DescribedTypes::default();
     found.types = types.into_values().collect();
+    found
+}
+
+/// Puts everything to one place in something else.
+fn places_in(question: FindPlacesIn) -> FoundPlaces {
+    let is_slanted = question.scene.as_str().contains("slant");
+    let slanted = question.things.clone().into_iter().filter(|_| is_slanted);
+    let slanted = slanted.collect();
+    let places = question.things.into_iter().map(|thing| ThingAt {
+        thing,
+        translation: Some([5.0, 0.0, 0.0]),
+        rotation: None,
+        scale: None,
+    });
+    let mut found = FoundPlaces::default();
+    found.places.extend(places);
+    found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
+    found.slanted = slanted;
     found
 }
 
@@ -166,17 +186,12 @@ impl Hand {
                 }
                 reply.give(found);
             }
-            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
-                let places = question.things.into_iter().map(|thing| ThingAt {
-                    thing,
-                    translation: Some([5.0, 0.0, 0.0]),
-                    rotation: None,
-                    scale: None,
-                });
-                let mut found = FoundPlaces::default();
-                found.places.extend(places);
-                reply.give(found);
+            FromApp::Asked(Asked::FindPlacesIn(question, reply))
+                if question.scene.as_str().contains("stuck") =>
+            {
+                self.stuck_in.push((places_in(question), reply));
             }
+            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
                 self.answer();
@@ -258,6 +273,9 @@ impl Hand {
     }
 
     fn click(&mut self, scene: PathInProject, link: &Link) -> Result<(), NotSent> {
+        for (found, reply) in self.stuck_in.drain(..) {
+            reply.give(found);
+        }
         let things = if scene.as_str().contains("several") {
             vec![ThingNumber(2), FIRST]
         } else {

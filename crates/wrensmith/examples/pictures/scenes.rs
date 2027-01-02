@@ -33,6 +33,12 @@ const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
+const GROUP: &str = if cfg!(target_os = "macos") {
+    "cmd-g"
+} else {
+    "ctrl-g"
+};
+
 const EVERYTHING: &str = if cfg!(target_os = "macos") {
     "cmd-a"
 } else {
@@ -120,8 +126,6 @@ pub(super) fn wait_for_the_picture(scene: &mut Scene) -> Made {
 
 pub(crate) fn draw_all(to: &Path) -> Made {
     folders(to)?;
-    #[cfg(target_os = "macos")]
-    disks(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -416,6 +420,7 @@ pub(crate) fn tree(to: &Path) -> Made {
     pointer(&mut scene, |window, cx| window.press("z", cx))?;
     scene.draw_usual("tree-search-nothing", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    group(&mut scene, to)?;
     let sun = place(&mut scene, "Sun")?;
     pointer(&mut scene, |window, cx| {
         window.pointer_down(sun, MouseButton::Left, cx);
@@ -429,6 +434,24 @@ pub(crate) fn tree(to: &Path) -> Made {
     show(&mut scene, "new.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw_usual("tree-empty", to)
+}
+
+/// Puts the first two things into a group, and opens it.
+fn group(scene: &mut Scene, to: &Path) -> Made {
+    let sun = place(scene, "Sun")?;
+    pointer(scene, |window, cx| {
+        window.pointer_down(sun, MouseButton::Left, cx);
+        window.pointer_up(sun, MouseButton::Left, cx);
+        window.press("shift-down", cx);
+    })?;
+    scene.settle()?;
+    pointer(scene, |window, cx| window.press(GROUP, cx))?;
+    scene.wait("the group", &|window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        rows.iter().any(|row| row.label() == Some("Group"))
+    })?;
+    pointer(scene, |window, cx| window.press("right", cx))?;
+    scene.draw("tree-group", to)
 }
 
 /// Returns the middle of a row.
@@ -450,6 +473,11 @@ fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> 
 
 fn pointer(scene: &mut Scene, does: impl FnOnce(&mut Window, &mut App)) -> Made {
     let window = scene.window().ok_or("no window")?;
+    // A window behind another one tells nobody that the focus went.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    scene.cx.run_until_parked();
     scene.cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         does(window, cx);
@@ -584,7 +612,7 @@ fn folders(to: &Path) -> Made {
 
 /// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
 #[cfg(target_os = "macos")]
-fn disks(to: &Path) -> Made {
+pub(crate) fn disks(to: &Path) -> Made {
     use wrensmith_test_disks::{Disk, Kind};
 
     let (desk, usual) = game("wrensmith_stand_in", &[])?;
@@ -720,4 +748,47 @@ fn troubles(to: &Path) -> Made {
     scene.click("trust")?;
     scene.wait_for("start-again")?;
     scene.draw("scene-gave-up", to)
+}
+
+/// Draws the bars at the sides: where a person works, with names, and with the mouse on one.
+pub(crate) fn places(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", ISLAND), ("new.bsn", "")],
+    )?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.wait_for("arrow")?;
+    scene.has_view = true;
+    scene.draw("places", to)?;
+    scene.draw_strong("places", to)?;
+    scene.click("bar-problems")?;
+    scene.click("bar-problems")?;
+    scene.draw("places-below", to)?;
+    scene.click("bar-inspector")?;
+    scene.click("bar-inspector")?;
+    scene.draw("places-right", to)?;
+    scene.click("bar-inspector")?;
+    scene.draw("places-hidden", to)?;
+    for _ in 0..2 {
+        pointer(&mut scene, |window, cx| window.press("f6", cx))?;
+    }
+    scene.draw_usual("places-keyboard", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        let names = cx.build_action("bars::ShowNames", None)?;
+        window.dispatch_action(names, cx);
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })??;
+    scene.settle()?;
+    scene.draw("places-names", to)?;
+    // Something that no file has yet, for the dot.
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    super::frame::type_keys(&mut scene.cx, window, "enter");
+    scene.wait("the dot", &|window| {
+        window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
+    })?;
+    scene.draw("places-unsaved", to)
 }

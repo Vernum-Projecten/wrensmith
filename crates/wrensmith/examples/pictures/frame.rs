@@ -353,7 +353,8 @@ fn carry(
     use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let tabs = window.find_all_by_role(Role::Tab);
+        let mut tabs = window.find_all_by_role(Role::Tab);
+        tabs.extend(window.find_all_by_role(Role::Heading));
         let found = tabs.iter().find(|it| it.label() == Some(tab));
         let tab = found.ok_or("no such tab")?.bounds().center();
         window.pointer_down(tab, MouseButton::Left, cx);

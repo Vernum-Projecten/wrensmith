@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui_kit::MouseButton;
 use gpui_kit::test::{TestEventExt, TestWindowExt};
@@ -73,8 +73,14 @@ const BUSY: &str = "fn main() {\n    let until = std::time::Instant::now() + std
                     let work = || while std::time::Instant::now() < until { std::hint::spin_loop() };\n    \
                     std::thread::scope(|scope| for _ in 0..parts { scope.spawn(work); });\n}\n";
 
+/// The most that a click may take (Q-10).
+const MOST: Duration = Duration::from_millis(100);
+
 /// Times a click on the button of the list until the window is drawn, while a build needs the whole computer and the
-/// list is as long as it can be (Q-10). Run it with `--release`.
+/// list is as long as it can be. Run it with `--release`.
+///
+/// The run at night holds it to the 100 milliseconds of Q-10. Its computers are shared, so one click can wait for somebody
+/// else, and the one in the middle counts.
 pub(crate) fn measure() -> Made {
     let mut desk = new_desk()?;
     let game = desk.game("evolution", GOOD)?;
@@ -117,7 +123,18 @@ pub(crate) fn measure() -> Made {
     if !still_builds {
         return Err("the build ended before the last click".into());
     }
+    let middle = |times: &[Duration]| {
+        let mut times = times.to_vec();
+        times.sort_unstable();
+        times.get(times.len() >> 1).copied()
+    };
+    let slow = [&opens, &closes]
+        .into_iter()
+        .any(|times| middle(times).is_none_or(|it| it > MOST));
     report("the list opens", opens);
     report("the list closes", closes);
+    if slow {
+        return Err("a click during a build takes longer than 100 milliseconds".into());
+    }
     Ok(())
 }

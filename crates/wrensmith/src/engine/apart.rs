@@ -42,10 +42,38 @@ pub(super) struct OfScene {
     all_locked: BTreeSet<ThingNumber>,
     /// The things with something hidden inside them.
     around_hidden: BTreeSet<ThingNumber>,
+    groups: Vec<Taken>,
     /// Whether nothing at all shows.
     is_empty: bool,
     /// The revision of the scene for which the ways to them were found.
     revision: Option<u64>,
+}
+
+/// A group that a person took apart. Its things are hidden and locked as it was, as long as it is gone.
+#[derive(Debug)]
+struct Taken {
+    group: ThingNumber,
+    things: Vec<ThingNumber>,
+    is_gone: bool,
+    /// What they got from it, and did not have before.
+    hidden: Vec<ThingNumber>,
+    locked: Vec<ThingNumber>,
+}
+
+impl Taken {
+    fn new(tree: &[ThingInTree], group: ThingNumber) -> Self {
+        let mut rows = tree.iter().skip_while(|row| row.info.thing != group);
+        let depth = rows.next().map_or(0, |row| row.depth);
+        let inside = rows.take_while(|row| row.depth > depth);
+        let things = inside.filter(|row| row.depth == depth.saturating_add(1));
+        Self {
+            group,
+            things: things.map(|row| row.info.thing).collect(),
+            is_gone: false,
+            hidden: Vec::new(),
+            locked: Vec::new(),
+        }
+    }
 }
 
 /// What to do once the tree of the scene is here.
@@ -53,6 +81,8 @@ enum Work {
     Find,
     Turn(Vec<ThingNumber>, Apart),
     TurnOne(ThingNumber, Apart),
+    /// This group is about to be taken apart.
+    TakeApart(ThingNumber),
     ShowAll,
     Keep,
 }
@@ -133,6 +163,35 @@ impl OfScene {
         } else {
             named.extend(things);
         }
+    }
+
+    /// Gives the marks of a group to its things when it went, and takes them back when undo brings it back. Returns
+    /// whether something changed.
+    fn hand_on(&mut self, tree: &[ThingInTree]) -> bool {
+        let mut is_changed = false;
+        for taken in &mut self.groups {
+            let is_gone = !tree.iter().any(|row| row.info.thing == taken.group);
+            if is_gone == taken.is_gone {
+                continue;
+            }
+            taken.is_gone = is_gone;
+            for (named, given) in [
+                (&mut self.hidden, &mut taken.hidden),
+                (&mut self.locked, &mut taken.locked),
+            ] {
+                if !is_gone {
+                    is_changed |= !given.is_empty();
+                    for thing in given.drain(..) {
+                        named.remove(&thing);
+                    }
+                } else if named.contains(&taken.group) {
+                    let new = taken.things.iter().copied();
+                    given.extend(new.filter(|thing| named.insert(*thing)));
+                    is_changed |= !given.is_empty();
+                }
+            }
+        }
+        is_changed
     }
 
     fn find(&mut self, tree: &[ThingInTree], kept: &HiddenOrLocked) {
@@ -277,6 +336,18 @@ impl Engine {
         }
     }
 
+    /// Notes what is in a group. Ask it right before the group is taken apart.
+    pub(crate) fn is_taken_apart(
+        &self,
+        scene: &PathInProject,
+        group: ThingNumber,
+        cx: &Context<Self>,
+    ) {
+        if self.apart.contains_key(scene) {
+            self.work_on_apart(scene, Work::TakeApart(group), cx);
+        }
+    }
+
     /// Hides or locks things, or takes that back when all of them are so already.
     pub(crate) fn turn_apart(
         &self,
@@ -317,8 +388,13 @@ impl Engine {
     pub(super) fn follow_apart(&mut self, cx: &Context<Self>) {
         // The desk counts the things of a scene anew when it opens again, so the old numbers are for others then.
         let scenes = self.scenes.read(cx);
-        self.apart
-            .retain(|scene, _| matches!(scenes.get(scene), Some(Opened::IsOpen(_))));
+        let is_open = |scene: &PathInProject| matches!(scenes.get(scene), Some(Opened::IsOpen(_)));
+        self.apart.retain(|scene, _| is_open(scene));
+        // An edit empties the list, and undoing that edit does not fill it again.
+        self.lost.retain(|scene, all| match scenes.get(scene) {
+            Some(Opened::IsOpen(state)) => all.last().is_some_and(|last| last.step == state.undo),
+            _ => false,
+        });
         let mut changed = Vec::new();
         for (scene, of_scene) in &mut self.apart {
             let opened = self.scenes.read(cx).get(scene);
@@ -383,9 +459,11 @@ impl Engine {
                     named.insert(thing);
                 }
             }
+            Work::TakeApart(group) => of_scene.groups.push(Taken::new(tree, group)),
             Work::ShowAll => of_scene.hidden.clear(),
             Work::Find | Work::Keep => {}
         }
+        let is_handed_on = of_scene.hand_on(tree);
         let was_empty = of_scene.is_empty;
         let things = of_scene.look(tree);
         let is_other = of_scene.is_empty != was_empty;
@@ -409,7 +487,7 @@ impl Engine {
                 cx,
             );
         }
-        if !is_edit {
+        if !is_edit || is_handed_on {
             match &self.stage {
                 Stage::Runs(running) if running.has == Has::Scene => {
                     self.give_apart(scene, &running.link);
@@ -418,7 +496,7 @@ impl Engine {
                 _ => self.draw(cx),
             }
         }
-        if !is_edit || is_other {
+        if !is_edit || is_handed_on || is_other {
             cx.notify();
         }
     }

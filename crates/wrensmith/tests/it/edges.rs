@@ -122,6 +122,42 @@ fn open_each_menu(
     [count, count_inside]
 }
 
+/// Right-clicks each title and tab. Only on Linux the window draws this menu, and the system keeps the others on the
+/// screen.
+#[cfg(target_os = "linux")]
+fn open_the_menu_of_each_head(window: AnyWindowHandle, at: &str, cx: &mut TestAppContext) {
+    use gpui_kit::MouseButton;
+    let room = whole(window, cx);
+    let mut heads = with_role(Role::Heading, window, cx);
+    heads.extend(with_role(Role::Tab, window, cx));
+    let mut count = 0;
+    for (name, place) in heads {
+        if !room.contains(&place.center()) {
+            continue;
+        }
+        cx.update_window(window, |_, window, cx| {
+            window.pointer_down(place.center(), MouseButton::Right, cx);
+            window.pointer_up(place.center(), MouseButton::Right, cx);
+        })
+        .unwrap();
+        read(cx);
+        // A page in a panel has headings too, without such a menu.
+        let Some((_, menu)) = with_role(Role::Menu, window, cx).into_iter().next() else {
+            continue;
+        };
+        assert_inside(&format!("{at}: the menu of {name}"), menu, room);
+        count += 1;
+        press(window, "escape", cx);
+        read(cx);
+        assert_eq!(
+            with_role(Role::Menu, window, cx),
+            Vec::new(),
+            "{at}: {name}"
+        );
+    }
+    assert!(count >= 1, "{at}: no title has a menu");
+}
+
 /// Rests the pointer on each item of an open menu until another one opens, and returns all.
 fn open_inner_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Found {
     let menus = with_role(Role::Menu, window, cx);
@@ -235,11 +271,12 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     // The page changes until the build is over, and then every box in it is new.
     let window = wait_work("The game is built", cx);
     let (mut menus, mut tips) = (0, 0);
-    let has_menu =
-        |name: &str| name.starts_with("What you can do with") || name.starts_with("Layout:");
+    let has_menu = |name: &str| name.starts_with("Layout:");
     in_each_size(&desk, window, cx, |at, cx| {
         menus += open_each_menu(window, at, Role::Button, has_menu, cx)[0];
         tips += show_each_tip(window, at, cx);
+        #[cfg(target_os = "linux")]
+        open_the_menu_of_each_head(window, at, cx);
         // The list with every command.
         press(window, PALETTE, cx);
         read(cx);
@@ -254,7 +291,7 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
         press(window, "escape", cx);
         read(cx);
     });
-    assert!(menus >= 6, "only {menus} menus opened");
+    assert!(menus >= 3, "only {menus} menus opened");
     assert!(tips >= 12, "only {tips} tips came");
 }
 

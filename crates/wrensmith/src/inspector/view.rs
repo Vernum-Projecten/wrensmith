@@ -20,7 +20,6 @@ use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
     Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
 };
-use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
 use super::colour_field::colour_field;
@@ -32,7 +31,7 @@ use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
 use crate::pieces::{Flat, WithTip, button_with_icon, mark, muted, text, tip};
 use crate::scenes::commands::{self, Save};
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::open::Opened;
 use crate::scenes::parts::AddComponent;
 use crate::theme::TextSizes;
 use crate::window::reading;
@@ -200,19 +199,25 @@ impl Inspector {
         let Some(Opened::IsOpen(state)) = scenes.read(cx).get(&shown.scene) else {
             return panel;
         };
-        let act = |what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>)| {
-            let (scenes, scene) = (scenes.clone(), shown.scene.clone());
-            move |cx: &mut App| scenes.update(cx, |scenes, cx| what(scenes, &scene, cx))
-        };
         let (of_save, scene) = (scenes.clone(), shown.scene.clone());
-        let (undo, redo) = (act(OpenScenes::undo), act(OpenScenes::redo));
+        let engine = self.project.read(cx).engine();
+        let (of_undo, of_redo) = (
+            (engine.clone(), scene.clone()),
+            (engine.clone(), scene.clone()),
+        );
         panel
             .on_action(move |_: &Save, window, cx| commands::save(&of_save, &scene, window, cx))
             .when(state.undo.is_some(), |panel| {
-                panel.on_action(move |_: &Undo, _, cx| undo(cx))
+                panel.on_action(move |_: &Undo, _, cx| {
+                    let (engine, scene) = &of_undo;
+                    commands::travel(engine, scene.clone(), commands::Way::Back, cx);
+                })
             })
             .when(state.redo.is_some(), |panel| {
-                panel.on_action(move |_: &Redo, _, cx| redo(cx))
+                panel.on_action(move |_: &Redo, _, cx| {
+                    let (engine, scene) = &of_redo;
+                    commands::travel(engine, scene.clone(), commands::Way::On, cx);
+                })
             })
     }
 

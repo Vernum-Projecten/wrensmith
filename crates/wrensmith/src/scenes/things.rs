@@ -12,9 +12,10 @@ use gpui_kit::{
     Action, App, ClipboardEntry, ClipboardItem, Entity, EventEmitter, InteractiveElement, Window,
     actions,
 };
+use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    self, CopyThings, EditScene, PathInProject, SceneAuthor, SceneCommand, SceneEdit, SceneText,
-    ThingHolder, ThingNumber, ThingPlace,
+    self, CopyThings, EditScene, GroupThings, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
+    SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
 use super::add::Add;
@@ -39,6 +40,10 @@ actions!(
         Rename,
         /// Removes the selected things, with everything in them.
         Delete,
+        /// Puts the selected things into a new group.
+        Group,
+        /// Takes the things out of the selected group, which goes.
+        Ungroup,
         /// Goes to the field that finds a thing by its name.
         FindThing,
         /// Hides the selected things while a person works, or shows them again.
@@ -58,6 +63,8 @@ const THINGS: &str = "wrensmith things";
 pub(crate) fn add_items(menus: &mut Menus) {
     for part in [scene_tree::commands::KEYS, view::KEY_CONTEXT] {
         menus.shortcut("mod-d", Box::new(Duplicate), part);
+        menus.shortcut("mod-g", Box::new(Group), part);
+        menus.shortcut("mod-shift-g", Box::new(Ungroup), part);
         menus.shortcut("mod-f", Box::new(FindThing), part);
         menus.shortcut("f2", Box::new(Rename), part);
         menus.shortcut("h", Box::new(HideOrShow), part);
@@ -83,6 +90,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
     );
     let place = |order| Place(MenuName::Edit, 25, order);
     menus.item(place(10), Text::new("things.duplicate"), Duplicate);
+    menus.item(place(14), Text::new("things.group"), Group);
+    menus.item(place(16), Text::new("things.ungroup"), Ungroup);
     // The menu of a Mac takes its keys before a text gets them, and these two are keys for typing.
     menus.item_without_keys(
         place(20),
@@ -106,6 +115,8 @@ pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
             (Text::new("menu.edit.copy"), Box::new(Copy)),
             (Text::new("menu.edit.paste"), Box::new(Paste)),
             (Text::new("things.duplicate"), Box::new(Duplicate)),
+            (Text::new("things.group"), Box::new(Group)),
+            (Text::new("things.ungroup"), Box::new(Ungroup)),
         ],
         vec![
             (Text::new("tools.focus"), Box::new(FocusOnSelection)),
@@ -132,10 +143,20 @@ pub(crate) fn on_nothing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
 
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
-    let all: [&dyn Action; 5] = [&Duplicate, &Rename, &Delete, &HideOrShow, &LockOrUnlock];
+    let all: [&dyn Action; 6] = [
+        &Duplicate,
+        &Group,
+        &Rename,
+        &Delete,
+        &HideOrShow,
+        &LockOrUnlock,
+    ];
     let is_ours = all.iter().any(|own| own.partial_eq(action));
     if action.partial_eq(&FindThing) {
         return Some(Text::new("scene_tree.no_scene"));
+    }
+    if action.partial_eq(&Ungroup) {
+        return Some(Text::new("things.why_no_ungroup"));
     }
     is_ours.then(|| Text::new("things.why_not"))
 }
@@ -202,7 +223,11 @@ impl Selected {
     fn change(self, name: Option<&str>, edit: SceneEdit, cx: &mut App) {
         let removes = matches!(edit, SceneEdit::Remove { .. });
         let engine = self.engine.read(cx);
-        let takes_hidden = removes && engine.has_hidden_inside(&self.scene, &self.things);
+        let then = if removes && engine.has_hidden_inside(&self.scene, &self.things) {
+            Then::SayHiddenIsGone
+        } else {
+            Then::Nothing
+        };
         let command = SceneCommand {
             name: name.map(message::Text::shortened),
             author: SceneAuthor::Person,
@@ -210,29 +235,13 @@ impl Selected {
             gesture: None,
         };
         let scene = self.scene.clone();
-        let Some(changed) = self.scenes.read(cx).ask(EditScene { scene, command }) else {
-            return;
-        };
-        // The next key is for what this leaves chosen.
-        let until = self.engine.update(cx, |engine, _| engine.hold_the_row());
-        cx.spawn(async move |cx| {
-            let changed = changed.answer().await;
-            cx.update(|cx| match changed {
-                Ok(mut edited) => {
-                    edited.things.retain(|_| !removes);
-                    self.engine.update(cx, |engine, cx| {
-                        engine.select(&self.scene, edited.things, cx);
-                    });
-                    corner::withdraw(Topic::NotChanged, cx);
-                    if let Some(step) = edited.step.filter(|_| takes_hidden) {
-                        hidden::say_gone(self.scenes, self.scene, step, cx);
-                    }
-                }
-                Err(error) => reasons::tell_not_changed(&error, cx),
-            });
-            drop(until);
-        })
-        .detach();
+        ask(
+            self.engine,
+            EditScene { scene, command },
+            self.scene,
+            then,
+            cx,
+        );
     }
 
     fn turn(self, how: Apart, cx: &mut App) {
@@ -284,6 +293,64 @@ impl Selected {
         let last = self.things.last().copied();
         let place = last.map_or(ThingPlace::LastIn(ThingHolder::Top), ThingPlace::After);
         self.change(None, SceneEdit::Paste { place, things }, cx);
+    }
+}
+
+/// What else happens when an edit is done.
+pub(super) enum Then {
+    Nothing,
+    /// Something hidden was in what it removed.
+    SayHiddenIsGone,
+}
+
+/// Asks for an edit, and selects what it is about.
+pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
+    engine: Entity<Engine>,
+    edit: Q,
+    scene: PathInProject,
+    then: Then,
+    cx: &mut App,
+) {
+    let Some(changed) = engine.read(cx).scenes().read(cx).ask(edit) else {
+        return;
+    };
+    // Only now: when it is done, a message can be about a key that was pressed since.
+    corner::withdraw(Topic::NotChanged, cx);
+    // The next key is for what this leaves selected.
+    let until = engine.update(cx, |engine, _| engine.hold_the_row());
+    cx.spawn(async move |cx| {
+        let changed = changed.answer().await;
+        cx.update(|cx| match changed {
+            Ok(edited) => is_done(engine, scene, edited, &then, cx),
+            Err(error) => reasons::tell_not_changed(&error, cx),
+        });
+        drop(until);
+    })
+    .detach();
+}
+
+fn is_done(
+    engine: Entity<Engine>,
+    scene: PathInProject,
+    edited: SceneEdited,
+    then: &Then,
+    cx: &mut App,
+) {
+    // Nothing happened without a step, such as with an undo behind the last one.
+    let Some(step) = edited.step else {
+        return;
+    };
+    engine.update(cx, |engine, cx| {
+        // A part of them would make the next key work on that part alone.
+        if !edited.has_others {
+            engine.select(&scene, edited.things, cx);
+        }
+    });
+    if let Some(note) = &edited.note {
+        reasons::say_changed(note, cx);
+    }
+    if matches!(then, Then::SayHiddenIsGone) {
+        hidden::say_gone(engine, scene, step, cx);
     }
 }
 
@@ -354,6 +421,36 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         let things = it.things.clone();
         it.change(None, SceneEdit::Duplicate { things }, cx);
     });
+    let group = on(|it, window, cx| {
+        if !it.is_hidden(window, cx) {
+            let (scene, things) = (it.scene.clone(), it.things);
+            let author = SceneAuthor::Person;
+            let edit = GroupThings {
+                scene,
+                things,
+                author,
+            };
+            ask(it.engine, edit, it.scene, Then::Nothing, cx);
+        }
+    });
+    let ungroup = on(|it, window, cx| {
+        if let [group] = it.things.as_slice()
+            && !it.is_hidden(window, cx)
+        {
+            let (scene, group) = (it.scene.clone(), *group);
+            let author = SceneAuthor::Person;
+            let edit = UngroupThings {
+                scene,
+                group,
+                author,
+            };
+            it.engine.update(cx, |engine, cx| {
+                engine.is_taken_apart(&it.scene, group, cx);
+            });
+            ask(it.engine, edit, it.scene, Then::Nothing, cx);
+        }
+    });
+    let is_one = selected.things.len() == 1 || selected.engine.read(cx).is_waiting();
     let delete = on(|it, window, cx| {
         if it.is_hidden(window, cx) {
             return;
@@ -380,6 +477,10 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
                 .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
                 .on_action(move |_: &HideOrShow, window, cx| hide(window, cx))
                 .on_action(move |_: &LockOrUnlock, window, cx| lock(window, cx))
+                .on_action(move |_: &Group, window, cx| group(window, cx))
+                .when(is_one, |element| {
+                    element.on_action(move |_: &Ungroup, window, cx| ungroup(window, cx))
+                })
                 .on_action(move |_: &Delete, window, cx| delete(window, cx))
                 .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
                 .on_action(move |_: &Rename, window, cx| rename(window, cx))

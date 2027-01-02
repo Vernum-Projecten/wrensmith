@@ -105,14 +105,15 @@ fn the_last_level_with_a_good_value_wins() {
 #[test]
 fn the_names_and_reach_of_settings_are_permanent() {
     use super::{
-        CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SHOW, SNAP, TEST_VERSIONS, THEME,
-        UP_IS_DOWN,
+        BAR_NAMES, CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SHOW, SNAP, TEST_VERSIONS,
+        THEME, UP_IS_DOWN,
     };
     let named = [
         (THEME.name(), THEME.reach()),
         (CONTRAST.name(), CONTRAST.reach()),
         (TEXT_SIZE.name(), TEXT_SIZE.reach()),
         (LANGUAGE.name(), LANGUAGE.reach()),
+        (BAR_NAMES.name(), BAR_NAMES.reach()),
         (CHECK_FOR_UPDATES.name(), CHECK_FOR_UPDATES.reach()),
         (TEST_VERSIONS.name(), TEST_VERSIONS.reach()),
         (GIT.name(), GIT.reach()),
@@ -128,6 +129,7 @@ fn the_names_and_reach_of_settings_are_permanent() {
         ("interface.contrast", Reach::UserOnly),
         ("interface.text_size", Reach::UserOnly),
         ("interface.language", Reach::UserOnly),
+        ("interface.bar_names", Reach::UserOnly),
         ("updates.check", Reach::UserOnly),
         ("updates.test_versions", Reach::UserOnly),
         ("programs.git", Reach::UserOnly),

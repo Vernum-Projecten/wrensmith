@@ -16,8 +16,8 @@ mod text;
 mod time;
 
 pub use command::{
-    EditScene, GoToStep, PlaceThings, Redo, SceneAuthor, SceneCommand, SceneEdit, SceneEdited,
-    StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo,
+    EditScene, GoToStep, GroupThings, PlaceThings, Redo, SceneAuthor, SceneCommand, SceneEdit,
+    SceneEdited, StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
 };
 pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, ReadTree, RelatedInfo,

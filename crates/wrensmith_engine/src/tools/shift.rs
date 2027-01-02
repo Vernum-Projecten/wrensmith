@@ -268,7 +268,14 @@ impl Start {
 /// changes nothing is left out.
 ///
 /// `Transform` of Bevy has no slanted edges, so a turned thing gets another shape in one that is scaled unevenly.
-pub(crate) fn places_in(world: &World, things: &[ThingId], inside: Option<ThingId>) -> FoundPlaces {
+///
+/// With `in_a_new_one` they go into a new thing in there, in the middle of them.
+pub(crate) fn places_in(
+    world: &World,
+    things: &[ThingId],
+    inside: Option<ThingId>,
+    in_a_new_one: bool,
+) -> FoundPlaces {
     let shown = world.resource::<ShownScene>();
     let aside = Aside::new();
     let standing = Standing {
@@ -277,8 +284,19 @@ pub(crate) fn places_in(world: &World, things: &[ThingId], inside: Option<ThingI
     };
     // What has no place of its own, such as a thing that only holds others, moves nothing.
     let inside = inside.and_then(|inside| standing.global(inside));
-    let inside = inside.unwrap_or_default();
+    let mut inside = inside.unwrap_or_default();
     let mut found = FoundPlaces::default();
+    if in_a_new_one {
+        let middle = Group::of(world, things, &aside).map(|group| group.middle);
+        let middle = middle.map(|middle| inside.affine().inverse().transform_point3(middle));
+        let middle = tidy(
+            middle
+                .filter(|middle| middle.is_finite())
+                .unwrap_or_default(),
+        );
+        found.middle = Some(middle.to_array());
+        inside = inside.mul_transform(Transform::from_translation(middle));
+    }
     for thing in things {
         // One that is in another one of them goes along with that one.
         let mut around = standing.around(*thing).skip(1);

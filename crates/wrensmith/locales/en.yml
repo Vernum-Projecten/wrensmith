@@ -41,6 +41,8 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # Names below the icons of the bars at the left and the right.
+    show_names: "Show names"
     # Why nobody can open that side now.
     no_panel_there: "There is no panel on this side."
     # A layout is where all panels are.
@@ -115,7 +117,11 @@ panel:
   move_down: "Move this panel to the bottom"
   move_to_middle: "Move this panel to the middle"
   hide: "Hide this panel"
-  more: "What you can do with %{name}"
+  # The tip of the minus at the top of a panel, and its name for a screen reader.
+  hide_tip: "Hide"
+  hide_name: "Hide %{name}"
+  # The x in the tab of a file, for a screen reader.
+  close_name: "Close %{name}"
   wider: "Make this panel wider"
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"
@@ -169,6 +175,15 @@ bar:
   layouts: "Layouts"
   panels: "Panels"
   sides: "Sides"
+
+# The bars at the left and the right, with the places for each kind of work and the panels.
+places:
+  scene: "Scene"
+  # A screen reader says it, and the tip. %{name} is a place, such as Scene.
+  unsaved: "%{name}, not saved yet"
+  # A screen reader says these for the whole bar.
+  left_bar: "Places and panels"
+  right_bar: "Panels at the right"
 
 # The button with the name of the project at the top left, and its menu.
 project_menu:
@@ -1202,6 +1217,7 @@ reason:
   into_itself: "A thing cannot move into itself."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
@@ -1296,6 +1312,8 @@ things:
   one_is_hidden: "Something that is selected is hidden here. Show it first."
   hidden_is_gone: "Something hidden was in it and is gone too."
   one_is_locked: "Something that is selected is locked here. Unlock it first."
+  group: "Group"
+  ungroup: "Ungroup"
   hide_or_show: "Hide or show"
   lock_or_unlock: "Lock or unlock"
   duplicate: "Duplicate"
@@ -1303,6 +1321,7 @@ things:
   delete: "Delete"
   # Why one of these commands can do nothing now.
   why_not: "Choose a thing in the scene first."
+  why_no_ungroup: "Choose one group in the scene first."
 
 # The panel with the values of the selected thing.
 inspector:

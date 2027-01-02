@@ -71,6 +71,21 @@ fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
     wait_for(wanted, cx, |window| rows(window) == wanted);
 }
 
+/// Does the same while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which
+/// works by the clock of the computer, has answered.
+fn wait_rows_for_a_quick_key(wanted: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let begins = Instant::now();
+    loop {
+        cx.run_until_parked();
+        let now = look(window, cx, rows).unwrap();
+        if now == wanted {
+            return;
+        }
+        assert!(begins.elapsed() < SOON, "{wanted} never came: {now}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// The key that adds a row to the chosen ones.
 fn more() -> Modifiers {
     if cfg!(target_os = "macos") {
@@ -261,7 +276,7 @@ fn the_chosen_things_go_as_one_step_of_undo(cx: &mut TestAppContext) {
     press(window, keys("backspace", "delete"), cx);
     wait_rows("island.bsn *PointLight", cx);
     undo(window, cx);
-    wait_rows("island.bsn House Sun *PointLight", cx);
+    wait_rows("island.bsn *House *Sun PointLight", cx);
     // The scene itself cannot go.
     click_row("island.bsn", Modifiers::default(), window, cx);
     press(window, "delete", cx);
@@ -368,7 +383,7 @@ fn copied_things_come_behind_what_is_chosen_also_in_another_scene(cx: &mut TestA
     wait_rows("other.bsn Hut", cx);
     go_to("island.bsn", window, cx);
     undo(window, cx);
-    wait_rows("island.bsn House Sun PointLight", cx);
+    wait_rows("island.bsn *House *Sun PointLight", cx);
 }
 
 #[gpui_kit::test]
@@ -559,7 +574,8 @@ fn the_mouse_moves_things_in_the_tree(cx: &mut TestAppContext) {
     carry("House", ("Sun", 0.9), window, cx);
     wait_rows("island.bsn *PointLight Sun House Door Window", cx);
     undo(window, cx);
-    wait_rows("island.bsn *PointLight House Door Window Sun", cx);
+    wait_rows("island.bsn PointLight *House Door Window Sun", cx);
+    click_row("PointLight", Modifiers::default(), window, cx);
     click_row("Sun", more(), window, cx);
     wait_rows("island.bsn *PointLight House Door Window *Sun", cx);
     // Nothing goes into itself.
@@ -588,6 +604,8 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
         "Copy",
         "Paste",
         "Duplicate",
+        "Group",
+        "Ungroup",
         "Focus on the selection",
         "Put on the ground",
         "Hide or show",
@@ -609,7 +627,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..9 {
+    for _ in 0..11 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);
@@ -641,4 +659,201 @@ fn a_scene_with_5000_things_stays_quick(cx: &mut TestAppContext) {
     wait_rows("*island.bsn", cx);
     let took = began.elapsed();
     assert!(took < Duration::from_secs(20), "{took:?}");
+}
+
+#[gpui_kit::test]
+fn things_go_into_a_group_and_out_again(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group", cx);
+    press(window, "right", cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+    // Something with a life of its own is no group, and says so.
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_words(
+        "This is no group. Only a thing that does nothing but hold others can be ungrouped.",
+        cx,
+    );
+    press(window, "escape", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+}
+
+/// Nobody waits for the group before the next key.
+#[gpui_kit::test]
+fn a_quick_key_behind_a_group_is_for_the_group(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    press(window, "delete", cx);
+    // The one beside it is chosen, as after every Delete, also when the rows did not have the group yet.
+    wait_rows_for_a_quick_key("island.bsn *House", window, cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Group", cx);
+}
+
+/// The second one chooses nothing that the first one removed.
+#[gpui_kit::test]
+fn two_quick_deletes_choose_what_is_still_there(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    press(window, "delete", cx);
+    wait_rows_for_a_quick_key("island.bsn *House", window, cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *House", cx);
+}
+
+#[gpui_kit::test]
+fn a_group_says_when_something_looks_different_in_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-slant.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_words("It looks different in there", cx);
+    wait_rows("island-slant.bsn House *Group PointLight", cx);
+}
+
+/// What was hidden with its group does not appear without a word.
+#[gpui_kit::test]
+fn what_was_hidden_with_its_group_stays_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group PointLight", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group, hidden PointLight", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    // Undo gives the mark back to the group alone, so one key shows all of it. Redo hands it on again.
+    undo(window, cx);
+    wait_rows("island.bsn House *Group, hidden Sun, hidden PointLight", cx);
+    click("bar-redo", cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Group, hidden Sun, hidden PointLight", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn undo_and_redo_choose_what_the_step_was_about(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    // It goes again, and nothing is left to choose.
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_rows("island.bsn House *Sun PointLight", cx);
+    click("bar-redo", cx);
+    wait_rows("island.bsn Sun PointLight", cx);
+}
+
+/// Undo first brings back what a wrong click lost, and then takes the last edit back. The scene knows nothing of it.
+#[gpui_kit::test]
+fn a_wrong_click_after_a_long_selection_costs_nothing(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    let all = "island.bsn House *Sun *PointLight";
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    wait_rows(all, cx);
+    assert_eq!(look(window, cx, can_undo), Some(false));
+    click_row("House", Modifiers::default(), window, cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    wait_for("the button", cx, can_undo);
+    click("bar-undo", cx);
+    wait_rows(all, cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+    // The same with a click in the view, which selects the house.
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows(all, cx);
+    assert!(!words(window, cx).iter().any(|it| it.starts_with('●')));
+
+    // A click that loses one thing is no step, and an edit empties the list.
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island.bsn House *House2 Sun PointLight", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_rows("island.bsn House House2 *Sun PointLight", cx);
+    // One press takes the copy back, and what was lost before the copy does not come again.
+    undo(window, cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+}
+
+/// The inspector counts all of them and shows the last one.
+#[gpui_kit::test]
+fn the_inspector_follows_the_tree_and_the_view(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    let shows = |name: &'static str, cx: &mut TestAppContext| {
+        wait_for(name, cx, move |window| {
+            let fields = window.find_all_by_label("Name of the thing");
+            fields.iter().any(|it| it.value() == Some(name))
+        });
+    };
+    click_row("Sun", Modifiers::default(), window, cx);
+    shows("Sun", cx);
+    click_row("PointLight", more(), window, cx);
+    wait_words("2 things are selected.", cx);
+    click_row("House", more(), window, cx);
+    wait_words("3 things are selected.", cx);
+    shows("House", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    shows("Sun", cx);
+    wait_for("one thing", cx, |window| {
+        window.find_all("several").is_empty()
+    });
+    // The stand-in selects the house with a click in the view.
+    click("view", cx);
+    shows("House", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+}
+
+#[gpui_kit::test]
+fn cut_is_one_step_for_everything_in_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-x", "ctrl-x"), cx);
+    wait_rows("island.bsn House", cx);
+    wait_for("the step", cx, can_undo);
+    undo(window, cx);
+    wait_rows("island.bsn House *Sun *PointLight", cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+}
+
+/// Only what Ungroup gave goes away again.
+#[gpui_kit::test]
+fn a_thing_that_was_hidden_before_its_group_stays_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group, hidden", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun, hidden *PointLight, hidden", cx);
+    undo(window, cx);
+    wait_rows(
+        "island.bsn House *Group, hidden Sun, hidden PointLight, hidden",
+        cx,
+    );
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group Sun, hidden PointLight", cx);
 }

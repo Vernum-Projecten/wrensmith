@@ -35,6 +35,7 @@ pub(crate) mod words;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Task, actions};
 use wrensmith_build::{RepositoryError, start_repository};
 use wrensmith_project::look::{Game, Support};
@@ -122,12 +123,14 @@ pub(crate) fn add_items(menus: &mut Menus) {
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.game");
     panels::add(
-        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new),
+        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new)
+            .icon(IconName::Play),
         cx,
     );
     let title = Text::new("panel.problems");
     panels::add(
-        PanelKind::of_project("problems", title, Side::Bottom, 30, problems::Problems::new),
+        PanelKind::of_project("problems", title, Side::Bottom, 30, problems::Problems::new)
+            .icon(IconName::TriangleAlert),
         cx,
     );
     status::add(cx);

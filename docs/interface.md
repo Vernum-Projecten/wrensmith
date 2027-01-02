@@ -216,8 +216,9 @@ still has the scene from before. The scene stays in the list with "Not on the di
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
-view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
-fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
+view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
+select what the step was about, so you see what came back. When a click loses two or more selected things, undo first selects them
+again, until the next edit. When a save fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
@@ -243,7 +244,9 @@ The panel "In this scene" shows every thing of the scene in front as a tree, wit
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
 a double click or the right-click menu changes a name. `Enter` or a click elsewhere keeps the new name, and `Escape` the
-old one. `Delete` removes what is chosen, with everything in it.
+old one. `Delete` removes what is chosen, with everything in it. Then the thing behind it is chosen, or else the one before
+it or around it, so the keys go on from there. When the last thing goes, nothing is chosen. In the 3D view `Delete` leaves
+nothing chosen.
 
 Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
 same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.
@@ -263,6 +266,12 @@ The field above the tree finds things by their names, or by what they are when t
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
 apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
+
+`Mod+G` puts what is selected into a new group, which comes in the place of the first thing and stands in the middle of
+them. Everything stays where it is in the world. A group has the sign of a folder. It is a thing that does nothing but hold others, so `Mod+Shift+G`
+takes the things out of it and removes it. Anything that is more than that says so and stays. When a group is hidden or locked while you take it
+apart, its things stay so. Something that looks different in its new place, because what is around it is scaled unevenly,
+says so in a message. A group stays when a value in the scene points to it by its name.
 
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
@@ -363,31 +372,34 @@ same.
 - They stand at the left, at the right, at the bottom, and in the middle. The left and right
   side have the full height, and the bottom is as wide as the middle. In the pictures the assets
   also lie under the tree. A side of its own can close, open and keep its size.
-- You drag a tab to another place, or an edge to make a side larger. The palette has a command
-  for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
-  mouse can split an area into a new one.
+- You drag a tab or the title of a panel to another place, or an edge to make a side larger. A right-click on the
+  title or the tab, or `Shift+F10`, has the same as commands: fill the window, move, and hide or close. In the tree of a scene
+  and in a field the keys open the menu of those. The commands stand in the menus too, and the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse
+  can split an area into a new one.
 - The parts of a split keep their shares in every window. A hidden part keeps its share too, and
   the others divide its room.
 - A part is at least 100 pixels. When you drop a panel where there is less, its side gets larger as
-  far as the middle allows. When that is not enough, the panel joins the tabs where you dropped it.
+  far as the middle allows. When that is not enough, the panel joins what is there.
 - In a smaller window the last parts of a split go until there is room again. The View menu
-  brings such a panel back as a tab beside the others. Nothing stands outside the window.
+  brings such a panel back, in front of the others of its side. Nothing stands outside the window.
+- The panels at the right and the bottom have a title, and each side shows one of them, or several that you put beside
+  each other. The minus hides a panel, and no other one comes in its place. The left side and the middle have tabs, and
+  so has a file that you move to the right or the bottom, because no bar has an icon for it.
 - A panel that you drop has the focus. Escape lets go of a panel that you carry.
-- A side that is empty or closed has no tabs to drop on. While you carry a panel, a place to
+- A side that is empty or closed has nothing to drop on. While you carry a panel, a place to
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
 - The layout button at the top, which goes into the cog in 0.3.0, has the layouts, every panel and the sides, under
   headings. A mark stands before what you see now. What cannot do anything now, such as an empty side, is not there.
   The picture of it has no sides.
-- A tab has a name and no icon, which differs from the pictures. The dock of GPUI Kit 1.2.0 draws
-  either the name or a view of ours, and a tab with our view has no name for a screen reader.
+- A tab has the icon and the name of its panel, and that of a scene has the mountain.
 - A command works on the panel with the focus, and also while its tab has the focus.
 - **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
   of the height in a smaller window. The sides get smaller first. When both would become less
-  than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes to
-  its tabs. These sizes grow with the text. With more room everything comes back. The picture of
-  the smallest window shows both sides there, and the app closes one of them.
+  than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes
+  whole and leaves no strip, because its buttons stand in the bar at the left. These sizes grow with the text. With more
+  room everything comes back. The picture of the smallest window shows none of the sides and no bottom.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
@@ -402,8 +414,9 @@ errors, warnings and the MCP button.
 
 ### The places
 
-Planned from 0.3.0 on ([ADR 0057](adr/0057-places-at-the-left.md)). The [roadmap](roadmap.md) says which release brings
-which place.
+The bars at both sides are in the app, with Scene as the first place, its dot, the panels and "Show names"
+([ADR 0057](adr/0057-places-at-the-left.md)). The rest of this part is planned from 0.3.0 on. The [roadmap](roadmap.md)
+says which release brings which place.
 
 | Place | What you do there | Its own panel at the bottom |
 | --- | --- | --- |
@@ -427,6 +440,8 @@ which place.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
   and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
   first, and the choice stays.
+- The bars at both sides are equally wide: 48 pixels, or 72 with names. An icon is 20 pixels in a button of 40 by 36, or
+  64 by 46 with its name.
 - **Three things say what an icon means** without its name: the tip, the name that a screen reader says, and the list
   of all places with their names in the View menu and the palette ("Go to Materials"). Each new place comes with all
   three.
@@ -434,11 +449,12 @@ which place.
 - A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
   reader says "Code, not saved yet".
 - To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
-  arrow keys go through it. `F6` goes to the bar as to a panel.
+  arrow keys go through it. `F6` goes to each bar as to a panel.
 - A second click on an open panel hides it, and the view gets the room. An open panel has its name and a minus at its
-  top. A click on the chosen place changes nothing.
+  top, in a row of 32 pixels, as high as the tabs. A click on the chosen place changes nothing.
 - **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the
   tip "Hide", because they come back as they were. The tab of a file, a tab of the terminal and a window have an x.
+  It is there with unsaved work too, and then the app asks before it closes.
 
 **In a place**
 
@@ -572,7 +588,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
   **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
-  The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
+  The value "Shown" in the inspector hides it in the game, and its tip says so.
 - **"You cannot see this, because Creatures is hidden."** Such a line comes over the bottom of the inspector, where it moves no value, when
   a chosen thing cannot be seen and the app knows why: it or something around it is hidden, its size is zero, a file
   is missing or broken, it has no shape or no material, or it is outside of the view or too far away. Its button

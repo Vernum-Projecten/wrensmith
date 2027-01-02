@@ -11,8 +11,8 @@ use std::path::Path;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    Action, AnyWindowHandle, AppContext, MouseButton, Pixels, Point, Role, TestAppContext, point,
-    px,
+    Action, AnyWindowHandle, AppContext, Bounds, MouseButton, Pixels, Point, Role, ScaledPixels,
+    TestAppContext, point, px,
 };
 
 use super::{OpenPalette, entries};
@@ -130,7 +130,8 @@ fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
         cx.run_until_parked();
     }
     let before = cx.update_window(window, |_, window, cx| window.focused(cx));
-    for button in ["Layout: Default", "What you can do with Edit"] {
+    {
+        let button = "Layout: Default";
         let at = cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             window.find_by_label(button).bounds().center()
@@ -203,7 +204,10 @@ fn follow_the_arrow_keys(contrast: desktop::Contrast, cx: &mut TestAppContext) {
                     _ => quad.background == cx.theme().list_active.into(),
                 });
                 // GPUI can draw one of them in several pieces.
-                let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
+                // The icon of the place where the person works is blue too.
+                let in_the_list = |quad: &Bounds<_>| quad.left() > ScaledPixels::from(400.);
+                let blue = blue.map(|quad| quad.bounds);
+                let mut blue: Vec<_> = blue.filter(in_the_list).collect();
                 blue.dedup();
                 // GPUI Kit draws its own row first, and ours lies over it.
                 let quad = *blue.last().unwrap();

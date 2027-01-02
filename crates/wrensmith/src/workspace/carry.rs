@@ -67,7 +67,7 @@ impl Workspace {
             .id("empty-middle")
             .absolute()
             .top_0()
-            .bottom(applied.bottom.unwrap_or(self.strip.get()))
+            .bottom(applied.bottom.unwrap_or_default())
             .inset_s(applied.left.unwrap_or_default(), cx)
             .inset_e(applied.right.unwrap_or_default(), cx)
             .child(self.start.view.clone())

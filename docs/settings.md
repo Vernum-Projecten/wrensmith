@@ -57,6 +57,7 @@ a project that you download could then run anything.
 | `interface.contrast` | `"system"`, `"normal"`, `"strong"` | `"system"` | Editor settings |
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
+| `interface.bar_names` | `true`, `false` | `false` | Editor settings |
 | `updates.check` | `true`, `false` | `true` | Editor settings |
 | `updates.test_versions` | `true`, `false` | `false` | Editor settings |
 | `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |

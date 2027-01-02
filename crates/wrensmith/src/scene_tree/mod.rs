@@ -51,7 +51,7 @@ pub(crate) fn add_panels(cx: &mut App) {
         SceneTree::new(&project, window, cx)
     };
     panels::add(
-        PanelKind::of_project(PANEL, title, Side::Left, 30, build),
+        PanelKind::of_project(PANEL, title, Side::Left, 30, build).icon(IconName::ListTree),
         cx,
     );
 }
@@ -437,13 +437,28 @@ impl SceneTree {
         self.fill(cx);
     }
 
+    /// Chooses what an edit left. Nobody lost a choice with that.
+    fn go_on_with(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
+        self.tell_by(Engine::select, things, cx);
+        self.fill(cx);
+    }
+
     fn tell(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
+        self.tell_by(Engine::select_by_hand, things, cx);
+    }
+
+    fn tell_by(
+        &mut self,
+        select: fn(&mut Engine, &PathInProject, Vec<ThingNumber>, &mut Context<Engine>),
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
         self.chosen.clone_from(&things);
         if let Some(scene) = self.scene.clone() {
             let engine = self.engine.clone();
             // The later choice counts, also when a click in the view has no answer yet.
             in_order(&self.engine, Needs::Nothing, cx, move |cx| {
-                engine.update(cx, |engine, cx| engine.select(&scene, things, cx));
+                engine.update(cx, |engine, cx| select(engine, &scene, things, cx));
             });
         }
     }

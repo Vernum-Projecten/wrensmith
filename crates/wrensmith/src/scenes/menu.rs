@@ -30,25 +30,41 @@ impl SceneView {
             };
             // Fails when the tab closed in the meantime.
             drop(this.update_in(cx, |this, window, cx| {
-                // What is chosen goes to the part with the focus.
-                this.focus.focus(window, cx);
-                let groups = if selection.things.is_empty() {
-                    things::on_nothing()
-                } else {
-                    things::on_a_thing()
-                };
-                let menu = groups.into_iter().fold(NativeMenu::new(), |menu, group| {
-                    let menu = if menu.is_empty() {
-                        menu
-                    } else {
-                        menu.separator()
-                    };
-                    let choices = group.into_iter();
-                    choices.fold(menu, |menu, (name, action)| menu.menu(name, action))
-                });
-                menu.show(at, window, cx);
+                this.show_menu(!selection.things.is_empty(), at, window, cx);
             }));
         })
         .detach();
+    }
+
+    /// Opens the menu for what is selected, in the middle of the view.
+    pub(super) fn open_menu_with_a_key(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_things = !self.engine.read(cx).selected(&self.scene).is_empty();
+        self.show_menu(has_things, self.middle.get(), window, cx);
+    }
+
+    fn show_menu(
+        &self,
+        has_things: bool,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // What is chosen goes to the part with the focus.
+        self.focus.focus(window, cx);
+        let groups = if has_things {
+            things::on_a_thing()
+        } else {
+            things::on_nothing()
+        };
+        let menu = groups.into_iter().fold(NativeMenu::new(), |menu, group| {
+            let menu = if menu.is_empty() {
+                menu
+            } else {
+                menu.separator()
+            };
+            let choices = group.into_iter();
+            choices.fold(menu, |menu, (name, action)| menu.menu(name, action))
+        });
+        menu.show(at, window, cx);
     }
 }

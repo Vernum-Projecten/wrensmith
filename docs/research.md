@@ -959,6 +959,18 @@ How an AI tool says that it waits for the person, read on 1 January 2027:
   The setting `notifications` rings the bell when it needs an approval or an answer, or ends its turn. It is off at first.
   <https://antigravity.google/docs/cli/settings>
 
+What a wrong click after a long selection costs, read on 2 January 2027 for
+[#95](https://github.com/Vernum-Projecten/wrensmith/issues/95):
+
+- Blender: selecting is a step of undo. The commands that select in the 3D view have the flag `OPTYPE_UNDO`.
+  <https://github.com/blender/blender/blob/main/source/blender/editors/space_view3d/view3d_select.cc>
+  The manual could not be read by an automated client.
+- Unity 6: the editor keeps the last 50 selections, with "Previous Selection" and "Next Selection" in the Edit menu, for
+  when "you accidentally change your selection". The page does not say whether undo brings one back too.
+  <https://docs.unity.com/en-us/engine/6000.7/manual/unity-editor/editor-navigating-managing/selection-history>
+- Godot: undo does not bring a selection back. An open proposal asks for it, as in Blender.
+  <https://redirect.github.com/godotengine/godot-proposals/issues/15555>
+
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a

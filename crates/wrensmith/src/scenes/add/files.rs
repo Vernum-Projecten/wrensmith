@@ -187,7 +187,7 @@ impl File {
     pub(super) const fn icon(&self) -> IconName {
         match self.kind {
             Kind::Model => IconName::Box,
-            Kind::Scene => IconName::Clapperboard,
+            Kind::Scene => IconName::Mountain,
         }
     }
 

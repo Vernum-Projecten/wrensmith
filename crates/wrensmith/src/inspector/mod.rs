@@ -29,6 +29,7 @@ mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use gpui_kit::assets::IconName;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window,
 };
@@ -50,7 +51,8 @@ pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.inspector");
     let build = Inspector::new;
     panels::add(
-        PanelKind::of_project("inspector", title, Side::Right, 10, build),
+        PanelKind::of_project("inspector", title, Side::Right, 10, build)
+            .icon(IconName::SlidersHorizontal),
         cx,
     );
 }

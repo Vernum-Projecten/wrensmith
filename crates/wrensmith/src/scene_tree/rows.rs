@@ -82,12 +82,30 @@ impl Rows {
         let last = last.max()?;
         let stays = |thing: &ThingNumber| {
             let mut way = std::iter::once(*thing).chain(self.around(*thing));
-            !way.any(|thing| others.contains(&thing))
+            self.has(*thing) && !way.any(|thing| others.contains(&thing))
         };
         let things = things.iter().copied().filter(stays);
         let (before, behind): (Vec<_>, Vec<_>) =
             things.partition(|thing| self.get(*thing).is_some_and(|(at, _)| at < last));
         behind.first().or(before.last()).copied()
+    }
+
+    /// Returns what a person goes on with when these things are gone: the one behind them, or else the one before them
+    /// or around them. In a search it is one of those that it found.
+    pub(super) fn behind_or_before(
+        &self,
+        things: &[ThingNumber],
+        found: Option<&[ThingNumber]>,
+    ) -> Option<ThingNumber> {
+        let things = self.outer(things);
+        if let Some(found) = found {
+            return self.next_of(found, &things);
+        }
+        let (first, last) = (things.first()?, things.last()?);
+        let [before, _] = self.beside(*first);
+        let [_, behind] = self.beside(*last);
+        let next = behind.or(before).or_else(|| self.around(*first).next());
+        next.filter(|next| !things.contains(next))
     }
 
     /// Returns these things in the order of the tree, without those that are in another one of them.
@@ -196,7 +214,11 @@ fn kinds(row: &ThingInTree) -> impl Iterator<Item = &str> {
     let keys = keys.filter(|key| !key.starts_with('#'));
     keys.map(|key| {
         let key = key.split('<').next().unwrap_or(key);
-        key.rsplit("::").next().unwrap_or(key)
+        let mut names = key.rsplit("::");
+        let last = names.next().unwrap_or(key);
+        // A value such as `Visibility::Inherited` has its type before it.
+        let is_type = |name: &&str| name.starts_with(char::is_uppercase);
+        names.next().filter(is_type).unwrap_or(last)
     })
 }
 
@@ -216,6 +238,8 @@ pub(super) enum Look {
     Light,
     Sound,
     Picture,
+    /// It does nothing but hold others, as a group does.
+    Folder,
     Thing,
 }
 
@@ -226,6 +250,7 @@ impl Look {
             Self::Light => IconName::Sun,
             Self::Sound => IconName::Volume2,
             Self::Picture => IconName::Image,
+            Self::Folder => IconName::Folder,
             Self::Thing => IconName::Box,
         }
     }
@@ -239,7 +264,9 @@ fn look(row: &ThingInTree) -> Look {
         "Sprite" => Some(Look::Picture),
         _ => None,
     });
-    looks.unwrap_or(Look::Thing)
+    let holds_others = row.info.lists.iter().any(|list| list.things > 0);
+    let is_folder = holds_others && kinds(row).all(|kind| COMMON.contains(&kind));
+    looks.unwrap_or(if is_folder { Look::Folder } else { Look::Thing })
 }
 
 #[cfg(test)]
@@ -247,7 +274,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use gpui_kit::component::tree::TreeItem;
-    use wrensmith_link::message::{ThingInTree, ThingInfo, ThingNumber};
+    use wrensmith_link::message::{RelatedInfo, ThingInTree, ThingInfo, ThingNumber};
 
     use super::{Look, Rows, SCENE, id};
 
@@ -299,6 +326,43 @@ mod tests {
         assert_eq!(rows.look(ThingNumber(5)), Look::Light);
         assert_eq!(rows.look(ThingNumber(3)), Look::Picture);
         assert_eq!(rows.look(ThingNumber(1)), Look::Thing);
+    }
+
+    #[test]
+    fn behind_what_is_gone_comes_the_next_one() {
+        let rows = Rows::new(vec![
+            row(1, 0, None, &[]),
+            row(2, 1, None, &[]),
+            row(3, 0, None, &[]),
+            row(4, 0, None, &[]),
+        ]);
+        let next = |things: &[u64], found: Option<&[ThingNumber]>| {
+            let things: Vec<_> = things.iter().map(|thing| ThingNumber(*thing)).collect();
+            rows.behind_or_before(&things, found).map(|thing| thing.0)
+        };
+        assert_eq!(next(&[1, 2], None), Some(3));
+        assert_eq!(next(&[4], None), Some(3));
+        assert_eq!(next(&[2], None), Some(1), "the one around it");
+        assert_eq!(next(&[1, 3, 4], None), None);
+        // A search can still have a thing that is gone.
+        assert_eq!(next(&[3], Some(&[ThingNumber(9), ThingNumber(1)])), Some(1));
+    }
+
+    #[test]
+    fn what_only_holds_others_shows_as_a_folder() {
+        let place = "bevy_transform::components::transform::Transform";
+        let look = |parts: &[&str], things| {
+            let mut group = row(1, 0, Some("Group"), parts);
+            group.info.lists.push(RelatedInfo {
+                relationship: "bevy_ecs::hierarchy::Children".into(),
+                things,
+            });
+            Rows::new(vec![group]).look(ThingNumber(1))
+        };
+        let shown = "bevy_camera::visibility::Visibility::Inherited";
+        assert_eq!(look(&["#Group", place, shown], 2), Look::Folder);
+        assert_eq!(look(&["#Group", place], 0), Look::Thing);
+        assert_eq!(look(&["#Group", place, "village::House"], 2), Look::Thing);
     }
 
     #[test]

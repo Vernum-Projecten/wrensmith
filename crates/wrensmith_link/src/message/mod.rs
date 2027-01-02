@@ -52,11 +52,12 @@ pub use refusal::Refusal;
 pub use scene::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
     Dragged, EditScene, EndDrag, FileAnswer, FindPlaces, FindPlacesIn, FollowDrag, ForgetScene,
-    ForgetWork, FoundPlaces, GoToStep, ListSteps, ListThings, LookAtScene, PartInfo, PlaceThings,
-    ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor, SceneBytes, SceneChanges,
-    SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, SceneText, ShowScene, StepInfo,
-    StepNumber, Steps, ThingAt, ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber,
-    ThingParts, ThingPlace, Things, Undo, UnixMillis, ValueInside,
+    ForgetWork, FoundPlaces, GoToStep, GroupThings, ListSteps, ListThings, LookAtScene, PartInfo,
+    PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor, SceneBytes,
+    SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, SceneText,
+    ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent, ThingHolder, ThingInTree,
+    ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, Undo, UngroupThings, UnixMillis,
+    ValueInside,
 };
 pub use text::{Text, TextTooLong};
 pub use values::{

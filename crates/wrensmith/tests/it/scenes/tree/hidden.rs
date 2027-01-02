@@ -70,6 +70,10 @@ fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext)
     wait_so("the list", cx, |_| {
         closed_scenes(&desk).contains("[[0, \"House\", 0, \"Window\"]]")
     });
+    // The engine can still be on its start.
+    wait_so("the engine hears it", cx, |_| {
+        desk.path("programs/inputs").exists()
+    });
     cx.quit();
 
     fs::remove_file(desk.path("programs/inputs")).unwrap();
@@ -140,7 +144,7 @@ fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {
     wait_rows("island.bsn *Sun PointLight", cx);
     // It comes back as it was.
     undo(window, cx);
-    wait_rows("island.bsn House, hidden and locked *Sun PointLight", cx);
+    wait_rows("island.bsn *House, hidden and locked Sun PointLight", cx);
 }
 
 /// The view answers only after the key. What counts is the thing that the click chose, and not the one before it.
@@ -155,7 +159,7 @@ fn a_key_right_behind_a_click_asks_whether_that_thing_is_hidden(cx: &mut TestApp
     press(window, "delete", cx);
     wait_rows("island-lazy.bsn Sun, hidden PointLight", cx);
     undo(window, cx);
-    wait_rows("island-lazy.bsn House Sun, hidden PointLight", cx);
+    wait_rows("island-lazy.bsn *House Sun, hidden PointLight", cx);
 
     // Hide is for what the click chose too. Undo behind a key that did nothing changes no older work.
     click_row("PointLight", Modifiers::default(), window, cx);
@@ -188,10 +192,15 @@ fn what_is_hidden_inside_goes_with_a_thing_and_a_message_says_it(cx: &mut TestAp
     wait_words("Something hidden was in it and is gone too.", cx);
     wait_rows("island.bsn Sun PointLight", cx);
     click("undo-gone", cx);
-    wait_rows("island.bsn House Door, hidden Window Sun PointLight", cx);
+    wait_rows("island.bsn *House Door, hidden Window Sun PointLight", cx);
     wait_for("no message", cx, |window| {
         window.find_all("undo-gone").is_empty()
     });
+    // The same with the key in the tree, where the row can be closed.
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *Sun PointLight", cx);
+    wait_id("undo-gone", cx);
 }
 
 /// The desk closes with every scene, and counts its things anew when the person trusts the project again.

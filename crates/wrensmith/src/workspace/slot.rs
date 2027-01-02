@@ -3,18 +3,19 @@
 
 use std::rc::Rc;
 
+use gpui_kit::assets;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
-use gpui_kit::component::label::Label;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
+use gpui_kit::component::menu::ShowContextMenu;
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Anchor, App, Axis, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, div,
+    Action, App, Axis, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Point, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
 };
 
 use super::Workspace;
@@ -62,6 +63,9 @@ pub(super) struct Slot {
     focus: FocusHandle,
     /// Is around the tabs while this panel is the one in front.
     tabs: FocusHandle,
+    /// Below the start of its tabs or its title.
+    menu_at: Point<Pixels>,
+    own: WeakEntity<Self>,
     workspace: WeakEntity<Workspace>,
 }
 
@@ -84,6 +88,8 @@ impl Slot {
             abilities: Abilities::default(),
             focus: cx.focus_handle(),
             tabs: cx.focus_handle(),
+            menu_at: Point::default(),
+            own: cx.weak_entity(),
             workspace,
         }
     }
@@ -191,7 +197,30 @@ impl Slot {
         matches!(self.what, What::Document(_))
     }
 
-    fn title_in_tabs(&self) -> Option<SharedString> {
+    pub(super) const fn has_title(&self) -> bool {
+        self.abilities.has_title
+    }
+
+    pub(super) fn icon(&self) -> Option<assets::IconName> {
+        match &self.what {
+            What::Panel(kind) => Some(kind.its_icon()),
+            // Only scenes open in tabs until there is an editor for code.
+            What::Document(_) => Some(assets::IconName::Mountain),
+            What::Gone(_) => None,
+        }
+    }
+
+    /// Returns what the x in the tab of a file does. A panel has none.
+    pub(super) fn words_to_close(&self) -> Option<SharedString> {
+        match &self.what {
+            What::Document(tab) => {
+                Some(Text::new("panel.close_name").with(&[("name", &tab.title)]))
+            }
+            What::Panel(_) | What::Gone(_) => None,
+        }
+    }
+
+    pub(super) fn title_in_tabs(&self) -> Option<SharedString> {
         match &self.what {
             What::Panel(kind) => Some(kind.title().into()),
             What::Document(tab) if self.is_unsaved => {
@@ -222,14 +251,6 @@ impl BasePanel for Slot {
         self.is_there()
     }
 
-    /// Closing would forget the place of a panel. Hiding keeps it.
-    ///
-    /// NOTE: gpui-base 1.2.0, `TabGroup::close_panel`: GPUI Kit closes without a question. So a tab
-    /// with unsaved work has no cross, and closes with our own command, which asks.
-    fn closable(&self, _: &App) -> bool {
-        self.is_document() && !self.is_unsaved
-    }
-
     fn dump(&self, _: &App) -> PanelState {
         match &self.what {
             What::Gone(state) => state.clone(),
@@ -239,15 +260,6 @@ impl BasePanel for Slot {
 }
 
 impl Panel for Slot {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        self.title_in_tabs()
-    }
-
-    /// Stands beside the pointer while a person carries the panel.
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Label::new(self.title_in_tabs().unwrap_or_default()).id("carried")
-    }
-
     /// Our buttons take the place of this one, because its name is not that of our command.
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
         None
@@ -257,15 +269,14 @@ impl Panel for Slot {
         false
     }
 
-    /// The buttons at the end of the tabs. The menu button of GPUI Kit has no name for a screen
-    /// reader, so both are ours.
+    /// The buttons at the end of the tabs or the title.
     fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let name = self.name();
-        let more = Text::new("panel.more").with(&[("name", &self.title_in_tabs()?)]);
+        let title = self.title_in_tabs()?;
         let is_filling = self.abilities.is_filling;
         // The middle has a button for this, as in the designs. The menu has it for every panel.
         let has_fill = is_filling || self.abilities.side == Some(Side::Middle);
-        let (slot, workspace) = (cx.entity().downgrade(), self.workspace.clone());
+        let workspace = self.workspace.clone();
         let fill = has_fill.then(|| {
             let text = Text::new("panel.fill_window");
             Button::new("fill")
@@ -282,13 +293,16 @@ impl Panel for Slot {
                     drop(workspace.update(cx, |it, cx| it.fill(&name, window, cx)));
                 })
         });
-        // GPUI Kit has a menu of its own in the bar of a tab that can close.
-        let has_menu = is_filling || !self.is_document();
-        // GPUI Kit names the button for hidden tabs "more". Two with one name share one menu.
-        let menu = Button::new("panel-menu")
-            .icon(IconName::Ellipsis)
-            .accessibility_label(more.clone())
-            .with_tip(more);
+        let hide = self.has_title().then(|| {
+            let (workspace, name) = (self.workspace.clone(), self.name());
+            Button::new("hide-panel")
+                .icon(IconName::Minus)
+                .accessibility_label(Text::new("panel.hide_name").with(&[("name", &title)]))
+                .with_tip(Text::new("panel.hide_tip"))
+                .on_click(move |_, window, cx| {
+                    drop(workspace.update(cx, |it, cx| it.hide(&name, window, cx)));
+                })
+        });
         // The palette has the same commands, so the Tab key does not stop here.
         let look = |button: Button| button.xsmall().flat(cx).tab_stop(false);
         Some(
@@ -296,66 +310,56 @@ impl Panel for Slot {
                 .flex_row_dir(cx)
                 .gap_1()
                 .children(fill.map(look))
-                .children(has_menu.then(|| {
-                    look(menu)
-                        .dropdown_menu(move |menu, _, cx| {
-                            let Some(slot) = slot.upgrade() else {
-                                return menu;
-                            };
-                            slot.read(cx).menu(menu, cx)
-                        })
-                        .anchor(Anchor::TopRight)
-                })),
+                .children(hide.map(look)),
         )
-    }
-
-    /// Fills the menu of the tab of a file. GPUI Kit adds the command that closes it, unless it has unsaved work.
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PopupMenu {
-        if self.is_unsaved && !self.abilities.is_filling {
-            self.menu(menu, cx)
-        } else if self.is_document() {
-            self.moves(menu, cx)
-        } else {
-            menu
-        }
     }
 }
 
 impl Slot {
-    /// Fills the menu with what can be done with the panel.
-    fn menu(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
-        let menu = self.moves(menu, cx).separator();
-        if self.is_document() {
-            menu.menu(Text::new("menu.file.close_tab"), Box::new(CloseTab))
-        } else {
-            menu.menu(Text::new("panel.hide"), Box::new(Hide))
+    /// Opens the menu with what can be done with the panel: that of the system on macOS and Windows. Its commands go to
+    /// the part with the focus, so the panel gets that first.
+    pub(super) fn open_menu(
+        slot: &Entity<Self>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        Self::go_to(slot, window, cx);
+        slot.read(cx).menu().show(at, window, cx);
+    }
+
+    /// Puts the focus in the panel after a press of the mouse.
+    pub(super) fn go_to(slot: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        // The press would give the focus to what is around the title and the tabs.
+        window.prevent_default();
+        let focus = slot.focus_handle(cx);
+        if !focus.contains_focused(window, cx) {
+            focus.focus(window, cx);
         }
     }
 
-    /// Fills the menu with the places where the panel can go.
-    fn moves(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
-        let Abilities {
-            side: Some(side),
-            is_filling,
-            ..
-        } = self.abilities
-        else {
-            return menu;
-        };
-        let menu = menu
-            .action_context(self.focus_handle(cx))
+    /// Where the keys open the menu.
+    pub(super) const fn set_menu_at(&mut self, at: Point<Pixels>) {
+        self.menu_at = at;
+    }
+
+    /// Closes the tab of a file, after a question when it has unsaved work.
+    pub(super) fn close(slot: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let slot = slot.read(cx);
+        let (workspace, name) = (slot.workspace.clone(), slot.name());
+        // Fails when the window is closing.
+        drop(workspace.update(cx, |it, cx| it.close(&name, window, cx)));
+    }
+
+    fn menu(&self) -> NativeMenu {
+        let menu = NativeMenu::new()
             .menu_with_check(
                 Text::new("panel.fill_window"),
-                is_filling,
+                self.abilities.is_filling,
                 Box::new(FillWindow),
             )
             .separator();
-        let moves: [(Side, Text, Box<dyn gpui_kit::Action>); 4] = [
+        let moves: [(Side, Text, Box<dyn Action>); 4] = [
             (Side::Left, Text::new("panel.move_left"), Box::new(MoveLeft)),
             (
                 Side::Right,
@@ -373,10 +377,17 @@ impl Slot {
                 Box::new(MoveToMiddle),
             ),
         ];
-        moves
+        let moves = moves
             .into_iter()
-            .filter(|(to, ..)| *to != side)
+            .filter(|(to, ..)| Some(*to) != self.abilities.side);
+        let menu = moves
             .fold(menu, |menu, (_, text, action)| menu.menu(text, action))
+            .separator();
+        if self.is_document() {
+            menu.menu(Text::new("menu.file.close_tab"), Box::new(CloseTab))
+        } else {
+            menu.menu(Text::new("panel.hide"), Box::new(Hide))
+        }
     }
 }
 
@@ -424,8 +435,15 @@ impl Slot {
         let taller = resize(Axis::Vertical, true);
         let shorter = resize(Axis::Vertical, false);
         let is_document = self.is_document();
+        let own = self.own.clone();
         element
             .key_context("Panel")
+            .on_action(move |_: &ShowContextMenu, window, cx| {
+                if let Some(slot) = own.upgrade() {
+                    let at = slot.read(cx).menu_at;
+                    Self::open_menu(&slot, at, window, cx);
+                }
+            })
             .when(is_document, |this| {
                 this.key_context(DOCUMENT_CONTEXT)
                     .on_action(move |_: &CloseTab, window, cx| close(window, cx))

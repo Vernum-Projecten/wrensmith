@@ -18,11 +18,12 @@ use gpui_kit::{
     Action, App, Context, Entity, FutureExt as _, InteractiveElement, IntoElement, KeyContext,
     ParentElement, Render, Subscription, Window, actions, div, rems,
 };
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{self, PathInProject};
 
 use super::open::{OpenScenes, Opened, has_work, send_typed};
+use super::things::{self, Then};
 use crate::bars::{self, Spot};
-use crate::engine::{Needs, in_order, in_order_with};
+use crate::engine::{Engine, Needs, in_order, in_order_with};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
@@ -79,6 +80,7 @@ impl Can {
                 save: has_work(state) || scenes.has_typed(scene),
                 // Undo takes a drag back too, and the first one of a scene is no step yet.
                 undo: state.undo.is_some()
+                    || engine.has_lost_a_selection(scene, cx)
                     || scenes.dragged(scene).is_some()
                     || scenes.has_typed(scene),
                 redo: state.redo.is_some() || scenes.can_redo_typing(),
@@ -149,21 +151,35 @@ pub(crate) fn follow<V: 'static>(
     ]
 }
 
-/// Does something with the scene in the view.
-fn act(
-    project: &Entity<Project>,
-    what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>),
-) -> impl Fn(&mut App) + 'static {
+/// A way through the steps of undo.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Way {
+    Back,
+    On,
+}
+
+/// Goes a step back or on in a scene, and selects what that step was about.
+pub(crate) fn travel(engine: &Entity<Engine>, scene: PathInProject, way: Way, cx: &mut App) {
+    let (own, about) = (engine.clone(), scene.clone());
+    in_order(engine, Needs::TheOneBefore, cx, move |cx| match way {
+        // A drag that goes on is newer than any click.
+        Way::Back
+            if own.read(cx).scenes().read(cx).dragged(&scene).is_none()
+                && own.update(cx, |engine, cx| engine.select_the_lost(&scene, cx)) => {}
+        Way::Back => things::ask(own, message::Undo { scene }, about, Then::Nothing, cx),
+        Way::On => things::ask(own, message::Redo { scene }, about, Then::Nothing, cx),
+    });
+}
+
+/// Does the same in the scene in the view.
+fn act(project: &Entity<Project>, way: Way) -> impl Fn(&mut App) + 'static {
     let project = project.clone();
     move |cx| {
         let engine = project.read(cx).engine().clone();
-        let Some(scene) = engine.read(cx).scene_in_view().cloned() else {
-            return;
-        };
-        let scenes = engine.read(cx).scenes().clone();
-        in_order(&engine, Needs::TheOneBefore, cx, move |cx| {
-            scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
-        });
+        let scene = engine.read(cx).scene_in_view().cloned();
+        if let Some(scene) = scene {
+            travel(&engine, scene, way, cx);
+        }
     }
 }
 
@@ -265,8 +281,8 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         return element;
     };
     let save = save_in_view(project);
-    let undo = act(project, OpenScenes::undo);
-    let redo = act(project, OpenScenes::redo);
+    let undo = act(project, Way::Back);
+    let redo = act(project, Way::On);
     element
         .when(can.save, |it| {
             it.on_action(move |_: &Save, window, cx| save(window, cx))
@@ -329,8 +345,8 @@ impl Render for EditBar {
             }
         };
         let save = save_in_view(project);
-        let undo = act(project, OpenScenes::undo);
-        let redo = act(project, OpenScenes::redo);
+        let undo = act(project, Way::Back);
+        let redo = act(project, Way::On);
         let off = |can: bool, why| (!can).then_some(why);
         h_flex()
             .flex_row_dir(cx)

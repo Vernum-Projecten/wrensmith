@@ -242,6 +242,8 @@ pub enum ReasonCode {
     ShapeChanged,
     /// A thing cannot keep its place in another one, because something is scaled to nothing there.
     NoPlaceInside,
+    /// This thing has more than a group has, and that would be lost.
+    NotAGroup,
     /// A component has too many values. Its value is the limit.
     TooManyValues,
     /// The disk is full, so a file was not written.

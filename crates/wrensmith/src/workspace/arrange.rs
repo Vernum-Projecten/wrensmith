@@ -12,7 +12,7 @@ use crate::bars;
 use crate::layouts::fit::{Fitted, Room, Sides, fit};
 use crate::layouts::shape::pixels;
 use crate::panels::Side;
-use crate::theme::{scaled, tab_bar_height};
+use crate::theme::scaled;
 
 /// GPUI Kit counts a closed side at its size when another one is dragged, so it gets the
 /// smallest one.
@@ -101,16 +101,11 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<Size<Pixels>> {
         let room = room(window, cx);
-        extent(
-            side,
-            fit(&self.open_sides(cx), room),
-            room.size,
-            self.strip.get(),
-        )
+        extent(side, fit(&self.open_sides(cx), room), room.size)
     }
 
     pub(super) fn extent_with(&self, side: Side, applied: Option<Fitted>) -> Option<Size<Pixels>> {
-        extent(side, applied?, self.room?.size, self.strip.get())
+        extent(side, applied?, self.room?.size)
     }
 
     /// Returns the sides that the person wants, without those that have nothing to show.
@@ -130,12 +125,6 @@ impl Workspace {
     pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let room = room(window, cx);
         let fitted = fit(&self.open_sides(cx), room);
-        // The tabs of a closed bottom stay, and a click on one opens it.
-        self.strip.set(if self.has_panels(Side::Bottom, cx) {
-            tab_bar_height(cx)
-        } else {
-            Pixels::ZERO
-        });
         self.area.update(cx, |area, cx| {
             area.set_center_min_size(room.middle(), cx);
             for side in Side::ALL {
@@ -173,14 +162,19 @@ impl Workspace {
         if had.is_none_or(|slot| self.is_on_screen(&slot.read(cx).name(), cx)) {
             return;
         }
-        let next = self.groups(cx).into_iter().next();
-        let next = next.map(|group| group.front.focus_handle(cx));
+        let mut fronts: Vec<_> = self.groups(cx).into_iter().map(|it| it.front).collect();
+        // The middle is where a person works most.
+        fronts.sort_by_key(|slot| {
+            let side = self.side_of(&slot.read(cx).name(), cx);
+            side != Some(Side::Middle)
+        });
+        let next = fronts.first().map(|slot| slot.focus_handle(cx));
         next.unwrap_or_else(|| self.start.focus.clone())
             .focus(window, cx);
     }
 }
 
-fn extent(side: Side, applied: Fitted, room: Size<Pixels>, strip: Pixels) -> Option<Size<Pixels>> {
+fn extent(side: Side, applied: Fitted, room: Size<Pixels>) -> Option<Size<Pixels>> {
     let beside = applied.left.unwrap_or_default() + applied.right.unwrap_or_default();
     let middle = room.width - beside;
     Some(match side {
@@ -194,7 +188,7 @@ fn extent(side: Side, applied: Fitted, room: Size<Pixels>, strip: Pixels) -> Opt
         },
         Side::Middle => Size {
             width: middle,
-            height: room.height - applied.bottom.unwrap_or(strip),
+            height: room.height - applied.bottom.unwrap_or_default(),
         },
     })
 }
@@ -227,7 +221,7 @@ fn room(window: &Window, cx: &Context<Workspace>) -> Room {
     let size = inside(window.viewport_size(), window_paddings(window));
     Room {
         size: Size {
-            width: size.width,
+            width: (size.width - bars::sides::width(cx) * 2.).max(Pixels::ZERO),
             height: (size.height - bars::height(cx)).max(Pixels::ZERO),
         },
         scale: scale(cx),

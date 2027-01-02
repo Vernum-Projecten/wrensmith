@@ -10,6 +10,7 @@
 mod arrange;
 mod carry;
 mod commands;
+mod heads;
 mod parts;
 mod skin;
 mod slot;
@@ -19,7 +20,6 @@ pub(crate) mod start;
 mod tests;
 mod tree;
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -27,7 +27,7 @@ use std::time::Duration;
 use gpui_kit::component::Theme;
 use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
 use gpui_kit::{
-    App, AppContext, Context, Entity, Pixels, SharedString, Subscription, Task, Window,
+    App, AppContext, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task, Window,
 };
 use wrensmith_project::layout::{Layout, LayoutOwner};
 
@@ -35,7 +35,8 @@ use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
-use crate::theme;
+use crate::preferences::Preferences;
+use crate::{bars, theme};
 use parts::Splits;
 use skin::Skin;
 use slots::Slots;
@@ -54,8 +55,6 @@ pub(crate) struct Workspace {
     slots: Slots,
     /// Stands in the middle when no panel does.
     start: Content,
-    /// The height of the tabs of the closed bottom.
-    strip: Rc<Cell<Pixels>>,
     /// What the person wants of the sides, also when there is no room for it.
     sides: Sides,
     /// What the window has now. A difference comes from the mouse.
@@ -69,6 +68,14 @@ pub(crate) struct Workspace {
     homes: Vec<(PanelId, NodeId)>,
     /// One group of panels fills the window.
     is_filled: bool,
+    /// The panel at the bottom or the right where the person worked last, or nothing for the place.
+    works_in: Option<SharedString>,
+    /// The first place in the bar at the left.
+    bar: FocusHandle,
+    /// The icons of the panels in both bars, by the names of the panels.
+    icons: HashMap<SharedString, FocusHandle>,
+    /// How wide the bars at the sides were.
+    bars: Pixels,
     /// A person carries a panel through the window.
     drags: bool,
     /// What the file has.
@@ -76,12 +83,11 @@ pub(crate) struct Workspace {
     /// Waits until nothing changes.
     quiet: Option<Task<()>>,
     _tabs: Option<Subscription>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl Workspace {
     /// Returns where the panels are in the window.
-    #[cfg(test)]
     pub(crate) fn bounds(&self, cx: &App) -> gpui_kit::Bounds<Pixels> {
         self.area.read(cx).bounds()
     }
@@ -102,7 +108,6 @@ impl Workspace {
             .filter(|name| !layouts::is_deleted(name, cx));
         let is_forgotten = name != known_name;
         let slots = Slots::new(kinds, cx.weak_entity());
-        let strip = Rc::new(Cell::new(Pixels::ZERO));
         let mut look = None;
         let mut tabs = None;
         let area = cx.new(|cx| {
@@ -111,7 +116,6 @@ impl Workspace {
             let skin = Skin {
                 kit,
                 slots: slots.clone(),
-                strip: Rc::clone(&strip),
             };
             DockArea::new("panels", Some(shape::VERSION), window, cx).with_renderer(Rc::new(skin))
         });
@@ -120,8 +124,6 @@ impl Workspace {
             // keyboard reaches them. It does not reach the buttons of GPUI Kit for this.
             kit.set_panel_style(PanelStyle::TabBar, cx);
             kit.set_toggle_button_visible(false, cx);
-            // Only the tab of a file can close.
-            kit.set_close_button_visible(true, cx);
             kit.set_tab_variant(theme::tab_variant(cx), cx);
             tabs = Some(cx.observe_global::<Theme>(move |_, cx| {
                 kit.set_tab_variant(theme::tab_variant(cx), cx);
@@ -137,6 +139,10 @@ impl Workspace {
             drawn: HashMap::new(),
             homes: Vec::new(),
             is_filled: false,
+            works_in: None,
+            bar: cx.focus_handle(),
+            icons: HashMap::new(),
+            bars: bars::sides::width(cx),
             drags: false,
             saved: None,
             quiet: None,
@@ -155,12 +161,18 @@ impl Workspace {
                 }),
                 cx.observe_window_bounds(window, Self::settle),
                 cx.observe_global_in::<Theme>(window, Self::settle),
+                cx.observe_global_in::<Preferences>(window, |this, window, cx| {
+                    let bars = bars::sides::width(cx);
+                    if this.bars != bars {
+                        this.bars = bars;
+                        this.settle(window, cx);
+                    }
+                }),
                 cx.observe_window_activation(window, |this, window, cx| this.mark(window, cx)),
             ],
             area,
             slots,
             start,
-            strip,
         };
         // We draw the empty middle ourselves.
         this.area
