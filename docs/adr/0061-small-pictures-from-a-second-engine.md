@@ -31,7 +31,8 @@ large for the memory, and it can break the driver of the graphics card. Both end
 7. **A file that ends two engines in a row is remembered** in the same way, and is not tried again until it changes. The
    second engine is a new one, so no file is blamed for the one before it, or for a graphics card that started again. A
    file that takes longer than a minute is left alone until the project opens again, because a busy computer can be the
-   reason.
+   reason. When two files in a row do so, the fault is in the computer, such as a broken driver. Then
+   nothing is remembered about them, and there are no more pictures until the project opens again.
 
 ## What else was possible
 

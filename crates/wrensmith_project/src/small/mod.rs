@@ -135,6 +135,12 @@ impl SmallPictures {
         Ok(true)
     }
 
+    /// Forgets what is known about a file, so that it is tried again.
+    pub fn forget(&self, project: &ProjectRoot, file: &str, side: u32) {
+        // When this fails, the file is left alone until it changes.
+        drop(fs::remove_file(self.place(project, file, side)));
+    }
+
     fn place(&self, project: &ProjectRoot, file: &str, side: u32) -> PathBuf {
         let mut name = Sha256::new();
         // Another version of the app can draw in another way.

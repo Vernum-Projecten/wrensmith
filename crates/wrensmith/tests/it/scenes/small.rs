@@ -122,6 +122,38 @@ fn the_file_after_one_that_ended_the_engine_is_not_blamed(cx: &mut TestAppContex
     assert_eq!(all, ["assets/slow-ends.glb", "assets/hut.glb"]);
 }
 
+/// With a broken driver every engine ends, and no file is to blame. They all get a picture once it is repaired.
+#[gpui_kit::test]
+fn a_computer_that_ends_every_engine_blames_no_file(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["one.glb", "two.glb", "three.glb"], cx);
+    write(&desk.path("programs/no-driver"), "").unwrap();
+    let asked = ["one.glb", "two.glb", "three.glb"].map(|file| ask(window, file, cx));
+    for asked in asked {
+        answer(asked, cx).unwrap_err();
+    }
+    assert_eq!(starts(&desk).len(), 4, "the third one starts no engine");
+    fs::remove_file(desk.path("programs/no-driver")).unwrap();
+    act(window, "wrensmith::StopTrusting", cx);
+    trust_again(window, cx);
+    for file in ["one.glb", "two.glb", "three.glb"] {
+        let asked = ask(window, file, cx);
+        answer(asked, cx).unwrap();
+    }
+}
+
+#[gpui_kit::test]
+fn a_file_that_waits_twice_is_tried_once(cx: &mut TestAppContext) {
+    let (desk, _, window) = open_with(&["ends.glb", "hut.glb"], cx);
+    let asked = ["hut.glb", "hut.glb", "ends.glb", "ends.glb"].map(|file| ask(window, file, cx));
+    let answers = asked.map(|asked| answer(asked, cx).is_ok());
+    assert_eq!(answers, [true, true, false, false]);
+    // All of them are looked up at once, so either file can be first.
+    let mut all = lines(&desk, "small");
+    all.sort();
+    let [bad, good] = ["assets/ends.glb", "assets/hut.glb"];
+    assert_eq!(all, [bad, bad, good]);
+}
+
 #[gpui_kit::test]
 fn an_engine_that_ended_in_between_blames_no_file(cx: &mut TestAppContext) {
     let (desk, _, window) = open_with(&["hut.glb", "barn.glb"], cx);

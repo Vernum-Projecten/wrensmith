@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 /// Draws a red square. A file with `slow` in its name first waits for the file `goes-on`, one with `ends` ends this
-/// process, one with `lost` says before that the graphics card is gone, one with `nothing` shows nothing, and one with
+/// process, as each one does while `no-driver` is there, one with `lost` says before that the graphics card is gone, one with `nothing` shows nothing, and one with
 /// `never` gets no answer. The list `small` has each file that the app asked for.
 fn draw_small(
     link: &Link,
@@ -161,7 +161,7 @@ fn draw_small(
     if file.contains("lost") {
         end_with(link, lost())?;
     }
-    if file.contains("ends") {
+    if file.contains("ends") || program.with_file_name("no-driver").exists() {
         crash();
     }
     if file.contains("nothing") {

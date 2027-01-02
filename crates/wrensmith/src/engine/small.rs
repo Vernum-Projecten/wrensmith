@@ -84,6 +84,8 @@ pub(super) struct Painter {
     run: u128,
     wants: Option<Sender<Wanted>>,
     failed: u8,
+    /// The last file, when it ended its engines. A second one right after it says that the fault is not in the files.
+    ended_over: Option<PathInProject>,
     /// Dropping it ends the engine.
     work: Option<Task<()>>,
 }
@@ -97,6 +99,7 @@ impl Default for Painter {
             run: now.saturating_add(LAST.fetch_add(1, Ordering::Relaxed).into()),
             wants: None,
             failed: 0,
+            ended_over: None,
             work: None,
         }
     }
@@ -126,33 +129,24 @@ impl Engine {
         let run = self.painter.run;
         cx.spawn(async move |this, cx| {
             let folder = looking.await.map_err(|_why| NoPicture::NotNow)?;
-            let found = {
-                let (folder, file) = (folder.clone(), file.clone());
-                cx.background_spawn(
-                    async move { kept.find(&folder.open().ok()?, file.as_str(), SIDE) },
-                )
-            };
-            let png = match found.await {
-                Some(Small::Picture(png)) => png,
-                Some(Small::EndedTheEngine) => return Err(NoPicture::EndedTheEngine),
-                Some(Small::TookTooLong { run: at }) if at == run => {
-                    return Err(NoPicture::EndedTheEngine);
-                }
-                _ => {
-                    let (gives, answer) = async_channel::bounded(1);
-                    let wanted = Wanted {
-                        file,
-                        folder,
-                        gives,
-                    };
-                    let asked = this.update(cx, |this, cx| {
-                        // The trust can have ended meanwhile.
-                        let is_same = this.painter.run == run;
-                        is_same.then(|| this.paint(wanted, cx))
-                    });
-                    asked.ok().flatten().ok_or(NoPicture::NotNow)?;
-                    answer.recv().await.unwrap_or(Err(NoPicture::NotNow))?
-                }
+            let (of_folder, of_file) = (folder.clone(), file.clone());
+            let found = move || known(&kept, &of_folder, &of_file, run);
+            let png = if let Some(known) = cx.background_spawn(async move { found() }).await {
+                known?
+            } else {
+                let (gives, answer) = async_channel::bounded(1);
+                let wanted = Wanted {
+                    file,
+                    folder,
+                    gives,
+                };
+                let asked = this.update(cx, |this, cx| {
+                    // The trust can have ended meanwhile.
+                    let is_same = this.painter.run == run;
+                    is_same.then(|| this.paint(wanted, cx))
+                });
+                asked.ok().flatten().ok_or(NoPicture::NotNow)?;
+                answer.recv().await.unwrap_or(Err(NoPicture::NotNow))?
             };
             let image = cx.background_spawn(async move { decode(&png) });
             image.await.ok_or(NoPicture::NotNow)
@@ -181,6 +175,20 @@ impl Engine {
 
     const fn can_paint(&self) -> bool {
         self.painter.failed < MOST_FAILED && !matches!(self.stage, Stage::GaveUp(_))
+    }
+}
+
+/// Returns what is known about a file, or nothing when it is to be tried.
+fn known(
+    kept: &SmallPictures,
+    folder: &ProjectFolder,
+    file: &PathInProject,
+    run: u128,
+) -> Option<Result<Vec<u8>, NoPicture>> {
+    match kept.find(&folder.open().ok()?, file.as_str(), SIDE)? {
+        Small::Picture(png) => Some(Ok(png)),
+        Small::EndedTheEngine => Some(Err(NoPicture::EndedTheEngine)),
+        Small::TookTooLong { run: at } => (at == run).then_some(Err(NoPicture::EndedTheEngine)),
     }
 }
 
@@ -239,7 +247,21 @@ async fn work(this: &WeakEntity<Engine>, wants: Receiver<Wanted>, cx: &mut Async
         {
             clock.timer(LOOKS).await;
         }
-        let made = make(this, &wanted, &mut hand, cx).await;
+        // The same file can have waited twice.
+        let known = this.read_with(cx, |this, cx| {
+            let kept = SmallPictures::new(&tools::folders(cx)?);
+            let (folder, file) = (wanted.folder.clone(), wanted.file.clone());
+            let run = this.painter.run;
+            Some(move || known(&kept, &folder, &file, run))
+        });
+        let known = match known.ok().flatten() {
+            Some(known) => cx.background_spawn(async move { known() }).await,
+            None => None,
+        };
+        let made = match known {
+            Some(known) => known,
+            None => make(this, &wanted, &mut hand, cx).await,
+        };
         // Nobody waits for it any more when this fails.
         drop(wanted.gives.try_send(made));
     }
@@ -284,7 +306,7 @@ async fn make(
         let answer = own.link.ask(question, LONGEST.saturating_mul(2));
         match answer.with_timeout(LONGEST, &clock).await {
             Ok(Ok(picture)) => {
-                drop(this.update(cx, |this, _| this.painter.failed = 0));
+                works(this, cx);
                 let png = picture.png.into_bytes();
                 let files = picture.files;
                 if keep(wanted, files, asked, Small::Picture(png.clone()), cx).await {
@@ -293,6 +315,7 @@ async fn make(
                 return Ok(png);
             }
             Ok(Err(AskError::Refused(Refusal::NoPicture { problem, reason }))) => {
+                works(this, cx);
                 return Err(NoPicture::Because(Problem {
                     file: Some(wanted.file.clone()),
                     text: problem,
@@ -319,9 +342,42 @@ async fn make(
             }
         }
     }
+    let before = this.update(cx, |this, _| {
+        let before = this.painter.ended_over.replace(wanted.file.clone());
+        if before.is_some() {
+            // Two different files in a row: every engine ends here, such as with a broken driver.
+            this.painter.failed = MOST_FAILED;
+        }
+        before
+    });
+    if let Some(before) = before.ok().flatten() {
+        tracing::warn!("the engine for small pictures ends over every file");
+        forget(wanted, before, cx).await;
+        return Err(NoPicture::NotNow);
+    }
     let files = vec![wanted.file.clone()];
     keep(wanted, files, asked, Small::EndedTheEngine, cx).await;
     Err(NoPicture::EndedTheEngine)
+}
+
+/// Notes that an engine lived through a file.
+fn works(this: &WeakEntity<Engine>, cx: &mut AsyncApp) {
+    // Fails when the window closed in the meantime.
+    drop(this.update(cx, |this, _| {
+        this.painter.failed = 0;
+        this.painter.ended_over = None;
+    }));
+}
+
+/// Takes the blame from a file of the same project.
+async fn forget(wanted: &Wanted, file: PathInProject, cx: &AsyncApp) {
+    let (folder, folders) = (wanted.folder.clone(), cx.update(|cx| tools::folders(cx)));
+    cx.background_spawn(async move {
+        if let (Some(folders), Ok(project)) = (folders, folder.open()) {
+            SmallPictures::new(&folders).forget(&project, file.as_str(), SIDE);
+        }
+    })
+    .await;
 }
 
 impl Hand {

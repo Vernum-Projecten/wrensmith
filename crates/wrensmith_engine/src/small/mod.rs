@@ -25,6 +25,7 @@ use wrensmith_link::message::{
     DrawSmallPicture, PathInProject, ReasonCode, Refusal, SmallPicture, Text,
 };
 
+use crate::pace::Redraw;
 use crate::scene::{self, ASSETS, Files, explain_file};
 use model::Model;
 
@@ -147,6 +148,8 @@ fn next(world: &mut World) -> Option<Work> {
         .iter()
         .any(|file| !server.get_path_ids(file).is_empty())
     {
+        // The side of Bevy that draws lets them go too, and it works only when there is something to draw.
+        world.resource_mut::<Redraw>().ask();
         return None;
     }
     let wanted = world.resource_mut::<SmallPictures>().waiting.pop_front()?;
