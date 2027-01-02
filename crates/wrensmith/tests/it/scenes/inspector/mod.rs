@@ -10,7 +10,8 @@ use super::kept::wait_without;
 use super::*;
 use crate::drawn::Drawn;
 use gpui_kit::test::{ElementSnapshot, TestEventExt};
-use gpui_kit::{Bounds, Pixels, Point, px};
+use gpui_kit::{Bounds, OperatingSystem, Pixels, Point, px};
+use wrensmith::menus::Menus;
 
 const NOT_SAVED: &str = "valued.bsn, Not saved yet";
 
@@ -865,6 +866,8 @@ pub(super) fn places(
 /// Only the width of the panel and the size of the text move something.
 #[gpui_kit::test]
 fn a_change_moves_nothing(cx: &mut TestAppContext) {
+    // Windows and Linux have a row of menus in the window, which takes room.
+    cx.set_global(Menus::new(OperatingSystem::Linux));
     let (desk, _, window) = open("valued.bsn", cx);
     // A narrow window has room for one side.
     act(window, "panel::ToggleLeftSide", cx);
@@ -914,8 +917,11 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         assert_eq!(places(window, cx), changed, "while typing, {what}");
         press(window, "escape", cx);
         // The one that stands in completes no value, so the old one has to be there before the next.
-        click("view", cx);
-        press(window, keys("cmd-z", "ctrl-z"), cx);
+        // In the smallest window a button of the tools stands in the middle of the view.
+        let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+        let below = Point::new(view.center().x, view.bottom() - px(10.));
+        click_at(window, below, cx);
+        act(window, "input::Undo", cx);
         wait_words(back, cx);
         type_in("Position X", "5", window, cx);
         assert_eq!(value("Position X", window, cx), "5", "{what}");
