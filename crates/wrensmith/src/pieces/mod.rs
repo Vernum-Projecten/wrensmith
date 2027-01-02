@@ -23,7 +23,6 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
     Interactivity, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
@@ -474,7 +473,8 @@ pub(crate) fn is_tight(window: &Window) -> bool {
 /// button can go below the words.
 pub(crate) const LINE_ROOM: f32 = 7.25;
 
-/// Makes a line for a window without room for more than a few words and one button. A screen reader hears all the words.
+/// Makes a line for a window without room for more than a few words and one button. It is one line in every
+/// language and font. A screen reader hears all the words.
 pub(crate) fn short_line(
     id: &'static str,
     (colour, icon): (Hsla, impl Into<Icon>),
@@ -504,7 +504,7 @@ pub(crate) fn short_line(
                 .flex_1()
                 .min_w_0()
                 .child(short)
-                .when(button.is_some(), Styled::truncate),
+                .truncate(),
         )
         .children(button.map(Styled::flex_shrink_0))
         .child(div().absolute().size_0().overflow_hidden().child(words))
