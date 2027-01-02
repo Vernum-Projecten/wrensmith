@@ -244,7 +244,11 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 };
                 let is_flat = view.is_some_and(|view| view.is_flat);
                 let lately = lately.unwrap_or_default();
-                browse::show(Rc::new(target), files, lately, is_flat, window, cx);
+                let target = Rc::new(target);
+                let then = move |chosen, window: &mut Window, cx: &mut App| {
+                    choose(chosen, &target, window, cx);
+                };
+                browse::show(Rc::new(then), files, lately, is_flat, window, cx);
             }));
         })
         .detach();

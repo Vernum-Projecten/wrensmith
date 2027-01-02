@@ -1566,7 +1566,7 @@ add:
   spotlight: "Spotlight"
   camera: "Camera"
   nothing: "Nothing here has this name."
-  only_with_depth: "Everything here is for a scene in 3D, and this one is in 2D."
+  only_with_depth: "Shapes, lights and everything else are for a scene in 3D, and this one is in 2D."
   arrows: "Arrow keys choose"
   enter: "Enter adds it where you look"
   type: "Type to search everything"

@@ -4,7 +4,6 @@
 //! How the window "Add something" looks, large and small, and its keys.
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
@@ -16,7 +15,7 @@ use gpui_kit::component::input::{
 use gpui_kit::component::label::Label;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, Div, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
@@ -52,12 +51,12 @@ impl Render for Browser {
         let height = (size.height - palette::top(window, cx) * 2.).min(scaled(466., cx));
         let asks = Text::new("add.placeholder");
         let is_searching = self.is_searching(cx);
-        let body = if self.is_flat {
-            let words = nothing(Text::new("add.only_with_depth"));
-            let top = self.top(cx);
-            v_flex().child(top).child(words).into_any_element()
-        } else if is_searching {
+        let body = if is_searching {
+            // The list has its new rows only after they are drawn.
+            cx.defer_in(window, |this, window, cx| this.tell_the_list(window, cx));
             self.found(cx)
+        } else if self.is_flat {
+            self.only_empty(cx)
         } else if self.is_large {
             self.large(cx)
         } else {
@@ -75,7 +74,7 @@ impl Render for Browser {
             .h(height)
             .child(v_flex().flex_1().min_h_0().child(body))
             .children(about)
-            .children((self.is_large && !self.is_flat).then(|| self.hints(is_searching, cx)))
+            .children(self.is_large.then(|| self.hints(is_searching, cx)))
             .child(spoken("chosen", self.news.clone()))
     }
 }
@@ -104,6 +103,12 @@ impl Browser {
                 let key = &event.keystroke;
                 if key.modifiers.control || key.modifiers.platform || key.modifiers.alt {
                     return;
+                }
+                let on_picture = this.on_pictures.is_focused(window);
+                let on_row = this.on_groups.is_focused(window) && !this.is_on_button(window);
+                if key.key == "space" && (on_picture || on_row) {
+                    this.confirm(window, cx);
+                    return cx.stop_propagation();
                 }
                 let letter = key.key_char.as_deref();
                 if let Some(way) = way_of(&key.key, cx) {
@@ -163,26 +168,15 @@ impl Browser {
                     this.open_group(group, window, cx);
                 }))
         });
-        let (empty, last) = (Chosen::Empty, self.groups().count());
-        let empty = self
-            .row(last, false, empty.icon(), empty.name(), cx)
-            .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)));
-        let groups = v_flex()
-            .id("add-groups")
-            .test_support()
-            .role(Role::ListBox)
-            .aria_label(Text::new("add.groups"))
-            .track_focus(&self.on_groups.clone().tab_stop(true))
+        let groups = self
+            .list_of_groups(cx)
             .w(scaled(216., cx))
             .flex_shrink_0()
             .p_2()
-            .border_1()
-            .border_color(cx.theme().transparent)
-            .focus_visible(|style| style.border_color(cx.theme().ring))
             .children(rows)
             .child(div().flex_1())
             .child(div().my_2().h_px().bg(cx.theme().border))
-            .child(empty);
+            .child(self.row_of_the_empty_thing(cx));
         let line = div().w_px().h_full().bg(cx.theme().border);
         let panes = h_flex()
             .flex_row_dir(cx)
@@ -197,6 +191,38 @@ impl Browser {
             .size_full()
             .child(top)
             .child(panes)
+            .into_any_element()
+    }
+
+    /// The part with the groups, for the Tab key and a screen reader.
+    fn list_of_groups(
+        &self,
+        cx: &App,
+    ) -> impl StatefulInteractiveElement + ParentElement + Styled + IntoElement + use<> {
+        v_flex()
+            .id("add-groups")
+            .test_support()
+            .role(Role::ListBox)
+            .aria_label(Text::new("add.groups"))
+            .track_focus(&self.on_groups.clone().tab_stop(true))
+            .border_1()
+            .border_color(cx.theme().transparent)
+            .focus_visible(|style| style.border_color(cx.theme().ring))
+    }
+
+    fn row_of_the_empty_thing(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (empty, last) = (Chosen::Empty, self.groups().count());
+        self.row(last, false, empty.icon(), empty.name(), cx)
+            .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)))
+    }
+
+    /// What a flat scene gets.
+    fn only_empty(&self, cx: &Context<Self>) -> AnyElement {
+        let empty = self.list_of_groups(cx).p_2();
+        v_flex()
+            .child(self.top(cx))
+            .child(empty.child(self.row_of_the_empty_thing(cx)))
+            .child(nothing(Text::new("add.only_with_depth")))
             .into_any_element()
     }
 
@@ -383,7 +409,7 @@ impl Browser {
             .min_w_0()
             .items_center()
             .justify_center()
-            .gap_1()
+            .gap_0p5()
             .px_1()
             .rounded(theme.radius)
             .text_normal()
@@ -401,7 +427,17 @@ impl Browser {
                     .justify_center()
                     .child(Icon::new(chosen.icon()).size(scaled(28., cx))),
             )
-            .child(div().max_w_full().truncate().child(name))
+            // It always has room for two lines, so that the pictures of a row stand at one height.
+            .child(
+                div()
+                    .w_full()
+                    .h(scaled(LINE * 2., cx))
+                    .line_height(scaled(LINE, cx))
+                    .text_center()
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .child(name),
+            )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.take(taken.clone(), window, cx);
             }))
@@ -410,18 +446,15 @@ impl Browser {
     /// The list while somebody types. It has the same field at its top.
     fn found(&self, cx: &Context<Self>) -> AnyElement {
         let typed = self.field.read(cx).value();
-        let groups = self.sections.iter().enumerate().map(|(section, found)| {
-            let rows = found.found.iter().enumerate();
-            let items = rows.map(|(row, chosen)| {
-                let at = IndexPath::new(row).section(section);
-                self.item(at, chosen, typed.clone())
-            });
+        let groups = self.sections.iter().map(|found| {
+            let rows = found.found.iter();
+            let items = rows.map(|chosen| self.item(chosen, typed.clone()));
             CommandGroup::new()
                 .label(found.group.name())
                 .items(items.collect::<Vec<_>>())
         });
         let (top, this, taken) = (Self::top_again(cx), cx.weak_entity(), cx.weak_entity());
-        let at = Rc::clone(&self.at);
+        let is_flat = self.is_flat;
         let command = Command::new(&self.list)
             .searchable(false)
             .bordered(false)
@@ -430,16 +463,23 @@ impl Browser {
             .size_full()
             .max_h(rems(100.))
             .header(move |_, _, cx| top(cx))
-            .empty(|_, _, _| nothing(Text::new("add.nothing")))
+            .empty(move |_, _, _| {
+                nothing(if is_flat {
+                    Text::new("add.only_with_depth")
+                } else {
+                    Text::new("add.nothing")
+                })
+            })
+            // The mouse is on a row.
             .on_select(move |index, _, cx| {
-                at.set(index);
-                drop(this.update(cx, |_, cx| cx.notify()));
+                drop(this.update(cx, |this, cx| {
+                    this.choice = this.found_at(index).cloned();
+                    cx.notify();
+                }));
             })
             .on_confirm(move |index, window, cx| {
                 drop(taken.update(cx, |this, cx| {
-                    let section = this.sections.get(index.section);
-                    let chosen = section.and_then(|section| section.found.get(index.row));
-                    if let Some(chosen) = chosen.cloned() {
+                    if let Some(chosen) = this.found_at(index).cloned() {
                         this.take(chosen, window, cx);
                     }
                 }));
@@ -447,6 +487,19 @@ impl Browser {
         let field = self.field.clone();
         div()
             .size_full()
+            // The list keeps a row, and these keys are about the thing.
+            .capture_action(cx.listener(|this, _: &SelectUp, window, cx| {
+                this.go(Way::Up, window, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &SelectDown, window, cx| {
+                this.go(Way::Down, window, cx);
+                cx.stop_propagation();
+            }))
+            .capture_action(cx.listener(|this, _: &Confirm, window, cx| {
+                this.confirm(window, cx);
+                cx.stop_propagation();
+            }))
             // A click that adds nothing takes the focus away from the field.
             .capture_any_mouse_down(move |_, window, cx| {
                 let field = field.clone();
@@ -467,8 +520,9 @@ impl Browser {
         }
     }
 
-    fn item(&self, at: IndexPath, chosen: &Chosen, typed: SharedString) -> CommandItem {
-        let (name, icon, selected) = (chosen.name(), chosen.icon(), Rc::clone(&self.at));
+    fn item(&self, chosen: &Chosen, typed: SharedString) -> CommandItem {
+        let (name, icon) = (chosen.name(), chosen.icon());
+        let is_chosen = self.choice.as_ref() == Some(chosen);
         CommandItem::new().label(name.clone()).child(move |_, cx| {
             h_flex()
                 .flex_row_dir(cx)
@@ -477,9 +531,7 @@ impl Browser {
                 .pe(rems(palette::BAR), cx)
                 .gap_2()
                 .text_normal()
-                .when(selected.get() == at, |row| {
-                    row.child(palette::chosen_row(cx))
-                })
+                .when(is_chosen, |row| row.child(palette::chosen_row(cx)))
                 .child(Icon::new(icon).small().flex_shrink_0())
                 .child(Label::new(name.clone()).highlights(typed.clone()).min_w_0())
         })
@@ -491,6 +543,7 @@ impl Browser {
         let words = match is_searching {
             true if self.sections.is_empty() => vec![back],
             true => vec![Text::new("add.arrows"), adds, back],
+            false if self.is_flat => vec![adds],
             false => vec![Text::new("add.arrows"), adds, Text::new("add.type")],
         };
         h_flex()
@@ -509,7 +562,10 @@ impl Browser {
 }
 
 /// A name with more letters can be cut, so its tip has all of them.
-const LONG: usize = 11;
+const LONG: usize = 22;
+
+/// How high a line of a name is.
+const LINE: f32 = 16.;
 
 /// The room for a picture above its name. The icon stands in the middle of it.
 fn room_of_picture(height: f32, cx: &App) -> Pixels {

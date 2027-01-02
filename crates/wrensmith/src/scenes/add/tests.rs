@@ -8,6 +8,7 @@
     reason = "windows have their size in pixels"
 )]
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
@@ -24,10 +25,9 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::{Build, Folders};
 
 use super::files::{File, Files, Shelf};
-use super::{Chosen, Ground, Height, Missing, Target, Thing, browse, lately};
+use super::{Chosen, Missing, Thing, browse, lately};
 use crate::MainWindow;
 use crate::messages::tests::{click, has, live_words, nodes, settle};
-use crate::project::Project;
 use crate::theme::{InterfaceSize, Look, set_look};
 use crate::window::questions::tests::activate;
 
@@ -52,32 +52,41 @@ fn open_with(
     lately: &[Chosen],
     cx: &mut TestAppContext,
 ) -> (AnyWindowHandle, Entity<Shelf>) {
+    begin(cx);
+    let (files, _) = show(around, lately, false, cx);
+    (cx.windows()[0], files)
+}
+
+fn begin(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     cx.update(crate::start);
     // A dialog that moves stays until it is out of sight.
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.update(MainWindow::open).detach();
     cx.run_until_parked();
+}
+
+type Added = Rc<RefCell<Vec<Chosen>>>;
+
+/// Shows it, and keeps what was added.
+fn show(
+    around: &Path,
+    lately: &[Chosen],
+    is_flat: bool,
+    cx: &mut TestAppContext,
+) -> (Entity<Shelf>, Added) {
     let window = cx.windows()[0];
     let scene = PathInProject::try_from("assets/a.bsn".to_owned()).unwrap();
-    let root = ProjectRoot::open(around).unwrap();
-    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
     let game = Some(around.to_owned());
-    let files = cx.new(|_| Shelf::new(game, scene.clone()));
-    let target = Target {
-        project: project.downgrade(),
-        scene,
-        link: None,
-        ground: Ground::default(),
-        height: Height::default(),
-    };
-    let shown = files.clone();
+    let files = cx.new(|_| Shelf::new(game, scene));
+    let (shown, added) = (files.clone(), Added::default());
+    let adds = added.clone();
     cx.update_window(window, |_, window, cx| {
-        let (target, lately) = (Rc::new(target), lately.to_vec());
-        browse::show(target, shown, lately, false, window, cx);
+        let then = Rc::new(move |chosen, _: &mut _, _: &mut _| adds.borrow_mut().push(chosen));
+        browse::show(then, shown, lately.to_vec(), is_flat, window, cx);
     })
     .unwrap();
-    (window, files)
+    (files, added)
 }
 
 /// The table has the names as Bevy spells them, and words of other programs.
@@ -350,4 +359,149 @@ fn what_was_used_lately_stands_first_and_a_file_only_in_its_project(cx: &mut Tes
     let (window, _files) = open_with(&mine, &read(&mine), cx);
     settle(cx);
     assert_eq!(chosen(window, cx), ["Used lately", "stone.glb"]);
+}
+
+/// Puts these files into the window, as the end of a look does.
+fn find(paths: &[&str], around: &Path, files: &Entity<Shelf>, cx: &mut TestAppContext) {
+    let root = ProjectRoot::open(around).unwrap();
+    let scene = PathInProject::try_from("assets/a.bsn".to_owned()).unwrap();
+    fs::create_dir_all(around.join("assets")).unwrap();
+    let all = paths.iter().map(|path| {
+        fs::write(around.join("assets").join(path), "").unwrap();
+        File::there(path, &scene, &root).unwrap()
+    });
+    let all = all.collect();
+    files.update(cx, |files, cx| {
+        files.found = Some(Files { all, missing: None });
+        cx.notify();
+    });
+    settle(cx);
+}
+
+/// What is blue is what Enter adds, whatever came before it.
+#[gpui_kit::test]
+fn enter_adds_the_blue_thing(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    begin(cx);
+    let window = cx.windows()[0];
+    let fixed = [
+        ("c a down backspace", "Cube"),
+        ("c a down escape c a", "Capsule"),
+        ("a i r", "Sky"),
+        ("c a up", "Camera"),
+    ];
+    for (pressed, name) in fixed {
+        let (_files, added) = show(around.path(), &[], false, cx);
+        keys(pressed, window, cx);
+        assert_eq!(chosen(window, cx), [name], "{pressed}");
+        keys("enter", window, cx);
+        let added: Vec<_> = added.borrow().iter().map(Chosen::name).collect();
+        assert_eq!(added, [name], "{pressed}");
+    }
+    let mut random = 7_usize;
+    for _ in 0..40 {
+        let (files, added) = show(around.path(), &[], false, cx);
+        let mut pressed = vec!["l"];
+        for step in 0..8 {
+            random = random.wrapping_mul(75).wrapping_add(74) % 65_537;
+            let all = ["c", "a", "l", "s", "down", "down", "up", "backspace", "o"];
+            pressed.push(all[random % all.len()]);
+            keys(pressed.last().unwrap(), window, cx);
+            if step == 4 {
+                find(&["tall_castle.glb", "sail.glb"], around.path(), &files, cx);
+            }
+        }
+        let blue = chosen(window, cx);
+        // Enter comes at once after a letter.
+        keys("enter", window, cx);
+        let added: Vec<_> = added.borrow().iter().map(Chosen::name).collect();
+        if has("add", window, cx) {
+            assert_eq!((blue.len(), added.len()), (0, 0), "{pressed:?}");
+            keys("escape escape", window, cx);
+        } else {
+            // With an empty field the group is blue too.
+            assert_eq!(
+                blue.last(),
+                added.first().map(ToString::to_string).as_ref(),
+                "{pressed:?}"
+            );
+        }
+    }
+}
+
+/// A row moves when the files of the project arrive, and the choice goes with it.
+#[gpui_kit::test]
+fn files_that_arrive_leave_the_choice_alone(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    begin(cx);
+    let window = cx.windows()[0];
+    let (files, added) = show(around.path(), &[], false, cx);
+    keys("e m up", window, cx);
+    let blue = chosen(window, cx);
+    find(&["em.glb", "gem.glb"], around.path(), &files, cx);
+    assert_eq!(chosen(window, cx), blue);
+    // The mouse rests on another row, and a letter starts again at the best one.
+    cx.update_window(window, |_, window, cx| {
+        let rows = window.find_all_by_role(Role::ListBoxOption);
+        let gem = rows.iter().find(|row| row.label().unwrap() == "gem.glb");
+        let at = gem.unwrap().bounds().center();
+        window.simulate_mouse_move(at, cx);
+    })
+    .unwrap();
+    settle(cx);
+    assert_eq!(chosen(window, cx), ["gem.glb"]);
+    keys("backspace", window, cx);
+    assert_ne!(chosen(window, cx), ["gem.glb"]);
+    let blue = chosen(window, cx);
+    keys("enter", window, cx);
+    assert_eq!(added.borrow()[0].name(), blue[0]);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_hears_the_choice(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let (window, _files) = open(around.path(), cx);
+    settle(cx);
+    for (pressed, heard) in [("", "Cube"), ("c a", "Capsule"), ("down", "Camera")] {
+        keys(pressed, window, cx);
+        let words = live_words(window, cx);
+        assert!(words.iter().any(|it| it == heard), "{pressed}: {words:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn space_chooses_a_picture_that_tab_reached(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    begin(cx);
+    let window = cx.windows()[0];
+    let (_files, added) = show(around.path(), &[], false, cx);
+    // A window that just came to the front takes no Space on a button.
+    activate(window, cx);
+    settle(cx);
+    keys("tab down space", window, cx);
+    assert_eq!(chosen(window, cx), ["Lights", "Sun"]);
+    keys("right space", window, cx);
+    assert_eq!(*added.borrow(), [Chosen::Thing(Thing::Lamp)]);
+}
+
+/// A flat scene can have groups of things too.
+#[gpui_kit::test]
+fn a_flat_scene_gets_only_an_empty_thing(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    begin(cx);
+    let window = cx.windows()[0];
+    for (pressed, blue) in [
+        ("", 1),
+        ("down left right up", 1),
+        ("c u b e", 0),
+        ("e m", 1),
+    ] {
+        let (_files, added) = show(around.path(), &[], true, cx);
+        keys(pressed, window, cx);
+        let empty = vec!["Empty thing"; blue];
+        assert_eq!(chosen(window, cx), empty, "{pressed}");
+        keys("enter", window, cx);
+        assert_eq!(*added.borrow(), vec![Chosen::Empty; blue], "{pressed}");
+        keys("escape escape", window, cx);
+    }
 }

@@ -30,14 +30,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         ("flat.bsn", "#Eye bevy_camera::components::Camera2d"),
     ];
     let (desk, folder) = game("wrensmith_engine", &scenes)?;
-    let models = folder.join("assets");
-    fs::create_dir_all(models.join("models"))?;
-    sample::write_cube(&models, [0.3, 0.6, 0.2])?;
-    for model in MODELS {
-        let file = models.join("models").join(format!("{model}.gltf"));
-        fs::create_dir_all(file.parent().ok_or("no folder")?)?;
-        fs::write(file, "")?;
-    }
+    write_models(&folder)?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
@@ -85,9 +78,22 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     small(to)
 }
 
+fn write_models(folder: &Path) -> Made {
+    let models = folder.join("assets");
+    fs::create_dir_all(models.join("models"))?;
+    sample::write_cube(&models, [0.3, 0.6, 0.2])?;
+    for model in MODELS {
+        let file = models.join("models").join(format!("{model}.gltf"));
+        fs::create_dir_all(file.parent().ok_or("no folder")?)?;
+        fs::write(file, "")?;
+    }
+    Ok(())
+}
+
 /// The smallest window with large text, where one button has the groups.
 fn small(to: &Path) -> Made {
     let (desk, folder) = game("wrensmith_engine", &[("island.bsn", HUT)])?;
+    write_models(&folder)?;
     let settings = desk.folders()?.settings().join("settings.toml");
     crate::desk::write(&settings, "interface.text_size = 200\n")?;
     let mut scene = open(desk, &folder)?;
@@ -98,5 +104,8 @@ fn small(to: &Path) -> Made {
     scene.wait_for("add")?;
     scene.click("add-group")?;
     scene.settle()?;
-    scene.draw_now("add-button", to)
+    scene.draw_now("add-button", to)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.draw("add-button-from-the-project", to)
 }

@@ -86,8 +86,16 @@ fn a_picture_is_added_with_the_keys_and_stands_first_the_next_time(cx: &mut Test
     wait_words("herd.bsn, Not saved yet", cx);
     let kept = desk.folders().unwrap().data().join("things.toml");
     wait_so("the used thing", cx, |_| kept.is_file());
-    open_add(window, cx);
-    wait_words("Used lately", cx);
+    // The clock of a test runs ahead of the disk, so the window can come without what was used.
+    let has_lately = (0..20).any(|_| {
+        open_add(window, cx);
+        let has = all_words(cx).iter().any(|it| it == "Used lately");
+        if !has {
+            press(window, "escape", cx);
+        }
+        has
+    });
+    assert!(has_lately);
     press(window, "enter", cx);
     open_add(window, cx);
     for key in ["e", "m", "p", "t", "y", "enter"] {
@@ -122,7 +130,7 @@ fn two_presses_open_one_list(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
+fn a_flat_scene_gets_only_an_empty_thing(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["flat.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -131,7 +139,11 @@ fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
     open_add(window, cx);
     wait_words("and this one is in 2D", cx);
     press(window, "enter", cx);
-    press(window, "escape", cx);
+    wait_words("flat.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    let text = fs::read_to_string(folder.join("assets/flat.bsn")).unwrap();
+    assert!(text.contains("#Empty"), "{text}");
     assert!(!folder.join("assets/models").exists());
 }
 

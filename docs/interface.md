@@ -689,9 +689,13 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   the next start, and a file stands there only in its own project.
   The focus stays in the field. The arrow keys move among the pictures, and the left one goes from the first picture of a
   row to the groups. Enter adds what is chosen. Tab goes from the field to the groups and then to the pictures, and a
-  letter searches from everywhere. In a small window one button has the groups: the up arrow goes to it from the first
+  letter searches from everywhere. Space chooses a picture too, once Tab reached it. In a small window one button has the groups: the up arrow goes to it from the first
   row, and Enter or the down arrow opens it.
-  Everything in it is for a scene in 3D, and a flat scene says so. A scene that would bring the open one into itself
+  While you type, what is blue is what Enter adds. It stays the same thing when the files of the project arrive and its
+  row moves. A group with a name that begins with your letters comes before one that has them only inside a word. A
+  screen reader hears what is chosen, from the opening on. A name has two lines below its picture, and a longer one has
+  a tip.
+  A flat scene gets only the empty thing, for groups, and a line says that the rest is for a scene in 3D. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
   on top of what stands there, also of a roof that you look down on,
