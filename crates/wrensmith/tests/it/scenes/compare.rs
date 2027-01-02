@@ -375,7 +375,8 @@ fn of_two_presses_the_last_one_counts(cx: &mut TestAppContext) {
 fn nothing_replaces_the_file_before_the_first_comparison(cx: &mut TestAppContext) {
     let (_desk, assets, window) = with_work(&["herd.bsn"], cx);
     // Comparing so many takes longer than the first picture with the bar.
-    let sheep: String = (0..3000).map(|at| format!("--\n#Sheep{at}\n")).collect();
+    let sheep = (0..3000).map(|at| format!("--\n#Sheep{at}\n"));
+    let sheep = sheep.collect::<Vec<_>>().concat();
     fs::write(assets.join("herd.bsn"), scene(1, 5) + &sheep).unwrap();
     let is_off = |window: &Window, id: &'static str| {
         let button = window.try_find(id);
