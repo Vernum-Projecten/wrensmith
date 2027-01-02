@@ -8,9 +8,8 @@ use wrensmith_bsn::Fields;
 use wrensmith_link::message::{ChoiceInfo, FieldInfo, SceneText, ValueKind, ValueLimits, ValueNow};
 
 use super::{
-    AIR, COLOUR, DEEPEST, Ends, Field, KINDS, OneNumber, Optional, Row, Shown, TURN, Types, Why,
-    Written, beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn,
-    written,
+    AIR, COLOUR, DEEPEST, Ends, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why, Written,
+    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn, written,
 };
 use crate::inspector::texts::{self, Number};
 use crate::language::Text;
@@ -131,7 +130,7 @@ impl Rows<'_> {
             },
             _ => return None,
         };
-        let (_, kind_of, inside) = KINDS.iter().find(|(name, ..)| of.as_str() == *name)?;
+        let (kind_of, inside) = names::file(of.as_str())?;
         // One that the game made has no name that a file can hold.
         let can_change = match now {
             ValueNow::One(_) => true,
@@ -141,7 +140,7 @@ impl Rows<'_> {
             _ => false,
         };
         can_change.then(|| Field::File {
-            kind: *kind_of,
+            kind: kind_of,
             inside,
             now: self.asset(kind, now).unwrap_or_default(),
             is_optional,

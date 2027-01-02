@@ -36,6 +36,7 @@
 #        "km", and the file keeps what Bevy has. "rgb" names three numbers after the colours
 # below: the same three for a value that keeps its place below another one
 # choice: the whole name of a choice in Bevy, our name for it, and sometimes what it does
+# file: what Bevy makes of a whole file, the kind of file, and sometimes what a value names in it
 # shares: the path of a range that has to go up and stay from 0 to 1, because Bevy stops otherwise
 # seldom: the path of a value that hardly anybody needs, our name for it, and what it does. It shows only after "more"
 #
@@ -994,6 +995,15 @@ has = [["bevy_window::window::Window"]]
 "bevy_pbr::fog::FogFalloff::Exponential" = ["Fast, then slower", "It begins right at the camera"]
 "bevy_pbr::fog::FogFalloff::ExponentialSquared" = ["Slowly, then fast", "What is near stays clear for longer"]
 "bevy_pbr::fog::FogFalloff::Atmospheric" = ["As in real air", "Each colour fades at its own speed"]
+
+[file]
+"bevy_audio::audio_source::AudioSource" = ["sound"]
+# No part of Bevy has one, and a part of a game can.
+"bevy_gltf::assets::Gltf" = ["model"]
+"bevy_image::image::Image" = ["picture"]
+"bevy_text::font::Font" = ["font"]
+# A value can name another scene of a model, and choosing a model takes its first one.
+"bevy_world_serialization::world_asset::WorldAsset" = ["model", "#Scene0"]
 
 [part."bevy_transform::components::transform::Transform"]
 name = "Transform"

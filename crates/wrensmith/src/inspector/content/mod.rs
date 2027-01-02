@@ -31,20 +31,6 @@ const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
 const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
 
-/// The types that Bevy makes of a whole file, and what a value names in it.
-const KINDS: [(&str, FileKind, &str); 5] = [
-    ("bevy_image::image::Image", FileKind::Picture, ""),
-    ("bevy_audio::audio_source::AudioSource", FileKind::Sound, ""),
-    ("bevy_text::font::Font", FileKind::Font, ""),
-    ("bevy_gltf::assets::Gltf", FileKind::Model, ""),
-    // A value can name another scene of a model, and choosing a model takes its first one.
-    (
-        "bevy_world_serialization::world_asset::WorldAsset",
-        FileKind::Model,
-        "#Scene0",
-    ),
-];
-
 /// Deeper values show as one that cannot be changed.
 const DEEPEST: usize = 6;
 

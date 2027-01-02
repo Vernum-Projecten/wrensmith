@@ -218,6 +218,91 @@ fn a_game_loads_each_part_that_bevy_does_not_list() -> Result<(), Box<dyn std::e
     Ok(())
 }
 
+/// A part of a game that names a whole model, as no part of Bevy does.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default)]
+#[type_path = "village"]
+struct Prop {
+    model: Handle<Gltf>,
+}
+
+/// The smallest picture, with one point.
+const PICTURE: &[u8] =
+    b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\
+    \0\0\0\rIDATx\xdac\xf8\xdf\xc0\xf0\x1f\0\x06\x80\x02\x7f\xcf\x12\x09\xf1\0\0\0\0IEND\xaeB`\x82";
+const MODEL: &str =
+    r#"{ "asset": { "version": "2.0" }, "scenes": [{ "name": "Tree" }], "scene": 0 }"#;
+
+/// The inspector writes a file like this, and it knows the kind of file by the name of its type. So one of each comes
+/// from a real scene, and Bevy reads it.
+#[test]
+fn a_game_reads_a_file_of_each_kind_that_a_person_can_choose()
+-> Result<(), Box<dyn std::error::Error>> {
+    let parts: Parts = ours("parts.toml")?;
+    let folder = tempfile::tempdir()?;
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/wrensmith/fonts/Inter-Regular.ttf"
+    );
+    fs::copy(font, folder.path().join("a.ttf"))?;
+    fs::write(folder.path().join("a.wav"), SOUND)?;
+    fs::write(folder.path().join("a.png"), PICTURE)?;
+    fs::write(folder.path().join("a.gltf"), MODEL)?;
+    let scene = "#Top bevy_sprite::sprite::Sprite { image: \"a.png\" }
+        bevy_audio::audio::AudioPlayer<bevy_audio::audio_source::AudioSource>(\"a.wav\")
+        bevy_text::text::TextFont { font: bevy_text::text::FontSource::Handle(\"a.ttf\") }
+        bevy_world_serialization::components::WorldAssetRoot(\"a.gltf#Scene0\")
+        village::Prop { model: \"a.gltf\" }";
+    fs::write(folder.path().join("a.bsn"), scene)?;
+    let mut app = game_with(&folder.path().to_string_lossy(), |app| {
+        app.register_type::<Prop>();
+    });
+    let file: Handle<ScenePatch> = app.world().resource::<AssetServer>().load("a.bsn");
+    let thing = app.world_mut().spawn(ScenePatchInstance(file.clone())).id();
+    let begun = Instant::now();
+    let found = loop {
+        app.update();
+        let found = named_by(app.world(), thing);
+        let server = app.world().resource::<AssetServer>();
+        let is_read = |it: &UntypedHandle| server.is_loaded_with_dependencies(it);
+        let is_done = found.as_ref().is_some_and(|all| all.iter().all(is_read));
+        if is_done || begun.elapsed() > Duration::from_secs(30) {
+            break found;
+        }
+    };
+    let scenes = app.world().resource::<Assets<ScenePatch>>();
+    let left_out = scenes.get(&file).and_then(LoadedScene::of);
+    let left_out = left_out.map(|it| it.left_out().to_vec());
+    let found = found.ok_or_else(|| format!("{left_out:?}"))?;
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let server = app.world().resource::<AssetServer>();
+    let mut tried = BTreeSet::new();
+    for handle in &found {
+        let of = registry.get_type_info(handle.type_id()).ok_or("a type")?;
+        let state = server.load_state(handle);
+        assert!(state.is_loaded(), "{}: {state:?}", of.type_path());
+        tried.insert(of.type_path());
+    }
+    let listed: BTreeSet<&str> = parts.file.keys().map(String::as_str).collect();
+    assert_eq!(tried, listed);
+    Ok(())
+}
+
+/// Returns the files that the parts of a thing name, when all parts are there.
+fn named_by(world: &World, thing: Entity) -> Option<Vec<UntypedHandle>> {
+    let thing = world.entity(thing);
+    let FontSource::Handle(font) = &thing.get::<TextFont>()?.font else {
+        return None;
+    };
+    Some(vec![
+        thing.get::<Sprite>()?.image.clone().untyped(),
+        thing.get::<AudioPlayer>()?.0.clone().untyped(),
+        font.clone().untyped(),
+        thing.get::<WorldAssetRoot>()?.0.clone().untyped(),
+        thing.get::<Prop>()?.model.clone().untyped(),
+    ])
+}
+
 /// Runs something with the part of ours that stands in the place of `SunDisk`.
 fn with_sun(app: &mut App, thing: Entity, run: impl FnOnce(&ReflectComponent, EntityWorldMut)) {
     let registry = app.world().resource::<AppTypeRegistry>().clone();
