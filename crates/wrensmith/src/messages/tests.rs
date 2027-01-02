@@ -24,6 +24,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, p
 use super::{Board, FileManager, Message, Offer, Topic, card_in, show, withdraw, words};
 use crate::MainWindow;
 use crate::language::Text;
+use crate::layouts::ask_to_delete;
 use crate::menus::Menus;
 use crate::theme::{InterfaceSize, Look, look, set_look};
 use crate::window::questions::READABLE;
@@ -397,6 +398,31 @@ fn a_click_for_something_else_presses_no_button_of_a_message(cx: &mut TestAppCon
     cx.executor().advance_clock(READABLE);
     press(cx);
     assert_eq!(acted.get(), 1);
+}
+
+/// In a small window the card would cover the buttons of the dialog.
+#[gpui_kit::test]
+fn a_message_waits_until_the_dialog_is_gone(cx: &mut TestAppContext) {
+    let window = open(cx);
+    cx.update(|cx| show(message(Topic::Settings, Text::new("menu.view.light")), cx));
+    assert!(has("close-message", window, cx), "there before the dialog");
+    cx.update_window(window, |_, window, cx| {
+        ask_to_delete("Mine", window, cx, |_, _| {});
+    })
+    .unwrap();
+    settle(cx);
+    assert!(!has("close-message", window, cx));
+    cx.update(|cx| show(message(Topic::Start, Text::new("menu.view.dark")), cx));
+    settle(cx);
+    assert!(!has("close-message", window, cx), "a new one waits too");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("escape", cx);
+    })
+    .unwrap();
+    settle(cx);
+    assert!(has("close-message", window, cx));
+    assert_eq!(open_topics(cx).len(), 2, "nothing got lost");
 }
 
 /// The next message comes at the moment when the one before it closes.

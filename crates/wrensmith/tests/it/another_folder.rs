@@ -19,6 +19,16 @@ use crate::scenes::{HUT, act_with, activate, choose, draws, open_and_trust, prep
 
 const AWAY: &str = "The folder of this project is not there now";
 
+/// Waits until the tree and the inspector say that they wait for the folder, or do not say it any more.
+fn wait_panels(count: usize, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    wait_so("the words of both panels", cx, |cx| {
+        let words = words(window, cx);
+        let says = |it: &&String| it.contains("Wrensmith can look into the folder again");
+        words.iter().filter(says).count() == count
+            && !words.iter().any(|it| it.contains("No scene is open"))
+    });
+}
+
 /// Returns the scenes that an engine was asked for, one after the other.
 fn asked(desk: &Desk) -> Vec<String> {
     let text = fs::read_to_string(desk.path("programs/scenes")).unwrap_or_default();
@@ -91,8 +101,12 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     // Whoever closes the question keeps a window in which nothing runs, and it says why.
     press(window, "escape", cx);
     wait_so("the window", cx, |cx| !asks(window, cx));
+    show("scene", window, cx);
+    wait_panels(2, window, cx);
     show("game", window, cx);
     wait_words("Another folder is in the place of this project now", cx);
+    wait_panels(2, window, cx);
+    show("scenes", window, cx);
     activate(window, cx);
     for _ in 0..20 {
         step(cx);
@@ -151,9 +165,14 @@ fn a_folder_that_is_away_asks_nothing_and_goes_on_when_it_is_back(cx: &mut TestA
     rename(&folder, &away);
     activate(window, cx);
     wait_words(AWAY, cx);
+    // The app has this scene, so what is in it stays there to read.
+    show("scene", window, cx);
+    wait_words("Hut", cx);
+    wait_panels(0, window, cx);
     // The list still has the scene for a moment, or not any more. A tab opens it in both cases.
     show("scene:assets/second.bsn", window, cx);
     wait_words("Is its disk connected? The scene opens", cx);
+    wait_panels(2, window, cx);
     assert!(!asks(window, cx));
     assert!(starts(&desk)[0].is_running());
     assert_eq!(asked(&desk), ["assets/island.bsn"]);
@@ -162,6 +181,7 @@ fn a_folder_that_is_away_asks_nothing_and_goes_on_when_it_is_back(cx: &mut TestA
     wait_so("the end of the words", cx, |cx| {
         !words(window, cx).iter().any(|it| it.contains(AWAY))
     });
+    wait_panels(0, window, cx);
     assert!(!asks(window, cx));
     assert_eq!(starts(&desk).len(), 1);
 }

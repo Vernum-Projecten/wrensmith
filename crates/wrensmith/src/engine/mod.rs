@@ -309,6 +309,11 @@ impl Engine {
         self.front.as_ref().filter(|_| self.is_seen)
     }
 
+    /// Whether a scene has a tab that was in front once.
+    pub(crate) fn has_tabs(&self) -> bool {
+        !self.tabs.is_empty()
+    }
+
     /// Returns the way to the engine, for questions about what is in the view.
     pub(crate) fn link(&self) -> Option<Arc<Link>> {
         match &self.stage {

@@ -86,7 +86,9 @@ struct SceneTree {
     /// Why the last change did not work, or what came out of it in another way.
     says: Option<SharedString>,
     reading: Option<Task<()>>,
-    _changes: [Subscription; 7],
+    /// Whether the scenes of the tabs wait for the folder.
+    waits: bool,
+    _changes: [Subscription; 8],
 }
 
 impl SceneTree {
@@ -122,6 +124,7 @@ impl SceneTree {
                             this.tree.focus_handle(cx).focus(window, cx);
                         }
                     }),
+                    cx.observe(project, |this, _, cx| this.look_at_the_folder(cx)),
                     cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                     cx.subscribe_in(&engine, window, |this, _, wants: &Wants, window, cx| {
                         match wants {
@@ -167,13 +170,22 @@ impl SceneTree {
                 drop: None,
                 says: None,
                 reading: None,
+                waits: false,
             };
         this.look(window, cx);
         this
     }
 
+    fn look_at_the_folder(&mut self, cx: &mut Context<Self>) {
+        let waits = self.project.read(cx).has_scenes_to_come(cx);
+        if std::mem::replace(&mut self.waits, waits) != waits {
+            cx.notify();
+        }
+    }
+
     /// Takes over what is new about the scene in front and about what is chosen.
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_at_the_folder(cx);
         let engine = self.engine.read(cx);
         let scenes = self.scenes.read(cx);
         let revision = |scene: &PathInProject| match scenes.get(scene) {
@@ -484,9 +496,12 @@ impl Render for SceneTree {
             .bg(cx.theme().sidebar)
             .key_context(KEY_CONTEXT);
         if self.scene.is_none() {
-            return panel
-                .p_3()
-                .child(muted("no-scene", Text::new("scene_tree.no_scene"), cx));
+            let words = if self.waits {
+                Text::new("scene_tree.waits_for_folder")
+            } else {
+                Text::new("scene_tree.no_scene")
+            };
+            return panel.p_3().child(muted("no-scene", words, cx));
         }
         let rows = tree(&self.tree, {
             let this = this.clone();

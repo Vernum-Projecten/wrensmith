@@ -38,7 +38,6 @@ use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed, until_done
 use crate::engine::when_all_went;
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::messages;
 use crate::pieces::{mark, text};
 use crate::process;
 use crate::project::Project;
@@ -453,13 +452,11 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
             })
     });
     question.update(cx, |question, _| question.dialog = Some(dialog));
-    messages::wait_for_the_question(Some(window.window_handle().window_id()), cx);
 }
 
 fn is_over(cx: &mut App) {
     if cx.has_global::<Open>() {
         cx.remove_global::<Open>();
-        messages::wait_for_the_question(None, cx);
     }
 }
 

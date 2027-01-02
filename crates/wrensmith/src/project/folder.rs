@@ -9,7 +9,7 @@
 //! is only away asks nothing. A build and a game end then too, because another one can come in its
 //! place, and the engine waits.
 
-use gpui_kit::{AsyncApp, Context, Entity, Subscription, Task, WeakEntity, Window};
+use gpui_kit::{App, AsyncApp, Context, Entity, Subscription, Task, WeakEntity, Window};
 use wrensmith_project::trust::TrustEnded;
 
 use super::build::{AtWork, Why as NotStarted};
@@ -88,6 +88,12 @@ impl Project {
     /// Returns why nothing of the folder can start now, when it can come back by itself.
     pub(crate) const fn gone(&self) -> Option<TrustEnded> {
         self.follows.gone
+    }
+
+    /// Whether a scene has a tab here and waits until the app may look into the folder again. A panel that has no scene says
+    /// so then, because "No scene is open" is not true.
+    pub(crate) fn has_scenes_to_come(&self, cx: &App) -> bool {
+        (self.gone().is_some() || self.trusted().is_none()) && self.engine.read(cx).has_tabs()
     }
 
     /// Looks at the folder now, and from now on for the answer that the person gave last.

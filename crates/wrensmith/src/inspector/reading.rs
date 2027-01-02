@@ -47,6 +47,7 @@ struct Answer {
 impl Inspector {
     /// Looks at what is selected, and asks when that is new or has changed.
     pub(super) fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_at_the_folder(cx);
         let engine = self.project.read(cx).engine().read(cx);
         let scenes = engine.scenes().read(cx);
         self.turns
@@ -95,6 +96,13 @@ impl Inspector {
                 None => this.show_nothing(Shows::NothingSelected, cx),
             }));
         }));
+    }
+
+    pub(super) fn look_at_the_folder(&mut self, cx: &mut Context<Self>) {
+        let waits = self.project.read(cx).has_scenes_to_come(cx);
+        if std::mem::replace(&mut self.waits, waits) != waits {
+            cx.notify();
+        }
     }
 
     fn show_nothing(&mut self, shows: Shows, cx: &mut Context<Self>) {
