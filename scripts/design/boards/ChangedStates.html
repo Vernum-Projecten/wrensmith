@@ -10,141 +10,107 @@
 				<div style="padding-bottom: 7px; color: #a8a8a8">The changes do not touch each other</div>
 				<div style="width: 720px; box-sizing: border-box; border: 1px solid #2e2e2e; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #3a4a3c"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#fbbf24"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
-							<part name="compare"/>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<icon name="keep-both" size="16" color="currentColor"/>Keep both</button>
+							<part name="compare"/>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #a8a8a8">Both changed the same thing: Keep both… opens the window to choose</div>
+				<div style="padding-bottom: 7px; color: #a8a8a8">Both changed the same thing: Compare… comes first, and there you choose</div>
 				<div style="width: 720px; box-sizing: border-box; border: 1px solid #2e2e2e; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #3a4a3c"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#fbbf24"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
 							<a href="CompareChoose.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a>
-							<a href="CompareChoose.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M8 4v6a4 4 0 004 4 4 4 0 004-4V4M12 14v6M9 17l3 3 3-3"/></svg>Keep both…</a>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
 								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #a8a8a8">The smallest window</div>
+				<div style="padding-bottom: 7px; color: #a8a8a8">A tight window has only Compare…, and its window has the rest</div>
 				<div style="width: 430px; box-sizing: border-box; border: 1px solid #2e2e2e; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #3a4a3c"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#fbbf24"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
-							<part name="compare"/>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
-								<icon name="keep-both" size="16" color="currentColor"/>Keep both</button>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
-								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
-								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
+							<part name="compare"/></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #a8a8a8">The smallest window with text at 200%, and the list of its second button</div>
+				<div style="padding-bottom: 7px; color: #a8a8a8">The smallest window with text at 200%</div>
 				<div style="display: flex; gap: 20px; align-items: flex-start">
-					<div style="width: 330px; box-sizing: border-box; border: 1px solid #2e2e2e; border-radius: 6px; overflow: hidden">
+					<div style="width: 440px; box-sizing: border-box; border: 1px solid #2e2e2e; border-radius: 6px; overflow: hidden">
 						<div style="height: 14px; background: #3a4a3c"></div>
 						<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #241d0a; border-top: 1px solid #6b5313; font-size: 26px; line-height: 35px">
-							<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px"><icon name="warning" size="35" color="#fbbf24"/><span>island.bsn changed</span></span>
+							<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px"><icon name="warning" size="35" color="#fbbf24"/><span>Another program changed island.bsn too.</span></span>
 							<span style="display: flex; flex-wrap: wrap; gap: 6px">
 								<button type="button" style="min-height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">
-									<icon name="compare" size="28" color="currentColor"/>Compare…</button>
-								<button type="button" aria-haspopup="menu" aria-expanded="true" style="min-height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; font-size: inherit">Choose
-									<icon name="down" size="24" color="currentColor"/></button></span></div></div>
-					<div role="menu" aria-label="Choose" style="width: 330px; box-sizing: border-box; padding: 5px; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717">
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: #1d3a63; color: #f5f5f5; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="keep-both" size="26" color="currentColor"/>Keep both</button>
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="turn" size="26" color="currentColor"/>Use the file</button>
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="save-over" size="26" color="currentColor"/>Save over the file</button></div></div></div></div>
+									<icon name="compare" size="28" color="currentColor"/>Compare…</button></span></div></div></div></div></div>
 		<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 12px 40px; display: flex; flex-direction: column; gap: 10px; background: #e8e8e8; color: #171717; font-size: 13px; line-height: 17px">
 			<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Light</h2>
 			<div style="">
 				<div style="padding-bottom: 7px; color: #525252">The changes do not touch each other</div>
 				<div style="width: 720px; box-sizing: border-box; border: 1px solid #d4d4d4; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #b9cdb6"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#92400e"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
-							<a href="CompareFile.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<icon name="keep-both" size="16" color="currentColor"/>Keep both</button>
+							<a href="CompareFile.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #525252">Both changed the same thing: Keep both… opens the window to choose</div>
+				<div style="padding-bottom: 7px; color: #525252">Both changed the same thing: Compare… comes first, and there you choose</div>
 				<div style="width: 720px; box-sizing: border-box; border: 1px solid #d4d4d4; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #b9cdb6"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#92400e"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
 							<a href="CompareChoose.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a>
-							<a href="CompareChoose.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M8 4v6a4 4 0 004 4 4 4 0 004-4V4M12 14v6M9 17l3 3 3-3"/></svg>Keep both…</a>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
 							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
 								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #525252">The smallest window</div>
+				<div style="padding-bottom: 7px; color: #525252">A tight window has only Compare…, and its window has the rest</div>
 				<div style="width: 430px; box-sizing: border-box; border: 1px solid #d4d4d4; border-radius: 6px; overflow: hidden">
 					<div style="height: 14px; background: #b9cdb6"></div>
-					<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
+					<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 13px; line-height: 18px">
 						<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
 							<icon name="warning" size="18" color="#92400e"/>
-							<span>Another program changed the file of island.bsn, and you have work in it that is not saved.</span></span>
+							<span>Another program changed island.bsn too.</span></span>
 						<span style="display: flex; flex-wrap: wrap; gap: 6px">
 							<a href="CompareFile.dc.html" style="box-sizing: border-box; text-decoration: none; min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<icon name="keep-both" size="16" color="currentColor"/>Keep both</button>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<icon name="turn" size="16" color="currentColor"/>Use the file</button>
-							<button type="button" style="min-height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-								<icon name="save-over" size="16" color="currentColor"/>Save over the file</button></span></div></div></div>
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="box-sizing: border-box; text-decoration: none; flex: none"><path d="M12 4v16M4 6h5v12H4zM15 6h5v12h-5z"/></svg>Compare…</a></span></div></div></div>
 			<div style="">
-				<div style="padding-bottom: 7px; color: #525252">The smallest window with text at 200%, and the list of its second button</div>
+				<div style="padding-bottom: 7px; color: #525252">The smallest window with text at 200%</div>
 				<div style="display: flex; gap: 20px; align-items: flex-start">
-					<div style="width: 330px; box-sizing: border-box; border: 1px solid #d4d4d4; border-radius: 6px; overflow: hidden">
+					<div style="width: 440px; box-sizing: border-box; border: 1px solid #d4d4d4; border-radius: 6px; overflow: hidden">
 						<div style="height: 14px; background: #b9cdb6"></div>
 						<div role="status" style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px; background: #fef6dc; border-top: 1px solid #d9a514; font-size: 26px; line-height: 35px">
-							<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px"><icon name="warning" size="35" color="#92400e"/><span>island.bsn changed</span></span>
+							<span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px"><icon name="warning" size="35" color="#92400e"/><span>Another program changed island.bsn too.</span></span>
 							<span style="display: flex; flex-wrap: wrap; gap: 6px">
 								<button type="button" style="min-height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">
-									<icon name="compare" size="28" color="currentColor"/>Compare…</button>
-								<button type="button" aria-haspopup="menu" aria-expanded="true" style="min-height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px 0 10px; border: 1px solid #d4d4d4; border-radius: 5px; background: #f0f0f0; color: #171717; white-space: nowrap; font-size: inherit">Choose
-									<icon name="down" size="24" color="currentColor"/></button></span></div></div>
-					<div role="menu" aria-label="Choose" style="width: 330px; box-sizing: border-box; padding: 5px; border: 1px solid #c4c4c4; border-radius: 9px; background: #ffffff">
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: #d2e2fa; color: #171717; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="keep-both" size="26" color="currentColor"/>Keep both</button>
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="turn" size="26" color="currentColor"/>Use the file</button>
-						<button type="button" role="menuitem" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; font-size: 26px; line-height: 34px">
-							<icon name="save-over" size="26" color="currentColor"/>Save over the file</button></div></div></div></div></div></div>
+									<icon name="compare" size="28" color="currentColor"/>Compare…</button></span></div></div></div></div></div></div></div>
 </x-dc>
 <part name="script-3"/>

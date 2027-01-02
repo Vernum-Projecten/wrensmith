@@ -786,21 +786,21 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 
 ### Changed elsewhere
 
-Another program changed the file of a scene, and you have work in it that is not saved. A bar over the bottom of the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
+Another program changed the file of a scene, and you have work in it that is not saved. A bar over the bottom of the view asks what should stay, and you can go on working until you choose. "Keep both" comes first and joins the two in one step, and Undo takes that back. When something has to be chosen, "Compare…" comes first, and "Keep both" stands only in its window. A tight window has only "Compare…", and its window has the rest. Undo also brings your work back after "Use the file". Requirements: SAV-4.
 
 ![Changed elsewhere screen: a bar over the bottom of the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
 
-![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, the smallest window, and large text with one button and a list](changed-elsewhere-states.jpg)
+![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, a tight window with only one button, and large text](changed-elsewhere-states.jpg)
 
 ### Compare your work with the file
 
-"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. "Keep both" waits until everything is chosen. Requirements: SAV-4.
+"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. A line under a number marks what differs from before. "Keep both" waits until everything is chosen. In a small window "Cancel" goes, because the x does the same, and both sides of a choice stay beside each other. Requirements: SAV-4.
 
 ![Compare screen: your changes beside the changes in the file, which do not touch each other](compare.jpg)
 
 ![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
 
-![The same window when it is narrow, and in the smallest window, where the middle scrolls](compare-states.jpg)
+![The same window when it is narrow, and the smallest window with text at 200%, where the whole first choice is in sight](compare-states.jpg)
 
 ### A scene whose file is gone
 

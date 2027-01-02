@@ -213,7 +213,8 @@ Save, Undo and Redo are in the menus, in the bar at the top, and on their usual 
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
 fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
+writes the scene. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight window the bar has only "Compare…", and its window has the
+rest. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
 
