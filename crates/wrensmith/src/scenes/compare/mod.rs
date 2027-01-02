@@ -10,12 +10,13 @@ mod window;
 mod words;
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Subscription, Task};
-use wrensmith_desk::DeskError;
+use wrensmith_desk::{Ask, DeskError};
 use wrensmith_link::message::{
-    ChangedBy, ChosenSide, CompareWithFile, ComparedScene, FoundClash, KeepBoth, PathInProject,
-    Refusal, SceneFile, SceneState, UnixMillis,
+    AnswerFileChange, ChangedBy, ChosenSide, CompareWithFile, ComparedScene, FileAnswer,
+    FoundClash, KeepBoth, PathInProject, Refusal, SceneFile, SceneState, UnixMillis,
 };
 
 pub(super) use self::window::show;
@@ -43,11 +44,18 @@ pub(super) struct Comparing {
     /// The window is open, so the bar opens no second one.
     is_open: bool,
     asks: Option<Task<()>>,
+    /// Waits for a pause of the person, and then compares this moment.
+    waits: Option<(Moment, Task<()>)>,
+    /// The person wants both while the comparison is an old one. The next one decides whether that goes.
+    keeps_next: bool,
     keeps: Option<Task<()>>,
     _changes: Subscription,
 }
 
-/// "Keep both" did not go through, because the scene or the file is another one by now.
+/// How long the person does nothing before their scene is compared again.
+const PAUSE: Duration = Duration::from_millis(600);
+
+/// What the person chose did not go through, because the scene or the file is another one by now.
 pub(super) struct LookAgain;
 
 impl EventEmitter<LookAgain> for Comparing {}
@@ -68,6 +76,8 @@ impl Comparing {
             is_again: false,
             is_open: false,
             asks: None,
+            waits: None,
+            keeps_next: false,
             keeps: None,
         }
     }
@@ -83,7 +93,7 @@ impl Comparing {
     }
 
     pub(super) const fn is_keeping(&self) -> bool {
-        self.keeps.is_some()
+        self.keeps.is_some() || self.keeps_next
     }
 
     /// Whether both changed something in another way, also when the person chose already.
@@ -107,22 +117,41 @@ impl Comparing {
     }
 
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let Some(state) = self.state(cx) else {
+        let Some(now) = self.now(cx) else {
+            self.waits = None;
             if self.of.take().is_some() || self.asks.take().is_some() {
-                (self.found, self.keeps, self.is_again) = (None, None, false);
+                (self.found, self.is_again, self.keeps_next) = (None, false, false);
                 self.chosen.clear();
                 cx.notify();
             }
             return;
         };
-        let now = Moment {
+        // One question at a time. Its answer looks again.
+        if self.of == Some(now) || self.asks.is_some() || self.keeps.is_some() {
+            return;
+        }
+        // Behind a closed window nobody waits for it, and a large scene takes a while.
+        if self.found.is_none() || self.is_open || self.keeps_next {
+            self.ask(now, cx);
+        } else if self.waits.as_ref().is_none_or(|(of, _)| *of != now) {
+            let waits = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(PAUSE).await;
+                // Fails when the tab closed in the meantime.
+                drop(this.update(cx, |this, cx| {
+                    if this.asks.is_none() && this.keeps.is_none() && this.now(cx) == Some(now) {
+                        this.ask(now, cx);
+                    }
+                }));
+            });
+            self.waits = Some((now, waits));
+        }
+    }
+
+    fn now(&self, cx: &App) -> Option<Moment> {
+        self.state(cx).map(|state| Moment {
             revision: state.revision,
             saved_at: state.saved_at,
-        };
-        // One question at a time. Its answer looks again.
-        if self.of != Some(now) && self.asks.is_none() && self.keeps.is_none() {
-            self.ask(now, cx);
-        }
+        })
     }
 
     fn ask(&mut self, now: Moment, cx: &mut Context<Self>) {
@@ -156,6 +185,15 @@ impl Comparing {
         let chosen = clashes.filter_map(|clash| Some(choice(clash, clash.chosen?)));
         self.chosen = chosen.collect();
         cx.notify();
+        if self.keeps_next && self.now(cx) == Some(of) {
+            self.keeps_next = false;
+            if self.left_to_choose() == 0 {
+                self.keep(cx);
+            } else {
+                // There is something to choose now.
+                cx.emit(LookAgain);
+            }
+        }
         self.follow(cx);
     }
 
@@ -183,22 +221,59 @@ impl Comparing {
         let Some(found) = &self.found else {
             return;
         };
+        if !self.is_open && self.of != self.now(cx) {
+            self.keeps_next = true;
+            cx.notify();
+            return self.follow(cx);
+        }
         let question = KeepBoth {
             scene: self.scene.clone(),
             moment: found.moment.clone(),
             chosen: self.chosen.clone(),
         };
+        self.decide(question, |_, _| (), cx);
+    }
+
+    /// Takes the file, or keeps the scene and saves it. It counts only for what the person saw here.
+    fn answer(&mut self, answer: FileAnswer, cx: &mut Context<Self>) {
+        let question = AnswerFileChange {
+            scene: self.scene.clone(),
+            answer,
+            seen: self.found.as_ref().map(|found| found.moment.clone()),
+        };
+        let then = |this: &mut Self, cx: &mut Context<Self>| {
+            let scene = this.scene.clone();
+            this.scenes
+                .update(cx, |scenes, cx| scenes.save_shown(&scene, cx));
+        };
+        match answer {
+            FileAnswer::KeepScene => self.decide(question, then, cx),
+            _ => self.decide(question, |_, _| (), cx),
+        }
+    }
+
+    fn decide<Q: Ask>(
+        &mut self,
+        question: Q,
+        then: fn(&mut Self, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) where
+        Q::Answer: Send + 'static,
+    {
         let Some(answer) = self.scenes.read(cx).ask(question) else {
             return;
         };
         self.is_again = false;
         self.keeps = Some(cx.spawn(async move |this, cx| {
-            let kept = answer.answer().await;
+            let decided = answer.answer().await;
             // Fails when the tab closed in the meantime.
             drop(this.update(cx, |this, cx| {
                 this.keeps = None;
-                match kept {
-                    Ok(_) => messages::withdraw(Topic::NotChanged, cx),
+                match decided {
+                    Ok(_) => {
+                        messages::withdraw(Topic::NotChanged, cx);
+                        then(this, cx);
+                    }
                     Err(DeskError::Refused(Refusal::CompareAgain)) => {
                         (this.of, this.is_again) = (None, true);
                         cx.emit(LookAgain);

@@ -105,6 +105,15 @@ pub struct ComparedScene {
     pub brings_back: bool,
 }
 
+/// What tells a thing from others with the same name. It is empty when there are none.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ToldApart {
+    /// The names of what it is in, as far up as it takes, such as `Farm › Barn`.
+    pub inside: Option<SceneText>,
+    /// Its number among those that are in the same, counted from 1.
+    pub number: Option<u32>,
+}
+
 /// A thing that one of the two changed.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct FoundDifference {
@@ -112,6 +121,11 @@ pub struct FoundDifference {
     pub thing: Option<ThingNumber>,
     /// What it is called there.
     pub name: Option<SceneText>,
+    /// What tells it from others with that name.
+    pub apart: ToldApart,
+    /// The thing that it is in, or itself, when the other one deleted that. The [`FoundClash`] about that thing decides
+    /// about this change too.
+    pub goes_with: Option<ThingNumber>,
     /// What happened to it.
     pub what: WhatChanged,
 }
@@ -150,6 +164,8 @@ pub struct FoundClash {
     pub thing: ThingNumber,
     /// What it is called.
     pub name: Option<SceneText>,
+    /// What tells it from others with that name.
+    pub apart: ToldApart,
     /// What both changed about it.
     pub topic: ChangedTopic,
     /// What it was.
@@ -161,6 +177,9 @@ pub struct FoundClash {
     /// What the thing may be called in the file, when it is gone there and a new one like it came. When the scene counts,
     /// both are there.
     pub renamed_to: Option<SceneText>,
+    /// The one with a name that no value can find, because another thing has it, while a new value of the other one
+    /// points to this one.
+    pub not_found_with: Option<ChangedBy>,
     /// Which of the two was chosen.
     pub chosen: Option<ChangedBy>,
     /// Tells these contents from others.

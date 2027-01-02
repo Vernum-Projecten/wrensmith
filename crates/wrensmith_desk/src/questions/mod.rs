@@ -15,6 +15,7 @@ mod sky;
 mod words;
 
 pub(crate) use circles::Circles;
+pub(crate) use compare::moment;
 #[cfg(test)]
 pub(crate) use edits::travel;
 pub(crate) use words::refused;

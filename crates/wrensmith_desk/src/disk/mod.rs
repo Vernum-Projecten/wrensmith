@@ -29,6 +29,7 @@ use crate::ask::Reply;
 use crate::bell::Bell;
 use crate::closing::{NotWritten, Writes};
 use crate::open::{Opened, Scenes};
+use crate::questions::moment;
 use crate::read::{describe, explain_mistake, refuse_folder, too_large};
 use crate::room::Room;
 use keep::Keeper;
@@ -395,6 +396,16 @@ impl Room {
         now: Look,
     ) -> Result<SceneEdited, Refusal> {
         let done = self.edit(&question.scene, |opened| {
+            if let Some(seen) = &question.seen {
+                let is_it = match &now {
+                    Look::Same => true,
+                    Look::Changed(text) => moment(opened, text) == *seen,
+                    _ => false,
+                };
+                if !is_it {
+                    return Err(Refusal::CompareAgain);
+                }
+            }
             let taken = match (question.answer, now) {
                 (_, Look::Same) => Ok(Done::default()),
                 (FileAnswer::TakeFile, Look::Changed(text)) => opened

@@ -22,7 +22,7 @@ pub use command::{
 };
 pub use compare::{
     ChangedBy, ChangedTopic, ChosenSide, CompareWithFile, ComparedMoment, ComparedScene,
-    FoundChange, FoundClash, FoundDifference, KeepBoth, WhatChanged,
+    FoundChange, FoundClash, FoundDifference, KeepBoth, ToldApart, WhatChanged,
 };
 pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, ReadTree, RelatedInfo,

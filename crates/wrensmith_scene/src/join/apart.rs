@@ -81,7 +81,7 @@ impl<'v, 'a> Apart<'v, 'a> {
         let owners = std::iter::successors(self.version.owner(row), |row| self.version.owner(*row));
         let names = owners.take(*steps).map(|row| {
             let name = self.version.name(row);
-            name.unwrap_or_else(|| "…".to_owned())
+            name.unwrap_or_else(nameless)
         });
         let mut names: Vec<String> = names.collect();
         names.reverse();
@@ -94,16 +94,21 @@ impl<'v, 'a> Apart<'v, 'a> {
     }
 
     /// Returns the name with all of that in one text.
-    pub(super) fn whole(&self, row: Row) -> Option<String> {
-        let name = self.version.name(row)?;
+    pub(super) fn whole(&self, row: Row) -> String {
+        let name = self.version.name(row).unwrap_or_else(nameless);
         let inside = self
             .inside(row)
             .map_or_default(|inside| format!("{inside} › "));
         let number = self
             .number(row)
             .map_or_default(|number| format!(" ({number})"));
-        Some(format!("{inside}{name}{number}"))
+        format!("{inside}{name}{number}")
     }
+}
+
+/// Stands for a thing without a name.
+fn nameless() -> String {
+    "…".to_owned()
 }
 
 fn hash(what: &impl Hash) -> u64 {

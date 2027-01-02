@@ -115,7 +115,7 @@ fn texts_of(
             .map(|version| version.name(row).map(Foreign::from)),
         Topic::Place => all.each_ref().map(|version| {
             let owner = version.owner(row)?;
-            version.whole(owner).map(Foreign::from)
+            Some(Foreign::from(version.whole(owner)))
         }),
         Topic::Order => versions.each_ref().map(|version| {
             let list = version.lists.get(version.spot(row)?)?;

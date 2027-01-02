@@ -708,7 +708,12 @@ impl OpenScenes {
 
     fn answer(&self, scene: &PathInProject, answer: FileAnswer, cx: &Context<Self>) {
         let scene = scene.clone();
-        self.change(AnswerFileChange { scene, answer }, cx);
+        let question = AnswerFileChange {
+            scene,
+            answer,
+            seen: None,
+        };
+        self.change(question, cx);
     }
 
     /// Asks the desk something, or nothing while no project is open. Hold the answer until it is there, because

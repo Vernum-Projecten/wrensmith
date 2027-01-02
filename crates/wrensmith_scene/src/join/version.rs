@@ -128,6 +128,12 @@ impl<'a> Version<'a> {
         name_in(parts.find(|part| matches!(part.kind, Kind::Name))?)
     }
 
+    /// Whether a value can point to the thing, because it is the first one with its name.
+    pub(super) fn can_be_found(&self, row: Row) -> bool {
+        let name = self.short_name(row);
+        name.is_some_and(|name| self.names.get(&name) == Some(&row))
+    }
+
     /// Returns what a person calls the thing.
     pub(super) fn name(&self, row: Row) -> Option<String> {
         self.parts(row).iter().rev().find_map(name_in)

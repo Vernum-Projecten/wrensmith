@@ -48,10 +48,12 @@ use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
 use crate::scenes::unseen::Unseen;
+pub(crate) use colour_field::piece as colour_piece;
 pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+pub(crate) use texts::colour_in_file;
 use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {

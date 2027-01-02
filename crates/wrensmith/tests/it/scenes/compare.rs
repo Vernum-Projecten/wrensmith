@@ -16,35 +16,43 @@ fn scene(hut: u8, tower: u8) -> String {
     format!("#Hut\nvillage::Size({hut})\n--\n#Tower\nvillage::Size({tower})\n")
 }
 
-/// Opens a scene in which the person made the hut 2 large, and returns its file. Another program has made this of it.
-fn both_changed(file: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
-    let (desk, folder) = prepare(&["herd.bsn"]);
-    let path = folder.join("assets/herd.bsn");
-    fs::write(&path, scene(1, 1)).unwrap();
-    let mut open = OpenScene::from_file(&scene(1, 1)).unwrap();
-    let hut = *open.document().all_things().first().unwrap();
-    let edit = Edit::SetValue {
-        things: vec![hut],
-        part: "village::Size".to_owned(),
-        field: "0".parse().unwrap(),
-        value: "2".to_owned(),
-    };
-    open.run(&Command::new(Author::Person, vec![edit])).unwrap();
-    let game = ProjectRoot::open(&folder).unwrap();
-    let place = game.resolve("assets/herd.bsn").unwrap();
-    let own = identity(&game).map(|project| InProject {
-        project,
-        path: "assets/herd.bsn".to_owned(),
-    });
-    let name = SceneName::new(place.absolute().display().to_string(), own);
-    let kept = Recovery::folder(&desk.folders().unwrap());
-    Recovery::of(&open, &name).save(&kept).unwrap();
-
+/// Opens scenes in which the person made the hut 2 large, and returns the folder with them.
+fn with_work(names: &[&str], cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder) = prepare(names);
+    for name in names {
+        let path = format!("assets/{name}");
+        fs::write(folder.join(&path), scene(1, 1)).unwrap();
+        let mut open = OpenScene::from_file(&scene(1, 1)).unwrap();
+        let hut = *open.document().all_things().first().unwrap();
+        let edit = Edit::SetValue {
+            things: vec![hut],
+            part: "village::Size".to_owned(),
+            field: "0".parse().unwrap(),
+            value: "2".to_owned(),
+        };
+        open.run(&Command::new(Author::Person, vec![edit])).unwrap();
+        let game = ProjectRoot::open(&folder).unwrap();
+        let place = game.resolve(&path).unwrap();
+        let own = identity(&game).map(|project| InProject { project, path });
+        let name = SceneName::new(place.absolute().display().to_string(), own);
+        let kept = Recovery::folder(&desk.folders().unwrap());
+        Recovery::of(&open, &name).save(&kept).unwrap();
+    }
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
-    wait_words("herd.bsn, Not saved yet", cx);
-    choose("herd.bsn, Not saved yet", window, cx);
-    wait_for("the picture", cx, draws("herd.bsn"));
+    for name in names {
+        let row = format!("{name}, Not saved yet");
+        wait_words(&row, cx);
+        choose(&row, window, cx);
+        wait_for("the picture", cx, draws(name));
+    }
+    (desk, folder.join("assets"), window)
+}
+
+/// The same with one scene, of which another program has made this. Returns its file.
+fn both_changed(file: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, assets, window) = with_work(&["herd.bsn"], cx);
+    let path = assets.join("herd.bsn");
     fs::write(&path, file).unwrap();
     wait_id("file-changed", cx);
     (desk, path, window)
@@ -184,4 +192,45 @@ fn a_choice_goes_when_what_it_was_about_changes(cx: &mut TestAppContext) {
         look(window, cx, |window| window.try_find("compare").is_some()),
         Some(false)
     );
+}
+
+/// Each tab has its own comparison, and the choice in one is none in the other.
+#[gpui_kit::test]
+fn two_scenes_have_their_own_comparison(cx: &mut TestAppContext) {
+    let (_desk, assets, window) = with_work(&["herd.bsn", "island.bsn"], cx);
+    fs::write(assets.join("herd.bsn"), scene(5, 1)).unwrap();
+    fs::write(assets.join("island.bsn"), scene(6, 1)).unwrap();
+    wait_id("file-changed", cx);
+    click("compare-file", cx);
+    wait_words("In the file, 6", cx);
+    click("yours", cx);
+    wait_until_on("keep-both", window, cx);
+    click("keep-both", cx);
+    wait_until_gone("file-changed", cx);
+
+    choose("herd.bsn, Not saved yet", window, cx);
+    wait_id("file-changed", cx);
+    click("compare-file", cx);
+    wait_words("In the file, 5", cx);
+    wait_words("1 left to choose", cx);
+    click("use-the-file", cx);
+    wait_until_gone("file-changed", cx);
+    assert_eq!(
+        fs::read_to_string(assets.join("island.bsn")).unwrap(),
+        scene(6, 1)
+    );
+}
+
+#[gpui_kit::test]
+fn a_project_closes_while_the_window_is_open(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(5, 1), cx);
+    click("compare-file", cx);
+    wait_words("1 left to choose", cx);
+    let mut visual = VisualTestContext::from_window(window, cx);
+    assert!(!visual.simulate_close(), "it asks about the unsaved work");
+    click("close-without-saving", cx);
+    wait_so("the start screen", cx, |cx| {
+        !is_there("project", cx) && !is_there("compare", cx)
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), scene(5, 1));
 }

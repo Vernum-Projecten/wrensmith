@@ -225,6 +225,120 @@ Children [
     assert_eq!(named(&scene, "Sun"), sun, "a thing stays the same one");
 }
 
+/// What one changed inside something that the other one deleted goes with it, so it never stands below what fits.
+#[test]
+fn a_change_inside_a_deleted_thing_belongs_to_its_question() {
+    let delete = |scene: &mut OpenScene| remove(scene, "Barn");
+    let work = |scene: &mut OpenScene| {
+        set(scene, "Door", "Size", "0", "5");
+        set(scene, "Sun", "Light", "power", "9");
+        set(scene, "Rock", "Size", "0", "7");
+        put_into(scene, "Rock", "Barn");
+        let place = Place::LastIn(Holder::Thing {
+            thing: named(scene, "Barn"),
+            relationship: "Children".to_owned(),
+        });
+        let things = "#Lamp\nSize(1)\n".to_owned();
+        run(scene, vec![Edit::Add { place, things }]);
+    };
+    for by in [Side::Yours, Side::File] {
+        let (scene, file) = match by {
+            Side::Yours => both(work, delete),
+            Side::File => both(delete, work),
+        };
+        let compared = scene.compare(&file, &Choices::new()).unwrap();
+        let [clash] = &compared.clashes[..] else {
+            panic!("{compared:?}");
+        };
+        let (worked, deleted) = match by {
+            Side::Yours => (&compared.yours, &compared.file),
+            Side::File => (&compared.file, &compared.yours),
+        };
+        let all = worked
+            .iter()
+            .partition::<Vec<_>, _>(|it| it.goes_with.is_some());
+        let [goes, stays] = [all.0, all.1].map(|all| {
+            assert!(
+                all.iter()
+                    .all(|it| it.goes_with.is_none_or(|with| with == clash.thing))
+            );
+            said(&all.into_iter().cloned().collect::<Vec<_>>())
+        });
+        let mut goes = goes;
+        goes.sort();
+        assert_eq!(
+            goes,
+            [
+                "Door: Size.0 1 -> 5",
+                "Lamp Added",
+                "Rock: Place nothing -> Barn"
+            ]
+        );
+        assert_eq!(stays, ["Sun: Light.power 3 -> 9", "Rock: Size.0 4 -> 7"]);
+        assert_eq!(deleted[0].goes_with, Some(clash.thing));
+    }
+}
+
+#[test]
+fn things_with_the_same_name_are_told_apart() {
+    const ROCK: &str = "bevy_ecs::name::Name(\"Rock\") Size(1)";
+    let yard = |name: &str| {
+        format!("#{name}\nChildren [\n    #Barn\n    Children [\n        {ROCK}\n    ]\n]\n--\n")
+    };
+    let first = format!("{}{}{ROCK}\n--\n{ROCK}\n", yard("Left"), yard("Right"));
+    let mut scene = OpenScene::from_file(&first).unwrap();
+    for thing in scene.document().all_things() {
+        let name = scene.document().thing(thing).unwrap().name();
+        if name.is_some_and(|name| name.raw() == "Rock") {
+            let value = "Marked(1)".to_owned();
+            let edit = Edit::AddPart {
+                things: vec![thing],
+                part: value,
+            };
+            run(&mut scene, vec![edit]);
+        }
+    }
+    let compared = scene.compare(&first, &Choices::new()).unwrap();
+    let apart = compared.yours.iter().map(|it| {
+        let inside = it.apart.inside.as_ref().map(|inside| inside.raw().clone());
+        (inside, it.apart.number)
+    });
+    let inside = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        apart.collect::<Vec<_>>(),
+        [
+            (inside("Left › Barn"), None),
+            (inside("Right › Barn"), None),
+            (None, Some(1)),
+            (None, Some(2)),
+        ]
+    );
+}
+
+#[test]
+fn a_question_says_when_a_name_cannot_be_found() {
+    let first = "#Door\nLooks { to: #Hill }\n--\n#Hill\nSize(1)\n--\nSize(2)\n";
+    let mut scene = OpenScene::from_file(first).unwrap();
+    let nameless = scene.document().all_things()[2];
+    let name = Some("Door".to_owned());
+    run(
+        &mut scene,
+        vec![Edit::Rename {
+            thing: nameless,
+            name,
+        }],
+    );
+    let file = first
+        .replace("to: #Hill", "to: #Gate")
+        .replace("Size(2)", "#Gate\nSize(2)");
+    let compared = scene.compare(&file, &Choices::new()).unwrap();
+    let [clash] = &compared.clashes[..] else {
+        panic!("{compared:?}");
+    };
+    assert_eq!(clash.topic, Topic::Name);
+    assert_eq!(clash.not_found_with, Some(Side::Yours));
+}
+
 /// Two edits of one position would give a place that nobody chose.
 #[test]
 fn the_same_value_needs_a_choice() {

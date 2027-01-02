@@ -231,7 +231,10 @@ is no scene any more has the last button too.
 
 "Compare…" opens a window that names what you changed and what changed in the file. When both changed the same thing in
 another way, you choose for each one which counts, and "Keep both" waits for that. A line stands below each number that is
-not what it was. Nothing is written to the file before you save. Where the view has little room, the line has only "Compare…", and
+not what it was. A question about a thing that one of the two deleted also names what the other one changed in it, because that goes too. Two
+values that differ never look the same, and things with the same name have what they are in beside it.
+Nothing is written to the file before you save. Every button counts only for what the window showed: when the scene or the file
+changed since, it asks once more. Where the view has little room, the line has only "Compare…", and
 its window has the other buttons. In the smallest window with large text the whole first choice is in sight, and how many
 are left stays in its place while the choices scroll.
 

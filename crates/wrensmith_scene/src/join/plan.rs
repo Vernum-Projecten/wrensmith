@@ -168,8 +168,9 @@ impl<'a> Planner<'_, 'a> {
         let mut sides = [Side::Yours, Side::File].into_iter();
         sides.find(|side| {
             let version = self.version(*side);
-            let has_no_name = version.has(row) && version.short_name(row).is_none();
-            has_no_name && self.pointed_anew(other(*side)).contains(&row)
+            version.has(row)
+                && !version.can_be_found(row)
+                && self.pointed_anew(other(*side)).contains(&row)
         })
     }
 

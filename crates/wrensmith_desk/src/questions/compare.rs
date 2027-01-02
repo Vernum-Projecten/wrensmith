@@ -6,7 +6,7 @@
 use wrensmith_link::message::{
     ChangedBy, ChangedTopic, ChosenSide, CompareWithFile, ComparedMoment, ComparedScene,
     FoundChange, FoundClash, FoundDifference, KeepBoth, Refusal, SceneEdited, SceneFile, SceneText,
-    StepNumber, ThingNumber, WhatChanged,
+    StepNumber, ThingNumber, ToldApart, WhatChanged,
 };
 use wrensmith_project::Foreign;
 use wrensmith_scene::file::{Fingerprint, Look};
@@ -30,7 +30,7 @@ fn text_of(now: Look) -> Result<String, Refusal> {
     }
 }
 
-fn moment(opened: &Opened, text: &str) -> ComparedMoment {
+pub(crate) fn moment(opened: &Opened, text: &str) -> ComparedMoment {
     ComparedMoment {
         revision: opened.scene.revision(),
         file: Fingerprint::of(text.as_bytes()).to_string(),
@@ -118,15 +118,14 @@ fn say(found: Comparison, moment: ComparedMoment) -> ComparedScene {
     let clashes = found.clashes.into_iter().map(|clash| FoundClash {
         thing: ThingNumber(clash.thing.number()),
         name: text(clash.name),
+        apart: told_apart(clash.apart),
         topic: topic(clash.topic),
         was: text(clash.was),
         yours: text(clash.yours),
         file: text(clash.file),
         renamed_to: text(clash.renamed_to),
-        chosen: clash.chosen.map(|side| match side {
-            Side::Yours => ChangedBy::Yours,
-            Side::File => ChangedBy::File,
-        }),
+        not_found_with: clash.not_found_with.map(by),
+        chosen: clash.chosen.map(by),
         seen: clash.seen,
     });
     ComparedScene {
@@ -138,10 +137,26 @@ fn say(found: Comparison, moment: ComparedMoment) -> ComparedScene {
     }
 }
 
+const fn by(side: Side) -> ChangedBy {
+    match side {
+        Side::Yours => ChangedBy::Yours,
+        Side::File => ChangedBy::File,
+    }
+}
+
+fn told_apart(apart: wrensmith_scene::ToldApart) -> ToldApart {
+    ToldApart {
+        inside: text(apart.inside),
+        number: apart.number.and_then(|number| u32::try_from(number).ok()),
+    }
+}
+
 fn difference(found: Difference) -> FoundDifference {
     FoundDifference {
         thing: found.thing.map(|thing| ThingNumber(thing.number())),
         name: text(found.name),
+        apart: told_apart(found.apart),
+        goes_with: found.goes_with.map(|thing| ThingNumber(thing.number())),
         what: match found.kind {
             DifferenceKind::Added => WhatChanged::Added,
             DifferenceKind::Deleted => WhatChanged::Deleted,

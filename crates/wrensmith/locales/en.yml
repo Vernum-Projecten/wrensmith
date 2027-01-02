@@ -1963,8 +1963,8 @@ scene:
   # The window that shows what the scene and its file have that differs.
   compare:
     title: "What changed in %{name}"
-    # Why "Keep both" is off for a moment.
-    looks: "Wrensmith compares the scene with its file."
+    # Before the first answer.
+    looks: "Wrensmith compares the scene with its file…"
     cannot: "Wrensmith cannot compare the scene with its file. You can still use the file, or save over it."
     nothing_written: "Nothing is written to the file until you choose here, or save."
     choose: "Both changed the same things. Choose for each one which counts."
@@ -1985,11 +1985,8 @@ scene:
       yesterday: "In the file, yesterday at %{time}"
       on: "In the file, %{day}"
     nothing: "Only space or comments changed"
-    # Names of things. %{more} is a number.
-    names:
-      two: "%{one} and %{two}"
-      three: "%{one}, %{two} and %{three}"
-      more: "%{one}, %{two}, %{three} and %{more} more"
+    # Stands behind three names, such as "Oak 1, Oak 2, Oak 3 and 5 more".
+    more: "%{more} more"
     # What happened to one thing or to several. %{names} is such a list.
     moved:
       one: "%{names} moved"
@@ -2011,6 +2008,9 @@ scene:
       one: "%{names}: %{what} changed"
       other: "%{names}: %{what} changed"
     no_name: "Something without a name"
+    # Tells two things with the same name apart. %{inside} is a way such as "Farm › Barn", and %{number} counts from 1.
+    in_what: "%{name} in %{inside}"
+    numbered: "%{name} (%{number})"
     # A thing and what both changed about it, such as "Kestrel 41, Position".
     about: "%{name}, %{topic}"
     name: "Name"
@@ -2021,6 +2021,12 @@ scene:
     side: "%{whose}, %{value}"
     is_deleted: "Deleted"
     is_changed: "Changed"
+    # It is still there, and only something in it changed.
+    stays: "Still there"
+    # %{what} is one or more kinds of value, such as "Scale, Position".
+    these_changed: "%{what} changed"
+    # What goes with a thing when the other one counts. %{what} is a sentence such as "Door moved".
+    also: "Also %{what}"
     # What is different about a thing that the other one deleted, such as "Scale is 1.5 now".
     is_now: "%{what} is %{value} now"
     left_out: "Not set"
@@ -2029,6 +2035,9 @@ scene:
     first: "the first one"
     behind: "behind %{name}"
     renamed_to: "In the file it may be %{name} now. When yours counts, both are there."
+    # The name of a thing is the question, and only a name of its own can be found.
+    not_found_with_yours: "A new value in the file points to this one. With your name it finds nothing."
+    not_found_with_file: "A new value of yours points to this one. With the name in the file it finds nothing."
     chosen: "Chosen"
     choose_one: "Choose one"
     left:

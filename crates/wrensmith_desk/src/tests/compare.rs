@@ -4,8 +4,8 @@
 //! Comparing a scene with a file that another program changed, and keeping both (SAV-4).
 
 use wrensmith_link::message::{
-    ChangedBy, ChosenSide, CompareWithFile, ComparedScene, KeepBoth, Refusal, SaveScene, SceneEdit,
-    SceneFile, ThingNumber, Undo, WhatChanged,
+    AnswerFileChange, ChangedBy, ChosenSide, CompareWithFile, ComparedScene, FileAnswer, KeepBoth,
+    Refusal, SaveScene, SceneEdit, SceneFile, ThingNumber, Undo, WhatChanged,
 };
 
 use super::{App, Outcome, Place, scene};
@@ -124,6 +124,17 @@ fn a_person_chooses_first_when_both_changed_the_same() -> Outcome {
 fn both_are_kept_only_as_the_person_saw_them() -> Outcome {
     let place = Place::with(&hut(1, 1))?;
     let app = both_changed(&place, &hut(1, 5))?;
+    let found = compare(&app, Vec::new())?;
+    place.write(hut(1, 6))?;
+    for answer in [FileAnswer::TakeFile, FileAnswer::KeepScene] {
+        let answer = AnswerFileChange {
+            scene: scene(),
+            answer,
+            seen: Some(found.moment.clone()),
+        };
+        assert_eq!(app.ask(answer).map(drop), AGAIN, "nobody saw this one");
+    }
+    assert_eq!(app.text(), hut(2, 1));
     let found = compare(&app, Vec::new())?;
     size_door(&app, "3")?;
     assert_eq!(keep(&app, &found, Vec::new()), AGAIN);

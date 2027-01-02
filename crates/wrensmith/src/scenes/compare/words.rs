@@ -7,20 +7,24 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::time::SystemTime;
 
-use gpui_kit::{App, SharedString};
+use gpui_kit::component::Colorize;
+use gpui_kit::{App, Hsla, SharedString};
 use wrensmith_link::message::{
-    ChangedBy, ChangedTopic, ComparedScene, FoundChange, FoundClash, FoundDifference, SceneText,
+    ChangedBy, ChangedTopic, ComparedScene, FoundClash, FoundDifference, SceneText, ToldApart,
     UnixMillis, WhatChanged,
 };
 use wrensmith_project::Foreign;
 
 use crate::bevy_names as names;
 use crate::inspector;
-use crate::language::Text;
+use crate::language::{Text, all_of};
 use crate::moments::{self, Words};
 
 /// The most letters of a value. A longer one is cut off.
 const LONGEST: usize = 80;
+
+/// How many letters stand before the first one that differs.
+const BEFORE: usize = 20;
 
 /// How many changes of one thing a line names.
 const MOST_NAMES: usize = 3;
@@ -76,19 +80,36 @@ pub(super) struct Other {
 
 /// Returns what one of the two changed that no question is about.
 pub(super) fn others(found: &ComparedScene, by: ChangedBy) -> Vec<Other> {
-    let all = match by {
+    let all = changed_by(found, by).iter();
+    let all = all.filter(|it| it.goes_with.is_none());
+    all.filter_map(|it| other(found, it)).collect()
+}
+
+/// Says what else one of the two changed that goes when the other one counts, for a thing that the other one deleted.
+pub(super) fn also(found: &ComparedScene, clash: &FoundClash, by: ChangedBy) -> Vec<SharedString> {
+    if clash.topic != ChangedTopic::Exists {
+        return Vec::new();
+    }
+    let all = changed_by(found, by).iter();
+    let all = all.filter(|it| it.goes_with == Some(clash.thing) && it.thing != it.goes_with);
+    let all: Vec<Other> = all.filter_map(|it| other(found, it)).collect();
+    let also = Text::new("scene.compare.also");
+    let all = lines(&all).into_iter();
+    all.map(|(_, what)| also.with(&[("what", &what)])).collect()
+}
+
+fn changed_by(found: &ComparedScene, by: ChangedBy) -> &[FoundDifference] {
+    match by {
         ChangedBy::Yours => &found.yours,
         ChangedBy::File => &found.file,
-    };
-    all.iter().filter_map(|it| other(found, it)).collect()
+    }
 }
 
 fn other(found: &ComparedScene, it: &FoundDifference) -> Option<Other> {
     let is_asked = |topic: &ChangedTopic| {
         found.clashes.iter().any(|clash| {
             let is_order = clash.topic == ChangedTopic::Order && *topic == ChangedTopic::Place;
-            let is_it = clash.topic == *topic || clash.topic == ChangedTopic::Exists || is_order;
-            is_it && Some(clash.thing) == it.thing
+            (clash.topic == *topic || is_order) && Some(clash.thing) == it.thing
         })
     };
     let (kind, about) = match &it.what {
@@ -99,30 +120,38 @@ fn other(found: &ComparedScene, it: &FoundDifference) -> Option<Other> {
                 return None;
             }
             let kind = Kind::of(&topics);
-            let says = kind == Kind::Changed && topics.len() <= MOST_NAMES;
-            let about = says.then(|| topics.into_iter().filter_map(topic).collect::<Vec<_>>());
-            let about = about.filter(|about| !about.is_empty());
-            (kind, about.map(|about| about.join(", ")))
+            let about = (kind == Kind::Changed)
+                .then(|| all_topics(&topics))
+                .flatten();
+            (kind, about)
         }
-        _ if is_asked(&ChangedTopic::Exists) => return None,
         WhatChanged::Added => (Kind::Added, None),
         WhatChanged::Deleted => (Kind::Deleted, None),
         _ => (Kind::Changed, None),
     };
-    let name = name(it.name.as_ref());
+    let name = called(it.name.as_ref(), &it.apart);
     Some(Other { name, kind, about })
+}
+
+/// Names some topics, where they are few enough to read.
+fn all_topics(topics: &[&ChangedTopic]) -> Option<String> {
+    let names = topics.iter().filter_map(|it| topic(it));
+    let names: Vec<SharedString> = names.collect();
+    (1..=MOST_NAMES)
+        .contains(&names.len())
+        .then(|| names.join(", "))
 }
 
 /// Says these changes, with those that are alike in one line, because nobody reads a thousand names.
 pub(super) fn lines(changes: &[Other]) -> Vec<(Kind, SharedString)> {
-    let mut alike: BTreeMap<_, Vec<&SharedString>> = BTreeMap::new();
+    let mut alike: BTreeMap<_, Vec<SharedString>> = BTreeMap::new();
     for change in changes {
         let names = alike.entry((change.kind, &change.about)).or_default();
-        names.push(&change.name);
+        names.push(change.name.clone());
     }
     let lines = alike.into_iter().map(|((kind, about), names)| {
         let count = u64::try_from(names.len()).unwrap_or(u64::MAX);
-        let all = all_of(&names);
+        let all = first_of(names);
         let words = match about {
             Some(about) => {
                 let about = SharedString::from(about.clone());
@@ -137,26 +166,14 @@ pub(super) fn lines(changes: &[Other]) -> Vec<(Kind, SharedString)> {
 }
 
 /// Names the first three, and says how many more there are.
-fn all_of(names: &[&SharedString]) -> SharedString {
-    match names {
-        [] => SharedString::default(),
-        [one] => (*one).clone(),
-        [one, two] => Text::new("scene.compare.names.two").with(&[("one", one), ("two", two)]),
-        [one, two, three] => {
-            let words = Text::new("scene.compare.names.three");
-            words.with(&[("one", one), ("two", two), ("three", three)])
-        }
-        [one, two, three, more @ ..] => {
-            let more = more.len().to_string();
-            let words = Text::new("scene.compare.names.more");
-            words.with(&[
-                ("one", one),
-                ("two", two),
-                ("three", three),
-                ("more", &more),
-            ])
-        }
+fn first_of(mut names: Vec<SharedString>) -> SharedString {
+    let more = names.len().saturating_sub(MOST_NAMES);
+    if more > 0 {
+        names.truncate(MOST_NAMES);
+        let more = more.to_string();
+        names.push(Text::new("scene.compare.more").with(&[("more", &more)]));
     }
+    all_of(&names)
 }
 
 pub(super) fn name(name: Option<&SceneText>) -> SharedString {
@@ -164,6 +181,22 @@ pub(super) fn name(name: Option<&SceneText>) -> SharedString {
         Some(name) => foreign(name.as_str()),
         None => Text::new("scene.compare.no_name").into(),
     }
+}
+
+/// Names a thing, with what tells it from others with that name.
+pub(super) fn called(of: Option<&SceneText>, apart: &ToldApart) -> SharedString {
+    let mut called = name(of);
+    if let Some(inside) = &apart.inside {
+        let inside = foreign(inside.as_str());
+        let words = Text::new("scene.compare.in_what");
+        called = words.with(&[("name", &called), ("inside", &inside)]);
+    }
+    if let Some(number) = apart.number {
+        let number = number.to_string();
+        let words = Text::new("scene.compare.numbered");
+        called = words.with(&[("name", &called), ("number", &number)]);
+    }
+    called
 }
 
 fn foreign(text: &str) -> SharedString {
@@ -198,55 +231,129 @@ pub(super) fn topic(topic: &ChangedTopic) -> Option<SharedString> {
     })
 }
 
-/// Returns what stands in one of the two, for a question.
-pub(super) fn side(found: &ComparedScene, clash: &FoundClash, by: ChangedBy) -> SharedString {
-    let (text, changes) = match by {
-        ChangedBy::Yours => (&clash.yours, &found.yours),
-        ChangedBy::File => (&clash.file, &found.file),
+/// What one of the two has, for a question.
+#[derive(Debug, Default)]
+pub(super) struct Side {
+    pub(super) words: SharedString,
+    pub(super) colour: Option<Hsla>,
+    /// The numbers that are not what they were.
+    pub(super) differs: Vec<Range<usize>>,
+}
+
+/// What a question is about, before and now.
+#[derive(Debug)]
+pub(super) struct Values {
+    pub(super) was: Option<SharedString>,
+    pub(super) yours: Side,
+    pub(super) file: Side,
+}
+
+/// Returns what both have. Two different values never look the same.
+pub(super) fn values(found: &ComparedScene, clash: &FoundClash) -> Values {
+    let texts = [&clash.was, &clash.yours, &clash.file];
+    let sides = |words: [SharedString; 2]| {
+        words.map(|words| Side {
+            words,
+            ..Side::default()
+        })
     };
-    if clash.topic != ChangedTopic::Exists {
-        return shown(&clash.topic, text.as_ref());
+    match &clash.topic {
+        ChangedTopic::Exists => {
+            let both = [ChangedBy::Yours, ChangedBy::File];
+            let [yours, file] = sides(both.map(|by| of_the_thing(found, clash, by)));
+            return Values {
+                was: None,
+                yours,
+                file,
+            };
+        }
+        ChangedTopic::Part { .. } | ChangedTopic::Value { .. } => {}
+        topic => {
+            let [was, yours, file] = texts.map(|text| in_the_scene(topic, text.as_ref()));
+            let [yours, file] = sides([yours, file]);
+            return Values {
+                was: Some(was),
+                yours,
+                file,
+            };
+        }
     }
-    let change = changes.iter().find(|it| it.thing == Some(clash.thing));
+    let is_scale =
+        matches!(&clash.topic, ChangedTopic::Value { field, .. } if field.as_str() == "scale");
+    let plain = texts.map(|text| text.as_ref().map(|text| plain(text.as_str())));
+    let ways: [&dyn Fn(&str) -> Option<String>; 2] =
+        [&|text| for_person(text, is_scale), &|text| {
+            exactly(text).or_else(|| is_short(text).then(|| text.to_owned()))
+        }];
+    let shown = ways.iter().enumerate().find_map(|(at, way)| {
+        let all = plain.each_ref().map(|text| match text {
+            Some(text) => way(text).map(Some),
+            None => Some(None),
+        });
+        let [Some(was), Some(yours), Some(file)] = all else {
+            return None;
+        };
+        (yours != file).then_some((at == 0, [was, yours, file]))
+    });
+    let (is_for_person, shown) = shown.unwrap_or_else(|| (false, where_they_differ(&plain)));
+    let is_known = is_for_person || plain.iter().flatten().all(|text| exactly(text).is_some());
+    let was = shown.first().cloned().flatten();
+    let mut all = shown.into_iter().zip(&plain).map(|(shown, plain)| {
+        let plain = plain.as_deref().filter(|_| is_for_person);
+        Side {
+            differs: is_known
+                .then(|| differs(was.as_deref()?, shown.as_deref()?))
+                .flatten()
+                .unwrap_or_default(),
+            colour: plain.and_then(inspector::colour_in_file),
+            words: shown.map_or_else(
+                || Text::new("scene.compare.left_out").into(),
+                |text| foreign(&text),
+            ),
+        }
+    });
+    Values {
+        was: all.next().map(|was| was.words),
+        yours: all.next().unwrap_or_default(),
+        file: all.next().unwrap_or_default(),
+    }
+}
+
+/// Returns what happened to a thing that one of the two deleted.
+fn of_the_thing(found: &ComparedScene, clash: &FoundClash, by: ChangedBy) -> SharedString {
+    let mut all = changed_by(found, by).iter();
+    // What only came into it is another change of the same thing.
+    let change = all.find(|it| it.thing == Some(clash.thing));
     let changes = match change.map(|it| &it.what) {
         Some(WhatChanged::Deleted) => return Text::new("scene.compare.is_deleted").into(),
         Some(WhatChanged::Changed { changes }) => &changes[..],
         // Something in it changed, or only a comment.
-        _ => &[],
+        _ => return Text::new("scene.compare.stays").into(),
     };
-    match changes {
-        [
-            FoundChange {
-                topic: what, now, ..
-            },
-        ] => match topic(what) {
-            Some(about) => {
-                let now = shown(what, now.as_ref());
-                Text::new("scene.compare.is_now").with(&[("what", &about), ("value", &now)])
-            }
-            None => Text::new("scene.compare.is_changed").into(),
-        },
-        _ => Text::new("scene.compare.is_changed").into(),
+    if let [change] = changes
+        && let Some(about) = topic(&change.topic)
+    {
+        let now = now(&change.topic, change.now.as_ref());
+        let words = Text::new("scene.compare.is_now");
+        return words.with(&[("what", &about), ("value", &now)]);
+    }
+    let topics: Vec<_> = changes.iter().map(|change| &change.topic).collect();
+    match all_topics(&topics) {
+        Some(what) => {
+            let what = foreign(&what);
+            Text::new("scene.compare.these_changed").with(&[("what", &what)])
+        }
+        None => Text::new("scene.compare.is_changed").into(),
     }
 }
 
-/// Returns where the numbers stand that are not what they were. Nothing when they are no numbers, or not as many.
-pub(super) fn differs(clash: &FoundClash, by: ChangedBy) -> Vec<Range<usize>> {
-    let now = match by {
-        ChangedBy::Yours => &clash.yours,
-        ChangedBy::File => &clash.file,
-    };
-    let says = |text: &Option<SceneText>| {
-        let text = text.as_ref()?;
-        numbers(text.as_str().trim())?;
-        Some(shown(&clash.topic, Some(text)))
-    };
-    let (Some(was), Some(now)) = (says(&clash.was), says(now)) else {
-        return Vec::new();
-    };
+/// Returns where the numbers stand that are not what they were. Nothing when they are not as many.
+fn differs(was: &str, now: &str) -> Option<Vec<Range<usize>>> {
+    let is_number = |text: &str| text.starts_with(|it: char| it.is_ascii_digit() || it == '-');
     let (was, now) = (was.split(", "), now.split(", "));
-    if was.clone().count() != now.clone().count() {
-        return Vec::new();
+    let is_same_count = was.clone().count() == now.clone().count();
+    if !is_same_count || !now.clone().all(is_number) {
+        return None;
     }
     let mut at = 0_usize;
     let places = was.zip(now).filter_map(|(was, now)| {
@@ -254,66 +361,106 @@ pub(super) fn differs(clash: &FoundClash, by: ChangedBy) -> Vec<Range<usize>> {
         at = range.end.saturating_add(2);
         (was != now).then_some(range)
     });
-    places.collect()
+    Some(places.collect())
 }
 
-/// Says what was there before, where that helps to choose.
-pub(super) fn before(clash: &FoundClash) -> Option<SharedString> {
-    if clash.topic == ChangedTopic::Exists {
-        return None;
-    }
-    let was = shown(&clash.topic, clash.was.as_ref());
-    Some(Text::new("scene.compare.was").with(&[("value", &was)]))
+/// Says what there is now of a change that is no question.
+fn now(topic: &ChangedTopic, text: Option<&SceneText>) -> SharedString {
+    let (ChangedTopic::Part { .. } | ChangedTopic::Value { .. }, Some(text)) = (topic, text) else {
+        return in_the_scene(topic, text);
+    };
+    let is_scale = matches!(topic, ChangedTopic::Value { field, .. } if field.as_str() == "scale");
+    let text = plain(text.as_str());
+    foreign(&for_person(&text, is_scale).unwrap_or_else(|| cut(&text, 0)))
 }
 
-fn shown(topic: &ChangedTopic, text: Option<&SceneText>) -> SharedString {
+/// Says a place, an order or a name.
+fn in_the_scene(topic: &ChangedTopic, text: Option<&SceneText>) -> SharedString {
+    let with = |words: Text, text| words.with(&[("name", &name(Some(text)))]);
     match (topic, text) {
         (ChangedTopic::Place, None) => Text::new("scene.compare.at_the_top").into(),
-        (ChangedTopic::Place, Some(text)) => {
-            Text::new("scene.compare.inside").with(&[("name", &name(Some(text)))])
-        }
+        (ChangedTopic::Place, Some(text)) => with(Text::new("scene.compare.inside"), text),
         (ChangedTopic::Order, None) => Text::new("scene.compare.first").into(),
-        (ChangedTopic::Order, Some(text)) => {
-            Text::new("scene.compare.behind").with(&[("name", &name(Some(text)))])
-        }
+        (ChangedTopic::Order, Some(text)) => with(Text::new("scene.compare.behind"), text),
         (_, None) => Text::new("scene.compare.left_out").into(),
-        (ChangedTopic::Value { field, .. }, Some(text)) if field.as_str() == "scale" => {
-            let scale = value(text.as_str());
-            let mut sides = scale.split(", ");
-            let first = sides.next().unwrap_or_default().to_owned();
-            // The same size in every direction is one number for a person.
-            foreign(if sides.all(|side| side == first) {
-                &first
-            } else {
-                &scale
-            })
-        }
-        (_, Some(text)) => foreign(&value(text.as_str())),
+        (_, Some(text)) => foreign(text.as_str()),
     }
 }
 
-/// Writes a value of a file as a person reads it: `Vec3 { x: 1.5, y: 2, z: 0 }` is "1.5, 2, 0".
-fn value(text: &str) -> String {
-    let plain = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if let Some((kind, numbers)) = numbers(&plain) {
-        if let ("Quat", &[x, y, z, w]) = (kind, &numbers[..]) {
-            let degrees = inspector::degrees_for_person([x, y, z, w]);
-            return degrees.map(|angle| format!("{angle}°")).join(", ");
-        }
-        let numbers = numbers.iter().map(|number| {
-            // No more digits than somebody compares.
-            let rounded = format!("{number:.4}");
-            rounded
-                .trim_end_matches('0')
-                .trim_end_matches('.')
-                .to_owned()
-        });
-        return numbers.collect::<Vec<_>>().join(", ");
+/// Returns a text with one space in the place of each gap.
+fn plain(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn is_short(text: &str) -> bool {
+    text.chars().count() <= LONGEST
+}
+
+/// Cuts out a piece that begins at this letter.
+fn cut(text: &str, from: usize) -> String {
+    let piece: String = text.chars().skip(from).take(LONGEST).collect();
+    let before = if from > 0 { "…" } else { "" };
+    let has_more = text.chars().count() > from.saturating_add(LONGEST);
+    format!("{before}{piece}{}", if has_more { "…" } else { "" })
+}
+
+/// Cuts out the place where the two begin to differ.
+fn where_they_differ(texts: &[Option<String>; 3]) -> [Option<String>; 3] {
+    let [_, yours, file] = texts
+        .each_ref()
+        .map(|text| text.as_deref().unwrap_or_default());
+    let same = yours
+        .chars()
+        .zip(file.chars())
+        .take_while(|(one, two)| one == two);
+    let from = match same.count() {
+        few if few < LONGEST.saturating_sub(BEFORE) => 0,
+        many => many.saturating_sub(BEFORE),
+    };
+    texts
+        .each_ref()
+        .map(|text| text.as_ref().map(|text| cut(text, from)))
+}
+
+/// Writes the numbers of a value with all their digits.
+fn exactly(text: &str) -> Option<String> {
+    let (_, numbers) = numbers(text)?;
+    Some(
+        numbers
+            .iter()
+            .map(f64::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
+}
+
+/// Writes a value of a file as a person reads it: `Vec3 { x: 1.5, y: 2, z: 0 }` is "1.5, 2, 0", and a colour is its code.
+/// Returns nothing for one that is too long to read.
+fn for_person(text: &str, is_scale: bool) -> Option<String> {
+    if let Some(colour) = inspector::colour_in_file(text) {
+        return Some(colour.to_hex());
     }
-    if plain.chars().count() <= LONGEST {
-        return plain;
+    let Some((kind, numbers)) = numbers(text) else {
+        return is_short(text).then(|| text.to_owned());
+    };
+    if let ("Quat", &[x, y, z, w]) = (kind, &numbers[..]) {
+        let degrees = inspector::degrees_for_person([x, y, z, w]);
+        return Some(degrees.map(|angle| format!("{angle}°")).join(", "));
     }
-    plain.chars().take(LONGEST).chain(['…']).collect()
+    let numbers = numbers.iter().map(|number| {
+        // No more digits than somebody compares.
+        let rounded = format!("{number:.4}");
+        rounded
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_owned()
+    });
+    let mut numbers: Vec<String> = numbers.collect();
+    // The same size in every direction is one number for a person.
+    if is_scale && numbers.windows(2).all(|two| two.first() == two.last()) {
+        numbers.truncate(1);
+    }
+    Some(numbers.join(", "))
 }
 
 /// Reads the numbers of a value that has nothing else, such as the ones of a place or of a size.
@@ -349,5 +496,84 @@ pub(super) fn file(saved_at: Option<UnixMillis>, cx: &App) -> SharedString {
             Text::new("scene.compare.file_at.yesterday").with(&[("time", &time)])
         }
         Words::Day(day) => Text::new("scene.compare.file_at.on").with(&[("day", &day)]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wrensmith_link::message::ThingNumber;
+
+    use super::*;
+
+    /// Returns what a person sees of two values.
+    fn seen(was: &str, yours: &str, file: &str) -> Values {
+        let clash = FoundClash {
+            thing: ThingNumber(1),
+            name: None,
+            apart: ToldApart::default(),
+            topic: ChangedTopic::Value {
+                part: "Light".into(),
+                field: "value".into(),
+            },
+            was: Some(was.into()),
+            yours: Some(yours.into()),
+            file: Some(file.into()),
+            renamed_to: None,
+            not_found_with: None,
+            chosen: None,
+            seen: 0,
+        };
+        let found = ComparedScene {
+            moment: wrensmith_link::message::ComparedMoment {
+                revision: 0,
+                file: String::new(),
+            },
+            yours: Vec::new(),
+            file: Vec::new(),
+            clashes: Vec::new(),
+            brings_back: false,
+        };
+        values(&found, &clash)
+    }
+
+    fn colour(blue: f32) -> String {
+        format!(
+            "bevy_color::color::Color::Srgba(bevy_color::srgba::Srgba {{ red: 1.0, green: 0.5, blue: {blue:?}, \
+             alpha: 1.0 }})"
+        )
+    }
+
+    #[test]
+    fn a_colour_is_its_code_with_a_piece_of_it() {
+        let values = seen(&colour(0.), &colour(0.2), &colour(0.4));
+        assert_eq!(
+            (&*values.yours.words, &*values.file.words),
+            ("#FF8033", "#FF7F66")
+        );
+        assert!(values.yours.colour.is_some() && values.yours.colour != values.file.colour);
+        // The codes are the same, and the colours are not.
+        let values = seen(&colour(0.), &colour(0.2), &colour(0.20001));
+        assert!(values.yours.words.contains("blue: 0.2,"), "{values:?}");
+        assert!(values.file.words.contains("blue: 0.20001,"), "{values:?}");
+    }
+
+    #[test]
+    fn two_values_never_look_the_same() {
+        let long = |end: &str| format!("\"{}{end}\"", "a".repeat(200));
+        let values = seen(&long(""), &long("b"), &long("c"));
+        assert!(values.yours.words.starts_with('…') && values.yours.words.ends_with("ab\""));
+        assert!(values.file.words.ends_with("ac\""), "{values:?}");
+
+        let point = |x: &str| format!("Vec2 {{ x: {x}, y: 2.0 }}");
+        let values = seen(&point("0.0"), &point("0.00001"), &point("0.00002"));
+        assert_eq!(
+            (&*values.yours.words, &*values.file.words),
+            ("0.00001, 2", "0.00002, 2")
+        );
+        let values = seen(&point("1.0"), &point("1.5"), &point("3.0"));
+        assert_eq!(
+            (&*values.yours.words, &*values.yours.differs),
+            ("1.5, 2", &[0..3][..])
+        );
     }
 }

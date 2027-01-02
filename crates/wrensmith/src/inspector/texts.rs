@@ -331,6 +331,35 @@ pub(super) fn colour_for_person(kind: &str, numbers: &[f64]) -> Option<Hsla> {
     })
 }
 
+/// Returns the colour that a value in a scene file is, where [`colour_for_person`] knows its kind.
+pub(crate) fn colour_in_file(text: &str) -> Option<Hsla> {
+    let mut value = read_value(text, Limits::default()).ok()?;
+    loop {
+        let ValueKind::Type { path, fields } = value.kind else {
+            return None;
+        };
+        match fields {
+            // `Color::Srgba(Srgba { … })`
+            Fields::Listed { mut values, .. } if values.len() == 1 => value = values.pop()?.value,
+            Fields::Named { values, .. } => {
+                let path = path.type_path();
+                let kind = path.rsplit("::").next()?;
+                let names = match kind {
+                    "Hsla" => ["hue", "saturation", "lightness", "alpha"],
+                    _ => ["red", "green", "blue", "alpha"],
+                };
+                let numbers = names.map(|name| {
+                    let named = values.iter().rfind(|value| value.name == name)?;
+                    named.value.text.parse::<f64>().ok()
+                });
+                let numbers = numbers.into_iter().collect::<Option<Vec<f64>>>()?;
+                return colour_for_person(kind, &numbers);
+            }
+            _ => return None,
+        }
+    }
+}
+
 /// Returns a colour as a scene file writes it.
 pub(super) fn colour_for_file(colour: Hsla) -> String {
     let Rgba { r, g, b, a } = colour.into();

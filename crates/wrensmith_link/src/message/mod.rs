@@ -58,7 +58,8 @@ pub use scene::{
     ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor, SceneBytes, SceneChanges,
     SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, SceneText, ShowScene, StepInfo,
     StepNumber, Steps, ThingAt, ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber,
-    ThingParts, ThingPlace, Things, Undo, UngroupThings, UnixMillis, ValueInside, WhatChanged,
+    ThingParts, ThingPlace, Things, ToldApart, Undo, UngroupThings, UnixMillis, ValueInside,
+    WhatChanged,
 };
 pub use text::{Text, TextTooLong};
 pub use values::{

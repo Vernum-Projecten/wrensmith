@@ -4,7 +4,6 @@
 //! The window "What changed in island.bsn".
 
 use std::cell::Cell;
-use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -21,10 +20,11 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, StyledText, Subscription, UnderlineStyle, Window, div,
     rems,
 };
-use wrensmith_link::message::{ChangedBy, ComparedScene, FoundClash, PathInProject};
+use wrensmith_link::message::{ChangedBy, ComparedScene, FileAnswer, FoundClash};
 
+use super::Comparing;
 use super::words::{self, Kind};
-use super::{Comparing, OpenScenes};
+use crate::inspector::colour_piece;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, card, heading, is_tight, mark, muted, text};
@@ -59,7 +59,11 @@ pub(in crate::scenes) fn show(
     if comparing.read(cx).is_open {
         return;
     }
-    comparing.update(cx, |comparing, _| comparing.is_open = true);
+    comparing.update(cx, |comparing, cx| {
+        comparing.is_open = true;
+        // The person waits for it now.
+        comparing.follow(cx);
+    });
     let shown = cx.new(|cx| Shown {
         _changes: cx.observe_in(
             comparing,
@@ -138,7 +142,12 @@ impl Render for Shown {
                     .collect()
             }
             None => {
-                vec![text("no-comparison", Text::new("scene.compare.cannot")).into_any_element()]
+                let words = if comparing.has_failed() {
+                    Text::new("scene.compare.cannot")
+                } else {
+                    Text::new("scene.compare.looks")
+                };
+                vec![text("no-comparison", words).into_any_element()]
             }
         };
         let news = if comparing.is_again {
@@ -299,8 +308,9 @@ fn row(at: usize, (kind, words): (Kind, SharedString), cx: &App) -> Div {
         .child(text(("change", at), words).flex_1())
 }
 
-/// Shows a value with a line below the numbers that are not what they were. Where nothing can be told apart, all of it is strong.
-fn marked(value: SharedString, differs: Vec<Range<usize>>, cx: &App) -> Div {
+/// Shows a value, a colour with a piece of it. A line stands below the numbers that are not what they were. Where nothing
+/// can be told apart, all of it is strong.
+fn marked(side: &words::Side, cx: &App) -> Div {
     let strong = HighlightStyle {
         font_weight: Some(FontWeight::SEMIBOLD),
         underline: Some(UnderlineStyle {
@@ -309,11 +319,17 @@ fn marked(value: SharedString, differs: Vec<Range<usize>>, cx: &App) -> Div {
         }),
         ..HighlightStyle::default()
     };
-    if differs.is_empty() {
-        return div().font_semibold().child(value);
+    let words = side.words.clone();
+    if side.differs.is_empty() {
+        let colour = side
+            .colour
+            .map(|colour| colour_piece(colour, cx).size_3p5());
+        let words = div().flex_1().min_w_0().child(words);
+        let row = h_flex().flex_row_dir(cx).gap_2().font_semibold();
+        return row.children(colour).child(words);
     }
-    let marks = differs.into_iter().map(|range| (range, strong));
-    div().child(StyledText::new(value).with_highlights(marks))
+    let marks = side.differs.iter().map(|range| (range.clone(), strong));
+    div().child(StyledText::new(words).with_highlights(marks))
 }
 
 /// Lists the changes that no question is about.
@@ -353,7 +369,8 @@ impl Shown {
         is_tight: bool,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let name = words::name(clash.name.as_ref());
+        let name = words::called(clash.name.as_ref(), &clash.apart);
+        let values = words::values(found, clash);
         let title = match words::topic(&clash.topic) {
             Some(topic) => {
                 Text::new("scene.compare.about").with(&[("name", &name), ("topic", &topic)])
@@ -370,27 +387,39 @@ impl Shown {
             .flex_wrap()
             .gap_x_2()
             .child(heading("clash", title.clone()).w_auto().max_w_full())
-            .children(
-                words::before(clash).map(|was| muted("before", was, cx).w_auto().max_w_full()),
-            )
+            .children(values.was.map(|was| {
+                let was = Text::new("scene.compare.was").with(&[("value", &was)]);
+                muted("before", was, cx).w_auto().max_w_full()
+            }))
             .child(div().flex_1())
             .child(text("state", state).w_auto().text_color(colour));
         let sides = [
-            (ChangedBy::Yours, Text::new("scene.compare.yours")),
-            (ChangedBy::File, Text::new("scene.compare.file")),
+            (
+                ChangedBy::Yours,
+                Text::new("scene.compare.yours"),
+                values.yours,
+            ),
+            (
+                ChangedBy::File,
+                Text::new("scene.compare.file"),
+                values.file,
+            ),
         ];
-        let radios = sides.map(|(by, whose)| {
+        let radios = sides.map(|(by, whose, side)| {
             let is_chosen = clash.chosen == Some(by);
-            let value = words::side(found, clash, by);
+            let also = words::also(found, clash, by);
+            let all = std::iter::once(&side.words).chain(&also);
+            let all = all.map(AsRef::as_ref).collect::<Vec<&str>>().join(", ");
             let spoken = Text::new("scene.compare.side")
-                .with(&[("whose", &SharedString::from(whose)), ("value", &value)]);
+                .with(&[("whose", &SharedString::from(whose)), ("value", &all)]);
             Radio::new(match by {
                 ChangedBy::Yours => "yours",
                 ChangedBy::File => "file",
             })
             .label(SharedString::from(whose))
             .accessibility_label(spoken)
-            .child(marked(value, words::differs(clash, by), cx))
+            .child(marked(&side, cx))
+            .children(also.into_iter().map(|words| div().child(words)))
             .flex_1()
             // With little room both stay in sight beside each other, and a long value takes more lines.
             .map(|radio| {
@@ -431,6 +460,13 @@ impl Shown {
                 cx,
             )
         });
+        let not_found = clash.not_found_with.map(|by| {
+            let words = match by {
+                ChangedBy::Yours => Text::new("scene.compare.not_found_with_yours"),
+                ChangedBy::File => Text::new("scene.compare.not_found_with_file"),
+            };
+            muted("not-found", words, cx)
+        });
         card(cx)
             .id(("clash", at))
             .test_support()
@@ -440,6 +476,7 @@ impl Shown {
             .child(head)
             .child(group)
             .children(renamed)
+            .children(not_found)
             .into_any_element()
     }
 
@@ -458,18 +495,6 @@ impl Shown {
             self.view.focus(window, cx);
         }
     }
-
-    fn decide(
-        &mut self,
-        what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let comparing = self.comparing.read(cx);
-        let (scenes, scene) = (comparing.scenes.clone(), comparing.scene.clone());
-        self.finish(window, cx);
-        scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
-    }
 }
 
 /// The buttons below it.
@@ -485,24 +510,25 @@ impl Render for Buttons {
         let comparing = shown.comparing.read(cx);
         let missing = u64::try_from(comparing.left_to_choose()).unwrap_or(u64::MAX);
         let why_not = match &comparing.found {
-            None => Some(Text::new("scene.compare.cannot").into()),
+            None if comparing.has_failed() => Some(Text::new("scene.compare.cannot").into()),
+            None => Some(Text::new("scene.compare.looks").into()),
             Some(_) => {
                 (missing > 0).then(|| Text::new("scene.compare.choose_first").count(missing, &[]))
             }
         };
-        let on = |what| {
-            let shown = self.shown.clone();
-            move |_: &gpui_kit::ClickEvent, window: &mut Window, cx: &mut App| {
-                shown.update(cx, |shown, cx| shown.decide(what, window, cx));
+        let on = |answer| {
+            let comparing = shown.comparing.clone();
+            move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+                comparing.update(cx, |comparing, cx| comparing.answer(answer, cx));
             }
         };
         let (keeps, stays) = (shown.comparing.clone(), self.shown.clone());
         let cancel = button("cancel", Text::new("opening.cancel"))
             .on_click(move |_, window, cx| stays.update(cx, |shown, cx| shown.close(window, cx)));
         let save = button("save-over", Text::new("scene.file_changed.save"))
-            .on_click(on(OpenScenes::save_over));
+            .on_click(on(FileAnswer::KeepScene));
         let take = button("use-the-file", Text::new("scene.file_changed.take"))
-            .on_click(on(OpenScenes::take_file));
+            .on_click(on(FileAnswer::TakeFile));
         let keep = button("keep-both", Text::new("scene.file_changed.keep"))
             .primary()
             .track_focus(&shown.keep)
