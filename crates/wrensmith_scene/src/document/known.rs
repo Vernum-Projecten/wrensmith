@@ -270,7 +270,7 @@ pub(crate) fn pointers_in(part: &Part) -> Vec<(String, Range<usize>)> {
         return Vec::new();
     }
     let part = read_part(part.core(), Limits::default());
-    part.map_or_default(|part| pointers(&part))
+    part.map(|part| pointers(&part)).unwrap_or_default()
 }
 
 /// Finds the values that point to a thing by its name in a part that was read.

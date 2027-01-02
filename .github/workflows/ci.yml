@@ -239,11 +239,11 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --locked --workspace --exclude wrensmith_engine --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --exclude wrensmith_engine --exclude wrensmith_game --all-targets -- -D warnings
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+        run: cargo doc --locked --workspace --exclude wrensmith_engine --exclude wrensmith_game --no-deps
       # A game builds these two with the Rust that its Bevy takes, which is older than ours.
       - name: The oldest Rust of a game
         if: runner.os == 'Linux'
@@ -318,18 +318,18 @@ jobs:
         # The job `system` runs the tests of these three. They are built here all the same, because Cargo would build
         # some libraries differently without them, and the next steps would build those again.
         run: |
-          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked --workspace --exclude wrensmith_engine \
+          cargo nextest run --partition "slice:$SLICE" --no-fail-fast --locked --workspace --exclude wrensmith_engine --exclude wrensmith_game \
             -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
       # The window of a project on a disk that somebody pulls out. The other tests with disks are in the job
       # `disks`, which does not build the app.
       - name: A project on a disk that goes away
         if: ${{ !cancelled() && matrix.slice != '1/2' }}
         run: |
-          cargo nextest run --locked --workspace --exclude wrensmith_engine --run-ignored only \
+          cargo nextest run --locked --workspace --exclude wrensmith_engine --exclude wrensmith_game --run-ignored only \
             --no-fail-fast -E 'package(wrensmith) & test(/^disks::/)'
       - name: Examples in the documentation
         if: matrix.slice != '1/2'
-        run: cargo test --doc --locked --workspace --exclude wrensmith_engine
+        run: cargo test --doc --locked --workspace --exclude wrensmith_engine --exclude wrensmith_game
       # The step with the tests has built both programs.
       - name: Open the real window
         if: matrix.slice != '1/2'
@@ -482,7 +482,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: driver
+          lists: bevy driver
           cache: true
       - uses: ./.github/actions/toolchain
       - id: cache
@@ -501,13 +501,16 @@ jobs:
       # The job of the app formats every crate, and does not run for a change of the engine alone.
       - name: Format
         if: startsWith(matrix.slice, '1/')
-        run: cargo fmt -p wrensmith_engine --check
+        run: |
+          set -euo pipefail
+          cargo fmt -p wrensmith_engine -p wrensmith_game --check
+          cargo fmt --manifest-path tools/yard/Cargo.toml --check
       - name: Clippy
         if: startsWith(matrix.slice, '1/')
         run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
       - name: Clippy for the engine inside a game
         if: runner.os == 'Linux'
-        run: cargo clippy --locked -p wrensmith_engine --lib --no-default-features -- -D warnings
+        run: cargo clippy --locked -p wrensmith_game --all-features -- -D warnings
       - name: The first picture
         if: matrix.slice != '1/2'
         run: |
@@ -566,8 +569,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: |
           set -euo pipefail
-          cargo doc --locked -p wrensmith_engine --no-deps
-          cargo test --doc --locked -p wrensmith_engine
+          cargo doc --locked -p wrensmith_engine -p wrensmith_game --no-deps
+          cargo test --doc --locked -p wrensmith_engine -p wrensmith_game
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/checks/keep-used.sh engine

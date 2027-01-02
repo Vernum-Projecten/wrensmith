@@ -20,6 +20,7 @@ mod desk;
 mod drag_speed;
 mod edits;
 mod ending;
+mod game;
 mod hostile;
 mod joining;
 mod large;

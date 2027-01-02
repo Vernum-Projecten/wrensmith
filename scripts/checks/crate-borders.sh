@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Checks which crate may use what. No specification governs this: our own design.
 #   - only the shell, the terminal and wrensmith_ui_* use GPUI, and only through gpui-kit
-#   - only the engine and wrensmith_loader use Bevy
-#   - nothing uses the shell or the engine
+#   - only the engine, wrensmith_game and wrensmith_loader use Bevy
+#   - nothing uses the shell, and only wrensmith_game uses the engine
+#   - wrensmith_game is the engine inside a game, so it uses only that, and nothing uses it
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_place and wrensmith_bsn use none of our crates, wrensmith_project only the first of the
 #     two, wrensmith_link only wrensmith_place, and wrensmith_scene only wrensmith_place, wrensmith_bsn and, for
@@ -29,12 +30,15 @@ broken() {
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
       elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
         "\($crate) uses \($uses). Only wrensmith, wrensmith_terminal and wrensmith_ui_* may"
-      elif ($uses | test("^bevy(_|$)")) and ($crate | IN("wrensmith_engine", "wrensmith_loader") | not) then
-        "\($crate) uses \($uses). Only wrensmith_engine and wrensmith_loader may"
+      elif ($uses | test("^bevy(_|$)")) and ($crate | IN("wrensmith_engine", "wrensmith_game", "wrensmith_loader") | not) then
+        "\($crate) uses \($uses). Only wrensmith_engine, wrensmith_game and wrensmith_loader may"
       elif ($uses | IN("process-wrap", "command-group", "win32job", "shared_child", "duct", "subprocess",
           "async-process", "portable-pty", "xshell")) and ($crate != "wrensmith_process") then
         "\($crate) uses \($uses). Start programs with wrensmith_process"
-      elif $uses | IN("wrensmith", "wrensmith_engine") then
+      elif ($crate == "wrensmith_game") and ($uses == "wrensmith_engine") then empty
+      elif ($crate == "wrensmith_game") and ($uses | test("^wrensmith_")) then
+        "\($crate) uses \($uses). It may only use wrensmith_engine"
+      elif $uses | IN("wrensmith", "wrensmith_engine", "wrensmith_game") then
         "\($crate) uses \($uses). Nothing may depend on it"
       elif ($uses == "wrensmith_test_disks") and ($kind != "dev") then
         "\($crate) uses \($uses) in the app. Only tests may"
@@ -89,7 +93,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_project" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_process windows-core" "wrensmith_terminal wrensmith_windows" "wrensmith_windows wrensmith_project" \
-    "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
+    "wrensmith_game wrensmith_link" "wrensmith_engine wrensmith_game" "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
     "wrensmith_windows winsafe" "wrensmith_moment wrensmith_project" "wrensmith_moment gpui-kit" "wrensmith_project wrensmith_test_disks" \
     "wrensmith_test_disks wrensmith_project" "wrensmith_update gpui-updater-core" \
     "wrensmith_update gpui-kit" "wrensmith_engine wrensmith_desk" "wrensmith_desk bevy_ecs" \
@@ -99,7 +103,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
-    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_place" "wrensmith_link wrensmith_project dev" "wrensmith_engine wrensmith_project dev" "wrensmith_scene wrensmith_place" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
+    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_place" "wrensmith_link wrensmith_project dev" "wrensmith_engine wrensmith_project dev" "wrensmith_scene wrensmith_place" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" "wrensmith_game wrensmith_engine" "wrensmith_game bevy" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
     "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" "wrensmith_desktop wrensmith_windows" \

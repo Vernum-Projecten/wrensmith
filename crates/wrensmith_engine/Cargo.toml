@@ -6,7 +6,8 @@ name = "wrensmith_engine"
 description = "The engine of Wrensmith: a Bevy process without a window"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# A game builds this with the oldest Rust that its Bevy takes, and the rest of Wrensmith needs a newer one.
+rust-version = "1.97.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -33,6 +34,8 @@ own = [
   # A mistake in one shader is not mixed up with those of other threads.
   "wgpu/std",
 ]
+# For a game with sound: a plugin of it can load a sound in the view, and nothing plays.
+bevy_audio = ["bevy/bevy_audio"]
 
 [dependencies]
 # These four are the ones that Bevy reads models and pictures with.
@@ -88,6 +91,12 @@ features = [
 version = "0.20.1"
 default-features = false
 features = ["bevy_reflect", "extension_anchor_indicator", "free_camera", "pan_orbit_camera"]
+
+# The states of a game. A plugin that has one panics without them, and the engine cannot ask whether the game has any.
+[dependencies.bevy_state]
+version = "0.20.1"
+default-features = false
+features = ["bevy_app", "bevy_reflect", "std"]
 
 # `sysinfo` leaves out what macOS has packed or moved to the disk.
 [target.'cfg(target_os = "macos")'.dependencies]

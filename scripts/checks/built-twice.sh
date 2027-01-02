@@ -12,14 +12,12 @@
 # Needs cargo and jq.
 set -euo pipefail
 
-# These features are known, and ADR 0046 has the price: `cap-std` and the pipes of Windows need what Bevy does not ask
-# for. `libc` and `errno` only follow `rustix`. The loader gets the components that the view shows. Any other feature of
-# the same crates is a new cause.
+# These features are known, and ADR 0046 has the price: on Windows, `cap-std` and the pipes need what Bevy does not ask for.
+# `libc` is for the script that builds `libproc`, and no part of Bevy stands on it there. The loader gets the components
+# that the view shows. Any other feature of the same crates is a new cause.
 KNOWN='{
   "a-game": ["wrensmith"],
-  "errno": ["default"],
   "libc": [],
-  "rustix": ["default", "termios"],
   "windows-sys": [
     "Wdk", "Wdk_Foundation", "Wdk_Storage", "Wdk_Storage_FileSystem",
     "Win32_Networking", "Win32_Networking_WinSock", "Win32_Security_Authorization", "Win32_Storage",
@@ -67,16 +65,16 @@ twice() {
 if [[ "${1:-}" = "--self-test" ]]; then
   folder="$(mktemp -d)"
   unit() { printf '{"pkg_id":"registry+https://crates.io#%s@1.0.0","platform":"x","features":%s}' "$1" "$2"; }
-  printf '{"units":[%s,%s]}' "$(unit alike '["std"]')" "$(unit rustix '[]')" > "$folder/game"
-  printf '{"units":[%s,%s,%s]}' "$(unit alike '["std"]')" "$(unit rustix '["termios"]')" "$(unit new '[]')" > "$folder/view"
+  printf '{"units":[%s,%s]}' "$(unit alike '["std"]')" "$(unit windows-sys '[]')" > "$folder/game"
+  printf '{"units":[%s,%s,%s]}' "$(unit alike '["std"]')" "$(unit windows-sys '["Win32_System_Pipes"]')" "$(unit new '[]')" > "$folder/view"
   [[ -z "$(twice "$folder/game" "$folder/view")" ]] || { echo "self-test: nothing here is built twice" >&2; exit 1; }
   printf '{"units":[%s]}' "$(unit alike '["debug","std"]')" > "$folder/view"
   found="$(twice "$folder/game" "$folder/view")"
   [[ "$found" = *"alike@1.0.0 is built twice for the game, because of debug" ]] || { echo "self-test: $found" >&2; exit 1; }
-  printf '{"units":[%s]}' "$(unit rustix '["termios","net"]')" > "$folder/view"
+  printf '{"units":[%s]}' "$(unit windows-sys '["Win32_System_Pipes","net"]')" > "$folder/view"
   found="$(twice "$folder/game" "$folder/view")"
-  [[ "$found" = *"rustix@1.0.0 is built twice for the game, because of net" ]] || { echo "self-test: $found" >&2; exit 1; }
-  whole "$folder/game" alike rustix || { echo "self-test: both are there" >&2; exit 1; }
+  [[ "$found" = *"windows-sys@1.0.0 is built twice for the game, because of net" ]] || { echo "self-test: $found" >&2; exit 1; }
+  whole "$folder/game" alike windows-sys || { echo "self-test: both are there" >&2; exit 1; }
   if whole "$folder/game" alike other 2> /dev/null; then echo "self-test: one is missing" >&2; exit 1; fi
   echo '{"units":[]}' > "$folder/game"
   if whole "$folder/game" alike 2> /dev/null; then echo "self-test: an empty answer says nothing" >&2; exit 1; fi
@@ -101,13 +99,13 @@ echo 'fn main() {}' > "$folder/game/src/main.rs"
 touch "$folder/game/src/lib.rs"
 cp "$here/rust-toolchain.toml" "$folder/game/"
 cp "$lock" "$folder/game/Cargo.lock"
-bevy="$(sed -n 's/^bevy = { version = "=\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
-engine="wrensmith_engine = { path = \"$here/crates/wrensmith_engine\", default-features = false, optional = true }"
-# A new game as the app makes it, with the engine behind a feature.
+bevy="$(sed -n 's/^bevy = { version = "=*\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
+library="wrensmith_game = { path = \"$here/crates/wrensmith_game\", optional = true }"
+# A new game as the app makes it, with our library behind a feature.
 sed -e 's/{{name}}/a-game/; s/{{crate}}/a_game/; s/{{title in TOML}}/"A game"/' -e "s/{{bevy}}/$bevy/" \
   -e '/^rust-version/d' -e "s#{{loader}}#{ path = \"$here/crates/wrensmith_loader\" }\\
-$engine#" -e 's/^\[features\]$/[features]\
-wrensmith = ["dep:wrensmith_engine"]/' \
+$library#" -e 's|^\[features\]$|[features]\
+wrensmith = ["dep:wrensmith_game", "wrensmith_game/bevy_audio"]|' \
   "$here/crates/wrensmith_project/templates/every/Cargo.toml.template" > "$folder/game/Cargo.toml"
 
 if [[ "${1:-}" = "--update" ]]; then

@@ -12903,6 +12903,7 @@ dependencies = [
  "base64 0.23.1",
  "bevy",
  "bevy_camera_controller",
+ "bevy_state",
  "embed-resource",
  "image",
  "ktx2",
@@ -12922,6 +12923,14 @@ dependencies = [
  "wrensmith_place",
  "wrensmith_project",
  "wrensmith_scene",
+]
+
+[[package]]
+name = "wrensmith_game"
+version = "0.2.0-alpha.3"
+dependencies = [
+ "bevy",
+ "wrensmith_engine",
 ]
 
 [[package]]
@@ -12969,7 +12978,9 @@ dependencies = [
  "async-channel",
  "bevy",
  "bevy_camera_controller",
+ "errno",
  "proptest",
+ "rustix",
  "serde",
  "tempfile",
  "thiserror 2.0.27",

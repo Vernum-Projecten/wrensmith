@@ -212,6 +212,49 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && matrix.part == 'play' }}
         run: scripts/checks/built-twice.sh --newest
 
+  # A small game with three add-ons and our engine inside. It builds all of Bevy, and then draws.
+  game:
+    name: game (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy driver game
+          cache: true
+      - uses: ./.github/actions/toolchain
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: The oldest Rust of a game
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          oldest="$(cargo metadata --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "wrensmith_game") | .rust_version')"
+          rustup toolchain install "$oldest" --profile minimal
+          # In a folder of its own, so that the game is not built twice.
+          cargo "+$oldest" check --locked --target-dir "$RUNNER_TEMP/oldest" -p wrensmith_game --all-features
+      - name: Show a game with its own parts, and search the finished one for us
+        run: cargo nextest run --locked -p wrensmith_engine --run-ignored only -E 'test(/^game::/)'
+
   # Every version of macOS that GitHub has. On FAT the older ones say that they exchanged two files, and
   # then one of them is gone (ADR 0007). A pull request tries only one version.
   disks:
@@ -272,7 +315,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [packages, compiler, checks, release, random, templates, disks, appimage]
+    needs: [packages, compiler, checks, release, random, templates, game, disks, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

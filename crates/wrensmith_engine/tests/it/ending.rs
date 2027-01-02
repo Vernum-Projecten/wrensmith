@@ -11,7 +11,6 @@
 use std::env;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -39,6 +38,7 @@ use bevy::render::renderer::RenderDevice;
 use bevy::transform::components::Transform;
 use bevy::window::CursorMoved;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+use wrensmith_engine::Ending;
 use wrensmith_link::app::{AskError, Gone, News};
 use wrensmith_link::message::{End, Event, FollowDrag, Input, Key, Leaving};
 
@@ -79,7 +79,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
             _ => app.add_systems(Update, fail_on_a_key),
         };
     });
-    if ended == ExitCode::SUCCESS {
+    if ended == Ending::Well {
         Ok(())
     } else {
         Err("it ended badly".into())

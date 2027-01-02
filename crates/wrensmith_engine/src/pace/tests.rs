@@ -63,7 +63,7 @@ pub(crate) fn engine() -> App {
     };
     let nowhere = channel().0;
     let graphics = RenderCreation::Automatic(Box::new(settings));
-    let mut app = plugins::app(graphics, nowhere, Files::default());
+    let mut app = plugins::app(graphics, nowhere, Files::default(), |_| {});
     app.finish();
     app.cleanup();
     settle(&mut app);

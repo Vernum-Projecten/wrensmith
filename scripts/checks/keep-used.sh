@@ -81,8 +81,8 @@ job() {
   local oldest
   case "$1" in
     lint)
-      echo "clippy --workspace --exclude wrensmith_engine --all-targets -- -D warnings"
-      echo "doc --workspace --exclude wrensmith_engine --no-deps"
+      echo "clippy --workspace --exclude wrensmith_engine --exclude wrensmith_game --all-targets -- -D warnings"
+      echo "doc --workspace --exclude wrensmith_engine --exclude wrensmith_game --no-deps"
       # The job looks at the oldest Rust of a game only on Linux.
       if [[ "$(uname)" = Linux ]]; then
         oldest="$(cargo metadata --no-deps --format-version 1 |
@@ -91,10 +91,10 @@ job() {
         echo "+$oldest check -p wrensmith_loader -p wrensmith_bsn"
       fi
       ;;
-    test) echo "test --no-run --workspace --exclude wrensmith_engine" ;;
+    test) echo "test --no-run --workspace --exclude wrensmith_engine --exclude wrensmith_game" ;;
     engine)
       echo "clippy -p wrensmith_engine --all-targets -- -D warnings"
-      [[ "$(uname -s)" != Linux ]] || echo "clippy -p wrensmith_engine --lib --no-default-features -- -D warnings"
+      [[ "$(uname -s)" != Linux ]] || echo "clippy -p wrensmith_game --all-features -- -D warnings"
       echo "test --no-run -p wrensmith_engine"
       echo "doc -p wrensmith_engine --no-deps"
       ;;

@@ -87,7 +87,12 @@ mod tests {
     /// indirectly on it.
     fn parts(is_qualcomm: bool) -> [bool; 3] {
         let (copied, _pictures) = channel();
-        let mut app = plugins::app(graphics::tests::creation(), copied, Files::default());
+        let mut app = plugins::app(
+            graphics::tests::creation(),
+            copied,
+            Files::default(),
+            |_| {},
+        );
         if is_qualcomm {
             app.add_plugins(ByTheProcessor);
         }

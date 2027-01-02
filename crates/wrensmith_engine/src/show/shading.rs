@@ -24,10 +24,11 @@ use wrensmith_link::message::Shading;
 
 use super::Shown;
 use crate::pace::Redraw;
+use crate::start::add_once;
 
 pub(super) fn add_to(app: &mut App) {
-    app.add_plugins(WireframePlugin::default())
-        .init_resource::<Darkened>()
+    add_once(app, WireframePlugin::default());
+    app.init_resource::<Darkened>()
         .add_systems(Update, (find_wireframe, show_edges))
         .add_systems(PostUpdate, take_light.after(AssetEventSystems));
 }

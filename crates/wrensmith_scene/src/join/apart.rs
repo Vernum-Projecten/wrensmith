@@ -94,10 +94,12 @@ impl<'v, 'a> Apart<'v, 'a> {
         let name = self.version.name(row).unwrap_or_else(nameless);
         let inside = self
             .inside(row)
-            .map_or_default(|inside| format!("{inside} › "));
+            .map(|inside| format!("{inside} › "))
+            .unwrap_or_default();
         let number = self
             .number(row)
-            .map_or_default(|number| format!(" ({number})"));
+            .map(|number| format!(" ({number})"))
+            .unwrap_or_default();
         format!("{inside}{name}{number}")
     }
 }

@@ -7,7 +7,7 @@ name = "a-game"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "wrensmith_engine",
+ "wrensmith_game",
  "wrensmith_loader",
 ]
 
@@ -7050,6 +7050,7 @@ dependencies = [
  "base64",
  "bevy",
  "bevy_camera_controller",
+ "bevy_state",
  "embed-resource",
  "image",
  "ktx2",
@@ -7064,6 +7065,14 @@ dependencies = [
  "wrensmith_loader",
  "wrensmith_place",
  "wrensmith_scene",
+]
+
+[[package]]
+name = "wrensmith_game"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "bevy",
+ "wrensmith_engine",
 ]
 
 [[package]]
@@ -7088,6 +7097,8 @@ version = "0.2.0-alpha.1"
 dependencies = [
  "bevy",
  "bevy_camera_controller",
+ "errno",
+ "rustix 1.1.7",
  "serde",
  "thiserror 2.0.27",
  "tracing",

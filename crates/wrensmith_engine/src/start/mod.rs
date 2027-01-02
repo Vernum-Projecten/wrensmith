@@ -16,7 +16,7 @@ mod watch;
 use std::env;
 use std::io::{self, IsTerminal as _, Write as _};
 use std::panic::{self, AssertUnwindSafe};
-use std::process::{self, ExitCode};
+use std::process;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::Duration;
@@ -35,6 +35,7 @@ pub(crate) use crash::survive;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
+pub(crate) use plugins::add_once;
 use qualcomm::ByTheProcessor;
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
@@ -46,8 +47,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(10);
 /// How long the app may take to hear why the engine stops.
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
-/// What a process returns when it ends for another reason, the number of `ExitCode::FAILURE`.
-const FAILED: i32 = 1;
+/// What a process returns when it ends for another reason.
+const FAILED: u8 = 1;
 
 /// How long the engine may work on after the app is gone.
 const LAST_ROUND: Duration = Duration::from_secs(1);
@@ -55,33 +56,54 @@ const LAST_ROUND: Duration = Duration::from_secs(1);
 /// What a process returns after a panic, the same number that Rust uses.
 const CRASHED: i32 = 101;
 
+/// How the work of an engine ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[must_use = "the process has to end with its code"]
+pub enum Ending {
+    /// The app asked for it.
+    Well,
+    /// Something did not work, or the app is gone. The log says what.
+    Badly,
+}
+
+impl Ending {
+    /// What the process returns.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Well => 0,
+            Self::Badly => FAILED,
+        }
+    }
+}
+
 /// Joins the app that started this process, and works until one of the two ends.
 ///
 /// `more` adds to the Bevy app before it runs, such as the types of a game.
 ///
 /// After a crash this ends the process itself, without a goodbye. The app knows by that that it
 /// can start the engine again.
-pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
+pub fn run(more: impl FnOnce(&mut App)) -> Ending {
     if let Err(error) = log::start() {
         // There is no log to write to, and without one nobody can find a fault, so this ends here.
         drop(writeln!(io::stderr(), "the engine has no log: {error}"));
-        return ExitCode::FAILURE;
+        return Ending::Badly;
     }
     crash::describe_panics();
     if let Err(error) = go_home() {
         error!("the engine cannot work in its own folder: {error}");
-        return ExitCode::FAILURE;
+        return Ending::Badly;
     }
     let input = io::stdin();
     if input.is_terminal() {
         error!("this program is the engine of Wrensmith. Start Wrensmith, which starts it");
-        return ExitCode::FAILURE;
+        return Ending::Badly;
     }
     let invitation = match Invitation::get(input.lock()) {
         Ok(invitation) => invitation,
         Err(error) => {
             error!("{error}. Only Wrensmith can start this program");
-            return ExitCode::FAILURE;
+            return Ending::Badly;
         }
     };
     // The app counts the seconds of silence from the moment that the engine is in, so what can
@@ -91,11 +113,11 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
         Ok(Ok(link)) => link,
         Ok(Err(error)) => {
             error!("the engine cannot join Wrensmith: {error}");
-            return ExitCode::FAILURE;
+            return Ending::Badly;
         }
         Err(error) => {
             error!("the engine has no proper version: {error}");
-            return ExitCode::FAILURE;
+            return Ending::Badly;
         }
     };
     let graphics = match graphics {
@@ -107,7 +129,7 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
             }
             error!("no graphics card can draw, and there is no driver that draws without one");
             link.leave(Leaving::NoGraphics);
-            return ExitCode::FAILURE;
+            return Ending::Badly;
         }
     };
     info!(app = %link.app(), "joined Wrensmith");
@@ -116,8 +138,8 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     let ended = work(&link, graphics, &files, more);
     info!("the engine ends: {ended:?}");
     match ended {
-        Ended::Asked => ExitCode::SUCCESS,
-        Ended::Gone(_) => ExitCode::FAILURE,
+        Ended::Asked => Ending::Well,
+        Ended::Gone(_) => Ending::Badly,
         Ended::Broken(why) => crash(&link, why, files.loading().shown()),
     }
 }
@@ -139,7 +161,7 @@ fn end_with_the_app(app: Handle) {
             thread::sleep(LAST_ROUND);
             warn!("the engine ends in the middle of its work, because the app is gone");
             #[expect(clippy::exit, reason = "the main thread may never return")]
-            process::exit(FAILED)
+            process::exit(FAILED.into())
         }
     };
     let started = thread::Builder::new().name("end".to_owned()).spawn(watch);
@@ -161,12 +183,7 @@ fn introduction() -> Result<Introduction, impl std::error::Error> {
 }
 
 /// Runs Bevy beside the thread that hands over the pictures and the one that watches the memory.
-fn work(
-    link: &Link,
-    graphics: Graphics,
-    files: &Files,
-    more: impl FnOnce(&mut App) + Send,
-) -> Ended {
+fn work(link: &Link, graphics: Graphics, files: &Files, more: impl FnOnce(&mut App)) -> Ended {
     let device = graphics.device();
     let card = CardWatch::new(device.clone());
     // A panic ends the process here, on both threads. The scope would wait for the other one,
@@ -224,11 +241,11 @@ fn work(
                 graphics.into_creation(),
                 copied,
                 files.clone(),
+                more,
             ));
             if is_of_qualcomm {
                 app.add_plugins(ByTheProcessor);
             }
-            more(app);
             files.tell_main_loop(link.handle());
             files.tell_longest_side(longest_side);
             if software {

@@ -1,0 +1,29 @@
+#Camera
+bevy_camera::components::Camera3d
+bevy_transform::components::transform::Transform {
+    translation: glam::Vec3 { x: 0.0, y: 6.0, z: 6.0 },
+    rotation: glam::Quat { x: -0.38268343, y: 0.0, z: 0.0, w: 0.92387953 },
+}
+--
+#Sun
+bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.5, y: 0.25, z: 0.0, w: 0.8291562 } }
+--
+#Crate
+yard::looks::Cargo::Apples(3)
+avian3d::dynamics::rigid_body::RigidBody::Dynamic
+avian3d::collision::collider::constructor::ColliderConstructor::Cuboid {
+    x_length: 1.4, y_length: 1.4, z_length: 1.4
+}
+bevy_mod_outline::OutlineVolume {
+    visible: true, width: 6.0,
+    colour: bevy_color::color::Color::Srgba(bevy_color::srgba::Srgba {
+        red: 0.1, green: 0.1, blue: 0.9, alpha: 1.0
+    })
+}
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -2.0, y: 1.0, z: 0.0 } }
+--
+#Guard
+yard::looks::Ring { radius: 1.5 }
+yard::play::Patrol { distance: 3.0, speed: 1.0 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.0, y: 0.0, z: 0.0 } }

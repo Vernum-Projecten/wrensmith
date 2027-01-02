@@ -35,6 +35,8 @@ path = [
     "scripts/design/parts/*.html",
     "scripts/design/pictures/*",
     "site/pictures/*.png",
+    "tools/yard/Cargo.lock",
+    "tools/yard/assets/scenes/*.bsn",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Wrensmith contributors"

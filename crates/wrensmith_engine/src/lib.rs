@@ -61,4 +61,4 @@ mod tools;
 mod values;
 mod view;
 
-pub use start::{BEVY, run};
+pub use start::{BEVY, Ending, run};

@@ -7750,6 +7750,8 @@ version = "0.2.0-alpha.3"
 dependencies = [
  "bevy",
  "bevy_camera_controller",
+ "errno",
+ "rustix 1.1.7",
  "serde",
  "thiserror 2.0.27",
  "tracing",

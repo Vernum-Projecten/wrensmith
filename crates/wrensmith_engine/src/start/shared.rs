@@ -24,7 +24,12 @@ use crate::start::{graphics, plugins};
 
 /// The engine with all of Bevy in it.
 fn whole_app() -> App {
-    let mut app = plugins::app(graphics::tests::creation(), channel().0, Files::default());
+    let mut app = plugins::app(
+        graphics::tests::creation(),
+        channel().0,
+        Files::default(),
+        |_| {},
+    );
     app.finish();
     app.cleanup();
     app
