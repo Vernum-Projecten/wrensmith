@@ -17,13 +17,14 @@ const AROUND: [&str; 7] = [
 ];
 
 /// What of a crate ends up in the app. Tests and examples do not.
-const PARTS: [&str; 9] = [
+const PARTS: [&str; 10] = [
     "Cargo.toml",
     "build",
     "build.rs",
     "fonts",
     "helper",
     "locales",
+    "shapes",
     "src",
     "templates",
     "windows.rc",

@@ -20,6 +20,7 @@ mod long;
 mod manage;
 mod refused;
 mod saving;
+mod small;
 pub(crate) mod tools;
 mod tree;
 mod unsaved;

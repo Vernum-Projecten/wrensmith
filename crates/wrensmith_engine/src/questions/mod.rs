@@ -20,6 +20,8 @@ use wrensmith_link::message::{Asked, Done, OpenProject, Question, Refusal};
 use wrensmith_place::ProjectRoot;
 
 use crate::scene::{self, Files};
+#[cfg(feature = "own")]
+use crate::small;
 #[cfg(test)]
 pub(crate) use held::find_places;
 use held::{Following, Values};
@@ -117,6 +119,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             viewing::hide_and_lock(world, question);
             Ok(Done::new())
         }),
+        #[cfg(feature = "own")]
+        Asked::DrawSmallPicture(question, reply) => small::ask(world, question, reply),
+        #[cfg(not(feature = "own"))]
+        Asked::DrawSmallPicture(_, reply) => reply.refuse(Refusal::NotUnderstood),
         asked => held::begin(world, asked),
     }
 }

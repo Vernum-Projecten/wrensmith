@@ -7,7 +7,7 @@
 //! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
 //! [`window_place`] and [`layout`] hold what the app remembers. [`look`] says what is in a folder without
 //! running anything of it, [`scenes`] finds the scenes of a game, [`loader`] gives a
-//! game the library that reads them, [`shapes`] gives it a cube and others, [`colours`] gives a shape a file for its colour, [`trust`] asks for it once, [`recent`] lists what was opened, and
+//! game the library that reads them, [`shapes`] gives it a cube and others, [`colours`] gives a shape a file for its colour, [`trust`] asks for it once, [`recent`] lists what was opened, [`small`] keeps small pictures of its files, and
 //! [`create`] makes a new project. All of it works with files, so call it
 //! from a background task and not from the interface thread.
 //!
@@ -28,6 +28,7 @@ mod save;
 pub mod scenes;
 pub mod settings;
 pub mod shapes;
+pub mod small;
 mod stamp;
 pub mod trust;
 pub mod used;

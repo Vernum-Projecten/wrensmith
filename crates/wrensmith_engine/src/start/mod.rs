@@ -150,10 +150,13 @@ fn end_with_the_app(app: Handle) {
 
 fn introduction() -> Result<Introduction, impl std::error::Error> {
     let engine = env!("CARGO_PKG_VERSION").parse()?;
+    let abilities = Abilities::all();
+    #[cfg(not(feature = "own"))]
+    let abilities = abilities.without::<wrensmith_link::message::DrawSmallPicture>();
     BEVY.parse().map(|bevy| Introduction {
         engine,
         bevy,
-        abilities: Abilities::all(),
+        abilities,
     })
 }
 

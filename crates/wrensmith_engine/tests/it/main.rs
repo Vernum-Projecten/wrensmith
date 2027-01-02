@@ -31,6 +31,7 @@ mod pictures;
 mod project;
 mod scenes;
 mod second_try;
+mod small;
 mod sprites;
 mod templates;
 mod tools;

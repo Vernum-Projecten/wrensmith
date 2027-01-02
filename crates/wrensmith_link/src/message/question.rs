@@ -11,6 +11,7 @@ use super::scene::{
     FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaceAt, FoundPlaces,
     ShowScene,
 };
+use super::small::{DrawSmallPicture, SmallPicture};
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
     ChangeView, HideAndLock, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
@@ -112,6 +113,7 @@ questions! {
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
     HideAndLock => Done, "hide_and_lock";
+    DrawSmallPicture => SmallPicture, "draw_small_picture";
 }
 
 /// It worked, and there is nothing more to say.

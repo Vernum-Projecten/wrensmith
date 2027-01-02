@@ -26,7 +26,7 @@ use super::shown::files_in;
 const SIZE_OF_SCENE: u64 = 8;
 
 /// The folder where a game made with Bevy keeps its files.
-pub(super) const ASSETS: &str = "assets";
+pub(crate) const ASSETS: &str = "assets";
 
 /// The files of the project that is open. The threads of Bevy that load files share it.
 #[derive(Clone, Default, Resource)]

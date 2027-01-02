@@ -31,6 +31,7 @@ mod question;
 mod reason;
 mod refusal;
 mod scene;
+mod small;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -59,6 +60,7 @@ pub use scene::{
     ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things,
     Undo, UngroupThings, UnixMillis, ValueInside,
 };
+pub use small::{DrawSmallPicture, SmallPicture};
 pub use text::{Text, TextTooLong};
 pub use values::{
     ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, LeftOutPart, PartFrom, PartNow,
