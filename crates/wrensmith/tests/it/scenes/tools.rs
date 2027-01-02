@@ -523,18 +523,25 @@ fn two_buttons_say_how_the_view_shows_a_scene(cx: &mut TestAppContext) {
     assert!(says_up_is_down("true\ntrue"));
 }
 
+/// The item in the Edit menu has an action of its own, because its key would take the one of a text on a Mac.
 #[gpui_kit::test]
-fn the_selection_goes_to_the_ground_with_a_key(cx: &mut TestAppContext) {
+fn the_selection_goes_to_the_ground_with_a_key_and_from_the_menu(cx: &mut TestAppContext) {
     let (_desk, file, window) = open_in("island.bsn", cx);
     let before = save(&file, window, cx);
     click("view", cx);
     wait_id("parts", cx);
-    press(window, "end", cx);
-    wait_words(NOT_SAVED, cx);
-    assert!(save(&file, window, cx).contains("y: 0.5"));
-    click("bar-undo", cx);
-    wait_words(NOT_SAVED, cx);
-    assert_eq!(save(&file, window, cx), before);
+    for from_menu in [false, true] {
+        if from_menu {
+            act(window, "scene::PutOnTheGroundFromMenu", cx);
+        } else {
+            press(window, "end", cx);
+        }
+        wait_words(NOT_SAVED, cx);
+        assert!(save(&file, window, cx).contains("y: 0.5"));
+        click("bar-undo", cx);
+        wait_words(NOT_SAVED, cx);
+        assert_eq!(save(&file, window, cx), before);
+    }
 }
 
 /// GPUI Kit draws this menu itself on Linux. On macOS and Windows it is the system's own, which no test can reach.

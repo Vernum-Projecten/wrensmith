@@ -277,6 +277,19 @@ impl Hand {
             };
             self.says_why(Some(WhyUnseen::NoPlace { by }), link)?;
         }
+        if scene.as_str().contains("no_size") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::NoSize { by }), link)?;
+        }
+        if scene.as_str().contains("no_shape") {
+            self.says_why(Some(WhyUnseen::NoMesh {}), link)?;
+        }
+        if scene.as_str().contains("no_material") {
+            self.says_why(Some(WhyUnseen::NoMaterial {}), link)?;
+        }
         if scene.as_str().contains("no_model") {
             let file = PathInProject::try_from("assets/gone.glb".to_owned()).ok();
             self.says_why(Some(WhyUnseen::File { file }), link)?;
