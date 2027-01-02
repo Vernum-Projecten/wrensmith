@@ -8,6 +8,7 @@ use gpui_kit::component::Colorize;
 use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, AppContext, Context, Entity, Hsla, SharedString, Window};
+use wrensmith_desk::DeskError;
 use wrensmith_link::message::{SceneEdit, ThingNumber};
 use wrensmith_project::colours::{self, ColourError, Found};
 use wrensmith_project::scenes::ASSETS;
@@ -227,7 +228,8 @@ impl Inspector {
                     let asked = scenes.read_with(cx, |scenes, _| scenes.ask(question));
                     match asked {
                         Some(asked) => asked.answer().await.err().map(|error| not_changed(&error)),
-                        None => None,
+                        // The scenes closed in this moment.
+                        None => Some(not_changed(&DeskError::Closed)),
                     }
                 }
                 Err(error) => {

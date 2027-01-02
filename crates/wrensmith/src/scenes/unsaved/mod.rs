@@ -282,6 +282,12 @@ fn open(
             let_go(std::mem::take(&mut this.asked), cx);
         })
         .detach();
+        for asked in &asked {
+            cx.observe_in(&asked.scenes, window, |this, scenes, window, cx| {
+                this.look_at_the_desk(&scenes, window, cx);
+            })
+            .detach();
+        }
         Question {
             closes,
             asked,
@@ -407,6 +413,10 @@ async fn look(question: &WeakEntity<Question>, cx: &mut AsyncWindowContext) -> V
 
 fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
     let asked = question.read(cx);
+    if asked.then.is_none() {
+        // Its desk closed before the person saw it.
+        return;
+    }
     if asked.only_game && asked.playing(cx).is_empty() {
         is_over(cx);
         question.update(cx, |question, cx| question.go(window, cx));
@@ -488,6 +498,20 @@ struct Question {
 }
 
 impl Question {
+    /// Ends the question when a desk closed under it, for example because another folder is in the place of the project.
+    /// Nobody answers here what is unsaved any more, so nothing closes. The question about that folder has the work.
+    fn look_at_the_desk(
+        &mut self,
+        scenes: &Entity<OpenScenes>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.then.is_some() && !scenes.read(cx).has_desk() {
+            (self.then, self.work, self.comes) = (None, None, None);
+            self.close(window, cx);
+        }
+    }
+
     fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.stage, self.news) = (Stage::Saves, None);
         cx.notify();

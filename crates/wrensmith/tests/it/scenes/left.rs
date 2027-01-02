@@ -149,6 +149,42 @@ fn the_button_for_enter_is_in_sight_when_a_folder_was_replaced(cx: &mut TestAppC
     });
 }
 
+/// The question before something closes knows nothing any more when the folder is another one. It closes nothing then.
+#[gpui_kit::test]
+fn a_folder_that_is_replaced_in_another_question_loses_no_work(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open_two(cx);
+    for scene in ["herd.bsn", "other.bsn"] {
+        fs::write(folder.join("assets").join(scene), "#Tree\n").unwrap();
+    }
+    wait_words("Another program changed the file of herd.bsn", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("unsaved-question", cx);
+    click("save-and-close", cx);
+    wait_words("Not everything was saved, so nothing closed.", cx);
+    click("save-copy", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    put_another_in_its_place(&desk, &folder, window, cx);
+    assert!(!has("unsaved-question", window, cx));
+    let late = desk.path("late.bsn");
+    cx.simulate_new_path_selection(|_| Some(late.clone()));
+    for _ in 0..20 {
+        step(cx);
+    }
+    assert!(!late.exists());
+    assert!(has("folder-question", window, cx), "the window stays");
+
+    // The work is in the question about the folder.
+    for name in ["a.bsn", "b.bsn"] {
+        let file = desk.path(name);
+        save_to(Some(file.clone()), cx);
+        wait_words(&format!("{name}."), cx);
+        assert_eq!(huts(&file), 2);
+    }
+    wait_words("Everything is safe now.", cx);
+}
+
 /// The person closes the question, and their own folder has another name since.
 #[gpui_kit::test]
 fn work_of_a_folder_that_moved_is_in_its_new_place(cx: &mut TestAppContext) {

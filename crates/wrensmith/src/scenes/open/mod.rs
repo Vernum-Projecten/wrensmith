@@ -743,6 +743,10 @@ impl OpenScenes {
         unsaved.filter_map(move |(scene, state)| is_unsaved(scene, state).then_some(scene))
     }
 
+    pub(crate) const fn has_desk(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// Returns what a question about unsaved work needs, or nothing while no project is open.
     pub(crate) fn deciding(&self) -> Option<Deciding> {
         let project = self.held.as_ref()?.project.clone()?;
