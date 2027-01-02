@@ -151,7 +151,8 @@ impl Asking {
                     if editing.found_list.is_none()
                         && whole.as_ref().is_some_and(|it| it.contains(LIST))
                     {
-                        editing.found_list = edit_about(&editing.command, &missing);
+                        // A part can be spelled in another way than its key. A wrong number is better than no refusal.
+                        editing.found_list = edit_about(&editing.command, &missing).or(Some(0));
                     }
                     editing.found.add(missing, whole);
                 }

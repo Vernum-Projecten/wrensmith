@@ -835,10 +835,10 @@ fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
     let engine = FakeEngine::start(Manner::Good)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     let cart = list(&app, ThingHolder::Top)?[0].0;
-    let add = || {
+    let add_to = |part: &str| {
         app.edit(SceneEdit::ChangeList {
             things: vec![cart],
-            part: "village::Way".into(),
+            part: part.into(),
             field: "stops".into(),
             change: ListChange::Add {
                 at: 2,
@@ -847,14 +847,17 @@ fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
         })
     };
     app.project.game_reads_lists(ReadsLists::No);
-    let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = add() else {
-        return Err("it is refused".into());
-    };
-    assert_eq!(
-        reason.map(|reason| reason.code),
-        Some(ReasonCode::ListNeedsLibrary)
-    );
-    assert_eq!(app.text(), text);
+    for part in ["village::Way", "::village::Way", "village :: Way"] {
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = add_to(part) else {
+            return Err(format!("{part} is not refused").into());
+        };
+        assert_eq!(
+            reason.map(|reason| reason.code),
+            Some(ReasonCode::ListNeedsLibrary),
+            "{part}"
+        );
+        assert_eq!(app.text(), text);
+    }
     // The refusal names the edit that brings the list.
     let set = |field: &str| SceneEdit::SetValue {
         things: vec![cart],
@@ -882,7 +885,7 @@ fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
         (ReadsLists::Unknown, vec![ReasonCode::ListMayNeedLibrary]),
     ] {
         app.project.game_reads_lists(reads);
-        let edited = add()?;
+        let edited = add_to("village::Way")?;
         let found: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
         assert_eq!(found, notes);
         let list = "stops: wrensmith_loader::List(1, 2, 3)";
