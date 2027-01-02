@@ -55,8 +55,8 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    `windows-compiler.yml` runs all tests of the engine before `main` saves the build. The checks of each pull request use the saved one
    and compare its first picture with the one of FXC. The build takes too long for them, so right after a change of its version they use
    FXC and say so. A release never takes the saved file. The workflow of the installer makes the first picture with its own build, which
-   has to come in less than three quarters of the time that FXC takes on the same computer, and runs the tests that look at scenes and
-   pictures. Then a game is played with the installed app. Without that there is no release. Until 2 January 2027 it ran all tests of
+   has to come in less than three quarters of the time that FXC takes on the same computer, and runs the tests of scenes, pictures,
+   tools and templates. Then a game is played with the installed app. Without that there is no release. Until 2 January 2027 it ran all tests of
    the engine here once more, which took more than 8 minutes of each release.
 8. **The wait for a picture stays as it is.** Some of the programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
