@@ -3,7 +3,10 @@
 
 //! Where something new comes after a click in the view.
 
+use bevy::asset::Assets;
 use bevy::math::{Vec2, Vec3};
+use bevy::mesh::{Mesh, Mesh3d};
+use bevy::prelude::Sphere;
 use wrensmith_link::message::{CameraMove, CameraStand, Position, ViewSide};
 
 use super::{built, near};
@@ -54,6 +57,63 @@ fn something_comes_on_top_of_what_was_clicked() {
     // Nobody sees the top of the wall, so it stands in front of it.
     let found = click(&mut table, [6.0, 2.0, 0.5]).expect("the ground");
     assert!(found.y.abs() < 0.01 && found.z > 0.7, "{found}");
+}
+
+/// A crate under a table: the thing that somebody clicked counts, and not what is above it.
+#[test]
+fn what_stands_above_the_clicked_thing_gets_nothing() {
+    let things = [
+        camera(),
+        thing("Crate", [0.0, 0.5, 0.0], ""),
+        thing("Table", [0.0, 0.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["Crate", "Table"]);
+    let board = (Vec3::new(6.0, 0.2, 6.0), Vec3::new(0.0, 2.0, 0.0));
+    built(&mut table, "Table", &[board]);
+    table.rounds(3);
+    for eye in [[0.0, 3.5, 10.0], [0.0, 1.5, 10.0]] {
+        stand(&mut table, eye, [0.0, 0.5, 0.0]);
+        let found = click(&mut table, [0.2, 0.4, 0.5]).expect("it is there");
+        if eye[1] > 2.0 {
+            // In front of the crate, and on the ground below the table.
+            assert!(found.y.abs() < 0.01 && found.z > 0.9, "{found}");
+        } else {
+            // The camera is below the table and sees the top of the crate.
+            assert!(near(found, Vec3::new(0.2, 1.0, 0.49), 0.02), "{found}");
+        }
+    }
+}
+
+fn scaled(name: &str, at: [f32; 3], [x, y, z]: [f32; 3]) -> String {
+    let scale = format!("scale: glam::Vec3 {{ x: {x:?}, y: {y:?}, z: {z:?} }}, translation");
+    thing(name, at, "").replace("translation", &scale)
+}
+
+/// The direction of a surface counts as it is in the scene, however much a thing is stretched.
+#[test]
+fn a_flattened_floor_and_a_large_ball_have_their_real_tops() {
+    let things = [
+        camera(),
+        scaled("Floor", [20.0, -0.1, 0.0], [10.0, 0.2, 10.0]),
+        scaled("Ball", [0.0, 5.0, 0.0], [10.0; 3]),
+    ];
+    let mut table = Table::with(&things, &["Floor"]);
+    let world = table.app.world_mut();
+    let mut forms = world.resource_mut::<Assets<Mesh>>();
+    let ball = forms.add(Sphere::new(0.5));
+    let entity = table.entity(table.thing("Ball"));
+    table
+        .app
+        .world_mut()
+        .entity_mut(entity)
+        .insert(Mesh3d(ball));
+    table.rounds(3);
+    stand(&mut table, [20.0, 3.0, 15.0], [20.0, 0.0, 0.0]);
+    comes(&mut table, [21.0, 0.0, 2.0], [21.0, 0.0, 2.0]);
+    // A little below the middle, its side is steep and leads onto the ball.
+    stand(&mut table, [0.0, 8.0, 30.0], [0.0, 5.0, 0.0]);
+    let found = click(&mut table, [0.0, 4.0, 4.85]).expect("the ball");
+    assert!(found.y > 5.5 && found.y < 7.0, "{found}");
 }
 
 #[test]

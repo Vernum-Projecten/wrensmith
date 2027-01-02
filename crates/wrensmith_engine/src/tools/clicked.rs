@@ -9,9 +9,9 @@ use bevy::ecs::world::World;
 use bevy::math::{Vec2, Vec3};
 use bevy::shape::Ray3d;
 
-use super::ground::{INSET, ground_at, knows_all_places};
+use super::ground::{INSET, ground_at, knows_all_places, top_at};
 use crate::gaze::Eye;
-use crate::select::Picker;
+use crate::select::{Picker, Surface};
 use crate::view::ViewCamera;
 
 /// A surface that is steeper than this is a side, and nothing stands on it.
@@ -29,8 +29,7 @@ const TALL: f32 = 1000.0;
 /// What a click meets, and how the camera stands.
 struct Seen {
     ray: Ray3d,
-    /// The place and the direction of the nearest surface.
-    surface: Option<(Vec3, Vec3)>,
+    surface: Option<Surface>,
     target: Vec3,
     has_depth: bool,
     is_flat: bool,
@@ -38,7 +37,8 @@ struct Seen {
 
 /// Returns the place, or nothing when the click meets no thing and no ground.
 ///
-/// In a flat scene it is the click itself. Otherwise it is on top of the clicked thing where the camera sees its top, and otherwise in front of it.
+/// In a flat scene it is the click itself. Otherwise it is on top of the clicked thing where the camera sees its top and
+/// nothing else is above that, and in front of it where not.
 pub(crate) fn place_after_click(world: &mut World, at: Vec2) -> Option<Vec3> {
     if !knows_all_places(world) {
         return None;
@@ -47,22 +47,25 @@ pub(crate) fn place_after_click(world: &mut World, at: Vec2) -> Option<Vec3> {
     if seen.is_flat {
         return Some(seen.ray.origin.with_z(0.0));
     }
-    let Some((place, up)) = seen.surface else {
+    let Some(Surface { thing, place, out }) = seen.surface else {
         return ground_behind(&seen);
     };
-    if up.y > FLAT {
+    if out.y > FLAT {
         return Some(place);
     }
     let along = seen.ray.direction.with_y(0.0).normalize_or_zero();
-    if up.y > -FLAT {
+    if out.y > -FLAT {
         let eye = if seen.has_depth {
             seen.ray.origin.y
         } else {
             place.y + TALL
         };
         let inside = place + along * INSET;
-        let top = ground_at(world, inside, eye).filter(|top| *top > place.y - INSET);
-        if let Some(top) = top {
+        // Another thing above it, such as a table over a crate, is the first one from up there.
+        if let Some((top, of)) = top_at(world, inside, eye)
+            && of == thing
+            && top > place.y - INSET
+        {
             return Some(inside.with_y(top));
         }
     }

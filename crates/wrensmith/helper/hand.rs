@@ -46,6 +46,8 @@ pub(crate) struct Hand {
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
     numb: Vec<Reply<ReadSelection>>,
+    /// The same for where a click was, with "silent" in the name.
+    silent: Vec<Reply<FindPlaceAt>>,
     /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
     busy: Vec<Reply<DescribeTypes>>,
     /// Each question for values in a scene with "blank" in its name but the first one, which never gets an answer.
@@ -297,7 +299,11 @@ impl Hand {
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
             FromApp::Asked(Asked::FindGround(question, reply)) => find_ground(&question, reply),
             FromApp::Asked(Asked::FindPlaceAt(question, reply)) => {
-                reply.give(place_at(&question));
+                if question.scene.as_str().contains("silent") {
+                    self.silent.push(reply);
+                } else {
+                    reply.give(place_at(&question));
+                }
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));

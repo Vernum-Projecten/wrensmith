@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{App, AppContext, Context, Entity, Global, Task};
+use gpui_kit::{App, Context, Entity, Global, Task};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
     Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, FindPlaceAt, HandleSpace,
@@ -19,6 +19,9 @@ use super::Engine;
 use super::running::{ANSWERS, Stage};
 use crate::preferences;
 use crate::scenes::open::Opened;
+
+/// How long the engine has to say where a click was. A window waits for that.
+const SOON: Duration = Duration::from_secs(2);
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -482,8 +485,8 @@ impl Engine {
             return None;
         };
         let scene = scene.clone();
-        let found = running.link.ask(FindPlaceAt { scene, at }, ANSWERS);
-        Some(cx.background_spawn(async move { found.await.ok()?.place }))
+        let found = running.link.ask(FindPlaceAt { scene, at }, SOON);
+        Some(cx.spawn(async move |_| found.await.ok()?.place))
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.
