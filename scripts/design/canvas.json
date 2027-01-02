@@ -2284,6 +2284,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "OwnCodeSmallV2.dc.html": {
+   "x": 53760,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.33 The offer and lists in the smallest window, and the way back",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2513,7 +2523,8 @@
   "ViewBeforeBuildV2.dc.html",
   "GameViewStatesV2.dc.html",
   "OwnCodeStatesV2.dc.html",
-  "ListStatesV2.dc.html"
+  "ListStatesV2.dc.html",
+  "OwnCodeSmallV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2529,7 +2540,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 53680,
+   "maxW": 55360,
    "page": "updated"
   },
   "t2u": {

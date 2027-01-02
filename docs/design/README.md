@@ -386,6 +386,10 @@ A game that somebody has already gets the offer once. One question has the chang
 
 ![Your own code in the editor, in the dark and the light: the offer with both files, a game whose start was not found, the components of the game in Add component, before a build and with an error, a picture that the game cannot show, and two versions in one game](own-code-states.jpg)
 
+After "No" the question does not come again by itself. "Show your own code in the view…" in the menu Game opens it. In a small window its middle scrolls, and the buttons stay in sight.
+
+![The smallest window with text at 200%, in the dark and the light: the offer at its start and further down, a list of shadows with closed rows and with an open one, and the entry in the menu Game](own-code-small.jpg)
+
 ## Make things for the game
 
 ### Material
