@@ -18,15 +18,20 @@ use std::time::{Duration, Instant};
 use bevy::app::{App, Startup, Update};
 use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
+use bevy::ecs::component::Component;
 use bevy::ecs::error::BevyError;
+use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
+use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::Query;
-use bevy::ecs::world::World;
+use bevy::ecs::world::{DeferredWorld, World};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
+use bevy::reflect::std_traits::ReflectDefault;
+use bevy::reflect::{Reflect, TypePath as _};
 use bevy::render::render_resource::{
     Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
 };
@@ -38,7 +43,9 @@ use wrensmith_link::app::{AskError, Gone, News};
 use wrensmith_link::message::{End, Event, FollowDrag, Input, Key, Leaving};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Process, Running, let_in, press, start, view};
+use crate::app_side::{
+    LONG, Outcome, Process, Running, is_red, let_in, middle, pointer, press, start, view,
+};
 use crate::net;
 use crate::project::{Project, flat_scene, scene};
 
@@ -55,6 +62,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
     let ended = wrensmith_engine::run(move |app: &mut App| {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
+            "panics over a thing" => app.register_type::<Trap>(),
             "moves things" => app.add_systems(Update, lift_the_left_things),
             "tells its folder" => app.add_systems(Startup, tell_folder),
             "never reads to the end" => app
@@ -93,6 +101,16 @@ fn lift_the_left_things(mut things: Query<&mut Transform, With<Name>>) {
 
 fn panic_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
     assert!(!keys.just_pressed(KeyCode::KeyX), "a secret of the project");
+}
+
+/// Something in a scene that Bevy cannot put into the world.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default)]
+#[component(on_insert = spring)]
+struct Trap;
+
+fn spring(_: DeferredWorld<'_>, _: HookContext) {
+    panic!("a secret of the project");
 }
 
 fn tell_folder() {
@@ -246,9 +264,7 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     next.open(&project)?;
     next.load("assets/a.bsn")?;
     println!("opened again in {:?}", began.elapsed());
-    next.wait_for_picture(size, |picture| {
-        crate::app_side::is_red(crate::app_side::middle(picture))
-    })?;
+    next.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     Ok(())
 }
 
@@ -278,7 +294,7 @@ fn says_that_the_card_is_gone(part: &str) -> Outcome {
 /// The app has to hear that the engine is gone. "Not answered" would be a word of one that goes on.
 #[test]
 fn a_question_that_is_open_gets_no_answer_from_an_engine_that_breaks() -> Outcome {
-    for part in ["panics", "loses the card"] {
+    for part in ["panics", "asks too much of the card"] {
         let running = start_with(part)?;
         // This is no press on a handle, so the engine waits for what comes of it.
         let waits_for = running.engine.input(press(false));
@@ -290,10 +306,35 @@ fn a_question_that_is_open_gets_no_answer_from_an_engine_that_breaks() -> Outcom
         };
         let open = running.engine.ask(question, LONG);
         press_x(&running);
+        running.engine.input(pointer(9.0, 9.0));
         assert!(matches!(open.wait(), Err(AskError::Gone)), "{part}");
         let (status, _) = running.process.finish()?;
         assert_eq!(status.code(), Some(101), "{part}");
     }
+    Ok(())
+}
+
+/// The app leaves a scene closed that ends the engine, so it has to be the right one.
+#[test]
+fn a_panic_while_a_scene_is_shown_blames_that_scene() -> Outcome {
+    let running = start_with("panics over a thing")?;
+    let project = Project::new()?;
+    project.write("assets/good.bsn", flat_scene([1.0, 0.0, 0.0]))?;
+    let trap = Trap::type_path();
+    project.write("assets/trap.bsn", format!("#Thing {trap}\n"))?;
+    running.open(&project)?;
+    running.load("assets/good.bsn")?;
+    let red = running.engine.input(view(64, 64, 1.0));
+    running.wait_for_picture(red, |picture| is_red(middle(picture)))?;
+    for piece in running.pieces("assets/trap.bsn")? {
+        let answer = running.ask(piece);
+        assert!(matches!(answer, Err(AskError::Gone)), "{answer:?}");
+    }
+    let News::Gone { state, .. } = running.hear_end()? else {
+        return Err("no end".into());
+    };
+    let suspects: Vec<_> = state.suspects().collect();
+    assert_eq!(suspects, [&scene("assets/trap.bsn")]);
     Ok(())
 }
 

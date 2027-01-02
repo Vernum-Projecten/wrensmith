@@ -5,6 +5,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::Duration;
 
 use super::shared::{Outgoing, Shared};
@@ -14,7 +15,7 @@ use crate::message::{AnyQuestion, Question, Refusal};
 /// app does not read, and then the engine goes on.
 const HEARD: Duration = Duration::from_secs(1);
 
-/// The one answer to a question. Dropping it tells the app that there is none.
+/// The one answer to a question. Dropping it tells the app that there is none, except in a panic.
 #[must_use = "the app waits for the answer"]
 pub struct Reply<Q> {
     slip: ReplySlip,
@@ -109,7 +110,8 @@ impl ReplySlip {
 
 impl Drop for ReplySlip {
     fn drop(&mut self) {
-        if !self.used {
+        // A panic ends the engine, and the app finds the scene to blame among the questions without an answer.
+        if !self.used && !thread::panicking() {
             let number = self.number;
             let refusal = Refusal::NotAnswered;
             self.shared
