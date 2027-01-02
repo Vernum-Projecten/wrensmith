@@ -6,6 +6,7 @@ use std::fs;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
 use wrensmith_link::message::{
     EditScene, SceneAuthor, SceneCommand, SceneEdit, ThingHolder, ThingPlace,
@@ -14,7 +15,7 @@ use wrensmith_project::ProjectRoot;
 
 use super::{Closes, ask};
 use crate::MainWindow;
-use crate::messages::tests::{click, has, live_words, words_of};
+use crate::messages::tests::{live_words, settle};
 use crate::project::Project;
 use crate::scenes::open::OpenScenes;
 use crate::scenes::open::tests::{game, load, path};
@@ -49,9 +50,30 @@ fn work(scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
     edited.wait().unwrap();
 }
 
+/// The clock of a test stands still while the desk works. It only moves before the press, so that no wait of the question
+/// ends too early on a busy computer.
+fn click(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    settle(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id).is_some()
+    })
+    .unwrap()
+}
+
 fn says(words: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
-    let all = [words_of(window, cx), live_words(window, cx)];
-    all.iter().flatten().any(|one| one.contains(words))
+    live_words(window, cx).iter().any(|one| one.contains(words))
 }
 
 /// The person decided about the work that they saw, and not about what came after it.

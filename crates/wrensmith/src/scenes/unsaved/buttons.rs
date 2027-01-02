@@ -25,9 +25,11 @@ impl Render for Buttons {
             Stage::Asks => None,
             Stage::Saves => Some(Text::new("unsaved.wait")),
             Stage::Copies => Some(Text::new("unsaved.copies")),
+            Stage::Chooses(_) => Some(Text::new("unsaved.chooses")),
             Stage::Goes => Some(Text::new("unsaved.goes")),
+            Stage::Ends => Some(Text::new("unsaved.ends")),
         };
-        let no_way_back = off.filter(|_| question.stage == Stage::Goes);
+        let no_way_back = off.filter(|_| question.stage.has_no_way_back());
         let save = question.save.clone();
         // Nothing gets lost then, so there is one way on.
         let goes_on = question.only_game || question.is_safe();
@@ -62,7 +64,7 @@ impl Render for Buttons {
                     .track_focus(&save)
                     .off_because(off)
                     .on_click(on(if goes_on {
-                        Question::give_up
+                        Question::go_on
                     } else {
                         Question::save_all
                     })),

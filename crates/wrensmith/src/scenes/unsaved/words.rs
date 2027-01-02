@@ -6,10 +6,20 @@
 use gpui_kit::{App, Entity, SharedString};
 
 use super::{Closes, Question};
-use crate::language::Text;
+use crate::language::{Text, all_of};
+use crate::process;
 use crate::project::Project;
 
 impl Closes {
+    /// Returns what ends the app, when that is what was asked for.
+    pub(super) fn ends(&self) -> Option<fn(&mut App)> {
+        match self {
+            Self::Tab(_) | Self::Project => None,
+            Self::App => Some(process::quit),
+            Self::Restart => Some(process::restart),
+        }
+    }
+
     pub(super) const fn without(&self) -> Text {
         match self {
             Self::Tab(_) | Self::Project => Text::new("unsaved.without"),
@@ -91,7 +101,7 @@ impl Question {
             return None;
         }
         let names = playing.iter().map(|project| project.read(cx).name());
-        let names = names.collect::<Vec<_>>().join(", ");
+        let names = all_of(&names.collect::<Vec<_>>());
         let count = u64::try_from(playing.len()).unwrap_or(u64::MAX);
         let text = match self.closes {
             Closes::Tab(_) | Closes::Project => Text::new("unsaved.game.runs"),

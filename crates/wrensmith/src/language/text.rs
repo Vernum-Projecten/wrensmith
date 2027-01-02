@@ -54,6 +54,21 @@ impl Text {
     }
 }
 
+/// Joins names as in a sentence, such as "Evolution, Farm and Island".
+pub(crate) fn all_of(names: &[SharedString]) -> SharedString {
+    let mut joined = SharedString::default();
+    for (place, name) in names.iter().enumerate() {
+        joined = match place {
+            0 => name.clone(),
+            _ if place + 1 == names.len() => {
+                Text::new("names.last").with(&[("names", &joined), ("name", name)])
+            }
+            _ => Text::new("names.next").with(&[("names", &joined), ("name", name)]),
+        };
+    }
+    joined
+}
+
 impl From<Text> for SharedString {
     fn from(text: Text) -> Self {
         t!(text.0).into_owned().into()
@@ -101,7 +116,16 @@ fn form(
 mod tests {
     use std::borrow::Cow;
 
-    use super::{fill, form};
+    use super::{all_of, fill, form};
+
+    #[test]
+    fn names_are_joined_as_in_a_sentence() {
+        let names = ["Evolution", "Farm", "Island"].map(Into::into);
+        assert_eq!(all_of(&names[..0]), "");
+        assert_eq!(all_of(&names[..1]), "Evolution");
+        assert_eq!(all_of(&names[..2]), "Evolution and Farm");
+        assert_eq!(all_of(&names), "Evolution, Farm and Island");
+    }
 
     /// Has `files` in four languages, and `folders` in English only.
     fn find(language: &str, key: &str) -> Option<Cow<'static, str>> {

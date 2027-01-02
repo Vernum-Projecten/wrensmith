@@ -110,10 +110,21 @@ enum Stage {
     /// The person decides.
     Asks,
     Saves,
-    /// The person chooses a place for a copy, or it is being written.
+    /// The dialog of the system for a place is open. It stays when this question goes, so this one waits for it.
+    /// The number is the row that it is for.
+    Chooses(usize),
+    /// The copy is being written.
     Copies,
     /// The work goes, and there is no way back.
     Goes,
+    /// Everything is safe, and what was asked for happens.
+    Ends,
+}
+
+impl Stage {
+    pub(super) const fn has_no_way_back(self) -> bool {
+        matches!(self, Self::Chooses(_) | Self::Goes | Self::Ends)
+    }
 }
 
 /// The window with the question. There is one at a time, also when a person asks twice for the end.
@@ -184,7 +195,7 @@ fn open(
     cx: &mut App,
     then: Then,
 ) {
-    let (mut waits, mut no_value) = (Vec::new(), Vec::new());
+    let (mut waits, mut no_value, mut no_desk) = (Vec::new(), Vec::new(), Vec::new());
     let own = window.window_handle();
     let all_open = projects::the(cx).read(cx).all_open().into_iter();
     let here = all_open.into_iter().find(|(_, window)| *window == own);
@@ -210,7 +221,10 @@ fn open(
         // What the person did right behind a click belongs to their work too.
         let engine = project.read(cx).engine().clone();
         waits.extend(until_done(vec![when_all_went(&engine, cx)], cx));
-        let deciding = scenes.read(cx).deciding()?;
+        let Some(deciding) = scenes.read(cx).deciding() else {
+            no_desk.push(project);
+            return None;
+        };
         Some(Asked {
             project,
             scenes,
@@ -240,6 +254,7 @@ fn open(
             closes,
             asked,
             games,
+            no_desk,
             only_game: false,
             rows: Vec::new(),
             no_value,
@@ -360,7 +375,7 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
             .footer(buttons.clone())
             // The buttons say what they do. Enter elsewhere in the dialog does nothing.
             .on_ok(|_, _, _| false)
-            .on_cancel(move |_, _, cx| stays.read(cx).stage != Stage::Goes)
+            .on_cancel(move |_, _, cx| !stays.read(cx).stage.has_no_way_back())
             .on_close(move |event, window, cx| {
                 is_over(cx);
                 gives_back(event, window, cx);
@@ -380,6 +395,8 @@ struct Question {
     asked: Vec<Asked>,
     /// The projects whose games stop.
     games: Vec<Entity<Project>>,
+    /// Projects with scenes that no desk has, so nobody can say what is unsaved there.
+    no_desk: Vec<Entity<Project>>,
     /// Nothing is unsaved, and the person is only asked about a game that runs.
     only_game: bool,
     rows: Vec<Row>,
@@ -477,7 +494,7 @@ impl Question {
                 return;
             }
             // What is left has a copy somewhere else.
-            drop(this.update_in(cx, Self::give_up));
+            drop(this.update_in(cx, Self::go_on));
         }));
     }
 
@@ -502,9 +519,18 @@ impl Question {
         }
     }
 
-    /// Gives up the work in the question, and no other.
     fn give_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.stage, self.news) = (Stage::Goes, None);
+        self.leave(Stage::Goes, window, cx);
+    }
+
+    /// Goes on when each scene that is left has a copy, or when there is none.
+    fn go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(Stage::Ends, window, cx);
+    }
+
+    /// Gives up the work in the question, and no other.
+    fn leave(&mut self, stage: Stage, window: &mut Window, cx: &mut Context<Self>) {
+        (self.stage, self.news) = (stage, None);
         cx.notify();
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
             let now = look(&this, cx).await;
@@ -512,6 +538,12 @@ impl Question {
                 let is_known = |row: &Row| this.rows.iter().any(|it| it.seen == row.seen);
                 if !now.iter().all(is_known) {
                     this.look_again(now, window, cx);
+                    return None;
+                }
+                if this.misses_a_project(cx) {
+                    // Nothing is thrown away before the person knows about all of it.
+                    this.close(window, cx);
+                    this.go(window, cx);
                     return None;
                 }
                 let going = now.into_iter().filter_map(|row| {
@@ -559,10 +591,7 @@ impl Question {
     fn look_again(&mut self, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) {
         self.take_rows(rows);
         if self.rows.is_empty() {
-            if let Some(dialog) = self.dialog {
-                window.close_dialog_by_id(dialog, cx);
-            }
-            is_over(cx);
+            self.close(window, cx);
             self.go(window, cx);
         } else {
             self.only_game = false;
@@ -581,9 +610,38 @@ impl Question {
         cx.notify();
     }
 
+    fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(dialog) = self.dialog {
+            window.close_dialog_by_id(dialog, cx);
+        }
+        is_over(cx);
+    }
+
+    /// Whether the app ends, and a project has work or a game that this question does not know of.
+    fn misses_a_project(&self, cx: &mut App) -> bool {
+        if self.closes.ends().is_none() {
+            return false;
+        }
+        let all = projects::the(cx).read(cx).all_open();
+        all.into_iter().any(|(project, _)| {
+            let is_asked = self.asked.iter().any(|asked| asked.project == project)
+                || self.no_desk.contains(&project);
+            let has_work = !is_asked && can_have_work(&project, &self.closes, cx);
+            has_work || (!self.games.contains(&project) && project.read(cx).is_playing())
+        })
+    }
+
     fn go(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if let Some(then) = self.then.take() {
-            window.defer(cx, then);
+        let Some(then) = self.then.take() else {
+            return;
+        };
+        // The other windows went on, so there can be a project in one of them that the person was not asked about.
+        match self.closes.ends() {
+            Some(go) if self.misses_a_project(cx) => {
+                let closes = self.closes.clone();
+                window.defer(cx, move |_, cx| cx.defer(move |cx| end(closes, go, cx)));
+            }
+            _ => window.defer(cx, then),
         }
     }
 

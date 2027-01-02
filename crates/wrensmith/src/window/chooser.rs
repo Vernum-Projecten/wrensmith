@@ -4,7 +4,9 @@
 //! The dialogs of the system in which a person chooses a folder or a file. There is one of each at a time.
 
 use std::collections::BTreeMap;
+use std::fmt::Display;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
@@ -29,7 +31,11 @@ type Answer = Result<Option<PathBuf>, NoDialog>;
 enum Kind {
     Folder,
     File,
+    NewFile,
 }
+
+/// Opens a dialog and waits for it.
+type Shows = Box<dyn FnOnce(&App) -> Pin<Box<dyn Future<Output = Answer>>>>;
 
 /// A dialog while it is open.
 struct Dialog {
@@ -50,15 +56,61 @@ impl Global for Open {}
 /// A dialog that is open comes to the front, and its answer goes to who asked last and still waits. The others hear
 /// nothing, and their channels close.
 pub(crate) fn ask_for_folder(cx: &mut App) -> Receiver<Answer> {
-    ask(Kind::Folder, Text::new("opening.choose"), cx)
+    ask(
+        Kind::Folder,
+        for_one(Kind::Folder, Text::new("opening.choose")),
+        cx,
+    )
 }
 
 /// Asks for a file in the same way. The button of the dialog has these words.
 pub(crate) fn ask_for_file(button: Text, cx: &mut App) -> Receiver<Answer> {
-    ask(Kind::File, button, cx)
+    ask(Kind::File, for_one(Kind::File, button), cx)
 }
 
-fn ask(kind: Kind, button: Text, cx: &mut App) -> Receiver<Answer> {
+/// Asks in the same way where a new file goes. The dialog begins in `folder` with this name, and the system asks before
+/// another file is replaced.
+pub(crate) fn ask_for_new_file(folder: PathBuf, name: String, cx: &mut App) -> Receiver<Answer> {
+    let shows = move |cx: &App| {
+        let chosen = cx.prompt_for_new_path(&folder, Some(&name));
+        boxed(async move { heard(chosen.await) })
+    };
+    ask(Kind::NewFile, Box::new(shows), cx)
+}
+
+/// Shows the dialog for one folder or one file that is there.
+fn for_one(kind: Kind, button: Text) -> Shows {
+    Box::new(move |cx| {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: kind == Kind::File,
+            directories: kind == Kind::Folder,
+            multiple: false,
+            prompt: Some(button.into()),
+        });
+        boxed(async move {
+            let first = |all: Option<Vec<PathBuf>>| all.and_then(|all| all.into_iter().next());
+            heard(chosen.await.map(|chosen| chosen.map(first)))
+        })
+    })
+}
+
+fn boxed(answer: impl Future<Output = Answer> + 'static) -> Pin<Box<dyn Future<Output = Answer>>> {
+    Box::pin(answer)
+}
+
+fn heard<E: Display, Gone>(chosen: Result<Result<Option<PathBuf>, E>, Gone>) -> Answer {
+    match chosen {
+        Ok(Ok(chosen)) => Ok(chosen),
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "the system shows no dialog for a folder or a file");
+            Err(NoDialog)
+        }
+        // The dialog went away without an answer.
+        Err(_) => Ok(None),
+    }
+}
+
+fn ask(kind: Kind, shows: Shows, cx: &mut App) -> Receiver<Answer> {
     let (asks, answer) = async_channel::bounded(1);
     if let Some(open) = cx.default_global::<Open>().0.get_mut(&kind) {
         open.asks.push(asks);
@@ -78,35 +130,27 @@ fn ask(kind: Kind, button: Text, cx: &mut App) -> Receiver<Answer> {
         if let Some(open) = cx.default_global::<Open>().0.get_mut(&kind) {
             open.window = window;
         }
-        cx.prompt_for_paths(PathPromptOptions {
-            files: kind == Kind::File,
-            directories: kind == Kind::Folder,
-            multiple: false,
-            prompt: Some(button.into()),
-        })
+        shows(cx)
     };
-    let at_once = cx.active_window().is_some().then(|| show(cx));
+    let begun = if cx.active_window().is_some() {
+        Ok(show(cx))
+    } else {
+        Err(show)
+    };
     let task = cx.spawn(async move |cx| {
-        let chosen = if let Some(chosen) = at_once {
-            chosen
-        } else {
-            for _ in 0..LOOKS {
-                cx.background_executor().timer(PAUSE).await;
-                if cx.update(|cx| cx.active_window().is_some()) {
-                    break;
+        let chosen = match begun {
+            Ok(chosen) => chosen,
+            Err(show) => {
+                for _ in 0..LOOKS {
+                    cx.background_executor().timer(PAUSE).await;
+                    if cx.update(|cx| cx.active_window().is_some()) {
+                        break;
+                    }
                 }
+                cx.update(show)
             }
-            cx.update(show)
         };
-        let answer = match chosen.await {
-            Ok(Ok(folders)) => Ok(folders.and_then(|folders| folders.into_iter().next())),
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "the system shows no dialog for a folder or a file");
-                Err(NoDialog)
-            }
-            // The dialog went away without an answer.
-            Err(_) => Ok(None),
-        };
+        let answer = chosen.await;
         let open = cx.update(|cx| cx.default_global::<Open>().0.remove(&kind));
         let mut asked = open.into_iter().flat_map(|open| open.asks).rev();
         // One does not wait any more when the person left the page that asked.
@@ -163,7 +207,7 @@ fn show_the_dialogs() {
 #[cfg(target_os = "macos")]
 fn show_the_panel(kind: Kind) {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApplication, NSOpenPanel};
+    use objc2_app_kit::{NSApplication, NSOpenPanel, NSSavePanel};
 
     // GPUI runs its tasks on the main thread.
     let Some(main) = MainThreadMarker::new() else {
@@ -171,7 +215,11 @@ fn show_the_panel(kind: Kind) {
     };
     for window in NSApplication::sharedApplication(main).windows() {
         let panel = window.downcast_ref::<NSOpenPanel>();
-        let is_it = panel.is_some_and(|it| it.canChooseFiles() == (kind == Kind::File));
+        let is_it = match kind {
+            // The panel for what is there is a kind of this one.
+            Kind::NewFile => panel.is_none() && window.downcast_ref::<NSSavePanel>().is_some(),
+            _ => panel.is_some_and(|it| it.canChooseFiles() == (kind == Kind::File)),
+        };
         if is_it && window.isVisible() {
             window.makeKeyAndOrderFront(None);
         }

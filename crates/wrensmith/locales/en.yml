@@ -7,6 +7,11 @@
 # The name of this language in this language, for the list of languages.
 language_name: "English"
 
+# Joins names in a sentence, such as "Evolution, Farm and Island". It begins with the first one, and adds one each time.
+names:
+  next: "%{names}, %{name}"
+  last: "%{names} and %{name}"
+
 menu:
   file:
     title: "File"
@@ -1497,8 +1502,14 @@ unsaved:
     is_elsewhere: "Your work is in %{file}. The file in the project is as it was."
     is_in: "Your work is in %{file}."
     failed: "The copy could not be saved. %{reason}"
+    taken: "This file has the copy of another scene already. Choose another name."
+    unsure: "Wrensmith cannot tell whether this file has the copy of another scene. Choose another name."
     no_window: "The system did not open its window for choosing a place."
   copies: "A copy is being saved."
+  # While the window of the system for choosing a place is open.
+  chooses: "Choose a place for the copy first. \"Save a copy elsewhere…\" brings that window to the front."
+  # After everything was saved.
+  ends: "Everything is safe, and it closes now."
   safe: "Everything is safe now."
   # Below a scene that only the app still has.
   gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
