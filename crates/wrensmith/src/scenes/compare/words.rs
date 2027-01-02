@@ -231,6 +231,9 @@ pub(super) fn topic(topic: &ChangedTopic) -> Option<SharedString> {
     })
 }
 
+/// Writes a value in one way, or nothing when it does not fit.
+type Form<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
 /// What one of the two has, for a question.
 #[derive(Debug, Default)]
 pub(super) struct Side {
@@ -281,13 +284,12 @@ pub(super) fn values(found: &ComparedScene, clash: &FoundClash) -> Values {
     let is_scale =
         matches!(&clash.topic, ChangedTopic::Value { field, .. } if field.as_str() == "scale");
     let plain = texts.map(|text| text.as_ref().map(|text| plain(text.as_str())));
-    let ways: [&dyn Fn(&str) -> Option<String>; 2] =
-        [&|text| for_person(text, is_scale), &|text| {
-            exactly(text).or_else(|| is_short(text).then(|| text.to_owned()))
-        }];
-    let shown = ways.iter().enumerate().find_map(|(at, way)| {
+    let forms: [&Form<'_>; 2] = [&|text| for_person(text, is_scale), &|text| {
+        exactly(text).or_else(|| is_short(text).then(|| text.to_owned()))
+    }];
+    let shown = forms.iter().enumerate().find_map(|(at, form)| {
         let all = plain.each_ref().map(|text| match text {
-            Some(text) => way(text).map(Some),
+            Some(text) => form(text).map(Some),
             None => Some(None),
         });
         let [Some(was), Some(yours), Some(file)] = all else {
@@ -571,9 +573,10 @@ mod tests {
             ("0.00001, 2", "0.00002, 2")
         );
         let values = seen(&point("1.0"), &point("1.5"), &point("3.0"));
+        assert_eq!(&*values.yours.words, "1.5, 2");
         assert_eq!(
-            (&*values.yours.words, &*values.yours.differs),
-            ("1.5, 2", &[0..3][..])
+            values.yours.differs,
+            std::iter::once(0..3).collect::<Vec<_>>()
         );
     }
 }

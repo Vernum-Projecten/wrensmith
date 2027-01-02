@@ -28,7 +28,9 @@ reason, which knows scenes. Godot asks whether to read the file again or to keep
 3. **A person chooses only where both changed the same in another way:** the same value, name or place, two orders of one
    list, a thing that one deleted while the other changed it, wrote a comment in it, put something into it or points to it
    anew, a name that one took away while a new value of the other needs it, and two things that would go into each other. What both did in the same way is no question. A choice counts
-   only for the contents that the person saw. When one of them changes, the question comes back.
+   only for the contents that the person saw. When one of them changes, the question comes back. "Use
+   the file" and "Save over the file" in the window count in the same way. What one changed inside a thing that the other
+   deleted belongs to the question about that thing, because it goes with it.
 4. **The joined scene begins with the file, and the changes of the scene go into it.** So the comments of the file stay,
    and its order too unless only the scene changed it. A new thing stays behind the thing that it stood behind. Where two
    things would have one name and a value would find the wrong one, one of them gets a number and its values follow.
@@ -48,8 +50,8 @@ What an agent changes with the commands of Wrensmith is a change of the scene an
 
 ## Consequences
 
-- With 5,000 things, comparing takes 40 to 90 ms and keeping both 45 to 160 ms on a Mac with Apple Silicon, in the thread
-  of the desk. That holds when the file lost all of them, or has 5,000 other ones, as after a change of branch in Git.
+- With 5,000 things, comparing takes 45 to 100 ms and keeping both 45 to 160 ms on a Mac with Apple Silicon, in the thread
+  of the desk. While the window is closed, a scene is compared again only after a pause of the person. That holds when the file lost all of them, or has 5,000 other ones, as after a change of branch in Git.
 - The recovery data of 5,000 things has 1.07 MB. It leaves the start out while a step leads there. A step of "Keep both"
   keeps the start before it, so that undo can compare again. That adds about the text of the scene, 0.9 MB here, and what
   the file changed. With 5,000 other things in the file it is 4.1 MB.
@@ -58,7 +60,7 @@ What an agent changes with the commands of Wrensmith is a change of the scene an
   does each one that changed when a list needs more than 250,000 comparisons for it, such as 500 changed ones on each
   side. A person who deleted such a thing then gets the one of the file without a question.
 - When both gave one thing a name and the person chooses a name that another thing has, a new value of the other side that
-  points to it finds nothing, because Bevy finds a thing only by a name of its own.
+  points to it finds nothing, because Bevy finds a thing only by a name of its own. The question says so.
 - A comment beside a list or at the end of one is not compared. The one of the file stays.
 - A scene whose steps were damaged has no start any more. Then everything that is not the same in both counts as added by
   each, so nothing is lost and things can be there twice.

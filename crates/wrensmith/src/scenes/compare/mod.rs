@@ -268,7 +268,8 @@ impl Comparing {
             let decided = answer.answer().await;
             // Fails when the tab closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                this.keeps = None;
+                // A pause that ended in the meantime compared nothing.
+                (this.keeps, this.waits) = (None, None);
                 match decided {
                     Ok(_) => {
                         messages::withdraw(Topic::NotChanged, cx);

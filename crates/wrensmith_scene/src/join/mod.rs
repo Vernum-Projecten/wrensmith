@@ -56,6 +56,7 @@ impl Start {
     }
 
     /// Notes another text, with the things of the open scene that are the same.
+    #[cfg(feature = "saving")]
     pub(crate) fn matched(text: &str, tree: &Tree) -> Result<Self, Mistake> {
         let read = Document::read(text)?;
         let pairs = reload::same_things(tree, &read.tree);

@@ -344,13 +344,13 @@ pub(crate) fn colour_in_file(text: &str) -> Option<Hsla> {
             Fields::Named { values, .. } => {
                 let path = path.type_path();
                 let kind = path.rsplit("::").next()?;
-                let names = match kind {
+                let wanted = match kind {
                     "Hsla" => ["hue", "saturation", "lightness", "alpha"],
                     _ => ["red", "green", "blue", "alpha"],
                 };
-                let numbers = names.map(|name| {
-                    let named = values.iter().rfind(|value| value.name == name)?;
-                    named.value.text.parse::<f64>().ok()
+                let numbers = wanted.map(|name| {
+                    let field = values.iter().rfind(|value| value.name == name)?;
+                    field.value.text.parse::<f64>().ok()
                 });
                 let numbers = numbers.into_iter().collect::<Option<Vec<f64>>>()?;
                 return colour_for_person(kind, &numbers);

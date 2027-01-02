@@ -10,6 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::dialog::{DialogFooter, DialogId};
+use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
@@ -332,6 +333,26 @@ fn marked(side: &words::Side, cx: &App) -> Div {
     div().child(StyledText::new(words).with_highlights(marks))
 }
 
+/// Says what a choice brings that the two values do not show.
+fn notes(clash: &FoundClash, cx: &App) -> Vec<Label> {
+    let renamed = clash.renamed_to.as_ref().map(|new| {
+        let words = Text::new("scene.compare.renamed_to");
+        muted(
+            "renamed-to",
+            words.with(&[("name", &words::name(Some(new)))]),
+            cx,
+        )
+    });
+    let not_found = clash.not_found_with.map(|by| {
+        let words = match by {
+            ChangedBy::Yours => Text::new("scene.compare.not_found_with_yours"),
+            ChangedBy::File => Text::new("scene.compare.not_found_with_file"),
+        };
+        muted("not-found", words, cx)
+    });
+    renamed.into_iter().chain(not_found).collect()
+}
+
 /// Lists the changes that no question is about.
 fn what_else(found: &ComparedScene, cx: &App) -> Option<AnyElement> {
     let sides = [ChangedBy::Yours, ChangedBy::File].map(|by| (by, words::others(found, by)));
@@ -452,21 +473,6 @@ impl Shown {
                 };
                 comparing.update(cx, |comparing, cx| comparing.choose(&asked, by, cx));
             });
-        let renamed = clash.renamed_to.as_ref().map(|new| {
-            let words = Text::new("scene.compare.renamed_to");
-            muted(
-                "renamed-to",
-                words.with(&[("name", &words::name(Some(new)))]),
-                cx,
-            )
-        });
-        let not_found = clash.not_found_with.map(|by| {
-            let words = match by {
-                ChangedBy::Yours => Text::new("scene.compare.not_found_with_yours"),
-                ChangedBy::File => Text::new("scene.compare.not_found_with_file"),
-            };
-            muted("not-found", words, cx)
-        });
         card(cx)
             .id(("clash", at))
             .test_support()
@@ -475,8 +481,7 @@ impl Shown {
             .map(|card| inside(card, is_tight))
             .child(head)
             .child(group)
-            .children(renamed)
-            .children(not_found)
+            .children(notes(clash, cx))
             .into_any_element()
     }
 
