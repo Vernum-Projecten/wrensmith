@@ -257,8 +257,9 @@ The project is large, so everyone has to find their way without a search.
 ## Performance
 
 The budgets are Q-4, Q-5, Q-6, Q-10 and Q-11 in the
-[requirements](requirements.md). A scheduled run measures them and keeps the
-history. A pull request that makes one clearly worse explains why. Measure before
+[requirements](requirements.md). The run at night measures Q-4 and Q-10 on Windows, macOS and Linux. It fails when
+the middle one of many is over the limit, and its log has the numbers. Nothing measures Q-5, Q-6 and Q-11 by itself. A
+pull request that makes one clearly worse explains why. Measure before
 adding a cache.
 
 ## Official first
