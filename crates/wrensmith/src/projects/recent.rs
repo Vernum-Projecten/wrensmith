@@ -104,6 +104,18 @@ impl Projects {
         self.change_and_read(move |file| file.opened(&root, &package, &title, now), cx);
     }
 
+    /// Does the same for a project that the person just made. The next new one goes beside it.
+    pub(crate) fn made(
+        &mut self,
+        root: ProjectRoot,
+        package: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        let now = Timestamp::now();
+        self.change_and_read(move |file| file.made(&root, &package, &title, now), cx);
+    }
+
     /// Takes a project out of the list. The project itself stays as it is.
     pub(crate) fn forget(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         // The row goes at once, and comes back when the file could not be changed.
@@ -244,6 +256,7 @@ mod tests {
                 name: Foreign::from(name),
                 package: Foreign::from(name),
                 opened: None,
+                is_made_here: false,
             }])
         };
         // The threads for the places are real ones.

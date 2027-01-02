@@ -759,7 +759,11 @@ stand there, with a tooltip.
 A folder inside your home folder is written with `~` on macOS and Linux. On Windows the
 whole path stands there, as in VS Code. You can type `~` on each system.
 
-**A new project** finds a free name by itself, so Enter is enough. What is wrong with a name or folder
+**A new project** goes into `WrensmithProjects` in your home folder, on all three systems. After you made one in
+another folder, the next one goes there. A project that you only open changes nothing. "Documents" is no good place,
+because iCloud and OneDrive often copy it, and a build is many gigabytes. The app makes the folder with the project.
+
+It finds a free name by itself, so Enter is enough. What is wrong with a name or folder
 stands below its own field while you type. The name is selected, so typing replaces it, and Escape
 leaves the page. You trust what you just made, so no question follows.
 

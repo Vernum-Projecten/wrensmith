@@ -181,6 +181,7 @@ fn missing(folder: &Path, error: &PathError) -> Refusal {
         name: Foreign::default(),
         package: Foreign::default(),
         opened: None,
+        is_made_here: false,
     };
     match project.place() {
         ProjectPlace::DiskMissing => Refusal::DiskMissing,

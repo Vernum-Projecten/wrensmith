@@ -54,7 +54,9 @@ const CONTEXT: &str = "NewProject";
 /// The name that is there before the person chose one.
 const NAME: &str = "My Game";
 /// The folder in the home folder that new projects go into.
-const FOLDER: &str = "games";
+///
+/// It is not in "Documents", because the cloud of the system often copies that one, and a build is very large.
+const FOLDER: &str = "WrensmithProjects";
 /// So many numbers are tried behind that name.
 const TRIES: u32 = 100;
 

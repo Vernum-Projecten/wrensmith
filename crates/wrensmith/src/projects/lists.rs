@@ -274,14 +274,18 @@ fn for_the_jump_list(listed: &[Listed]) -> Vec<PathBuf> {
     honest.cloned().collect()
 }
 
-/// Returns the folder that holds the project that was opened last, for the next new one.
+/// Returns the folder that holds the last project that the person made here, for the next new one.
+///
+/// A project that came from somewhere else says nothing about where a person wants new ones.
 pub(crate) fn last_place(recent: &Recent) -> Option<&Path> {
     let Recent::Known(entries) = recent else {
         return None;
     };
+    // The app possibly did not look at it yet, when a person is fast.
+    let is_there = |place: ProjectPlace| place == ProjectPlace::Present;
     let mut there = entries
         .iter()
-        .filter(|entry| entry.place == Some(ProjectPlace::Present));
+        .filter(|entry| entry.project.is_made_here && entry.place.is_none_or(is_there));
     there.next()?.project.folder.raw().parent()
 }
 

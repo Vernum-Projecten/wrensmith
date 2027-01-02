@@ -21,6 +21,9 @@ const PROJECTS: &str = "project";
 /// The version of our library that the person does not want in a project.
 const REFUSED: &str = "refused_library";
 
+/// Whether the person made the project in the app.
+const MADE: &str = "made";
+
 /// This many projects are remembered. Menus show fewer.
 const MOST: usize = 100;
 
@@ -35,6 +38,8 @@ pub struct RecentProject {
     pub package: Foreign<String>,
     /// When it was opened last, or nothing when the file does not say it.
     pub opened: Option<Timestamp>,
+    /// Whether the person made it in the app.
+    pub is_made_here: bool,
 }
 
 impl RecentProject {
@@ -103,6 +108,32 @@ impl RecentFile {
         title: &str,
         now: Timestamp,
     ) -> Result<Changed, ChangeError> {
+        self.put_first(root, package, title, now, false)
+    }
+
+    /// Does the same as [`Self::opened`] for a project that the person just made in the app.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read or saved.
+    pub fn made(
+        &self,
+        root: &ProjectRoot,
+        package: &str,
+        title: &str,
+        now: Timestamp,
+    ) -> Result<Changed, ChangeError> {
+        self.put_first(root, package, title, now, true)
+    }
+
+    fn put_first(
+        &self,
+        root: &ProjectRoot,
+        package: &str,
+        title: &str,
+        now: Timestamp,
+        is_made: bool,
+    ) -> Result<Changed, ChangeError> {
         if root.unreadable().is_some() {
             return Ok(Changed::default());
         }
@@ -135,6 +166,9 @@ impl RecentFile {
                 Ok(opened) => drop(new.insert("opened", value(*opened))),
                 // A year that TOML cannot write. The place in the list still tells the order.
                 Err(_) => drop(new.remove("opened")),
+            }
+            if is_made {
+                new.insert(MADE, value(true));
             }
             kept.push(new);
             let too_many = kept.len().saturating_sub(MOST);
@@ -247,6 +281,7 @@ fn entry(table: &Table) -> Option<RecentProject> {
             .get("opened")
             .and_then(Item::as_datetime)
             .and_then(|opened| opened.to_string().parse().ok()),
+        is_made_here: table.get(MADE).and_then(Item::as_bool) == Some(true),
         folder: folder.into(),
     })
 }
