@@ -9,12 +9,12 @@ use gpui_kit::{
 };
 use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    EditScene, PlaceThings, SceneAuthor, SceneCommand, SceneEdit, SceneEdited, ThingHolder,
-    ThingNumber, ThingPlace,
+    EditScene, PathInProject, PlaceThings, ReadTree, SceneAuthor, SceneCommand, SceneEdit,
+    SceneEdited, ThingHolder, ThingNumber, ThingPlace,
 };
 
 use super::SceneTree;
-use super::rows::id;
+use super::rows::{Rows, id};
 use crate::engine::{Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -155,37 +155,29 @@ impl SceneTree {
 
     /// Removes the chosen things. The one beside them is chosen then, so that the keys go on from there.
     pub(super) fn delete(&mut self, cx: &mut Context<Self>) {
-        if self.chosen.iter().any(|thing| !self.rows.has(*thing)) {
-            // They are so new that the rows do not have them yet.
-            return self.remove(self.chosen.clone(), Vec::new(), cx);
-        }
-        let things = self.rows.outer(&self.chosen);
-        let (Some(first), Some(last)) = (things.first(), things.last()) else {
+        let Some(scene) = self.scene.clone().filter(|_| !self.chosen.is_empty()) else {
             return;
         };
-        if let Some(found) = &self.found {
-            let next = self.rows.next_of(found, &things);
-            let next = next.into_iter().collect();
-            return self.remove(things, next, cx);
-        }
-        let [_, behind] = self.rows.beside(*last);
-        let [before, _] = self.rows.beside(*first);
-        let next = behind
-            .or(before)
-            .or_else(|| self.rows.around(*first).next())
-            .filter(|next| !things.contains(next));
-        let next = next.into_iter().collect();
-        self.remove(things, next, cx);
-    }
-
-    fn remove(&mut self, things: Vec<ThingNumber>, next: Vec<ThingNumber>, cx: &mut Context<Self>) {
-        let scene = self.scene.clone();
-        let scene = scene.filter(|it| self.engine.read(cx).has_hidden_inside(it, &things));
-        self.edit(
-            SceneEdit::Remove { things },
-            move |this, edited, cx| {
-                this.go_on_with(next, cx);
-                if let (Some(scene), Some(step)) = (scene, edited.step) {
+        // The rows can be older than the last edit. The desk answers this right before it removes the things.
+        let question = ReadTree {
+            scene: scene.clone(),
+        };
+        let Some(before) = self.scenes.read(cx).ask(question) else {
+            return;
+        };
+        let (things, found) = (self.chosen.clone(), self.found.clone());
+        let has_hidden = self.engine.read(cx).has_hidden_inside(&scene, &things);
+        let edit = SceneEdit::Remove {
+            things: things.clone(),
+        };
+        let question = Self::command(scene.clone(), edit);
+        self.change_behind(
+            async move { before.answer().await.map_or_default(Rows::new) },
+            question,
+            move |this, rows, edited, cx| {
+                let next = rows.behind_or_before(&things, found.as_deref());
+                this.go_on_with(next.into_iter().collect(), cx);
+                if let Some(step) = edited.step.filter(|_| has_hidden) {
                     hidden::say_gone(this.engine.clone(), scene, step, cx);
                 }
             },
@@ -202,13 +194,17 @@ impl SceneTree {
         let Some(scene) = self.scene.clone() else {
             return;
         };
+        self.change(Self::command(scene, edit), then, cx);
+    }
+
+    fn command(scene: PathInProject, edit: SceneEdit) -> EditScene {
         let command = SceneCommand {
             name: None,
             author: SceneAuthor::Person,
             edits: vec![edit],
             gesture: None,
         };
-        self.change(EditScene { scene, command }, then, cx);
+        EditScene { scene, command }
     }
 
     pub(super) fn move_up(&mut self, cx: &mut Context<Self>) {
@@ -285,6 +281,19 @@ impl SceneTree {
         then: impl FnOnce(&mut Self, SceneEdited, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        let then =
+            move |this: &mut Self, (), edited, cx: &mut Context<Self>| then(this, edited, cx);
+        self.change_behind(std::future::ready(()), question, then, cx);
+    }
+
+    /// Does the same with something that the desk was asked before it.
+    fn change_behind<Q: Ask<Answer = SceneEdited>, B: 'static>(
+        &mut self,
+        before: impl Future<Output = B> + 'static,
+        question: Q,
+        then: impl FnOnce(&mut Self, B, SceneEdited, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         self.says = None;
         cx.notify();
         let Some(changed) = self.scenes.read(cx).ask(question) else {
@@ -293,10 +302,11 @@ impl SceneTree {
         // The next key is for what this leaves chosen.
         let until = self.engine.update(cx, |engine, _| engine.hold_the_row());
         cx.spawn(async move |this, cx| {
+            let before = before.await;
             let changed = changed.answer().await;
             // Fails when the panel closed in the meantime.
             drop(this.update(cx, |this, cx| match changed {
-                Ok(edited) => then(this, edited, cx),
+                Ok(edited) => then(this, before, edited, cx),
                 Err(error) => {
                     this.says = Some(reasons::not_changed(&error));
                     cx.notify();

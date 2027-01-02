@@ -82,12 +82,30 @@ impl Rows {
         let last = last.max()?;
         let stays = |thing: &ThingNumber| {
             let mut way = std::iter::once(*thing).chain(self.around(*thing));
-            !way.any(|thing| others.contains(&thing))
+            self.has(*thing) && !way.any(|thing| others.contains(&thing))
         };
         let things = things.iter().copied().filter(stays);
         let (before, behind): (Vec<_>, Vec<_>) =
             things.partition(|thing| self.get(*thing).is_some_and(|(at, _)| at < last));
         behind.first().or(before.last()).copied()
+    }
+
+    /// Returns what a person goes on with when these things are gone: the one behind them, or else the one before them
+    /// or around them. In a search it is one of those that it found.
+    pub(super) fn behind_or_before(
+        &self,
+        things: &[ThingNumber],
+        found: Option<&[ThingNumber]>,
+    ) -> Option<ThingNumber> {
+        let things = self.outer(things);
+        if let Some(found) = found {
+            return self.next_of(found, &things);
+        }
+        let (first, last) = (things.first()?, things.last()?);
+        let [before, _] = self.beside(*first);
+        let [_, behind] = self.beside(*last);
+        let next = behind.or(before).or_else(|| self.around(*first).next());
+        next.filter(|next| !things.contains(next))
     }
 
     /// Returns these things in the order of the tree, without those that are in another one of them.
@@ -308,6 +326,26 @@ mod tests {
         assert_eq!(rows.look(ThingNumber(5)), Look::Light);
         assert_eq!(rows.look(ThingNumber(3)), Look::Picture);
         assert_eq!(rows.look(ThingNumber(1)), Look::Thing);
+    }
+
+    #[test]
+    fn behind_what_is_gone_comes_the_next_one() {
+        let rows = Rows::new(vec![
+            row(1, 0, None, &[]),
+            row(2, 1, None, &[]),
+            row(3, 0, None, &[]),
+            row(4, 0, None, &[]),
+        ]);
+        let next = |things: &[u64], found: Option<&[ThingNumber]>| {
+            let things: Vec<_> = things.iter().map(|thing| ThingNumber(*thing)).collect();
+            rows.behind_or_before(&things, found).map(|thing| thing.0)
+        };
+        assert_eq!(next(&[1, 2], None), Some(3));
+        assert_eq!(next(&[4], None), Some(3));
+        assert_eq!(next(&[2], None), Some(1), "the one around it");
+        assert_eq!(next(&[1, 3, 4], None), None);
+        // A search can still have a thing that is gone.
+        assert_eq!(next(&[3], Some(&[ThingNumber(9), ThingNumber(1)])), Some(1));
     }
 
     #[test]

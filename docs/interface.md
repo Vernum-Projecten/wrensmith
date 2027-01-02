@@ -244,7 +244,9 @@ The panel "In this scene" shows every thing of the scene in front as a tree, wit
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
 a double click or the right-click menu changes a name. `Enter` or a click elsewhere keeps the new name, and `Escape` the
-old one. `Delete` removes what is chosen, with everything in it.
+old one. `Delete` removes what is chosen, with everything in it. Then the thing behind it is chosen, or else the one before
+it or around it, so the keys go on from there. When the last thing goes, nothing is chosen. In the 3D view `Delete` leaves
+nothing chosen.
 
 Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
 same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.

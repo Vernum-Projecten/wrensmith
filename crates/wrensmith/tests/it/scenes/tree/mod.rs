@@ -679,9 +679,24 @@ fn a_quick_key_behind_a_group_is_for_the_group(cx: &mut TestAppContext) {
     click_row("PointLight", more(), window, cx);
     press(window, keys("cmd-g", "ctrl-g"), cx);
     press(window, "delete", cx);
-    wait_rows("island.bsn House", cx);
+    // The one beside it is chosen, as after every Delete, also when the rows did not have the group yet.
+    wait_rows("island.bsn *House", cx);
     undo(window, cx);
     wait_rows("island.bsn House *Group", cx);
+}
+
+/// The second one chooses nothing that the first one removed.
+#[gpui_kit::test]
+fn two_quick_deletes_choose_what_is_still_there(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, "delete", cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn *House", cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn", cx);
+    undo(window, cx);
+    wait_rows("island.bsn *House", cx);
 }
 
 #[gpui_kit::test]
