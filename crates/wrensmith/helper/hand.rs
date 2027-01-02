@@ -157,9 +157,9 @@ fn find_ground(question: &FindGround, reply: Reply<FindGround>) {
     }
 }
 
-/// The sky is at the top of the view.
+/// The sky is at the top of the view, and goes on below the bars there.
 fn place_at(question: &FindPlaceAt) -> FoundPlaceAt {
-    let is_sky = question.at.y() < 100.;
+    let is_sky = question.at.y() < 150.;
     let mut found = FoundPlaceAt::default();
     found.place = Position::new(7., 1., 2.).filter(|_| !is_sky);
     found

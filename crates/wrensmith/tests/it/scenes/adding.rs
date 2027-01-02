@@ -77,6 +77,11 @@ fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAp
 fn add_at(down: f32, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
     let at = view.origin + point(px(300.), px(down));
+    let bars = look(window, cx, |window| {
+        let bars = window.find_all_by_role(Role::Toolbar);
+        bars.iter().any(|bar| bar.bounds().contains(&at))
+    });
+    assert_eq!(bars, Some(false), "a bar is over the view there");
     let none = Modifiers::default();
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_mouse_move(at, None, none);
@@ -140,7 +145,7 @@ fn a_right_click_adds_something_at_its_place(cx: &mut TestAppContext) {
             "What do you want to add here?",
             "x: 7.0, y: 1.5, z: 2.0",
         ),
-        (20., "What do you want to add?", "x: 3.0, y: 0.5, z: 0.0"),
+        (60., "What do you want to add?", "x: 3.0, y: 0.5, z: 0.0"),
     ] {
         add_at(down, window, cx);
         wait_words(asks, cx);
