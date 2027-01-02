@@ -14,8 +14,8 @@ use gpui_kit::{
 };
 use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    self, CopyThings, EditScene, GroupThings, PathInProject, ReasonCode, SceneAuthor, SceneCommand,
-    SceneEdit, SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
+    self, CopyThings, EditScene, GroupThings, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
+    SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
 use super::add::Add;
@@ -323,7 +323,7 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     cx.spawn(async move |cx| {
         let changed = changed.answer().await;
         cx.update(|cx| match changed {
-            Ok(edited) => is_done(engine, scene, edited, &then, cx),
+            Ok(edited) => is_done(engine, scene, &edited, &then, cx),
             Err(error) => reasons::tell_not_changed(&error, cx),
         });
         drop(until);
@@ -334,7 +334,7 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
 fn is_done(
     engine: Entity<Engine>,
     scene: PathInProject,
-    edited: SceneEdited,
+    edited: &SceneEdited,
     then: &Then,
     cx: &mut App,
 ) {
@@ -345,15 +345,10 @@ fn is_done(
     engine.update(cx, |engine, cx| {
         // A part of them would make the next key work on that part alone.
         if !edited.has_others {
-            engine.select(&scene, edited.things, cx);
+            engine.select(&scene, edited.things.clone(), cx);
         }
     });
-    // The inspector says that a component does nothing. Only an agent needs it here.
-    if let Some(note) = &edited.note
-        && note.code != ReasonCode::Misplaced
-    {
-        reasons::say_changed(note, cx);
-    }
+    reasons::say_changed(edited, cx);
     if matches!(then, Then::SayHiddenIsGone) {
         hidden::say_gone(engine, scene, step, cx);
     }

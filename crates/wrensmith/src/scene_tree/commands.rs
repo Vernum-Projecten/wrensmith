@@ -264,7 +264,7 @@ impl SceneTree {
             author: SceneAuthor::Person,
         };
         let then = move |this: &mut Self, edited: SceneEdited, cx: &mut Context<Self>| {
-            this.says = edited.note.as_ref().map(reasons::note);
+            this.says = reasons::notes(&edited);
             cx.notify();
             if let Some(opens) = opens {
                 this.open_rows().insert(opens);

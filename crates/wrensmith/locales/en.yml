@@ -1236,6 +1236,11 @@ reason:
   scene_further_in_is_in_itself: "%{first} is inside itself, so a game shows nothing of this scene either. You can repair it there."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  # After a move into %{value}. Transform is the name of the part in the inspector.
+  got_transform: "%{value} has a Transform now, so that what is in it keeps its place."
+  # %{value} are several names.
+  several_got_transform: "%{value} have a Transform now, so that what is in them keeps its place."
+  what_is_around_got_transform: "What is around it has a Transform now, so that it keeps its place."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."

@@ -68,8 +68,8 @@ pub struct SceneEdited {
     /// Whether it is about more things than it names.
     pub has_others: bool,
     /// What came out in another way than somebody expects.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<Reason>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<Reason>,
 }
 
 /// Edits that count as one step of undo.

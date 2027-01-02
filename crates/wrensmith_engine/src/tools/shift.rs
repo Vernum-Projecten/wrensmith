@@ -88,6 +88,13 @@ impl Standing<'_> {
         Some(global)
     }
 
+    /// Returns the same as if everything on the way had a place.
+    fn filled(&self, thing: ThingId) -> GlobalTransform {
+        let around = self.around(thing);
+        let places = around.map(|thing| self.place(thing).unwrap_or_default());
+        places.fold(GlobalTransform::IDENTITY, |global, place| place * global)
+    }
+
     /// Returns the turn of something in the world. Its matrix has none when something is as flat as paper, and then
     /// only the places on the way there know it.
     fn turn(&self, thing: ThingId, global: &GlobalTransform) -> Quat {
@@ -269,6 +276,9 @@ impl Start {
 ///
 /// `Transform` of Bevy has no slanted edges, so a turned thing gets another shape in one that is scaled unevenly.
 ///
+/// Nothing reaches through something without a `Transform`. All of this counts as if it had one, and the answer names
+/// what needs it for that.
+///
 /// With `in_a_new_one` they go into a new thing in there, in the middle of them.
 pub(crate) fn places_in(
     world: &World,
@@ -282,32 +292,53 @@ pub(crate) fn places_in(
         shown,
         aside: &aside,
     };
-    // What has no place of its own, such as a thing that only holds others, moves nothing.
-    let inside = inside.and_then(|inside| standing.global(inside));
-    let mut inside = inside.unwrap_or_default();
+    let around: Vec<_> = inside
+        .into_iter()
+        .flat_map(|it| standing.around(it))
+        .collect();
+    let mut inside = inside.map_or(GlobalTransform::IDENTITY, |it| standing.filled(it));
     let mut found = FoundPlaces::default();
+    // One that is in another one of them goes along with that one, and one without a place moves nothing.
+    let outer = things.iter().filter(|thing| {
+        let mut around = standing.around(**thing).skip(1);
+        !around.any(|owner| things.contains(&owner))
+    });
+    let outer = outer.filter_map(|thing| {
+        Some((
+            ThingNumber(thing.number()),
+            standing.place(*thing)?,
+            standing.filled(*thing),
+        ))
+    });
+    let outer: Vec<_> = outer.collect();
+    if !outer.is_empty() {
+        let without = around
+            .iter()
+            .filter(|thing| standing.place(**thing).is_none());
+        found.without_transform = without.map(|thing| ThingNumber(thing.number())).collect();
+    }
     if in_a_new_one {
-        let middle = Group::of(world, things, &aside).map(|group| group.middle);
-        let middle = middle.map(|middle| inside.affine().inverse().transform_point3(middle));
-        let middle = tidy(
+        let (least, most) = outer
+            .iter()
+            .map(|(.., global)| global.translation())
+            .filter(|at| at.is_finite())
+            .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(least, most), at| {
+                (least.min(at), most.max(at))
+            });
+        let middle = inside
+            .affine()
+            .inverse()
+            .transform_point3(least.midpoint(most));
+        let middle = tidy(if middle.is_finite() {
             middle
-                .filter(|middle| middle.is_finite())
-                .unwrap_or_default(),
-        );
+        } else {
+            Vec3::ZERO
+        });
         found.middle = Some(middle.to_array());
         inside = inside.mul_transform(Transform::from_translation(middle));
     }
-    for thing in things {
-        // One that is in another one of them goes along with that one.
-        let mut around = standing.around(*thing).skip(1);
-        if around.any(|owner| things.contains(&owner)) {
-            continue;
-        }
-        let (Some(now), Some(global)) = (standing.place(*thing), standing.global(*thing)) else {
-            continue;
-        };
+    for (number, now, global) in outer {
         let new = global.reparented_to(&inside);
-        let number = ThingNumber(thing.number());
         if !new.is_finite() {
             found.lost.push(number);
             continue;

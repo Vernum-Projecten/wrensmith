@@ -782,6 +782,35 @@ fn a_group_says_when_something_looks_different_in_it(cx: &mut TestAppContext) {
     wait_rows("island-slant.bsn House *Group PointLight", cx);
 }
 
+/// It is one step with the group, and says when both are true.
+#[gpui_kit::test]
+fn a_group_in_something_without_a_transform_gives_it_one_and_says_so(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("slant-holder.bsn", TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "right", cx);
+    wait_rows("slant-holder.bsn *House Door Window Sun PointLight", cx);
+    click_row("Window", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_words(
+        "House has a Transform now, so that what is in it keeps its place. It looks different in there",
+        cx,
+    );
+    let saved = |cx: &mut TestAppContext| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        cx.run_until_parked();
+        fs::read_to_string(&file).unwrap()
+    };
+    wait_so("both in the file", cx, |cx| {
+        let text = saved(cx);
+        text.contains("#Group") && text.lines().take(3).any(|line| line.contains("Transform"))
+    });
+    // The next key is for the group, and not for the house around it.
+    wait_rows("slant-holder.bsn House Door *Group Sun PointLight", cx);
+    undo(window, cx);
+    wait_so("one step back", cx, |cx| saved(cx) == TEXT);
+    wait_rows("slant-holder.bsn House Door *Window Sun PointLight", cx);
+}
+
 /// What was hidden with its group does not appear without a word.
 #[gpui_kit::test]
 fn what_was_hidden_with_its_group_stays_hidden(cx: &mut TestAppContext) {

@@ -52,6 +52,10 @@ impl Work<'_> {
             Edit::AddPart { things, part } => {
                 self.each(things, |work, thing| work.add_part(thing, part))
             }
+            Edit::AddPartAround { things, part } => {
+                self.each(things, |work, thing| work.add_part(thing, part))?;
+                Ok(Vec::new())
+            }
             Edit::RemovePart { things, part } => self.each(things, |work, thing| {
                 let at = work.find_part(thing, part)?;
                 work.check_part_goes(thing, at)?;

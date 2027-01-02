@@ -471,7 +471,7 @@ fn a_group_in_a_turned_and_larger_thing_moves_nothing() -> Outcome {
         author,
     };
     let edited = app.opened.ask(ungroup).wait()?;
-    assert_eq!((edited.things, edited.note), (vec![mast, buoy], None));
+    assert_eq!((edited.things, edited.notes), (vec![mast, buoy], vec![]));
     let saved = app.save()?;
     assert!(has(&saved, "Mast", "x: 1.0, y: 0.0, z: 0.0"), "{saved}");
     assert!(has(&saved, "Buoy", "x: 0.0, y: 0.0, z: 2.0"), "{saved}");
