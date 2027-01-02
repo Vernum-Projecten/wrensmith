@@ -50,6 +50,11 @@ pub(super) struct Both {
 
 impl Both {
     pub(super) fn new(files: &[(&str, &str)]) -> Outcome<Self> {
+        Self::with(files, |_| {})
+    }
+
+    /// The view does `more` before it opens the first scene.
+    pub(super) fn with(files: &[(&str, &str)], more: impl FnOnce(&mut App)) -> Outcome<Self> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("assets"))?;
         for (name, text) in files {
@@ -57,6 +62,7 @@ impl Both {
         }
         let text = whole(files.first().ok_or("a scene")?.1);
         let mut view = app();
+        more(&mut view);
         let files = view.world().resource::<Files>().clone();
         files.open(ProjectRoot::open(folder.path())?);
         open(&mut view, &text);

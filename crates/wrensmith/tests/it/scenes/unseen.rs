@@ -112,6 +112,45 @@ fn a_thing_without_a_place_gets_one_when_somebody_wants_to_move_it(cx: &mut Test
     wait_without("no_place.bsn, Not saved yet", cx);
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("transform::Transform"), "{text}");
+    click("bar-undo", cx);
+    wait_words("no_place.bsn, Not saved yet", cx);
+    act(window, "scene::Save", cx);
+    wait_without("no_place.bsn, Not saved yet", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "#Rules\n");
+}
+
+#[gpui_kit::test]
+fn a_size_a_shape_and_a_material_are_each_one_step_of_undo(cx: &mut TestAppContext) {
+    let scenes = ["no_size.bsn", "no_shape.bsn", "no_material.bsn"];
+    let (desk, folder) = prepare(&scenes);
+    let flat = "#Hut bevy_transform::components::transform::Transform { \
+                scale: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 } }\n";
+    write(&folder.join("assets/no_size.bsn"), flat).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    for (scene, part) in scenes
+        .into_iter()
+        .zip(["x: 1.0", "Mesh3d", "MeshMaterial3d"])
+    {
+        let file = folder.join("assets").join(scene);
+        let not_saved = format!("{scene}, Not saved yet");
+        let before = fs::read_to_string(&file).unwrap();
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+        click("view", cx);
+        click("repair-unseen", cx);
+        wait_words(&not_saved, cx);
+        act(window, "scene::Save", cx);
+        wait_without(&not_saved, cx);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains(part), "{scene}: {text}");
+        click("bar-undo", cx);
+        wait_words(&not_saved, cx);
+        act(window, "scene::Save", cx);
+        wait_without(&not_saved, cx);
+        assert_eq!(fs::read_to_string(&file).unwrap(), before, "{scene}");
+    }
 }
 
 /// The fields stand where they stood. The line itself comes and goes.

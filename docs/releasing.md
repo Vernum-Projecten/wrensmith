@@ -14,6 +14,9 @@
    pipx run towncrier==26.9.0 build --version 0.2.0
    ```
 
+   When the form of checkpoints or of unsaved work changed, this text says clearly that the new version does not read the
+   old ones ([ADR 0058](adr/0058-no-old-versions-before-stable.md)).
+
 2. When `packaging`, a workflow for releases or the updates of the app changed since the last release, try that on `main`.
    The first one makes signed packages and publishes nothing. In the second the real app updates itself on each system:
 

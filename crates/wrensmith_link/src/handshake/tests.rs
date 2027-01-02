@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 use proptest::prelude::{any, prop, proptest};
 
-use super::{Abilities, Invitation, InvitationError, Protocols, Token, WhyNot, same_line};
+use super::{Abilities, Invitation, InvitationError, Token, same_line};
 use crate::channel::Address;
 use crate::message::{ForgetScene, OpenProject};
 use crate::wire::{read_body, write_body};
@@ -16,22 +16,6 @@ fn invitation() -> Invitation {
     Invitation {
         address: read_body::<Address>(&address).expect("an address"),
         token: Token::random().expect("random numbers"),
-    }
-}
-
-#[test]
-fn the_newest_version_that_both_speak_is_used() {
-    let speaks = |oldest, newest| Protocols { oldest, newest };
-    let app = speaks(3, 5);
-    for (engine, result) in [
-        (speaks(3, 5), Ok(5)),
-        (speaks(1, 3), Ok(3)),
-        (speaks(4, 4), Ok(4)),
-        (speaks(5, 9), Ok(5)),
-        (speaks(1, 2), Err(WhyNot::EngineTooOld)),
-        (speaks(6, 9), Err(WhyNot::EngineTooNew)),
-    ] {
-        assert_eq!(app.in_common(engine), result, "{engine:?}");
     }
 }
 

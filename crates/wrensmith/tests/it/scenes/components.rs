@@ -1,0 +1,527 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The window "Add component" (SCN-8).
+
+use super::kept::wait_without;
+use super::*;
+use crate::library::wait_gone;
+
+const LAMP: &str = "#Post
+bevy_light::point_light::PointLight
+--
+#Viewer
+bevy_camera::components::Camera3d
+--
+#Map
+bevy_camera::components::Camera3d
+";
+
+/// Opens the scene and selects its first thing.
+fn select(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    select_in(LAMP, cx)
+}
+
+fn select_in(text: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    write(&file, text).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    go_on_in("valued.bsn", window, cx);
+    (desk, file, window)
+}
+
+fn type_keys(typed: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    for key in typed.chars() {
+        press(window, &key.to_string(), cx);
+    }
+}
+
+fn save(file: &Path, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+    wait_words("valued.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    fs::read_to_string(file).unwrap()
+}
+
+#[gpui_kit::test]
+fn a_component_is_found_by_its_name_in_bevy_and_is_one_step_to_undo(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    click("add-component-button", cx);
+    wait_words("What should Post get?", cx);
+    read(cx);
+    let light = look(window, cx, |window| window.find_by_label("Light").bounds());
+    let light = light.unwrap().center();
+    click_at(window, light, cx);
+    // The keyboard is in the list again.
+    wait_words("Lamp, PointLight", cx);
+    let card = |cx: &mut TestAppContext| {
+        look(window, cx, |window| window.find("about-part").bounds()).unwrap()
+    };
+    let before = card(cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    assert_eq!(card(cx), before, "typing moved the window");
+    // The groups stay beside what was found, and one of them ends the search.
+    click_at(window, light, cx);
+    wait_words("Lamp, PointLight", cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    wait_words("Brings along: Shown, Transform", cx);
+    press(window, "enter", cx);
+    let text = save(&file, window, cx);
+    let post = text.split("--").next().unwrap();
+    assert!(post.contains("bevy_light::volumetric::FogVolume"), "{text}");
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), LAMP);
+    // The next time it stands in front.
+    act(window, "scene::AddComponent", cx);
+    wait_words("Used lately", cx);
+    wait_words("Fog in an area, FogVolume", cx);
+    press(window, "enter", cx);
+    assert!(save(&file, window, cx).contains("FogVolume"));
+}
+
+/// The feature stands in the file of the game before the component comes, and stays: a saved scene or the code of the
+/// game can need it.
+#[gpui_kit::test]
+fn what_the_game_needs_for_a_component_comes_with_it_and_stays(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    let game = manifest_of(&file);
+    let before = fs::read_to_string(&game).unwrap();
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("rectlight", window, cx);
+    wait_words("Your game needs more of Bevy for it", cx);
+    press(window, "enter", cx);
+    wait_words("features = [\"area_light_luts\"]", cx);
+    wait_words("These lines stay when you undo.", cx);
+    assert_eq!(fs::read_to_string(&game).unwrap(), before);
+    click("add-it", cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
+    let after = fs::read_to_string(&game).unwrap();
+    assert!(after.contains("\"area_light_luts\""), "{after}");
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), LAMP);
+    press(window, keys("cmd-shift-z", "ctrl-y"), cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
+    assert_eq!(fs::read_to_string(&game).unwrap(), after);
+    // The line is there from the first time, so nothing is asked.
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), LAMP);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("rectlight", window, cx);
+    wait_words("Light from a", cx);
+    press(window, "enter", cx);
+    wait_gone("add-component", window, cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
+    assert_eq!(fs::read_to_string(&game).unwrap(), after);
+}
+
+fn manifest_of(file: &Path) -> PathBuf {
+    file.ancestors().nth(2).unwrap().join("Cargo.toml")
+}
+
+fn wait_file(file: &Path, what: impl Fn(&str) -> bool + 'static, cx: &mut TestAppContext) {
+    let file = file.to_owned();
+    wait_so("the file of the game", cx, move |_| {
+        what(&fs::read_to_string(&file).unwrap())
+    });
+}
+
+/// Opens a scene, and selects its first thing.
+fn go_on_in(scene: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    choose(scene, window, cx);
+    wait_for("the picture", cx, draws(scene));
+    click("view", cx);
+    wait_id("parts", cx);
+}
+
+fn with_library(rest: &str, game: &Path) -> String {
+    let git = "https://github.com/Vernum-Projecten/wrensmith";
+    let line = format!("[dependencies]\nwrensmith_loader = {{ git = \"{git}\", {rest} }}\n");
+    let text = fs::read_to_string(game).unwrap();
+    text.replace("[dependencies]\n", &line)
+}
+
+/// The library in the game reads the part only with its feature. Both lines come in one question.
+#[gpui_kit::test]
+fn a_component_that_the_game_cannot_read_turns_its_library_on(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    let game = manifest_of(&file);
+    let now = env!("CARGO_PKG_VERSION");
+    let before = with_library(&format!("tag = \"v{now}\""), &game);
+    write(&game, &before).unwrap();
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("freecamera", window, cx);
+    wait_words("Camera that flies", cx);
+    press(window, "enter", cx);
+    // The new line and the table that it is in.
+    let new = format!("tag = \"v{now}\", features = [\"free_camera\"]");
+    wait_words(&new, cx);
+    wait_words("[dependencies]", cx);
+    wait_words("Your game needs this too", cx);
+    assert_eq!(fs::read_to_string(&game).unwrap(), before);
+    click("add-it", cx);
+    assert!(save(&file, window, cx).contains("free_camera::FreeCamera"));
+    let after = fs::read_to_string(&game).unwrap();
+    assert!(after.contains(&new), "{after}");
+    assert_eq!(after.matches("\"free_camera\"").count(), 2, "{after}");
+}
+
+/// An older library does not have the part, so the question leads to the newer one and writes nothing itself.
+#[gpui_kit::test]
+fn an_older_library_comes_before_the_component(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    write(&file, LAMP).unwrap();
+    let game = folder.join("Cargo.toml");
+    let before = with_library("tag = \"v0.0.9\"", &game);
+    write(&game, &before).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    go_on_in("valued.bsn", window, cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("freecamera", window, cx);
+    wait_words("Camera that flies", cx);
+    press(window, "enter", cx);
+    wait_words(
+        "Use the newer library first, and then add the component.",
+        cx,
+    );
+    click("see-the-library", cx);
+    wait_words("Use the newer Wrensmith library in this game?", cx);
+    assert_eq!(fs::read_to_string(&game).unwrap(), before);
+    assert_eq!(fs::read_to_string(&file).unwrap(), LAMP);
+}
+
+/// The line of a person stays, and the question says what they do.
+#[gpui_kit::test]
+fn a_library_of_the_person_is_theirs_to_change(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    let game = manifest_of(&file);
+    let own = with_library("branch = \"main\"", &game);
+    write(&game, &own).unwrap();
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("freecamera", window, cx);
+    press(window, "enter", cx);
+    wait_words("cargo add bevy --features free_camera", cx);
+    wait_words("Turn on free_camera there.", cx);
+    let now = env!("CARGO_PKG_VERSION");
+    wait_words(
+        &format!("tag = \"v{now}\", features = [\"free_camera\"]"),
+        cx,
+    );
+    click("add-it", cx);
+    assert!(save(&file, window, cx).contains("free_camera::FreeCamera"));
+    assert_eq!(fs::read_to_string(&game).unwrap(), own);
+}
+
+/// Selects the first thing and the next ones in the tree.
+fn select_things(
+    text: &str,
+    count: usize,
+    cx: &mut TestAppContext,
+) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    write(&file, text).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    choose("valued.bsn", window, cx);
+    wait_for("the picture", cx, draws("valued.bsn"));
+    let first = |window: &Window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        let row = rows.iter().find(|row| row.label() == Some("Post"));
+        row.map(|row| row.bounds().center())
+    };
+    wait_for("the tree", cx, move |window| first(window).is_some());
+    let row = look(window, cx, first).flatten().unwrap();
+    click_at(window, row, cx);
+    for _ in 1..count {
+        press(window, "shift-down", cx);
+    }
+    wait_for("the selection", cx, move |window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        rows.iter()
+            .filter(|row| row.selected() == Some(true))
+            .count()
+            == count
+    });
+    (desk, file, window)
+}
+
+#[gpui_kit::test]
+fn all_that_is_selected_gets_the_component_in_one_step(cx: &mut TestAppContext) {
+    let fog = "bevy_light::volumetric::FogVolume";
+    let text = format!("#Post\n--\n#Viewer\nbevy_camera::components::Camera3d\n--\n#Fog\n{fog}\n");
+    let (_desk, file, window) = select_things(&text, 3, cx);
+    act(window, "scene::AddComponent", cx);
+    wait_words("What should these 3 things get?", cx);
+    type_keys("bloom", window, cx);
+    wait_words("2 of them are no cameras and do not get it.", cx);
+    for _ in 0.."bloom".len() {
+        press(window, "backspace", cx);
+    }
+    type_keys("fogvolume", window, cx);
+    wait_words("1 of them has it already and stays as it is.", cx);
+    press(window, "enter", cx);
+    let save = |cx: &mut TestAppContext| {
+        wait_words("● valued.bsn", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("● valued.bsn", cx);
+        fs::read_to_string(&file).unwrap()
+    };
+    let now = save(cx);
+    for part in now.split("--") {
+        assert_eq!(part.matches(fog).count(), 1, "{now}");
+    }
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(cx), text);
+}
+
+/// The window comes after an answer of the desk, and a second press in the meantime opens no second one.
+#[gpui_kit::test]
+fn two_presses_open_one_window(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = select(cx);
+    let twice = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            for _ in 0..2 {
+                let action = cx.build_action("scene::AddComponent", None).unwrap();
+                window.dispatch_action(action, cx);
+            }
+        })
+        .unwrap();
+    };
+    twice(cx);
+    wait_id("add-component", cx);
+    read(cx);
+    let count = |cx: &mut TestAppContext| {
+        look(window, cx, |window| window.find_all("add-component").len()).unwrap()
+    };
+    assert_eq!(count(cx), 1);
+    press(window, "escape", cx);
+    wait_so("the end of the window", cx, move |cx| count(cx) == 0);
+    // The next press opens it again.
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+}
+
+#[gpui_kit::test]
+fn a_thing_that_went_in_the_meantime_gets_nothing_and_the_app_says_it(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = select(cx);
+    cx.update_window(window, |_, window, cx| {
+        for name in ["scene::Delete", "scene::AddComponent"] {
+            let action = cx.build_action(name, None).unwrap();
+            window.dispatch_action(action, cx);
+        }
+    })
+    .unwrap();
+    wait_words("There is nothing to add to", cx);
+}
+
+/// In the smallest window with the largest text, the keyboard alone reaches every word and both buttons.
+#[gpui_kit::test]
+fn the_keyboard_reaches_everything_in_the_smallest_window(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    let game = manifest_of(&file);
+    for _ in 0..12 {
+        act(window, "wrensmith::Larger", cx);
+    }
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(800.), px(500.)));
+    step(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("rectlight", window, cx);
+    wait_words("Your game needs more of Bevy for it", cx);
+    read(cx);
+    let is_seen = |inner: &'static str, outer: &'static str| {
+        move |window: &Window| {
+            let (inner, outer) = (window.find_all(inner), window.find_all(outer));
+            let (Some(inner), Some(outer)) = (inner.first(), outer.first()) else {
+                return false;
+            };
+            let (inner, outer) = (inner.bounds(), outer.bounds());
+            inner.bottom() <= outer.bottom() + px(1.) && inner.top() >= outer.top() - px(1.)
+        }
+    };
+    let needs = is_seen("needs", "about-part");
+    assert_eq!(look(window, cx, needs), Some(false), "it has room for all");
+    for _ in 0..6 {
+        press(window, "pagedown", cx);
+    }
+    wait_for("the last words", cx, is_seen("needs", "about-part"));
+    press(window, "enter", cx);
+    wait_id("add-component-question", cx);
+    read(cx);
+    // Enter agrees to nothing before the change was there to read.
+    press(window, "enter", cx);
+    let adds = is_seen("add-it", "add-component-question");
+    assert_eq!(
+        look(window, cx, adds),
+        Some(false),
+        "the button hides the change"
+    );
+    for _ in 0..12 {
+        press(window, "pagedown", cx);
+    }
+    wait_for(
+        "the buttons",
+        cx,
+        is_seen("add-it", "add-component-question"),
+    );
+    press(window, "tab", cx);
+    press(window, "tab", cx);
+    press(window, "enter", cx);
+    wait_file(&game, |text| text.contains("area_light_luts"), cx);
+}
+
+#[gpui_kit::test]
+fn a_component_of_a_camera_asks_which_one_gets_it(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("bloom", window, cx);
+    wait_words("It belongs on a camera", cx);
+    press(window, "enter", cx);
+    wait_id("add-component-question", cx);
+    wait_words("Viewer", cx);
+    // The dialog moves while it comes.
+    read(cx);
+    let map = look(window, cx, |window| {
+        window.find(("camera", 1_usize)).bounds()
+    });
+    click_at(window, map.unwrap().center(), cx);
+    click("add-it", cx);
+    let text = save(&file, window, cx);
+    let map = text.split("--").nth(2).unwrap();
+    assert!(
+        map.contains("bevy_post_process::bloom::settings::Bloom"),
+        "{text}"
+    );
+    assert_eq!(text.matches("Bloom").count(), 1, "{text}");
+}
+
+/// A camera that has the part already is no choice.
+#[gpui_kit::test]
+fn a_camera_that_has_the_component_is_not_offered(cx: &mut TestAppContext) {
+    let bloom = "bevy_post_process::bloom::settings::Bloom";
+    let text = LAMP.replace("#Viewer\n", &format!("#Viewer\n{bloom}\n"));
+    let (_desk, file, window) = select_in(&text, cx);
+    let ask = |cx: &mut TestAppContext| {
+        act(window, "scene::AddComponent", cx);
+        wait_id("add-component", cx);
+        type_keys("bloom", window, cx);
+        press(window, "enter", cx);
+        wait_id("add-component-question", cx);
+        read(cx);
+    };
+    ask(cx);
+    let count = look(window, cx, |window| {
+        window.find_all_by_role(Role::RadioButton).len()
+    });
+    assert_eq!(count, Some(1));
+    click("add-it", cx);
+    let now = save(&file, window, cx);
+    assert!(now.split("--").nth(2).unwrap().contains(bloom), "{now}");
+    ask(cx);
+    wait_words("Every camera of this scene has this already.", cx);
+    click("add-camera", cx);
+    wait_words("Which camera gets it?", cx);
+    click("add-it", cx);
+    assert_eq!(save(&file, window, cx).matches(bloom).count(), 3);
+}
+
+/// The 3D view is built without some parts of Bevy. A game has them, so they can come.
+#[gpui_kit::test]
+fn a_component_that_only_the_game_shows_can_come(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("infinitegrid", window, cx);
+    wait_words("It shows in the game and not in the 3D view.", cx);
+    press(window, "enter", cx);
+    wait_id("add-component-question", cx);
+    wait_words("features = [\"render_dev_tools\"]", cx);
+    click("add-it", cx);
+    let grid = "bevy_dev_tools::infinite_grid::InfiniteGrid";
+    assert!(save(&file, window, cx).contains(grid));
+    // This one needs a shape first, and nobody can choose it without the view.
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("raytracingmesh", window, cx);
+    wait_words("cannot give here yet: Shape", cx);
+}
+
+/// A game with this one does not build without the SDK of NVIDIA.
+#[gpui_kit::test]
+fn a_component_that_no_game_can_build_yet_says_so(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("dlss", window, cx);
+    wait_words("builds only with an SDK from its maker", cx);
+    press(window, "enter", cx);
+    assert_eq!(
+        look(window, cx, |window| window
+            .try_find("add-component")
+            .is_some()),
+        Some(true),
+        "it cannot come"
+    );
+}
+
+/// A scene without a camera gets one from the question itself.
+#[gpui_kit::test]
+fn a_scene_without_a_camera_gets_one_first(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select_in("#Post\nbevy_light::point_light::PointLight\n", cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("bloom", window, cx);
+    press(window, "enter", cx);
+    wait_words("This scene has no camera yet", cx);
+    click("add-camera", cx);
+    wait_words("Which camera gets it?", cx);
+    click("add-it", cx);
+    let text = save(&file, window, cx);
+    let camera = text.split("--").nth(1).unwrap();
+    assert!(camera.contains("components::Camera3d"), "{text}");
+    assert!(camera.contains("settings::Bloom"), "{text}");
+}
+
+/// What the thing has already, and what the app cannot add yet, stays in the list and says why.
+#[gpui_kit::test]
+fn a_component_that_cannot_come_says_why(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("pointlight", window, cx);
+    wait_words("The thing has this already.", cx);
+    press(window, "enter", cx);
+    assert!(
+        look(window, cx, |window| window
+            .try_find("add-component")
+            .is_some())
+        .unwrap()
+    );
+    press(window, "escape", cx);
+    type_keys("spotlighttexture", window, cx);
+    wait_words("cannot give here yet: Picture", cx);
+    press(window, "enter", cx);
+    press(window, "escape", cx);
+    press(window, "escape", cx);
+    wait_so("the end of the window", cx, |cx| {
+        look(window, cx, |window| {
+            window.find_all("add-component").is_empty()
+        }) == Some(true)
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), LAMP);
+}

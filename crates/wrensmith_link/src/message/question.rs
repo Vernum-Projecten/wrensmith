@@ -129,7 +129,6 @@ impl Done {
 #[non_exhaustive]
 pub struct Loaded {
     /// Nothing stands in the scene, so its picture shows nothing.
-    #[serde(default)]
     pub is_empty: bool,
 }
 

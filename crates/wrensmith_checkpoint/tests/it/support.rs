@@ -3,12 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use sha2::{Digest as _, Sha256};
 use wrensmith_checkpoint::{
     Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, NewCheckpoint, Opened, Restored,
     StoreError, Stores, Work,
@@ -211,12 +213,22 @@ impl World {
     }
 }
 
-/// Reads a small file of a store without its hash, as the first versions of the app wrote it. A test can
-/// change that and write it back.
-pub(crate) fn without_hash(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
+/// Reads the content of a small file of a store. A test can change it and [`seal`] it again.
+pub(crate) fn content(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
     let mut text: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
     let content = text.get_mut("content").map(serde_json::Value::take);
-    Ok(content.unwrap_or(text))
+    content.ok_or_else(|| "no content".into())
+}
+
+/// Writes a small file of a store with the hash of its content, as the app does.
+pub(crate) fn seal(file: &Path, content: &serde_json::Value) -> Result<(), Box<dyn Error>> {
+    let content = content.to_string();
+    let mut hash = String::new();
+    for byte in Sha256::digest(&content) {
+        write!(hash, "{byte:02x}")?;
+    }
+    let text = format!("{{\"sha256\":\"{hash}\",\"content\":{content}}}");
+    Ok(fs::write(file, text)?)
 }
 
 /// Reads everything in a folder. The names have `/` on every system.

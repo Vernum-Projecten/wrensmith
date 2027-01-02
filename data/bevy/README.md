@@ -26,6 +26,10 @@ cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no r
 2. Run `check`. Give every new part a name and a group in `parts.toml`, or put it in
    `inside_bevy`. Use every new feature in `tools/bevy-values/Cargo.toml`, or give a reason in
    `features.toml`. Run `save` again, because the file marks the parts of our list.
+   "`read` is wrong" for a part that `wrensmith_loader` adds says that Bevy lists it now. Take it out of
+   `crates/wrensmith_loader/src/parts/` then, and its `read` and `loader` out of `parts.toml`.
+   When the engine fails in `the_parts_that_the_view_is_built_without_are_in_the_list`, put what it prints into
+   `not-in-view.txt`.
 3. Run `cargo run --locked --bin prove`. It starts a small game with each part. What it needs to know stands in
    `tools/bevy-values/prove.toml`, and every new part needs its place there. `--bin prove only <name in Bevy>` judges
    one part, or a few.

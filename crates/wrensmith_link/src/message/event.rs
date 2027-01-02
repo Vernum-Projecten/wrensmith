@@ -20,7 +20,6 @@ pub enum Event {
     /// text.
     Problem {
         /// The file that has the problem, when it is one.
-        #[serde(default)]
         file: Option<PathInProject>,
         /// The scene that has it, also when the file is another one.
         #[serde(default, skip_serializing_if = "Option::is_none")]

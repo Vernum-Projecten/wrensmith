@@ -469,7 +469,42 @@ fn a_thing_without_a_name_and_parts_gets_no_place() -> Answer {
     Ok(())
 }
 
+/// The tests of the engine are built with the feature.
+#[cfg(not(feature = "bevy_post_process"))]
+#[test]
+fn a_part_behind_a_feature_says_which_one_the_game_needs() -> Answer {
+    let part = "bevy_post_process::effect_stack::lens_distortion::LensDistortion";
+    let text = scene(&format!("#Top HOUSE {{ rooms: 3 }} {part}"));
+    let mut game = Game::new(&[("top.bsn", &text)])?;
+    let top = game.spawn("top.bsn")?;
+    assert_eq!(game.get::<House>(top).ok_or("a house")?.rooms, 3);
+    assert_eq!(
+        game.left_out("top.bsn"),
+        [Why::Feature("bevy_post_process")]
+    );
+    Ok(())
+}
+
 /// The scene of the 3D template, in a game without anything that draws.
+/// A game can list a part of Bevy by itself, and then it needs no feature for it.
+#[test]
+fn a_part_that_the_game_lists_itself_needs_no_feature() -> Answer {
+    #[derive(Clone, Component, Default, Reflect)]
+    #[reflect(Component, Default)]
+    #[type_path = "bevy_light::directional_light"]
+    struct SunDisk {
+        intensity: f32,
+    }
+    let sun = "#Sun bevy_light::directional_light::SunDisk { intensity: 2.0 }";
+    let mut game = Game::with(&[("a.bsn", sun)], |app| {
+        app.register_type::<SunDisk>();
+    })?;
+    let thing = game.spawn("a.bsn")?;
+    let sun = game.get::<SunDisk>(thing).ok_or("a sun")?;
+    assert!((sun.intensity - 2.0).abs() < f32::EPSILON);
+    Ok(())
+}
+
 #[test]
 fn a_game_without_pictures_has_the_places_and_the_code_of_a_scene() -> Answer {
     let text =

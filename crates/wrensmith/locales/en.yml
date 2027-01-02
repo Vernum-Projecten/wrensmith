@@ -604,6 +604,10 @@ work:
     saving: "Saving %{name}"
     saved: "%{name} is saved"
     not_saved: "%{name} was not saved"
+    # Something new or a colour first needs a file in the game.
+    changing: "Changing %{name}"
+    changed: "%{name} is changed"
+    not_changed: "%{name} was not changed"
   update:
     title: "Getting Wrensmith %{version} ready"
     preparing: "Checking the download"
@@ -1368,6 +1372,7 @@ inspector:
   note:
     no_values: "This part has no values. Being there is what it does."
     unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
+    only_in_game: "This shows in the game and not in the 3D view. Its values stay in the scene as they are."
     no_part: "The code has a type with this name, and it is no part of a thing. It stays in the scene as it is."
     template: "Only the game can use this template. It stays in the scene as it is."
     unknown: "This part stays in the scene as it is."
@@ -1428,6 +1433,78 @@ add:
     title: "Nothing was added"
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
     scene: "The scene did not take it. Try again."
+
+# The window with every component that the selected thing can get. The names of the components and groups are in
+# data/bevy/parts.toml.
+add_component:
+  command: "Add component…"
+  nothing_selected: "Select a thing in the scene first."
+  asks: "What should %{name} get?"
+  asks_nameless: "What should this thing get?"
+  asks_several:
+    one: "What should this %{count} thing get?"
+    other: "What should these %{count} things get?"
+  # More than one thing is selected, and not all of them get it.
+  have_it:
+    one: "%{count} of them has it already and stays as it is."
+    other: "%{count} of them have it already and stay as they are."
+  no_cameras:
+    one: "%{count} of them is no camera and does not get it."
+    other: "%{count} of them are no cameras and do not get it."
+  nothing: "No component has this name."
+  found:
+    one: "%{count} component"
+    other: "%{count} components"
+  enter: "Enter adds it"
+  search: "Type to search, also by the name in Bevy"
+  # It stands below the list, for the chosen component.
+  brings: "Brings along: %{parts}"
+  for_camera: "It belongs on a camera, so the app asks which one gets it."
+  only_in_game: "It shows in the game and not in the 3D view."
+  needs_more: "Your game needs more of Bevy for it. The app shows what."
+  needs_computer: "Not every computer can show it."
+  is_there: "The thing has this already."
+  are_there: "They have this already."
+  # The command came, and the thing went in the meantime.
+  gone:
+    title: "There is nothing to add to"
+    why: "What you selected is not in the scene any more. Select a thing and try again."
+  no_view: "The 3D view has to run for this. Wait until it shows the scene."
+  not_read: "The 3D view cannot read this component yet, so you can only add it in the code of the game."
+  # Such as DLSS of NVIDIA.
+  not_built: "A game with this builds only with an SDK from its maker, and Wrensmith cannot set that up yet."
+  # It stands once above a whole group, and on the card of a component that was searched for.
+  later:
+    menus: "These come when Wrensmith can show the menus of a game."
+    sound: "These come when Wrensmith can play sound."
+    states: "These come when Wrensmith knows the code of your game."
+  lately: "Used lately"
+  needs_value: "It needs a value first that the app cannot give here yet: %{values}"
+  ask:
+    title: "Add “%{name}”?"
+    add: "Add it"
+    which_camera: "Which camera gets it?"
+    why_camera: "Only a camera can use it, and you selected none."
+    no_camera: "This scene has no camera yet, and only a camera can get this."
+    cameras_have_it: "Every camera of this scene has this already."
+    add_camera: "Add a camera"
+    no_name: "Camera without a name"
+    computer: "Not every computer can show it"
+    first: "Do this first"
+    # The line that the file gets stands below it.
+    feature: "Your game needs more of Bevy, so the app changes this in its Cargo.toml. The next build takes longer. These lines stay when you undo."
+    feature_by_hand: "Your game needs more of Bevy. Run this in the folder of the game. The next build takes longer."
+    # The line in Cargo.toml is a fork, a branch, a newer version or something else that the person chose.
+    library_by_hand: "Your game also reads this with wrensmith_loader, and its line in Cargo.toml is your own, so the app does not change it. Turn on %{features} there. The line for this Wrensmith is:"
+    # It stands below the words about the older library of the game.
+    library_first: "This component needs it. Use the newer library first, and then add the component."
+    line_by_hand: "The app cannot read the features of %{crate} in Cargo.toml. Turn on %{features} there yourself."
+    code: "Your game needs this too. Add it to your own code."
+  # The line in Cargo.toml that belongs to a component.
+  manifest:
+    title: "Cargo.toml stays as it is"
+    changed: "It changed in the meantime, so the component was not added. Add it again."
+    not_written: "It could not be written, so the component was not added."
 
 # The tools for the handles in the 3D view.
 tools:

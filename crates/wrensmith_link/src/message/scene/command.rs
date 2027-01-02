@@ -52,7 +52,6 @@ pub struct GoToStep {
     /// The file of the scene.
     pub scene: PathInProject,
     /// The step, or nothing for the moment before the first one of the list.
-    #[serde(default)]
     pub step: Option<StepNumber>,
 }
 
@@ -62,10 +61,8 @@ pub struct GoToStep {
 #[non_exhaustive]
 pub struct SceneEdited {
     /// The step in the list of undo, or nothing when all of it was so already.
-    #[serde(default)]
     pub step: Option<StepNumber>,
     /// The things that it added, without those inside them, and at most 1,000 others that it is about.
-    #[serde(default)]
     pub things: Vec<ThingNumber>,
     /// What came out in another way than somebody expects.
     #[serde(default, skip_serializing_if = "Option::is_none")]

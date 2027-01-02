@@ -88,4 +88,8 @@ impl Plugin for ScenePlugin {
         directx::add_to(app);
         letters::add_to(app);
     }
+
+    fn finish(&self, app: &mut App) {
+        wrensmith_loader::parts::add_to(app);
+    }
 }

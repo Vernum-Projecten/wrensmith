@@ -36,6 +36,12 @@
 //! - Another scene is a file of the same assets. A path that leads out of them is left out, and a file is
 //!   refused when it gets too large or too deep with the scenes in it.
 //!
+//! # Parts of Bevy that need a feature
+//!
+//! Bevy does not list each of its components as one that a file can name. This crate adds those that are
+//! missing, such as `LensDistortion`. They stand behind features with the names of Bevy, here
+//! `bevy_post_process`, so a game without them builds nothing more.
+//!
 //! # Who wins when a file changes
 //!
 //! What changed in the file comes from the file, also when the game changed or added it in the meantime.
@@ -62,6 +68,8 @@ mod flat;
 pub mod host;
 mod left_out;
 mod loader;
+#[doc(hidden)]
+pub mod parts;
 mod place;
 mod relation;
 mod reload;
@@ -93,5 +101,9 @@ impl Plugin for BsnPlugin {
                 (reload::follow_files, reload::await_missing)
                     .after(SceneSpawnerSystems::SceneSpawn),
             );
+    }
+
+    fn finish(&self, app: &mut App) {
+        parts::add_to(app);
     }
 }

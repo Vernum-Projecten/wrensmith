@@ -11,6 +11,7 @@ use gpui_kit::{AnyWindowHandle, MouseButton, Role, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
+use crate::frame::type_keys;
 use crate::projects::Scene;
 use crate::sample;
 use crate::scenes::{game, open, show, wait_for_the_picture};
@@ -98,6 +99,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     drop(scene);
     colour(to)?;
     unseen(to)?;
+    add_component(to)?;
     others(to)
 }
 
@@ -268,6 +270,88 @@ fn unseen(to: &Path) -> Made {
         scene.draw(&format!("unseen-{name}"), to)?;
     }
     Ok(())
+}
+
+/// The window with every component, and the question before one that needs more than itself.
+pub(crate) fn add_component(to: &Path) -> Made {
+    let text = format!(
+        "{} -- #Viewer bevy_camera::components::Camera3d -- #Map bevy_camera::components::Camera3d \
+        bevy_camera::camera::Camera {{ is_active: false }}",
+        sample::deep_scene(1)?
+    );
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    // As a game that loads its scenes.
+    let manifest = folder.join("Cargo.toml");
+    let now = env!("CARGO_PKG_VERSION");
+    let git = "git = \"https://github.com/Vernum-Projecten/wrensmith\"";
+    let loader = format!("[dependencies]\nwrensmith_loader = {{ {git}, tag = \"v{now}\" }}\n");
+    let text = std::fs::read_to_string(&manifest)?.replace("[dependencies]\n", &loader);
+    desk::write(&manifest, &text)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    let window = scene.window().ok_or("no window")?;
+    let ask = |scene: &mut Scene| -> Made {
+        scene.run("scene::AddComponent", None)?;
+        scene.wait_for("add-component")
+    };
+    ask(&mut scene)?;
+    scene.draw("add-component", to)?;
+    type_keys(&mut scene.cx, window, "r e a l space a i r");
+    scene.draw("add-component-sky", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-sky", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "c a m e r a space t h a t");
+    scene.draw("add-component-cameras", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    type_keys(&mut scene.cx, window, "f l i e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-flying", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "f o g");
+    scene.draw("add-component-search", to)?;
+    type_keys(&mut scene.cx, window, "x x");
+    scene.draw("add-component-nothing", to)?;
+    type_keys(&mut scene.cx, window, "escape escape");
+    // The next time, this one stands below "Used lately".
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "f o g enter");
+    scene.settle()?;
+    ask(&mut scene)?;
+    scene.draw("add-component-lately", to)?;
+    // The app takes no Enter in a window that just came to the front.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    type_keys(&mut scene.cx, window, "shift-tab end up up");
+    type_keys(&mut scene.cx, window, "enter");
+    scene.draw("add-component-later", to)?;
+    type_keys(&mut scene.cx, window, "e y e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-camera", to)?;
+    drop(scene);
+    // The engine of this build has no light with rays, and the one that stands in says that it has.
+    let (desk, folder) = game("wrensmith_stand_in", &[("valued.bsn", INN)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "valued.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    ask(&mut scene)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "b o u n c e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-rays", to)
 }
 
 /// Several things, then no engine, and a language from right to left.

@@ -54,7 +54,8 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 - `docs/menus.md` is the plan for all menus. A feature that adds a command adds it there and
   to the app in the same pull request. An item without a working feature is not in the app.
 - Names of actions, key contexts and panels end up in files of the user. From 1.0.0 on, a new name keeps the old one
-  (`deprecated_aliases` for actions). Before that, just change it.
+  (`deprecated_aliases` for actions). Before that, just change it
+  (ADR 0058).
 - Shortcuts are made with `KeyBinding::load`, always with a key context. Shortcuts come
   before `set_menus`, and the menus are set again when shortcuts or the language change.
   `clear_key_bindings` also removes the keys of GPUI Kit, so a reload adds those again.

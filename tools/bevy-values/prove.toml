@@ -145,35 +145,35 @@ only_with_rays = [
     "bevy_core_pipeline::prepass::DeferredPrepass",
     "bevy_render::occlusion_culling::OcclusionCulling",
     "bevy_core_pipeline::prepass::background_motion_vectors::NoBackgroundMotionVectors",
-    "bevy_post_process::LensDistortion",
-    "bevy_pbr::AtmosphereSettings",
-    "bevy_core_pipeline::OrderIndependentTransparencySettings",
+    "bevy_post_process::effect_stack::lens_distortion::LensDistortion",
+    "bevy_pbr::atmosphere::AtmosphereSettings",
+    "bevy_core_pipeline::oit::OrderIndependentTransparencySettings",
     "bevy_ui::ui_node::IsDefaultUiCamera",
     "bevy_ui_render::UiAntiAlias",
     "bevy_ui_render::BoxShadowSamples",
     "bevy_picking::mesh_picking::MeshPickingCamera",
     "bevy_ui::picking_backend::UiPickingCamera",
     "bevy_gizmos::frustum::ShowFrustumGizmo",
-    "bevy_camera_controller::PanOrbitCamera",
-    "bevy_camera_controller::FreeCamera",
-    "bevy_camera_controller::PanCamera",
+    "bevy_camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera",
+    "bevy_camera_controller::free_camera::FreeCamera",
+    "bevy_camera_controller::pan_camera::PanCamera",
     "bevy_anti_alias::Dlss",
     "bevy_dev_tools::render_debug::RenderDebugOverlay",
-    "bevy_dev_tools::CameraMovement",
+    "bevy_dev_tools::easy_camera::CameraMovement",
 ]
 "camera among shapes for rays" = [
     "bevy_solari::realtime::SolariLighting",
     "bevy_solari::pathtracer::Pathtracer",
 ]
 "camera for the sky" = [
-    "bevy_light::AtmosphereEnvironmentMapLight",
+    "bevy_light::probe::AtmosphereEnvironmentMapLight",
 ]
 "camera that flies" = [
     "bevy_camera_controller::FreeCameraState",
 ]
 "camera that turns" = [
-    "bevy_camera_controller::AnchorIndicator",
-    "bevy_camera_controller::IndependentSkybox",
+    "bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator",
+    "bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox",
 ]
 "empty" = [
     "bevy_mesh::components::Mesh3d",
@@ -181,7 +181,7 @@ only_with_rays = [
     "bevy_sprite::sprite::Sprite",
     "bevy_sprite_render::tilemap_chunk::TilemapChunk",
     "bevy_light::cluster::ClusteredDecal",
-    "bevy_pbr::ForwardDecal",
+    "bevy_pbr::decal::forward::ForwardDecal",
     "bevy_light::point_light::PointLight",
     "bevy_light::spot_light::SpotLight",
     "bevy_light::directional_light::DirectionalLight",
@@ -189,8 +189,8 @@ only_with_rays = [
     "bevy_light::ambient_light::AmbientLight",
     "bevy_light::probe::LightProbe",
     "bevy_light::volumetric::FogVolume",
-    "bevy_light::Atmosphere",
-    "bevy_audio::AudioPlayer",
+    "bevy_light::atmosphere::Atmosphere",
+    "bevy_audio::audio::AudioPlayer<bevy_audio::audio_source::AudioSource>",
     "bevy_ui::widget::text::Text",
     "bevy_sprite::text2d::Text2d",
     "bevy_text::text::TextSpan",
@@ -203,7 +203,6 @@ only_with_rays = [
     "bevy_pbr::meshlet::MeshletMesh3d",
     "bevy_ui::experimental::ghost_hierarchy::GhostNode",
     "bevy_dev_tools::infinite_grid::InfiniteGrid",
-    "bevy_dev_tools::DiagnosticsOverlay",
 ]
 "flat camera" = [
     "bevy_sprite::picking_backend::SpritePickingCamera",
@@ -244,7 +243,7 @@ only_with_rays = [
     "bevy_light::TransmittedShadowReceiver",
     "bevy_camera::visibility::NoFrustumCulling",
     "bevy_mesh::components::MeshTag",
-    "bevy_camera::NoAutoAabb",
+    "bevy_camera::visibility::NoAutoAabb",
     "bevy_picking::Pickable",
     "bevy_picking::cursor::EntityCursor",
     "bevy_picking::mesh_picking::ray_cast::RayCastBackfaces",
@@ -282,21 +281,21 @@ only_with_rays = [
 "sun" = [
     "bevy_light::directional_light::DirectionalLightTexture",
     "bevy_light::volumetric::VolumetricLight",
-    "bevy_light::SunDisk",
+    "bevy_light::directional_light::SunDisk",
 ]
 "text" = [
     "bevy_text::text::TextBackgroundColor",
     "bevy_text::text::UnderlineColor",
     "bevy_text::text::StrikethroughColor",
     "bevy_ui::widget::text::TextShadow",
-    "bevy_text::Underline",
-    "bevy_text::Strikethrough",
+    "bevy_text::text::Underline",
+    "bevy_text::text::Strikethrough",
     "bevy_ui::widget::label::Label",
 ]
 "typed text" = [
     "bevy_ui_widgets::text_input::TextInput",
     "bevy_ui_widgets::text_input::SelectAllOnFocus",
-    "bevy_text::TextCursorStyle",
+    "bevy_text::cursor::TextCursorStyle",
 ]
 "window" = [
     "bevy_window::cursor::CursorIcon",
@@ -306,13 +305,13 @@ only_with_rays = [
 beside = ["Mesh3d"]
 value = "bevy::camera::visibility::VisibilityRange::abrupt(0.0, 100.0)"
 
-[part."bevy_pbr::ForwardDecal"]
+[part."bevy_pbr::decal::forward::ForwardDecal"]
 value = "bevy::pbr::decal::ForwardDecal"
 camera = ["depth"]
 silent = "The picture is wrong, and the log says nothing."
 alone = "It only brings along what Bevy draws."
 
-[part."bevy_camera::NoAutoAabb"]
+[part."bevy_camera::visibility::NoAutoAabb"]
 value = "bevy::camera::visibility::NoAutoAabb"
 
 [part."bevy_light::point_light::PointLightTexture"]
@@ -332,35 +331,35 @@ beside = ["DirectionalLight"]
 path = "bevy::light::DirectionalLightTexture"
 chosen = { image = "asset(world, Image::default())" }
 
-[part."bevy_light::Atmosphere"]
+[part."bevy_light::atmosphere::Atmosphere"]
 read_by = "extract_atmosphere"
 beside = ["GlobalTransform"]
-path = "bevy::light::Atmosphere"
-assets = ["medium"]
+value = "bevy::light::Atmosphere::earth(asset(world, ScatteringMedium::default()))"
 silent = "The sky stays empty, and the log says nothing."
 ready_place = "empty"
 
-[part."bevy_light::SunDisk"]
+[part."bevy_light::directional_light::SunDisk"]
 read_by = "extract_lights"
 beside = ["DirectionalLight"]
 value = "bevy::light::SunDisk::default()"
 
-[part."bevy_light::AtmosphereEnvironmentMapLight"]
+[part."bevy_light::probe::AtmosphereEnvironmentMapLight"]
 read_by = "on_insert_atmosphere_environment_map_light"
 beside = ["AtmosphereSettings", "Camera3d"]
 value = "bevy::light::AtmosphereEnvironmentMapLight::default()"
+silent = "The sky lights nothing, and the log says nothing. Only a camera that is switched off ends the game."
 
-[part."bevy_post_process::LensDistortion"]
+[part."bevy_post_process::effect_stack::lens_distortion::LensDistortion"]
 read_by = "lens_distortion::LensDistortion"
 beside = ["Camera"]
 value = "bevy::post_process::effect_stack::LensDistortion::default()"
 
-[part."bevy_pbr::AtmosphereSettings"]
+[part."bevy_pbr::atmosphere::AtmosphereSettings"]
 read_by = "extract_atmosphere"
 beside = ["Camera3d"]
 value = "bevy::pbr::AtmosphereSettings::default()"
 
-[part."bevy_core_pipeline::OrderIndependentTransparencySettings"]
+[part."bevy_core_pipeline::oit::OrderIndependentTransparencySettings"]
 value = "bevy::core_pipeline::oit::OrderIndependentTransparencySettings::default()"
 camera = ["no-smooth-edges"]
 without = "MSAA is not supported when using OrderIndependentTransparency"
@@ -389,16 +388,16 @@ untried = "it needs a file with baked light"
 without = "Quitting the application due to Validation RenderError"
 untried = "it needs a file with baked light"
 
-[part."bevy_audio::AudioPlayer"]
+[part."bevy_audio::audio::AudioPlayer<bevy_audio::audio_source::AudioSource>"]
 read_by = "play_queued_audio_system"
 value = "bevy::audio::AudioPlayer::<bevy::audio::AudioSource>(world.resource_mut::<Assets<bevy::audio::AudioSource>>().add(bevy::audio::AudioSource { bytes: SOUND.into() }))"
 
-[part."bevy_text::Underline"]
+[part."bevy_text::text::Underline"]
 read_by = "extract_text_decorations"
 beside = ["Text"]
 value = "bevy::text::Underline"
 
-[part."bevy_text::Strikethrough"]
+[part."bevy_text::text::Strikethrough"]
 read_by = "extract_text_decorations"
 beside = ["Text"]
 value = "bevy::text::Strikethrough"
@@ -539,7 +538,7 @@ beside = ["Node", "ChildOf"]
 read_by = "on_add_selectable"
 value = "bevy::ui::Selectable"
 
-[part."bevy_text::TextCursorStyle"]
+[part."bevy_text::cursor::TextCursorStyle"]
 read_by = "extract_text_cursor"
 beside = ["EditableText"]
 value = "bevy::text::TextCursorStyle::default()"
@@ -585,20 +584,20 @@ alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 [part."bevy_gltf::DefaultGltfImageSampler"]
 value = "changed::<bevy::gltf::DefaultGltfImageSampler>(|it| it.set(&default()))"
 
-[part."bevy_camera_controller::PanOrbitCamera"]
+[part."bevy_camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera"]
 beside = ["Camera3d"]
 value = "bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera::default()"
 
-[part."bevy_camera_controller::FreeCamera"]
+[part."bevy_camera_controller::free_camera::FreeCamera"]
 value = "bevy::camera_controller::free_camera::FreeCamera::default()"
 
-[part."bevy_camera_controller::PanCamera"]
+[part."bevy_camera_controller::pan_camera::PanCamera"]
 value = "bevy::camera_controller::pan_camera::PanCamera::default()"
 
-[part."bevy_camera_controller::AnchorIndicator"]
+[part."bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator"]
 value = "bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator::default()"
 
-[part."bevy_camera_controller::IndependentSkybox"]
+[part."bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox"]
 beside = ["Camera3d"]
 value = "bevy::camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox::new(layers(world, 6), 500.0, default())"
 
@@ -617,14 +616,8 @@ value = "bevy::dev_tools::render_debug::RenderDebugOverlayKeybindings::default()
 [part."bevy_dev_tools::DebugPickingMode"]
 value = "bevy::dev_tools::picking_debug::DebugPickingMode::default()"
 
-[part."bevy_dev_tools::DiagnosticsOverlay"]
-value = "bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlay::default()"
-
-[part."bevy_dev_tools::DiagnosticsOverlayStyle"]
-value = "bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayStyle::default()"
-
-[part."bevy_dev_tools::CameraMovement"]
-path = "bevy::dev_tools::CameraMovement"
+[part."bevy_dev_tools::easy_camera::CameraMovement"]
+value = "bevy::dev_tools::CameraMovement { translation: Vec3::ZERO, rotation: Quat::IDENTITY }"
 
 [part."bevy_anti_alias::Dlss"]
 untried = "it cannot be built without the SDK of NVIDIA"

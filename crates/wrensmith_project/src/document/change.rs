@@ -19,8 +19,6 @@ const TRIES: usize = 10;
 pub struct Changed {
     /// Where the old file went, because it was broken. Tell the user.
     pub set_aside: Option<PathBuf>,
-    /// The copy of the old file, made before it was brought to a new version.
-    pub backup: Option<PathBuf>,
 }
 
 /// A reason why a file was not changed. It is still as it was.
@@ -28,13 +26,13 @@ pub struct Changed {
 #[non_exhaustive]
 pub enum ChangeError {
     /// A newer Wrensmith wrote the file. Changing it could lose what that one added.
-    #[error("{} has version {found}, and this Wrensmith knows up to {known}", .path.display())]
+    #[error("{} has version {found}, and this Wrensmith knows {known}", .path.display())]
     Newer {
         /// The file.
         path: PathBuf,
         /// The version of the file.
         found: i64,
-        /// The newest version that this program can read.
+        /// The version that this program reads.
         known: i64,
     },
     /// The file is broken, and belongs to the project, so only a person may repair it.
@@ -92,13 +90,8 @@ pub(super) struct Before {
     text: Text,
     /// The bytes on the disk, or nothing for a new file.
     bytes: Option<Vec<u8>>,
-    /// Why the old bytes have to be kept.
-    keep: Option<Keep>,
-}
-
-enum Keep {
-    Broken,
-    OldVersion(i64),
+    /// The file cannot be used, so the old bytes have to be kept.
+    is_broken: bool,
 }
 
 /// Reads the file again, changes one thing in it and saves it. Hold the lock of the file.
@@ -136,7 +129,7 @@ fn change_with(
     for _ in 0..TRIES {
         let mut before = Before::read(path, format, access)?;
         if keeps_a_copy && before.bytes.is_some() {
-            before.keep = Some(Keep::Broken);
+            before.is_broken = true;
         }
         set_version(&mut before.document, format);
         edit(&mut before.document).map_err(|name| ChangeError::NotATable {
@@ -153,7 +146,11 @@ fn change_with(
             before.last_look(path, &mut copy, is_the_same)
         });
         match saving {
-            Ok(Saving::Saved) => return Ok(before.changed(copy)),
+            Ok(Saving::Saved) => {
+                return Ok(Changed {
+                    set_aside: copy.map(|copy| copy.path),
+                });
+            }
             Ok(Saving::Stopped) => {}
             Err(error) => {
                 // A network drive can report an error for a replacement that did happen, and
@@ -178,14 +175,13 @@ impl Before {
                 document: DocumentMut::new(),
                 text: Text::default(),
                 bytes: None,
-                keep: None,
+                is_broken: false,
             }),
             Found::Usable(usable) => Ok(Self {
                 document: usable.document,
                 text: usable.text,
                 bytes: Some(usable.bytes),
-                keep: (usable.version < format.current())
-                    .then_some(Keep::OldVersion(usable.version)),
+                is_broken: false,
             }),
             Found::Broken { reason, .. } if access == Access::LikeOtherFiles => {
                 Err(ChangeError::Broken { path, reason })
@@ -194,12 +190,12 @@ impl Before {
                 document: DocumentMut::new(),
                 text: Text::default(),
                 bytes: Some(bytes),
-                keep: Some(Keep::Broken),
+                is_broken: true,
             }),
             Found::Newer { version } => Err(ChangeError::Newer {
                 path,
                 found: version,
-                known: format.current(),
+                known: format.version,
             }),
             Found::Unreadable(source) => Err(ChangeError::Unreadable { path, source }),
         }
@@ -222,16 +218,9 @@ impl Before {
             })
         };
         let mut goes_on = look()?;
-        if goes_on
-            && copy.is_none()
-            && let Some(keep) = &self.keep
-        {
-            let label = match keep {
-                Keep::Broken => "broken".to_owned(),
-                Keep::OldVersion(version) => format!("version-{version}"),
-            };
+        if goes_on && copy.is_none() && self.is_broken {
             let bytes = self.bytes.as_deref().unwrap_or_default();
-            let made = copy_aside(path, &label, bytes).map_err(|source| ChangeError::Keep {
+            let made = copy_aside(path, "broken", bytes).map_err(|source| ChangeError::Keep {
                 path: path.to_owned(),
                 source,
             })?;
@@ -244,25 +233,11 @@ impl Before {
         }
         Ok(goes_on)
     }
-
-    fn changed(self, copy: Option<Copied>) -> Changed {
-        let path = copy.map(|copy| copy.path);
-        match self.keep {
-            Some(Keep::Broken) => Changed {
-                set_aside: path,
-                backup: None,
-            },
-            Some(Keep::OldVersion(_)) | None => Changed {
-                set_aside: None,
-                backup: path,
-            },
-        }
-    }
 }
 
 /// Writes the version, with its comments when it is there already.
 fn set_version(document: &mut DocumentMut, format: Format) {
-    let current = format.current();
+    let current = format.version;
     match document
         .get_mut(VERSION)
         .and_then(|item| item.as_value_mut())

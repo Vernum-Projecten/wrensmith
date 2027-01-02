@@ -11,6 +11,7 @@
 //! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
 //! - `add`: the window with what a person can put into a scene
+//! - `parts`: the window with every component that a thing can get
 //! - `commands`: saving, undo and redo
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
 //! - `unsaved`: the question before unsaved work goes
@@ -28,6 +29,7 @@ mod list;
 mod look;
 mod menu;
 pub(crate) mod open;
+pub(crate) mod parts;
 pub(crate) mod reasons;
 pub(crate) mod report;
 pub(crate) mod things;

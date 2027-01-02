@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
-    HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject, ReadSelection,
-    ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues,
-    ViewChange, ViewState, WhyUnseen,
+    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag,
+    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
+    ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove, ThingNumber,
+    ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -44,6 +44,29 @@ pub(crate) struct Hand {
     numb: Vec<Reply<ReadSelection>>,
     /// Whether somebody asked for values in a scene with "renewed" in its name.
     is_read: bool,
+}
+
+/// The parts of Bevy that the real engine is built without. A test of the engine holds the list against it.
+const NOT_IN_VIEW: &str = include_str!("../../../data/bevy/not-in-view.txt");
+
+/// It knows the parts of Bevy that the real engine knows, and no value of them.
+fn describe(question: DescribeTypes) -> DescribedTypes {
+    let mut types = sample::types();
+    for kind in question.types {
+        let name = kind.as_str().to_owned();
+        if NOT_IN_VIEW.lines().any(|other| other == name) {
+            continue;
+        }
+        types.entry(name).or_insert_with(|| TypeInfo {
+            name: kind,
+            kind: ValueKind::Fields { fields: Vec::new() },
+            start: None,
+            help: None,
+        });
+    }
+    let mut found = DescribedTypes::default();
+    found.types = types.into_values().collect();
+    found
 }
 
 impl Hand {
@@ -117,8 +140,8 @@ impl Hand {
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
                 self.give_values(question, reply, link)?;
             }
-            FromApp::Asked(Asked::DescribeTypes(_, reply)) => {
-                reply.give(all_types());
+            FromApp::Asked(Asked::DescribeTypes(question, reply)) => {
+                reply.give(describe(question));
             }
             // As the real engine. Without this answer the app shows the whole scene anew after each edit.
             FromApp::Asked(Asked::ChangeShown(_, reply)) => reply.give(Done::new()),
@@ -254,6 +277,19 @@ impl Hand {
             };
             self.says_why(Some(WhyUnseen::NoPlace { by }), link)?;
         }
+        if scene.as_str().contains("no_size") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::NoSize { by }), link)?;
+        }
+        if scene.as_str().contains("no_shape") {
+            self.says_why(Some(WhyUnseen::NoMesh {}), link)?;
+        }
+        if scene.as_str().contains("no_material") {
+            self.says_why(Some(WhyUnseen::NoMaterial {}), link)?;
+        }
         if scene.as_str().contains("no_model") {
             let file = PathInProject::try_from("assets/gone.glb".to_owned()).ok();
             self.says_why(Some(WhyUnseen::File { file }), link)?;
@@ -388,10 +424,4 @@ fn values_in(scene: &PathInProject) -> ThingValues {
         }
     }
     values
-}
-
-fn all_types() -> DescribedTypes {
-    let mut found = DescribedTypes::default();
-    found.types = sample::types().into_values().collect();
-    found
 }

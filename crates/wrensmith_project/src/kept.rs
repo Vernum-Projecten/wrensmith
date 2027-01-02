@@ -10,9 +10,9 @@ use toml_edit::DocumentMut;
 
 use crate::document::{self, BrokenReason, Format, Found};
 
-/// The first version of a list. Add an upgrade to the format of a list to change it.
+/// The first version of a list.
 pub(crate) const FIRST: Format = Format {
-    upgrades: &[],
+    version: 1,
     needs: None,
 };
 

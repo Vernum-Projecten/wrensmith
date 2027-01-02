@@ -1146,6 +1146,22 @@
         }
       }
     },
+    "alloc::collections::VecDeque<bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<f32>>": {
+      "kind": "list",
+      "fields": {
+        "item": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<f32>"
+        }
+      }
+    },
+    "alloc::collections::VecDeque<bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<glam::Vec2>>": {
+      "kind": "list",
+      "fields": {
+        "item": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<glam::Vec2>"
+        }
+      }
+    },
     "alloc::string::String": {
       "kind": "opaque",
       "start": "\"\""
@@ -1810,6 +1826,24 @@
         "bevy_asset"
       ]
     },
+    "bevy_asset::handle::Handle<bevy_audio::audio_source::AudioSource>": {
+      "kind": "enum",
+      "fields": {
+        "Strong.0": {
+          "type": "bevy_platform::sync::Arc<bevy_asset::handle::StrongHandle>"
+        },
+        "Uuid.0": {
+          "type": "uuid::Uuid"
+        }
+      },
+      "choices": [
+        "Strong",
+        "Uuid"
+      ],
+      "needs": [
+        "bevy_asset"
+      ]
+    },
     "bevy_asset::handle::Handle<bevy_gizmos::GizmoAsset>": {
       "kind": "enum",
       "fields": {
@@ -1847,6 +1881,24 @@
       ]
     },
     "bevy_asset::handle::Handle<bevy_image::texture_atlas::TextureAtlasLayout>": {
+      "kind": "enum",
+      "fields": {
+        "Strong.0": {
+          "type": "bevy_platform::sync::Arc<bevy_asset::handle::StrongHandle>"
+        },
+        "Uuid.0": {
+          "type": "uuid::Uuid"
+        }
+      },
+      "choices": [
+        "Strong",
+        "Uuid"
+      ],
+      "needs": [
+        "bevy_asset"
+      ]
+    },
+    "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>": {
       "kind": "enum",
       "fields": {
         "Strong.0": {
@@ -2139,6 +2191,22 @@
       "kind": "opaque",
       "needs": [
         "bevy_asset"
+      ]
+    },
+    "bevy_audio::audio::AudioPlayer<bevy_audio::audio_source::AudioSource>": {
+      "kind": "tuple struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "0": {
+          "type": "bevy_asset::handle::Handle<bevy_audio::audio_source::AudioSource>"
+        }
+      },
+      "brings": [
+        "bevy_audio::audio::PlaybackSettings"
+      ],
+      "needs": [
+        "bevy_audio"
       ]
     },
     "bevy_audio::audio::DefaultSpatialScale": {
@@ -2967,6 +3035,15 @@
         "bevy_input_focus"
       ]
     },
+    "bevy_camera::visibility::NoAutoAabb": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "start": "derived",
+      "needs": [
+        "bevy_input_focus"
+      ]
+    },
     "bevy_camera::visibility::NoFrustumCulling": {
       "kind": "struct",
       "role": "component",
@@ -3064,6 +3141,609 @@
       },
       "needs": [
         "bevy_input_focus"
+      ]
+    },
+    "bevy_camera_controller::free_camera::FreeCamera": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "axis_front": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "Numpad1"
+        },
+        "axis_right": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "Numpad3"
+        },
+        "axis_top": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "Numpad7"
+        },
+        "friction": {
+          "type": "f32",
+          "start": "40.0"
+        },
+        "key_back": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyS"
+        },
+        "key_down": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyQ"
+        },
+        "key_forward": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyW"
+        },
+        "key_left": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyA"
+        },
+        "key_right": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyD"
+        },
+        "key_run": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "ShiftLeft"
+        },
+        "key_snap_reverse": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "ControlLeft"
+        },
+        "key_up": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyE"
+        },
+        "keyboard_key_toggle_cursor_grab": {
+          "type": "bevy_input::keyboard::KeyCode",
+          "start": "KeyM"
+        },
+        "mouse_key_cursor_grab": {
+          "type": "bevy_input::mouse::MouseButton",
+          "start": "Right"
+        },
+        "rotation_speed": {
+          "type": "f32",
+          "start": "11.7809725"
+        },
+        "run_speed": {
+          "type": "f32",
+          "start": "15.0"
+        },
+        "scroll_factor": {
+          "type": "f32",
+          "start": "0.04879016"
+        },
+        "sensitivity": {
+          "type": "f32",
+          "start": "0.2"
+        },
+        "vertical_movement_axis": {
+          "type": "bevy_camera_controller::free_camera::VerticalMovementAxis",
+          "start": "World"
+        },
+        "walk_speed": {
+          "type": "f32",
+          "start": "5.0"
+        }
+      },
+      "needs": [
+        "free_camera"
+      ]
+    },
+    "bevy_camera_controller::free_camera::VerticalMovementAxis": {
+      "kind": "enum",
+      "choices": [
+        "World",
+        "Local"
+      ],
+      "start": "World",
+      "needs": [
+        "free_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_camera::MousePanSettings": {
+      "kind": "struct",
+      "fields": {
+        "button": {
+          "type": "bevy_picking::pointer::PointerButton",
+          "start": "Primary"
+        },
+        "enabled": {
+          "type": "bool",
+          "start": "true"
+        }
+      },
+      "needs": [
+        "pan_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_camera::PanCamera": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "start": "true"
+        },
+        "key_down": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyS)"
+        },
+        "key_left": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyA)"
+        },
+        "key_right": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyD)"
+        },
+        "key_rotate_ccw": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyQ)"
+        },
+        "key_rotate_cw": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyE)"
+        },
+        "key_up": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(KeyW)"
+        },
+        "key_zoom_in": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(Equal)"
+        },
+        "key_zoom_out": {
+          "type": "core::option::Option<bevy_input::keyboard::KeyCode>",
+          "start": "Some(Minus)"
+        },
+        "max_zoom": {
+          "type": "f32",
+          "start": "5.0"
+        },
+        "min_zoom": {
+          "type": "f32",
+          "start": "0.1"
+        },
+        "mouse_pan_settings": {
+          "type": "bevy_camera_controller::pan_camera::MousePanSettings",
+          "start": "{enabled: true, button: Primary}"
+        },
+        "pan_speed": {
+          "type": "f32",
+          "start": "500.0"
+        },
+        "rotation_speed": {
+          "type": "f32",
+          "start": "3.1415927"
+        },
+        "zoom_factor": {
+          "type": "f32",
+          "start": "1.0"
+        },
+        "zoom_speed": {
+          "type": "f32",
+          "start": "0.1"
+        },
+        "zoom_target": {
+          "type": "bevy_camera_controller::pan_camera::ZoomTarget",
+          "start": "Center"
+        }
+      },
+      "needs": [
+        "pan_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_camera::ZoomTarget": {
+      "kind": "enum",
+      "choices": [
+        "Center",
+        "Cursor"
+      ],
+      "start": "Center",
+      "needs": [
+        "pan_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::component::EnabledMotion": {
+      "kind": "struct",
+      "fields": {
+        "orbit": {
+          "type": "bool"
+        },
+        "pan": {
+          "type": "bool"
+        },
+        "zoom": {
+          "type": "bool"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::component::OrbitConstraint": {
+      "kind": "enum",
+      "fields": {
+        "Fixed.can_pass_tdc": {
+          "type": "bool"
+        },
+        "Fixed.up": {
+          "type": "glam::DVec3"
+        }
+      },
+      "choices": [
+        "Fixed",
+        "Free"
+      ],
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "current_motion": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::motion::CurrentMotion",
+          "start": "Stationary"
+        },
+        "enabled_motion": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::component::EnabledMotion",
+          "start": "{pan: true, orbit: true, zoom: true}"
+        },
+        "input_debounce": {
+          "type": "core::time::Duration",
+          "start": "80ms"
+        },
+        "last_anchor_depth": {
+          "type": "f64",
+          "start": "-2.0"
+        },
+        "momentum": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::momentum::Momentum",
+          "start": "{pan_damping: 160, pan_friction: 0.2, init_pan: 40ms, orbit_damping: 160, orbit_friction: 0.2, init_orbit: 60ms}"
+        },
+        "orbit_constraint": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::component::OrbitConstraint",
+          "start": "Fixed(up: {x: 0.0, y: 1.0, z: 0.0}, can_pass_tdc: false)"
+        },
+        "orthographic": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::projections::OrthographicSettings",
+          "start": "{scale_to_near_clip: 1000000.0, near_clip_limits: 1.0..1000000.0, far_clip_multiplier: 1.0}"
+        },
+        "perspective": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::projections::PerspectiveSettings",
+          "start": "{near_clip_limits: 1e-9..inf, near_clip_multiplier: 0.05}"
+        },
+        "sensitivity": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::component::Sensitivity",
+          "start": "{orbit: {x: 1.0, y: 1.0}, zoom: 1.0}"
+        },
+        "smoothing": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::Smoothing",
+          "start": "{pan: 10ms, orbit: 30ms, zoom: 60ms}"
+        },
+        "zoom_limits": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::zoom::ZoomLimits",
+          "start": "{min_size_per_pixel: 1e-6, max_size_per_pixel: 1e27, zoom_through_objects: false}"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::component::Sensitivity": {
+      "kind": "struct",
+      "fields": {
+        "orbit": {
+          "type": "glam::Vec2"
+        },
+        "zoom": {
+          "type": "f32"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::inputs::MotionInputs": {
+      "kind": "enum",
+      "fields": {
+        "OrbitZoom.screenspace_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<glam::Vec2>"
+        },
+        "OrbitZoom.zoom_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<f32>"
+        },
+        "PanZoom.screenspace_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<glam::Vec2>"
+        },
+        "PanZoom.zoom_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<f32>"
+        },
+        "Zoom.zoom_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<f32>"
+        }
+      },
+      "choices": [
+        "OrbitZoom",
+        "PanZoom",
+        "Zoom"
+      ],
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::momentum::Momentum": {
+      "kind": "struct",
+      "fields": {
+        "init_orbit": {
+          "type": "core::time::Duration"
+        },
+        "init_pan": {
+          "type": "core::time::Duration"
+        },
+        "orbit_damping": {
+          "type": "u8"
+        },
+        "orbit_friction": {
+          "type": "f64"
+        },
+        "pan_damping": {
+          "type": "u8"
+        },
+        "pan_friction": {
+          "type": "f64"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::momentum::Velocity": {
+      "kind": "enum",
+      "fields": {
+        "Orbit.anchor": {
+          "type": "glam::DVec3"
+        },
+        "Orbit.velocity": {
+          "type": "glam::DVec2"
+        },
+        "Pan.anchor": {
+          "type": "glam::DVec3"
+        },
+        "Pan.velocity": {
+          "type": "glam::DVec2"
+        }
+      },
+      "choices": [
+        "None",
+        "Orbit",
+        "Pan"
+      ],
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::motion::CurrentMotion": {
+      "kind": "enum",
+      "fields": {
+        "Momentum.momentum_start": {
+          "type": "bevy_platform::time::Instant"
+        },
+        "Momentum.velocity": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::momentum::Velocity"
+        },
+        "UserControlled.anchor": {
+          "type": "glam::DVec3"
+        },
+        "UserControlled.motion_inputs": {
+          "type": "bevy_camera_controller::pan_orbit_camera::controller::inputs::MotionInputs"
+        }
+      },
+      "choices": [
+        "Stationary",
+        "Momentum",
+        "UserControlled"
+      ],
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::projections::OrthographicSettings": {
+      "kind": "struct",
+      "fields": {
+        "far_clip_multiplier": {
+          "type": "f32"
+        },
+        "near_clip_limits": {
+          "type": "core::ops::Range<f32>"
+        },
+        "scale_to_near_clip": {
+          "type": "f32"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::projections::PerspectiveSettings": {
+      "kind": "struct",
+      "fields": {
+        "near_clip_limits": {
+          "type": "core::ops::Range<f32>"
+        },
+        "near_clip_multiplier": {
+          "type": "f32"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<f32>": {
+      "kind": "tuple struct",
+      "fields": {
+        "0": {
+          "type": "alloc::collections::VecDeque<bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<f32>>"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputQueue<glam::Vec2>": {
+      "kind": "tuple struct",
+      "fields": {
+        "0": {
+          "type": "alloc::collections::VecDeque<bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<glam::Vec2>>"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<f32>": {
+      "kind": "struct",
+      "fields": {
+        "fraction_remaining": {
+          "type": "f32"
+        },
+        "sample": {
+          "type": "f32"
+        },
+        "smoothed_value": {
+          "type": "f32"
+        },
+        "time": {
+          "type": "bevy_platform::time::Instant"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::smoothing::InputStreamEntry<glam::Vec2>": {
+      "kind": "struct",
+      "fields": {
+        "fraction_remaining": {
+          "type": "f32"
+        },
+        "sample": {
+          "type": "glam::Vec2"
+        },
+        "smoothed_value": {
+          "type": "glam::Vec2"
+        },
+        "time": {
+          "type": "bevy_platform::time::Instant"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::smoothing::Smoothing": {
+      "kind": "struct",
+      "fields": {
+        "orbit": {
+          "type": "core::time::Duration"
+        },
+        "pan": {
+          "type": "core::time::Duration"
+        },
+        "zoom": {
+          "type": "core::time::Duration"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::controller::zoom::ZoomLimits": {
+      "kind": "struct",
+      "fields": {
+        "max_size_per_pixel": {
+          "type": "f64"
+        },
+        "min_size_per_pixel": {
+          "type": "f64"
+        },
+        "zoom_through_objects": {
+          "type": "bool"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "enabled": {
+          "type": "bool",
+          "start": "true"
+        }
+      },
+      "needs": [
+        "pan_orbit_gizmo"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "brightness": {
+          "type": "f32",
+          "start": "500.0"
+        },
+        "fov": {
+          "type": "bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::SkyboxFov",
+          "start": "Fixed(0.7853982)"
+        },
+        "rotation": {
+          "type": "glam::Quat",
+          "start": "{x: 0.0, y: 0.0, z: 0.0, w: 1.0}"
+        },
+        "skybox": {
+          "type": "bevy_asset::handle::Handle<bevy_image::image::Image>",
+          "start": "Uuid(97128bb1-2588-480b-bdc6-87b4adbec477)"
+        },
+        "skybox_cam": {
+          "type": "core::option::Option<bevy_ecs::entity::Entity>",
+          "start": "None"
+        },
+        "skybox_cam_order_offset": {
+          "type": "isize",
+          "start": "-1000"
+        }
+      },
+      "needs": [
+        "pan_orbit_camera"
+      ]
+    },
+    "bevy_camera_controller::pan_orbit_camera::extensions::independent_skybox::SkyboxFov": {
+      "kind": "enum",
+      "fields": {
+        "Fixed.0": {
+          "type": "f32"
+        }
+      },
+      "choices": [
+        "Auto",
+        "Fixed"
+      ],
+      "needs": [
+        "pan_orbit_camera"
       ]
     },
     "bevy_color::color::Color": {
@@ -3441,6 +4121,31 @@
         "bevy_color"
       ]
     },
+    "bevy_core_pipeline::oit::OrderIndependentTransparencySettings": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "alpha_threshold": {
+          "type": "f32",
+          "start": "0.0"
+        },
+        "fragments_per_pixel_average": {
+          "type": "f32",
+          "start": "4.0"
+        },
+        "sorted_fragment_max_count": {
+          "type": "u32",
+          "start": "8"
+        }
+      },
+      "brings": [
+        "bevy_extract::SyncToSubWorld"
+      ],
+      "needs": [
+        "bevy_core_pipeline"
+      ]
+    },
     "bevy_core_pipeline::prepass::DeferredPrepass": {
       "kind": "struct",
       "role": "component",
@@ -3511,6 +4216,24 @@
       "role": "component",
       "needs": [
         "bevy_core_pipeline"
+      ]
+    },
+    "bevy_dev_tools::easy_camera::CameraMovement": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "rotation": {
+          "type": "glam::Quat",
+          "start": "{x: 0.0, y: 0.0, z: 0.0, w: 1.0}"
+        },
+        "translation": {
+          "type": "glam::Vec3",
+          "start": "{x: 0.0, y: 0.0, z: 0.0}"
+        }
+      },
+      "needs": [
+        "bevy_dev_tools"
       ]
     },
     "bevy_dev_tools::fps_overlay::FpsOverlayConfig": {
@@ -5606,6 +6329,241 @@
         "gamepad"
       ]
     },
+    "bevy_input::keyboard::KeyCode": {
+      "kind": "enum",
+      "fields": {
+        "Unidentified.0": {
+          "type": "bevy_input::keyboard::NativeKeyCode"
+        }
+      },
+      "choices": [
+        "Unidentified",
+        "Backquote",
+        "Backslash",
+        "BracketLeft",
+        "BracketRight",
+        "Comma",
+        "Digit0",
+        "Digit1",
+        "Digit2",
+        "Digit3",
+        "Digit4",
+        "Digit5",
+        "Digit6",
+        "Digit7",
+        "Digit8",
+        "Digit9",
+        "Equal",
+        "IntlBackslash",
+        "IntlRo",
+        "IntlYen",
+        "KeyA",
+        "KeyB",
+        "KeyC",
+        "KeyD",
+        "KeyE",
+        "KeyF",
+        "KeyG",
+        "KeyH",
+        "KeyI",
+        "KeyJ",
+        "KeyK",
+        "KeyL",
+        "KeyM",
+        "KeyN",
+        "KeyO",
+        "KeyP",
+        "KeyQ",
+        "KeyR",
+        "KeyS",
+        "KeyT",
+        "KeyU",
+        "KeyV",
+        "KeyW",
+        "KeyX",
+        "KeyY",
+        "KeyZ",
+        "Minus",
+        "Period",
+        "Quote",
+        "Semicolon",
+        "Slash",
+        "AltLeft",
+        "AltRight",
+        "Backspace",
+        "CapsLock",
+        "ContextMenu",
+        "ControlLeft",
+        "ControlRight",
+        "Enter",
+        "SuperLeft",
+        "SuperRight",
+        "ShiftLeft",
+        "ShiftRight",
+        "Space",
+        "Tab",
+        "Convert",
+        "KanaMode",
+        "Lang1",
+        "Lang2",
+        "Lang3",
+        "Lang4",
+        "Lang5",
+        "NonConvert",
+        "Delete",
+        "End",
+        "Help",
+        "Home",
+        "Insert",
+        "PageDown",
+        "PageUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "NumLock",
+        "Numpad0",
+        "Numpad1",
+        "Numpad2",
+        "Numpad3",
+        "Numpad4",
+        "Numpad5",
+        "Numpad6",
+        "Numpad7",
+        "Numpad8",
+        "Numpad9",
+        "NumpadAdd",
+        "NumpadBackspace",
+        "NumpadClear",
+        "NumpadClearEntry",
+        "NumpadComma",
+        "NumpadDecimal",
+        "NumpadDivide",
+        "NumpadEnter",
+        "NumpadEqual",
+        "NumpadHash",
+        "NumpadMemoryAdd",
+        "NumpadMemoryClear",
+        "NumpadMemoryRecall",
+        "NumpadMemoryStore",
+        "NumpadMemorySubtract",
+        "NumpadMultiply",
+        "NumpadParenLeft",
+        "NumpadParenRight",
+        "NumpadStar",
+        "NumpadSubtract",
+        "Escape",
+        "Fn",
+        "FnLock",
+        "PrintScreen",
+        "ScrollLock",
+        "Pause",
+        "BrowserBack",
+        "BrowserFavorites",
+        "BrowserForward",
+        "BrowserHome",
+        "BrowserRefresh",
+        "BrowserSearch",
+        "BrowserStop",
+        "Eject",
+        "LaunchApp1",
+        "LaunchApp2",
+        "LaunchMail",
+        "MediaPlayPause",
+        "MediaSelect",
+        "MediaStop",
+        "MediaTrackNext",
+        "MediaTrackPrevious",
+        "Power",
+        "Sleep",
+        "AudioVolumeDown",
+        "AudioVolumeMute",
+        "AudioVolumeUp",
+        "WakeUp",
+        "Meta",
+        "Hyper",
+        "Turbo",
+        "Abort",
+        "Resume",
+        "Suspend",
+        "Again",
+        "Copy",
+        "Cut",
+        "Find",
+        "Open",
+        "Paste",
+        "Props",
+        "Select",
+        "Undo",
+        "Hiragana",
+        "Katakana",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9",
+        "F10",
+        "F11",
+        "F12",
+        "F13",
+        "F14",
+        "F15",
+        "F16",
+        "F17",
+        "F18",
+        "F19",
+        "F20",
+        "F21",
+        "F22",
+        "F23",
+        "F24",
+        "F25",
+        "F26",
+        "F27",
+        "F28",
+        "F29",
+        "F30",
+        "F31",
+        "F32",
+        "F33",
+        "F34",
+        "F35"
+      ],
+      "needs": [
+        "bevy_window"
+      ]
+    },
+    "bevy_input::keyboard::NativeKeyCode": {
+      "kind": "enum",
+      "fields": {
+        "Android.0": {
+          "type": "u32"
+        },
+        "MacOS.0": {
+          "type": "u16"
+        },
+        "Windows.0": {
+          "type": "u16"
+        },
+        "Xkb.0": {
+          "type": "u32"
+        }
+      },
+      "choices": [
+        "Unidentified",
+        "Android",
+        "MacOS",
+        "Windows",
+        "Xkb"
+      ],
+      "needs": [
+        "bevy_window"
+      ]
+    },
     "bevy_input::mouse::AccumulatedMouseMotion": {
       "kind": "struct",
       "role": "resource",
@@ -5637,6 +6595,25 @@
       },
       "brings": [
         "bevy_ecs::resource::IsResource"
+      ],
+      "needs": [
+        "bevy_window"
+      ]
+    },
+    "bevy_input::mouse::MouseButton": {
+      "kind": "enum",
+      "fields": {
+        "Other.0": {
+          "type": "u16"
+        }
+      },
+      "choices": [
+        "Left",
+        "Right",
+        "Middle",
+        "Back",
+        "Forward",
+        "Other"
       ],
       "needs": [
         "bevy_window"
@@ -5920,6 +6897,35 @@
         "bevy_light"
       ]
     },
+    "bevy_light::atmosphere::Atmosphere": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "ground_albedo": {
+          "type": "glam::Vec3",
+          "start": "{x: 0.3, y: 0.3, z: 0.3}"
+        },
+        "inner_radius": {
+          "type": "f32",
+          "start": "6360000.0"
+        },
+        "medium": {
+          "type": "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>",
+          "start": "Uuid(97128bb1-2588-480b-bdc6-87b4adbec477)"
+        },
+        "outer_radius": {
+          "type": "f32",
+          "start": "6460000.0"
+        }
+      },
+      "brings": [
+        "bevy_transform::components::global_transform::GlobalTransform"
+      ],
+      "needs": [
+        "bevy_light"
+      ]
+    },
     "bevy_light::cascade::Cascade": {
       "kind": "struct",
       "fields": {
@@ -6192,6 +7198,39 @@
         "bevy_light"
       ]
     },
+    "bevy_light::directional_light::SunDisk": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "angular_size": {
+          "type": "f32",
+          "start": "0.00930842"
+        },
+        "intensity": {
+          "type": "f32",
+          "start": "1.0"
+        }
+      },
+      "brings": [
+        "bevy_camera::primitives::CascadesFrusta",
+        "bevy_camera::visibility::CascadesVisibleEntities",
+        "bevy_camera::visibility::InheritedVisibility",
+        "bevy_camera::visibility::ViewVisibility",
+        "bevy_camera::visibility::Visibility",
+        "bevy_camera::visibility::VisibilityClass",
+        "bevy_extract::SyncToSubWorld",
+        "bevy_light::cascade::CascadeShadowConfig",
+        "bevy_light::cascade::Cascades",
+        "bevy_light::directional_light::DirectionalLight",
+        "bevy_transform::components::global_transform::GlobalTransform",
+        "bevy_transform::components::transform::Transform",
+        "bevy_transform::components::transform::TransformTreeChanged"
+      ],
+      "needs": [
+        "bevy_light"
+      ]
+    },
     "bevy_light::gizmos::LightGizmoColor": {
       "kind": "enum",
       "fields": {
@@ -6334,6 +7373,28 @@
         "bevy_transform::components::transform::Transform",
         "bevy_transform::components::transform::TransformTreeChanged"
       ],
+      "needs": [
+        "bevy_light"
+      ]
+    },
+    "bevy_light::probe::AtmosphereEnvironmentMapLight": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "affects_lightmapped_mesh_diffuse": {
+          "type": "bool",
+          "start": "true"
+        },
+        "intensity": {
+          "type": "f32",
+          "start": "1.0"
+        },
+        "size": {
+          "type": "glam::UVec2",
+          "start": "{x: 128, y: 128}"
+        }
+      },
       "needs": [
         "bevy_light"
       ]
@@ -7122,6 +8183,78 @@
         "bevy_mesh"
       ]
     },
+    "bevy_pbr::atmosphere::AtmosphereMode": {
+      "kind": "enum",
+      "choices": [
+        "LookupTexture",
+        "Raymarched"
+      ],
+      "needs": [
+        "bevy_pbr"
+      ]
+    },
+    "bevy_pbr::atmosphere::AtmosphereSettings": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "aerial_view_lut_max_distance": {
+          "type": "f32",
+          "start": "32000.0"
+        },
+        "aerial_view_lut_samples": {
+          "type": "u32",
+          "start": "10"
+        },
+        "aerial_view_lut_size": {
+          "type": "glam::UVec3",
+          "start": "{x: 32, y: 32, z: 32}"
+        },
+        "multiscattering_lut_dirs": {
+          "type": "u32",
+          "start": "64"
+        },
+        "multiscattering_lut_samples": {
+          "type": "u32",
+          "start": "20"
+        },
+        "multiscattering_lut_size": {
+          "type": "glam::UVec2",
+          "start": "{x: 32, y: 32}"
+        },
+        "rendering_method": {
+          "type": "bevy_pbr::atmosphere::AtmosphereMode",
+          "start": "LookupTexture"
+        },
+        "sky_max_samples": {
+          "type": "u32",
+          "start": "16"
+        },
+        "sky_view_lut_samples": {
+          "type": "u32",
+          "start": "16"
+        },
+        "sky_view_lut_size": {
+          "type": "glam::UVec2",
+          "start": "{x: 400, y: 200}"
+        },
+        "transmittance_lut_samples": {
+          "type": "u32",
+          "start": "40"
+        },
+        "transmittance_lut_size": {
+          "type": "glam::UVec2",
+          "start": "{x: 256, y: 128}"
+        }
+      },
+      "brings": [
+        "bevy_camera::components::Hdr",
+        "bevy_extract::SyncToSubWorld"
+      ],
+      "needs": [
+        "bevy_pbr"
+      ]
+    },
     "bevy_pbr::contact_shadows::ContactShadows": {
       "kind": "struct",
       "role": "component",
@@ -7142,6 +8275,24 @@
       "brings": [
         "bevy_core_pipeline::prepass::DepthPrepass",
         "bevy_extract::SyncToSubWorld"
+      ],
+      "needs": [
+        "bevy_pbr"
+      ]
+    },
+    "bevy_pbr::decal::forward::ForwardDecal": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "brings": [
+        "bevy_camera::visibility::InheritedVisibility",
+        "bevy_camera::visibility::ViewVisibility",
+        "bevy_camera::visibility::Visibility",
+        "bevy_camera::visibility::VisibilityClass",
+        "bevy_mesh::components::Mesh3d",
+        "bevy_transform::components::global_transform::GlobalTransform",
+        "bevy_transform::components::transform::Transform",
+        "bevy_transform::components::transform::TransformTreeChanged"
       ],
       "needs": [
         "bevy_pbr"
@@ -8830,6 +9981,39 @@
         "bevy_post_process"
       ]
     },
+    "bevy_post_process::effect_stack::lens_distortion::LensDistortion": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "fields": {
+        "center": {
+          "type": "glam::Vec2",
+          "start": "{x: 0.5, y: 0.5}"
+        },
+        "edge_curvature": {
+          "type": "f32",
+          "start": "0.0"
+        },
+        "intensity": {
+          "type": "f32",
+          "start": "0.5"
+        },
+        "multiplier": {
+          "type": "glam::Vec2",
+          "start": "{x: 1.0, y: 1.0}"
+        },
+        "scale": {
+          "type": "f32",
+          "start": "1.0"
+        }
+      },
+      "brings": [
+        "bevy_extract::SyncToSubWorld"
+      ],
+      "needs": [
+        "bevy_post_process"
+      ]
+    },
     "bevy_post_process::effect_stack::vignette::Vignette": {
       "kind": "struct",
       "role": "component",
@@ -9881,6 +11065,36 @@
         "bevy_text"
       ]
     },
+    "bevy_text::cursor::TextCursorStyle": {
+      "kind": "struct",
+      "role": "component",
+      "read": "own",
+      "fields": {
+        "color": {
+          "type": "bevy_color::color::Color",
+          "start": "Srgba({red: 0.2, green: 0.25490198, blue: 0.33333334, alpha: 1.0})"
+        },
+        "selected_text_color": {
+          "type": "core::option::Option<bevy_color::color::Color>",
+          "start": "None"
+        },
+        "selection_color": {
+          "type": "bevy_color::color::Color",
+          "start": "Srgba({red: 0.49019608, green: 0.827451, blue: 0.9882353, alpha: 1.0})"
+        },
+        "selection_radius": {
+          "type": "f32",
+          "start": "0.0"
+        },
+        "unfocused_selection_color": {
+          "type": "bevy_color::color::Color",
+          "start": "Srgba({red: 0.21960784, green: 0.7411765, blue: 0.972549, alpha: 1.0})"
+        }
+      },
+      "needs": [
+        "bevy_text"
+      ]
+    },
     "bevy_text::glyph::GlyphAtlasInfo": {
       "kind": "struct",
       "fields": {
@@ -10304,6 +11518,15 @@
         "bevy_text"
       ]
     },
+    "bevy_text::text::Strikethrough": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "start": "derived",
+      "needs": [
+        "bevy_text"
+      ]
+    },
     "bevy_text::text::StrikethroughColor": {
       "kind": "tuple struct",
       "role": "component",
@@ -10437,6 +11660,15 @@
         "bevy_text::text::TextColor",
         "bevy_text::text::TextFont"
       ],
+      "needs": [
+        "bevy_text"
+      ]
+    },
+    "bevy_text::text::Underline": {
+      "kind": "struct",
+      "role": "component",
+      "read": "we-list",
+      "start": "derived",
       "needs": [
         "bevy_text"
       ]
@@ -14314,6 +15546,19 @@
       ],
       "start": "None"
     },
+    "core::option::Option<bevy_input::keyboard::KeyCode>": {
+      "kind": "enum",
+      "fields": {
+        "Some.0": {
+          "type": "bevy_input::keyboard::KeyCode"
+        }
+      },
+      "choices": [
+        "None",
+        "Some"
+      ],
+      "start": "None"
+    },
     "core::option::Option<bevy_light::gizmos::LightGizmoColor>": {
       "kind": "enum",
       "fields": {
@@ -14711,6 +15956,23 @@
           "start": "0.0"
         },
         "y": {
+          "type": "f64",
+          "start": "0.0"
+        }
+      }
+    },
+    "glam::DVec3": {
+      "kind": "struct",
+      "fields": {
+        "x": {
+          "type": "f64",
+          "start": "0.0"
+        },
+        "y": {
+          "type": "f64",
+          "start": "0.0"
+        },
+        "z": {
           "type": "f64",
           "start": "0.0"
         }
@@ -15313,19 +16575,6 @@
         "bevy_asset"
       ]
     },
-    "bevy_audio::AudioPlayer": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "0": "Handle<Source>"
-      },
-      "brings": [
-        "PlaybackSettings"
-      ],
-      "needs": [
-        "bevy_audio"
-      ]
-    },
     "bevy_audio::AudioSink": {
       "role": "component",
       "ours": true,
@@ -15354,14 +16603,6 @@
         "bevy_audio"
       ]
     },
-    "bevy_camera::NoAutoAabb": {
-      "role": "component",
-      "ours": true,
-      "start": "derived",
-      "needs": [
-        "bevy_input_focus"
-      ]
-    },
     "bevy_camera::NoCpuCulling": {
       "role": "component",
       "start": "derived",
@@ -15376,17 +16617,6 @@
         "bevy_input_focus"
       ]
     },
-    "bevy_camera_controller::AnchorIndicator": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "enabled": "bool"
-      },
-      "start": "{ Self { enabled : true } }",
-      "needs": [
-        "pan_orbit_gizmo"
-      ]
-    },
     "bevy_camera_controller::DollyZoom": {
       "role": "resource",
       "ours": true,
@@ -15397,39 +16627,6 @@
       "start": "{ Self { animation_duration : Duration :: from_millis (300) , animation_curve : CubicSegment :: new_bezier_easing ((0.65 , 0.0) , (0.35 , 1.0)) , map : Default :: default () , } }",
       "needs": [
         "pan_orbit_camera"
-      ]
-    },
-    "bevy_camera_controller::FreeCamera": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "axis_front": "KeyCode",
-        "axis_right": "KeyCode",
-        "axis_top": "KeyCode",
-        "friction": "f32",
-        "key_back": "KeyCode",
-        "key_down": "KeyCode",
-        "key_forward": "KeyCode",
-        "key_left": "KeyCode",
-        "key_right": "KeyCode",
-        "key_run": "KeyCode",
-        "key_snap_reverse": "KeyCode",
-        "key_up": "KeyCode",
-        "keyboard_key_toggle_cursor_grab": "KeyCode",
-        "mouse_key_cursor_grab": "MouseButton",
-        "rotation_speed": "f32",
-        "run_speed": "f32",
-        "scroll_factor": "f32",
-        "sensitivity": "f32",
-        "vertical_movement_axis": "VerticalMovementAxis",
-        "walk_speed": "f32"
-      },
-      "start": "{ Self { sensitivity : 0.2 , key_forward : KeyCode :: KeyW , key_back : KeyCode :: KeyS , key_left : KeyCode :: KeyA , key_right : KeyCode :: KeyD , key_up : KeyCode :: KeyE , key_down : KeyCode :: KeyQ , key_run : KeyCode :: ShiftLeft , mouse_key_cursor_grab : MouseButton :: Right , keyboard_key_toggle_cursor_grab : KeyCode :: KeyM , key_snap_reverse : KeyCode :: ControlLeft , axis_top : KeyCode :: Numpad7 , axis_right : KeyCode :: Numpad3 , axis_front : KeyCode :: Numpad1 , walk_speed : 5.0 , run_speed : 15.0 , scroll_factor : 0.04879016 , friction : 40.0 , rotation_speed : PI / 16.0 * 60.0 , vertical_movement_axis : VerticalMovementAxis :: default () , } }",
-      "brings": [
-        "FreeCameraState"
-      ],
-      "needs": [
-        "free_camera"
       ]
     },
     "bevy_camera_controller::FreeCameraState": {
@@ -15448,21 +16645,6 @@
         "free_camera"
       ]
     },
-    "bevy_camera_controller::IndependentSkybox": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "brightness": "f32",
-        "fov": "SkyboxFov",
-        "rotation": "Quat",
-        "skybox": "Handle<Image>",
-        "skybox_cam_order_offset": "isize"
-      },
-      "start": "{ Self { skybox : Default :: default () , brightness : 500.0 , rotation : Quat :: IDENTITY , skybox_cam_order_offset : - 1_000 , fov : Default :: default () , skybox_cam : Default :: default () , } }",
-      "needs": [
-        "pan_orbit_camera"
-      ]
-    },
     "bevy_camera_controller::IndependentSkyboxCamera": {
       "role": "component",
       "needs": [
@@ -15477,54 +16659,6 @@
         "animation_duration": "Duration"
       },
       "start": "{ Self { animation_duration : Duration :: from_millis (400) , animation_curve : CubicSegment :: new_bezier_easing ((0.25 , 0.0) , (0.25 , 1.0)) , map : Default :: default () , } }",
-      "needs": [
-        "pan_orbit_camera"
-      ]
-    },
-    "bevy_camera_controller::PanCamera": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "enabled": "bool",
-        "key_down": "Option<KeyCode>",
-        "key_left": "Option<KeyCode>",
-        "key_right": "Option<KeyCode>",
-        "key_rotate_ccw": "Option<KeyCode>",
-        "key_rotate_cw": "Option<KeyCode>",
-        "key_up": "Option<KeyCode>",
-        "key_zoom_in": "Option<KeyCode>",
-        "key_zoom_out": "Option<KeyCode>",
-        "max_zoom": "f32",
-        "min_zoom": "f32",
-        "mouse_pan_settings": "MousePanSettings",
-        "pan_speed": "f32",
-        "rotation_speed": "f32",
-        "zoom_factor": "f32",
-        "zoom_speed": "f32",
-        "zoom_target": "ZoomTarget"
-      },
-      "start": "{ Self { enabled : true , zoom_factor : 1.0 , min_zoom : 0.1 , max_zoom : 5.0 , zoom_speed : 0.1 , zoom_target : ZoomTarget :: Center , key_zoom_in : Some (KeyCode :: Equal) , key_zoom_out : Some (KeyCode :: Minus) , pan_speed : 500.0 , key_up : Some (KeyCode :: KeyW) , key_down : Some (KeyCode :: KeyS) , key_left : Some (KeyCode :: KeyA) , key_right : Some (KeyCode :: KeyD) , rotation_speed : PI , key_rotate_ccw : Some (KeyCode :: KeyQ) , key_rotate_cw : Some (KeyCode :: KeyE) , mouse_pan_settings : MousePanSettings { enabled : true , button : PointerButton :: Primary , } , } }",
-      "needs": [
-        "pan_camera"
-      ]
-    },
-    "bevy_camera_controller::PanOrbitCamera": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "current_motion": "CurrentMotion",
-        "enabled_motion": "EnabledMotion",
-        "input_debounce": "Duration",
-        "last_anchor_depth": "f64",
-        "momentum": "Momentum",
-        "orbit_constraint": "OrbitConstraint",
-        "orthographic": "OrthographicSettings",
-        "perspective": "PerspectiveSettings",
-        "sensitivity": "Sensitivity",
-        "smoothing": "Smoothing",
-        "zoom_limits": "ZoomLimits"
-      },
-      "start": "{ PanOrbitCamera { orbit_constraint : Default :: default () , zoom_limits : Default :: default () , smoothing : Default :: default () , sensitivity : Default :: default () , momentum : Default :: default () , input_debounce : Duration :: from_millis (80) , perspective : Default :: default () , orthographic : Default :: default () , enabled_motion : Default :: default () , current_motion : Default :: default () , last_anchor_depth : - 2.0 , } }",
       "needs": [
         "pan_orbit_camera"
       ]
@@ -15716,19 +16850,6 @@
         "bevy_core_pipeline"
       ]
     },
-    "bevy_core_pipeline::OrderIndependentTransparencySettings": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "alpha_threshold": "f32",
-        "fragments_per_pixel_average": "f32",
-        "sorted_fragment_max_count": "u32"
-      },
-      "start": "{ Self { sorted_fragment_max_count : 8 , fragments_per_pixel_average : 4.0 , alpha_threshold : 0.0 , } }",
-      "needs": [
-        "bevy_core_pipeline"
-      ]
-    },
     "bevy_core_pipeline::OrderIndependentTransparencySettingsOffset": {
       "role": "component",
       "fields": {
@@ -15866,17 +16987,6 @@
         "bevy_core_pipeline"
       ]
     },
-    "bevy_dev_tools::CameraMovement": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "rotation": "Quat",
-        "translation": "Vec3"
-      },
-      "needs": [
-        "bevy_dev_tools"
-      ]
-    },
     "bevy_dev_tools::CiTestingConfig": {
       "role": "resource",
       "fields": {
@@ -15903,7 +17013,6 @@
     },
     "bevy_dev_tools::DiagnosticsOverlay": {
       "role": "component",
-      "ours": true,
       "fields": {
         "items": "Vec<DiagnosticsOverlayItem>",
         "title": "Cow<'static,str>"
@@ -15921,7 +17030,6 @@
     },
     "bevy_dev_tools::DiagnosticsOverlayStyle": {
       "role": "resource",
-      "ours": true,
       "fields": {
         "item_font_size": "FontSize",
         "title_font_size": "FontSize"
@@ -16287,35 +17395,6 @@
         "bevy_input_focus"
       ]
     },
-    "bevy_light::Atmosphere": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "ground_albedo": "Vec3",
-        "inner_radius": "f32",
-        "medium": "Handle<ScatteringMedium>",
-        "outer_radius": "f32"
-      },
-      "brings": [
-        "GlobalTransform"
-      ],
-      "needs": [
-        "bevy_light"
-      ]
-    },
-    "bevy_light::AtmosphereEnvironmentMapLight": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "affects_lightmapped_mesh_diffuse": "bool",
-        "intensity": "f32",
-        "size": "UVec2"
-      },
-      "start": "{ Self { intensity : 1.0 , affects_lightmapped_mesh_diffuse : true , size : UVec2 :: new (128 , 128) , } }",
-      "needs": [
-        "bevy_light"
-      ]
-    },
     "bevy_light::Clusters": {
       "role": "component",
       "fields": {
@@ -16341,21 +17420,6 @@
         "supports_storage_buffers": "bool",
         "view_cluster_bindings_max_indices": "usize"
       },
-      "needs": [
-        "bevy_light"
-      ]
-    },
-    "bevy_light::SunDisk": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "angular_size": "f32",
-        "intensity": "f32"
-      },
-      "start": "{ Self :: EARTH } EARTH = SunDisk { angular_size : 0.00930842 , intensity : 1.0 , }",
-      "brings": [
-        "DirectionalLight"
-      ],
       "needs": [
         "bevy_light"
       ]
@@ -16434,31 +17498,6 @@
     },
     "bevy_pbr::AtmosphereSampler": {
       "role": "resource",
-      "needs": [
-        "bevy_pbr"
-      ]
-    },
-    "bevy_pbr::AtmosphereSettings": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "aerial_view_lut_max_distance": "f32",
-        "aerial_view_lut_samples": "u32",
-        "aerial_view_lut_size": "UVec3",
-        "multiscattering_lut_dirs": "u32",
-        "multiscattering_lut_samples": "u32",
-        "multiscattering_lut_size": "UVec2",
-        "rendering_method": "AtmosphereMode",
-        "sky_max_samples": "u32",
-        "sky_view_lut_samples": "u32",
-        "sky_view_lut_size": "UVec2",
-        "transmittance_lut_samples": "u32",
-        "transmittance_lut_size": "UVec2"
-      },
-      "start": "{ Self { transmittance_lut_size : UVec2 :: new (256 , 128) , transmittance_lut_samples : 40 , multiscattering_lut_size : UVec2 :: new (32 , 32) , multiscattering_lut_dirs : 64 , multiscattering_lut_samples : 20 , sky_view_lut_size : UVec2 :: new (400 , 200) , sky_view_lut_samples : 16 , aerial_view_lut_size : UVec3 :: new (32 , 32 , 32) , aerial_view_lut_samples : 10 , aerial_view_lut_max_distance : 3.2e4 , sky_max_samples : 16 , rendering_method : AtmosphereMode :: LookupTexture , } }",
-      "brings": [
-        "Hdr"
-      ],
       "needs": [
         "bevy_pbr"
       ]
@@ -16719,16 +17758,6 @@
         "gpu_fogs": "DynamicUniformBuffer<GpuFog>"
       },
       "start": "derived",
-      "needs": [
-        "bevy_pbr"
-      ]
-    },
-    "bevy_pbr::ForwardDecal": {
-      "role": "component",
-      "ours": true,
-      "brings": [
-        "Mesh3d"
-      ],
       "needs": [
         "bevy_pbr"
       ]
@@ -17871,21 +18900,6 @@
     },
     "bevy_post_process::DepthOfFieldUniform": {
       "role": "component",
-      "needs": [
-        "bevy_post_process"
-      ]
-    },
-    "bevy_post_process::LensDistortion": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "center": "Vec2",
-        "edge_curvature": "f32",
-        "intensity": "f32",
-        "multiplier": "Vec2",
-        "scale": "f32"
-      },
-      "start": "{ Self { intensity : 0.5 , scale : 1.0 , multiplier : Vec2 :: ONE , center : Vec2 :: splat (0.5) , edge_curvature : 0.0 , } }",
       "needs": [
         "bevy_post_process"
       ]
@@ -19471,29 +20485,6 @@
         "bevy_text"
       ]
     },
-    "bevy_text::Strikethrough": {
-      "role": "component",
-      "ours": true,
-      "start": "derived",
-      "needs": [
-        "bevy_text"
-      ]
-    },
-    "bevy_text::TextCursorStyle": {
-      "role": "component",
-      "ours": true,
-      "fields": {
-        "color": "Color",
-        "selected_text_color": "Option<Color>",
-        "selection_color": "Color",
-        "selection_radius": "f32",
-        "unfocused_selection_color": "Color"
-      },
-      "start": "{ Self { color : Color :: from (SLATE_700) , selection_color : Color :: from (SKY_300) , unfocused_selection_color : Color :: from (SKY_400) , selected_text_color : None , selection_radius : 0. , } }",
-      "needs": [
-        "bevy_text"
-      ]
-    },
     "bevy_text::TextIterScratch": {
       "role": "resource",
       "start": "derived",
@@ -19517,14 +20508,6 @@
         "Static"
       ],
       "start": "Editable",
-      "needs": [
-        "bevy_text"
-      ]
-    },
-    "bevy_text::Underline": {
-      "role": "component",
-      "ours": true,
-      "start": "derived",
       "needs": [
         "bevy_text"
       ]

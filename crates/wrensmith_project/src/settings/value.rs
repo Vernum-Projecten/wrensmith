@@ -38,8 +38,6 @@ impl Theme {
 }
 
 /// How far text and edges stand out from what is behind them.
-///
-/// Version 0.1.0 had no `System`, and wrote `Normal` only for a person who turned the strong one off again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Contrast {
     /// Follows the system, also when that changes.

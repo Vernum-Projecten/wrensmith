@@ -186,17 +186,22 @@ fn a_turn_leaves_a_straight_side() {
 
 #[test]
 fn the_middle_button_holds_the_scene_under_the_pointer() {
-    let mut table = table();
-    let corner = Vec3::new(0.0, 0.0, 0.5);
-    let start = table.in_view(corner);
-    let end = start + Vec2::new(150.0, -70.0);
-    table.hear(&[to(start), button(Button::Middle, true)]);
-    table.hear(&[to(end)]);
-    table.rounds(1);
-    let there = table.in_view(corner);
-    assert!(there.distance(end) < 0.5, "{there} is not at {end}");
-    table.hear(&[button(Button::Middle, false)]);
-    table.rest();
+    // Alt with it is a habit from Unreal, and does the same.
+    for with_alt in [false, true] {
+        let mut table = table();
+        let corner = Vec3::new(0.0, 0.0, 0.5);
+        let start = table.in_view(corner);
+        let end = start + Vec2::new(150.0, -70.0);
+        let before = table.eye().rotation;
+        table.hear(&[alt(with_alt), to(start), button(Button::Middle, true)]);
+        table.hear(&[to(end)]);
+        table.rounds(1);
+        let there = table.in_view(corner);
+        assert!(there.distance(end) < 0.5, "{there} is not at {end}");
+        assert_eq!(table.eye().rotation, before, "it slides and does not turn");
+        table.hear(&[button(Button::Middle, false), alt(false)]);
+        table.rest();
+    }
 }
 
 /// The hand goes 200 points in 200 ms and lets go while it moves. The engine sees it in so many rounds.

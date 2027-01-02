@@ -8,7 +8,7 @@
 
 /// The words of a command, prepared for searching.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct Words {
+pub(crate) struct Words {
     name: String,
     place: String,
 }
@@ -23,7 +23,7 @@ const PLACE: u32 = 3;
 const LONG_ENOUGH: usize = 4;
 
 impl Words {
-    pub(super) fn new(name: &str, place: &str) -> Self {
+    pub(crate) fn new(name: &str, place: &str) -> Self {
         Self {
             name: name.to_lowercase(),
             place: place.to_lowercase(),
@@ -60,7 +60,7 @@ impl Words {
 /// Returns the commands that fit, with the best ones first and otherwise in their own order.
 ///
 /// Wrong letters are forgiven only when nothing fits as it was typed.
-pub(super) fn find<'a>(
+pub(crate) fn find<'a>(
     commands: impl Iterator<Item = &'a Words> + Clone,
     typed: &str,
 ) -> Vec<usize> {

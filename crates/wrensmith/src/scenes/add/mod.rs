@@ -33,6 +33,7 @@ use wrensmith_project::{scenes, shapes};
 use super::commands::has_scene;
 use super::look::Missing;
 use super::reasons;
+use super::report::Change;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -41,6 +42,7 @@ use crate::palette;
 use crate::pieces::{button, spoken, text};
 use crate::project::Project;
 use crate::theme::{TextSizes, scaled};
+use crate::{tasks, tools};
 pub(super) use another::choose_another;
 use files::{File, Shelf};
 use things::{Ground, Group, Thing};
@@ -96,6 +98,8 @@ impl Global for OnItsWay {}
 enum Chosen {
     Thing(Thing),
     File(File),
+    /// A camera for a scene without depth.
+    FlatCamera,
 }
 
 impl Chosen {
@@ -104,6 +108,7 @@ impl Chosen {
         match self {
             Self::Thing(thing) => thing.written(on, has_camera),
             Self::File(file) => file.written(on),
+            Self::FlatCamera => "bevy_camera::components::Camera2d".into(),
         }
     }
 }
@@ -363,19 +368,15 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
 /// Puts a thing into the scene and selects it.
 fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     let target = Arc::clone(target);
+    let change = target.project.upgrade();
+    let change = change.map(|project| Change::begin(&project, &target.scene, cx));
     cx.spawn(async move |cx| {
-        if let Err(why) = bring_and_edit(&chosen, &target, cx).await {
-            cx.update(|cx| {
-                let message = Message {
-                    topic: Topic::NotAdded,
-                    kind: NotificationType::Error,
-                    title: words(Text::new("add.failed.title")),
-                    lines: vec![Rc::new(move || why.clone())],
-                    offers: Vec::new(),
-                    on_close: None,
-                };
-                messages::show(message, cx);
-            });
+        let went = bring_and_edit(&chosen, &target, cx).await;
+        if let Some(change) = change {
+            cx.update(|cx| change.end(went.clone(), cx));
+        }
+        if let Err(why) = went {
+            cx.update(|cx| tell(why, cx));
         }
     })
     .detach();
@@ -388,8 +389,13 @@ pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -
     });
     let brought = match place {
         Ok(Some((root, game))) => {
-            let work = async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
-            cx.background_executor().spawn(work).await
+            let disk = cx.update(|cx| tools::disk(cx));
+            let bring = move || {
+                disk.begins();
+                shapes::bring(&root, &game.join(Path::new(scenes::ASSETS)))
+            };
+            cx.update(|cx| tasks::on_own_thread("shapes", bring, cx))
+                .await
         }
         _ => return Err(Text::new("add.failed.scene")),
     };
@@ -398,6 +404,42 @@ pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -
         return Err(Text::new("add.failed.file"));
     }
     Ok(())
+}
+
+fn tell(why: SharedString, cx: &mut App) {
+    let message = Message {
+        topic: Topic::NotAdded,
+        kind: NotificationType::Error,
+        title: words(Text::new("add.failed.title")),
+        lines: vec![Rc::new(move || why.clone())],
+        offers: Vec::new(),
+        on_close: None,
+    };
+    messages::show(message, cx);
+}
+
+/// Puts a camera where the person looks, for a part that belongs on one.
+pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, cx: &mut AsyncApp) {
+    let link = project.read_with(cx, |project, cx| project.engine().read(cx).link());
+    let view = match &link {
+        Some(link) => link.ask(ReadView {}, ANSWERS).await.ok(),
+        None => None,
+    };
+    let is_flat = view.as_ref().is_some_and(|view| view.is_flat);
+    let target = Target {
+        project: project.downgrade(),
+        scene,
+        link,
+        ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+    };
+    let camera = if is_flat {
+        Chosen::FlatCamera
+    } else {
+        Chosen::Thing(Thing::Camera)
+    };
+    if let Err(why) = bring_and_edit(&camera, &target, cx).await {
+        cx.update(|cx| tell(why, cx));
+    }
 }
 
 /// Returns why it did not work.

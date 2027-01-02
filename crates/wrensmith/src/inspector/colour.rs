@@ -18,6 +18,8 @@ use super::live::Moves;
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
 use crate::scenes::reasons::not_changed;
+use crate::scenes::report::Change;
+use crate::{tasks, tools};
 
 /// The colour of a shape that is on its way into its file and its scene.
 pub(super) struct Painting {
@@ -204,8 +206,13 @@ impl Inspector {
             return;
         };
         let scenes = project.engine().read(cx).scenes().clone();
-        let work = async move { colours::bring(&root, &game.join(ASSETS), colour) };
-        let brought = cx.background_executor().spawn(work);
+        let change = Change::begin(&self.project.clone(), &scene, cx);
+        let disk = tools::disk(cx);
+        let bring = move || {
+            disk.begins();
+            colours::bring(&root, &game.join(ASSETS), colour)
+        };
+        let brought = tasks::on_own_thread("colour", bring, cx);
         let (until_then, ends) = async_channel::bounded::<()>(1);
         self.painting.push(Painting {
             key: key.clone(),
@@ -229,6 +236,8 @@ impl Inspector {
                 }
             };
             drop(until_then);
+            let went = words.clone().map_or(Ok(()), Err);
+            cx.update(|cx| change.end(went, cx));
             drop(this.update(cx, |this, cx| {
                 this.painting.retain(|painting| !painting.ends.is_closed());
                 let is_shown = shown_thing(&this.shows) == Some((scene, thing));

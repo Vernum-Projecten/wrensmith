@@ -117,7 +117,7 @@ fn a_folder_that_is_reached_in_a_new_way_keeps_one_entry() -> Outcome {
     Ok(())
 }
 
-/// The format of version 1, as people have it on their computers. Never change this text.
+/// The form of version 1. Another form gets the next number.
 #[test]
 fn the_first_version_of_the_file_is_read_and_written() -> Outcome {
     let place = Place::new()?;
