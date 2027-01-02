@@ -2184,6 +2184,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "AssetListV2.dc.html": {
+   "x": 28560,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.18 The assets as a list",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetStatesV2.dc.html": {
+   "x": 30240,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.19 The assets, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2403,7 +2423,9 @@
   "ValueStatesV2.dc.html",
   "LineUpV2.dc.html",
   "LineUpStatesV2.dc.html",
-  "MixedStatesV2.dc.html"
+  "MixedStatesV2.dc.html",
+  "AssetListV2.dc.html",
+  "AssetStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2467,7 +2489,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 28480,
+   "maxW": 31840,
    "page": "updated"
   },
   "t8u": {

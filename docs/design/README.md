@@ -664,6 +664,14 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ![Folders in the assets screen: folders that fold out, a file dragged to another folder, and the menu of a folder](asset-folders.jpg)
 
+"List" shows the same files with their kind, size, day and how many scenes use them. A click on a title sorts by it. The choice stays until you take the other one.
+
+![The assets as a list screen: the files of a folder with their kind, size, day of the last change and the number of scenes that use them](asset-list.jpg)
+
+The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
+
+![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%](asset-states.jpg)
+
 ### Add while you search
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.

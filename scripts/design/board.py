@@ -208,6 +208,8 @@ def check(names, icon):
                 wrong.append(f"{name}: the picture {file} is missing")
         if re.search("[\u2014\u2013\u00b7]", page):
             wrong.append(f"{name}: has a long dash or a middle dot")
+        if re.search(r'aria-(?:selected|checked|pressed|expanded|disabled)="[01]"', page):
+            wrong.append(f"{name}: an aria state is 0 or 1, and has to be true or false")
         if there(name) not in canvas:
             wrong.append(f"{name}: has no place in canvas.json")
     wrong += [f"parts/{p.name}: no board uses it" for p in (HERE / "parts").iterdir() if p.stem not in used]
