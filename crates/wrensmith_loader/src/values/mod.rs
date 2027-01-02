@@ -9,6 +9,7 @@
 
 mod files;
 mod leaf;
+mod lists;
 #[cfg(test)]
 mod tests;
 mod texts;
@@ -32,9 +33,10 @@ use bevy::reflect::{
     NamedField, PartialReflect, Reflect, ReflectFromReflect, ReflectMut, TypeInfo,
     TypeRegistration, TypeRegistry,
 };
-use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
+use wrensmith_bsn::{Fields, LIST, ListedValue, NamedValue, PAIR, Path, Value, ValueKind};
 
 pub use files::Files;
+use lists::{is_list, put};
 pub use texts::texts_in;
 pub use types::{find_type, split};
 pub use write::write;
@@ -168,9 +170,15 @@ impl<'a> Maker<'a> {
         let info = target.get_represented_type_info();
         let info = info.ok_or("Bevy does not know this type")?;
         let kind = self.kind(info.type_id())?;
-        if is_whole(kind) || is_option(kind) {
+        if is_whole(kind) || is_option(kind) || is_list(kind) {
             let made = self.make_value(kind.type_id(), value)?;
-            return put(target, &*made);
+            return put(target, made);
+        }
+        if let (Some((first, second)), TypeInfo::Tuple(info)) = (value.pair(), info) {
+            check_count(2, info.field_len())?;
+            let pair = [first.clone(), second.clone()];
+            self.write_listed(&pair, &mut target.reflect_mut());
+            return Ok(());
         }
         match (&value.kind, info) {
             (ValueKind::Type { path, fields }, _) => self.write_typed(target, kind, path, fields),
@@ -181,7 +189,7 @@ impl<'a> Maker<'a> {
             }
             _ => {
                 let made = self.make_value(kind.type_id(), value)?;
-                put(target, &*made)
+                put(target, made)
             }
         }
     }
@@ -201,35 +209,35 @@ impl<'a> Maker<'a> {
                 return Ok(());
             }
             let made = self.make_typed(kind, path, fields)?;
-            return put(target, &*made);
+            return put(target, made);
         }
-        let mut target = target.reflect_mut();
         let is_same_choice = |target: &dyn Enum| choice.as_deref() == Some(target.variant_name());
+        let mut there = target.reflect_mut();
         // The same choice keeps the values that the file leaves out.
-        match (&target, fields) {
+        match (&there, fields) {
             (ReflectMut::Struct(_), Fields::Named { values, .. }) => {
-                self.write_named(values, &mut target);
+                self.write_named(values, &mut there);
             }
-            (ReflectMut::Enum(there), Fields::Named { values, .. })
-                if is_same_choice(&**there)
-                    && values.iter().all(|it| there.index_of(it.name).is_some()) =>
+            (ReflectMut::Enum(choice), Fields::Named { values, .. })
+                if is_same_choice(&**choice)
+                    && values.iter().all(|it| choice.index_of(it.name).is_some()) =>
             {
-                self.write_named(values, &mut target);
+                self.write_named(values, &mut there);
             }
-            (ReflectMut::TupleStruct(there), Fields::Listed { values, .. }) => {
-                check_count(values.len(), there.field_len())?;
-                self.write_listed(values, &mut target);
+            (ReflectMut::TupleStruct(parts), Fields::Listed { values, .. }) => {
+                check_count(values.len(), parts.field_len())?;
+                self.write_listed(values, &mut there);
             }
-            (ReflectMut::Enum(there), Fields::Listed { values, .. })
-                if is_same_choice(&**there)
-                    && there.is_variant(VariantType::Tuple)
-                    && values.len() == there.field_len() =>
+            (ReflectMut::Enum(choice), Fields::Listed { values, .. })
+                if is_same_choice(&**choice)
+                    && choice.is_variant(VariantType::Tuple)
+                    && values.len() == choice.field_len() =>
             {
-                self.write_listed(values, &mut target);
+                self.write_listed(values, &mut there);
             }
             _ => {
                 let made = self.make_typed(kind, path, fields)?;
-                return put_into(target, &*made);
+                return put(target, made);
             }
         }
         Ok(())
@@ -289,6 +297,12 @@ impl<'a> Maker<'a> {
             && !names_choice_of_option(value)
         {
             return self.make_option(kind, inner, value);
+        }
+        if is_list(kind) {
+            return self.make_list(kind, value);
+        }
+        if let (Some((first, second)), TypeInfo::Tuple(_)) = (value.pair(), kind.type_info()) {
+            return self.make_tuple(kind, &[first.clone(), second.clone()], value.text);
         }
         match &value.kind {
             ValueKind::Type { path, fields } => self.make_from_default(kind, path, fields),
@@ -429,12 +443,16 @@ impl<'a> Maker<'a> {
             return Err(misfit(text, kind));
         };
         check_count(values.len(), info.field_len())?;
+        if values.len() < info.field_len() {
+            return Err("a value is missing, and it has no default".to_owned());
+        }
         let mut made = DynamicTuple::default();
         for part in self.make_listed(values, |at| Some(info.field_at(at)?.type_id()))? {
             made.insert_boxed(part);
         }
+        // Bevy has no way to make a tuple itself, and what it is in takes this one.
         made.set_represented_type(Some(kind.type_info()));
-        whole(kind, &made)
+        Ok(Box::new(made))
     }
 
     /// Bevy takes a value for an optional one too.
@@ -505,6 +523,9 @@ impl<'a> Maker<'a> {
         path: &Path<'_>,
     ) -> Result<Option<String>, Misfit> {
         let name = path.type_path();
+        if [LIST, PAIR].contains(&&*name) {
+            return Err(misfit(path.text, kind));
+        }
         let other = |name: &str| {
             let found = self.registry.get_with_type_path(name);
             found.is_some_and(|found| found.type_id() != kind.type_id())
@@ -607,22 +628,6 @@ fn whole(
     let made = from.from_reflect(made);
     let made = made.ok_or("a value is missing, and it has no default")?;
     Ok(made.into_partial_reflect())
-}
-
-fn put(target: &mut dyn PartialReflect, made: &dyn PartialReflect) -> Result<(), Misfit> {
-    target.try_apply(made).map_err(|error| error.to_string())
-}
-
-fn put_into(target: ReflectMut<'_>, made: &dyn PartialReflect) -> Result<(), Misfit> {
-    match target {
-        ReflectMut::Struct(target) => target.try_apply(made),
-        ReflectMut::TupleStruct(target) => target.try_apply(made),
-        ReflectMut::Enum(target) => target.try_apply(made),
-        ReflectMut::Tuple(target) => target.try_apply(made),
-        ReflectMut::Opaque(target) => target.try_apply(made),
-        _ => return Err("a scene has no way to write a value of this type".to_owned()),
-    }
-    .map_err(|error| error.to_string())
 }
 
 fn check_count(there: usize, takes: usize) -> Result<(), Misfit> {

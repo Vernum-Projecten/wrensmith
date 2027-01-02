@@ -18,16 +18,17 @@ use wrensmith_bsn::{Limits, is_name, quote, read_value};
 
 use super::files::Files;
 use super::leaf;
+use super::lists::write_list;
 
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
-/// cannot hold, such as a list.
+/// cannot hold, such as the number of an entity.
 pub fn write(registry: &TypeRegistry, files: &Files, value: &dyn PartialReflect) -> Option<String> {
     let mut out = String::new();
     write_into(registry, files, value, &mut out)?;
     Some(out)
 }
 
-fn write_into(
+pub(super) fn write_into(
     registry: &TypeRegistry,
     files: &Files,
     value: &dyn PartialReflect,
@@ -62,7 +63,7 @@ fn write_into(
         }
         ReflectRef::Enum(value) => write_choice(registry, files, value, info.type_path(), out),
         ReflectRef::Opaque(value) => write_leaf(registry, value, out),
-        _ => None,
+        _ => write_list(registry, files, value, out),
     }
 }
 
@@ -111,7 +112,7 @@ fn write_named<'v>(
     Some(())
 }
 
-fn write_listed<'v>(
+pub(super) fn write_listed<'v>(
     registry: &TypeRegistry,
     files: &Files,
     fields: impl Iterator<Item = Option<&'v dyn PartialReflect>>,

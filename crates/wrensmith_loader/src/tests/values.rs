@@ -58,7 +58,8 @@ fn game(file: &str) -> Result<Game, Box<dyn std::error::Error>> {
         .register_type::<Owner>()
         .register_type::<Guest>()
         .register_type::<Sets>()
-        .register_type::<Orders>();
+        .register_type::<Orders>()
+        .register_type::<Way>();
     Ok(game)
 }
 
@@ -194,5 +195,43 @@ fn many_scenes_of_one_file_keep_their_code_apart() -> Answer {
         game.app.update();
         assert_eq!(rooms(&mut game), [2, 2, 2, 2, 9], "{inside}");
     }
+    Ok(())
+}
+
+/// Where something walks, and the things that it passes.
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Way {
+    points: Vec<f32>,
+    passes: Vec<Entity>,
+}
+
+/// Bevy keeps the last rows when it puts a shorter list over a longer one.
+#[test]
+fn a_list_that_gets_shorter_in_the_file_is_shorter_in_the_game() -> Answer {
+    const LIST: &str = "wrensmith_loader::List";
+    let way = name("Way");
+    let walker =
+        format!("#Walker {way} {{ points: {LIST}(1, 2, 3), passes: {LIST}(#Bridge, #Well) }}");
+    let text = |walker: &str| {
+        format!(
+            "#Top {} [ {walker} -- #Bridge -- #Well ]",
+            Children::type_path()
+        )
+    };
+    let mut game = game(&text(&walker))?;
+    let top = game.spawn("a.bsn")?;
+    let [walker, bridge, well] = game.children(top)[..] else {
+        return Err("three things".into());
+    };
+    let now = game.get::<Way>(walker).ok_or("a way")?;
+    assert_eq!(
+        (now.points, now.passes),
+        (vec![1.0, 2.0, 3.0], vec![bridge, well])
+    );
+    let shorter = format!("#Walker {way} {{ points: {LIST}(4), passes: {LIST}(#Well) }}");
+    save(&mut game, top, &text(&shorter))?;
+    let now = game.get::<Way>(walker).ok_or("a way")?;
+    assert_eq!((now.points, now.passes), (vec![4.0], vec![well]));
     Ok(())
 }

@@ -2739,6 +2739,22 @@ Before the names were counted, 8,000 duplicates took 44 s, and 200 of them in th
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+### Lists of values in a `.bsn` file
+
+Read on 2 January 2027, in `main` of Bevy at `2ff3ec1f6`, and in `bevy_reflect` 0.20.1, the version that we use.
+
+- A value of a file is a number, `true` or `false`, a text, or a type with its values. There is none for a list.
+  <https://github.com/bevyengine/bevy/blob/2ff3ec1f6/crates/bevy_bsn/src/types.rs>
+- A type takes any number of values without names, also none. So `wrensmith_loader::List(1, 2)` and
+  `wrensmith_loader::List()` are read, and we ran Bevy's reader on them. Its `parse.rs` is the same there as in the copy in our
+  tests, which is from `81f440285`.
+- `[#A, #B]` can stand in the macro since #26056, as what a function takes, and not in a file.
+- #27302 asks for lists in the macro. It was open and had no answer.
+  <https://github.com/bevyengine/bevy/issues/27302>
+- `list_try_apply` keeps the rows of a longer list, while the same for maps and sets takes them out.
+  <https://docs.rs/bevy_reflect/0.20.1/bevy_reflect/list/fn.list_try_apply.html>
+- `SmallVec` and arrays register no `ReflectFromReflect`. The layers of a camera are a `SmallVec`.
+
 ## Scenes in a game
 
 Read on 30 December 2026 in the source of Bevy 0.20.1, and tried with it. [ADR 0049](adr/0049-scenes-in-games.md)

@@ -203,6 +203,45 @@ pub struct Value<'t> {
     pub start: usize,
 }
 
+/// The type that stands for a list of values, with a value for each row. Bevy has no form of its own yet.
+pub const LIST: &str = "wrensmith_loader::List";
+
+/// The type that stands for two values that belong together, in a row of a [`LIST`].
+pub const PAIR: &str = "wrensmith_loader::Pair";
+
+impl<'t> Value<'t> {
+    /// Returns the rows, when this is a list of values.
+    ///
+    /// ```
+    /// let value = wrensmith_bsn::read_value("wrensmith_loader::List(1, 2)", Default::default())?;
+    /// assert_eq!(value.rows().map(<[_]>::len), Some(2));
+    /// # Ok::<(), wrensmith_bsn::Mistake>(())
+    /// ```
+    #[must_use]
+    pub fn rows(&self) -> Option<&[ListedValue<'t>]> {
+        self.values_of(LIST)
+    }
+
+    /// Returns two values that belong together.
+    #[must_use]
+    pub fn pair(&self) -> Option<(&ListedValue<'t>, &ListedValue<'t>)> {
+        match self.values_of(PAIR)? {
+            [first, second] => Some((first, second)),
+            _ => None,
+        }
+    }
+
+    fn values_of(&self, name: &str) -> Option<&[ListedValue<'t>]> {
+        match &self.kind {
+            ValueKind::Type {
+                path,
+                fields: Fields::Listed { values, .. },
+            } if path.type_path() == name => Some(values),
+            _ => None,
+        }
+    }
+}
+
 /// The kinds of values.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
