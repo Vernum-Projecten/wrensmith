@@ -17,7 +17,7 @@ use crate::history::OpenScene;
 const START: &[u8; 8] = b"wrscene\0";
 
 /// The version of the form. Another form gets the next number.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// The most bytes that are read. A full list of undo and the largest scene fit twice.
 const LARGEST: u64 = 512 << 20;
@@ -309,7 +309,8 @@ impl Recovery {
         let version = u32::from_le_bytes(*version);
         match version {
             VERSION => {}
-            0 => return Err(Damaged),
+            // Before 1.0.0 nothing reads an older form (ADR 0058). The desk puts the file aside and says so.
+            ..VERSION => return Err(Damaged),
             newer => return Err(RecoverError::Newer(newer)),
         }
         let (sum, data) = rest.split_first_chunk::<32>().ok_or(Damaged)?;

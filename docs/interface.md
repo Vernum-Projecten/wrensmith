@@ -220,7 +220,8 @@ view, wherever the focus is. Only a text that has the focus takes the keys for u
 select what the step was about, so you see what came back. When a click loses two or more selected things, undo first selects them
 again, until the next edit. When a save fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
+writes the scene. Undo that takes the work of the other program out of the scene brings the question back, so no save writes
+over that work by itself. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
 

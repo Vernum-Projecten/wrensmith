@@ -28,6 +28,7 @@ pub(super) struct KeptScene<'a> {
     disk: Option<[u8; 32]>,
     saved: Option<usize>,
     forgot_unsaved: bool,
+    lacks_others: bool,
     forgotten: u64,
     next_step: u64,
     next: u64,
@@ -374,6 +375,7 @@ impl<'a> KeptScene<'a> {
             disk: scene.disk.map(|disk| disk.0),
             saved: scene.saved,
             forgot_unsaved: scene.forgot_unsaved,
+            lacks_others: scene.lacks_work_of_others(),
             forgotten: scene.forgotten.0,
             next_step: scene.next_step,
             next: tree.next,
@@ -405,6 +407,7 @@ impl<'a> KeptScene<'a> {
         scene.next_step = self.next_step;
         scene.forgotten = StepId(self.forgotten);
         scene.forgot_unsaved = self.forgot_unsaved;
+        scene.lacks_others = self.lacks_others;
         scene.went_at = self.went_at.map(StepId);
         for saving in &self.saving {
             // Nobody tells any more whether it worked.

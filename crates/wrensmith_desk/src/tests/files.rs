@@ -132,6 +132,79 @@ fn the_person_chooses_when_both_changed() -> Outcome {
     Ok(())
 }
 
+fn refuses_to_save(app: &App, place: &Place) -> Outcome {
+    let before = place.read()?;
+    let refused = app.ask(SaveScene { scene: scene() });
+    assert_eq!(refused, Err(DeskError::Refused(Refusal::FileChanged)));
+    assert_eq!(place.read()?, before, "nobody chose yet");
+    app.wait("the question", |state| state.file == SceneFile::Changed)
+}
+
+/// Undo takes the work of the other program out of the scene, and the file still has it.
+#[test]
+fn a_save_after_undo_of_the_file_asks_first() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let undo = || app.ask(Undo { scene: scene() });
+    size(&app, "2")?;
+    place.write(door(5))?;
+    app.wait("the question", |state| state.file == SceneFile::Changed)?;
+    let answer = |answer| AnswerFileChange {
+        scene: scene(),
+        answer,
+    };
+    app.ask(answer(FileAnswer::TakeFile))?;
+    undo()?;
+    assert_eq!(app.state()?.file, SceneFile::Changed, "at once");
+    refuses_to_save(&app, &place)?;
+    app.ask(Redo { scene: scene() })?;
+    app.wait("the file", |state| state.file == SceneFile::Known)?;
+    assert!(!app.state()?.is_unsaved);
+
+    // Our own save behind it has that work too.
+    size(&app, "7")?;
+    app.ask(SaveScene { scene: scene() })?;
+    undo()?;
+    assert_eq!(app.state()?.file, SceneFile::Known, "only our own edit");
+    undo()?;
+    refuses_to_save(&app, &place)?;
+    // An edit ends the way back to it.
+    size(&app, "9")?;
+    refuses_to_save(&app, &place)?;
+    app.wait_for_kept(&place, 1)?;
+    app.crash();
+
+    let app = place.start()?;
+    assert_eq!(app.text(), door(9));
+    refuses_to_save(&app, &place)?;
+    app.ask(answer(FileAnswer::KeepScene))?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, door(9));
+    // The person decided, so this is over.
+    app.ask(Undo { scene: scene() })?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, door(2));
+    Ok(())
+}
+
+/// Nobody was asked about this one, because nothing was unsaved.
+#[test]
+fn undo_of_a_file_that_was_taken_by_itself_asks_too() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    place.write(door(5))?;
+    wait("the new text", || Ok(app.text() == door(5)))?;
+    app.ask(Undo { scene: scene() })?;
+    refuses_to_save(&app, &place)?;
+    app.ask(AnswerFileChange {
+        scene: scene(),
+        answer: FileAnswer::TakeFile,
+    })?;
+    assert_eq!(app.text(), door(5));
+    assert!(!app.state()?.is_unsaved);
+    Ok(())
+}
+
 #[test]
 fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     let place = Place::with(TEXT)?;

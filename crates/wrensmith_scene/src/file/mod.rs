@@ -291,7 +291,9 @@ impl OpenScene {
     #[must_use]
     pub fn known(&self) -> Known {
         let saving = self.saving.iter().map(|(_, saving)| Some(*saving));
-        Known(std::iter::once(self.disk).chain(saving).collect())
+        // The person has to choose before anything writes over the work of another program.
+        let disk = (!self.lacks_work_of_others()).then_some(self.disk);
+        Known(disk.into_iter().chain(saving).collect())
     }
 
     /// Takes the text at this moment, to save it on another thread.

@@ -51,6 +51,15 @@ impl Opened {
         })
     }
 
+    /// Returns what is known of its file. Undo can take out what another program wrote, and then it has changed.
+    pub(crate) fn file(&self) -> SceneFile {
+        if self.file == SceneFile::Known && self.scene.lacks_work_of_others() {
+            SceneFile::Changed
+        } else {
+            self.file
+        }
+    }
+
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());
@@ -59,7 +68,7 @@ impl Opened {
         state.is_unsaved = self.scene.has_unsaved_edits();
         state.undo = self.scene.next_undo().map(number);
         state.redo = self.scene.next_redo().map(number);
-        state.file = self.file;
+        state.file = self.file();
         state.came_back = self.came_back;
         state.saved_at = self.saved_at;
         state

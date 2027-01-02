@@ -52,6 +52,8 @@ struct Aside {
     step: StepId,
     undone: Vec<Step>,
     saved: Option<usize>,
+    lacks_others: bool,
+    lost_others: Option<StepId>,
 }
 
 /// What a command, undo or a new look at the file did.
@@ -135,6 +137,11 @@ pub struct OpenScene {
     /// How many steps were done when the scene was last the same as its file. Nothing when no
     /// step leads there any more.
     pub(crate) saved: Option<usize>,
+    /// The file has work of another program that this scene lacks, and no step leads there any more.
+    pub(crate) lacks_others: bool,
+    /// The first step with such work that could be done again until a new edit went another way. A save on its way can
+    /// still tell that the file has it.
+    lost_others: Option<StepId>,
     /// What the file had when it was last read or written. Nothing when there is no file.
     pub(crate) disk: Option<Fingerprint>,
     /// The saves that were taken and of which nobody told yet whether they worked.
@@ -178,6 +185,8 @@ impl OpenScene {
             aside: None,
             next_step: 1,
             saved: None,
+            lacks_others: false,
+            lost_others: None,
             disk: None,
             saving: Vec::new(),
             next_save: 0,
@@ -213,6 +222,20 @@ impl OpenScene {
     #[must_use]
     pub fn has_unsaved_edits(&self) -> bool {
         self.saved != Some(self.done.len())
+    }
+
+    /// Whether the file has work of another program that the scene lacks, because somebody undid it. A save would throw
+    /// that work away, so [`look`](crate::file::look) finds the file changed until the person chooses.
+    #[must_use]
+    pub fn lacks_work_of_others(&self) -> bool {
+        let now = self.done.len();
+        match self.saved {
+            Some(saved) => {
+                let missing = self.undone.iter().rev().take(saved.saturating_sub(now));
+                missing.into_iter().any(Step::is_of_others)
+            }
+            None => self.lacks_others,
+        }
     }
 
     /// Carries out a command as one step.
@@ -351,6 +374,7 @@ impl OpenScene {
         if let Some(aside) = self.aside.take() {
             self.undone = aside.undone;
             self.saved = self.saved.or(aside.saved);
+            (self.lacks_others, self.lost_others) = (aside.lacks_others, aside.lost_others);
         }
         Ok(self.sum_up(step, seen))
     }
@@ -538,6 +562,7 @@ impl OpenScene {
     /// Notes that the scene, as it is now, is what the file has.
     pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
         self.saved = Some(self.done.len());
+        self.lacks_others = false;
         self.disk = Some(disk);
         self.forget_where_saved();
         self.forget_saves();
@@ -558,6 +583,8 @@ impl OpenScene {
             Some(place) => Some(place.saturating_add(1)),
             None => (moment == self.forgotten).then_some(0),
         };
+        self.lacks_others =
+            self.saved.is_none() && self.lost_others.is_some_and(|lost| moment >= lost);
         self.disk = Some(disk);
         self.forget_where_saved();
         (self.forgot_unsaved, self.went_at) = (false, None);
@@ -576,7 +603,7 @@ impl OpenScene {
     /// Notes that no file has any state of this scene.
     pub(crate) fn is_nowhere(&mut self) {
         self.went_at = self.saved_moment().or(self.went_at);
-        (self.saved, self.disk) = (None, None);
+        (self.saved, self.disk, self.lacks_others) = (None, None, false);
         self.forget_where_saved();
         self.forget_saves();
         self.count_revision();
@@ -613,7 +640,11 @@ impl OpenScene {
     /// gesture, they are put aside.
     fn forget_undone(&mut self, gesture: Option<StepId>) {
         self.forget_aside();
+        let (lacks_others, lost_others) = (self.lacks_others, self.lost_others);
+        self.lacks_others = self.lacks_work_of_others();
         let undone = std::mem::take(&mut self.undone);
+        let of_others = undone.iter().rev().find(|step| step.is_of_others());
+        self.lost_others = self.lost_others.or(of_others.map(|step| step.id));
         let saved = self.saved;
         let now = self.done.len();
         self.saved = saved.filter(|saved| *saved <= now);
@@ -622,6 +653,8 @@ impl OpenScene {
                 step,
                 undone,
                 saved,
+                lacks_others,
+                lost_others,
             });
         } else {
             for step in undone {
@@ -700,6 +733,7 @@ impl OpenScene {
         let fits = try_all().is_ok() && self.document.write() == text;
         if fits {
             self.saved = saved;
+            self.lacks_others &= saved.is_none();
             return true;
         }
         self.lose_steps(&text);
@@ -719,6 +753,7 @@ impl OpenScene {
 
     /// Empties the list when it cannot be trusted.
     fn forget_all(&mut self) {
+        self.lacks_others = self.lacks_work_of_others();
         let aside = self.aside.take().into_iter().flat_map(|aside| aside.undone);
         let steps = self.done.drain(..).chain(self.undone.drain(..));
         let steps: Vec<Step> = steps.chain(aside).collect();

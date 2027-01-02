@@ -10,7 +10,7 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::{
     Fingerprint, Look, ReadError, Recovery, SaveSceneError, SceneName, look, read,
 };
-use wrensmith_scene::{OpenScene, ReadAgainError};
+use wrensmith_scene::{Author, Command, Gesture, OpenScene, ReadAgainError};
 
 use crate::{Outcome, named, run, set};
 
@@ -152,6 +152,43 @@ fn a_file_that_is_gone_leaves_the_scene_unsaved() -> Outcome {
     assert_eq!(look(&path, &scene.known())?, Look::Gone);
     scene.file_is_gone();
     assert!(scene.has_unsaved_edits());
+    Ok(())
+}
+
+/// The save ends only after the person went another way, and it put the work of the other program into the file.
+#[test]
+fn a_late_save_tells_that_the_file_has_the_work_of_others() -> Outcome {
+    let folder = tempdir()?;
+    fs::write(folder.path().join("a.bsn"), "#A Size(5)\n")?;
+    let path = ProjectRoot::open(folder.path())?.resolve("a.bsn")?;
+    let mut scene = OpenScene::from_file("#A Size(1)\n")?;
+    let a = named(&scene, "A");
+    scene.read_again("#A Size(5)\n")?;
+    run(&mut scene, set(a, "Size", "0", "6"))?;
+    let on_its_way = scene.to_save();
+    scene.undo()?;
+    assert!(!scene.lacks_work_of_others());
+    scene.undo()?;
+    assert!(scene.lacks_work_of_others());
+
+    // A drag that is called off changes nothing about it.
+    let edit = set(a, "Size", "0", "7");
+    scene.run(&Command::new(Author::Person, vec![edit]).during(Gesture(1)))?;
+    assert!(scene.lacks_work_of_others());
+    scene.cancel(Gesture(1))?;
+    scene.redo()?;
+    assert!(!scene.lacks_work_of_others());
+    scene.undo()?;
+
+    run(&mut scene, set(a, "Size", "0", "8"))?;
+    scene.was_saved(on_its_way.save(&path)?);
+    assert!(scene.lacks_work_of_others());
+    let Look::Changed(text) = look(&path, &scene.known())? else {
+        return Err("the file is another one".into());
+    };
+    assert_eq!(text, "#A Size(6)\n");
+    scene.keep_over(Fingerprint::of(text.as_bytes()));
+    assert_eq!(look(&path, &scene.known())?, Look::Same);
     Ok(())
 }
 
