@@ -556,6 +556,9 @@ fn values_in(scene: &PathInProject) -> ThingValues {
     if scene.as_str().contains("garden") {
         return sample::garden(1).1;
     }
+    if scene.as_str().contains("sign") {
+        return sample::sign(1).1;
+    }
     let mut values = sample::thing(1).1;
     if scene.as_str().contains("sky") {
         values.parts = sample::sky();

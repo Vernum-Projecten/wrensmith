@@ -233,6 +233,7 @@ impl Inspector {
                     _hears: hears,
                 }
             }
+            Now::File(kind, all, now) => Self::file_editor(key, kind, all, &now, window, cx),
             Now::Colour(was) => Self::colour_editor(key, was, window, cx),
         }
     }
@@ -591,6 +592,15 @@ impl Inspector {
             } => {
                 let names = choices.iter().map(|(name, _)| Choice::new(of, name));
                 Now::Choice(names.collect(), now.clone())
+            }
+            Field::File {
+                kind,
+                inside,
+                now,
+                is_optional,
+            } => {
+                let all = self.file_choices(*kind, inside, now, *is_optional);
+                Now::File(*kind, all, now.clone())
             }
             Field::Colour(colour) => Now::Colour(*colour),
             Field::Range(ends) => Now::Line(number(ends.numbers.get(key.at)?, row)),

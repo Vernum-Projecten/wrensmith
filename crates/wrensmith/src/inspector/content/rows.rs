@@ -8,8 +8,9 @@ use wrensmith_bsn::Fields;
 use wrensmith_link::message::{ChoiceInfo, FieldInfo, SceneText, ValueKind, ValueLimits, ValueNow};
 
 use super::{
-    AIR, COLOUR, DEEPEST, Ends, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why, Written,
-    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn, written,
+    AIR, COLOUR, DEEPEST, Ends, Field, KINDS, OneNumber, Optional, Row, Shown, TURN, Types, Why,
+    Written, beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn,
+    written,
 };
 use crate::inspector::texts::{self, Number};
 use crate::language::Text;
@@ -94,8 +95,57 @@ impl Rows<'_> {
         let is_changed = start.is_some_and(|start| start != now) && self.is_written(&place.way);
         self.all.push(Row {
             is_changed,
+            asset: self.asset(what.kind, now),
             ..self.row(place, what, field)
         });
+    }
+
+    /// Returns the file that a value names.
+    fn asset(&self, kind: &str, now: &ValueNow) -> Option<String> {
+        let is_file = |kind: &str| {
+            let kind = self.types.get(kind).map(|info| &info.kind);
+            matches!(kind, Some(ValueKind::File { .. }))
+        };
+        let text = match (self.types.get(kind).map(|info| &info.kind)?, now) {
+            (ValueKind::File { .. }, ValueNow::One(text)) => text,
+            (ValueKind::Optional { of }, ValueNow::Choice { values, .. })
+                if is_file(of.as_str()) =>
+            {
+                match &values[..] {
+                    [ValueNow::One(text)] => text,
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        texts::text_for_person(text.as_str()).filter(|file| !file.is_empty())
+    }
+
+    /// Returns the field for a value that names a file of a kind that we list.
+    fn file(&self, kind: &str, now: &ValueNow) -> Option<Field> {
+        let (of, is_optional) = match &self.types.get(kind)?.kind {
+            ValueKind::File { of } => (of.as_ref()?, false),
+            ValueKind::Optional { of } => match &self.types.get(of.as_str())?.kind {
+                ValueKind::File { of } => (of.as_ref()?, true),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let (_, kind_of, inside) = KINDS.iter().find(|(name, ..)| of.as_str() == *name)?;
+        // One that the game made has no name that a file can hold.
+        let can_change = match now {
+            ValueNow::One(_) => true,
+            ValueNow::Choice { values, .. } => {
+                matches!(&values[..], [] | [ValueNow::One(_)])
+            }
+            _ => false,
+        };
+        can_change.then(|| Field::File {
+            kind: *kind_of,
+            inside,
+            now: self.asset(kind, now).unwrap_or_default(),
+            is_optional,
+        })
     }
 
     fn is_written(&self, way: &str) -> bool {
@@ -264,6 +314,7 @@ impl Rows<'_> {
             help: what.help.map(raw),
             depth: place.depth,
             file: None,
+            asset: None,
             optional: None,
             start: None,
             field,
@@ -333,6 +384,9 @@ impl Rows<'_> {
                 shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
                 why: Why::Air,
             };
+        }
+        if let Some(file) = self.file(what.kind, now) {
+            return file;
         }
         let known = match (&info.kind, now) {
             (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {

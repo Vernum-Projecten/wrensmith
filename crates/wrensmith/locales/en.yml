@@ -1420,6 +1420,19 @@ inspector:
     no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
   # For a value without a name in the code, such as "Value 1".
   value_at: "Value %{number}"
+  # The list of files for a value, such as a picture.
+  files:
+    none: "No file"
+    nothing: "Nothing"
+    search: "Search files"
+    looks: "Looking for more files…"
+    no_picture: "The folder assets has no picture that Bevy can read."
+    no_model: "The folder assets has no model that Bevy can read."
+    no_sound: "The folder assets has no sound that Bevy can read."
+    no_font: "The folder assets has no font that Bevy can read."
+    no_file: "The folder assets has no file that fits."
+    # For a screen reader, which cannot see the red name. %{name} is the name of the value, such as Picture.
+    gone: "%{name}. This file is not there."
   # Why a person can read a value and not change it.
   air_of_earth: "Of the earth"
   locked:
@@ -1631,6 +1644,10 @@ add_component:
   ask:
     title: "Add “%{name}”?"
     add: "Add it"
+    # For a file, such as rock.webp.
+    title_of_file: "Use “%{name}”?"
+    use: "Use it"
+    file: "Your game cannot read this kind of file yet."
     # %{parts} is "a cube", or our names of components.
     add_missing: "Also add what is missing: %{parts}"
     cube: "a cube"
@@ -1839,6 +1856,7 @@ unsaved:
     colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+    file: "Without saving, the file that you chose in %{name} is lost. It still waits for the disk, which is busy. Saving waits a moment for it."
     repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
   still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
   not_taken: "Nothing closed, because a change did not work."

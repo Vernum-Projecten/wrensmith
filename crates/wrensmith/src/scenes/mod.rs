@@ -29,7 +29,7 @@ pub(crate) mod hidden;
 mod inputs;
 mod keys;
 mod list;
-mod look;
+pub(crate) mod look;
 pub(crate) mod manage;
 mod menu;
 pub(crate) mod open;

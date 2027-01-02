@@ -98,7 +98,7 @@ impl Shelf {
 }
 
 /// Says what a look found out about the files.
-pub(super) const fn about(missing: Option<Missing>) -> Text {
+pub(crate) const fn about(missing: Option<Missing>) -> Text {
     match missing {
         None => Text::new("add.complete"),
         Some(Missing::TookTooLong { .. }) => Text::new("add.too_long"),
@@ -126,7 +126,7 @@ fn find(
         // Nobody hears this answer.
         return before;
     };
-    let missing = patience.judge(&found);
+    let missing = patience.judge(found.stopped, found.incomplete);
     let of = |paths: Vec<PathBuf>, kind| {
         let paths = paths.into_iter().filter_map(|path| {
             let path = PathInProject::new(&game.resolve(path).ok()?).ok()?;

@@ -51,6 +51,7 @@ use crate::project::Project;
 use crate::theme::TextSizes;
 use crate::{tasks, tools};
 pub(super) use another::choose_another;
+pub(crate) use files::about;
 use files::{File, Shelf};
 use things::{Ground, Thing};
 pub(super) use things::{cube, material};

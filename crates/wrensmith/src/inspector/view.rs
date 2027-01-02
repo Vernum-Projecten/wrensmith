@@ -28,6 +28,7 @@ use super::colour_field::colour_field;
 use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
 use super::fields::Choice;
+use super::files::Gone;
 use super::live::with_drag;
 use super::number_field::Beside;
 use super::typed::Way;
@@ -494,7 +495,9 @@ impl Inspector {
             Field::NotSet => {
                 muted("not-set", Text::new("inspector.not_set"), cx).into_any_element()
             }
-            Field::Locked { shown, why } => locked(shown, *why, cx),
+            Field::Locked { shown, why } => {
+                locked(shown, *why, self.is_gone(row.asset.as_deref()), cx)
+            }
             Field::Switch(is_on) => {
                 let key = key.clone();
                 let turn = cx.listener(move |this, is_on: &bool, window, cx| {
@@ -532,7 +535,7 @@ impl Inspector {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
                 self.numbers(key, row, name, all, (window, cx))
             }
-            Field::Text(_) | Field::Choice { .. } | Field::Colour(_) => {
+            Field::Text(_) | Field::Choice { .. } | Field::File { .. } | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
                     Some(Editor::Text { input, .. }) => left_with_tab(
                         Textarea::new(input)
@@ -549,6 +552,22 @@ impl Inspector {
                         })
                         .accessibility_label(name.clone())
                         .into_any_element(),
+                    Some(Editor::File { select, .. }) => {
+                        let name = if self.is_gone(row.asset.as_deref()) {
+                            Text::new("inspector.files.gone").with(&[("name", name)])
+                        } else {
+                            name.clone()
+                        };
+                        Select::new(select)
+                            .id("file")
+                            .small()
+                            .bg_field(cx)
+                            .placeholder(Text::new("inspector.files.none"))
+                            .search_placeholder(Text::new("inspector.files.search"))
+                            .menu_width(rems(LIST))
+                            .accessibility_label(name)
+                            .into_any_element()
+                    }
                     Some(Editor::Colour { picker, .. }) => {
                         // Light goes through no simple shape.
                         let field = colour_field(picker, name, key.part != MATERIAL, cx);
@@ -698,7 +717,7 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
 }
 
 /// Shows a value with a lock. The reason is in its tip, and a screen reader says it.
-fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
+fn locked(shown: &Words, why: Why, is_gone: bool, cx: &App) -> AnyElement {
     let words = match shown {
         Words::Words(words) => foreign(words),
         Words::Many(count) => Text::new("inspector.many").count(*count, &[]),
@@ -726,11 +745,16 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
         .gap_2()
         .aria_description(SharedString::from(reason))
         .tooltip(move |window, cx| tip(reason).build(window, cx))
-        .child(
+        .child(if is_gone {
+            // The reason is what a person looks for now, and not why the field is locked.
+            let name = div().id("gone").flex_1().min_w_0();
+            name.child(Gone { name: words }).into_any_element()
+        } else {
             muted("value", words, cx)
                 .flex_1()
-                .font_family(cx.theme().mono_font_family.clone()),
-        )
+                .font_family(cx.theme().mono_font_family.clone())
+                .into_any_element()
+        })
         .child(
             Icon::new(IconName::Lock)
                 .xsmall()

@@ -6,14 +6,16 @@
 use gpui_kit::component::Colorize;
 use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::searchable_list::SearchableListItem;
+use gpui_kit::component::searchable_list::{SearchableListItem, SearchableVec};
 use gpui_kit::component::select::SelectState;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::{
     App, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div,
 };
+use wrensmith_project::scenes::FileKind;
 
 use super::colour::colour_in;
+use super::files::FileChoice;
 use super::texts::NoValue;
 use crate::bevy_names as names;
 use crate::theme::TextSizes;
@@ -35,6 +37,12 @@ pub(super) enum Editor {
         select: Entity<SelectState<Vec<Choice>>>,
         all: Vec<Choice>,
         _hears: Subscription,
+    },
+    File {
+        select: Entity<SelectState<SearchableVec<FileChoice>>>,
+        kind: FileKind,
+        all: Vec<FileChoice>,
+        _hears: [Subscription; 2],
     },
     Colour {
         picker: Entity<ColorPickerState>,
@@ -97,6 +105,8 @@ pub(super) enum Now {
     Line(String),
     Text(String),
     Choice(Vec<Choice>, String),
+    /// The files that fit, and the one of the value.
+    File(FileKind, Vec<FileChoice>, String),
     Colour(Hsla),
 }
 
@@ -107,6 +117,7 @@ impl Editor {
             | (Self::Text { .. }, Now::Text(_))
             | (Self::Colour { .. }, Now::Colour(_)) => true,
             (Self::Choice { all, .. }, Now::Choice(other, _)) => all == other,
+            (Self::File { kind, .. }, Now::File(other, ..)) => kind == other,
             _ => false,
         }
     }
@@ -119,7 +130,7 @@ impl Editor {
             Self::Colour { .. } => {
                 return self.colour(false, cx).transpose().map(|_| String::new());
             }
-            Self::Choice { .. } => return None,
+            Self::Choice { .. } | Self::File { .. } => return None,
         };
         (now.as_ref() != was).then(|| now.to_string())
     }
@@ -166,6 +177,18 @@ impl Editor {
             (Self::Choice { select, .. }, Now::Choice(_, value)) => {
                 select.update(cx, |select, cx| {
                     if select.selected_value() != Some(&value) {
+                        select.set_selected_value(&value, window, cx);
+                    }
+                });
+            }
+            (Self::File { select, all, .. }, Now::File(_, new, value)) => {
+                select.update(cx, |select, cx| {
+                    let is_new = *all != new;
+                    if is_new {
+                        select.set_items(SearchableVec::new(new.clone()), window, cx);
+                        *all = new;
+                    }
+                    if is_new || select.selected_value() != Some(&value) {
                         select.set_selected_value(&value, window, cx);
                     }
                 });

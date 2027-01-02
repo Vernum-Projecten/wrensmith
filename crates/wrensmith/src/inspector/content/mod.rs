@@ -13,6 +13,7 @@ use wrensmith_link::message::{
     FieldInfo, PartFrom, PartNow, SceneText, ThingContent, ThingValues, TypeInfo, ValueKind,
     ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
+use wrensmith_project::scenes::FileKind;
 use wrensmith_scene::misplaced;
 
 use super::texts::{self, Number};
@@ -29,6 +30,20 @@ use rows::{Place, Rows, What};
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
 const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
+
+/// The types that Bevy makes of a whole file, and what a value names in it.
+const KINDS: [(&str, FileKind, &str); 5] = [
+    ("bevy_image::image::Image", FileKind::Picture, ""),
+    ("bevy_audio::audio_source::AudioSource", FileKind::Sound, ""),
+    ("bevy_text::font::Font", FileKind::Font, ""),
+    ("bevy_gltf::assets::Gltf", FileKind::Model, ""),
+    // A value can name another scene of a model, and choosing a model takes its first one.
+    (
+        "bevy_world_serialization::world_asset::WorldAsset",
+        FileKind::Model,
+        "#Scene0",
+    ),
+];
 
 /// Deeper values show as one that cannot be changed.
 const DEEPEST: usize = 6;
@@ -90,6 +105,8 @@ pub(super) struct Row {
     pub(super) field: Field,
     /// The file with the colour of a simple shape.
     pub(super) file: Option<String>,
+    /// The file that the value names, whatever Bevy makes of it.
+    pub(super) asset: Option<String>,
     /// The switch of a value that can be missing.
     pub(super) optional: Option<Optional>,
     /// What it starts with, as a scene file writes it. Only where a file cannot leave the value out: one without a
@@ -132,6 +149,15 @@ pub(super) enum Field {
         start: Option<String>,
     },
     Colour(Hsla),
+    File {
+        /// The files that fit.
+        kind: FileKind,
+        /// What the value names in such a file, such as `#Scene0` of a model.
+        inside: &'static str,
+        /// As the file of the scene has it, and empty for none.
+        now: String,
+        is_optional: bool,
+    },
     Locked {
         shown: Shown,
         why: Why,
@@ -353,6 +379,7 @@ fn parts_of_file(thing: &ThingContent) -> Vec<Part> {
             help: None,
             depth: 0,
             file: None,
+            asset: None,
             optional: None,
             start: None,
             field: Field::Locked {

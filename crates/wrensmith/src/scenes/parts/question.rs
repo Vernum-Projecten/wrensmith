@@ -99,7 +99,11 @@ pub(super) fn ask(
             first.focus(window, cx);
         }
         let why_not = asks.cameras.borrow().as_ref().and_then(no_camera);
-        let adds = button("add-it", Text::new("add_component.ask.add"))
+        let yes = match adding.what {
+            What::File(..) => Text::new("add_component.ask.use"),
+            _ => Text::new("add_component.ask.add"),
+        };
+        let adds = button("add-it", yes)
             .primary()
             .off_because(why_not)
             .track_focus(&focus)
@@ -112,7 +116,10 @@ pub(super) fn ask(
                     let missing =
                         missing.filter(|it| asks.brings_missing.get() && it.can_come(&target));
                     let (adding, target) = (adding.clone(), target.clone());
-                    let change = super::begins(&target, cx);
+                    let change = match adding.what {
+                        What::File(..) => super::begins_with_a_file(&target, cx),
+                        _ => super::begins(&target, cx),
+                    };
                     cx.spawn(async move |cx| {
                         add(adding, &target, things, missing, change, cx).await;
                     })
@@ -146,9 +153,12 @@ pub(super) fn ask(
             .pt_2()
             .child(reading::text("question-words", &scroll, parts));
         let words = Cell::new(Some(words));
-        let name = adding.name();
+        let title = match adding.what {
+            What::File(..) => Text::new("add_component.ask.title_of_file"),
+            _ => Text::new("add_component.ask.title"),
+        };
         dialog
-            .title(Text::new("add_component.ask.title").with(&[("name", &name)]))
+            .title(title.with(&[("name", &adding.name())]))
             .width(scaled(560., cx))
             .content(move |content, _, _| {
                 content.min_h_0().overflow_hidden().children(words.take())
@@ -225,6 +235,7 @@ fn parts(
     let changes = features(adding, cx);
     let What::Part(kind, part) = adding.what else {
         let words = match &adding.what {
+            What::File(..) => Text::new("add_component.ask.file"),
             What::Sky(edits)
                 if edits
                     .iter()

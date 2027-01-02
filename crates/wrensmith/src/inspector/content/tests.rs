@@ -3,7 +3,7 @@
 
 use wrensmith_link::message::{LeftOutPart, PartInfo};
 
-use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SKY, SOIL, WEATHER};
+use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SIGN, SKY, SOIL, WEATHER};
 use super::*;
 
 fn all() -> Content {
@@ -439,4 +439,31 @@ fn a_part_that_is_a_choice_has_its_kind_first() {
     assert_eq!((kind.label.as_str(), kind.is_changed), ("Kind", true));
     let rain = row(&content, WEATHER, "0");
     assert_eq!((rain.label.as_str(), rain.depth), ("Rain", 1));
+}
+
+/// Only a file of a kind that Bevy makes one thing of has a list, and every named file can be missing.
+#[test]
+fn a_value_that_names_a_file_has_its_kind() {
+    let (thing, values) = sample::sign(1);
+    let sign = content(&thing, Some(&values), &sample::types());
+    for (way, kind, now, is_optional) in [
+        ("picture", FileKind::Picture, "gone.png", true),
+        ("sound", FileKind::Sound, "step.ogg", false),
+    ] {
+        let row = row(&sign, SIGN, way);
+        let field = Field::File {
+            kind,
+            inside: "",
+            now: now.to_owned(),
+            is_optional,
+        };
+        assert_eq!(row.field, field);
+        assert_eq!(row.asset.as_deref(), Some(now));
+        assert!(row.optional.is_none(), "the list has a line for none");
+    }
+    let content = all();
+    let mesh = content.parts.iter().find(|part| part.kind == MESH).unwrap();
+    assert!(matches!(mesh.rows[0].field, Field::Locked { .. }));
+    let named = mesh.rows[0].asset.as_deref();
+    assert_eq!(named, Some("models/shapes.gltf#Mesh0/Primitive0"));
 }

@@ -29,7 +29,7 @@ pub(super) struct Found {
 
 /// Why a file can be missing in what a look found.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Missing {
+pub(crate) enum Missing {
     /// The time was over, in so many looks one after the other. The next one gets more.
     TookTooLong {
         looks: u32,
@@ -41,7 +41,7 @@ pub(super) enum Missing {
 /// How long the next look may take. Each one that took too long gives the later ones twice as much, and they keep it, so
 /// that a slow disk does not find everything in one look and only a part in the next.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Patience {
+pub(crate) struct Patience {
     pub(super) first: Duration,
     /// How many looks took too long.
     looks: u32,
@@ -60,20 +60,24 @@ impl Patience {
     /// A longer look would hold a person up who only waits for one file.
     const LONGEST: Duration = Duration::from_secs(120);
 
-    pub(super) fn time(self) -> Duration {
+    pub(crate) fn time(self) -> Duration {
         let times = 2_u32.saturating_pow(self.looks);
         self.first.saturating_mul(times).min(Self::LONGEST)
     }
 
     /// Returns why something can be missing in what a look found, and remembers that it took too long.
-    pub(super) const fn judge(&mut self, found: &scenes::Found) -> Option<Missing> {
-        match found.stopped {
+    pub(crate) const fn judge(
+        &mut self,
+        stopped: Option<Stopped>,
+        is_incomplete: bool,
+    ) -> Option<Missing> {
+        match stopped {
             Some(Stopped::TookTooLong) => {
                 self.looks = self.looks.saturating_add(1);
                 Some(Missing::TookTooLong { looks: self.looks })
             }
             Some(Stopped::TooMuch) => Some(Missing::TooMuch),
-            None if found.incomplete => Some(Missing::NotRead),
+            None if is_incomplete => Some(Missing::NotRead),
             None => None,
         }
     }
@@ -122,7 +126,7 @@ fn find(
     Found {
         scenes,
         first: manage::first(&game),
-        missing: patience.judge(&found),
+        missing: patience.judge(found.stopped, found.incomplete),
     }
 }
 

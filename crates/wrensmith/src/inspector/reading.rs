@@ -130,6 +130,7 @@ impl Inspector {
         });
         self.fill(is_another, window, cx);
         self.look_at_the_colour(cx);
+        self.look_at_the_files(window, cx);
         cx.notify();
     }
 
