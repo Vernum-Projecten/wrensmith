@@ -3,6 +3,7 @@
 
 //! The bar and the window about a scene that another program changed too (SAV-4).
 
+use std::cell::Cell;
 use std::thread;
 
 use gpui_kit::test::TestEventExt;
@@ -373,12 +374,14 @@ fn of_two_presses_the_last_one_counts(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn nothing_replaces_the_file_before_the_first_comparison(cx: &mut TestAppContext) {
     let (_desk, assets, window) = with_work(&["herd.bsn"], cx);
-    fs::write(assets.join("herd.bsn"), scene(1, 5)).unwrap();
+    // Comparing so many takes longer than the first picture with the bar.
+    let sheep: String = (0..3000).map(|at| format!("--\n#Sheep{at}\n")).collect();
+    fs::write(assets.join("herd.bsn"), scene(1, 5) + &sheep).unwrap();
     let is_off = |window: &Window, id: &'static str| {
         let button = window.try_find(id);
         button.map(|button| button.disabled() == Some(true))
     };
-    // In each picture from the first one with the bar.
+    let was_off = Cell::new(false);
     wait_so("the comparison", cx, |cx| {
         let seen = look(window, cx, |window| {
             (
@@ -388,6 +391,8 @@ fn nothing_replaces_the_file_before_the_first_comparison(cx: &mut TestAppContext
         });
         let (keep, save) = seen.unwrap();
         assert_eq!(keep, save);
-        keep == Some(false)
+        was_off.set(was_off.get() || save == Some(true));
+        save == Some(false)
     });
+    assert!(was_off.get(), "it was on from the start");
 }
