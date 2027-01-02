@@ -31,19 +31,43 @@ const INSET: f32 = 0.01;
 /// How far from the feet of a thing something still counts as the ground that it stands on.
 const NEAR: f32 = 0.001;
 
-/// Returns where these things stand on what is below them.
-pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
-    // The last edit can be newer than the places in the world, which Bevy works out at the end of a round.
+/// Works out where everything is. The last edit can be newer than that, because Bevy does it at the end of a round.
+fn knows_all_places(world: &mut World) -> bool {
     let all = [
         world.run_system_cached(mark_dirty_trees),
         world.run_system_cached(propagate_parent_transforms),
         world.run_system_cached(sync_simple_transforms),
     ];
+    all.iter().all(Result::is_ok)
+}
+
+/// Returns the height at which something new stands in this place. Something solid there counts when its top is below
+/// `eye`, because a person sees what stands on it.
+pub(crate) fn ground_at(world: &mut World, place: Vec3, eye: f32) -> Option<f32> {
+    if !knows_all_places(world) {
+        return None;
+    }
+    world
+        .run_system_cached_with(ground_here, (place, eye))
+        .ok()?
+}
+
+fn ground_here(In((place, eye)): In<(Vec3, f32)>, mut all: Falling) -> Option<f32> {
+    // What stands at this height too is there already, so it is no roof.
+    let feet = place.y + INSET;
+    let top = Vec3::new(place.x, eye.max(feet), place.z);
+    all.ground_below(feet, (place, top), &[], &[])
+}
+
+/// Returns where these things stand on what is below them.
+pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
     let things = group.things().collect();
-    let ways = match world.run_system_cached_with(fall, things) {
-        Ok(ways) if all.iter().all(Result::is_ok) => ways,
-        _ => Vec::new(),
+    let ways = if knows_all_places(world) {
+        world.run_system_cached_with(fall, things)
+    } else {
+        return Vec::new();
     };
+    let ways = ways.unwrap_or_default();
     let places = ways.into_iter().filter_map(|(thing, way)| {
         let one = Group::of(world, &[thing], &Aside::new())?;
         Some(one.places(Shift::Move(Vec3::Y * way)))
@@ -81,7 +105,8 @@ fn fall(In(things): In<Vec<ThingId>>, mut all: Falling) -> Vec<(ThingId, f32)> {
     let mut ways = Vec::new();
     for (at, one) in waiting.iter().enumerate() {
         let still = waiting.get(at..).unwrap_or_default();
-        let way = all.ground_below(one, still, &fallen) - one.lowest;
+        let ground = all.ground_below(one.lowest, (one.from, one.to), still, &fallen);
+        let way = ground.unwrap_or(0.0) - one.lowest;
         fallen.push((one.entity, way));
         ways.push((one.thing, way));
     }
@@ -116,9 +141,16 @@ impl Falling<'_, '_> {
         })
     }
 
-    /// Returns the height of what is highest below the feet of a thing. One that stands in something goes up onto it.
-    /// Without anything there, that is 0.
-    fn ground_below(&mut self, one: &One, still: &[One], fallen: &[(Entity, f32)]) -> f32 {
+    /// Returns the height of what is highest below the feet of a thing with this box around it. One that stands in
+    /// something goes up onto it.
+    fn ground_below(
+        &mut self,
+        feet: f32,
+        (from, to): (Vec3, Vec3),
+        still: &[One],
+        fallen: &[(Entity, f32)],
+    ) -> Option<f32> {
+        let top = to.y;
         let (shown, parents, twins) = (&self.shown, &self.parents, &self.twins);
         let is_in = |entity: Entity, of: Entity| {
             entity == of || parents.iter_ancestors(entity).any(|around| around == of)
@@ -138,8 +170,8 @@ impl Falling<'_, '_> {
             let way = fallen.iter().find(|(of, _)| is_in(entity, *of));
             height + way.map_or(0.0, |(_, way)| *way)
         };
-        let middle = one.from.midpoint(one.to);
-        let (from, to) = (one.from.lerp(middle, INSET), one.to.lerp(middle, INSET));
+        let middle = from.midpoint(to);
+        let (from, to) = (from.lerp(middle, INSET), to.lerp(middle, INSET));
         let places = [
             (middle.x, middle.z),
             (from.x, from.z),
@@ -147,7 +179,6 @@ impl Falling<'_, '_> {
             (to.x, from.z),
             (to.x, to.z),
         ];
-        let feet = one.lowest;
         // What went up before has its mesh further down until the edit comes.
         let up = fallen.iter().map(|(_, way)| *way).fold(0.0, f32::max);
         let (mut below, mut around) = (None, None);
@@ -162,17 +193,17 @@ impl Falling<'_, '_> {
                 .map(|(entity, hit)| (*entity, now(*entity, hit.point.y)))
                 .filter(|(_, height)| *height > feet - NEAR)
                 .collect();
-            let ray = Ray3d::new(Vec3::new(x, one.to.y, z), Dir3::NEG_Y);
+            let ray = Ray3d::new(Vec3::new(x, top, z), Dir3::NEG_Y);
             for (entity, hit) in self.rays.cast_ray(ray, &settings) {
                 let height = now(*entity, hit.point.y);
                 let is_over = |(of, under): &(Entity, f32)| of == entity && *under <= height;
                 if height <= feet + NEAR {
                     below = highest(below, height);
-                } else if height <= one.to.y && !undersides.iter().any(is_over) {
+                } else if height <= top && !undersides.iter().any(is_over) {
                     around = highest(around, height);
                 }
             }
         }
-        around.or(below).unwrap_or(0.0)
+        around.or(below)
     }
 }

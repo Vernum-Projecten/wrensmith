@@ -40,6 +40,38 @@ fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContex
     assert_eq!(text(), HUT);
 }
 
+/// A new project has a cube in the middle of the view, and nobody sees what is inside that. Each thing is one step.
+#[gpui_kit::test]
+fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["crate.bsn"]);
+    let scene = folder.join("assets/crate.bsn");
+    let text = || fs::read_to_string(&scene).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("crate.bsn", window, cx);
+    wait_for("the picture", cx, draws("crate.bsn"));
+    for (name, height) in [("ball", "1.5"), ("lamp", "2.0"), ("floor", "0.0")] {
+        open_add(window, cx);
+        let ground = desk.path("programs/ground");
+        wait_so("the answer about the ground", cx, |_| ground.exists());
+        fs::remove_file(ground).unwrap();
+        for key in name.chars() {
+            press(window, &key.to_string(), cx);
+        }
+        press(window, "enter", cx);
+        wait_words("crate.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        let place = format!("x: 3.0, y: {height}, z: 0.0");
+        assert!(text().contains(&place), "{name}: {}", text());
+        press(window, keys("cmd-z", "ctrl-z"), cx);
+        wait_words("crate.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        assert_eq!(text(), HUT);
+    }
+}
+
 /// The view takes its time, and the person presses again meanwhile.
 #[gpui_kit::test]
 fn two_presses_open_one_list(cx: &mut TestAppContext) {

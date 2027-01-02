@@ -7,8 +7,8 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
-    Asked, Done, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ReadSelection, ReadValues,
-    Refusal, ThingMove, ThingNumber,
+    Amount, Asked, Done, FindGround, FindPlaces, FindPlacesIn, FollowDrag, FoundGround,
+    FoundPlaces, ReadSelection, ReadValues, Refusal, ThingMove, ThingNumber,
 };
 use wrensmith_scene::ThingId;
 
@@ -67,6 +67,7 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
         }),
         Asked::FindPlaces(question, reply) => answer(reply, || find_places(world, &question)),
         Asked::FindPlacesIn(question, reply) => answer(reply, || find_places_in(world, &question)),
+        Asked::FindGround(question, reply) => answer(reply, || find_ground(world, &question)),
         // The main loop answers `End`.
         asked => asked.refuse(Refusal::NotUnderstood),
     }
@@ -119,6 +120,17 @@ pub(crate) fn find_places(
         let (group, by) = viewing::work_out(world, &question.scene, asked)?;
         group.places(by)
     };
+    Ok(found)
+}
+
+fn find_ground(world: &mut World, question: &FindGround) -> Result<FoundGround, Refusal> {
+    if scene::in_view(world) != Some(&question.scene) {
+        return Err(Refusal::NotInView);
+    }
+    let [_, eye, _] = viewing::state(world).camera.at.get();
+    let height = tools::ground_at(world, question.at.get().into(), eye);
+    let mut found = FoundGround::default();
+    found.height = height.and_then(Amount::new);
     Ok(found)
 }
 

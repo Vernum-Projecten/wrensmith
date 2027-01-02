@@ -4,7 +4,7 @@
 //! The messages about open scenes, for `recorded.rs`.
 
 use super::super::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindPlaces,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindGround, FindPlaces,
     FindPlacesIn, FollowDrag, ForgetScene, FoundPlaces, HandleSpace, InputNumber, Position, Reason,
     ReasonCode, Refusal, SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt,
     ThingMove, ThingNumber, ThingParts, ValueInside,
@@ -65,6 +65,10 @@ fn questions() -> Vec<Sample> {
                 in_a_new_one: true,
             },
         ),
+        question(FindGround {
+            scene: scene(),
+            at: Position::new(1.0, 0.0, 2.0).expect("a place"),
+        }),
         question(FollowDrag {
             scene: scene(),
             press: InputNumber(12),

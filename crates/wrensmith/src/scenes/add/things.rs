@@ -6,7 +6,7 @@
 use std::fmt;
 
 use gpui_kit::assets::IconName;
-use wrensmith_link::message::{CameraStand, SceneText};
+use wrensmith_link::message::{CameraStand, Position, SceneText};
 use wrensmith_project::shapes;
 
 use crate::bevy_names::{MATERIAL, MESH};
@@ -138,6 +138,11 @@ impl Thing {
         matches!(self.group(), Group::Shapes)
     }
 
+    /// Whether it stands on what is there already. A floor goes below that, and a light hangs over it.
+    pub(super) const fn stands(self) -> bool {
+        self.needs_shapes() && !matches!(self, Self::Floor)
+    }
+
     /// Returns how high its middle stands above the ground, so that nothing sinks into it.
     const fn height(self) -> f32 {
         match self {
@@ -249,21 +254,31 @@ impl Ground {
     /// Returns where the middle of the view meets the ground. When that is far behind what the camera looks at,
     /// or nowhere, it is the place that the camera looks at.
     pub(super) fn in_view(camera: CameraStand) -> Self {
+        let [x, y, z] = camera.target.get();
+        Self::where_it_meets(camera).unwrap_or(Self { x, y, z })
+    }
+
+    /// Returns where the middle of the view meets the ground, when that is not far behind what the camera looks at.
+    pub(super) fn where_it_meets(camera: CameraStand) -> Option<Self> {
         let ([ax, ay, az], [tx, ty, tz]) = (camera.at.get(), camera.target.get());
         let way = ay / (ay - ty);
-        if way.is_finite() && way > 0. && way <= FAR {
-            Self {
-                x: (tx - ax).mul_add(way, ax),
-                y: 0.,
-                z: (tz - az).mul_add(way, az),
-            }
-        } else {
-            Self {
-                x: tx,
-                y: ty,
-                z: tz,
-            }
-        }
+        (way.is_finite() && way > 0. && way <= FAR).then(|| Self {
+            x: (tx - ax).mul_add(way, ax),
+            y: 0.,
+            z: (tz - az).mul_add(way, az),
+        })
+    }
+}
+
+impl Ground {
+    pub(super) const fn at_height(self, y: f32) -> Self {
+        Self { y, ..self }
+    }
+}
+
+impl From<Ground> for Option<Position> {
+    fn from(Ground { x, y, z }: Ground) -> Self {
+        Position::new(x, y, z)
     }
 }
 
