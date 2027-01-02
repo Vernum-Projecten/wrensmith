@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+name: Spike play on Windows
+on:
+  push:
+    branches: [spike/trial]
+permissions: {}
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+          run-id: 53293055570
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
+        with:
+          name: trial-packages
+          path: packages
+          retention-days: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game-windows-latest
+          path: made
+          run-id: 53288138108
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game-windows-latest
+          path: made
+          compression-level: 0
+          retention-days: 1
+  play:
+    needs: take
+    permissions:
+      contents: read
+    uses: ./.github/workflows/play.yml
+    with:
+      os: windows-latest
+      artifact: ${{ needs.take.outputs.artifact }}
