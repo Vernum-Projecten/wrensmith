@@ -153,6 +153,13 @@ impl Keeper {
         jobs
     }
 
+    /// Lets the time after an error be over, for a test that must not wait for it. Returns whether there was an error.
+    #[cfg(test)]
+    pub(super) fn may_try_again(&mut self) -> bool {
+        let mut refused = self.scenes.values_mut().map(|kept| kept.refused.take());
+        refused.any(|refused| refused.is_some())
+    }
+
     /// Notes that the thread that writes is gone. What was on its way is not written, and is tried again.
     pub(super) fn lost(&mut self) {
         for kept in self.scenes.values_mut().filter(|kept| kept.is_on_its_way) {

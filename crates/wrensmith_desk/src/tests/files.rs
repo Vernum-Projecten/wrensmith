@@ -613,6 +613,9 @@ fn edits_are_kept_after_the_thread_that_writes_is_gone() -> Outcome {
     size(&app, "2")?;
     app.look(lose_the_thread);
     assert_eq!(place.kept(), 0);
+    wait("the loss of the thread", || {
+        Ok(app.look(|room| room.disk.may_try_again()))
+    })?;
     app.wait_for_kept(&place, 1)?;
     app.crash();
     assert_eq!(place.start()?.text(), door(2));
