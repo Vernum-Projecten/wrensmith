@@ -85,6 +85,53 @@ fn a_component_is_found_by_its_name_in_bevy_and_is_one_step_to_undo(cx: &mut Tes
     assert!(save(&file, window, cx).contains("FogVolume"));
 }
 
+/// The window leaves out no component that our list of Bevy offers, and each stands in its group.
+#[gpui_kit::test]
+fn every_component_of_the_list_stands_in_its_group(cx: &mut TestAppContext) {
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let list: toml::Table = toml::from_str(list).unwrap();
+    let parts = list["part"].as_table().unwrap().values();
+    let offered: Vec<_> = parts
+        .filter(|part| part["use"].as_str() == Some("add"))
+        .map(|part| ["group", "name"].map(|key| part[key].as_str().unwrap()))
+        .collect();
+    assert!(offered.len() > 150, "{}", offered.len());
+    let (_desk, _file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    read(cx);
+    let groups = list["groups"].as_array().unwrap().iter();
+    for [group, title] in groups.map(|group| [0, 1].map(|at| group[at].as_str().unwrap())) {
+        let of_group = offered.iter().filter(|part| part[0] == group);
+        let mut missing: Vec<_> = of_group.map(|[_, name]| format!("{name}, ")).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let place = look(window, cx, |window| {
+            let all = window.elements();
+            let title = all.iter().rfind(|it| it.label() == Some(title))?;
+            Some(title.bounds().center())
+        });
+        click_at(window, place.flatten().unwrap(), cx);
+        wait_so(title, cx, |cx| {
+            let shown = words(window, cx);
+            shown
+                .iter()
+                .any(|row| missing.iter().any(|name| row.starts_with(name)))
+        });
+        // Only the rows that have room are there, so the arrow keys go through all of them.
+        for _ in 0..=missing.len() {
+            let shown = words(window, cx);
+            missing.retain(|name| !shown.iter().any(|row| row.starts_with(name)));
+            if missing.is_empty() {
+                break;
+            }
+            press(window, "down", cx);
+        }
+        assert_eq!(missing, [""; 0], "{group}");
+    }
+}
+
 /// The feature stands in the file of the game before the component comes, and stays: a saved scene or the code of the
 /// game can need it.
 #[gpui_kit::test]
