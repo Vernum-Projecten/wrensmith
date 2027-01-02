@@ -155,6 +155,12 @@ fn report(template: &Template, begun: Instant, steps: usize) {
     eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
 }
 
+#[expect(clippy::print_stderr, reason = "the run at night keeps the times")]
+fn report_change(file: &Path, begun: Instant) {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    eprintln!("{name} shows after {} seconds", begun.elapsed().as_secs());
+}
+
 /// Saves a scene, and then one inside it, until the running game shows each.
 fn follows(game: &RunningGame, scenes: &Path) -> Answer {
     let (first, inner) = (scenes.join("first.bsn"), scenes.join("inner.bsn"));
@@ -179,6 +185,7 @@ fn follows(game: &RunningGame, scenes: &Path) -> Answer {
             std::fs::write(file, format!("{text}{more}"))?;
             std::thread::sleep(Duration::from_secs(3));
         }
+        report_change(file, begun);
     }
     Ok(())
 }
