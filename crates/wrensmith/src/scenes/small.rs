@@ -11,7 +11,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     App, AvailableSpace, Bounds, Corners, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Pixels, RenderImage, Role, SharedString, Size, StatefulInteractiveElement,
@@ -26,7 +26,7 @@ use super::tools;
 use super::view::{SceneView, between};
 use crate::engine::{Aim, Engine};
 use crate::language::Text;
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::theme::scaled;
 
 /// How wide the card is, how high its title, and how far it is from the edges, in the pixels of the designs.
@@ -173,9 +173,7 @@ fn make(small: Small, view: gpui_kit::Point<Pixels>, cx: &App) -> impl IntoEleme
     let (owner, camera, focus) = (engine.clone(), small.camera, small.focus);
     let look = Button::new("look-through")
         .flat(cx)
-        .small()
-        .size(scaled(22., cx))
-        .icon(IconName::Maximize)
+        .only_icon_in_row(IconName::Maximize)
         .accessibility_label(tools::LOOK)
         .with_tip(tools::LOOK)
         .on_click(move |_, window, cx| {
