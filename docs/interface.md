@@ -789,7 +789,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   a tip.
   Shapes and the models of the project show what they look like. A model is drawn while it is in sight, on the same dark
   field in light and dark, and its picture is kept until the file changes
-  ([ADR 0059](adr/0059-small-pictures-from-a-second-engine.md)). A window that is open shows the change when it opens
+  ([ADR 0061](adr/0061-small-pictures-from-a-second-engine.md)). A window that is open shows the change when it opens
   again, or after "Look again". Until then, and when there is none, its icon stands in the
   same room, so nothing moves. When something is wrong with the file of the chosen model, the line at
   the bottom says what, in a small window the line beside the groups, and a screen reader says it too. Lights, cameras, the sky and the
