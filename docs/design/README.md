@@ -227,11 +227,11 @@ One list while you type, also with your project and the values that the thing ha
 
 ![Find a component screen: one list while you type, also with your project and the values that the thing has](find-a-component.jpg)
 
-### The sun and a sky of real air
+### The sun and its shadows
 
-The sun with its shadows, and the sky that Bevy cannot show by itself. Requirements: SCN-54.
+The sun with the sharpness of its shadows and its size in the sky. The air of the sky belongs to the thing "Sky". Requirements: SCN-54.
 
-![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
+![The sun and its shadows screen: the sun is selected, with its colour, strength, shadows and size](sun-and-sky.jpg)
 
 ### Fields that open
 
@@ -616,6 +616,16 @@ The files of the project are a group of their own, with a picture of each model.
 Every group of the window with its things, from lights to menus. Requirements: SCN-22.
 
 ![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
+
+### A sky with one click
+
+"Sky" makes the whole sky: a thing of its own, a sun when the scene has none, and what each 3D camera needs. One undo takes it back. The 3D view shows it as the game does, and "Sky" in the menu "Show" hides it there. Requirements: SCN-22, SCN-54.
+
+![A sky with one click screen: the island below a blue sky, with Sky selected in the tree and the open menu Show](sky.jpg)
+
+The row stands under "Lights" until the window has the group "Terrain and sky". The question comes only when Cargo.toml has to change. Requirements: SCN-22, SCN-54.
+
+![Every step in the dark and the light: the row Sky in the window Add something, the question with the lines of Cargo.toml, and Sky in the menu Show](sky-steps.jpg)
 
 ### Folders in the assets
 

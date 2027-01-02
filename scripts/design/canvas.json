@@ -890,7 +890,7 @@
    "y": 2880,
    "w": 1600,
    "h": 1000,
-   "title": "3.11 The sun and a sky of real air",
+   "title": "3.11 The sun and its shadows",
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
@@ -2024,6 +2024,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "SkyV2.dc.html": {
+   "x": 18480,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.12 A sky with one click",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "SkyStatesV2.dc.html": {
+   "x": 20160,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.13 Add a sky, every step",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2227,7 +2247,9 @@
   "SettingsLightV2.dc.html",
   "SafeStatesV2.dc.html",
   "ViewStatesV2.dc.html",
-  "SceneFileStatesV2.dc.html"
+  "SceneFileStatesV2.dc.html",
+  "SkyV2.dc.html",
+  "SkyStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2291,7 +2313,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 18400,
+   "maxW": 21760,
    "page": "updated"
   },
   "t8u": {
