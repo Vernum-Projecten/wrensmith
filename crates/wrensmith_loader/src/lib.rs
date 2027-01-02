@@ -28,6 +28,9 @@
 //! - A part that the game does not know, or a value that does not fit, is left out. The log names
 //!   the file and the line, and everything else is there. The server of a game can run without the
 //!   parts of Bevy that draw. They are left out there, and that is no error.
+//! - A list of values is `wrensmith_loader::List(1, 2)`, because Bevy has no form for one yet. It is for each type with
+//!   rows, and takes the place of the whole list that was there. In a map each row is a `wrensmith_loader::Pair("egg", 0.5)`.
+//!   These two names are only for files. There are no such types in Rust.
 //! - `:"tree.bsn"` starts a thing from another file, and what stands behind it goes over that.
 //! - A file with several things at the top becomes one entity with these things in it. It has a
 //!   place, so they stand where the file says.
