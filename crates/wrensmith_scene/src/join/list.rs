@@ -69,10 +69,12 @@ fn told_apart(all: &Three<Apart<'_, '_>>, side: Side, row: Row) -> ToldApart {
     };
     let mut all = [own, yours, file, start].into_iter();
     let found = all.find(|version| version.has(row));
-    found.map_or_default(|version| ToldApart {
-        inside: version.inside(row).map(Foreign::from),
-        number: version.number(row),
-    })
+    found
+        .map(|version| ToldApart {
+            inside: version.inside(row).map(Foreign::from),
+            number: version.number(row),
+        })
+        .unwrap_or_default()
 }
 
 /// Finds the one new thing of the file in the list of a thing that is gone there, with the same kinds of parts.
@@ -131,7 +133,7 @@ fn texts_of(
             let changes = plan.changes.get(&row);
             let mut changes = changes.into_iter().flatten();
             let change = changes.find(|change| change.topic == *topic);
-            let texts = change.map_or_default(PartChange::texts);
+            let texts = change.map(PartChange::texts).unwrap_or_default();
             let mut all = versions.iter();
             texts.map(|text| {
                 let own = all.next();

@@ -35,6 +35,7 @@ pub(crate) use crash::survive;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
+pub(crate) use plugins::add_once;
 use qualcomm::ByTheProcessor;
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
@@ -240,11 +241,11 @@ fn work(link: &Link, graphics: Graphics, files: &Files, more: impl FnOnce(&mut A
                 graphics.into_creation(),
                 copied,
                 files.clone(),
+                more,
             ));
             if is_of_qualcomm {
                 app.add_plugins(ByTheProcessor);
             }
-            more(app);
             files.tell_main_loop(link.handle());
             files.tell_longest_side(longest_side);
             if software {

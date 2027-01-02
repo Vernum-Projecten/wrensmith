@@ -359,7 +359,7 @@ impl<'a> KeptScene<'a> {
         let mut scene = OpenScene::new("").map_err(|_mistake| Damaged)?;
         scene.document = Document { tree };
         scene.disk = self.disk.map(super::Fingerprint);
-        scene.start = self.start.as_ref().map_or_default(KeptStart::open);
+        scene.start = self.start.as_ref().map(KeptStart::open).unwrap_or_default();
         scene.left_at = self.left_at.as_ref().map(|(start, others)| BeforeFile {
             start: start.open(),
             others: others.map(StepId),

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::mpsc::Sender;
 
-use bevy::app::{App, AppExit, PluginGroup, PluginGroupBuilder};
+use bevy::app::{App, AppExit, Plugin, PluginGroup, PluginGroupBuilder};
 use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
 use bevy::ecs::world::World;
 use bevy::render::RenderPlugin;
@@ -105,8 +105,23 @@ fn know_sounds(app: &mut App) {
         .init_resource::<GlobalVolume>();
 }
 
-/// Builds the Bevy app of the engine.
-pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Files) -> App {
+/// Adds a plugin of Bevy that a game can have named for its view too. Bevy panics when one comes twice.
+pub(crate) fn add_once(app: &mut App, plugin: impl Plugin) {
+    fn is_there<P: Plugin>(app: &App, _: &P) -> bool {
+        app.is_plugin_added::<P>()
+    }
+    if !is_there(app, &plugin) {
+        app.add_plugins(plugin);
+    }
+}
+
+/// Builds the Bevy app of the engine. What `more` adds finds the plugins of Bevy there, and comes before our own.
+pub(crate) fn app(
+    graphics: RenderCreation,
+    pictures: Sender<Copied>,
+    files: Files,
+    more: impl FnOnce(&mut App),
+) -> App {
     start_file_threads();
     let mut app = App::new();
     // Before the plugins, because the asset server asks for its sources when it is made.
@@ -128,6 +143,9 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
             })
             .set(ScenePlugin::assets()),
     );
+    #[cfg(feature = "bevy_audio")]
+    app.add_plugins(know_sounds);
+    more(&mut app);
     app.add_plugins((
         LampPlugin,
         InputPlugin,
@@ -140,8 +158,6 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
     ));
     #[cfg(feature = "own")]
     app.add_plugins(SmallPlugin);
-    #[cfg(feature = "bevy_audio")]
-    app.add_plugins(know_sounds);
     // Nobody plays here. No step of a physics runs, and an animation gets no time. The cameras follow the real time.
     app.world_mut().resource_mut::<Time<Virtual>>().pause();
     app.insert_resource(FallbackErrorHandler(go_on))
@@ -170,4 +186,33 @@ fn stop_drawing(error: &RenderError, main: &mut World, _: &mut World) -> RenderE
     main.insert_resource(Breakage::of(error));
     main.write_message(AppExit::error());
     RenderErrorPolicy::StopRendering
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use bevy::gizmos::transform_gizmo::TransformGizmoPlugin;
+    use bevy::pbr::wireframe::WireframePlugin;
+    use bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicatorPlugin;
+
+    use super::app;
+    use crate::scene::Files;
+    use crate::start::graphics;
+
+    #[test]
+    fn a_game_can_name_a_plugin_of_bevy_that_the_engine_uses_too() {
+        let (copied, _pictures) = channel();
+        let creation = graphics::tests::creation();
+        let mut app = app(creation, copied, Files::default(), |app| {
+            app.add_plugins((
+                WireframePlugin::default(),
+                TransformGizmoPlugin,
+                AnchorIndicatorPlugin,
+            ));
+        });
+        app.finish();
+        app.cleanup();
+        app.update();
+    }
 }

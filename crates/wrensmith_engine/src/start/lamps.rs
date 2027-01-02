@@ -51,7 +51,12 @@ mod tests {
     #[test]
     fn a_lamp_shines_in_the_first_picture_after_rounds_without_one() {
         let (copied, _pictures) = channel();
-        let mut app = plugins::app(graphics::tests::creation(), copied, Files::default());
+        let mut app = plugins::app(
+            graphics::tests::creation(),
+            copied,
+            Files::default(),
+            |_| {},
+        );
         app.finish();
         app.cleanup();
         let size = PixelSize::new(64, 64).and_then(|size| ViewSize::new(size, 1.0));

@@ -47,7 +47,7 @@ impl<'a> Version<'a> {
             rows,
             names: HashMap::new(),
             places: HashMap::new(),
-            old_names: start.map_or_default(|start| start.names.clone()),
+            old_names: start.map(|start| start.names.clone()).unwrap_or_default(),
             lists: BTreeMap::new(),
             seats: BTreeMap::new(),
         };

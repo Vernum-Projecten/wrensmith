@@ -60,6 +60,8 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    with only `src/main.rs` stays as it is, and the call goes there.
 4. **You name the plugins that draw.** Only these run in the view. A game keeps its rules in others, which the view
    never adds. `view(())` names none, and all values still show. A wrong name is an error of the compiler in your own file.
+   An add-on whose components stand in a scene belongs there too: Bevy runs the hooks of a component also without its plugin, and one
+   can ask for what only the plugin brings. `JointCollisionDisabled` of `avian3d` 0.8.0 does, and panics.
 5. **Linking is enough for the values.** Every part with `#[derive(Reflect)]` and `#[reflect(Component)]` in
    the game and its add-ons is in the inspector, without a plugin. Two kinds are missed: a part with an
    open type, such as `Speed<T>`, which a plugin has to register, and an add-on that stands in `Cargo.toml` and

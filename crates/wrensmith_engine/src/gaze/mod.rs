@@ -37,6 +37,7 @@ use bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::Anch
 use bevy_camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use wrensmith_link::message::ViewSide;
 
+use crate::start::add_once;
 use crate::view::ViewCamera;
 pub(crate) use fly::{Flight, SPEEDS, Speed, UpIsDown};
 pub(crate) use kept::{Kept, bring_back, keep};
@@ -76,8 +77,8 @@ pub(crate) struct BeforeMoving;
 
 impl Plugin for GazePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(AnchorIndicatorPlugin)
-            .configure_sets(PreUpdate, BeforeMoving.after(InputSystems))
+        add_once(app, AnchorIndicatorPlugin);
+        app.configure_sets(PreUpdate, BeforeMoving.after(InputSystems))
             .add_systems(
                 PreUpdate,
                 (

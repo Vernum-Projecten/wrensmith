@@ -7374,7 +7374,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_bsn"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "thiserror 2.0.27",
  "unicode-ident",
@@ -7382,7 +7382,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_engine"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "base64",
  "bevy",
@@ -7406,7 +7406,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_game"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "bevy",
  "wrensmith_engine",
@@ -7414,7 +7414,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_link"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "getrandom",
  "interprocess",
@@ -7430,7 +7430,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_loader"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "bevy",
  "bevy_camera_controller",
@@ -7442,7 +7442,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_place"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "cap-std",
  "icu_properties",
@@ -7456,7 +7456,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_scene"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.3"
 dependencies = [
  "rmp-serde",
  "serde",

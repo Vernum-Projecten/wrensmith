@@ -37,6 +37,7 @@
 //!
 //! - Every component with `#[derive(Reflect)]` and `#[reflect(Component)]` shows in Wrensmith, without a plugin.
 //! - Time stands still in the view. Nothing falls and nobody walks, until you play.
+//! - Name the plugins of an add-on whose components stand in your scenes. A component can need what its plugin brings.
 //! - Name no plugin that holds the rules of the game, and not `DefaultPlugins`. The view brings what it needs of Bevy.
 //! - Nothing that a plugin changes in the view gets into your scene file.
 

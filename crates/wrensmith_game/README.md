@@ -28,6 +28,9 @@ fn main() {
 `view` does nothing when you start the game yourself. Name only the plugins that draw, and keep the rules of the game in
 others.
 
+Name the plugins of an add-on too when its components stand in your scenes. A component can ask for what only its plugin
+brings as soon as it is there, as some joints of `avian3d` do. Time stands still in the view, so nothing falls.
+
 - It is never in the game that you give to others, because nobody turns the feature on there.
 - It needs Bevy 0.20 and Rust 1.97.1.
 - With sound in your game, add `"wrensmith_game/bevy_audio"` to the feature.

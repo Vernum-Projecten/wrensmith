@@ -462,7 +462,7 @@ impl OpenScene {
     pub(crate) fn common_start(&self) -> Arc<Start> {
         if self.lacks_work_of_others() {
             let before = self.before_the_undone();
-            before.map_or_default(|before| before.start)
+            before.map(|before| before.start).unwrap_or_default()
         } else {
             Arc::clone(&self.start)
         }

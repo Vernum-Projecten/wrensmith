@@ -501,7 +501,10 @@ jobs:
       # The job of the app formats every crate, and does not run for a change of the engine alone.
       - name: Format
         if: startsWith(matrix.slice, '1/')
-        run: cargo fmt -p wrensmith_engine -p wrensmith_game --check
+        run: |
+          set -euo pipefail
+          cargo fmt -p wrensmith_engine -p wrensmith_game --check
+          cargo fmt --manifest-path tools/yard/Cargo.toml --check
       - name: Clippy
         if: startsWith(matrix.slice, '1/')
         run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
@@ -566,8 +569,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: |
           set -euo pipefail
-          cargo doc --locked -p wrensmith_engine --no-deps
-          cargo test --doc --locked -p wrensmith_engine
+          cargo doc --locked -p wrensmith_engine -p wrensmith_game --no-deps
+          cargo test --doc --locked -p wrensmith_engine -p wrensmith_game
       - name: Without the builds that nobody uses
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/checks/keep-used.sh engine

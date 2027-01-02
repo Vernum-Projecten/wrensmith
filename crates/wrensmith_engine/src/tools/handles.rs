@@ -47,6 +47,7 @@ use crate::pace::Redraw;
 use crate::scene;
 use crate::select::{self, DeepOutline, Selected};
 use crate::show::{Helper, Samples, unit_at};
+use crate::start::add_once;
 use crate::view::ViewCamera;
 
 /// How long a handle is, in units of the interface.
@@ -72,12 +73,10 @@ pub(super) struct Pivot;
 struct HandleCamera;
 
 pub(super) fn add_to(app: &mut App) {
-    if !app.is_plugin_added::<TransformGizmoRenderPlugin>() {
-        // Bevy adds it by itself where there is a graphics card.
-        app.add_plugins(TransformGizmoRenderPlugin);
-    }
-    app.add_plugins(TransformGizmoPlugin)
-        .add_systems(Startup, make_pivot)
+    // Bevy adds this one by itself where there is a graphics card.
+    add_once(app, TransformGizmoRenderPlugin);
+    add_once(app, TransformGizmoPlugin);
+    app.add_systems(Startup, make_pivot)
         .add_systems(PostStartup, take_over)
         .configure_sets(PostUpdate, TransformGizmoSystems.run_if(is_free))
         .add_systems(
