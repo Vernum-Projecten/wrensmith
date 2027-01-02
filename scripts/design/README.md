@@ -44,7 +44,7 @@ Set `CHROME` to the path of the program when the script does not find the browse
 | `scene.html` | Draws the island of the 3D views. |
 
 A line break followed by tabs is only there for the reader. The script takes it out, so it never adds a space to a
-screen.
+screen. A space at the end of a line counts.
 
 A new board needs its file, a place in `canvas.json` (with `V2` behind its name) and the `picture` line when its
 picture belongs in `docs/design/`.

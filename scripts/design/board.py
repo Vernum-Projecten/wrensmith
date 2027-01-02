@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -30,6 +31,7 @@ ICON = (
     '<svg aria-hidden="true" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="{color}"'
     ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex: none">{drawing}</svg>'
 )
+RUNTIME = '<script src="./support.js"></script>\n'
 VOID = {"img", "input", "meta", "link", "path", "circle", "rect", "br", "ellipse"}
 
 
@@ -65,7 +67,7 @@ def whole(name, icon, used=None):
     ).groups()
     page = (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-        f'<title>{title}</title>\n<script src="./support.js"></script>\n</head>\n<body>\n{fill(body)}</body>\n</html>\n'
+        f'<title>{title}</title>\n{RUNTIME}</head>\n<body>\n{fill(body)}</body>\n</html>\n'
     )
     return page, picture
 
@@ -88,7 +90,7 @@ def still(page):
             return colour[key[-2:]][key[:-2] not in on]
         return ""
 
-    page = re.sub(r"<script.*?</script>", "", page, flags=re.S)
+    page = page.replace(RUNTIME, "").partition("</x-dc>")[0] + "</body>\n</html>\n"
     page = re.sub(
         r'<sc-if value="\{\{ (\w+)On \}\}"[^>]*>(.*?)</sc-if>',
         lambda m: m[2] if m[1] in on else "",
@@ -152,17 +154,26 @@ def there(name):
     return f"{name}.dc.html" if name == "Logo" else f"{name}V2.dc.html"
 
 
+def doubles(things):
+    return {thing for thing, times in Counter(things).items() if times > 1}
+
+
 class Tags(html.parser.HTMLParser):
     def __init__(self):
         super().__init__()
         self.open, self.wrong = [], False
+        self.ids, self.twice = [], set()
 
     def handle_starttag(self, tag, attrs):
+        self.handle_startendtag(tag, attrs)
         if tag not in VOID:
             self.open.append(tag)
 
     def handle_startendtag(self, tag, attrs):
-        pass
+        attrs = dict(attrs)
+        self.ids += [attrs["id"]] if "id" in attrs else []
+        styles = [line.partition(":")[0].strip() for line in attrs.get("style", "").split(";") if line.strip()]
+        self.twice |= doubles(styles)
 
     def handle_endtag(self, tag):
         if tag not in VOID and (not self.open or self.open.pop() != tag):
@@ -178,6 +189,8 @@ def check(names, icon):
         tags.feed(page)
         if tags.open or tags.wrong:
             wrong.append(f"{name}: a tag is not closed")
+        wrong += [f"{name}: the id {one} stands there twice" for one in sorted(doubles(tags.ids))]
+        wrong += [f"{name}: one style has {style} twice" for style in sorted(tags.twice)]
         for link in set(re.findall(r'href="(\w+)\.dc\.html"', page)) - set(names):
             wrong.append(f"{name}: links to {link}, which is no board")
         for file in set(re.findall(r"pictures/([\w.-]+)", page)):

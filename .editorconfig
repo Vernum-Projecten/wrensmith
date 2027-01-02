@@ -16,3 +16,4 @@ indent_size = 4
 
 [scripts/design/{boards,parts}/*.html]
 indent_style = tab
+trim_trailing_whitespace = false
