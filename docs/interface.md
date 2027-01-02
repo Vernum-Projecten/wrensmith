@@ -728,7 +728,9 @@ from it. When the name has no letter and no digit, a field for the name of the f
 stand there, with a tooltip.
 
 - The list has the project that you opened last on top, and it is chosen, so Enter opens it. The
-  search field has the focus. A project that is open says so, or shows how far its build is.
+  search field has the focus. A project that is open says so, or shows how far its build is. The search looks at
+  the name and the folder, here and in the menu of the projects. Most projects are in `WrensmithProjects`, so that
+  name finds nothing by itself.
 - A missing project stays in the list and says whether its folder is gone or its disk is not
   connected. "…" has "Remove from the list", which touches no file of the project.
 - File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The Dock and the jump

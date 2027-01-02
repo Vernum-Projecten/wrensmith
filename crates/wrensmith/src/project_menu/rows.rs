@@ -102,10 +102,7 @@ impl Rows {
     }
 
     fn filter(&mut self) {
-        let fits = |row: &Row| {
-            row.name.to_lowercase().contains(&self.query)
-                || row.place.to_lowercase().contains(&self.query)
-        };
+        let fits = |row: &Row| words::finds(&self.query, &row.name, &row.place);
         self.shown = self.all.each_ref().map(|rows| {
             let rows = rows.iter().enumerate();
             rows.filter(|(_, row)| fits(row))
