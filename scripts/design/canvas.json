@@ -2114,6 +2114,36 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "CameraThroughV2.dc.html": {
+   "x": 33600,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.21 Look through a camera of the scene",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CameraStatesV2.dc.html": {
+   "x": 35280,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.22 What a camera sees, and looking through it, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CameraPlaceV2.dc.html": {
+   "x": 36960,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.23 Put a camera where you look, and the one that the game starts with",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2326,7 +2356,10 @@
   "CircleStatesV2.dc.html",
   "AddSmallV2.dc.html",
   "FolderReplacedStatesV2.dc.html",
-  "SceneDeleteStatesV2.dc.html"
+  "SceneDeleteStatesV2.dc.html",
+  "CameraThroughV2.dc.html",
+  "CameraStatesV2.dc.html",
+  "CameraPlaceV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2350,7 +2383,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 33520,
+   "maxW": 38560,
    "page": "updated"
   },
   "t3u": {

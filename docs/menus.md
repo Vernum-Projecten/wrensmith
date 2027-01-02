@@ -74,6 +74,7 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
+| Put this camera where I look. For a light it says "Put this light where I look". It is grey for other things | | SCN-60 | 1 |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
@@ -131,6 +132,8 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
 | Lit, Unlit, Wireframe | | SCN-14 | 1 |
 | Grid, Lights, Cameras, Collision shapes | | SCN-14 | 1 |
+| What the camera sees: the small picture while a camera is chosen. On at first | | SCN-50 | 1 |
+| Look through this camera, Back to my view | | SCN-60 | 1 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
 | Second view of the scene | | DSK-12 | Later |

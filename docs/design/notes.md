@@ -90,8 +90,8 @@ line when it has the focus. With strong contrast every field has an edge of more
 - **Four sides:** the chain button joins or splits them. Splitting gives all four the same value.
 - **Groups:** a group such as "Picture quality" shows several components of Bevy as one. A
   search for the name in Bevy finds it too.
-- **What the camera sees** draws the scene a second time. It is off by default on a slow
-  computer, and its cost is measured first.
+- **What the camera sees** draws the scene a second time, so its cost is measured first. It is on, and the menu
+  "Show" switches it off.
 
 ## Git
 

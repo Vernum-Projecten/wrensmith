@@ -206,6 +206,16 @@ A camera is selected, with its own values and a small picture of what it sees. R
 
 ![A camera screen: a camera is selected, with its own values and a small picture of what it sees](camera.jpg)
 
+"Look through this camera" fills the view with what that camera sees, in a blue frame. Moving the view then moves the camera, and each move is one step to undo. "Back to my view" ends it and brings back the view from before. The small picture is away for that time. Requirements: SCN-60.
+
+![Looking through a camera screen: the view shows what Game camera sees, in a blue frame, with a line that says so and the button Back to my view](camera-through.jpg)
+
+![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
+
+"Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
+
+![Putting a camera or a light where you look, from the right-click menu, Edit and the palette, and the flag in the tree: for one camera, for two with the same Order and when none is on](camera-place.jpg)
+
 ### Settings of the scene
 
 Background, light from everywhere, sound, time and values of the game that belong to the whole scene. Requirements: SCN-51.

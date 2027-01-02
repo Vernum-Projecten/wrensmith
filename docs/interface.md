@@ -307,6 +307,10 @@ same.
   zero, for as long as a button is down.
 - The camera belongs to the view. Moving it never changes the scene and is no step of undo. Each open
   scene keeps its own, so a change of tabs comes back to the same picture.
+- "Look through this camera" is the one exception: until "Back to my view", moving the view moves that camera of the
+  scene, and each move is one step to undo. A blue frame and a line over the bottom say so for the whole time. A locked
+  camera can be looked through and stays where it is. In a low view the line has only the name and the button. Planned
+  for 0.3.0.
 - Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
 - Several things turn and scale around their middle. What is inside another selected thing moves
   with that one. "Local" takes the axes of the thing that was selected last.
