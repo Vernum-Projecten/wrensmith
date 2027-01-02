@@ -8,6 +8,7 @@
 
 mod area;
 mod colours;
+mod ground;
 mod hand;
 mod handles;
 mod outside;
@@ -24,6 +25,7 @@ use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 
 #[cfg(test)]
 pub(crate) use colours::{darker, lighter};
+pub(crate) use ground::places_below;
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
 pub(crate) use preview::{end_drag, news, note_press};

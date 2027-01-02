@@ -3,7 +3,8 @@
 
 # 0032: Names, folders and formats that are fixed from the first release
 
-Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31.
+Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31, and point 6 from
+2027-01-01.
 
 ## Context
 
@@ -69,7 +70,10 @@ file stays, and the app can list the files whose project is gone.
 5. **What the engine does not understand stays in the file.** A value of an unknown type is
    shown as unknown, and saving writes it back unchanged. Types become unknown when the game
    does not compile, an add-on is gone or a type got a new name.
-6. A scene has a place for old names with their new names, so a renamed type can be repaired.
+6. A type that got a new name is repaired in the scenes themselves
+   ([#467](https://github.com/Vernum-Projecten/wrensmith/issues/467)): the person says what the unknown part is called
+   now, and every scene with the old name gets the new one. A scene has no list of old names, because a `.bsn` file is
+   Bevy's own format, and the game would still lack the part.
 7. Bevy's own `.meta` files are allowed beside assets, because the game reads them itself.
    They hold how an asset is loaded and processed. Processed assets are a cache, and Git
    ignores them.
@@ -108,8 +112,8 @@ file stays, and the app can list the files whose project is gone.
 ## Consequences
 
 - Each point gets a test before the first release. Issues carry the work.
-- Points 5 and 6 depend on how the scene library reads files. If it drops unknown values, we
-  keep them ourselves.
+- Point 5 holds because `wrensmith_bsn` keeps the text of everything in a file, and an edit changes only its own
+  piece. Bevy's own reader of worlds refuses a whole file for one unknown type.
 
 ## Sources
 

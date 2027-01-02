@@ -40,9 +40,8 @@ use crate::{menus, moments, tools};
 use job::{Files, Round};
 use seen::Follows;
 use trouble::{Found, Reading, Sorted, Trouble};
-use values::Values;
 
-pub(crate) use values::{Edit, Name, NewKeys};
+pub(crate) use values::{Edit, Name, NewKeys, Values};
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {

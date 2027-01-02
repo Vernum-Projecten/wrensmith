@@ -164,6 +164,19 @@ impl File {
         file.is_ok_and(|file| file.absolute().is_file())
     }
 
+    pub(super) const fn is_model(&self) -> bool {
+        matches!(self.kind, Kind::Model)
+    }
+
+    pub(super) fn is_at(&self, path: &str) -> bool {
+        self.path == path
+    }
+
+    /// Writes the value for one thing in this file, such as a mesh.
+    pub(super) fn with(&self, label: &str) -> SceneText {
+        format!("\"{}{label}\"", self.path).into()
+    }
+
     /// Returns the path, which also tells two files with one name apart.
     pub(super) fn label(&self) -> SharedString {
         Foreign::<String>::from(self.path.as_str())

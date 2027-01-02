@@ -44,7 +44,9 @@ use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
-use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize};
+use wrensmith_link::message::{
+    Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize, WhyUnseen,
+};
 use wrensmith_project::look::Game;
 use wrensmith_project::scenes::HiddenOrLocked;
 use wrensmith_project::trust::TrustedProject;
@@ -68,7 +70,7 @@ pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
-pub(crate) use viewing::{Tools, steps_of};
+pub(crate) use viewing::{Looks, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
@@ -99,6 +101,10 @@ pub(crate) struct Engine {
     kept_apart: BTreeMap<PathInProject, HiddenOrLocked>,
     unsaved_apart: Unsaved,
     row: order::Row,
+    /// Why nobody can see the thing that was selected last, as the engine said it last.
+    unseen: Option<(PathInProject, ThingNumber, WhyUnseen)>,
+    /// How often something new came from the scenes in a scene.
+    other_scenes_read: u64,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -166,7 +172,7 @@ impl Engine {
             has_focus: false,
             view: None,
             in_view: None,
-            viewing: Viewing::new(preferences::current(cx).snap),
+            viewing: Viewing::new(&preferences::current(cx)),
             changes_asked: 0,
             selected: BTreeMap::new(),
             own_selects: BTreeMap::new(),
@@ -174,6 +180,8 @@ impl Engine {
             kept_apart: BTreeMap::new(),
             unsaved_apart: Unsaved::new(),
             row: order::Row::default(),
+            unseen: None,
+            other_scenes_read: 0,
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),
@@ -195,7 +203,7 @@ impl Engine {
                     this.follow_apart(cx);
                     cx.notify();
                 }),
-                cx.observe_global::<Preferences>(Self::use_snap),
+                cx.observe_global::<Preferences>(Self::use_preferences),
             ],
             scenes,
         }

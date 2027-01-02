@@ -190,6 +190,64 @@ pub(super) fn read_snap(item: &Item) -> Result<Snap, ValueProblem> {
     })
 }
 
+/// What the 3D view shows to help with the work. None of it is in the scene.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(clippy::exhaustive_structs, reason = "the app makes changed ones")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is on or off by itself"
+)]
+pub struct Show {
+    /// The grid on the ground.
+    pub grid: bool,
+    /// The marks of the lights.
+    pub lights: bool,
+    /// The marks of the cameras.
+    pub cameras: bool,
+    /// The marks of things without anything to show.
+    pub empty: bool,
+}
+
+impl Default for Show {
+    fn default() -> Self {
+        Self {
+            grid: true,
+            lights: true,
+            cameras: true,
+            empty: true,
+        }
+    }
+}
+
+impl Show {
+    pub(super) fn write(self) -> Value {
+        let mut table = InlineTable::new();
+        for (name, is_on) in [
+            ("grid", self.grid),
+            ("lights", self.lights),
+            ("cameras", self.cameras),
+            ("empty", self.empty),
+        ] {
+            table.insert(name, is_on.into());
+        }
+        table.into()
+    }
+}
+
+/// Reads what is there. A part that is missing or wrong shows.
+pub(super) fn read_show(item: &Item) -> Result<Show, ValueProblem> {
+    let table = item
+        .as_table_like()
+        .ok_or(ValueProblem::WrongKind(Kind::Table))?;
+    let is_on = |name| table.get(name).and_then(Item::as_bool).unwrap_or(true);
+    Ok(Show {
+        grid: is_on("grid"),
+        lights: is_on("lights"),
+        cameras: is_on("cameras"),
+        empty: is_on("empty"),
+    })
+}
+
 pub(super) fn read_theme(item: &Item) -> Result<Theme, ValueProblem> {
     match read_text(item)? {
         "system" => Ok(Theme::System),

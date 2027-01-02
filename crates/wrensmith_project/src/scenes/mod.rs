@@ -126,7 +126,9 @@ pub fn is_scene(file: &Path) -> bool {
         .is_some_and(|ending| ending.eq_ignore_ascii_case(ENDING))
 }
 
-fn is_model(file: &Path) -> bool {
+/// Whether a file has the name of a model that Bevy reads.
+#[must_use]
+pub fn is_model(file: &Path) -> bool {
     let ending = file.extension();
     ending.is_some_and(|ending| MODELS.iter().any(|it| ending == *it))
 }

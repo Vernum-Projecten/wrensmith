@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
-use bevy::asset::AssetApp as _;
 use bevy::asset::io::{AssetReader as _, AssetReaderError, Reader as _};
+use bevy::asset::{AssetApp as _, AssetServer};
 use bevy::camera::{Camera, Camera2d, Camera3d, Projection};
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
@@ -116,6 +116,34 @@ fn an_open_scene_tells_its_problems_again() {
     app.world_mut().resource_mut::<Problems>().forget_waiting();
     show(&mut app, &file, text);
     assert_eq!(problems(&app), told);
+}
+
+#[test]
+fn a_missing_file_is_no_problem_any_more_when_nothing_uses_it() {
+    let mut app = app();
+    let server = app.world().resource::<AssetServer>().clone();
+    let [one, two] = ["one.png", "two.png"].map(|file| server.load::<Image>(file));
+    let start = Instant::now();
+    let until = |app: &mut App, count: usize| {
+        while problems(app).len() < count {
+            assert!(start.elapsed() < LONG, "{:?}", problems(app));
+            app.update();
+            thread::yield_now();
+        }
+    };
+    until(&mut app, 2);
+    app.world_mut().resource_mut::<Problems>().forget_waiting();
+    drop(one);
+    until(&mut app, 2);
+    let told = app.world().resource::<Problems>().waiting();
+    let told: Vec<_> = told.cloned().collect();
+    assert!(matches!(told[0], Event::ProblemGone { .. }), "{told:?}");
+    let still = Some(path("assets/two.png"));
+    assert!(
+        matches!(&told[1], Event::Problem { file, .. } if *file == still),
+        "{told:?}"
+    );
+    drop(two);
 }
 
 /// The deepest scene is also made and closed, on a stack as small as the one that Windows gives

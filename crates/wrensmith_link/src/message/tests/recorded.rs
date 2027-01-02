@@ -365,6 +365,13 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         sample(
+            "other_scenes_read",
+            Kind::Event,
+            &Event::OtherScenesRead {
+                scene: path("assets/village.bsn"),
+            },
+        ),
+        sample(
             "preparing",
             Kind::Event,
             &Event::Preparing { goes_on: true },

@@ -19,6 +19,7 @@ mod saving;
 pub(crate) mod tools;
 mod tree;
 mod unsaved;
+mod unseen;
 
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};

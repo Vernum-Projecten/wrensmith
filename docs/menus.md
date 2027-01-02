@@ -77,6 +77,7 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
+| Put on the ground | `End` in the 3D view. The menu bar of macOS has it without its key | SCN-7 | 1, in the app |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 
@@ -129,8 +130,9 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
-| Lit, Unlit, Wireframe | | SCN-14 | 1 |
-| Grid, Lights, Cameras, Collision shapes | | SCN-14 | 1 |
+| Lit, Unlit, Wireframe | | SCN-14 | 1, in the app |
+| Grid, Lights, Cameras, Empty things | | SCN-14 | 1, in the app |
+| Collision shapes | | SCN-14, SCN-24 | 2 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
 | Second view of the scene | | DSK-12 | Later |
@@ -300,6 +302,7 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
+| `SceneView && !Input` | `end` | Puts each selected thing on what is below it |
 | `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
 | `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
@@ -336,8 +339,8 @@ opens it at the chosen row with `Shift+F10` too.
 | A scene in the list | Open, Rename, Duplicate, Delete, Show the file |
 | The bar with the places | Show names |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
-| The empty scene | Paste, Add, Play from here, Reset the view |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Focus on the selection, Put on the ground, Hide or show, Lock or unlock, Rename, Delete. In the app. Group, Add a component, Ask about this and Open its code are planned |
+| A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |

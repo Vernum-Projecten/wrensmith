@@ -17,8 +17,10 @@ use wrensmith_link::message::{
     ThingHolder, ThingNumber, ThingPlace,
 };
 
+use super::add::Add;
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
+use super::tools::{FocusOnSelection, PutOnTheGround};
 use super::{hidden, reasons, view};
 use crate::engine::{Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
@@ -94,6 +96,38 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Delete,
         DeleteFromMenu,
     );
+}
+
+/// Returns the groups in the menu of a right click on a thing, in the tree and in the 3D view.
+pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
+    vec![
+        vec![
+            (Text::new("menu.edit.cut"), Box::new(Cut)),
+            (Text::new("menu.edit.copy"), Box::new(Copy)),
+            (Text::new("menu.edit.paste"), Box::new(Paste)),
+            (Text::new("things.duplicate"), Box::new(Duplicate)),
+        ],
+        vec![
+            (Text::new("tools.focus"), Box::new(FocusOnSelection)),
+            (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
+        ],
+        vec![
+            (Text::new("things.hide_or_show"), Box::new(HideOrShow)),
+            (Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock)),
+        ],
+        vec![
+            (Text::new("things.rename"), Box::new(Rename)),
+            (Text::new("things.delete"), Box::new(Delete)),
+        ],
+    ]
+}
+
+/// Returns the same for a place without a thing.
+pub(crate) fn on_nothing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
+    vec![vec![
+        (Text::new("menu.edit.paste"), Box::new(Paste)),
+        (Text::new("add.command"), Box::new(Add)),
+    ]]
 }
 
 /// Says why one of the commands can do nothing now.

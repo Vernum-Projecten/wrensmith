@@ -295,7 +295,17 @@ too.
 
 Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
-take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line, and the two buttons for the look stand below it.
+
+`End` puts the selection on the ground, and the Edit menu and the right-click menu have it too. Each thing falls by
+itself, the lowest one first, until it stands on what is below it. What is in one group stays together. Without
+anything below, it comes to stand at the height 0. A thing that stands partly in the ground goes up, and one that is
+wholly below everything goes up to the height 0.
+
+At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
+colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show" has
+the grid and the marks of lights, cameras and empty things. What you hide there stays hidden at the next start of the app,
+and the look begins with "Lit". Nothing of it is in the scene. A flat scene has only "Show". The View menu has all of it.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
@@ -318,9 +328,11 @@ same.
 | `Control` while you drag a handle, `Command` on a Mac | Goes in steps, or freely while Snap is on |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
-| Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
+| `Alt` and drag with the right button | Comes nearer to what was under the pointer, to the right or up, and goes away again to the left or down |
+| Middle button, also with `Alt` | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
-| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
+| Click with the right button | Selects what is under the pointer, unless it is selected already, and opens the menu of the tree |
+| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and the switch "Invert up and down in the 3D view" in the editor settings changes the direction |
 | `Escape` | Takes a box or the drag of a handle back |
 
 - Each selected thing has an orange line with a dark edge around it, also where something stands
@@ -329,6 +341,9 @@ same.
   A light, a camera, and a thing without a body have a mark of the same size at every distance. A
   click on the mark selects the thing. Each of the three kinds of marks can be turned off.
   A thing whose model or picture is still read has no mark, and gets one when the file fails.
+- The keys for flying are where an American keyboard has them: `W`, `A`, `S` and `D` on a German keyboard, and `Z`, `Q`, `S`
+  and `D` on a French or Belgian one. On Dvorak, Colemak and BÉPO they stay with their letters, because GPUI 0.3.0 does
+  not say where a key is.
 - A hidden thing cannot be selected in the view.
 - A drag goes on when the pointer leaves the view. The app sends the places outside too, also below
   zero, for as long as a button is down.
@@ -553,9 +568,16 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
   The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
-- **"You cannot see this, because Creatures is hidden."** Such a line stands at the bottom of the inspector when
-  a chosen thing cannot be seen and the app knows why, so no value moves when it comes or goes. Its button repairs
-  the reason, as one step to undo. Without a reason there is no line. Planned for 0.2.0.
+- **"You cannot see this, because Creatures is hidden."** Such a line comes over the bottom of the inspector, where it moves no value, when
+  a chosen thing cannot be seen and the app knows why: it or something around it is hidden, its size is zero, a file
+  is missing or broken, it has no shape or no material, or it is outside of the view or too far away. Its button
+  repairs the reason, as one step to undo, or brings the camera there. For a file it opens the list of problems, and "Choose another file…" puts another
+  model of the project in place of one that is missing or broken.
+  While Move, Turn or Scale is chosen, the line also says when a thing cannot be moved, because it or something around it
+  has no Transform, and gives it one.
+  For a thing that the eye in the tree hides it says "This is hidden here. Players still see it.", and "Show it" turns
+  the eye on again.
+  Without a reason there is no line, and none comes while the camera moves.
 - **A line about the scene lies over the bottom of the picture,** such as "island.bsn is not on the disk any more" with
   "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0.
 - **The button Play** says in its tip which scene it starts, such as "Play from title_menu, the first scene".

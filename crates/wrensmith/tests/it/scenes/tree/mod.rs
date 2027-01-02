@@ -588,6 +588,8 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
         "Copy",
         "Paste",
         "Duplicate",
+        "Focus on the selection",
+        "Put on the ground",
         "Hide or show",
         "Lock or unlock",
         "Rename",
@@ -607,7 +609,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..7 {
+    for _ in 0..9 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);

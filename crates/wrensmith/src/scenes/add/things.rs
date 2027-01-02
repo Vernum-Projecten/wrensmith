@@ -157,14 +157,9 @@ impl Thing {
             }
             Self::Camera => CAMERA.to_owned(),
             shape => {
-                let file = shapes::FILE_IN_ASSETS;
                 // The file has them in the order of the list.
                 let number = Self::ALL.iter().take_while(|it| **it != shape).count();
-                format!(
-                    "bevy_mesh::components::Mesh3d(\"{file}#Mesh{number}/Primitive0\") \
-                     bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
-                     (\"{file}#Material0/std\")"
-                )
+                format!("{} {}", mesh(number), material())
             }
         };
         // Without one, a light shines along the ground.
@@ -182,6 +177,25 @@ impl Thing {
         let place = on.written(self.height(), turn);
         format!("#{self:?} {what} {place}").into()
     }
+}
+
+fn mesh(number: usize) -> String {
+    let file = shapes::FILE_IN_ASSETS;
+    format!("bevy_mesh::components::Mesh3d(\"{file}#Mesh{number}/Primitive0\")")
+}
+
+/// Writes the shape of a cube, which is the first one in the file.
+pub(in crate::scenes) fn cube() -> String {
+    mesh(0)
+}
+
+/// Writes the material that all our shapes have at first.
+pub(in crate::scenes) fn material() -> String {
+    let file = shapes::FILE_IN_ASSETS;
+    format!(
+        "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
+         (\"{file}#Material0/std\")"
+    )
 }
 
 /// Whether a thing of a scene with these parts is a camera.

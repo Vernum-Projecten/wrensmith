@@ -97,6 +97,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw("inspector-changed", to)?;
     drop(scene);
     colour(to)?;
+    unseen(to)?;
     others(to)
 }
 
@@ -204,6 +205,69 @@ fn troubles(scene: &mut Scene, file: &Path, to: &Path) -> Made {
     })??;
     scene.wait_for("unsaved-question")?;
     scene.draw("inspector-question", to)
+}
+
+/// Each reason why nobody can see a chosen thing. Another program writes them into the file, one after the other.
+fn unseen(to: &Path) -> Made {
+    const MESH: &str = "bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh0/Primitive0\")";
+    const MATERIAL: &str = "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"models/shapes.gltf#Material0/std\")";
+    const HIDDEN: &str = "bevy_camera::visibility::Visibility::Hidden";
+    let text = |group: &str, mesh: &str, material: &str, place: &str| {
+        let transform = "bevy_transform::components::transform::Transform";
+        format!(
+            "#Camera bevy_camera::components::Camera3d {transform} {{ translation: glam::Vec3 {{ z: 5.0 }} }}\n\
+             --\n#Creatures {transform} {group}\nbevy_ecs::hierarchy::Children [\n    \
+             #Kestrel {mesh} {material} {transform} {{ {place} }}\n]\n"
+        )
+    };
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", &text("", MESH, MATERIAL, ""))],
+    )?;
+    let assets = folder.join("assets");
+    wrensmith_project::shapes::bring(&ProjectRoot::open(&folder)?, &assets)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    let gone = MESH.replace("shapes", "kestrel");
+    for (name, file) in [
+        (
+            "hidden",
+            text("", MESH, &format!("{MATERIAL} {HIDDEN}"), ""),
+        ),
+        ("inside", text(HIDDEN, MESH, MATERIAL, "")),
+        (
+            "size",
+            text(
+                "",
+                MESH,
+                MATERIAL,
+                "scale: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 }",
+            ),
+        ),
+        ("file", text("", &gone, MATERIAL, "")),
+        ("mesh", text("", "", MATERIAL, "")),
+        ("material", text("", MESH, "", "")),
+        (
+            "view",
+            text("", MESH, MATERIAL, "translation: glam::Vec3 { x: 90.0 }"),
+        ),
+        (
+            "far",
+            text("", MESH, MATERIAL, "translation: glam::Vec3 { z: -9000.0 }"),
+        ),
+    ] {
+        desk::write(&assets.join("island.bsn"), &file)?;
+        // Nothing else on the screen says that the new file is there.
+        scene.settle()?;
+        scene.wait_for("unseen")?;
+        scene.draw(&format!("unseen-{name}"), to)?;
+    }
+    Ok(())
 }
 
 /// Several things, then no engine, and a language from right to left.

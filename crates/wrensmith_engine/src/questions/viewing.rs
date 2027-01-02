@@ -356,12 +356,12 @@ pub(super) fn selection(world: &World, question: &ReadSelection) -> Result<Selec
     Ok(world.resource::<Selected>().message(&question.scene))
 }
 
-/// Finds the things that move together, and what happens to them in the world.
-pub(super) fn work_out(
-    world: &mut World,
+/// Finds the things that move together.
+pub(super) fn group_of(
+    world: &World,
     scene: &PathInProject,
-    (things, by, space): (&[ThingNumber], ThingMove, HandleSpace),
-) -> Result<(Group, Shift), Refusal> {
+    things: &[ThingNumber],
+) -> Result<Group, Refusal> {
     let document = scene::document_of(world, scene)?;
     let things = numbered(things);
     if things.is_empty() || things.iter().any(|thing| document.thing(*thing).is_none()) {
@@ -371,8 +371,16 @@ pub(super) fn work_out(
         return Err(Refusal::NotInView);
     }
     // Something without a place cannot move, such as a thing that only holds settings.
-    let group = Group::of(world, &things, &Aside::new());
-    let group = group.ok_or(Refusal::NoSuchThing)?;
+    Group::of(world, &things, &Aside::new()).ok_or(Refusal::NoSuchThing)
+}
+
+/// Finds the same things, and what happens to all of them in the world.
+pub(super) fn work_out(
+    world: &World,
+    scene: &PathInProject,
+    (things, by, space): (&[ThingNumber], ThingMove, HandleSpace),
+) -> Result<(Group, Shift), Refusal> {
+    let group = group_of(world, scene, things)?;
     let space = match space {
         HandleSpace::World => Quat::IDENTITY,
         HandleSpace::Local => group.turn,

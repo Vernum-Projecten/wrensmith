@@ -109,6 +109,15 @@ pub(super) fn make_again(world: &mut World, things: &[ThingId]) {
     });
 }
 
+/// Tells anew what is not in the view.
+pub(super) fn tell_again(world: &mut World) {
+    world.resource_scope(|world, copy: Mut<SceneCopy>| {
+        if let Some(now) = &copy.now {
+            shown::tell_again(world, &now.path, &now.document);
+        }
+    });
+}
+
 /// Takes a piece of a scene, and shows it when it is the last one. After a piece that is missing, the app has to
 /// begin anew.
 pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Refusal> {

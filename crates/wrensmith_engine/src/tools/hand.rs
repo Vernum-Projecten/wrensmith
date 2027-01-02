@@ -6,7 +6,7 @@
 //! - Left: a click selects, and a drag draws a box around more. On a handle it moves what is
 //!   selected, and with Shift a copy of it. With Alt it turns the camera.
 //! - Middle: the camera slides. In a flat scene the right button does that too.
-//! - Right: the camera looks around, and flies with W, A, S, D, Q and E.
+//! - Right: the camera looks around, and flies with W, A, S, D, Q and E. With Alt it comes nearer.
 //! - The wheel comes nearer, slides with Shift, and sets the speed of a flight.
 
 use bevy::app::{App, PreUpdate};
@@ -53,6 +53,8 @@ pub(super) enum Hand {
     Around(Vec2, Vec2),
     /// It drags the camera with a button.
     Drags(MouseButton),
+    /// The camera comes nearer to a place in the scene with each step to the right or up. The pointer is here now.
+    Nears(Vec3, Vec2),
     /// The camera flies.
     Flies,
     /// It holds a handle, and is here now. Bevy does the rest.
@@ -79,7 +81,7 @@ fn end(world: &mut World, hand: Hand) {
         Hand::Flies => world.resource_mut::<Flight>().0 = false,
         Hand::Handles(_) => handles::end(world),
         Hand::Idle => return,
-        Hand::Pressed(_) | Hand::Around(..) => {}
+        Hand::Pressed(_) | Hand::Around(..) | Hand::Nears(..) => {}
     }
     world.insert_resource(Hand::Idle);
     world.resource_mut::<Redraw>().ask();
@@ -186,6 +188,7 @@ fn press(world: &mut World, button: MouseButton, at: Vec2) {
         }
         (MouseButton::Left, None) if handles::is_at_handle(world) => Hand::Handles(at),
         (MouseButton::Left, None) => Hand::Pressed(at),
+        (MouseButton::Right, None) if has_key(world, ALT) => Hand::Nears(place_at(world, at), at),
         (MouseButton::Right, None) => {
             world.resource_mut::<Journey>().stop();
             with_camera(world, |mut camera| camera.leave_side());
@@ -202,6 +205,11 @@ fn moves(world: &mut World, to: Vec2) {
         Hand::Pressed(from) if from.distance(to) > DRAG => Hand::Around(from, to),
         Hand::Around(from, _) => Hand::Around(from, to),
         Hand::Handles(_) => Hand::Handles(to),
+        Hand::Nears(place, from) => {
+            let way = (to.x - from.x) + (from.y - to.y);
+            zoom(world, place, ops::powf(LINE, way / LINE_IN_PIXELS));
+            Hand::Nears(place, to)
+        }
         _ => return,
     };
     world.insert_resource(hand);
@@ -224,7 +232,8 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
             select::select_between(world, (from, at), how);
         }
         (Hand::Drags(held), _) if held == button => {}
-        (Hand::Flies, MouseButton::Right) | (Hand::Handles(_), MouseButton::Left) => {}
+        (Hand::Flies | Hand::Nears(..), MouseButton::Right)
+        | (Hand::Handles(_), MouseButton::Left) => {}
         _ => return,
     }
     end(world, hand);

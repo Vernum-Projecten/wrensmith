@@ -37,7 +37,7 @@ use setting::Check;
 pub use setting::{Setting, Settings};
 pub use shortcuts::{Shortcut, Shortcuts, WrongShortcut};
 pub use text::ValueText;
-pub use value::{Contrast, Language, LanguageTag, Snap, TextSize, Theme};
+pub use value::{Contrast, Language, LanguageTag, Show, Snap, TextSize, Theme};
 
 /// Light or dark, or as the system is.
 ///
@@ -136,8 +136,30 @@ pub const SNAP: Setting<Snap> = Setting::new(
     |snap| snap.write(),
 );
 
+/// What the 3D view shows beside the scene.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const SHOW: Setting<Show> = Setting::new(
+    "view.show",
+    Reach::UserOnly,
+    Show::default,
+    value::read_show,
+    |show| show.write(),
+);
+
+/// Whether the camera of the 3D view looks down when the pointer goes up while it flies, as in an aeroplane.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const UP_IS_DOWN: Setting<bool> = Setting::new(
+    "view.up_is_down",
+    Reach::UserOnly,
+    || false,
+    value::read_switch,
+    |is| (*is).into(),
+);
+
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 10] = [
+const ALL: [&dyn Check; 12] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
@@ -147,5 +169,7 @@ const ALL: [&dyn Check; 10] = [
     &GIT,
     &CARGO,
     &SNAP,
+    &SHOW,
+    &UP_IS_DOWN,
     &shortcuts::CheckShortcuts,
 ];

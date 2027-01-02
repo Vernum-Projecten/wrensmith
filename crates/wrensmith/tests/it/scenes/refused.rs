@@ -150,8 +150,9 @@ fn click_the_view(window: AnyWindowHandle, cx: &mut TestAppContext) {
 fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(90));
     click_the_view(window, cx);
-    key_down("x", window, cx);
+    // Right after the key the next engine can be there already.
     let last = starts(desk).pop().unwrap();
+    key_down("x", window, cx);
     wait_so("the end of the engine", cx, |_| !last.is_running());
 }
 

@@ -50,6 +50,9 @@ pub enum SelectHow {
     Remove,
     /// Those that are selected are not any more, and the others are.
     Switch,
+    /// The same as [`Self::Only`], and nothing when one of them is selected already, as with a click that opens a menu.
+    /// At a place in the view that is everything there, also behind something.
+    OnlyIfNew,
 }
 
 /// Asks what is selected in a scene.

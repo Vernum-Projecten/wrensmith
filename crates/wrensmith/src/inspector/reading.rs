@@ -29,6 +29,8 @@ pub(super) struct Asked {
     thing: ThingNumber,
     selected: usize,
     revision: u64,
+    /// A scene in the scene can change without the scene itself.
+    other_scenes_read: u64,
     has_engine: bool,
 }
 
@@ -56,6 +58,7 @@ impl Inspector {
             return self.show_nothing(Shows::NoScene, cx);
         };
         let has_engine = engine.has_in_view(&scene);
+        let other_scenes_read = engine.other_scenes_read();
         let selected = engine.selected(&scene);
         let Some(&thing) = selected.last() else {
             return self.show_nothing(Shows::NothingSelected, cx);
@@ -66,6 +69,7 @@ impl Inspector {
             thing,
             selected,
             revision: state.revision,
+            other_scenes_read,
             has_engine,
         };
         if self.asked.as_ref() == Some(&asks) {

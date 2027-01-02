@@ -3,6 +3,7 @@
 
 //! The window "Add": a list of what a person can put into the scene in the view. It comes where they look.
 
+mod another;
 mod files;
 mod things;
 
@@ -40,8 +41,10 @@ use crate::palette;
 use crate::pieces::{button, spoken, text};
 use crate::project::Project;
 use crate::theme::{TextSizes, scaled};
+pub(super) use another::choose_another;
 use files::{File, Shelf};
 use things::{Ground, Group, Thing};
+pub(super) use things::{cube, material};
 
 actions!(
     scene,
@@ -125,13 +128,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
         return;
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
-    // A large project takes longer than the view, so the list shows the files when they are there.
-    let game = project.read(cx).game_folder();
-    let files = cx.new(|cx| {
-        let mut shelf = Shelf::new(game, scene.clone());
-        shelf.look(cx);
-        shelf
-    });
+    let files = look_for_files(project, &scene, cx);
     let project = project.downgrade();
     window
         .spawn(cx, async move |cx| {
@@ -154,6 +151,16 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
         .detach();
 }
 
+/// Looks for the files of a game. A large project takes some time, so a list shows them when they are there.
+fn look_for_files(project: &Entity<Project>, scene: &PathInProject, cx: &mut App) -> Entity<Shelf> {
+    let game = project.read(cx).game_folder();
+    cx.new(|cx| {
+        let mut shelf = Shelf::new(game, scene.clone());
+        shelf.look(cx);
+        shelf
+    })
+}
+
 fn show(
     target: Target,
     files: Entity<Shelf>,
@@ -165,10 +172,23 @@ fn show(
     let is_flat = view.is_some_and(|view| view.is_flat);
     let list = cx.new(|cx| CommandState::new(window, cx));
     let target = Arc::new(target);
-    let before = window.focused(cx);
+    let state = list.clone();
+    in_dialog(&list, window, cx, move |window, cx| {
+        command(&state, &files, is_flat, Arc::clone(&target), window, cx)
+    });
+}
+
+/// Opens a list where a person looks, and gives the focus back when it closes.
+fn in_dialog(
+    list: &Entity<CommandState>,
+    window: &mut Window,
+    cx: &mut App,
+    build: impl Fn(&mut Window, &mut App) -> Command + 'static,
+) {
+    let (before, build) = (window.focused(cx), Rc::new(build));
     let field = list.downgrade();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let (list, files, target) = (list.clone(), files.clone(), Arc::clone(&target));
+        let build = Rc::clone(&build);
         dialog
             .close_button(false)
             .on_close(give_back(before.clone()))
@@ -176,8 +196,8 @@ fn show(
             .width(scaled(560., cx))
             .margin_top(palette::top(window, cx))
             .content(move |content, window, cx| {
-                let command = command(&list, &files, is_flat, Arc::clone(&target), window, cx);
-                content.child(div().id("add").test_support().child(command))
+                let list = build(window, cx);
+                content.child(div().id("add").test_support().child(list))
             })
     });
     // The dialog takes the focus when it is there.
@@ -186,6 +206,81 @@ fn show(
             field.focus_handle(cx).focus(window, cx);
         }
     });
+}
+
+/// Builds a list without anything in it. Below it stands what is known about the files. The two words are what it asks
+/// and what Enter does.
+fn list_of(
+    list: &Entity<CommandState>,
+    files: &Entity<Shelf>,
+    is_flat: bool,
+    [asks, enter]: [Text; 2],
+    window: &Window,
+    cx: &App,
+) -> Command {
+    let found = files.read(cx).found.as_ref().filter(|_| !is_flat);
+    let missing = found.and_then(|found| found.missing);
+    let about_files = match found {
+        _ if is_flat => None,
+        None => Some(Text::new("add.looks")),
+        Some(_) => missing.map(|missing| files::about(Some(missing))),
+    };
+    let news = files.read(cx).news.map_or_default(SharedString::from);
+    let looks_again = matches!(missing, Some(Missing::TookTooLong { .. })).then(|| files.clone());
+    // The list keeps its line below, so that line does not keep the list.
+    let field = list.downgrade();
+    // What is said below the list needs room too, also with large text in a small window.
+    let said = scaled(if missing.is_some() { 90. } else { 0. }, cx);
+    let height = (palette::height(window, cx) - said).max(scaled(40., cx));
+    Command::new(list)
+        .large()
+        .bordered(false)
+        .rounded(cx.theme().radius_lg)
+        .highlight_matches(true)
+        .placeholder(asks)
+        .aria_label(asks)
+        .max_h(height)
+        .footer(move |_, _, cx| {
+            let words = [Text::new("add.arrows"), enter];
+            h_flex()
+                .flex_wrap()
+                .gap_x_4()
+                .gap_y_2()
+                .px_4()
+                .py_2()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .text_small()
+                .text_color(cx.theme().muted_foreground)
+                .children(words.map(SharedString::from))
+                .children(about_files.map(|words| text("about-files", words)))
+                .children(
+                    looks_again
+                        .clone()
+                        .map(|files| look_again(files, &field, cx)),
+                )
+                .child(spoken("files-news", news.clone()))
+        })
+}
+
+fn items(files: &[File]) -> impl Iterator<Item = CommandItem> {
+    files.iter().map(|file| {
+        CommandItem::new()
+            .label(file.label())
+            .icon(file.icon())
+            .keywords([SharedString::from(Text::new("add.from_project"))])
+    })
+}
+
+/// What a list says while nothing in it fits.
+fn nothing(words: Text) -> impl Fn(&CommandState, &mut Window, &mut App) -> Div {
+    move |_, _, _| {
+        v_flex()
+            .items_center()
+            .p_6()
+            .text_normal()
+            .child(LiveRegion::new("nothing", words))
+    }
 }
 
 /// Builds the list with a heading for each group. GPUI Kit searches in it, also by the name of a group.
@@ -213,38 +308,18 @@ fn command(
     });
     let found = files.read(cx).found.as_ref().filter(|_| !is_flat);
     let from_project = found.map(|found| {
-        let items = found.all.iter().map(|file| {
-            CommandItem::new()
-                .label(file.label())
-                .icon(file.icon())
-                .keywords([SharedString::from(Text::new("add.from_project"))])
-        });
         CommandGroup::new()
             .label(Text::new("add.from_project"))
-            .items(items)
+            .items(items(&found.all))
     });
-    let missing = found.and_then(|found| found.missing);
-    let about_files = match found {
-        _ if is_flat => None,
-        None => Some(Text::new("add.looks")),
-        Some(_) => missing.map(|missing| files::about(Some(missing))),
-    };
-    let news = files.read(cx).news.map_or_default(SharedString::from);
-    let looks_again = matches!(missing, Some(Missing::TookTooLong { .. })).then(|| files.clone());
-    // The list keeps its line below, so that line does not keep the list.
-    let field = list.downgrade();
-    // What is said below the list needs room too, also with large text in a small window.
-    let said = scaled(if missing.is_some() { 90. } else { 0. }, cx);
-    let height = (palette::height(window, cx) - said).max(scaled(40., cx));
     let files = files.clone();
-    let command = Command::new(list)
-        .large()
-        .bordered(false)
-        .rounded(cx.theme().radius_lg)
-        .highlight_matches(true)
-        .placeholder(Text::new("add.placeholder"))
-        .aria_label(Text::new("add.placeholder"))
-        .max_h(height)
+    let nothing_here = if is_flat {
+        Text::new("add.only_with_depth")
+    } else {
+        Text::new("add.nothing")
+    };
+    let words = [Text::new("add.placeholder"), Text::new("add.enter")];
+    let command = list_of(list, &files, is_flat, words, window, cx)
         .on_confirm(move |index, window, cx| {
             let chosen = match Group::ALL.get(index.section) {
                 Some(group) => of(*group).nth(index.row).map(Chosen::Thing),
@@ -259,39 +334,7 @@ fn command(
                 add(chosen, &target, cx);
             }
         })
-        .empty(move |_, _, _| {
-            let words = if is_flat {
-                Text::new("add.only_with_depth")
-            } else {
-                Text::new("add.nothing")
-            };
-            v_flex()
-                .items_center()
-                .p_6()
-                .text_normal()
-                .child(LiveRegion::new("nothing", words))
-        })
-        .footer(move |_, _, cx| {
-            let words = [Text::new("add.arrows"), Text::new("add.enter")];
-            h_flex()
-                .flex_wrap()
-                .gap_x_4()
-                .gap_y_2()
-                .px_4()
-                .py_2()
-                .border_t_1()
-                .border_color(cx.theme().border)
-                .text_small()
-                .text_color(cx.theme().muted_foreground)
-                .children(words.map(SharedString::from))
-                .children(about_files.map(|words| text("about-files", words)))
-                .children(
-                    looks_again
-                        .clone()
-                        .map(|files| look_again(files, &field, cx)),
-                )
-                .child(spoken("files-news", news.clone()))
-        });
+        .empty(nothing(nothing_here));
     let groups = groups.into_iter().chain(from_project);
     groups.fold(command, Command::group)
 }
@@ -338,6 +381,25 @@ fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     .detach();
 }
 
+/// Puts the file with our shapes into the project when it is not there.
+pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -> Result<(), Text> {
+    let place = project.read_with(cx, |project, _| {
+        Some((project.trusted()?.root().clone(), project.game_folder()?))
+    });
+    let brought = match place {
+        Ok(Some((root, game))) => {
+            let work = async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
+            cx.background_executor().spawn(work).await
+        }
+        _ => return Err(Text::new("add.failed.scene")),
+    };
+    if let Err(error) = brought {
+        tracing::warn!(%error, "the shapes did not get into the project");
+        return Err(Text::new("add.failed.file"));
+    }
+    Ok(())
+}
+
 /// Returns why it did not work.
 async fn bring_and_edit(
     chosen: &Chosen,
@@ -345,21 +407,7 @@ async fn bring_and_edit(
     cx: &AsyncApp,
 ) -> Result<(), SharedString> {
     if matches!(chosen, Chosen::Thing(thing) if thing.needs_shapes()) {
-        let place = target.project.read_with(cx, |project, _| {
-            Some((project.trusted()?.root().clone(), project.game_folder()?))
-        });
-        let brought = match place {
-            Ok(Some((root, game))) => {
-                let work =
-                    async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
-                cx.background_executor().spawn(work).await
-            }
-            _ => return Err(Text::new("add.failed.scene").into()),
-        };
-        if let Err(error) = brought {
-            tracing::warn!(%error, "the shapes did not get into the project");
-            return Err(Text::new("add.failed.file").into());
-        }
+        bring_shapes(&target.project, cx).await?;
     }
     let opened = target
         .project

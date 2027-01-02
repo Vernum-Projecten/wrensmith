@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use wrensmith_project::Changed;
 use wrensmith_project::settings::{
     CARGO, CHECK_FOR_UPDATES, CONTRAST, Contrast, GIT, LANGUAGE, Language, Level, Place,
-    ProgramPlace, SNAP, SetError, Settings, SettingsFiles, Shortcut, Snap, TEST_VERSIONS,
-    TEXT_SIZE, THEME, TextSize, Theme,
+    ProgramPlace, SHOW, SNAP, SetError, Settings, SettingsFiles, Shortcut, Show, Snap,
+    TEST_VERSIONS, TEXT_SIZE, THEME, TextSize, Theme, UP_IS_DOWN,
 };
 
 use crate::theme::{self, Brightness, InterfaceSize, Look};
@@ -26,6 +26,8 @@ pub(crate) struct Values {
     looks_for_updates: bool,
     takes_test_versions: bool,
     pub(crate) snap: Snap,
+    pub(crate) show: Show,
+    pub(crate) up_is_down: bool,
     /// By the permanent name of the command. A command with the keys of the app is not in it.
     pub(crate) shortcuts: BTreeMap<String, Shortcut>,
     chosen: BTreeSet<Name>,
@@ -46,6 +48,10 @@ pub(crate) enum Name {
     TestVersions,
     /// The steps of the handles in the 3D view.
     Snap,
+    /// What the 3D view shows beside the scene.
+    Show,
+    /// Whether the camera looks down when the pointer goes up while it flies.
+    UpIsDown,
     /// All of them together, because they stand in one table and change in one step.
     Shortcuts,
 }
@@ -62,6 +68,8 @@ pub(crate) enum Edit {
     Updates(bool),
     TestVersions(bool),
     Snap(Snap),
+    Show(Show),
+    UpIsDown(bool),
     Shortcuts(NewKeys),
     /// The value of the app counts again.
     PutBack(Name),
@@ -129,6 +137,8 @@ impl Name {
             Self::Updates => CHECK_FOR_UPDATES.name(),
             Self::TestVersions => TEST_VERSIONS.name(),
             Self::Snap => SNAP.name(),
+            Self::Show => SHOW.name(),
+            Self::UpIsDown => UP_IS_DOWN.name(),
             Self::Shortcuts => "shortcuts",
         }
     }
@@ -146,6 +156,8 @@ impl Edit {
             Self::Updates(_) => Name::Updates,
             Self::TestVersions(_) => Name::TestVersions,
             Self::Snap(_) => Name::Snap,
+            Self::Show(_) => Name::Show,
+            Self::UpIsDown(_) => Name::UpIsDown,
             Self::Shortcuts(_) => Name::Shortcuts,
             Self::PutBack(name) => *name,
         }
@@ -162,6 +174,8 @@ impl Edit {
             Self::Updates(looks) => values.looks_for_updates = *looks,
             Self::TestVersions(takes) => values.takes_test_versions = *takes,
             Self::Snap(snap) => values.snap = *snap,
+            Self::Show(show) => values.show = *show,
+            Self::UpIsDown(is) => values.up_is_down = *is,
             Self::Shortcuts(keys) => return keys.apply(values),
             Self::PutBack(name) => {
                 let of_the_app = Values::of(&Settings::default());
@@ -179,6 +193,8 @@ impl Edit {
                         values.takes_test_versions = of_the_app.takes_test_versions;
                     }
                     Name::Snap => values.snap = of_the_app.snap,
+                    Name::Show => values.show = of_the_app.show,
+                    Name::UpIsDown => values.up_is_down = of_the_app.up_is_down,
                     Name::Shortcuts => values.shortcuts = of_the_app.shortcuts,
                 }
                 values.chosen.remove(name);
@@ -200,6 +216,8 @@ impl Edit {
             Self::Updates(looks) => files.set(Place::User, &CHECK_FOR_UPDATES, looks),
             Self::TestVersions(takes) => files.set(Place::User, &TEST_VERSIONS, takes),
             Self::Snap(snap) => files.set(Place::User, &SNAP, snap),
+            Self::Show(show) => files.set(Place::User, &SHOW, show),
+            Self::UpIsDown(is) => files.set(Place::User, &UP_IS_DOWN, is),
             Self::Shortcuts(keys) => keys.save(files),
             Self::PutBack(Name::Theme) => files.reset(Place::User, &THEME),
             Self::PutBack(Name::Contrast) => files.reset(Place::User, &CONTRAST),
@@ -210,6 +228,8 @@ impl Edit {
             Self::PutBack(Name::Updates) => files.reset(Place::User, &CHECK_FOR_UPDATES),
             Self::PutBack(Name::TestVersions) => files.reset(Place::User, &TEST_VERSIONS),
             Self::PutBack(Name::Snap) => files.reset(Place::User, &SNAP),
+            Self::PutBack(Name::Show) => files.reset(Place::User, &SHOW),
+            Self::PutBack(Name::UpIsDown) => files.reset(Place::User, &UP_IS_DOWN),
             Self::PutBack(Name::Shortcuts) => {
                 let all_back = NewKeys {
                     all_back: true,
@@ -252,6 +272,8 @@ impl Values {
             (Name::Updates, settings.level(&CHECK_FOR_UPDATES)),
             (Name::TestVersions, settings.level(&TEST_VERSIONS)),
             (Name::Snap, settings.level(&SNAP)),
+            (Name::Show, settings.level(&SHOW)),
+            (Name::UpIsDown, settings.level(&UP_IS_DOWN)),
         ];
         let chosen = levels.into_iter().filter(|(_, at)| *at != Level::Default);
         let in_the_file = settings.shortcuts();
@@ -270,6 +292,8 @@ impl Values {
             looks_for_updates: settings.get(&CHECK_FOR_UPDATES),
             takes_test_versions: settings.get(&TEST_VERSIONS),
             snap: settings.get(&SNAP),
+            show: settings.get(&SHOW),
+            up_is_down: settings.get(&UP_IS_DOWN),
             shortcuts,
             chosen: chosen.map(|(name, _)| name).chain(has_shortcuts).collect(),
         }
@@ -308,6 +332,8 @@ impl Values {
             Name::Updates => Edit::Updates(self.looks_for_updates),
             Name::TestVersions => Edit::TestVersions(self.takes_test_versions),
             Name::Snap => Edit::Snap(self.snap),
+            Name::Show => Edit::Show(self.show),
+            Name::UpIsDown => Edit::UpIsDown(self.up_is_down),
             Name::Shortcuts => Edit::Shortcuts(NewKeys {
                 all_back: true,
                 keys: self.shortcuts.clone(),
@@ -364,8 +390,8 @@ pub(super) fn changes(old: Look, new: Look) -> Vec<Edit> {
 #[cfg(test)]
 mod tests {
     use wrensmith_project::settings::{
-        FullPath, Language, LanguageTag, ProgramPlace, Settings, SettingsFiles, Shortcut, Snap,
-        TextSize,
+        FullPath, Language, LanguageTag, ProgramPlace, Settings, SettingsFiles, Shortcut, Show,
+        Snap, TextSize,
     };
     use wrensmith_project::{Build, Folders};
 
@@ -450,9 +476,14 @@ mod tests {
             Edit::Cargo(program),
             Edit::Updates(false),
             Edit::TestVersions(true),
+            Edit::UpIsDown(true),
             Edit::Snap(Snap {
                 is_on: true,
                 ..Snap::default()
+            }),
+            Edit::Show(Show {
+                grid: false,
+                ..Show::default()
             }),
         ] {
             let mut values = of_the_app.clone();

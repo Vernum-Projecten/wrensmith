@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt;
-use gpui_kit::component::input::{Copy, Cut, Input, InputEvent, InputState, Paste};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
 use gpui_kit::component::{ActiveTheme, Icon, SelectionChange, Sizable, v_flex};
@@ -36,10 +36,7 @@ use crate::pieces::muted;
 use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened, Sent};
-use crate::scenes::things::{
-    self, Delete, DeleteFromMenu, Duplicate, HideOrShow, LockOrUnlock, Rename, RenameFromMenu,
-    Wants,
-};
+use crate::scenes::things::{self, Delete, DeleteFromMenu, Rename, RenameFromMenu, Wants};
 use crate::theme::TextSizes;
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
@@ -482,16 +479,13 @@ impl Render for SceneTree {
                 if !thing.is_some_and(|thing| this.read(cx).can_choose(thing)) {
                     return menu;
                 }
-                menu.action_context(this.read(cx).tree.focus_handle(cx))
-                    .menu(Text::new("menu.edit.cut"), Box::new(Cut))
-                    .menu(Text::new("menu.edit.copy"), Box::new(Copy))
-                    .menu(Text::new("menu.edit.paste"), Box::new(Paste))
-                    .menu(Text::new("things.duplicate"), Box::new(Duplicate))
-                    .menu(Text::new("things.hide_or_show"), Box::new(HideOrShow))
-                    .menu(Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock))
-                    .separator()
-                    .menu(Text::new("things.rename"), Box::new(Rename))
-                    .menu(Text::new("things.delete"), Box::new(Delete))
+                let menu = menu.action_context(this.read(cx).tree.focus_handle(cx));
+                things::on_a_thing().into_iter().fold(menu, |menu, group| {
+                    let choices = group.into_iter();
+                    choices.fold(menu.separator(), |menu, (name, action)| {
+                        menu.menu(name, action)
+                    })
+                })
             }
         });
         let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);

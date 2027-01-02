@@ -83,6 +83,50 @@ impl Problems {
         self.push(trouble.is_gone(self.scene.clone()));
     }
 
+    /// Takes back what was said about a file. The app forgets everything of this kind then, so the other files are told
+    /// anew.
+    fn file_is_over(&mut self, file: Option<PathInProject>, trouble: &Trouble) {
+        if !self.known.remove(&(file, trouble.text.clone())) {
+            return;
+        }
+        let gone = trouble.is_gone(self.scene.clone());
+        for (_, file, other) in &self.failed {
+            if other.is_gone(self.scene.clone()) == gone {
+                self.known.remove(&(file.clone(), other.text.clone()));
+                self.has_new = true;
+            }
+        }
+        self.kind_is_over(trouble);
+    }
+
+    /// Takes back what is not in the view of a scene, because another scene in it changed.
+    pub(super) fn scene_is_over(&mut self, scene: &PathInProject, told: &[Trouble]) {
+        self.known.retain(|(file, _)| file.as_ref() != Some(scene));
+        for trouble in told {
+            self.kind_is_over(trouble);
+        }
+    }
+
+    /// Takes back everything of a kind, also what the app did not take yet.
+    fn kind_is_over(&mut self, trouble: &Trouble) {
+        let gone = trouble.is_gone(self.scene.clone());
+        self.waiting.retain(|event| match event {
+            Event::Problem {
+                scene,
+                reason: Some(reason),
+                ..
+            } => {
+                let of_it = Event::ProblemGone {
+                    scene: scene.clone(),
+                    reason: reason.code,
+                };
+                of_it != gone
+            }
+            event => *event != gone,
+        });
+        self.waiting.push_back(gone);
+    }
+
     /// Tells the app something that belongs to no scene, or that was looked at already.
     pub(crate) fn push(&mut self, event: Event) {
         // The app did not take the same one yet, from before the scene was opened again.
@@ -156,6 +200,11 @@ fn note_missing_files(
             trouble.text = format!("{path}: {}", trouble.text);
             trouble = trouble.with(&path);
         }
+        // A file that changed can be wrong in another way.
+        let old = problems.failed.extract_if(.., |(id, ..)| *id == failure.id);
+        for (_, file, old) in old.collect::<Vec<_>>() {
+            problems.file_is_over(file, &old);
+        }
         problems.failed.push((failure.id, file, trouble));
         problems.has_new = true;
     }
@@ -166,9 +215,20 @@ fn note_missing_files(
             redraw.ask();
         }
     }
-    if problems.rounds == 0 && std::mem::take(&mut problems.has_new) {
-        let mut failed = std::mem::take(&mut problems.failed);
-        failed.retain(|(file, ..)| server.load_state(*file).is_failed());
+    if problems.rounds > 0 {
+        return;
+    }
+    // Bevy forgets a file when nothing of the scene uses it any more.
+    let failed = std::mem::take(&mut problems.failed).into_iter();
+    let (failed, over): (Vec<_>, Vec<_>) =
+        failed.partition(|(file, ..)| server.load_state(*file).is_failed());
+    problems.failed = failed;
+    for (_, file, trouble) in over {
+        problems.file_is_over(file, &trouble);
+        redraw.ask();
+    }
+    if std::mem::take(&mut problems.has_new) {
+        let failed = std::mem::take(&mut problems.failed);
         for (_, file, trouble) in &failed {
             problems.add(file.clone(), trouble.clone());
         }
@@ -177,7 +237,7 @@ fn note_missing_files(
 }
 
 /// Returns where a file of the scene is in the project.
-pub(super) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
+pub(crate) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
     PathInProject::try_from(name_of(path.path())).ok()
 }
 

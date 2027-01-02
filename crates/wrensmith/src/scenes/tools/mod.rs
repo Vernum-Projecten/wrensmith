@@ -5,30 +5,37 @@
 //!
 //! - `axes`: whose axes the handles follow
 //! - `camera`: its way to what is selected
+//! - `ground`: the way down for what is selected
+//! - `looks`: with light or without, and what shows beside the scene
 //! - `snapping`: whether they go in steps, and how large
 //! - `steps`: the same with the keys, one step at a time
 
 mod axes;
 mod camera;
+mod ground;
+mod looks;
 mod snapping;
 mod steps;
 
+pub(crate) use camera::FocusOnSelection;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    Action, App, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    Action, App, ClickEvent, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Styled, Subscription, Window, actions, div,
 };
+pub(crate) use ground::PutOnTheGround;
+pub(crate) use looks::Wireframe;
 use wrensmith_link::message::{HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
-use crate::engine::{Engine, Tools};
+use crate::engine::{Engine, Looks, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
-use crate::pieces::{Flat, WithTip, at_start};
+use crate::pieces::{Flat, WithTip};
 use crate::project::Project;
 
 actions!(
@@ -101,6 +108,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
     snapping::add_items(menus);
     camera::add_items(menus);
     steps::add_items(menus);
+    ground::add_items(menus);
+    looks::add_items(menus);
 }
 
 /// Says why one of the commands can do nothing now.
@@ -110,6 +119,8 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .then(|| Text::new("tools.why_no_tool"));
     why.or_else(|| steps::why_not(action))
         .or_else(|| camera::why_not(action))
+        .or_else(|| ground::why_not(action))
+        .or_else(|| looks::why_not(action))
 }
 
 /// Says why one of them does nothing with what is selected, although the window hears it.
@@ -124,6 +135,10 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         return element;
     }
     let element = camera::handle(element, engine);
+    let element = match engine.read(cx).looks() {
+        Some(looks) => looks::handle(element, looks, engine),
+        None => element,
+    };
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
@@ -135,6 +150,13 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     });
     let element = axes::handle(element, engine);
     let element = snapping::handle(element, engine);
+    let of_window = engine.read(cx);
+    let scene = of_window.scene_in_view();
+    let is_empty = |scene| of_window.selected(scene).is_empty() && !of_window.can_be_chosen(scene);
+    if scene.is_none_or(is_empty) {
+        return element;
+    }
+    let element = ground::handle(element, engine);
     steps::handle(element, now, engine, cx)
 }
 
@@ -169,26 +191,28 @@ pub(crate) fn follow<V: 'static>(
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
-            let now = (engine.tools(), engine.is_in_view(), has_selection);
+            let now = (engine.tools(), engine.looks(), has_selection);
             if last.replace(now) != Some(now) {
-                mark(now.0, window, cx);
+                mark((now.0, now.1), window, cx);
                 cx.notify();
             }
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
-            mark(of_window.read(cx).tools(), window, cx);
+            let engine = of_window.read(cx);
+            mark((engine.tools(), engine.looks()), window, cx);
         }),
     ]
 }
 
-fn mark(now: Tools, window: &Window, cx: &mut App) {
+fn mark((now, looks): (Tools, Option<Looks>), window: &Window, cx: &mut App) {
     if window.is_window_active() {
         let marks = all().into_iter().map(|tool| {
             let checked = now.tool == Some(tool.does);
             (tool.action, State { checked, off: None })
         });
         let axes = axes::marks(now.tool.map(|_| now.space));
-        menus::mark(marks.chain(axes).chain(snapping::marks(&now)).collect(), cx);
+        let marks = marks.chain(axes).chain(snapping::marks(&now));
+        menus::mark(marks.chain(looks::marks(looks)).collect(), cx);
     }
 }
 
@@ -202,8 +226,48 @@ fn marked(button: Button, is_on: bool, cx: &App) -> Button {
     }
 }
 
-/// Makes the bar that lies over the picture.
-pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> impl IntoElement {
+/// Makes the bars that lie over the picture: the tools where a line begins, and how the view shows the scene at its end.
+pub(super) fn bars(
+    now: Tools,
+    looks: Looks,
+    focus: &FocusHandle,
+    cx: &Context<SceneView>,
+) -> impl IntoElement {
+    let is_flat = now.tool.is_none();
+    let tools = (!is_flat).then(|| over_the_picture(tools(now, focus, cx), cx));
+    let looks = over_the_picture(looks::bar(looks, is_flat, focus, cx), cx);
+    // Without the room for both, the second one goes below the first. Between them the pointer reaches the view.
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .p_2()
+        .flex()
+        .flex_row_dir(cx)
+        .flex_wrap()
+        .items_start()
+        .justify_between()
+        .gap_2()
+        .child(div().max_w_full().children(tools))
+        .child(looks)
+}
+
+fn over_the_picture(bar: Toolbar, cx: &App) -> Div {
+    div()
+        // The view behind it hears nothing of the pointer.
+        .occlude()
+        .max_w_full()
+        .bg(cx.theme().popover)
+        .text_color(cx.theme().popover_foreground)
+        .border_1()
+        .border_color(cx.theme().border)
+        .rounded(cx.theme().radius_lg)
+        .shadow_md()
+        .child(bar)
+}
+
+fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
     let group = ToolbarGroup::new("tool")
         .label(Text::new("tools.tools"))
         .flex()
@@ -227,24 +291,12 @@ pub(super) fn bar(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> i
             }));
         group.content(marked(button, is_chosen, cx))
     });
-    let bar = div()
-        // The view behind it hears nothing of the pointer.
-        .occlude()
-        .bg(cx.theme().popover)
-        .text_color(cx.theme().popover_foreground)
-        .border_1()
-        .border_color(cx.theme().border)
-        .rounded(cx.theme().radius_lg)
-        .shadow_md()
-        .child(
-            // In a narrow view the rest goes on in the next line.
-            snapping::buttons(now, focus, cx).into_iter().fold(
-                Toolbar::new("tools")
-                    .flex_wrap()
-                    .content(group)
-                    .content(axes::button(now.space, focus, cx)),
-                Toolbar::content,
-            ),
-        );
-    at_start(bar, cx).absolute().top_0().max_w_full().p_2()
+    // In a narrow view the rest goes on in the next line.
+    snapping::buttons(now, focus, cx).into_iter().fold(
+        Toolbar::new("tools")
+            .flex_wrap()
+            .content(group)
+            .content(axes::button(now.space, focus, cx)),
+        Toolbar::content,
+    )
 }
