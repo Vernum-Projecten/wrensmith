@@ -100,8 +100,11 @@ pub enum Why {
     #[error("it is no component, or it lacks `#[reflect(Component)]`")]
     NoComponent,
     /// It is a resource, of which the game has one.
-    #[error("it belongs to the whole game, and to no thing")]
+    #[error("it belongs to the whole game, and only a thing with `SceneSettings` can have it")]
     OfTheGame,
+    /// A scene inside another one has settings of its own.
+    #[error("the settings of a scene count only when the game spawns it itself")]
+    InsideAnotherScene,
     /// It stands behind `@` or `~`.
     #[error("a file cannot use a template")]
     Template,

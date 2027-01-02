@@ -29,6 +29,8 @@ itself, take the plugin out and nothing else changes.
 - Components of your game work when they have `#[derive(Reflect)]` and `#[reflect(Component)]`.
 - A list of values stands in a file as `wrensmith_loader::List(1, 2)`, because Bevy has no form for one yet. What belongs
   together, such as a name and its price, is a `wrensmith_loader::Pair("egg", 0.5)` in it.
+- A scene can set resources, such as the background or one of your own with `#[reflect(Resource)]`. They stand on a thing
+  with `wrensmith_loader::SceneSettings`. A setting belongs to its scene and goes with it.
 - A part that the game does not know is left out. The log names the file and the line.
 - A changed scene, model or picture shows at once and the game goes on, when you start it with the variable
   `WRENSMITH_FOLLOW=1`. Wrensmith sets it for you. Without it the game does no work for this. Nothing of Bevy is built

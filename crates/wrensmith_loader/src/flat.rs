@@ -11,12 +11,13 @@ use std::sync::Arc;
 use bevy::asset::AssetPath;
 use bevy::ecs::entity::Entity;
 use bevy::reflect::{PartialReflect, TypeRegistry};
-use wrensmith_bsn::{Limits, PartKind, read_part};
+use wrensmith_bsn::{Fields, Limits, PartKind, read_part};
 
-use crate::compile::{Source, SourceThing, Text};
+use crate::compile::{Source, SourceComponent, SourceThing, Text};
 use crate::left_out::{LeftOut, Notes, Why};
 use crate::loader::Sources;
 use crate::relation::Relation;
+use crate::settings::Setting;
 use crate::size::{Size, TooLarge, check_depth};
 use crate::values::{Files, Maker};
 
@@ -25,6 +26,8 @@ use crate::values::{Files, Maker};
 pub(crate) struct Flat {
     pub(crate) path: AssetPath<'static>,
     pub(crate) things: Vec<FlatThing>,
+    /// The resources that the scene sets, which are those of its own file.
+    settings: Vec<FlatComponent>,
     /// The things that values can point to, for each file.
     marks: HashMap<(usize, Arc<str>), usize>,
     /// The files that were put together here, which is one for each use of a scene.
@@ -104,6 +107,7 @@ impl Flat {
         let mut flat = Self {
             path: path.clone(),
             things: vec![FlatThing::default()],
+            settings: Vec::new(),
             marks: HashMap::new(),
             files: 0,
             loads: files,
@@ -150,7 +154,9 @@ impl Flat {
         // The things have no entities yet, and any one shows whether the rest fits. Each has its own, because a list
         // can have one of them only once.
         let nobody = |at: usize| Entity::from_raw_u32(u32::try_from(at).ok()?);
-        for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
+        let mut settings = std::mem::take(&mut self.settings);
+        let components = things.iter_mut().flat_map(|thing| &mut thing.components);
+        for component in components.chain(&mut settings) {
             let made = self.make(registry, component, &self.loads, &nobody, &mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
             // A `#` in a text only costs a little time.
@@ -161,7 +167,30 @@ impl Flat {
             }
         }
         self.things = things;
+        self.settings = settings;
         self.left_out = left_out;
+    }
+
+    /// Returns what the scene sets, for the things that it has as `entities`.
+    pub(crate) fn settings(
+        &self,
+        registry: &TypeRegistry,
+        entities: &[Option<Entity>],
+    ) -> Vec<Setting> {
+        let find = |at: usize| entities.get(at).copied().flatten();
+        let all = self.settings.iter().filter_map(|setting| {
+            let notes = &mut Notes::default();
+            let whole = self.make(registry, setting, &self.loads, &find, notes)?;
+            let parts = setting.words().filter_map(|text| {
+                match read_part(text, Limits::default()).ok()?.kind {
+                    PartKind::Component { fields, .. } => Some(fields),
+                    _ => None,
+                }
+            });
+            let parts: Vec<Fields<'_>> = parts.collect();
+            Some(Setting::new(setting.kind, whole, &parts))
+        });
+        all.collect()
     }
 
     /// Returns the entities that a component points to, in the order of its text.
@@ -295,6 +324,7 @@ impl Flattener<'_> {
                 self.add(flat, &base.path, at)?;
             }
             put(flat, path, file, thing, at);
+            put_settings(flat, path, file, thing);
         }
         Ok(())
     }
@@ -359,6 +389,39 @@ fn put(flat: &mut Flat, path: &AssetPath<'static>, file: usize, thing: &SourceTh
             Some(known) => known.layers.push(layer),
             None => target.components.push(FlatComponent {
                 kind: component.kind,
+                value: FlatValue::Points,
+                layers: vec![layer],
+            }),
+        }
+    }
+}
+
+/// Keeps the settings of the file that the game spawns, and notes those of a scene inside it.
+fn put_settings(flat: &mut Flat, path: &AssetPath<'static>, file: usize, thing: &SourceThing) {
+    for SourceComponent { kind, parts } in &thing.settings {
+        if file > 0 {
+            for part in parts {
+                let what = part.text.split(['(', '{']).next().unwrap_or_default();
+                flat.left_out.add(LeftOut {
+                    file: path.clone(),
+                    line: part.line,
+                    what: what.trim_end().to_owned(),
+                    why: Why::InsideAnotherScene,
+                    times: 1,
+                });
+            }
+            continue;
+        }
+        let layer = Layer {
+            file,
+            path: path.clone(),
+            parts: parts.clone(),
+        };
+        let mut known = flat.settings.iter_mut();
+        match known.find(|known| known.kind == *kind) {
+            Some(known) => known.layers.push(layer),
+            None => flat.settings.push(FlatComponent {
+                kind: *kind,
                 value: FlatValue::Points,
                 layers: vec![layer],
             }),

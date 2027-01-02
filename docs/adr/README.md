@@ -70,6 +70,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0057](0057-places-at-the-left.md) | Each kind of work has its own place, in a bar at the left | Accepted |
 | [0058](0058-no-old-versions-before-stable.md) | Before 1.0.0 nothing reads what an older version wrote | Accepted |
 | [0059](0059-joining-a-scene-and-its-file.md) | A scene and its file are joined by things and values | Accepted |
+| [0060](0060-settings-of-a-scene.md) | The settings of a scene stand in its file, and go with it | Accepted |
 | [0061](0061-small-pictures-from-a-second-engine.md) | Small pictures of files come from a second engine | Accepted |
 | [0062](0062-lists-of-values-in-a-scene.md) | A list of values stands in a scene as a type of our library | Accepted |
 

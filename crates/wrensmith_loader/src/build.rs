@@ -35,6 +35,7 @@ use crate::left_out::Notes;
 use crate::place::note_written_place;
 use crate::relation::{Relation, know_relationships};
 use crate::required::{Given, given, insert_with, of_code};
+use crate::settings;
 
 /// The scene of a file, as Bevy keeps it in a [`ScenePatch`](bevy::scene::ScenePatch).
 pub(crate) struct FileScene(pub(crate) Arc<Flat>);
@@ -415,6 +416,7 @@ fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_c
     if crate::follow::follows(world) {
         mark(world, flat, entities, by_code);
     }
+    set_all(world, flat, entities);
     // Bevy tells it for the first thing and its children. Those deepest inside come first.
     for (at, entity) in entities.iter().enumerate().rev() {
         let owner = flat.things.get(at).and_then(|thing| thing.owner);
@@ -425,6 +427,16 @@ fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>], by_c
             world.trigger(Ready { entity });
         }
     }
+}
+
+/// Sets the values of the whole scene.
+pub(crate) fn set_all(world: &mut World, flat: &Flat, entities: &[Option<Entity>]) {
+    let Some(first) = entities.first().copied().flatten() else {
+        return;
+    };
+    let registry = world.resource::<AppTypeRegistry>().clone();
+    let settings = flat.settings(&registry.read(), entities);
+    settings::set(world, Some(first), settings);
 }
 
 /// Notes on each entity which thing of the file it is.

@@ -35,13 +35,14 @@ use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use super::left_out::LeftOut;
+use super::settings::is_setting;
 use crate::show::{IsOnInGame, PartInGame, SkyInGame, SkyLightInGame};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
-    registry: &'a TypeRegistry,
+    pub(super) registry: &'a TypeRegistry,
     files: &'a Files,
-    document: &'a Document,
+    pub(super) document: &'a Document,
     pub(super) left_out: LeftOut,
 }
 
@@ -254,6 +255,9 @@ impl<'a> Builder<'a> {
                 // `Name("Door")` gives a name. Anything else in it does not.
                 let misfit = format!("`{name}`: the name of a thing is one text");
                 self.left_out.misfits.insert(misfit);
+                continue;
+            }
+            if is_setting(thing, kind) {
                 continue;
             }
             if !is_part_of_a_thing(kind) {

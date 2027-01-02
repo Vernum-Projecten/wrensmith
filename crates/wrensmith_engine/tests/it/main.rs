@@ -32,6 +32,7 @@ mod pictures;
 mod project;
 mod scenes;
 mod second_try;
+mod settings;
 mod small;
 mod small_camera;
 mod sprites;

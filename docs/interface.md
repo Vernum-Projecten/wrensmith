@@ -1102,7 +1102,9 @@ These rules hold for every component:
 - **Large lengths** of a planet are in kilometres, and the file keeps metres. The ground of the sky is a colour that Bevy
   keeps as three numbers from 0 to 1, so its fields are R, G and B, and a screen reader says the words.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
-  when you select the scene in the tree. Bevy calls them resources.
+  when you select the scene in the tree. Bevy calls them resources. They stand in the file of the scene and go with it
+  ([ADR 0060](adr/0060-settings-of-a-scene.md)). The 3D view shows the background, the light from everywhere and the sharpness of shadows,
+  up to 4096 points. The others would change the editor itself, such as the speed of time, so only the game has them.
 - **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
   are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
