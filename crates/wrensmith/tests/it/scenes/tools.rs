@@ -568,4 +568,9 @@ fn a_right_click_opens_the_menu_of_the_tree(cx: &mut TestAppContext) {
     });
     click_at(window, down.unwrap(), cx);
     wait_words(NOT_SAVED, cx);
+    // The keyboard opens the same menu.
+    press(window, "escape", cx);
+    click("view", cx);
+    press(window, "shift-f10", cx);
+    wait_words("Put on the ground", cx);
 }

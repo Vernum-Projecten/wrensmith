@@ -3,14 +3,17 @@
 
 //! The 3D view of one scene.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt;
+use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, RenderImage, Role,
     ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
     canvas, div, point,
 };
@@ -43,6 +46,8 @@ pub(super) struct SceneView {
     pub(super) words: ScrollHandle,
     /// The same for the words about what is hidden.
     pub(super) about_hidden: ScrollHandle,
+    /// Where the keyboard opens the menu.
+    pub(super) middle: Rc<Cell<Point<Pixels>>>,
     _changes: Vec<Subscription>,
 }
 
@@ -110,6 +115,7 @@ impl SceneView {
             held: Held::default(),
             words: ScrollHandle::default(),
             about_hidden: ScrollHandle::default(),
+            middle: Rc::default(),
         }
     }
 
@@ -197,8 +203,10 @@ impl Render for SceneView {
         let picture = self.picture.clone();
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
+        let middle = Rc::clone(&self.middle);
         let measured = canvas(
             move |bounds, window, cx| {
+                middle.set(bounds.center());
                 if let Some(size) = view_size(bounds, window.scale_factor())
                     && engine.read(cx).needs_size(&scene, size)
                 {
@@ -226,6 +234,9 @@ impl Render for SceneView {
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
+                this.open_menu_with_a_key(window, cx);
+            }))
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))

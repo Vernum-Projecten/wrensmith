@@ -5,14 +5,16 @@
 //! Windows, so only `cargo nextest run -p wrensmith_project --run-ignored only disks` runs them.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::trust::{Trust, TrustEnded, TrustFile, TrustedProject};
-use wrensmith_project::{Build, Folders, ProjectRoot, move_folder, move_to_free_place, swap};
+use wrensmith_project::{
+    Access, Build, Folders, ProjectRoot, move_folder, move_to_free_place, save, swap,
+};
 use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
 use crate::trust::place::{GAME, question};
@@ -63,6 +65,39 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
         assert_eq!(error, Some(ErrorKind::AlreadyExists), "{kind:?}");
         assert_eq!(fs::read(&taken)?, b"taken", "{kind:?}");
         assert_eq!(fs::read(&target)?, b"new", "{kind:?}");
+    }
+    Ok(())
+}
+
+/// The scene of a person stays as it was, and saving works again when there is room.
+#[test]
+#[ignore = "it makes disks"]
+fn a_full_disk_leaves_the_old_file_whole() -> Outcome {
+    for kind in all_kinds() {
+        let (disk, _around) = make(kind)?;
+        let (scene, full) = (disk.at.join("island.bsn"), disk.at.join("full"));
+        let (old, new) = ("#Old\n".repeat(1_000), "#New\n".repeat(100_000));
+        save(&scene, old.as_bytes(), Access::LikeOtherFiles)?;
+        let mut file = fs::File::create(&full)?;
+        let error = loop {
+            if let Err(error) = file
+                .write_all(&[7; 8 * 1024])
+                .and_then(|()| file.sync_all())
+            {
+                break error;
+            }
+        };
+        assert_eq!(error.kind(), ErrorKind::StorageFull, "{kind:?}");
+        let saved = save(&scene, new.as_bytes(), Access::LikeOtherFiles);
+        assert!(saved.is_err(), "{kind:?}");
+        assert_eq!(fs::read_to_string(&scene)?, old, "{kind:?}");
+        let left = fs::read_dir(&disk.at)?.filter_map(Result::ok);
+        let left = left.filter(|it| it.file_name().to_string_lossy().contains("island"));
+        assert_eq!(left.count(), 1, "{kind:?}: no half file stays");
+        drop(file);
+        fs::remove_file(&full)?;
+        save(&scene, new.as_bytes(), Access::LikeOtherFiles)?;
+        assert_eq!(fs::read_to_string(&scene)?, new, "{kind:?}");
     }
     Ok(())
 }

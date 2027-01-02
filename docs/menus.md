@@ -335,7 +335,7 @@ exists nowhere else (SCN-23).
 
 macOS and Windows show their own menu, and on Linux GPUI Kit draws it. One list fills this menu and
 that of the button beside the thing, so the keyboard reaches the same choices. In the tree of a scene GPUI Kit draws the menu on every system, because its `Tree`
-opens it at the chosen row with `Shift+F10` too.
+opens it at the chosen row with `Shift+F10` too. In the 3D view `Shift+F10` opens it in the middle of the picture.
 In the bars at the sides `Shift+F10` opens the menu of the system at the top of the bar.
 
 | On | Items |
