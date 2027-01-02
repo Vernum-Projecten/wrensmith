@@ -20,10 +20,12 @@ mod content;
 mod dragged;
 mod editing;
 mod fields;
+mod files;
 mod first;
 mod live;
 mod number_field;
 mod reading;
+mod row_view;
 #[cfg(test)]
 mod sample;
 mod texts;
@@ -40,6 +42,7 @@ use wrensmith_link::message::{PathInProject, ThingNumber};
 use wrensmith_project::colours::Found;
 
 use self::colour::Painting;
+use self::files::Files;
 use self::live::Live;
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
@@ -105,6 +108,7 @@ struct Inspector {
     refused: Option<Refused>,
     painting: Vec<Painting>,
     live: Option<Live>,
+    files: Files,
     /// The field that a person typed in since it has the focus.
     typed_in: Option<TypedIn>,
     /// The file of the colour that is shown, when it is not there or says something else.
@@ -155,6 +159,7 @@ impl Inspector {
             refused: None,
             painting: Vec::new(),
             live: None,
+            files: Files::default(),
             typed_in: None,
             colour_file: None,
             colour_look: None,

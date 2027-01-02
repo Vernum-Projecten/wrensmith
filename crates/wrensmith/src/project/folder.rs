@@ -226,14 +226,23 @@ impl Project {
         tracing::warn!(?why, "the answer about a project does not hold any more");
         let ran = self.follows.ran;
         let left = self.forbid(Some(why), cx);
-        // In every other case it is still their own folder, and the work comes back with it.
-        let left = left.filter(|_| why == TrustEnded::AnotherFolder);
+        Self::ask_about_the_end(Why::Ended { why, ran }, left, cx);
+    }
+
+    /// Stops everything, because the person wants it. A question comes only when work would be gone.
+    pub(super) fn stop_without_trust(&mut self, cx: &mut Context<Self>) {
+        if let Some(left) = self.forbid(None, cx) {
+            Self::ask_about_the_end(Why::Wanted, Some(left), cx);
+        }
+    }
+
+    fn ask_about_the_end(why: Why, left: Option<LeftWork>, cx: &mut Context<Self>) {
         let project = cx.entity();
         cx.defer(move |cx| {
             let window = projects::the(cx).read(cx).window_of(&project);
             let asked = window.is_some_and(|window| {
                 let asked = window.update(cx, |_, window, cx| {
-                    ended::ask(&project, Why::Ended { why, ran }, left, window, cx);
+                    ended::ask(&project, why, left, window, cx);
                 });
                 asked.is_ok()
             });

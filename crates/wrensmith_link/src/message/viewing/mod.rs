@@ -7,6 +7,7 @@
 //! messages are for the keys, the menus and an agent. Nothing here changes a scene, apart from
 //! [`MoveThings`].
 
+mod aims;
 mod camera;
 mod handles;
 mod number;
@@ -14,6 +15,7 @@ mod options;
 mod select;
 mod unseen;
 
+pub use aims::Aims;
 pub use camera::{CameraMove, CameraPlace, CameraStand, MoveCamera, ViewSide};
 pub use handles::{HandleSpace, HandleTool, MoveThings, SnapSteps, ThingMove};
 pub use number::{Amount, Position};

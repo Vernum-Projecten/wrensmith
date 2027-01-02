@@ -3,6 +3,8 @@
 
 //! The copy of the scene that the app holds. It has no list of undo, and only follows.
 
+use std::sync::OnceLock;
+
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -11,7 +13,7 @@ use wrensmith_link::message::{
     ChangeShown, CompleteValues, CompletedValues, Done, Loaded, PathInProject, ReadValues, Refusal,
     SceneText, ShowScene, ThingValues, ValueInside,
 };
-use wrensmith_scene::{Document, Handover, MissingValue, ThingId, Types as _};
+use wrensmith_scene::{Document, Handover, MissingValue, ThingId, Types as _, is_known};
 
 use super::types::KnownTypes;
 use super::{Files, ShownScene, shown};
@@ -56,6 +58,8 @@ struct Following {
     /// Nothing after a change that did not fit. Then only a whole scene helps.
     version: Option<u64>,
     document: Document,
+    /// Whether nothing in this version is from the game, from an add-on or from another scene, once somebody asked.
+    has_only_bevy: OnceLock<bool>,
 }
 
 impl SceneCopy {
@@ -79,6 +83,20 @@ pub(crate) fn document_of<'w>(
     // The app has the others, and only the one in front is here.
     let now = now.filter(|now| now.path == *scene);
     now.map(|now| &now.document).ok_or(Refusal::NotInView)
+}
+
+/// Whether nothing in the scene in the view is from the game, from an add-on or from another scene.
+///
+/// Somebody asks for each picture, and looking through a large scene takes long.
+pub(crate) fn has_only_bevy(world: &World) -> bool {
+    let now = world.resource::<SceneCopy>().now.as_ref();
+    now.is_some_and(|now| {
+        *now.has_only_bevy.get_or_init(|| {
+            let things = now.document.all_things().into_iter();
+            let mut things = things.filter_map(|thing| now.document.thing(thing));
+            things.all(|thing| thing.parts().all(|part| is_known(part.key().raw())))
+        })
+    })
 }
 
 /// Whether the scene in the view is a copy of the one in the app, in this version.
@@ -162,6 +180,7 @@ pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Ref
         path,
         version: Some(question.version),
         document,
+        has_only_bevy: OnceLock::new(),
     });
     world.resource_mut::<Redraw>().ask();
     Ok(Loaded::new(world.resource::<ShownScene>().is_empty()))
@@ -182,6 +201,7 @@ pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, R
             Refusal::OtherVersion
         })?;
         now.version = Some(question.to);
+        now.has_only_bevy = OnceLock::new();
         if !changes.removed.is_empty() {
             let mut selected = world.resource_mut::<Selected>();
             selected.forget(&now.path, &changes.removed);

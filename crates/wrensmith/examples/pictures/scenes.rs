@@ -351,7 +351,7 @@ pub(crate) fn files(to: &Path) -> Made {
 }
 
 /// Clicks on a row of the list of scenes.
-fn choose(scene: &mut Scene, row: &str, button: MouseButton) -> Made {
+pub(super) fn choose(scene: &mut Scene, row: &str, button: MouseButton) -> Made {
     let row = place(scene, row)?;
     pointer(scene, |window, cx| {
         window.pointer_down(row, button, cx);

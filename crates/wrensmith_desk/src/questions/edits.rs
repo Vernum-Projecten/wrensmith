@@ -62,7 +62,9 @@ impl Editing {
         let outcome = room.edit(&self.scene, |opened| {
             let done = opened.scene.run_knowing(&self.command, &self.found)?;
             let mut edited = answer(&opened.scene, &done);
-            edited.note = what_is_misplaced(&opened.scene, &self.command, &done);
+            edited
+                .notes
+                .extend(what_is_misplaced(&opened.scene, &self.command, &done));
             Ok::<_, CommandError>((edited, done))
         });
         let error = match outcome {

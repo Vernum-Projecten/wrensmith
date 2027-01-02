@@ -1236,6 +1236,13 @@ reason:
   scene_further_in_is_in_itself: "%{first} is inside itself, so a game shows nothing of this scene either. You can repair it there."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  # After a move into %{value}. Transform is the name of the part in the inspector.
+  got_transform: "%{value} has a Transform now, so that what is in it keeps its place."
+  # %{value} are several names.
+  several_got_transform: "%{value} have a Transform now, so that what is in them keeps its place."
+  what_is_around_got_transform: "What is around it has a Transform now, so that it keeps its place."
+  # Right behind one of the three above.
+  others_can_move: "Other things in it can stand elsewhere now."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."
@@ -1324,6 +1331,9 @@ scene_tree:
   row_hidden: "%{name}, hidden"
   row_locked: "%{name}, locked"
   row_both: "%{name}, hidden and locked"
+  row_first: "%{name}, the game starts with it"
+  # The tip of the mark beside a camera.
+  first_camera: "The game starts with this camera, unless your code chooses another one."
   move_up: "Move up in the scene"
   move_down: "Move down in the scene"
   move_in: "Move into the thing above"
@@ -1377,6 +1387,8 @@ inspector:
     other: "%{count} values"
   another_thing: "Another thing of the scene"
   no_value: "No value"
+  # Bevy does not tell this value, so a person can set it only in the code of the game.
+  only_in_code: "Only in the code"
   # The choice that a whole component is, such as the kind of lens of a camera.
   kind: "Kind"
   # A value that can be missing, and the switch beside it. %{name} is the value.
@@ -1414,6 +1426,19 @@ inspector:
     no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
   # For a value without a name in the code, such as "Value 1".
   value_at: "Value %{number}"
+  # The list of files for a value, such as a picture.
+  files:
+    none: "No file"
+    nothing: "Nothing"
+    search: "Search files"
+    looks: "Looking for more files…"
+    no_picture: "The folder assets has no picture that Bevy can read."
+    no_model: "The folder assets has no model that Bevy can read."
+    no_sound: "The folder assets has no sound that Bevy can read."
+    no_font: "The folder assets has no font that Bevy can read."
+    no_file: "The folder assets has no file that fits."
+    # For a screen reader, which cannot see the red name. %{name} is the name of the value, such as Picture.
+    gone: "%{name}. This file is not there."
   # Why a person can read a value and not change it.
   air_of_earth: "Of the earth"
   locked:
@@ -1529,8 +1554,19 @@ add:
   shapes: "Shapes"
   lights: "Lights"
   cameras: "Cameras"
+  # What this person added last, as the first group.
+  lately: "Used lately"
   # The models and scenes in the folder of the game.
   from_project: "From this project"
+  # It stands in the place of the pictures of that group.
+  none_in_project: "Models and other scenes in the folder assets show up here."
+  # The heading in the list for what needs no group.
+  others: "Something else"
+  # A thing with a place and nothing else.
+  empty_thing: "Empty thing"
+  # Only a screen reader says these two. The second one is the button with the open group in a small window.
+  groups: "Groups"
+  group: "Group: %{name}"
   looks: "Wrensmith still looks for the files of this project."
   # Only a screen reader says this, after "Look again".
   complete: "Wrensmith found all files."
@@ -1551,9 +1587,11 @@ add:
   spotlight: "Spotlight"
   camera: "Camera"
   nothing: "Nothing here has this name."
-  only_with_depth: "Everything in this list is for a scene in 3D, and this one is in 2D."
+  only_with_depth: "Shapes, lights and everything else are for a scene in 3D, and this one is in 2D."
   arrows: "Arrow keys choose"
   enter: "Enter adds it where you look"
+  type: "Type to search everything"
+  escape: "Escape goes back to the groups"
   failed:
     title: "Nothing was added"
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
@@ -1612,6 +1650,10 @@ add_component:
   ask:
     title: "Add “%{name}”?"
     add: "Add it"
+    # For a file, such as rock.webp.
+    title_of_file: "Use “%{name}”?"
+    use: "Use it"
+    file: "Your game cannot read this kind of file yet."
     # %{parts} is "a cube", or our names of components.
     add_missing: "Also add what is missing: %{parts}"
     cube: "a cube"
@@ -1682,6 +1724,9 @@ tools:
   world_axes: "Use the axes of the world"
   own_axes: "Use the axes of the thing"
   to_the_ground: "Put on the ground"
+  # Both are for the selected thing. It goes to the place from which the person looks at the scene.
+  camera_here: "Put this camera where I look"
+  light_here: "Put this light where I look"
   lit: "Lit"
   unlit: "Unlit"
   wireframe: "Wireframe"
@@ -1736,6 +1781,8 @@ tools:
   why_no_side: "Open a scene in 3D first. A flat scene has no sides, and its camera does not fly."
   why_no_wireframe: "The graphics card of this computer cannot draw it."
   why_not_to_the_ground: "Select a thing in a 3D scene first."
+  why_no_camera_here: "Select one camera first."
+  why_no_light_here: "Select one light first that shines to one side, such as a spotlight."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
@@ -1815,6 +1862,7 @@ unsaved:
     colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+    file: "Without saving, the file that you chose in %{name} is lost. It still waits for the disk, which is busy. Saving waits a moment for it."
     repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
   still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
   not_taken: "Nothing closed, because a change did not work."
@@ -1827,6 +1875,12 @@ unsaved:
 
 # The tab of one scene, with its 3D view.
 # One line over the inspector, for the thing that is selected.
+# The line over the 3D view about the cameras of the scene. "Order" and "on" are names in the inspector.
+cameras:
+  all_off: "No camera of this scene is on. Switch one on, unless your code brings one."
+  same_order: "%{one} and %{other} are both on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
+  same_order_without_names: "Two cameras are on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
+
 unseen:
   # With the eye in the tree, which the game does not know.
   hidden_here: "This is hidden here. Players still see it."

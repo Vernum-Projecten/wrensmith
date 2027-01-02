@@ -17,8 +17,8 @@ use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, AsyncApp, Entity, FocusHandle, FutureExt as _, IntoElement, ParentElement,
-    ScrollHandle, SharedString, Styled, Window, div,
+    AnyWindowHandle, App, AppContext, AsyncApp, Entity, FocusHandle, FutureExt as _, IntoElement,
+    ParentElement, ScrollHandle, SharedString, Styled, Window, div,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -29,6 +29,7 @@ use crate::pieces::{WithTip, button, text};
 use crate::projects;
 use crate::scenes::open::LeftWork;
 use crate::scenes::unsaved::{Left, words_of_a_question};
+use crate::tasks;
 use crate::theme::scaled;
 use crate::window::reading;
 
@@ -37,6 +38,8 @@ use crate::window::reading;
 pub(super) enum Why {
     /// `ran` says that a build or a game can have worked in the folder that is there now.
     Ended { why: TrustEnded, ran: bool },
+    /// The person does not trust the project any more.
+    Wanted,
     /// The person opened the same folder at its new place, and some work could not go along.
     Moved,
 }
@@ -51,12 +54,22 @@ struct Says {
 
 impl Says {
     fn of(why: Why, left: Option<&Left>) -> Self {
-        let Why::Ended { why, ran } = why else {
-            return Self {
-                title: Text::new("trust.ended.moved_title"),
-                what: moved(left).into_iter().collect(),
-                look: None,
-            };
+        let (why, ran) = match why {
+            Why::Ended { why, ran } => (why, ran),
+            Why::Wanted => {
+                return Self {
+                    title: Text::new("project.not_trusted_now"),
+                    what: vec![Text::new("trust.ended.stopped")],
+                    look: None,
+                };
+            }
+            Why::Moved => {
+                return Self {
+                    title: Text::new("trust.ended.moved_title"),
+                    what: moved(left).into_iter().collect(),
+                    look: None,
+                };
+            }
         };
         if why == TrustEnded::AnotherFolder {
             return Self {
@@ -109,10 +122,24 @@ pub(super) fn ask(
     let project = project.clone();
     window
         .spawn(cx, async move |cx| {
-            until_known(is_known, cx).await;
+            if matches!(why, Why::Wanted) {
+                // It is still their own folder. Work that is only late comes back with it, so nobody is asked about that.
+                // The end of the channel is the sign.
+                while is_known.recv().await.is_ok() {}
+            } else {
+                until_known(is_known, cx).await;
+            }
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
-                show(&project, why, Some(left), focus, window, cx);
+                // In every other case it is still their own folder, and what was kept comes back with it.
+                let is_another =
+                    matches!(why, Why::Ended { why, .. } if why == TrustEnded::AnotherFolder);
+                let left = Some(left).filter(|left| is_another || left.read(cx).can_be_lost());
+                // Somebody who wanted to leave can have it in front of them already.
+                let is_shown = left.as_ref().is_some_and(|left| left.read(cx).is_shown());
+                if !is_shown && (left.is_some() || !matches!(why, Why::Wanted)) {
+                    show(&project, why, left, focus, window, cx);
+                }
             }));
         })
         .detach();
@@ -126,10 +153,44 @@ pub(super) fn follow(
     cx: &mut App,
 ) -> (Entity<Left>, Receiver<()>) {
     let root = project.read(cx).root().folder().to_owned();
-    let (until_then, is_known) = async_channel::bounded(1);
-    let left = cx.new(|cx| Left::new(work, root, goes_on, until_then, cx));
+    let left = cx.new(|cx| Left::new(work, root, goes_on, cx));
+    let is_known = left.read(cx).ends();
     project.update(cx, |project, _| project.left = left.downgrade());
     (left, is_known)
+}
+
+/// Helps somebody who wants to leave before it is known whether their work is kept. As soon as it is, `goes` does what
+/// they want. When it is not, or a slow disk does not say it in time, they see the question.
+pub(crate) fn leave_when_known(
+    project: &Entity<Project>,
+    left: Entity<Left>,
+    window: AnyWindowHandle,
+    goes: impl FnOnce(&mut App) + 'static,
+    cx: &mut App,
+) {
+    if !left.update(cx, |left, _| left.wants_to_leave(true)) {
+        return;
+    }
+    let (project, is_known) = (project.clone(), left.read(cx).ends());
+    let work = cx.spawn(async move |cx| {
+        until_known(is_known, cx).await;
+        cx.update(|cx| {
+            left.update(cx, |left, _| left.wants_to_leave(false));
+            if !left.read(cx).can_be_lost() {
+                return goes(cx);
+            }
+            // Fails when the window closed in the meantime.
+            drop(window.update(cx, |_, window, cx| {
+                window.activate_window();
+                if !left.read(cx).is_shown() {
+                    let focus = left.read(cx).goes_on().clone();
+                    show(&project, Why::Wanted, Some(left.clone()), focus, window, cx);
+                }
+                left.update(cx, Left::holds);
+            }));
+        });
+    });
+    tasks::keep(work, cx);
 }
 
 /// Waits until it is known what becomes of the work, and no longer than a person waits for a question.
@@ -147,6 +208,9 @@ pub(super) fn show(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if let Some(left) = &left {
+        left.update(cx, |left, _| left.stands_in_a_question());
+    }
     let before = window.focused(cx);
     let is_new = Cell::new(true);
     let project = project.clone();
@@ -248,19 +312,36 @@ pub(super) fn show(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    use gpui_kit::component::WindowExt as _;
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+    use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, SharedString, TestAppContext};
     use wrensmith_project::ProjectRoot;
     use wrensmith_project::trust::TrustEnded;
 
     use super::{COMES, Why, ask, follow, moved, show};
+    use crate::MainWindow;
     use crate::messages::tests::{has, settle};
     use crate::project::Project;
-    use crate::scenes::open::OpenScenes;
-    use crate::scenes::open::tests::{game, load};
+    use crate::scenes::open::tests::{game, load, work};
+    use crate::scenes::open::{LeftWork, OpenScenes};
     use crate::scenes::unsaved::tests::{begin, work_in};
+    use crate::scenes::unsaved::{self, Closes};
     use crate::window::questions::READABLE;
     use crate::window::questions::tests::activate;
+
+    fn press_enter(window: AnyWindowHandle, cx: &mut TestAppContext) {
+        cx.executor().advance_clock(READABLE);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press("enter", cx);
+        })
+        .unwrap();
+        settle(cx);
+    }
 
     /// Brings the question before its work, lets the work come, and presses Enter.
     fn press_enter_on_late_work(why: Why, cx: &mut TestAppContext) {
@@ -272,7 +353,7 @@ mod tests {
         let work = scenes.update(cx, OpenScenes::let_go).unwrap();
         let (work, until_then) = work.that_is_late();
         cx.update_window(window, |_, window, cx| match why {
-            Why::Ended { .. } => ask(&project, why, Some(work), window, cx),
+            Why::Ended { .. } | Why::Wanted => ask(&project, why, Some(work), window, cx),
             Why::Moved => {
                 let focus = cx.focus_handle();
                 let left = follow(&project, work, focus.clone(), cx).0;
@@ -284,25 +365,16 @@ mod tests {
         cx.executor().advance_clock(COMES);
         settle(cx);
         assert!(has("close-project", window, cx) && !has("save-copy", window, cx));
-        let enter = |cx: &mut TestAppContext| {
-            cx.executor().advance_clock(READABLE);
-            cx.update_window(window, |_, window, cx| {
-                window.render_frame(cx);
-                window.press("enter", cx);
-            })
-            .unwrap();
-            settle(cx);
-        };
-        enter(cx);
+        press_enter(window, cx);
         assert!(has("close-project", window, cx), "nobody knows the work");
         drop(until_then);
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         while !has("save-copy", window, cx) {
             assert!(start.elapsed().as_secs() < 60, "the work never came");
             settle(cx);
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(5));
         }
-        enter(cx);
+        press_enter(window, cx);
         assert!(has("close-project", window, cx), "the question stays");
         assert!(cx.did_prompt_for_new_path(), "Enter saves a copy");
     }
@@ -348,5 +420,142 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(says(cx), (false, Some(all_is_safe.to_owned())));
+    }
+
+    /// Takes the trust back from a project whose disk takes its time. This app has no folder to keep work in, so what
+    /// somebody did in a scene is lost in the end.
+    fn stop_trusting_on_a_slow_disk(
+        has_work: bool,
+        cx: &mut TestAppContext,
+    ) -> (
+        AnyWindowHandle,
+        Entity<Project>,
+        async_channel::Sender<()>,
+        tempfile::TempDir,
+    ) {
+        cx.executor().allow_parking();
+        let folder = game(&["a.bsn"]);
+        cx.update(crate::start);
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let scenes = cx.update(|cx| cx.new(OpenScenes::new));
+        load(&scenes, &folder, "a.bsn", cx).unwrap();
+        if has_work {
+            work(&scenes, "a.bsn", cx);
+        }
+        let left = scenes.update(cx, OpenScenes::let_go);
+        let (left, until_then) = left.map(LeftWork::that_waits).unwrap();
+        cx.update_window(window, |_, window, cx| {
+            ask(&project, Why::Wanted, Some(left), window, cx);
+        })
+        .unwrap();
+        (window, project, until_then, folder)
+    }
+
+    fn pass(time: Duration, cx: &TestAppContext) {
+        cx.run_until_parked();
+        cx.executor().advance_clock(time);
+        cx.run_until_parked();
+    }
+
+    fn asks(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+        let asks = cx.update_window(window, |_, window, cx| window.has_active_dialog(cx));
+        asks.unwrap()
+    }
+
+    /// Returns whether the project closed since then.
+    fn close(
+        project: &Entity<Project>,
+        window: AnyWindowHandle,
+        cx: &mut TestAppContext,
+    ) -> Rc<Cell<bool>> {
+        let is_closed = Rc::new(Cell::new(false));
+        let tells = Rc::clone(&is_closed);
+        cx.update_window(window, |_, window, cx| {
+            let then = move |_: &mut _, _: &mut _| tells.set(true);
+            unsaved::ask(project, Closes::Project, window, cx, then);
+        })
+        .unwrap();
+        is_closed
+    }
+
+    fn wait(what: &str, cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
+        let start = Instant::now();
+        while !is_so(cx) {
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "{what} never comes"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+    }
+
+    /// The work is safe a moment later. Whoever closes the project before that gets what they want then.
+    #[gpui_kit::test]
+    fn work_that_is_only_late_brings_no_question_and_the_project_closes(cx: &mut TestAppContext) {
+        let (window, project, until_then, _folder) = stop_trusting_on_a_slow_disk(false, cx);
+        pass(COMES * 5, cx);
+        assert!(!asks(window, cx), "nobody has to do something");
+        let closed = close(&project, window, cx);
+        pass(COMES / 2, cx);
+        assert!(!closed.get(), "the work is not written yet");
+        drop(until_then);
+        wait("the end", cx, |_| closed.get());
+        assert!(!asks(window, cx));
+    }
+
+    /// The writing fails long after the trust ended, while the person works in another window.
+    #[gpui_kit::test]
+    fn work_that_cannot_be_kept_brings_the_question_however_late(cx: &mut TestAppContext) {
+        for closes in [false, true] {
+            let mut app = cx.new_app();
+            let cx = &mut app;
+            let (window, project, until_then, _folder) = stop_trusting_on_a_slow_disk(true, cx);
+            pass(COMES * 5, cx);
+            assert!(!asks(window, cx));
+            cx.update(MainWindow::open).detach();
+            cx.run_until_parked();
+            let closed = closes.then(|| close(&project, window, cx));
+            drop(until_then);
+            wait("the question", cx, |cx| asks(window, cx));
+            pass(COMES * 2, cx);
+            assert!(
+                !closed.is_some_and(|closed| closed.get()),
+                "the work would go"
+            );
+            let left = project.read_with(cx, |project, _| project.left_work());
+            let can_be_lost = left.unwrap().read_with(cx, |left, _| left.can_be_lost());
+            assert!(can_be_lost, "the question is about it");
+            cx.quit();
+        }
+    }
+
+    /// A disk that says nothing holds nobody without a word.
+    #[gpui_kit::test]
+    fn who_leaves_before_the_work_is_known_is_asked_when_it_takes_too_long(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, project, until_then, _folder) = stop_trusting_on_a_slow_disk(false, cx);
+        let closed = close(&project, window, cx);
+        pass(COMES * 2, cx);
+        assert!(asks(window, cx) && !closed.get());
+        press_enter(window, cx);
+        assert!(asks(window, cx) && !closed.get(), "nobody knows the work");
+        drop(until_then);
+        let left = |cx: &mut TestAppContext| {
+            let left = project.read_with(cx, |project, _| project.left_work());
+            left.unwrap()
+        };
+        wait("the answer", cx, |cx| {
+            let left = left(cx);
+            left.read_with(cx, |left, _| !left.can_be_lost())
+        });
+        assert!(asks(window, cx), "nothing goes under the pointer");
+        let closed = close(&project, window, cx);
+        wait("the end", cx, |_| closed.get());
     }
 }

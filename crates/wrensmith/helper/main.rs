@@ -160,6 +160,11 @@ fn view(scene: Option<&PathInProject>, program: &Path) -> ViewState {
         at: place(3., 4., 4.),
         target: place(3., 2., 2.),
     };
+    if state.is_flat {
+        // The camera looks at a place in front of it and meets no ground, as in the engine.
+        state.camera.at = place(3., 2., 0.);
+        state.camera.target = place(3., 2., -10.);
+    }
     state
 }
 

@@ -84,6 +84,16 @@ struct Written {
     has_material: bool,
 }
 
+/// Returns a thing with the name that the file has for it.
+pub(super) fn named(world: &World, scene: &PathInProject, thing: ThingId) -> NamedThing {
+    let document = scene::document_of(world, scene).ok();
+    let name = document.and_then(|document| document.thing(thing)?.name());
+    NamedThing {
+        thing: ThingNumber(thing.number()),
+        name: name.map(|name| Text::shortened(name.raw())),
+    }
+}
+
 pub(super) fn why(world: &mut World, scene: &PathInProject, thing: ThingId) -> Option<WhyUnseen> {
     let document = scene::document_of(world, scene).ok()?;
     let parts = || document.thing(thing).into_iter().flat_map(|it| it.parts());
@@ -94,14 +104,7 @@ pub(super) fn why(world: &mut World, scene: &PathInProject, thing: ThingId) -> O
         has_material: has(MATERIAL),
     };
     let found = world.run_system_cached_with(look, written).ok()??;
-    let named = |thing: ThingId| {
-        let document = scene::document_of(world, scene).ok();
-        let name = document.and_then(|document| document.thing(thing)?.name());
-        NamedThing {
-            thing: ThingNumber(thing.number()),
-            name: name.map(|name| Text::shortened(name.raw())),
-        }
-    };
+    let named = |thing| named(world, scene, thing);
     Some(match found {
         Found::Hidden(thing) => WhyUnseen::Hidden { by: named(thing) },
         Found::NoSize(thing) => WhyUnseen::NoSize { by: named(thing) },
@@ -253,6 +256,10 @@ impl Seeing<'_, '_> {
             center: center.into(),
             radius,
         };
+        // A camera that a person put where they look has nothing wrong with it.
+        if center.distance(eye.translation()) < 1e-2 {
+            return None;
+        }
         if !sight.intersects_sphere(&ball, false) {
             return Some(Found::OutOfView);
         }

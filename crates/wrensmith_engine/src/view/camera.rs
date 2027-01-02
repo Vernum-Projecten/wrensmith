@@ -12,7 +12,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::{Changed, Has, With, Without};
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
-use bevy::ecs::system::Query;
+use bevy::ecs::system::{Commands, Query};
 use bevy::ecs::world::World;
 use bevy::math::Vec3;
 use bevy::transform::components::Transform;
@@ -21,6 +21,7 @@ use bevy::transform::helper::TransformHelper;
 use super::View;
 use crate::gaze::{self, Journey};
 use crate::scene::ShownScene;
+use crate::show::IsOnInGame;
 
 /// The one camera that draws the view. The cameras of the scene never draw in the editor.
 ///
@@ -157,10 +158,12 @@ fn hold_back_scene_cameras(
     scene: Res<ShownScene>,
     mut cameras: Query<(Entity, &mut Camera), ChangedElsewhere>,
     parents: Query<&ChildOf>,
+    mut commands: Commands,
 ) {
     for (entity, mut camera) in &mut cameras {
         if camera.is_active && scene.contains(entity, &parents) {
             camera.is_active = false;
+            commands.entity(entity).insert(IsOnInGame(true));
         }
     }
 }

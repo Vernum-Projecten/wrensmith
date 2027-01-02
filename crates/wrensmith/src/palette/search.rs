@@ -49,6 +49,12 @@ impl Words {
         }
     }
 
+    /// Whether no word that was typed stands only in the middle of another one.
+    pub(crate) fn starts(&self, typed: &str) -> bool {
+        let typed = typed.to_lowercase();
+        words(&typed).all(|word| self.fit_word(word).is_some_and(|fit| fit != INSIDE))
+    }
+
     /// Whether every word is in the name with at most one wrong letter.
     fn nearly(&self, typed: &[String]) -> bool {
         typed.iter().all(|word| {

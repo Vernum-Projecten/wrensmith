@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use async_channel::Sender;
+use async_channel::Receiver;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{StyledExt, v_flex};
@@ -37,6 +37,15 @@ struct Row {
     save: FocusHandle,
 }
 
+/// How the question with this work stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Question {
+    NotShown,
+    IsShown,
+    /// The app gave the focus to the words, and it goes on from there by itself when the work comes.
+    WaitsForWork,
+}
+
 /// The scenes with unsaved work, each with a button that saves it elsewhere.
 pub(crate) struct Left {
     /// The place where the project was.
@@ -45,12 +54,15 @@ pub(crate) struct Left {
     work: LeftWork,
     /// The scenes that do not come back by themselves. Nothing as long as nobody knows it, also after a mistake.
     not_kept: Option<Vec<PathInProject>>,
+    /// Closes when it is known what becomes of the work.
+    ends: Receiver<()>,
+    question: Question,
+    /// The person wants to leave, and waits for that.
+    leaves: bool,
     /// Gets the focus when there is nothing more to save.
     goes_on: FocusHandle,
     /// The words of the question. They have the focus while nobody knows yet what there is to save.
     words: FocusHandle,
-    /// The app gave the focus to the words, and it goes on from there by itself.
-    waits_for_work: bool,
     /// The row for which the person chooses a place, in a dialog of the system.
     chooses: Option<usize>,
     chosen: Option<Task<()>>,
@@ -66,14 +78,14 @@ pub(crate) struct Left {
 }
 
 impl Left {
-    /// Gets the work from the scenes that close. The channel closes when it is known what becomes of it.
+    /// Gets the work from the scenes that close.
     pub(crate) fn new(
         work: LeftWork,
         root: PathBuf,
         goes_on: FocusHandle,
-        until_then: Sender<()>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let (until_then, ends) = async_channel::bounded(1);
         let left = work.clone();
         let comes = cx.spawn(async move |this, cx| {
             let copies = left.copies().await;
@@ -103,9 +115,11 @@ impl Left {
             rows: Vec::new(),
             work,
             not_kept: None,
+            ends,
+            question: Question::NotShown,
+            leaves: false,
             goes_on,
             words: cx.focus_handle(),
-            waits_for_work: false,
             chooses: None,
             chosen: None,
             writes: Vec::new(),
@@ -124,6 +138,28 @@ impl Left {
     /// Says what the person has to finish first. A disk that gives no answer to a copy holds nobody here.
     pub(crate) fn busy(&self) -> Option<Text> {
         self.chooses.map(|_| Text::new("unsaved.chooses"))
+    }
+
+    /// Returns a channel that closes when it is known what becomes of the work.
+    pub(crate) fn ends(&self) -> Receiver<()> {
+        self.ends.clone()
+    }
+
+    pub(crate) const fn goes_on(&self) -> &FocusHandle {
+        &self.goes_on
+    }
+
+    pub(crate) fn is_shown(&self) -> bool {
+        self.question != Question::NotShown
+    }
+
+    pub(crate) const fn stands_in_a_question(&mut self) {
+        self.question = Question::IsShown;
+    }
+
+    /// Notes that the person wants to leave, or that this is over. Returns whether that is new.
+    pub(crate) const fn wants_to_leave(&mut self, leaves: bool) -> bool {
+        std::mem::replace(&mut self.leaves, leaves) != leaves
     }
 
     /// Whether it is known what becomes of the work.
@@ -178,24 +214,25 @@ impl Left {
     /// cost the work, so nothing has the focus that a key could press before the work is known.
     pub(crate) fn focus_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let row = self.next().and_then(|place| self.rows.get(place));
-        self.waits_for_work = row.is_none() && self.can_be_lost();
-        let otherwise = if self.waits_for_work {
-            &self.words
+        let (question, otherwise) = if row.is_none() && self.can_be_lost() {
+            (Question::WaitsForWork, &self.words)
         } else {
-            &self.goes_on
+            (Question::IsShown, &self.goes_on)
         };
         let next = row.map_or(otherwise, |row| &row.save);
         next.focus(window, cx);
+        self.question = question;
         self.shows_next();
         cx.notify();
     }
 
     /// Goes on with the focus when the work comes only after the question, unless the person moved it meanwhile.
     pub(crate) fn work_came(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.waits_for_work || (self.rows.is_empty() && !self.is_known()) {
+        let is_known = !self.rows.is_empty() || self.is_known();
+        if self.question != Question::WaitsForWork || !is_known {
             return;
         }
-        self.waits_for_work = false;
+        self.question = Question::IsShown;
         if self.words.is_focused(window) {
             self.focus_next(window, cx);
             // A key can be on its way that was not for this button.

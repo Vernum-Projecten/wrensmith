@@ -260,6 +260,14 @@ pub enum Edit {
         /// The part, such as `village::House { size: 3 }`.
         part: String,
     },
+    /// Adds a part to what is around the things of the other edits, because those need it. The step is not about it, so
+    /// nobody selects it then.
+    AddPartAround {
+        /// What is around them.
+        things: Vec<ThingId>,
+        /// The part, as in [`Edit::AddPart`].
+        part: String,
+    },
     /// Removes a component, a template, another scene or a whole list of things.
     RemovePart {
         /// The things.
@@ -283,7 +291,7 @@ impl Edit {
     const fn brings(&self) -> Option<&String> {
         match self {
             Self::Add { things, .. } | Self::Paste { things, .. } => Some(things),
-            Self::AddPart { part, .. } => Some(part),
+            Self::AddPart { part, .. } | Self::AddPartAround { part, .. } => Some(part),
             Self::ReplacePart { new, .. } => Some(new),
             _ => None,
         }
@@ -302,7 +310,7 @@ impl Edit {
             Self::Gather { .. } => CommandName::Group,
             Self::SetValue { .. } => CommandName::SetValue,
             Self::ResetValue { .. } => CommandName::ResetValue,
-            Self::AddPart { .. } => CommandName::AddPart,
+            Self::AddPart { .. } | Self::AddPartAround { .. } => CommandName::AddPart,
             Self::RemovePart { .. } => CommandName::RemovePart,
             Self::ReplacePart { .. } => CommandName::ReplacePart,
         }

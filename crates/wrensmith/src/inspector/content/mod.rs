@@ -13,6 +13,7 @@ use wrensmith_link::message::{
     FieldInfo, PartFrom, PartNow, SceneText, ThingContent, ThingValues, TypeInfo, ValueKind,
     ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
+use wrensmith_project::scenes::FileKind;
 use wrensmith_scene::misplaced;
 
 use super::texts::{self, Number};
@@ -90,6 +91,8 @@ pub(super) struct Row {
     pub(super) field: Field,
     /// The file with the colour of a simple shape.
     pub(super) file: Option<String>,
+    /// The file that the value names, whatever Bevy makes of it.
+    pub(super) asset: Option<String>,
     /// The switch of a value that can be missing.
     pub(super) optional: Option<Optional>,
     /// What it starts with, as a scene file writes it. Only where a file cannot leave the value out: one without a
@@ -132,6 +135,15 @@ pub(super) enum Field {
         start: Option<String>,
     },
     Colour(Hsla),
+    File {
+        /// The files that fit.
+        kind: FileKind,
+        /// What the value names in such a file, such as `#Scene0` of a model.
+        inside: &'static str,
+        /// As the file of the scene has it, and empty for none.
+        now: String,
+        is_optional: bool,
+    },
     Locked {
         shown: Shown,
         why: Why,
@@ -175,6 +187,8 @@ pub(super) enum Shown {
     Many(u64),
     Thing,
     Nothing,
+    /// Bevy does not tell what it is.
+    OnlyInCode,
 }
 
 /// Why a person can only read a value.
@@ -353,6 +367,7 @@ fn parts_of_file(thing: &ThingContent) -> Vec<Part> {
             help: None,
             depth: 0,
             file: None,
+            asset: None,
             optional: None,
             start: None,
             field: Field::Locked {
@@ -556,11 +571,15 @@ fn colour(now: &ValueNow) -> Option<Hsla> {
     texts::colour_for_person(name.as_str(), &numbers?)
 }
 
-fn locked(now: &ValueNow, why: Why) -> Field {
+/// Shows a value that nobody can change here. `of` is its type.
+fn locked(now: &ValueNow, of: &str, why: Why) -> Field {
     let (shown, why) = match now {
+        ValueNow::Locked {
+            why: WhyLocked::NoText,
+            ..
+        } => (Shown::OnlyInCode, Why::NoText),
         ValueNow::Locked { why: known, text } => {
             let why = match known {
-                WhyLocked::NoText => Why::NoText,
                 WhyLocked::NoNumber => Why::NoNumber,
                 WhyLocked::MadeByGame => Why::ByGame,
                 WhyLocked::TooMuch => Why::TooMuch,
@@ -568,12 +587,12 @@ fn locked(now: &ValueNow, why: Why) -> Field {
             };
             (Shown::Words(text.as_str().to_owned()), why)
         }
-        other => (shown(other), why),
+        other => (shown(other, of), why),
     };
     Field::Locked { shown, why }
 }
 
-fn shown(now: &ValueNow) -> Shown {
+fn shown(now: &ValueNow, of: &str) -> Shown {
     match now {
         ValueNow::One(text) => {
             let text = text.as_str();
@@ -581,15 +600,15 @@ fn shown(now: &ValueNow) -> Shown {
         }
         ValueNow::Choice { name, values } => match (name.as_str(), &values[..]) {
             ("None", []) => Shown::Nothing,
-            ("Some", [only]) => shown(only),
-            (name, _) => Shown::Words(names::in_words(name)),
+            ("Some", [only]) => shown(only, ""),
+            (name, _) => Shown::Words(names::choice(of, name).0),
         },
         ValueNow::Many(count) => Shown::Many(*count),
         ValueNow::Thing(Some(_)) => Shown::Thing,
         ValueNow::Fields(values) => {
             let all: Option<Vec<String>> = values
                 .iter()
-                .map(|value| match shown(value) {
+                .map(|value| match shown(value, "") {
                     Shown::Words(words) => Some(words),
                     _ => None,
                 })

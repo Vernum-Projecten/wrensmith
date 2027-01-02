@@ -359,6 +359,24 @@ pub(super) fn selection(world: &World, question: &ReadSelection) -> Result<Selec
     Ok(world.resource::<Selected>().message(&question.scene))
 }
 
+/// Returns the one thing that somebody asks about.
+pub(super) fn one_of(
+    world: &World,
+    scene: &PathInProject,
+    things: &[ThingNumber],
+) -> Result<ThingId, Refusal> {
+    let document = scene::document_of(world, scene)?;
+    let [thing] = things else {
+        return Err(Refusal::NotUnderstood);
+    };
+    let thing = ThingId::from_number(thing.0);
+    document.thing(thing).ok_or(Refusal::NoSuchThing)?;
+    if scene::in_view(world) != Some(scene) {
+        return Err(Refusal::NotInView);
+    }
+    Ok(thing)
+}
+
 /// Finds the things that move together.
 pub(super) fn group_of(
     world: &World,

@@ -116,6 +116,7 @@ fn answers() -> Vec<Sample> {
         places,
         slanted: vec![ThingNumber(3)],
         lost: vec![ThingNumber(4)],
+        without_transform: vec![ThingNumber(2)],
         middle: None,
     };
     vec![

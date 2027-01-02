@@ -9,6 +9,7 @@ mod keys;
 use std::fmt::Write as _;
 use std::time::Instant;
 
+use gpui_kit::test::TestEventExt;
 use gpui_kit::{Pixels, Point};
 
 use super::tools::can_undo;
@@ -78,19 +79,45 @@ fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
     wait_for(wanted, cx, |window| rows(window) == wanted);
 }
 
-/// Does the same while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which
-/// works by the clock of the computer, has answered.
+/// Does the same while the clock of the app stands still, for a key right behind a change.
 fn wait_rows_for_a_quick_key(wanted: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    wait_for_a_quick_key(wanted, window, cx, |window| rows(window) == wanted);
+}
+
+/// Waits while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which works
+/// by the clock of the computer, has answered.
+fn wait_for_a_quick_key(
+    what: &str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    is_there: impl Fn(&Window) -> bool,
+) {
     let begins = Instant::now();
     loop {
         cx.run_until_parked();
-        let now = look(window, cx, rows).unwrap();
-        if now == wanted {
+        if look(window, cx, &is_there) == Some(true) {
             return;
         }
-        assert!(begins.elapsed() < SOON, "{wanted} never came: {now}");
+        let now = look(window, cx, rows);
+        assert!(begins.elapsed() < SOON, "{what} never came: {now:?}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Clicks in the view and presses these keys before the app can hear what the click chose, however slow this computer is.
+fn click_with_keys(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find("view").bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+        for key in keys {
+            window.render_frame(cx);
+            window.press(key, cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
 }
 
 /// The key that adds a row to the chosen ones.
@@ -780,6 +807,35 @@ fn a_group_says_when_something_looks_different_in_it(cx: &mut TestAppContext) {
     press(window, keys("cmd-g", "ctrl-g"), cx);
     wait_words("It looks different in there", cx);
     wait_rows("island-slant.bsn House *Group PointLight", cx);
+}
+
+/// It is one step with the group, and says when both are true.
+#[gpui_kit::test]
+fn a_group_in_something_without_a_transform_gives_it_one_and_says_so(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("slant-holder.bsn", TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "right", cx);
+    wait_rows("slant-holder.bsn *House Door Window Sun PointLight", cx);
+    click_row("Window", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_words(
+        "House has a Transform now, so that what is in it keeps its place. Other things in it can stand elsewhere now. It looks different in there",
+        cx,
+    );
+    let saved = |cx: &mut TestAppContext| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        cx.run_until_parked();
+        fs::read_to_string(&file).unwrap()
+    };
+    wait_so("both in the file", cx, |cx| {
+        let text = saved(cx);
+        text.contains("#Group") && text.lines().take(3).any(|line| line.contains("Transform"))
+    });
+    // The next key is for the group, and not for the house around it.
+    wait_rows("slant-holder.bsn House Door *Group Sun PointLight", cx);
+    undo(window, cx);
+    wait_so("one step back", cx, |cx| saved(cx) == TEXT);
+    wait_rows("slant-holder.bsn House Door *Window Sun PointLight", cx);
 }
 
 /// What was hidden with its group does not appear without a word.

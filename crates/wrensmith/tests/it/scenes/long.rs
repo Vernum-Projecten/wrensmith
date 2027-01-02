@@ -81,7 +81,7 @@ fn a_scene_that_opens_at_once_leaves_no_line(cx: &mut TestAppContext) {
 fn add_a_cube(window: AnyWindowHandle, cx: &mut TestAppContext) {
     press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
     wait_id("add", cx);
-    wait_words("Spotlight", cx);
+    wait_words("Empty thing", cx);
     for key in ["c", "u", "b", "enter"] {
         press(window, key, cx);
     }

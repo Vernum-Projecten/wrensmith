@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use wrensmith_project::features::Wanted;
 use wrensmith_project::loader::CRATE;
+use wrensmith_project::scenes::FileKind;
 use wrensmith_scene::brought_by;
 
 /// The list as it was when the app was built. `tools/bevy-values` holds it against Bevy.
@@ -55,6 +56,8 @@ struct Names {
     begins: BTreeMap<String, String>,
     /// Our name for a choice and sometimes what it does, by its whole name in Bevy.
     choice: BTreeMap<String, Vec<String>>,
+    /// What Bevy makes of a whole file: the kind of file, and sometimes what a value names in it.
+    file: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -157,6 +160,19 @@ pub(crate) fn choice(of: &str, name: &str) -> (String, Option<&'static str>) {
         Some([ours, says @ ..]) => (ours.clone(), says.first().map(String::as_str)),
         _ => (in_words(name), None),
     }
+}
+
+/// Returns the kind of file that Bevy makes a type of, and what a value names in such a file.
+pub(crate) fn file(of: &str) -> Option<(FileKind, &'static str)> {
+    let (kind, inside) = NAMES.file.get(of)?.split_first()?;
+    let kind = match kind.as_str() {
+        "picture" => FileKind::Picture,
+        "sound" => FileKind::Sound,
+        "font" => FileKind::Font,
+        "model" => FileKind::Model,
+        _ => return None,
+    };
+    Some((kind, inside.first().map_or("", String::as_str)))
 }
 
 /// Whether a person has nothing to do with a part, or meets it in another place of the window.
@@ -329,6 +345,17 @@ mod tests {
         let fog = part("bevy_pbr::fog::DistanceFog").unwrap();
         let start = fog.below("falloff.Linear.start").unwrap();
         assert_eq!((start.name, start.unit), ("Start", Some("m")));
+    }
+
+    #[test]
+    fn every_kind_of_file_is_one_that_we_list() {
+        assert_eq!(NAMES.file.len(), 5);
+        for of in NAMES.file.keys() {
+            assert!(file(of).is_some(), "{of}");
+        }
+        let scene = "bevy_world_serialization::world_asset::WorldAsset";
+        assert_eq!(file(scene), Some((FileKind::Model, "#Scene0")));
+        assert_eq!(file("bevy_mesh::mesh::Mesh"), None);
     }
 
     /// The explanations stand below the names, and one list needs rows of one height.

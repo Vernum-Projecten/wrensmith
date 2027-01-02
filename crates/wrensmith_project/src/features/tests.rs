@@ -13,6 +13,7 @@ use semver::Version;
 use tempfile::TempDir;
 use wrensmith_place::ProjectRoot;
 
+use super::text::BROUGHT;
 use super::{ByHand, Features, Wanted, propose};
 use crate::loader::{LoaderSource, TextChange, WriteProblem};
 use crate::look::{Found, look_at};
@@ -245,5 +246,86 @@ fn a_bevy_for_one_system_alone_is_for_the_person() -> Outcome {
         find(&root, &["free_camera"])?,
         Features::ByHand(vec![by_hand])
     );
+    Ok(())
+}
+
+/// A game with the usual Bevy reads a PNG, and nobody has to hear that it cannot.
+#[test]
+fn what_another_feature_brings_is_there() -> Outcome {
+    for (line, feature, is_there) in [
+        ("bevy = \"0.20.1\"", "png", true),
+        ("bevy = \"0.20.1\"", "webp", false),
+        (
+            "bevy = { version = \"0.20.1\", default-features = false }",
+            "png",
+            false,
+        ),
+        (
+            "bevy = { version = \"0.20.1\", default-features = false, features = [\"2d\"] }",
+            "png",
+            true,
+        ),
+        (
+            "bevy = { version = \"0.20.1\", features = [\"audio-all-formats\"] }",
+            "mp3",
+            true,
+        ),
+    ] {
+        let (_around, root, _) = game(&format!("[dependencies]\n{line}\n"), "\n")?;
+        let found = find(&root, &[feature])?;
+        assert_eq!(found == Features::AreThere, is_there, "{line} {feature}");
+    }
+    Ok(())
+}
+
+/// The packages of a workspace can share the line of Bevy.
+#[test]
+fn the_line_of_the_workspace_counts() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folder = around.path().join("game");
+    fs::create_dir_all(folder.join("src"))?;
+    fs::write(folder.join("src/main.rs"), "fn main() {}\n")?;
+    let manifest = "[package]\nname = \"island\"\nversion = \"0.1.0\"\n\n[dependencies]\nbevy = { workspace = true }\n";
+    fs::write(folder.join("Cargo.toml"), manifest)?;
+    for (line, feature, is_there) in [
+        ("\"0.20.1\"", "png", true),
+        (
+            "{ version = \"0.20.1\", default-features = false }",
+            "png",
+            false,
+        ),
+        (
+            "{ version = \"0.20.1\", features = [\"webp\"] }",
+            "webp",
+            true,
+        ),
+        ("\"0.20.1\"", "webp", false),
+    ] {
+        let text = format!(
+            "[workspace]\nmembers = [\"game\"]\n\n[workspace.dependencies]\nbevy = {line}\n"
+        );
+        fs::write(around.path().join("Cargo.toml"), text)?;
+        let root = ProjectRoot::open(around.path())?;
+        let found = find(&root, &[feature])?;
+        assert_eq!(found == Features::AreThere, is_there, "{line} {feature}");
+    }
+    Ok(())
+}
+
+/// The list names everything in Bevy that turns on a feature for files.
+#[test]
+fn the_list_of_what_comes_along_is_of_bevy() -> Outcome {
+    let bevy = include_str!("../../../../data/bevy/0.20.1.json");
+    let bevy: serde_json::Value = serde_json::from_str(bevy)?;
+    let all = bevy["features"].as_object().ok_or("no features")?;
+    for feature in crate::scenes::features_for_files() {
+        let brings = all.iter().filter(|(name, brought)| {
+            let brought = brought.as_array();
+            *name != feature && brought.is_some_and(|all| all.iter().any(|it| it == feature))
+        });
+        let brings: Vec<&str> = brings.map(|(name, _)| name.as_str()).collect();
+        let ours = BROUGHT.iter().find(|(known, _)| *known == feature);
+        assert_eq!(ours.map_or(&[][..], |(_, by)| *by), brings, "{feature}");
+    }
     Ok(())
 }

@@ -8,9 +8,10 @@ use std::time::Duration;
 use gpui_kit::{App, Context, Entity, Global};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
-    MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat, Selection, Shading,
-    SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
+    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool,
+    HelperKind, MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat,
+    Selection, Shading, SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState,
+    WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
@@ -37,6 +38,13 @@ pub(super) struct Viewing {
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
     is_busy: bool,
     gesture: Option<u64>,
+}
+
+/// What can look or shine to where the view looks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Aim {
+    Camera,
+    Light,
 }
 
 /// How the handles work.
@@ -421,6 +429,30 @@ impl Engine {
     /// Returns another number when values that come from a scene in a scene can be new.
     pub(crate) const fn other_scenes_read(&self) -> u64 {
         self.other_scenes_read
+    }
+
+    /// Returns which cameras and lights a scene has, as far as the engine said it.
+    pub(crate) fn aims(&self, scene: &PathInProject) -> Option<&Aims> {
+        let (of, aims) = self.aims.as_ref()?;
+        (of == scene).then_some(aims)
+    }
+
+    /// Returns what the one selected thing of a scene is, when it can look as the view does.
+    pub(crate) fn aim(&self, scene: &PathInProject) -> Option<Aim> {
+        let [thing] = self.selected(scene) else {
+            return None;
+        };
+        self.aim_of(scene, *thing)
+    }
+
+    /// Returns the same for any thing.
+    pub(crate) fn aim_of(&self, scene: &PathInProject, thing: ThingNumber) -> Option<Aim> {
+        let aims = self.aims(scene)?;
+        if aims.cameras.contains(&thing) {
+            Some(Aim::Camera)
+        } else {
+            aims.lights.contains(&thing).then_some(Aim::Light)
+        }
     }
 
     /// Returns why nobody can see the thing that was selected last in the scene in the view.

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{App, SharedString};
 use wrensmith_desk::DeskError;
-use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
+use wrensmith_link::message::{self, Reason, ReasonCode, Refusal, SceneEdited};
 use wrensmith_project::Foreign;
 
 use super::circle;
@@ -87,8 +87,10 @@ pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {
 }
 
 /// Says in the corner what came out of a change in another way than a person expects.
-pub(super) fn say_changed(reason: &Reason, cx: &mut App) {
-    let what = note(reason);
+pub(super) fn say_changed(edited: &SceneEdited, cx: &mut App) {
+    let Some(what) = notes(edited) else {
+        return;
+    };
     let message = Message {
         // The next change takes it away.
         topic: Topic::NotChanged,
@@ -102,8 +104,14 @@ pub(super) fn say_changed(reason: &Reason, cx: &mut App) {
 }
 
 /// Says what came out of a change in another way than a person expects.
-pub(crate) fn note(reason: &Reason) -> SharedString {
-    words(Some(reason), &message::Text::shortened("")).into()
+pub(crate) fn notes(edited: &SceneEdited) -> Option<SharedString> {
+    // The inspector says that a component does nothing. Only an agent needs it here.
+    let all = edited.notes.iter();
+    let all = all.filter(|note| note.code != ReasonCode::Misplaced);
+    let all: Vec<_> = all
+        .map(|note| words(Some(note), &message::Text::shortened("")))
+        .collect();
+    (!all.is_empty()).then(|| all.join(" ").into())
 }
 
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
@@ -140,7 +148,12 @@ fn shown(text: &message::Text) -> String {
 
 fn sentence_of(reason: &Reason) -> Option<Text> {
     let needs = reason.values.get(1).map(message::Text::as_str);
+    let has_names = || reason.values.iter().all(|name| !name.as_str().is_empty());
     match (reason.code, needs) {
+        (ReasonCode::GotTransform, _) if !has_names() => {
+            Some(Text::new("reason.what_is_around_got_transform"))
+        }
+        (ReasonCode::GotTransform, Some(_)) => Some(Text::new("reason.several_got_transform")),
         (ReasonCode::PictureOfWrongShape, Some("cube")) => {
             Some(Text::new("reason.picture_without_six_sides"))
         }
@@ -213,6 +226,8 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
         ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
+        ReasonCode::GotTransform => Text::new("reason.got_transform"),
+        ReasonCode::OthersCanMove => Text::new("reason.others_can_move"),
         ReasonCode::NotAGroup => Text::new("reason.not_a_group"),
         ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),

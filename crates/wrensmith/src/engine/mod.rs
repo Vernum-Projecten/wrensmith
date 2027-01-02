@@ -46,7 +46,7 @@ use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
+    Aims, CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
     ViewSize, WhyUnseen,
 };
 use wrensmith_project::look::Game;
@@ -72,7 +72,7 @@ pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
-pub(crate) use viewing::{Eye, Looks, Sight, Tools, steps_of};
+pub(crate) use viewing::{Aim, Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
@@ -115,6 +115,8 @@ pub(crate) struct Engine {
     row: order::Row,
     /// Why nobody can see the thing that was selected last, as the engine said it last.
     unseen: Option<(PathInProject, ThingNumber, WhyUnseen)>,
+    /// The cameras and lights of the scene that the engine has in its view.
+    aims: Option<(PathInProject, Aims)>,
     /// How often something new came from the scenes in a scene.
     other_scenes_read: u64,
     /// The scenes that are open and that the engine did not take.
@@ -198,6 +200,7 @@ impl Engine {
             unsaved_apart: Unsaved::new(),
             row: order::Row::default(),
             unseen: None,
+            aims: None,
             other_scenes_read: 0,
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),

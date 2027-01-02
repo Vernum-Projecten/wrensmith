@@ -308,6 +308,10 @@ takes the things out of it and removes it. Anything that is more than that says 
 apart, its things stay so. Something that looks different in its new place, because what is around it is scaled unevenly,
 says so in a message. A group stays when a value in the scene points to it by its name.
 
+A thing without a `Transform`, such as one that only holds others, moves nothing that is in it. When something with a place
+goes into it, or into a group there, the same step gives it a `Transform`, so the thing stays where it is. A note says so
+with its name. When other things are in it, the note adds that they can stand elsewhere now, where the file has them. A menu gets none, because a 3D thing has no place there.
+
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
 a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.
@@ -352,6 +356,19 @@ with a panel open below, one line has the four tools and "View", and the axes an
 itself, the lowest one first, until it stands on what is below it. What is in one group stays together. Without
 anything below, it comes to stand at the height 0. A thing that stands partly in the ground goes up, and one that is
 wholly below everything goes up to the height 0.
+
+"Put this camera where I look" gives the selected camera the place and the direction of the view, and keeps its own lens. A
+light that shines to one side has the same, and both are in the Edit menu, the right-click menu and the palette. It is one
+step of undo. From a straight side, which has no depth, the camera goes so far away that it sees as much from top to
+bottom. In a flat scene it keeps its turn and its depth. A camera without a Transform gets one, and so does what is
+around it, and a message names that.
+
+The tree marks the camera that the game starts with by a flag: the one that is on, draws in the window and has the lowest
+Order. Its tip says that code can choose another one. Two cameras that are on with the same Order have no flag, because
+Bevy can draw either of them over the other, and a line over the bottom of the view names them, unless one of them draws
+in a part of the window only. When no camera of a scene is on, a line says to switch one on, unless the
+code brings one. That line stays away when the scene has a component of the game or of an add-on, or another
+scene, because those can switch a camera on.
 
 At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
 colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
@@ -667,15 +684,25 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
   them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
   and a tool for tiles takes the place of terrain.
-- **The add window** opens with groups at the left and pictures at the right. It keeps its size,
-  however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
-  The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
-  scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
+- **The add window** opens with groups at the left and pictures at the right, four in a row. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches with a heading for each group, and an empty
+  field brings the groups back. The groups are Used lately, Shapes, Lights, Cameras, Sky and From this project, which has
+  the models and the other scenes. "Empty thing" stands below them. "Used lately" has at most eight things, also after
+  the next start, and a file stands there only in its own project.
+  The focus stays in the field. The arrow keys move among the pictures, and the left one goes from the first picture of a
+  row to the groups. Enter adds what is chosen. Tab goes from the field to the groups and then to the pictures, and a
+  letter searches from everywhere. Space chooses a picture too, once Tab reached it. In a small window one button has the groups: the up arrow goes to it from the first
+  row, and Enter or the down arrow opens it.
+  While you type, what is blue is what Enter adds. It stays the same thing when the files of the project arrive and its
+  row moves. A group with a name that begins with your letters comes before one that has them only inside a word. A
+  screen reader hears what is chosen, from the opening on. A name has two lines below its picture, and a longer one has
+  a tip.
+  A flat scene gets only the empty thing, for groups, and a line says that the rest is for a scene in 3D. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
   on top of what stands there, also of a roof that you look down on,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
-  button that opens the list.
+  button that opens the window.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
   such as the timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
@@ -798,7 +825,7 @@ window with nothing running. Its page then says why.
 When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
 copy elsewhere…" below it. The focus starts there, and the question scrolls so far that the button is in sight, also with large text in a small window. A text that you still typed in a field is in the copy. What you do not
 save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
-another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. When that
+another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. The question after any other reason names the scenes too, when their work could not be kept, and only then one comes when you stop trusting the project yourself. While the disk is still busy with that work, nothing is asked. Whoever closes the project or the app then waits up to two seconds, and it closes as soon as the work is kept. After that the question comes. When that
 data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a
 copy or "Close without saving" does. While a copy is on its way to a disk that gives no answer, you can choose another
 place. Nothing of this reads or changes the new folder, unless you choose a

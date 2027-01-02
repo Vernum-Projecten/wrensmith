@@ -379,6 +379,8 @@ mod tests {
     /// The Dock menu sends its commands while another app is in front.
     #[gpui_kit::test]
     fn what_a_person_chooses_in_the_dock_comes_to_the_front(cx: &mut TestAppContext) {
+        // The thread that looks at the folder is a real one.
+        cx.executor().allow_parking();
         cx.update(crate::start);
         cx.update(MainWindow::open).detach();
         cx.run_until_parked();

@@ -9,6 +9,8 @@
 mod tests;
 mod text;
 
+use std::path::Path;
+
 use semver::Version;
 use toml_edit::Value;
 use wrensmith_place::ProjectRoot;
@@ -88,13 +90,20 @@ pub fn propose(
     source: &LoaderSource,
 ) -> Result<Features, ProposeError> {
     let before = manifest(root, game)?;
+    // The opened folder has the lines that its packages share, and it can be the game itself.
+    let shared = Path::new("Cargo.toml");
+    let workspace = if game.manifest.relative() == shared {
+        before.clone()
+    } else {
+        read_text(root, shared)?.unwrap_or_default()
+    };
     let mut after = before.clone();
     let mut asks = Vec::new();
     let mut is_by_hand = false;
     let mut older = None;
     for one in wanted {
         let names: Vec<&str> = one.features.iter().map(String::as_str).collect();
-        let put = put_in(&after, one.of, &names, source);
+        let put = put_in(&after, &workspace, one.of, &names, source);
         let put = put.map_err(|problem| broken(game, problem))?;
         match &put {
             Put::Text(text) => after.clone_from(text),

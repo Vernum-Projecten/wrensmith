@@ -226,16 +226,12 @@ async fn ask(
     let asked = scenes.read_with(cx, |scenes, _| scenes.ask(question));
     match asked {
         Some(asked) => said(asked.answer().await.map(|_| ())),
-        None => Ok(()),
+        None => said(Err(DeskError::Closed)),
     }
 }
 
-/// Nobody waits for an answer any more when the project closed.
 fn said(answer: Result<(), DeskError>) -> Result<(), SharedString> {
-    match answer {
-        Ok(()) | Err(DeskError::OtherProject | DeskError::Closed) => Ok(()),
-        Err(error) => Err(reasons::not_changed(&error)),
-    }
+    answer.map_err(|error| reasons::not_changed(&error))
 }
 
 fn tell(change: Change, went: Result<(), SharedString>, cx: &mut App) {

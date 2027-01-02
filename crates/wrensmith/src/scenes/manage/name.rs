@@ -11,6 +11,9 @@ use crate::language::Text;
 /// The most letters in a name. Every system takes so many.
 const LONGEST: usize = 80;
 
+/// How many names a copy tries, when nobody knows which ones are taken.
+const COPIES: usize = 100;
+
 /// What is in the way of a name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::scenes) enum Problem {
@@ -91,6 +94,17 @@ pub(in crate::scenes) fn free(folder: &str, name: &str, taken: &[PathInProject])
     names.find(is_free).unwrap_or_default()
 }
 
+/// Returns names for a copy of a scene, such as `level-2`, without those that are known to be taken.
+pub(super) fn copies(
+    of_scene: &PathInProject,
+    taken: &[PathInProject],
+) -> Result<Vec<PathInProject>, Problem> {
+    let (folder, own) = (folder(of_scene), of(of_scene));
+    let names = (2_u32..).map(|number| scene(folder, &format!("{own}-{number}"), taken));
+    let free = names.filter(|name| *name != Err(Problem::Taken));
+    free.take(COPIES).collect()
+}
+
 /// NOTE: Microsoft, Naming Files, Paths, and Namespaces. `#` begins the part of a file for Bevy, and `"` ends a text
 /// in a scene.
 fn check(name: &str) -> Result<(), Problem> {
@@ -118,7 +132,7 @@ fn check(name: &str) -> Result<(), Problem> {
 mod tests {
     use wrensmith_link::message::PathInProject;
 
-    use super::{Problem, folder, free, of, scene};
+    use super::{Problem, copies, folder, free, of, scene};
 
     fn path(path: &str) -> PathInProject {
         PathInProject::try_from(path.to_owned()).unwrap()
@@ -159,5 +173,17 @@ mod tests {
         assert_eq!(free("", "first", &taken), "first");
         assert_eq!((folder(&taken[0]), of(&taken[1])), ("scenes", "first-2"));
         assert_eq!(folder(&path("assets/a.bsn")), "");
+    }
+
+    /// Nobody knows what a slow disk has, and then the names of a copy still begin behind the scene itself.
+    #[test]
+    fn a_copy_never_gets_the_name_of_its_scene() {
+        let first = path("assets/scenes/first.bsn");
+        let second = path("assets/scenes/first-2.bsn");
+        let names = |taken: &[_]| copies(&first, taken).unwrap();
+        assert_eq!(names(&[])[0], second);
+        assert_eq!(names(&[second])[0], path("assets/scenes/first-3.bsn"));
+        let of_windows = path("assets/a:b.bsn");
+        assert_eq!(copies(&of_windows, &[]), Err(Problem::Sign));
     }
 }

@@ -3,6 +3,7 @@
 
 //! The tools for the handles in the 3D view: their commands, their keys and the bar over the picture.
 //!
+//! - `aim`: a camera or a light to where the view looks from
 //! - `axes`: whose axes the handles follow
 //! - `camera`: its way to what is selected
 //! - `ground`: the way down for what is selected
@@ -13,6 +14,7 @@
 //! - `speed`: how fast the camera flies
 //! - `steps`: the same with the keys, one step at a time
 
+mod aim;
 mod axes;
 mod camera;
 mod ground;
@@ -23,6 +25,7 @@ mod snapping;
 mod speed;
 mod steps;
 
+pub(crate) use aim::item as item_for;
 pub(crate) use camera::FocusOnSelection;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
@@ -117,6 +120,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
     camera::add_items(menus);
     steps::add_items(menus);
     ground::add_items(menus);
+    aim::add_items(menus);
     looks::add_items(menus);
     sides::add_items(menus);
     speed::add_items(menus);
@@ -130,6 +134,7 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
     why.or_else(|| steps::why_not(action))
         .or_else(|| camera::why_not(action))
         .or_else(|| ground::why_not(action))
+        .or_else(|| aim::why_not(action))
         .or_else(|| looks::why_not(action))
         .or_else(|| sides::why_not(action))
         .or_else(|| speed::is_one(action).then(|| Text::new("tools.why_no_side")))
@@ -153,6 +158,10 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     };
     let sight = engine.read(cx).sight();
     let element = sides::handle(element, sight.is_none(), engine);
+    let of_window = engine.read(cx);
+    let aim = of_window.scene_in_view();
+    let aim = aim.and_then(|scene| of_window.aim(scene));
+    let element = aim::handle(element, aim, engine);
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
@@ -207,7 +216,10 @@ pub(crate) fn follow<V: 'static>(
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
             let now = (engine.tools(), engine.looks(), engine.sight());
-            if last.replace((now, has_selection)) != Some((now, has_selection)) {
+            let aim = engine.scene_in_view();
+            let aim = aim.and_then(|scene| engine.aim(scene));
+            let what = (now, has_selection, aim);
+            if last.replace(what) != Some(what) {
                 mark_items(now, window, cx);
                 cx.notify();
             }

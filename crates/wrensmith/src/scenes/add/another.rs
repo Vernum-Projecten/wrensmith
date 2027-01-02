@@ -1,24 +1,32 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The same list with only the models, for a thing whose own model is missing or broken.
+//! A list with only the models of the project, for a thing whose own model is missing or broken.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::WindowExt;
-use gpui_kit::component::command::{CommandGroup, CommandState};
-use gpui_kit::{App, AppContext, Entity, Window};
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext, Entity, Focusable, InteractiveElement, ParentElement, SharedString, Styled,
+    Window, div,
+};
 use wrensmith_link::message::{
     EditScene, PathInProject, ReadThing, SceneAuthor, SceneCommand, SceneEdit, SceneText,
     ThingContent, ThingNumber,
 };
 use wrensmith_project::scenes;
 
-use super::files::{File, Files};
-use super::{in_dialog, items, list_of, look_for_files};
+use super::files::{File, Files, Shelf};
+use super::{about_files, look_for_files};
 use crate::language::Text;
+use crate::layouts::give_back;
+use crate::palette;
 use crate::project::Project;
 use crate::scenes::reasons;
+use crate::theme::{TextSizes, scaled};
 
 /// A value of a thing that is this model, or a mesh or a material in it.
 #[derive(Debug, Eq, PartialEq)]
@@ -115,9 +123,8 @@ fn show(broken: Broken, model: String, window: &mut Window, cx: &mut App) {
         let found = files.read(cx).found.as_ref().map_or_else(Vec::new, others);
         let broken = Arc::clone(&broken);
         let group = CommandGroup::new().items(items(&found));
-        let words = [Text::new("unseen.which"), Text::new("unseen.enter")];
-        list_of(&state, &files, false, words, window, cx)
-            .empty(super::nothing(Text::new("unseen.no_model")))
+        list_of(&state, &files, window, cx)
+            .empty(|_, _, _| super::nothing(Text::new("unseen.no_model")))
             .group(group)
             .on_confirm(move |index, window, cx| {
                 if let Some(file) = found.get(index.row) {
@@ -126,6 +133,86 @@ fn show(broken: Broken, model: String, window: &mut Window, cx: &mut App) {
                 }
             })
     });
+}
+
+/// Opens a list where a person looks, and gives the focus back when it closes.
+fn in_dialog(
+    list: &Entity<CommandState>,
+    window: &mut Window,
+    cx: &mut App,
+    build: impl Fn(&mut Window, &mut App) -> Command + 'static,
+) {
+    let (before, build) = (window.focused(cx), Rc::new(build));
+    let field = list.downgrade();
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let build = Rc::clone(&build);
+        dialog
+            .close_button(false)
+            .on_close(give_back(before.clone()))
+            .p_0()
+            .width(scaled(560., cx))
+            .margin_top(palette::top(window, cx))
+            .content(move |content, window, cx| {
+                let list = build(window, cx);
+                content.child(div().id("add").test_support().child(list))
+            })
+    });
+    // The dialog takes the focus when it is there.
+    window.on_next_frame(move |window, cx| {
+        if let Some(field) = field.upgrade() {
+            field.focus_handle(cx).focus(window, cx);
+        }
+    });
+}
+
+/// Builds the list without anything in it. Below it stands what is known about the files.
+fn list_of(
+    list: &Entity<CommandState>,
+    files: &Entity<Shelf>,
+    window: &Window,
+    cx: &App,
+) -> Command {
+    let found = files.read(cx).found.as_ref();
+    let is_missing = found.is_some_and(|found| found.missing.is_some());
+    // What is said below the list needs room too, also with large text in a small window.
+    let said = scaled(if is_missing { 90. } else { 0. }, cx);
+    let height = (palette::height(window, cx) - said).max(scaled(40., cx));
+    let files = files.clone();
+    let asks = Text::new("unseen.which");
+    Command::new(list)
+        .large()
+        .bordered(false)
+        .rounded(cx.theme().radius_lg)
+        .highlight_matches(true)
+        .placeholder(asks)
+        .aria_label(asks)
+        .max_h(height)
+        .footer(move |state, _, cx| {
+            let words = [Text::new("add.arrows"), Text::new("unseen.enter")];
+            let keys = h_flex()
+                .flex_row_dir(cx)
+                .flex_wrap()
+                .gap_x_4()
+                .gap_y_2()
+                .px_4()
+                .py_2()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .text_small()
+                .text_color(cx.theme().muted_foreground)
+                .children(words.map(SharedString::from));
+            let about = about_files(&files, &state.focus_handle(cx), cx);
+            v_flex().child(about).child(keys)
+        })
+}
+
+fn items(files: &[File]) -> impl Iterator<Item = CommandItem> {
+    files.iter().map(|file| {
+        CommandItem::new()
+            .label(file.label())
+            .icon(file.icon())
+            .keywords([SharedString::from(Text::new("add.from_project"))])
+    })
 }
 
 impl Broken {
