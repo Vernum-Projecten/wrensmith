@@ -338,13 +338,9 @@ impl Inspector {
                                     .items_center()
                                     .gap_2()
                                     .child(div().min_w_0().child(title))
-                                    // Its room is always there, so a title never breaks in another place.
-                                    .child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .w_4()
-                                            .children(part.belongs_on.map(|_| warning_mark(cx))),
-                                    )
+                                    // The title has the whole room without it. Only another component brings it,
+                                    // and its sentence comes below the title then.
+                                    .children(part.belongs_on.map(|_| warning_mark(cx)))
                                     .when_some(help, |title, help| {
                                         title.tooltip(move |window, cx| {
                                             tip(foreign(&help)).build(window, cx)
@@ -747,6 +743,6 @@ fn foreign(text: &str) -> SharedString {
 }
 
 fn warning_mark(cx: &App) -> Icon {
-    let mark = Icon::new(IconName::TriangleAlert).small();
+    let mark = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
     mark.text_color(cx.theme().warning)
 }

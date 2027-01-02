@@ -860,6 +860,12 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         click_field("Position X", window, cx);
         assert!(has_back(cx));
         let changed = places(window, cx);
+        let height_of = |name: &str| {
+            let mut all = changed.iter();
+            all.find(|(it, _)| it == name).unwrap().1.size.height
+        };
+        // A title that breaks moves the first fields out of the smallest window.
+        assert_eq!(height_of("Transform"), height_of("House"), "{what}");
         let fields = [
             "Position X",
             "Position Y",
@@ -877,6 +883,8 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         wait_without(back, cx);
         assert_eq!(places(window, cx), changed, "brought back, {what}");
         type_in("Position X", "-123.456", window, cx);
+        // When the click misses the field, nothing moves either.
+        assert_eq!(value("Position X", window, cx), "-123.456", "{what}");
         assert_eq!(places(window, cx), changed, "while typing, {what}");
         press(window, "escape", cx);
         // The one that stands in completes no value, so the old one has to be there before the next.
@@ -884,6 +892,7 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         press(window, keys("cmd-z", "ctrl-z"), cx);
         wait_words(back, cx);
         type_in("Position X", "5", window, cx);
+        assert_eq!(value("Position X", window, cx), "5", "{what}");
         press(window, "enter", cx);
         for _ in 0..10 {
             step(cx);
