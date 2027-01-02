@@ -62,6 +62,7 @@ fn rows(window: &Window) -> Vec<String> {
     labels.map(ToOwned::to_owned).collect()
 }
 
+/// Waits for it first, because the list of scenes can show the same name earlier.
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 fn place_of(
     name: &str,
@@ -69,12 +70,13 @@ fn place_of(
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) -> Point<Pixels> {
-    let at = look(window, cx, |window| {
+    let find = |window: &Window| {
         let all = window.find_all_by_role(role);
         let one = all.iter().find(|one| one.label() == Some(name));
         one.map(|one| one.bounds().center())
-    });
-    at.flatten().unwrap()
+    };
+    wait_for(name, cx, |window| find(window).is_some());
+    look(window, cx, find).flatten().unwrap()
 }
 
 fn click_on(name: &str, role: Role, window: AnyWindowHandle, cx: &mut TestAppContext) {
