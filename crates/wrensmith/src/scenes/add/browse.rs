@@ -32,6 +32,9 @@ pub(super) const COLUMNS: usize = 4;
 /// How many pictures a page key moves, which is three rows.
 const PAGE: usize = 3 * COLUMNS;
 
+/// How wide the window is, where it has the room.
+pub(super) const WIDTH: f32 = 690.;
+
 /// What happens with the chosen thing, after the window closed.
 pub(super) type Then = Rc<dyn Fn(Chosen, &mut Window, &mut App)>;
 
@@ -125,7 +128,7 @@ pub(super) fn show(then: Then, offer: Offer, window: &mut Window, cx: &mut App) 
             .close_button(false)
             .on_close(give_back(before.clone()))
             .p_0()
-            .width(scaled(690., cx))
+            .width(scaled(WIDTH, cx))
             .margin_top(palette::top(window, cx))
             .content(move |content, _, _| content.child(browser.clone()))
     });
@@ -156,7 +159,15 @@ impl Browser {
                     this.search(cx);
                 }
             }),
-            cx.observe(&files, |this, _, cx| this.sort(cx)),
+            cx.observe(&files, |this, files, cx| {
+                // The person asked for another look, and a file can have changed.
+                if files.read(cx).looks {
+                    for picture in this.pictures.take_all() {
+                        cx.drop_image(picture, None);
+                    }
+                }
+                this.sort(cx);
+            }),
             cx.on_release_in(window, |this, window, cx| {
                 for picture in this.pictures.take_all() {
                     cx.drop_image(picture, Some(window));
@@ -491,7 +502,7 @@ impl Browser {
         }
     }
 
-    fn chosen(&self) -> Option<&Chosen> {
+    pub(super) fn chosen(&self) -> Option<&Chosen> {
         self.shown.get(self.picture)
     }
 

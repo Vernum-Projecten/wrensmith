@@ -461,3 +461,33 @@ async fn start(
     };
     opened.is_ok().then_some(hand)
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::{Build, Folders, ProjectRoot};
+
+    use super::*;
+    use crate::project::Project;
+    use crate::scenes::open::tests::path;
+    use crate::tools::Outside;
+
+    /// Nothing of a project is read before the person trusts it.
+    #[gpui_kit::test]
+    async fn a_project_without_trust_has_no_pictures(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let folders = Folders::inside(around.path(), Build::Release);
+        let outside = Outside::usual(&folders).unwrap();
+        cx.update(|cx| tools::connect(&folders, outside, cx));
+        let root = ProjectRoot::open(around.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let hut = path("assets/hut.glb");
+        let asked = engine.update(cx, |engine, cx| engine.small_picture(hut, cx));
+        assert_eq!(asked.await.err(), Some(NoPicture::NotNow));
+        engine.read_with(cx, |engine, _| {
+            assert!(engine.painter.work.is_none(), "no engine starts for it");
+        });
+    }
+}

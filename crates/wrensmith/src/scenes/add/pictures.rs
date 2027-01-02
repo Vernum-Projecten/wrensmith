@@ -6,11 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
-use gpui_kit::{Context, RenderImage, SharedString, Task, WeakEntity};
+use gpui_kit::{App, Context, RenderImage, SharedString, Task, WeakEntity};
 
 use super::Chosen;
-use super::browse::Browser;
+use super::browse::{Browser, Hand};
 use super::files::File;
 use super::things::Thing;
 use crate::engine::{Engine, NoPicture, picture_from};
@@ -18,6 +19,9 @@ use crate::language::Text;
 use crate::scenes::reasons;
 
 type Picture = Arc<RenderImage>;
+
+/// A model that only passes by while somebody scrolls is not asked for.
+const PASSES: Duration = Duration::from_millis(100);
 
 macro_rules! shapes {
     ($($thing:ident $file:literal)*) => {
@@ -113,6 +117,16 @@ impl Pictures {
 }
 
 impl Browser {
+    /// Says why the chosen file has no picture, when the file is the reason.
+    pub(super) fn why_no_picture(&self, cx: &App) -> Option<SharedString> {
+        let chosen = if self.is_searching(cx) {
+            self.choice.as_ref()
+        } else {
+            self.chosen().filter(|_| self.hand == Hand::Pictures)
+        };
+        self.pictures.why_not(chosen?)
+    }
+
     /// Asks for the picture of something that is in sight now.
     pub(super) fn want_picture(&mut self, chosen: &Chosen, cx: &Context<Self>) {
         let Chosen::File(file) = chosen else {
@@ -130,6 +144,17 @@ impl Browser {
         };
         let of = file.clone();
         let comes = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PASSES).await;
+            let is_in_sight = this.update(cx, |this, _| {
+                let is_in_sight = this.pictures.in_sight.contains(&of);
+                if !is_in_sight {
+                    this.pictures.known.remove(&of);
+                }
+                is_in_sight
+            });
+            if !is_in_sight.unwrap_or(false) {
+                return;
+            }
             // Fails when the project closed in the meantime.
             let Ok(made) = engine.update(cx, |engine, cx| engine.small_picture(path, cx)) else {
                 return;

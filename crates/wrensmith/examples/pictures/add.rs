@@ -204,6 +204,8 @@ fn small(to: &Path) -> Made {
     let window = scene.window().ok_or("no window")?;
     type_keys(&mut scene.cx, window, "down down down down enter");
     wait_for_the_models(&mut scene)?;
+    // This one is broken.
+    type_keys(&mut scene.cx, window, "right right");
     scene.draw("add-button-from-the-project", to)
 }
 

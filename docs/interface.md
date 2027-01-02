@@ -738,8 +738,10 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   a tip.
   Shapes and the models of the project show what they look like. A model is drawn while it is in sight, on the same dark
   field in light and dark, and its picture is kept until the file changes
-  ([ADR 0059](adr/0059-small-pictures-from-a-second-engine.md)). Until then, and when there is none, its icon stands in the
-  same room, so nothing moves. When something is wrong with the file, the tip says what. Lights, cameras, the sky and the
+  ([ADR 0059](adr/0059-small-pictures-from-a-second-engine.md)). A window that is open shows the change when it opens
+  again, or after "Look again". Until then, and when there is none, its icon stands in the
+  same room, so nothing moves. When something is wrong with the file of the chosen model, the line at
+  the bottom says what, in a small window the line beside the groups, and a screen reader says it too. Lights, cameras, the sky and the
   groups have icons in the colours of the tree.
   A flat scene gets only the empty thing, for groups, and a line says that the rest is for a scene in 3D. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
