@@ -15,6 +15,8 @@ pub(super) const HOUSE: &str = "village::House";
 const MESH: &str = "bevy_mesh::components::Mesh3d";
 pub(super) const MATERIAL: &str =
     "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
+pub(super) const SKY: &str = "bevy_light::atmosphere::Atmosphere";
+pub(super) const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
 fn one(text: &str) -> ValueNow {
@@ -119,6 +121,11 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         most: Some("255".into()),
         below: None,
     };
+    let of_sky = vec![
+        field("medium", AIR),
+        field("inner_radius", "f32"),
+        field("ground_albedo", "glam::Vec3"),
+    ];
     let of_place = vec![
         field("translation", "glam::Vec3"),
         field("rotation", "glam::Quat"),
@@ -143,10 +150,22 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         kind(MATERIAL, fields(vec![only_file()]), None),
         kind(SHOWN, choices(&["Inherited", "Hidden", "Visible"]), None),
         kind(HOUSE, fields(of_house), Some(house("1"))),
+        kind(AIR, ValueKind::File { of: None }, None),
+        kind(SKY, fields(of_sky), None),
         kind(PLACE, fields(of_place), Some(place("0.0"))),
     ]
     .into_iter()
     .collect()
+}
+
+/// Returns what the engine says about a sky as it comes.
+pub(super) fn sky() -> Vec<PartNow> {
+    let values = vec![one("\"\""), one("6360000.0"), three(["0.3"; 3])];
+    vec![PartNow {
+        name: SKY.into(),
+        from: PartFrom::File,
+        value: ValueNow::Fields(values),
+    }]
 }
 
 /// Returns the thing in its file, and what the engine says about it.

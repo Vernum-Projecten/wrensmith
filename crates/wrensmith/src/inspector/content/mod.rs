@@ -342,15 +342,6 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
             around = Some((format!("{}.", row.way), at, row.depth));
             known.name.clone_into(&mut row.label);
             row.unit = known.unit.map(ToOwned::to_owned);
-            // A colour that Bevy keeps as three numbers.
-            if row.unit.as_deref() == Some("rgb") {
-                row.unit = None;
-                if let Field::Numbers(all) = &mut row.field {
-                    for ((letter, _), colour) in all.iter_mut().zip(["r", "g", "b"]) {
-                        colour.clone_into(letter);
-                    }
-                }
-            }
             row.depth = 0;
             first.push((at, row));
         } else if let Some((way, at, depth)) = &around

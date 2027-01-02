@@ -23,7 +23,7 @@ pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
 pub(crate) use plain::{Plain, tag};
 pub(crate) use sample::{Samples, let_the_scene_go_first};
-pub(crate) use sky::{SkyInGame, SkyLightInGame};
+pub(crate) use sky::{IsOnInGame, SkyInGame, SkyLightInGame};
 
 /// The colours of the directions X, Y and Z, for the handles and the grid. The design has the same, and
 /// everybody can tell them apart.

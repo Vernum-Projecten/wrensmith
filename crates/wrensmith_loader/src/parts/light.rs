@@ -11,6 +11,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::query::{With, Without};
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Query};
 use bevy::ecs::world::{EntityWorldMut, World};
 use bevy::light::atmosphere::ScatteringMedium;
@@ -20,14 +21,14 @@ use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::transform::components::GlobalTransform;
 
-use super::own::{InPlaceOf, Waits, add, in_place_of};
+use super::own::{InPlaceOf, Waits, add, in_place_of, put};
 use crate::place::{forget_usual_place, stand_as_usual};
 
 pub(super) fn add_to(app: &mut App) {
     add::<Atmosphere>(app);
     add::<SunDisk>(app);
     add::<AtmosphereEnvironmentMapLight>(app);
-    app.add_systems(PostUpdate, bring_the_light);
+    app.add_systems(PostUpdate, (bring_the_sky, bring_the_light).chain());
 }
 
 /// A camera that shows a sky. Without the feature for it, no file can say that a camera does.
@@ -39,32 +40,48 @@ type ShowsTheSky = With<Camera3d>;
 /// What can get the light of the sky. Bevy would draw it into the pictures of a light that the thing has already, and
 /// the graphics card refuses that.
 type Unlit = (
-    With<Waits>,
     Without<EnvironmentMapLight>,
     Without<GeneratedEnvironmentMapLight>,
 );
 
-/// Brings the light of the sky when a camera draws that sky. Bevy 0.20.1 ends the game for a light before that.
-fn bring_the_light(
-    waiting: Query<'_, '_, Entity, Unlit>,
+fn draws(camera: &Camera) -> bool {
+    let size = camera.physical_target_size();
+    camera.is_active && size.is_some_and(|size| size.min_element() > 0)
+}
+
+type Waiting<'w, 's, T, F> = Query<'w, 's, (Entity, &'static T), (With<Waits>, F)>;
+
+/// Brings a sky when a camera draws that shows one. Bevy 0.20.1 ends the game for a sky that comes while such a camera
+/// is switched off that drew before.
+fn bring_the_sky(
+    waiting: Waiting<'_, '_, Atmosphere, Without<bevy::light::Atmosphere>>,
     cameras: Query<'_, '_, &Camera, ShowsTheSky>,
     mut commands: Commands<'_, '_>,
 ) {
-    let draws = |camera: &Camera| {
-        let size = camera.physical_target_size();
-        camera.is_active && size.is_some_and(|size| size.min_element() > 0)
-    };
-    if waiting.is_empty() || !cameras.iter().any(draws) {
-        return;
+    if !waiting.is_empty() && (cameras.is_empty() || cameras.iter().any(draws)) {
+        bring_each(waiting.iter(), &mut commands);
     }
-    for thing in waiting {
-        commands.queue(move |world: &mut World| {
-            let Some(ours) = world.get::<AtmosphereEnvironmentMapLight>(thing).cloned() else {
-                return;
-            };
-            let real = ours.real(world);
-            world.entity_mut(thing).insert(real).remove::<Waits>();
-        });
+}
+
+/// Brings the light of the sky when a camera draws that sky. Bevy 0.20.1 ends the game for a light before that.
+fn bring_the_light(
+    waiting: Waiting<'_, '_, AtmosphereEnvironmentMapLight, Unlit>,
+    cameras: Query<'_, '_, &Camera, ShowsTheSky>,
+    skies: Query<'_, '_, (), With<bevy::light::Atmosphere>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if !waiting.is_empty() && !skies.is_empty() && cameras.iter().any(draws) {
+        bring_each(waiting.iter(), &mut commands);
+    }
+}
+
+fn bring_each<'a, T: InPlaceOf>(
+    waiting: impl Iterator<Item = (Entity, &'a T)>,
+    commands: &mut Commands<'_, '_>,
+) {
+    for (thing, ours) in waiting {
+        let ours = ours.clone();
+        commands.queue(move |world: &mut World| put(world, thing, &ours));
     }
 }
 
@@ -118,6 +135,14 @@ fn air_of_the_earth(world: &mut World) -> Handle<ScatteringMedium> {
 
 impl InPlaceOf for Atmosphere {
     type Real = bevy::light::Atmosphere;
+
+    const CAN_WAIT: bool = true;
+
+    fn waits(world: &mut World) -> bool {
+        let mut cameras = world.query_filtered::<&Camera, ShowsTheSky>();
+        let mut cameras = cameras.iter(world).peekable();
+        cameras.peek().is_some() && !cameras.any(draws)
+    }
 
     fn real(&self, world: &mut World) -> Self::Real {
         let medium = if self.medium == Handle::default() {

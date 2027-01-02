@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::super::sample::{self, HOUSE, PLACE, SHOWN};
+use super::super::sample::{self, HOUSE, PLACE, SHOWN, SKY};
 use super::*;
 
 fn all() -> Content {
@@ -161,44 +161,9 @@ fn only_a_simple_shape_has_a_colour_below_its_mesh() {
 /// The file has metres, and Bevy keeps the colour of the ground as three numbers.
 #[test]
 fn a_sky_has_words_and_units_for_people() {
-    const SKY: &str = "bevy_light::atmosphere::Atmosphere";
-    let field = |name: &str, of: &str| FieldInfo {
-        name: Some(name.into()),
-        of: of.into(),
-        limits: ValueLimits::default(),
-        help: None,
-    };
-    let fields = vec![
-        field("medium", AIR),
-        field("inner_radius", "f32"),
-        field("ground_albedo", "glam::Vec3"),
-    ];
-    let mut types = sample::types();
-    for (name, kind) in [
-        (SKY, ValueKind::Fields { fields }),
-        (AIR, ValueKind::File { of: None }),
-    ] {
-        let info = TypeInfo {
-            name: name.into(),
-            kind,
-            start: None,
-            help: None,
-        };
-        types.insert(name.to_owned(), info);
-    }
-    let number = |text: &str| ValueNow::One(text.into());
-    let sky = ValueNow::Fields(vec![
-        number("\"\""),
-        number("6360000.0"),
-        ValueNow::Fields(["0.3"; 3].map(number).to_vec()),
-    ]);
     let (thing, mut values) = sample::thing(1);
-    values.parts = vec![PartNow {
-        name: SKY.into(),
-        from: PartFrom::File,
-        value: sky,
-    }];
-    let content = content(&thing, Some(&values), &types);
+    values.parts = sample::sky();
+    let content = content(&thing, Some(&values), &sample::types());
     let air = row(&content, SKY, "medium");
     let of_earth = Field::Locked {
         shown: Shown::Words("Of the earth".to_owned()),
@@ -210,9 +175,19 @@ fn a_sky_has_words_and_units_for_people() {
         (planet.label.as_str(), planet.unit.as_deref()),
         ("Planet", Some("km"))
     );
-    let Field::Numbers(ground) = &row(&content, SKY, "ground_albedo").field else {
+    let ground = row(&content, SKY, "ground_albedo");
+    let Field::Numbers(numbers) = &ground.field else {
         panic!("no numbers");
     };
-    let letters: Vec<_> = ground.iter().map(|(letter, _)| letter.as_str()).collect();
-    assert_eq!(letters, ["r", "g", "b"]);
+    let unit = ground.unit.as_deref();
+    let names = numbers
+        .iter()
+        .map(|(name, _)| (name.as_str(), texts::letter_of(name, unit)));
+    let names: Vec<_> = names.collect();
+    // The name is the way to the number in the file.
+    let wanted = [("x", "R"), ("y", "G"), ("z", "B")];
+    assert_eq!(
+        names,
+        wanted.map(|(name, letter)| (name, letter.to_owned()))
+    );
 }

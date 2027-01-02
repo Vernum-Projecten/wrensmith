@@ -5,6 +5,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::asset::RenderAssetUsages;
@@ -13,6 +15,7 @@ use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::reflect::TypeRegistry;
+use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
@@ -330,8 +333,9 @@ fn is_lit_by_the_sky(app: &App) -> bool {
     })
 }
 
-/// A game on a graphics card with a sky and one camera, which has these parts of a file and `own` from the code.
-fn game_with_a_sky(
+/// A game on a graphics card with one camera, which has these parts of a file and `own` from the code. The file of a
+/// sky is there, and nothing shows it yet.
+fn game_with_a_camera(
     folder: &std::path::Path,
     camera: &str,
     own: impl FnOnce(&mut EntityWorldMut),
@@ -346,7 +350,6 @@ fn game_with_a_sky(
     let world = app.world_mut();
     let picture = Image::new_target_texture(64, 64, TextureFormat::Rgba8UnormSrgb, None);
     let picture = world.resource_mut::<Assets<Image>>().add(picture);
-    world.spawn(ScenePatchInstance(server.load("sky.bsn")));
     let mut camera = world.spawn((
         Camera3d::default(),
         RenderTarget::Image(picture.into()),
@@ -354,6 +357,18 @@ fn game_with_a_sky(
     ));
     own(&mut camera);
     let camera = camera.id();
+    Ok((app, camera))
+}
+
+/// The same with the sky.
+fn game_with_a_sky(
+    folder: &std::path::Path,
+    camera: &str,
+    own: impl FnOnce(&mut EntityWorldMut),
+) -> Result<(App, Entity), Box<dyn std::error::Error>> {
+    let (mut app, camera) = game_with_a_camera(folder, camera, own)?;
+    let sky = app.world().resource::<AssetServer>().load("sky.bsn");
+    app.world_mut().spawn(ScenePatchInstance(sky));
     Ok((app, camera))
 }
 
@@ -455,29 +470,110 @@ fn a_camera_with_a_light_of_its_own_keeps_it() -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-/// Bevy ends the game for the light of the sky while no camera draws.
+/// Bevy ends the game for the light of the sky while no camera draws the sky, with and without another camera.
 #[test]
 #[ignore = "it needs a graphics card"]
 fn a_camera_that_is_switched_on_later_gets_the_light_of_the_sky()
 -> Result<(), Box<dyn std::error::Error>> {
-    let folder = tempfile::tempdir()?;
-    let (mut app, camera) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |camera| {
-        camera.insert(Camera {
-            is_active: false,
-            ..default()
-        });
-        // Another one draws, and shows no sky.
-        let target = camera.get::<RenderTarget>().cloned();
-        camera.world_scope(|world| {
-            world.spawn((Camera3d::default(), target.unwrap_or_default()));
-        });
-    })?;
-    draw_for_a_while(&mut app);
+    for has_another in [false, true] {
+        let folder = tempfile::tempdir()?;
+        let (mut app, camera) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |camera| {
+            camera.insert(Camera {
+                is_active: false,
+                ..default()
+            });
+            if has_another {
+                let target = camera.get::<RenderTarget>().cloned();
+                camera.world_scope(|world| {
+                    world.spawn((Camera3d::default(), target.unwrap_or_default()));
+                });
+            }
+        })?;
+        draw_for_a_while(&mut app);
+        switch(&mut app, camera, true)?;
+        assert!(wait_for_the_light(&mut app), "{has_another}");
+        // And off and on again.
+        switch(&mut app, camera, false)?;
+        draw(&mut app, 20);
+        switch(&mut app, camera, true)?;
+        draw(&mut app, 20);
+    }
+    Ok(())
+}
+
+fn switch(app: &mut App, camera: Entity, is_on: bool) -> Result<(), &'static str> {
     let mut camera = app
         .world_mut()
         .get_mut::<Camera>(camera)
         .ok_or("a camera")?;
-    camera.is_active = true;
+    camera.is_active = is_on;
+    Ok(())
+}
+
+/// Two cameras show the sky, and one of them is switched off. Bevy can take the empty pictures of that one.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn the_light_of_the_sky_is_not_black_beside_a_camera_that_is_off()
+-> Result<(), Box<dyn std::error::Error>> {
+    for is_first_off in [false, true] {
+        let folder = tempfile::tempdir()?;
+        let (mut app, first) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |_| {})?;
+        switch(&mut app, first, !is_first_off)?;
+        let server = app.world().resource::<AssetServer>().clone();
+        let world = app.world_mut();
+        world.spawn(DirectionalLight::default());
+        let target = world.get::<RenderTarget>(first).cloned();
+        let second = world.spawn((
+            Camera3d::default(),
+            Camera {
+                is_active: is_first_off,
+                ..default()
+            },
+            target.ok_or("a picture")?,
+            ScenePatchInstance(server.load("camera.bsn")),
+        ));
+        let second = second.id();
+        assert!(wait_for_the_light(&mut app));
+        draw_for_a_while(&mut app);
+        let on = if is_first_off { second } else { first };
+        let world = app.world_mut();
+        let light = world
+            .get::<GeneratedEnvironmentMapLight>(on)
+            .ok_or("a light")?;
+        let sky = light.environment_map.clone();
+        let seen = Arc::new(AtomicUsize::new(0));
+        let sees = seen.clone();
+        world
+            .spawn(Readback::texture(sky))
+            .observe(move |read: On<ReadbackComplete>| {
+                let bright = read.data.iter().filter(|byte| **byte != 0).count();
+                sees.store(bright, Ordering::SeqCst);
+            });
+        draw_for_a_while(&mut app);
+        // Six pictures of 128 by 128, with 8 bytes for a colour. A black one has only its opacity.
+        let bytes = seen.load(Ordering::SeqCst);
+        assert!(
+            (400_000..=786_432).contains(&bytes),
+            "{is_first_off}: {bytes}"
+        );
+    }
+    Ok(())
+}
+
+/// A menu without a sky, its camera goes off, and a level with a sky comes.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn a_sky_that_comes_while_no_camera_draws_waits_with_its_light()
+-> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let (mut app, camera) = game_with_a_camera(folder.path(), SHOWS_THE_SKY, |_| {})?;
+    draw_for_a_while(&mut app);
+    switch(&mut app, camera, false)?;
+    draw(&mut app, 20);
+    let sky = app.world().resource::<AssetServer>().load("sky.bsn");
+    app.world_mut().spawn(ScenePatchInstance(sky));
+    draw_for_a_while(&mut app);
+    switch(&mut app, camera, true)?;
     assert!(wait_for_the_light(&mut app));
     Ok(())
 }

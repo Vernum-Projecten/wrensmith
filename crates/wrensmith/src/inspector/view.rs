@@ -449,7 +449,8 @@ impl Inspector {
             }
             Field::Number(_) => self.number(key, name.clone(), None, row.unit.as_deref(), cx),
             Field::Numbers(all) => {
-                let all = all.iter().map(|(letter, _)| letter.to_uppercase());
+                let unit = row.unit.as_deref();
+                let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
                 self.numbers(key, row, name, all, cx)
             }
             Field::Turn(_) => {

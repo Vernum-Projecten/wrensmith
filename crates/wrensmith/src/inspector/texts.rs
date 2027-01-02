@@ -64,6 +64,19 @@ impl NoValue {
     }
 }
 
+/// Returns what stands before a number beside others, such as `X`. The name is the way to it in the file.
+///
+/// Bevy keeps some colours as `x`, `y` and `z`, and our list of Bevy calls that unit `rgb`.
+pub(super) fn letter_of(name: &str, unit: Option<&str>) -> String {
+    let letter = match (unit, name) {
+        (Some("rgb"), "x") => "r",
+        (Some("rgb"), "y") => "g",
+        (Some("rgb"), "z") => "b",
+        _ => name,
+    };
+    letter.to_uppercase()
+}
+
 /// Returns the sign of a unit beside a number.
 pub(super) fn sign_of(unit: &str) -> &str {
     if unit == "deg" { "°" } else { unit }

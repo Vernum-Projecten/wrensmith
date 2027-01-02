@@ -49,6 +49,10 @@ pub(crate) struct SkyInGame(pub(crate) AtmosphereSettings);
 #[derive(Clone, Component)]
 pub(crate) struct SkyLightInGame(pub(crate) AtmosphereEnvironmentMapLight);
 
+/// Whether a camera of the scene draws from the start of the game. Here all of them are switched off.
+#[derive(Clone, Component)]
+pub(crate) struct IsOnInGame(pub(crate) bool);
+
 type Eye = (
     Entity,
     &'static Camera,
@@ -62,6 +66,7 @@ type InGame = (
     &'static Camera,
     &'static SkyInGame,
     Option<&'static SkyLightInGame>,
+    Option<&'static IsOnInGame>,
     // A light from pictures stays in the game, and the sky lights nothing for that camera.
     Has<EnvironmentMapLight>,
     Has<GeneratedEnvironmentMapLight>,
@@ -90,14 +95,17 @@ fn show(
     // Bevy panics for the light of a sky before a camera drew a sky.
     let is_wanted = shown.sky && camera.is_active && seen.next().is_some();
     // The one that the view begins at, as in `first_stand`.
-    let first = in_game.iter().min_by_key(|(entity, camera, ..)| {
-        let thing = scene.thing_of(*entity, &parents);
-        (!camera.is_active, camera.order, thing, *entity)
-    });
+    let first = in_game
+        .iter()
+        .min_by_key(|(entity, camera, _, _, is_on, ..)| {
+            let thing = scene.thing_of(*entity, &parents);
+            let is_on = is_on.is_none_or(|is_on| is_on.0);
+            (!is_on, camera.order, thing, *entity)
+        });
     // Without a camera that asks for it, the view shows the sky that "Add" would give it.
     let (wanted, wanted_light) = match first {
         _ if !is_wanted => (None, None),
-        Some((_, _, sky, light, has_own, makes_own)) => (
+        Some((_, _, sky, light, _, has_own, makes_own)) => (
             Some(within_reach(&sky.0)),
             light
                 .filter(|_| !has_own && !makes_own)
@@ -108,8 +116,8 @@ fn show(
             Some(AtmosphereEnvironmentMapLight::default()),
         ),
     };
-    let is_new = !is_same(settings, wanted.as_ref());
-    if is_new {
+    let has_other_pictures = settings.map(sizes) != wanted.as_ref().map(sizes);
+    if !is_same(settings, wanted.as_ref()) {
         redraw.ask();
         match wanted {
             Some(wanted) => commands.entity(view).insert(wanted),
@@ -117,7 +125,7 @@ fn show(
         };
     }
     // The light keeps the pictures of the sky from when it came, and those are other ones now.
-    if is_new || !is_same_light(light, wanted_light.as_ref()) {
+    if has_other_pictures || !is_same_light(light, wanted_light.as_ref()) {
         redraw.ask();
         match wanted_light {
             Some(wanted) => commands.entity(view).insert(wanted),
@@ -126,6 +134,16 @@ fn show(
                 .remove::<AtmosphereEnvironmentMapLight>(),
         };
     }
+}
+
+/// The sizes of the pictures that Bevy keeps of a sky.
+const fn sizes(sky: &AtmosphereSettings) -> (UVec2, UVec2, UVec2, UVec3) {
+    (
+        sky.transmittance_lut_size,
+        sky.multiscattering_lut_size,
+        sky.sky_view_lut_size,
+        sky.aerial_view_lut_size,
+    )
 }
 
 fn is_same_light(

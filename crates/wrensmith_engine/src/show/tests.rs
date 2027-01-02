@@ -288,6 +288,13 @@ fn the_view_shows_the_sky_of_the_camera_that_it_begins_at() {
     let mut table = Table::with(&things, &[]);
     table.rest();
     assert_eq!(haze(&mut table), Some(300.0));
+    // The camera of a menu starts switched off, and the view switches off all of them.
+    let menu =
+        camera_with_a_sky("Menu", 400, -2).replace("order: -2", "order: -2, is_active: false");
+    let things = [things.as_slice(), &[menu]].concat();
+    let mut table = Table::with(&things, &[]);
+    table.rest();
+    assert_eq!(haze(&mut table), Some(300.0));
 }
 
 #[test]
@@ -320,14 +327,25 @@ fn the_light_follows_a_sky_of_another_size() {
     assert!(before.is_some());
     table.rounds(3);
     assert_eq!(light(&mut table), before);
-    let things = vec![table.thing("Camera")];
-    table.edits(vec![Edit::SetValue {
-        things,
-        part: SETTINGS.into(),
-        field: "sky_view_lut_size".parse().expect("a path"),
-        value: "glam::UVec2 { x: 200, y: 100 }".into(),
-    }]);
-    table.rounds(4);
+    let set = |table: &mut Table, field: &str, value: &str| {
+        let things = vec![table.thing("Camera")];
+        table.edits(vec![Edit::SetValue {
+            things,
+            part: SETTINGS.into(),
+            field: field.parse().expect("a path"),
+            value: value.into(),
+        }]);
+        table.rounds(4);
+    };
+    // A new light is dark for a moment, and a person can drag this one.
+    set(&mut table, "aerial_view_lut_max_distance", "150.0");
+    assert_eq!(haze(&mut table), Some(150.0));
+    assert_eq!(light(&mut table), before);
+    set(
+        &mut table,
+        "sky_view_lut_size",
+        "glam::UVec2 { x: 200, y: 100 }",
+    );
     let after = light(&mut table);
     assert!(after.is_some() && after != before);
 }
