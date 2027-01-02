@@ -9,7 +9,7 @@
 use std::process::{Command, Output};
 
 use crate::home::Home;
-use crate::{App, Checked, demand};
+use crate::{App, Checked};
 
 /// Puts the setting back as it was, also after a failed check.
 struct Back(Option<bool>);
@@ -35,7 +35,12 @@ pub(crate) fn check(home: &Home) -> Checked {
             eprintln!("less motion was NOT checked, because the system refuses the change: {why}");
             return Ok(());
         }
-        demand(now()? == Some(less), "the system did not take the setting")?;
+        let says = now()?;
+        if says != Some(less) {
+            return Err(
+                format!("less motion was set to {less}, and the system says {says:?}").into(),
+            );
+        }
         let says = format!("motion as the system asks less={less}");
         let before = home.logged(&says);
         let mut app = App::start(home, "the start with another motion")?;
@@ -70,9 +75,13 @@ fn set(less: Option<bool>) -> std::io::Result<Output> {
 
 #[cfg(windows)]
 fn now() -> std::io::Result<Option<bool>> {
-    let says = powershell("[Motion]::Moves()")?;
-    let says = String::from_utf8_lossy(&says.stdout).trim().to_owned();
-    Ok(says.parse().ok().map(|moves: bool| !moves))
+    let found = powershell("[Motion]::Moves()")?;
+    // PowerShell writes `True` and `False`.
+    match String::from_utf8_lossy(&found.stdout).trim() {
+        "True" => Ok(Some(false)),
+        "False" => Ok(Some(true)),
+        _ => Err(std::io::Error::other(format!("Windows says {found:?}"))),
+    }
 }
 
 #[cfg(windows)]
