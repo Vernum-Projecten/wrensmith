@@ -5,7 +5,7 @@
 # ends with 0, people can test one such as 0.3.0-beta.1 (crates/wrensmith/build/number.rs).
 #   version.sh
 #   version.sh --deb [<version>]   in the form of Debian, where 0.3.0~beta.1 comes before 0.3.0
-#   version.sh --check <folder>   asks both programs in a folder whether they are this version
+#   version.sh --check <folder> [<program>]   asks both programs in a folder, or one, whether they are this version
 #   version.sh --test <0.0.N> [<folder>]   gives the source here the version of a trial
 # The check starts the programs, so it belongs in the job that builds them, and never beside a secret.
 set -euo pipefail
@@ -18,12 +18,13 @@ version_of() {
   printf '%s\n' "$version"
 }
 
-# check <folder> <version>
+# check <folder> <version> <program>...
 check() {
-  local name said
-  for name in wrensmith wrensmith_engine; do
-    said="$("$1/$name" --version | tr -d '\r')"
-    [[ "$said" = "$name $2" ]] || { echo "error: $name says '$said', and this is $2" >&2; return 1; }
+  local folder="$1" version="$2" name said
+  shift 2
+  for name in "$@"; do
+    said="$("$folder/$name" --version | tr -d '\r')"
+    [[ "$said" = "$name $version" ]] || { echo "error: $name says '$said', and this is $version" >&2; return 1; }
   done
 }
 
@@ -50,7 +51,10 @@ if [[ "${1:-}" = --deb ]]; then
   exit
 fi
 if [[ "${1:-}" = --check ]]; then
-  check "${2:?which folder}" "$(version_of "$(dirname "$0")/../Cargo.toml")"
+  folder="${2:?which folder}"
+  shift 2
+  if [[ $# -eq 0 ]]; then set -- wrensmith wrensmith_engine; fi
+  check "$folder" "$(version_of "$(dirname "$0")/../Cargo.toml")" "$@"
   exit
 fi
 if [[ "${1:-}" = --test ]]; then
