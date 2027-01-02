@@ -183,7 +183,7 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
 pub(super) mod tests {
     use wrensmith_update::{Amount, Change, Offer, Version};
 
-    use super::{about, checked, long_amount, megabytes, named, newest, percent};
+    use super::{about, checked, long_amount, megabytes, named, newest, percent, this_version};
     use crate::moments::Words;
 
     pub(crate) fn offer() -> Offer {
