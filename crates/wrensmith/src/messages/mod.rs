@@ -186,15 +186,15 @@ fn add_place<V: 'static>(
 /// Shows a message, in place of an earlier one about the same topic.
 pub(crate) fn show(message: Message, cx: &mut App) {
     let board = cx.default_global::<Board>();
-    let topic = message.topic;
-    let is_error = |it: &Rc<Message>| matches!(it.kind, NotificationType::Error);
-    let is_open = board.open.get(&topic).is_some_and(is_error);
-    if is_open && topic == Topic::SceneFile && matches!(message.kind, NotificationType::Info) {
-        // That one file went to the trash matters less than that another one did not, until the person closes that.
-        return;
-    }
-    board.open.insert(topic, Rc::new(message));
+    board.open.insert(message.topic, Rc::new(message));
     cx.defer(refresh);
+}
+
+/// Whether a failure about this topic is there that nobody closed.
+pub(crate) fn has_failure(topic: Topic, cx: &App) -> bool {
+    let board = cx.try_global::<Board>();
+    let message = board.and_then(|board| board.open.get(&topic));
+    message.is_some_and(|message| matches!(message.kind, NotificationType::Error))
 }
 
 /// Takes away a message that is no longer true.

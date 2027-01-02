@@ -463,38 +463,6 @@ fn a_message_goes_to_a_window_without_a_dialog(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), [true, false]);
 }
 
-/// The question about the second file closes, and only then the trash answers.
-#[gpui_kit::test]
-fn good_news_takes_no_place_of_a_failure_that_nobody_closed(cx: &mut TestAppContext) {
-    let window = open(cx);
-    let say = |kind, title, cx: &mut TestAppContext| {
-        let message = Message {
-            kind,
-            ..message(Topic::SceneFile, title)
-        };
-        cx.update(|cx| show(message, cx));
-        settle(cx);
-    };
-    let (failed, good) = (Text::new("menu.view.dark"), Text::new("menu.view.light"));
-    cx.update_window(window, |_, window, cx| {
-        ask_to_delete("Mine", window, cx, |_, _| {});
-    })
-    .unwrap();
-    settle(cx);
-    say(NotificationType::Error, failed, cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        window.press("escape", cx);
-    })
-    .unwrap();
-    settle(cx);
-    say(NotificationType::Info, good, cx);
-    assert_eq!(words_of(window, cx)[0], "Dark");
-    click("close-message", window, cx);
-    say(NotificationType::Info, good, cx);
-    assert_eq!(words_of(window, cx)[0], "Light");
-}
-
 /// The next message comes at the moment when the one before it closes.
 #[gpui_kit::test]
 fn a_second_press_does_not_close_the_next_message_unread(cx: &mut TestAppContext) {
