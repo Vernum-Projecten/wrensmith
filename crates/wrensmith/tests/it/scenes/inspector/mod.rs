@@ -330,6 +330,25 @@ fn a_value_that_nobody_changed_is_not_written(cx: &mut TestAppContext) {
     assert!(!text.contains("y: 0.0"), "{text}");
 }
 
+/// A text with more than one line has no Tab of its own, or nobody without a mouse gets further.
+#[gpui_kit::test]
+fn tab_leaves_a_text_in_both_directions(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open("valued.bsn", cx);
+    let before = value("Sign", window, cx);
+    let has_focus = |cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            window.find_by_label("Sign").focused() == Some(true)
+        })
+    };
+    for key in ["tab", "shift-tab"] {
+        click_field("Sign", window, cx);
+        assert_eq!(has_focus(cx), Some(true));
+        press(window, key, cx);
+        assert_eq!(has_focus(cx), Some(false), "{key}");
+        assert_eq!(value("Sign", window, cx), before, "{key}");
+    }
+}
+
 #[gpui_kit::test]
 fn a_comma_is_a_point(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);

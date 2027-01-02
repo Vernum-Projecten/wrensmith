@@ -8,7 +8,9 @@ use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Escape, Input, NumberInput, Redo, Textarea, Undo};
+use gpui_kit::component::input::{
+    Escape, IndentInline, Input, NumberInput, OutdentInline, Redo, Textarea, Undo,
+};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
@@ -489,11 +491,12 @@ impl Inspector {
             }
             Field::Text(_) | Field::Choice { .. } | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
-                    Some(Editor::Text { input, .. }) => Textarea::new(input)
-                        .bg_field(cx)
-                        .h(rems(3.5))
-                        .aria_label(name.clone())
-                        .into_any_element(),
+                    Some(Editor::Text { input, .. }) => left_with_tab(
+                        Textarea::new(input)
+                            .bg_field(cx)
+                            .h(rems(3.5))
+                            .aria_label(name.clone()),
+                    ),
                     Some(Editor::Choice { select, .. }) => Select::new(select)
                         .id("choice")
                         .small()
@@ -615,6 +618,22 @@ fn back(key: &Key, name: &SharedString, cx: &Context<Inspector>) -> impl IntoEle
         .accessibility_label(words.clone())
         .with_tip(words)
         .on_click(reset)
+}
+
+/// Lets Tab and Shift+Tab leave a text with more than one line, as every other field. GPUI Kit types a tab there.
+fn left_with_tab(field: impl IntoElement) -> AnyElement {
+    div()
+        .w_full()
+        .child(field)
+        .capture_action(|_: &IndentInline, window, cx| {
+            window.focus_next(cx);
+            cx.stop_propagation();
+        })
+        .capture_action(|_: &OutdentInline, window, cx| {
+            window.focus_prev(cx);
+            cx.stop_propagation();
+        })
+        .into_any_element()
 }
 
 /// Lets Escape bring the value back that was there before somebody typed.
