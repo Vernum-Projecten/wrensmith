@@ -4,7 +4,7 @@
 # Builds all packages, signs them and proves where they come from (ADR 0054). Only release.yml calls it, and everything
 # that changes a package stands here, because the proof names this file:
 # https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
-# No job here takes anything from a cache. The games are played here too, so that each begins as soon as its package is there.
+# No job here takes anything from a cache. The games are built and played here too, so that each begins as soon as it can.
 name: Packages
 
 on:
@@ -22,16 +22,12 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/windows-download.yml
-    with:
-      plays-later: true # So that signing does not wait for it.
 
   linux:
     name: Linux
     permissions:
       contents: read
     uses: ./.github/workflows/linux-download.yml
-    with:
-      plays-later: true # So that signing does not wait for it.
 
   # Code of others runs while this builds, so no secret is near.
   macos:
@@ -78,7 +74,7 @@ jobs:
     needs: [windows, linux, macos]
     runs-on: windows-latest
     timeout-minutes: 40
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
     permissions:
       contents: read
     outputs:
@@ -92,6 +88,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.windows.outputs.programs }}
           path: programs
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.windows.outputs.compiler }}
@@ -102,8 +99,6 @@ jobs:
           set -euo pipefail
           pwsh packaging/windows/tools.ps1 'C:\wix'
           pwsh packaging/windows/sign.ps1 -Fetch jsign.jar
-          MINISIGN="$(packaging/release.sh tool minisign)"
-          echo "MINISIGN=$PWD/$MINISIGN" >> "$GITHUB_ENV"
           echo "VERSION=$(packaging/version.sh)" >> "$GITHUB_ENV"
       - id: there
         name: Is there a certificate?
@@ -135,12 +130,6 @@ jobs:
           CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
           CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
         run: packaging\windows\sign.ps1 -Tool jsign.jar (Get-ChildItem packages\*.msi).FullName
-      - name: Sign it for installed apps
-        if: github.ref_type == 'tag'
-        shell: bash
-        env:
-          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
-        run: packaging/release.sh sign packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
@@ -155,7 +144,7 @@ jobs:
     needs: [windows, linux, macos]
     runs-on: macos-latest
     timeout-minutes: 60
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'release' || '' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
     permissions:
       contents: read
     outputs:
@@ -179,7 +168,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
-          echo "MINISIGN=$(packaging/release.sh tool "$RUNNER_TEMP/minisign")" >> "$GITHUB_ENV"
       - name: Certificate and sign-in at Apple, when they are there
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
@@ -196,11 +184,6 @@ jobs:
       - name: Forget the certificate
         if: always()
         run: packaging/macos/keychain.sh delete
-      - name: Sign them for installed apps
-        if: github.ref_type == 'tag'
-        env:
-          UPDATE_PACKAGES_KEY: ${{ secrets.UPDATE_PACKAGES_KEY }}
-        run: packaging/release.sh sign packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
@@ -210,10 +193,39 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # These packages are finished before the signing, which only adds a file beside them.
+  # The games that are played below, built at the same time as the packages.
+  game-linux:
+    name: Linux / game (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: ${{ matrix.os }}
+
+  game-macos:
+    name: macOS / game
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: macos-latest
+
+  game-windows:
+    name: Windows / game
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: windows-latest
+
+  # Nothing changes these packages any more, so this does not wait for the signing.
   play-linux:
     name: Linux / play (${{ matrix.os }})
-    needs: linux
+    needs: [linux, game-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -228,7 +240,7 @@ jobs:
   # The app as people get it, with the signature of Apple.
   play-macos:
     name: macOS / play
-    needs: sign
+    needs: [sign, game-macos]
     permissions:
       contents: read
     uses: ./.github/workflows/play.yml
@@ -238,7 +250,7 @@ jobs:
 
   play-windows:
     name: Windows / play
-    needs: sign-windows
+    needs: [sign-windows, game-windows]
     permissions:
       contents: read
     uses: ./.github/workflows/play.yml
@@ -266,13 +278,6 @@ jobs:
           artifact-ids: ${{ needs.sign-windows.outputs.artifact }},${{ needs.sign.outputs.artifact }}
           path: packages
           merge-multiple: true
-      - name: All packages are there, with our signature
-        if: github.ref_type == 'tag'
-        run: |
-          set -euo pipefail
-          MINISIGN="$(packaging/release.sh tool "$RUNNER_TEMP/minisign")"
-          export MINISIGN
-          packaging/release.sh whole packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact
         with:
@@ -286,7 +291,7 @@ jobs:
   # can reach what signs the proof.
   attest:
     name: proof
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    if: github.ref == 'refs/heads/main'
     needs: whole
     runs-on: ubuntu-latest
     timeout-minutes: 10

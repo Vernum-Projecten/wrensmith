@@ -14,6 +14,8 @@ const AT: &str = "WRENSMITH_TEST_AT";
 
 /// The code of a program that restored to the end.
 const WHOLE: i32 = 41;
+/// The code of one that ended in the middle. A test that fails has 101.
+const STOPPED: i32 = 42;
 
 /// Restores the first checkpoint, and ends this program at once at a step, as a crash does. The other
 /// tests start it, and otherwise it does nothing.
@@ -34,7 +36,11 @@ fn a_program_that_ends_in_the_middle() -> Answer {
     let count = AtomicU64::new(0);
     let progress = |progress: Progress| {
         if progress.step == step && count.fetch_add(1, Ordering::Relaxed) == at {
-            std::process::abort();
+            #[expect(
+                clippy::exit,
+                reason = "nothing may be cleaned up, and an abort leaves a report on macOS"
+            )]
+            std::process::exit(STOPPED);
         }
     };
     let checkpoints = world.open()?;
@@ -60,8 +66,8 @@ pub(crate) fn restore_and_end(around: &Path, at: &str) -> Result<bool, Box<dyn s
         .output()?;
     match output.status.code() {
         Some(WHOLE) => Ok(true),
-        Some(0 | 101) => Err(format!("{output:?}").into()),
-        _ => Ok(false),
+        Some(STOPPED) => Ok(false),
+        _ => Err(format!("{output:?}").into()),
     }
 }
 

@@ -120,7 +120,11 @@ fn the_app_that_is_killed() -> Answer {
         while !reached.exists() {
             std::thread::sleep(Duration::from_millis(5));
         }
-        std::process::abort()
+        #[expect(
+            clippy::exit,
+            reason = "nothing may be cleaned up, and an abort leaves a report on macOS"
+        )]
+        std::process::exit(101)
     });
     commit(&repository, "Mine", &["mine"])
 }

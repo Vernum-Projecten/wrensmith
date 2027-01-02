@@ -90,13 +90,13 @@ gh release verify-asset v0.1.0 <the file> --repo Vernum-Projecten/wrensmith
 gh attestation verify <the file> --repo Vernum-Projecten/wrensmith
 ```
 
-From 0.2.0 on you can also ask for the workflow and the version that made it. Then a file from another workflow or
-another version of ours does not pass:
+From 0.2.0 on you can also ask for the workflow that made it, and for the source of the version. Then a file from another
+workflow or from another source does not pass:
 
 ```sh
 gh attestation verify <the file> --repo Vernum-Projecten/wrensmith \
   --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/packages.yml \
-  --source-ref refs/tags/v<version>
+  --source-digest "$(gh api repos/Vernum-Projecten/wrensmith/commits/v<version> --jq .sha)"
 ```
 
 Without them, compare the number of the file with the one behind `sha256:` beside its name on the page of the release.
