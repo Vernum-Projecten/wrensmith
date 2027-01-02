@@ -475,10 +475,12 @@ Each kind of file, folder, code and thing has one icon, the same in every list. 
 - Amber: folders. Yellow: lights.
 - Cyan: camera, sky, water, picture and film.
 - Green: terrain, plants, sound and tests.
-- Blue: scenes, models, and components, resources and systems of Bevy.
-- Orange: Rust, Cargo and your own code.
+- Blue: scenes and models.
+- Orange, soft and a bit brown: Rust files, Cargo and the parts from your own code.
 - Violet: material, shader, particles, animation and skeleton.
 - Grey: shapes, empty things, texts, settings and unknown files.
+
+Inside code an icon has the colour that the word has in the text. Functions, macros and systems are blue. Structs, enums, other types, components and resources are cyan. Traits, the choices of an enum and tests are green. Constants are orange, fields violet and modules amber. Variables and keywords are grey.
 
 In strong contrast all have the colour of the text.
 
@@ -487,6 +489,8 @@ A thing with nothing in it and nothing below it has the dashed square. One that 
 Below each name stands the icon of Lucide, and "ours" stands for a drawing of our own. All boards take them from `scripts/design/icons-kinds.html`, one line for each kind. Issue #510.
 
 ![Every kind with its icon at 16 px and larger, in the dark, the light and in strong contrast, and a list of files](kinds.jpg)
+
+![Suggestions while you type, what a file has, a list of Rust files and parts from your code, in the dark and the light](code-kinds.jpg)
 
 ### Find
 
