@@ -614,6 +614,9 @@ fn a_scene_goes_again_when_the_list_of_undo_is_broken() -> Outcome {
 
 /// Holds the engine up until `work` is done, so that nothing is answered in between.
 fn while_it_is_busy(engine: &FakeEngine, app: &App, work: impl FnOnce() -> Outcome) -> Outcome {
+    // The answer to the scene can still be on its way, and would make room in the middle of the work.
+    let scene = PathInProject::try_from("assets/none.bsn".to_owned())?;
+    engine.app.ask(ForgetScene { scene }, LONG).wait()?;
     engine.look(|_| {
         work()?;
         // The view has its turn behind the last answer, and this comes behind that.

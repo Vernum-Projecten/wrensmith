@@ -49,7 +49,7 @@ fn open_with_its_file(
     activate(window, cx);
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
-    wait_for("the tree", cx, |window| !rows(window).is_empty());
+    wait_for_things(cx);
     (desk, folder.join("assets").join(scene), window)
 }
 
@@ -65,6 +65,13 @@ fn rows(window: &Window) -> String {
         format!("{star}{}", row.label().unwrap_or_default())
     });
     rows.collect::<Vec<_>>().join(" ")
+}
+
+/// Waits for the things of the scene. Its own row comes before them.
+fn wait_for_things(cx: &mut TestAppContext) {
+    wait_for("the things", cx, |window| {
+        window.find_all_by_role(Role::TreeItem).len() > 1
+    });
 }
 
 fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
