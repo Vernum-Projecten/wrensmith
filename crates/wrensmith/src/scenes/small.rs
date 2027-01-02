@@ -165,6 +165,8 @@ fn tell(engine: &Entity<Engine>, scene: &PathInProject, at: Option<PixelArea>, c
 fn make(small: Small, view: gpui_kit::Point<Pixels>, cx: &App) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let (card, letters) = (theme.popover, theme.popover_foreground);
+    // The view behind it is dark in both themes, so the border is light in both.
+    let border = if theme.mode.is_dark() { letters } else { card };
     let label = match &small.note {
         Some(note) => format!("{}. {note}", small.title).into(),
         None => small.title.clone(),
@@ -207,7 +209,7 @@ fn make(small: Small, view: gpui_kit::Point<Pixels>, cx: &App) -> impl IntoEleme
         .bg(card)
         .text_color(letters)
         .border_1()
-        .border_color(theme.border)
+        .border_color(border)
         .rounded(theme.radius_lg)
         .shadow_md()
         .child(
