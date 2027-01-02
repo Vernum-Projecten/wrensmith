@@ -784,6 +784,14 @@ Another program moved or deleted the file of an open scene. The app has the last
 
 ![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
+### Two scenes inside each other, every state
+
+The line over the view names both scenes, and its button takes the one out that leads there. It is one step to undo. In
+the smallest window with text at 200% the whole sentence and the name of the button stay in sight. Every line over the
+view has this form there. Requirements: SCN-11.
+
+![Two scenes inside each other, every state screen: the line over the view, a narrow view, the smallest window with text at 200%, and the list of problems](scenes-in-a-circle-states.jpg)
+
 ### Another folder in the place of a project
 
 Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that. Each scene with work that is not saved has a button that saves a copy elsewhere, and Wrensmith keeps the work too. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
