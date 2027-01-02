@@ -29,11 +29,50 @@ pub(super) enum Put {
     OlderLibrary(Version),
 }
 
+/// The features of Bevy 0.20.1 for files that come with others, and what brings them. Nearly every game has `default`.
+pub(super) const BROUGHT: [(&str, &[&str]); 9] = [
+    ("bevy_gltf", &["3d", "3d_bevy_render", "default"]),
+    ("bevy_text", &WITH_EVERYTHING),
+    ("flac", &["audio-all-formats"]),
+    ("hdr", &WITH_EVERYTHING),
+    ("ktx2", &["3d", "3d_api", "3d_bevy_render", "default"]),
+    ("mp3", &["audio-all-formats"]),
+    ("png", &WITH_EVERYTHING),
+    ("vorbis", &["audio", "audio-all-formats", "default"]),
+    ("wav", &["audio-all-formats"]),
+];
+
+const WITH_EVERYTHING: [&str; 11] = [
+    "2d",
+    "2d_api",
+    "2d_bevy_render",
+    "3d",
+    "3d_api",
+    "3d_bevy_render",
+    "common_api",
+    "default",
+    "ui",
+    "ui_api",
+    "ui_bevy_render",
+];
+
 fn has(text: &str, of: &str, feature: &str) -> Result<bool, FileProblemKind> {
     let document = parse(text)?;
-    let entry = entry_of(&document, of).map(|(_, entry)| entry);
-    let features = entry.and_then(features_of);
-    Ok(features.is_some_and(|all| all.iter().any(|known| known.as_str() == Some(feature))))
+    let Some((_, entry)) = entry_of(&document, of) else {
+        return Ok(false);
+    };
+    let brought = BROUGHT
+        .iter()
+        .find(|(known, _)| of == "bevy" && *known == feature);
+    let brought = brought.map_or(&[][..], |(_, by)| by);
+    let is_it = |known: &str| known == feature || brought.contains(&known);
+    let named = features_of(entry);
+    let is_named = named.is_some_and(|all| all.iter().filter_map(Value::as_str).any(is_it));
+    let setting = entry
+        .as_table_like()
+        .and_then(|it| it.get("default-features"));
+    let setting = setting.and_then(Item::as_bool);
+    Ok(is_named || (setting != Some(false) && is_it("default")))
 }
 
 /// Puts features behind the others.

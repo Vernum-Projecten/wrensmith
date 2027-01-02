@@ -79,6 +79,12 @@ pub fn feature_for(file: &Path) -> Option<&'static str> {
     entry(file).map(|(_, _, feature)| *feature)
 }
 
+/// Returns every feature that a file can need.
+#[cfg(test)]
+pub(crate) fn features_for_files() -> impl Iterator<Item = &'static str> {
+    ENDINGS.iter().map(|(_, _, feature)| *feature)
+}
+
 fn entry(file: &Path) -> Option<&'static (&'static str, FileKind, &'static str)> {
     let ending = file.extension()?;
     ENDINGS.iter().find(|(known, ..)| ending == *known)

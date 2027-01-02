@@ -583,7 +583,8 @@ fn colour(now: &ValueNow) -> Option<Hsla> {
     texts::colour_for_person(name.as_str(), &numbers?)
 }
 
-fn locked(now: &ValueNow, why: Why) -> Field {
+/// Shows a value that nobody can change here. `of` is its type.
+fn locked(now: &ValueNow, of: &str, why: Why) -> Field {
     let (shown, why) = match now {
         ValueNow::Locked { why: known, text } => {
             let why = match known {
@@ -595,12 +596,12 @@ fn locked(now: &ValueNow, why: Why) -> Field {
             };
             (Shown::Words(text.as_str().to_owned()), why)
         }
-        other => (shown(other), why),
+        other => (shown(other, of), why),
     };
     Field::Locked { shown, why }
 }
 
-fn shown(now: &ValueNow) -> Shown {
+fn shown(now: &ValueNow, of: &str) -> Shown {
     match now {
         ValueNow::One(text) => {
             let text = text.as_str();
@@ -608,15 +609,15 @@ fn shown(now: &ValueNow) -> Shown {
         }
         ValueNow::Choice { name, values } => match (name.as_str(), &values[..]) {
             ("None", []) => Shown::Nothing,
-            ("Some", [only]) => shown(only),
-            (name, _) => Shown::Words(names::in_words(name)),
+            ("Some", [only]) => shown(only, ""),
+            (name, _) => Shown::Words(names::choice(of, name).0),
         },
         ValueNow::Many(count) => Shown::Many(*count),
         ValueNow::Thing(Some(_)) => Shown::Thing,
         ValueNow::Fields(values) => {
             let all: Option<Vec<String>> = values
                 .iter()
-                .map(|value| match shown(value) {
+                .map(|value| match shown(value, "") {
                     Shown::Words(words) => Some(words),
                     _ => None,
                 })

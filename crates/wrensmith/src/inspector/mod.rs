@@ -25,6 +25,7 @@ mod first;
 mod live;
 mod number_field;
 mod reading;
+mod row_view;
 #[cfg(test)]
 mod sample;
 mod texts;

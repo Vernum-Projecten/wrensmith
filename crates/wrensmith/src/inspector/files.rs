@@ -89,9 +89,15 @@ impl SearchableListItem for FileChoice {
         });
         h_flex()
             .flex_row_dir(cx)
-            .w_full()
+            .flex_1()
+            .min_w_0()
             .gap_2()
-            .child(div().flex_1().min_w_0().truncate().child(self.title()))
+            .child(if self.is_gone {
+                let name = self.title();
+                div().flex_1().min_w_0().child(Gone { name })
+            } else {
+                div().flex_1().min_w_0().truncate().child(self.title())
+            })
             .children(size)
     }
 
@@ -381,10 +387,11 @@ fn shown_name(path: &str) -> SharedString {
 /// Says how large a file is, as a person compares them.
 fn size_of(bytes: u64) -> SharedString {
     const KILO: u64 = 1000;
+    // What is taken off first lets the number go up only from the half.
     let (number, unit) = match bytes {
         0..KILO => (bytes, "B"),
-        KILO..1_000_000 => (bytes.div_ceil(KILO), "KB"),
-        _ => (bytes.div_ceil(KILO * KILO), "MB"),
+        KILO..999_500 => (bytes.saturating_sub(499).div_ceil(KILO), "KB"),
+        _ => (bytes.saturating_sub(499_999).div_ceil(KILO * KILO), "MB"),
     };
     format!("{number} {unit}").into()
 }
@@ -398,8 +405,9 @@ mod tests {
         let sizes = [
             (0, "0 B"),
             (999, "999 B"),
-            (1001, "2 KB"),
-            (2_400_000, "3 MB"),
+            (1_600, "2 KB"),
+            (999_600, "1 MB"),
+            (2_400_000, "2 MB"),
         ];
         for (bytes, words) in sizes {
             assert_eq!(size_of(bytes), words);

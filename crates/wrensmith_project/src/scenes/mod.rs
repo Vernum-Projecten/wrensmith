@@ -21,6 +21,8 @@ use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
 use wrensmith_place::{PathError, ProjectRoot};
 
 pub use file::{HiddenOrLocked, SceneFile, WayToThing};
+#[cfg(test)]
+pub(crate) use kinds::features_for_files;
 pub use kinds::{
     AssetFile, FileKind, FoundFiles, IsThere, are_there, feature_for, find_kind, path_in_assets,
 };

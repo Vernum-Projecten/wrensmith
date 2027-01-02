@@ -467,3 +467,17 @@ fn a_value_that_names_a_file_has_its_kind() {
     let named = mesh.rows[0].asset.as_deref();
     assert_eq!(named, Some("models/shapes.gltf#Mesh0/Primitive0"));
 }
+
+/// The menu and the lock say the same word.
+#[test]
+fn a_locked_choice_has_our_word() {
+    let now = ValueNow::Choice {
+        name: "Perspective".into(),
+        values: Vec::new(),
+    };
+    let of = "bevy_camera::projection::Projection";
+    let Field::Locked { shown, .. } = locked(&now, of, Why::ByGame) else {
+        panic!("it is locked");
+    };
+    assert_eq!(shown, Shown::Words("With depth".to_owned()));
+}
