@@ -39,6 +39,8 @@ impl LeftWork {
     /// The same on a disk that takes long. It is done when the sender goes.
     #[cfg(test)]
     pub(crate) fn that_waits(mut self) -> (Self, async_channel::Sender<()>) {
+        // The answer is read once, right behind the sign. So the real disk has to be done before that.
+        futures_lite::future::block_on(self.0.done());
         let (until_then, ends) = async_channel::bounded(1);
         self.0.ends = ends;
         (self, until_then)

@@ -270,7 +270,16 @@ fn a_project_that_opens_at_its_new_place_has_one_window(cx: &mut TestAppContext)
     let moved = folder.with_file_name("moved");
     rename(&folder, &moved);
     open_at(&moved, old, cx);
+    // The clock of a test can be faster than the disk. Then the old window asks, and says that nothing is lost.
     wait_so("the end of the old window", cx, |cx| {
+        let asks = cx.windows().contains(&old) && has("folder-question", old, cx);
+        if asks
+            && all_words(cx)
+                .iter()
+                .any(|it| it.starts_with("Nothing of its work is lost"))
+        {
+            click("close-project", cx);
+        }
         !cx.windows().contains(&old)
     });
     let new = wait_words(NOT_SAVED, cx);
