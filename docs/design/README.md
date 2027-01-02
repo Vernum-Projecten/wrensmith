@@ -718,13 +718,13 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ![The assets as a list screen: the files of a folder with their kind, size and day of the last change](asset-list.jpg)
 
-"Compact" shows a small icon and the name, in as many columns as fit. It goes from left to right and scrolls down, as the pictures do. A change of the view moves nothing in the bar, and the chosen file stays in sight. Issue #513.
+"View" in the bar has the three views: pictures, a list and compact. Compact shows a small icon and the name, in as many columns as fit, from left to right, and scrolls down as the pictures do. Nothing in the bar moves when the view changes, and the chosen file stays in sight. Issue #513.
 
 ![Three views of the same folder, in the dark and the light: pictures, a list and compact](asset-views.jpg)
 
-"Size" at the bottom makes the pictures larger or smaller. Its place stays empty in the other two views. In a small window the views stand in the menu "View", and "Size" stands there too while pictures are chosen.
+The same menu has the size of the pictures, and the order with its direction: "A to Z" or "Z to A" for the name and the kind, "Smallest first" or "Largest first" for the size, and "Newest first" or "Oldest first" for the day of the last change. The three sizes are grey while a list or the compact view is chosen. The menu is the same in every window, and scrolls in the smallest one.
 
-![The smallest and the largest pictures, and the menu "View" with text at 200%, in the dark and the light](asset-view-sizes.jpg)
+![Small, medium and large pictures, the menu "View" with text at 200%, and the whole menu with the order, in the dark and the light](asset-view-sizes.jpg)
 
 The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
 
