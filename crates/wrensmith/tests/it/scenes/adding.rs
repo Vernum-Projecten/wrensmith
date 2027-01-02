@@ -193,9 +193,34 @@ fn the_search_knows_the_names_of_other_programs(cx: &mut TestAppContext) {
     choose("herd.bsn", window, cx);
     wait_for("the picture", cx, draws("herd.bsn"));
     open_add(window, cx);
-    for key in ["t", "o", "r", "u", "s"] {
-        press(window, key, cx);
+    let all = [
+        ("sphere", "Ball"),
+        ("torus", "Ring"),
+        ("plane", "Floor"),
+        ("point light", "Lamp"),
+        ("pointlight", "Lamp"),
+        ("directionallight", "Sun"),
+        ("spotlight", "Spotlight"),
+        ("cuboid", "Cube"),
+        ("camera3d", "Camera"),
+    ];
+    // None of the names stands anywhere else in the window.
+    press(window, "q", cx);
+    press(window, "q", cx);
+    for (_, name) in all {
+        wait_without(name, cx);
     }
-    wait_without("Cube", cx);
-    wait_words("Ring", cx);
+    press(window, "escape", cx);
+    wait_words("Stairs", cx);
+    for (typed, name) in all {
+        for key in typed.split("").filter(|key| !key.is_empty()) {
+            press(window, if key == " " { "space" } else { key }, cx);
+        }
+        // What does not fit is gone.
+        wait_without("Stairs", cx);
+        wait_words(name, cx);
+        // The first Escape empties the search.
+        press(window, "escape", cx);
+        wait_words("Stairs", cx);
+    }
 }
