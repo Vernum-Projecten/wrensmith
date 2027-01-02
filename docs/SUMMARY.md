@@ -90,3 +90,5 @@
   - [0056: Parts in the place of Bevy's](adr/0056-parts-in-place-of-bevy.md)
   - [0057: Each kind of work has its own place](adr/0057-places-at-the-left.md)
   - [0058: No old versions before 1.0.0](adr/0058-no-old-versions-before-stable.md)
+  - [0059: A scene and its file are joined by things and values](adr/0059-joining-a-scene-and-its-file.md)
+  - [0061: Small pictures of files come from a second engine](adr/0061-small-pictures-from-a-second-engine.md)
