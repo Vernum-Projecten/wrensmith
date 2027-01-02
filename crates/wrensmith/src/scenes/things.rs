@@ -377,14 +377,11 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
         return element;
     };
     let has_things = selected.can_have_things(cx);
-    let paste = selected.hears(
-        |_| Needs::TheText,
-        |it, window, cx| {
-            if !it.is_hidden(window, cx) {
-                it.paste(cx);
-            }
-        },
-    );
+    let paste = selected.hears(Needs::TheText, |it, window, cx| {
+        if !it.is_hidden(window, cx) {
+            it.paste(cx);
+        }
+    });
     let copy = selected.hears(Needs::Look, |it, _, cx| it.copy(false, cx));
     let cut = selected.hears(Needs::Choice, |it, window, cx| {
         if !it.is_hidden(window, cx) {
@@ -470,7 +467,7 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             ask_the_tree(Wants::ToRename, it.engine, window, cx);
         } else {
             // Another tab came, and the tree has its things.
-            refuse(&it.engine, reasons::CLICK_UNCLEAR, cx);
+            refuse(&it.engine, &it.scene, reasons::CLICK_UNCLEAR, cx);
         }
     });
     let rename_too = rename.clone();

@@ -45,7 +45,7 @@ pub(super) fn has_to_show_first(
     }
     let why = why_not(engine.read(cx), scene, &[Apart::Hidden]);
     if let Some(why) = why {
-        refuse(engine, why, cx);
+        refuse(engine, scene, why, cx);
     }
     why.is_some()
 }

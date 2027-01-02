@@ -57,14 +57,14 @@ enum Answer {
     Unclear,
 }
 
-/// What a command needs of those before it.
+/// What a command needs of those before it, and the scene that it is for.
 pub(crate) enum Needs {
     /// It always runs, such as a save.
     Nothing,
     /// It does not run behind one that did nothing. Undo would take back something older then.
-    TheOneBefore,
+    TheOneBefore(PathInProject),
     /// It also needs what a copy brings into the clipboard, when one is on its way.
-    TheText,
+    TheText(PathInProject),
     /// It also needs to know what is chosen in this scene.
     Choice(PathInProject),
     /// The same for what changes nothing in the scene, such as a copy, so nothing is lost without it.
@@ -72,8 +72,12 @@ pub(crate) enum Needs {
 }
 
 impl Needs {
-    const fn changes_the_scene(&self) -> bool {
-        !matches!(self, Self::Nothing | Self::Look(_))
+    /// Returns the scene that misses a change when the command does not run.
+    const fn changes(&self) -> Option<&PathInProject> {
+        match self {
+            Self::Nothing | Self::Look(_) => None,
+            Self::TheOneBefore(scene) | Self::TheText(scene) | Self::Choice(scene) => Some(scene),
+        }
     }
 }
 
@@ -161,12 +165,12 @@ impl Engine {
         let runs = match needs {
             Needs::Nothing => true,
             _ if self.row.is_refused => false,
-            Needs::TheOneBefore | Needs::TheText => true,
+            Needs::TheOneBefore(_) | Needs::TheText(_) => true,
             Needs::Choice(_) | Needs::Look(_) => {
                 if self.row.is_unclear_for(&needs) {
                     self.row.is_refused = true;
-                    let lost = needs.changes_the_scene().then(|| self.lost_in());
-                    return Some(Box::new(move |cx| say(lost.flatten(), CLICK_UNCLEAR, cx)));
+                    let lost = self.lost(needs.changes());
+                    return Some(Box::new(move |cx| say(lost, CLICK_UNCLEAR, cx)));
                 }
                 true
             }
@@ -175,8 +179,8 @@ impl Engine {
             return Some(does);
         }
         // The corner says already why the one before did nothing. What stood behind it is lost too.
-        let lost = needs.changes_the_scene().then(|| self.lost_in());
-        Some(Box::new(move |cx| note(lost.flatten(), TOO_SLOW, cx)))
+        let lost = self.lost(needs.changes());
+        Some(Box::new(move |cx| note(lost, TOO_SLOW, cx)))
     }
 }
 
@@ -186,23 +190,22 @@ impl Engine {
         let is_for_it = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if !matches!(needs, Needs::Nothing));
         if self.row.waits.iter().any(is_for_it) && !self.row.is_refused {
             self.row.is_refused = true;
-            let changes = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if needs.changes_the_scene());
-            let is_lost = self.row.waits.iter().any(changes);
-            let lost = is_lost.then(|| self.lost_in());
-            cx.defer(move |cx| say(lost.flatten(), TOO_SLOW, cx));
+            // Each of them notes by itself what is lost, when it is its turn.
+            cx.defer(|cx| say(None, TOO_SLOW, cx));
         }
     }
 
-    /// Returns the scene that a command of the row was for.
-    fn lost_in(&self) -> Option<Lost> {
-        Some((self.scenes().clone(), self.scene_in_view()?.clone()))
+    /// The person can be in another scene when a command of this one does not run.
+    fn lost(&self, scene: Option<&PathInProject>) -> Option<Lost> {
+        Some((self.scenes().clone(), scene?.clone()))
     }
 }
 
 impl Row {
     /// Whether a command has to wait, also when no click does.
     fn holds(&self, needs: &Needs) -> bool {
-        let needs_an_answer = matches!(needs, Needs::TheText | Needs::Choice(_) | Needs::Look(_));
+        let needs_an_answer =
+            matches!(needs, Needs::TheText(_) | Needs::Choice(_) | Needs::Look(_));
         needs_an_answer && self.holds.iter().any(|it| !it.is_closed())
     }
 
@@ -251,15 +254,15 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
 }
 
 /// Says why a command did nothing, and takes along what stands behind it.
-pub(crate) fn refuse(engine: &Entity<Engine>, why: Text, cx: &mut App) {
+pub(crate) fn refuse(engine: &Entity<Engine>, scene: &PathInProject, why: Text, cx: &mut App) {
     engine.update(cx, |engine, _| engine.row.is_refused = engine.row.is_going);
-    let lost = engine.read(cx).lost_in();
+    let lost = engine.read(cx).lost(Some(scene));
     say(lost, why, cx);
 }
 
 fn refuse_unclear(engine: &Entity<Engine>, needs: &Needs, cx: &mut App) {
-    if needs.changes_the_scene() {
-        refuse(engine, CLICK_UNCLEAR, cx);
+    if let Some(scene) = needs.changes() {
+        refuse(engine, scene, CLICK_UNCLEAR, cx);
     } else {
         say(None, CLICK_UNCLEAR, cx);
     }

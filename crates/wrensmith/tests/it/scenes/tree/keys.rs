@@ -143,6 +143,29 @@ fn closing_says_that_a_change_behind_a_copy_is_lost(cx: &mut TestAppContext) {
     wait_words("3D view of island-numb.bsn", cx);
 }
 
+/// The person is in another scene when the view gives up on the click, and closes the first one from there.
+#[gpui_kit::test]
+fn closing_names_what_is_lost_in_a_scene_behind_another(cx: &mut TestAppContext) {
+    let (_desk, _, window) = open_with_its_file("island-numb.bsn", TEXT, cx);
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    choose("other.bsn", window, cx);
+    wait_for("the other picture", cx, draws("other.bsn"));
+    go_to("island-numb.bsn", window, cx);
+    wait_words("3D view of island-numb.bsn", cx);
+    click("view", cx);
+    press(window, "delete", cx);
+    go_to("other.bsn", window, cx);
+    let x = look(window, cx, |window| {
+        window
+            .find_by_label("Close island-numb.bsn")
+            .bounds()
+            .center()
+    });
+    click_at(window, x.unwrap(), cx);
+    wait_for_the_reason(window, cx);
+}
+
 /// The save shows that nothing waits any more.
 #[gpui_kit::test]
 fn a_key_long_after_an_unclear_click_takes_nothing_else(cx: &mut TestAppContext) {

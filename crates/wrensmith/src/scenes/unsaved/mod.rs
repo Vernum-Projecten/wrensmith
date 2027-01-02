@@ -260,6 +260,7 @@ fn open(
             games,
             no_desk,
             only_game: false,
+            is_done: false,
             rows: Vec::new(),
             no_value,
             not_taken: Vec::new(),
@@ -429,6 +430,8 @@ struct Question {
     no_desk: Vec<Entity<Project>>,
     /// Nothing is unsaved, and the person is only asked about a game that runs.
     only_game: bool,
+    /// Everything came and is saved while the question was open. The person still decides whether it closes.
+    is_done: bool,
     rows: Vec<Row>,
     /// What stands in a field and cannot be saved.
     no_value: Vec<SharedString>,
@@ -494,17 +497,16 @@ impl Question {
             cx.spawn_in(window, async move |this, cx| {
                 until_all_came(&this, waits, cx).await;
                 let rows = look(&this, cx).await;
-                drop(this.update_in(cx, |this, window, cx| {
+                drop(this.update(cx, |this, cx| {
                     // A save that goes on looks by itself. A reason comes only after a press, because one that shows up
                     // just before it counts as read.
                     if this.stage == Stage::Asks && !this.has_failures(cx) {
                         (this.is_on_its_way, this.news) = (false, None);
                         this.coming.clear();
                         this.take_rows(rows);
-                        this.only_game = !this.has_work();
-                        if this.only_game && this.playing(cx).is_empty() {
-                            // Nothing was unsaved, and only the desk was busy.
-                            this.go_on(window, cx);
+                        this.is_done = !this.has_work();
+                        if this.is_done {
+                            this.news = Some(Text::new("unsaved.all_saved"));
                         }
                         cx.notify();
                     }
@@ -548,13 +550,12 @@ impl Question {
         let before = self.not_taken.len();
         for asked in &mut self.asked {
             let refused = asked.deciding.refused_edits();
-            // One of a scene that stays open has a name too.
-            let is_named =
-                refused == asked.refused || asked.scenes.read(cx).not_taken_in().next().is_some();
             let closes = &self.closes;
             let sentences = asked
                 .scenes
                 .update(cx, |it, _| it.take_not_taken(|scene| closes.has(scene)));
+            // The desk counts for all scenes, so this can say it once too often, and never too little.
+            let is_named = refused == asked.refused || !sentences.is_empty();
             asked.refused = refused;
             if !is_named {
                 self.not_taken
@@ -700,7 +701,7 @@ impl Question {
             self.close(window, cx);
             self.go(window, cx);
         } else {
-            self.only_game = false;
+            (self.only_game, self.is_done) = (false, false);
             let news = if self.is_safe() {
                 Text::new("unsaved.safe")
             } else {
