@@ -187,3 +187,26 @@ fn leads_to_the_top(world: &World, from: Entity, known: &mut EntityHashMap<bool>
 fn parent_of(world: &World, thing: Entity) -> Option<Entity> {
     world.get::<ChildOf>(thing).map(ChildOf::parent)
 }
+
+#[cfg(all(test, feature = "bevy_light"))]
+mod tests {
+    use super::*;
+
+    /// The sky has a usual place. When it goes, the place goes with it, and one that the game gave stays.
+    #[test]
+    fn a_usual_place_goes_with_the_part_that_has_it() {
+        let usual = GlobalTransform::from(Transform::from_xyz(0.0, -50.0, 0.0));
+        let by_game = GlobalTransform::from(Transform::from_xyz(9.0, 0.0, 0.0));
+        for (given, left) in [(None, GlobalTransform::default()), (Some(by_game), by_game)] {
+            let mut world = World::new();
+            let mut thing = world.spawn(GlobalTransform::default());
+            stand_as_usual(&mut thing, usual);
+            assert_eq!(thing.get(), Some(&usual));
+            if let Some(given) = given {
+                thing.insert(given);
+            }
+            forget_usual_place(&mut thing);
+            assert_eq!(thing.get(), Some(&left));
+        }
+    }
+}

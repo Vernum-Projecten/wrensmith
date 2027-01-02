@@ -51,15 +51,8 @@ pub(crate) fn follows(world: &World) -> bool {
 
 /// Begins to look at the files of the game, in a thread of its own.
 pub(crate) fn start(app: &mut App) {
-    if !app.is_plugin_added::<AssetPlugin>() {
-        warn!("changed files do not show, because BsnPlugin has to come after DefaultPlugins");
-        return;
-    }
     let plugins = app.get_added_plugins::<AssetPlugin>();
-    let Some(assets) = plugins.first() else {
-        return;
-    };
-    let Some(folder) = folder_of_the_game() else {
+    let (Some(assets), Some(folder)) = (plugins.first(), folder_of_the_game()) else {
         return;
     };
     let folder = folder.join(&assets.file_path);

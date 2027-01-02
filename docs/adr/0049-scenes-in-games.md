@@ -61,9 +61,24 @@ has no date.
 | A part of Bevy that the program runs without | It is left out. That is a note in the log and no error, because the server of a game uses the same scenes |
 | A file that nothing in the program loads | The value is left out, and a warning in the log names the file |
 | `ChildOf(#Door)` as a component | It is left out, as in the view. It could make a circle, and Bevy follows a circle for ever |
-| A changed file, when Bevy watches the files | What changed in the file comes from the file. Everything else stays as the game has it, and so does what Rust code put over the file |
+| A changed file, while somebody works on the game | What changed in the file comes from the file. Everything else stays as the game has it, and so does what Rust code put over the file |
 | A changed file with nothing in it | What is there stays. Many programs empty a file before they write it |
-| A missing scene in a scene that comes later | It shows, when Bevy watches the files |
+| A missing scene in a scene that comes later | It shows, while somebody works on the game |
+
+### How a game hears of a changed file
+
+Wrensmith sets the variable `WRENSMITH_FOLLOW` for a game that it starts, and a person or an AI tool can set it in a terminal.
+The loader then looks at the time and size of the files four times a second, in a thread of its own, and asks Bevy to load the
+changed ones again. A look at 200 files takes 1 ms. With very many files it waits longer, so that it takes 5% of one core at most.
+Without the variable there is no thread and no note on any entity.
+
+The feature `file_watcher` of Bevy is the usual way, and a game can have it all the same. Two things speak against asking for it:
+
+- It changes `bevy_asset`. Whoever also types `cargo run` then builds 33 crates twice, which is nearly all of Bevy.
+- It depends on news of the system, which each of the three can lose ([research](../research.md#scenes-in-a-game)).
+
+What this does not see: a change that leaves time and size the same, a folder behind a link, files in a pack, and a `.bin` of a
+model that changes without its `.gltf`. Parts of a model show when Bevy lists their kind, such as meshes, pictures and materials.
 
 ### What hot reload keeps
 

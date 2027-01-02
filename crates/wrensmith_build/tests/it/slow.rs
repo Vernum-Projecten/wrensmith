@@ -26,6 +26,9 @@ const HOUR: Duration = Duration::from_hours(1);
 /// A game that does not work ends sooner than this.
 const PLAYED: Duration = Duration::from_secs(15);
 
+/// The game starts and shows a changed scene sooner than this, also on a slow computer.
+const SHOWS: Duration = Duration::from_mins(5);
+
 fn app() -> Result<App, Box<dyn std::error::Error>> {
     let mut app = App::new()?;
     let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("templates");
@@ -152,9 +155,30 @@ fn report(template: &Template, begun: Instant, steps: usize) {
     eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
 }
 
-/// Starts the game as the app does, and sees that it goes on without a mistake.
+/// Starts the game as the app does, and sees that it shows a changed scene and goes on without a mistake.
 fn plays(programs: &Arc<Programs>, project: &TrustedProject) -> Answer {
-    let game = RunningGame::start(programs, project, &the_game(project.root().folder())?)?;
+    let folder = project.root().folder();
+    let game = RunningGame::start(programs, project, &the_game(folder)?)?;
+    let scene = folder.join("assets/scenes/first.bsn");
+    let text = std::fs::read_to_string(&scene)?;
+    // The loader writes this into the log when a changed file shows.
+    let shows = || {
+        game.details()
+            .raw()
+            .contains("first.bsn changed, and shows in 1 places")
+    };
+    let begun = Instant::now();
+    let mut more = String::new();
+    while !shows() && begun.elapsed() < SHOWS {
+        // Nobody knows when the game has read the scene for the first time.
+        more.push('\n');
+        std::fs::write(&scene, format!("{text}{more}"))?;
+        std::thread::sleep(Duration::from_secs(2));
+        if let Some(end) = game.wait(Duration::ZERO) {
+            return Err(format!("{end:?}: {}", game.details()).into());
+        }
+    }
+    assert!(shows(), "{}", game.details());
     let ended = game.wait(PLAYED);
     let words = game.details().raw().clone();
     if let Some(end) = ended {
