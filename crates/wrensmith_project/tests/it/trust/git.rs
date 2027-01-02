@@ -671,7 +671,6 @@ fn a_change_in_a_folder_for_hooks_outside_is_noticed() -> Outcome {
 /// A busy computer can end the look at any file. The person changed nothing then, and nothing is broken.
 #[test]
 fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
-    const TIME: Duration = Duration::from_millis(50);
     let place = Place::new()?;
     place.write(".git/config", "[core]\nhooksPath = ../hooks\n")?;
     let hooks = place.around.path().join("hooks");
@@ -679,27 +678,30 @@ fn a_look_that_is_cut_off_anywhere_takes_back_no_answer_about_git() -> Outcome {
     fs::write(hooks.join("pre-commit"), "one")?;
     place.file.user_trusts(&place.question()?)?.remembered?;
     let (look, own) = (look(&place.game())?, OwnFolders::default());
+    let steps = std::cell::Cell::new(0);
+    let count = || {
+        steps.set(steps.get() + 1);
+        true
+    };
+    let begin = Instant::now();
+    let whole = TrustQuestion::about_while(&look, &own, Duration::MAX, &count);
+    assert!(whole.is_some_and(|question| !question.late && !question.ai_files_late));
+    // A whole look fits into it on this computer, so only the wait ends one.
+    let time = (begin.elapsed() * 5).max(Duration::from_millis(50));
     // Returns what comes of a look whose time is over at this step, and how many steps there were.
     let cut_off_at = |step: usize| {
         let steps = std::cell::Cell::new(0);
         let goes_on = || {
             steps.set(steps.get() + 1);
             if steps.get() == step {
-                std::thread::sleep(TIME * 2);
+                std::thread::sleep(time * 2);
             }
             true
         };
-        let question = TrustQuestion::about_while(&look, &own, TIME, &goes_on).ok_or("stopped")?;
+        let question = TrustQuestion::about_while(&look, &own, time, &goes_on).ok_or("stopped")?;
         let answer = place.file.look_up(&question)?;
         Ok::<_, Box<dyn std::error::Error>>((answer, question))
     };
-    let steps = std::cell::Cell::new(0);
-    let count = || {
-        steps.set(steps.get() + 1);
-        true
-    };
-    let whole = TrustQuestion::about_while(&look, &own, Duration::MAX, &count);
-    assert!(whole.is_some_and(|question| !question.late && !question.ai_files_late));
     let (mut late_for_git, mut late_for_ai) = (0, 0);
     for step in 1..=steps.get() {
         let (answer, question) = cut_off_at(step)?;

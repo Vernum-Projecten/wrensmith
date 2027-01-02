@@ -786,7 +786,10 @@ mod bar {
             let depth = before.iter().map(|row| row.depth).max().unwrap();
             let rows = shown(window, cx).into_iter();
             let rows: Vec<_> = rows.filter(|row| row.depth > depth).collect();
-            assert_eq!(rows.len(), inside.items.len(), "{}", inside.name);
+            // The lines between groups are no rows.
+            let items = inside.items.iter();
+            let items = items.filter(|item| !matches!(item, OwnedMenuItem::Separator));
+            assert_eq!(rows.len(), items.count(), "{}", inside.name);
             let enabled = rows.iter().filter(|row| !row.is_grey).count();
             let first = chosen(window, cx).unwrap();
             // All of it is grey, such as the steps of the handles without a scene. Then the keys choose nothing in it.

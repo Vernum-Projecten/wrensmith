@@ -2111,7 +2111,7 @@ cameras:
   all_off: "No camera of this scene is on. Switch one on, unless your code brings one."
   # For a small window. A screen reader gets the whole sentence.
   all_off_short: "No camera is on."
-  same_order_short: "Two cameras have the same Order."
+  same_order_short: "Cameras share an Order."
   same_order: "%{one} and %{other} are both on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
   same_order_without_names: "Two cameras are on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
 
