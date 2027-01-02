@@ -210,7 +210,7 @@ fn a_question_without_anything_in_it_waits_for_the_person(cx: &mut TestAppContex
     wait("the question", cx, |cx| has("unsaved-question", window, cx));
     drop(until);
     wait("the sentence", cx, |cx| {
-        says("Everything is saved now.", window, cx)
+        says("There is nothing to save now.", window, cx)
     });
     assert!(!closed.get());
     assert!(!has("close-without-saving", window, cx) && !has("save-and-close", window, cx));

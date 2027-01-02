@@ -338,3 +338,42 @@ pub(crate) fn when_all_went(engine: &Entity<Engine>, cx: &mut App) -> Receiver<(
     in_order(engine, Needs::Nothing, cx, move |_| drop(tells));
     hears
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::*;
+    use crate::project::Project;
+    use crate::scenes::open::tests::path;
+
+    /// A code file or another scene can be in front when the row gives up.
+    #[gpui_kit::test]
+    fn what_does_not_run_is_noted_for_its_own_scene(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let until = engine.update(cx, |engine, _| engine.hold_the_row());
+        cx.update(|cx| {
+            for needs in [
+                Needs::Choice(path("a.bsn")),
+                Needs::Look(path("b.bsn")),
+                Needs::TheOneBefore(path("c.bsn")),
+                Needs::TheText(path("d.bsn")),
+            ] {
+                in_order(&engine, needs, cx, |_| panic!("it ran"));
+            }
+        });
+        cx.executor().advance_clock(LIMIT);
+        cx.run_until_parked();
+        drop(until);
+        let scenes = engine.read_with(cx, |engine, _| engine.scenes().clone());
+        scenes.read_with(cx, |scenes, _| {
+            let noted: Vec<_> = scenes.not_taken_in().cloned().collect();
+            assert_eq!(noted, ["a.bsn", "c.bsn", "d.bsn"].map(path));
+        });
+    }
+}

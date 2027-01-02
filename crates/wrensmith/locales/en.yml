@@ -1700,7 +1700,7 @@ unsaved:
   ends: "Everything is safe, and it closes now."
   safe: "Everything is safe now."
   # What was on its way arrived, and nothing is unsaved.
-  all_saved: "Everything is saved now."
+  all_saved: "There is nothing to save now."
   # Below a scene that only the app still has.
   gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
   is_saving: "Saving…"

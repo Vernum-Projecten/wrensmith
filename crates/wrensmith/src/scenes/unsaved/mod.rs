@@ -554,7 +554,8 @@ impl Question {
             let sentences = asked
                 .scenes
                 .update(cx, |it, _| it.take_not_taken(|scene| closes.has(scene)));
-            // The desk counts for all scenes, so this can say it once too often, and never too little.
+            // The desk counts for all scenes, so this can say it once too often. When two changes fail in
+            // one scene, only the one with a sentence is named.
             let is_named = refused == asked.refused || !sentences.is_empty();
             asked.refused = refused;
             if !is_named {

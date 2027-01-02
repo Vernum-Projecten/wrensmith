@@ -168,7 +168,7 @@ bars at the sides, and the project and the branch at the top left, are planned.
   point, and the unit can stand behind the number. Saving and closing take a text or a colour along that is still in a field, and closing
   says which text is no value. When the 3D view or the disk is too busy to take a change, closing waits two seconds and then
   names what is still on its way. Saving waits for it once more, and nothing closes without it. A change that does not work meanwhile keeps the
-  question open, with the reason.
+  question open, with the reason. When everything arrived, the question says "There is nothing to save now." and stays until the person answers.
   A value that differs from its start has a brighter name, and beside it a button that brings the start back.
   The room for that button is always there, so a change moves nothing.
   A drag to the side on the letter or the name of a number changes it, and the 3D view follows. `Shift` goes ten times as
