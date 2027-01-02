@@ -92,7 +92,8 @@ finds_tools() {
 }
 
 [[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
-before="$(cd "$project" && find . -type f | sort)"
+files() { (cd "$project" && find . -path ./target -prune -o -type f -print | sort); }
+before="$(files)"
 place="$(mktemp -d)"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$place" "$image"
 ditto "$place/Wrensmith.app" "$app"
@@ -153,7 +154,7 @@ quit
 finds_tools
 quit
 rm -r "$app"
-after="$(cd "$project" && find . -path ./target -prune -o -type f -print | sort)"
+after="$(files)"
 echo "new files in the project:" "$(comm -13 <(echo "$before") <(echo "$after") | tr '\n' ' ')"
 [[ -z "$(comm -23 <(echo "$before") <(echo "$after"))" ]] || fail "a file of the project is gone"
 echo "the installed app opened, trusted and played a project"

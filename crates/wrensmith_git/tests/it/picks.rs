@@ -381,7 +381,11 @@ fn the_app_that_is_killed() -> Answer {
             std::thread::sleep(Duration::from_millis(5));
         }
         std::thread::sleep(Duration::from_millis(100));
-        std::process::abort()
+        #[expect(
+            clippy::exit,
+            reason = "nothing may be cleaned up, and an abort leaves a report on macOS"
+        )]
+        std::process::exit(101)
     });
     let state = repository.state(&quiet())?;
     if std::env::var_os("WRENSMITH_PICKS_SKIP").is_some() {

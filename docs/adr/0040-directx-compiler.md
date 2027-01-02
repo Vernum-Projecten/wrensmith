@@ -51,10 +51,13 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    Its log says which compiler it uses. A test holds that it is the one beside it, because everything else also works with FXC.
 6. **It never looks in the current folder.** Only the variable `WGPU_DX12_COMPILER` stands above
    this, as in every Bevy game.
-7. **The workflow of the installer tests the engine with the file that people get.** The first picture has to come in less than
-   three quarters of the time that FXC takes on the same computer, and then all tests of the engine run. Without that there is
-   no installer. The checks of a pull request use a build of the same source that `main` saved, and compare its first
-   picture with the one of FXC. The build takes too long for them, so right after a change of its version they use FXC and say so. A release never takes the saved file.
+7. **The engine is tested with it, and the very file that people get is tried once more.** When its version changes,
+   `windows-compiler.yml` runs all tests of the engine before `main` saves the build. The checks of each pull request use the saved one
+   and compare its first picture with the one of FXC. The build takes too long for them, so right after a change of its version they use
+   FXC and say so. A release never takes the saved file. The workflow of the installer makes the first picture with its own build, which
+   has to come in less than three quarters of the time that FXC takes on the same computer, and runs the tests of scenes, pictures,
+   tools and templates. Then a game is played with the installed app. Without that there is no release. Until 2 January 2027 it ran all tests of
+   the engine here once more, which took more than 8 minutes of each release.
 8. **The wait for a picture stays as it is.** Some of the programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
    makes the ones of the scene after all of them, and it has no switch to leave them out. We tried
