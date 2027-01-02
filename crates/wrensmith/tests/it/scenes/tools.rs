@@ -836,7 +836,12 @@ fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
         let moved = moved.take_while(|line| !line.contains(up));
         let moved = moved.filter(|line| line.contains("PointerMoved")).count();
         assert_eq!(moved > 0, is_told, "{by}, {has_wheel}: {all:?}");
+        // A click opens the menu only after the answer of the engine, and the next press would go to the menu.
+        if !is_told {
+            wait_words("Duplicate", cx);
+        }
         press(window, "escape", cx);
+        wait_without("Duplicate", cx);
     }
 }
 
