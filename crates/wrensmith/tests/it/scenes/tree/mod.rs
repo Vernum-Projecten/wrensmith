@@ -476,6 +476,38 @@ fn a_search_right_behind_a_click_has_every_letter(cx: &mut TestAppContext) {
     assert_eq!(search.flatten().as_deref(), Some("win"));
 }
 
+/// The test says itself when the answer of each click comes: between two letters, and after the search.
+#[gpui_kit::test]
+fn the_answer_of_a_click_takes_no_letter_and_a_later_click_ends_the_search(
+    cx: &mut TestAppContext,
+) {
+    let (desk, _file, window) = open_with_its_file("tardy.bsn", TEXT, cx);
+    let answer = desk.path("programs/answer");
+    let typed = |cx: &mut TestAppContext| {
+        let typed = look(window, cx, |window| {
+            let field = window.find_by_label("Search in this scene");
+            field.value().map(ToOwned::to_owned)
+        });
+        typed.flatten()
+    };
+    click("view", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("w", window, cx);
+    wait_rows("tardy.bsn House Window", cx);
+    fs::write(&answer, "").unwrap();
+    wait_words("The click has its answer.", cx);
+    assert_eq!(typed(cx).as_deref(), Some("w"));
+    type_text("in", window, cx);
+    assert_eq!(typed(cx).as_deref(), Some("win"));
+    // A key for what is chosen would work on a house that the search did not find.
+    wait_rows("tardy.bsn House Window", cx);
+
+    click("view", cx);
+    fs::write(&answer, "").unwrap();
+    wait_rows("tardy.bsn *House Sun PointLight", cx);
+    assert_eq!(typed(cx).as_deref().unwrap_or_default(), "");
+}
+
 /// The row of the scene is the first one, and a search does not find it.
 #[gpui_kit::test]
 fn a_search_begins_while_the_scene_itself_is_chosen(cx: &mut TestAppContext) {

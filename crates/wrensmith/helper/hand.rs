@@ -12,7 +12,7 @@ use wrensmith_link::message::{
     Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
     FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
     InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
-    SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
+    SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
     ValueNow, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 
@@ -76,6 +76,20 @@ fn describe(question: DescribeTypes) -> DescribedTypes {
     let mut found = DescribedTypes::default();
     found.types = types.into_values().collect();
     found
+}
+
+/// Waits until the test writes the file `answer` beside this program, and takes it away for the next time.
+fn wait_for_the_test() {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let answer = program.with_file_name("answer");
+    for _ in 0..3_000 {
+        if std::fs::remove_file(&answer).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Puts everything to one place in something else.
@@ -322,7 +336,20 @@ impl Hand {
             }
         ) && let Some(scene) = self.scene.clone()
         {
+            let is_tardy = scene.as_str().contains("tardy");
+            if is_tardy {
+                wait_for_the_test();
+            }
             self.click(scene, link)?;
+            if is_tardy {
+                // What comes behind the answer shows when the app has heard it.
+                link.tell(Event::Problem {
+                    file: None,
+                    scene: None,
+                    text: Text::shortened("The click has its answer."),
+                    reason: None,
+                })?;
+            }
         }
         Ok(())
     }
