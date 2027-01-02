@@ -178,8 +178,16 @@ branch are planned.
   fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` brings back
   the value from before, also after a save in the middle. A save, or an edit by an AI tool, splits the drag into more steps.
   A colour follows in the same way while its picker is open, but that of a simple shape comes when the picker closes.
-  What has no field yet, such
-  as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
+  The field of a colour opens with its code, and three ways to choose: a square with all shades of a hue, sliders, and ready
+  colours. The pipette takes the next click in the 3D view, on all three systems, and `Escape` puts it away first. Below are
+  the colours that the scenes of the game have most, and those that the person chose last, in `colours.toml` in the folder
+  with the data of the app. "Brighter than white" multiplies the light of a colour. The file has only the light, so a dark colour
+  that glows comes back as a light one with less glow the next time.
+  A ready curve of Bevy for a movement has its picture in the list, with the usual ones first. No component of Bevy 0.20.1 has
+  one, but those of a game can.
+  A colour that is too dark to be brighter than white says so, and so does a number that its field cannot have. A click on
+  a bar or a menu over the view is no click for the pipette. The pipette and the click for another thing end each other.
+  What has no field yet, such as a list, shows its value with a lock and the reason. While the 3D view does not have the
   scene, the panel shows what the file says, and nothing can change.
   A simple shape has the row "Colour" below "Mesh". Each colour is a small file of the game, such as
   `assets/materials/ff8800.gltf`, that Bevy reads by itself. It comes when the person closes the field of the colour,
@@ -294,10 +302,13 @@ The panel "Assets" at the bottom shows every file below `assets`, and only once 
 reads the folder. Hidden files stay out.
 
 - **Folders and files.** At the left is the tree of the folders, each with the number of files in it and below it. At the
-  right is the open folder, as pictures or as a list. A double click or Enter opens a folder here and a scene in its tab.
+  right is the open folder, as pictures, as a list or as names. A double click or Enter opens a folder here and a scene
+  in its tab.
   The path at the top goes back to each folder around it. The back and forward buttons of a mouse work, and so do the keys of the file manager:
   `Cmd+Up`, `Cmd+[` and `Cmd+]`, or `Alt` with the arrows on Windows and Linux. Whoever goes up sees where they were.
-- **"View"** in the bar has pictures or the list, what the files are sorted by, and with which end they begin.
+- **"View"** in the bar has the looks: pictures, the list, or "Compact" with only the icons and names, as many beside each
+  other as fit. Pictures come in Small, Medium and Large, and the other looks have these in grey. "Sort by" has what the
+  files are sorted by, and with which end they begin.
 - **The list** has Name, Kind, Size and Changed. A click on a title sorts by it, and the next click turns the order.
 - **Search** begins with a letter while the files have the focus. While the folders have it, the letters go to the folder
   with that name. It looks in the open folder and everything below it, and
@@ -312,7 +323,7 @@ reads the folder. Hidden files stay out.
   a folder. The search is a button beside the title, the types and orders are in "View", and a button lets the panel
   fill the window.
 
-Each project remembers its open folders, the folder in front, and whether you want pictures or the list.
+Each project remembers its open folders, the folder in front, how the files look and how large the pictures are.
 
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
@@ -335,6 +346,9 @@ a person does to a scene waits, and then it goes in its order. When the view doe
 command for the chosen things does nothing and a message says so, until the person chooses something again. A click on a
 dim view is the same. What was pressed behind that command does not happen
 either, such as undo, but a save always does. Closing waits in the same way before it asks about unsaved work.
+
+The plus at the end of the field above the tree opens "Add something…", and its tip has the keys. Without an open scene
+neither of them is there.
 
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
@@ -418,7 +432,8 @@ it stays above the line at the bottom. A camera that is off says so in it. So do
 or under one, one for a part of the window, and one that draws into an image or another window. For a part of the
 window it has the form of that part, and the rest of the card stays plain. A camera that draws into an image is shown
 16 to 9, whatever form the image has. The picture goes when it would cover more than 60 per cent of the width of the
-view or half of its height. What you hide in the 3D view is missing in it too, and so is the light while the view
+view or half of its height. A grey line over the bottom of the view then says "Make the 3D view larger to see what this
+camera sees.", or "No room to show what it sees." in a small window. A line that warns of something comes before it. What you hide in the 3D view is missing in it too, and so is the light while the view
 shows "Unlit". Effects that change with time are not in it, such as eyes that get used to the light, and neither are
 effects that the code of the game adds.
 
@@ -862,7 +877,11 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Background work** has a button at the bottom left. It says how much is running, and opens
-  the list of work and messages. Beside it stands if your work is saved. The list is the same in
+  the list of work and messages. Beside it stands if your work is saved. Until a game was finished for the
+  first time, each build of it says there "Building, 214 of 391. You can run the game after it.", because that takes
+  minutes. When the game starts by itself after the build, it is "The game starts after it." In a narrow window the
+  sentence goes and the progress stays, and with large text in a small one the words "1 running" go too. The number has
+  its room from the start, so nothing moves while it grows. The list is the same in
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
   and the list says so. A check of this computer, a new project and a scene that opens or is saved
@@ -1052,10 +1071,10 @@ from the type, so the components of a game work the same way. The design has
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
-| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed while the scene is open, because several sets of degrees mean the same rotation. After opening we work them out again, because the file holds only the four numbers |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. The right-click menu of the component shows the four numbers, with a check mark. Together they make 1, and we correct them when you press Enter or leave the last of the four, as one step of undo. What you typed stays as typed while the scene is open, because several sets of degrees mean the same rotation. After opening we work them out again, because the file holds only the four numbers |
 | Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
 | Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
-| Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
+| Numbers | A field you can type in or drag, with the unit and limits when they are known. It also takes a sum, such as `90/2`. A number past its limit becomes the limit, and a line below says so. Whole numbers stay whole, and very large ids keep every digit |
 | Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
 | Loudness | Decibels, or 0 to 1 after a click on the unit |
 | Colour | A picker with a colour field, sliders and ready colours. It has opacity, the code of the colour, a pipette for the 3D view, the colours of the project and those used last. For glow, a switch allows values brighter than white |
@@ -1079,7 +1098,7 @@ from the type, so the components of a game work the same way. The design has
 | Sizes of game menus | A number with its unit, such as pixels or percent |
 | Layers | A list of names with check marks, and a way to name them |
 | File | A field that takes only the right kind, with a preview. It opens a list with a search, and can make a new one |
-| Link to another thing | Its name. Click to go there, or pick one in the 3D view |
+| Link to another thing | Its name, in a list of all things with a search. A button beside it lets the next click in the 3D view choose one |
 | Component without values | Only its name. Being there is what it does |
 | Worked out by Bevy | Shown, and locked |
 | Not readable, such as a function | Its name, and why it cannot be changed |
@@ -1099,6 +1118,9 @@ These rules hold for every component:
 - **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
   A new component stands there by its name, and a line says that its values come. What was there before stays with
   its values. For another thing it shows all names, until the view answers.
+- **Room for three numbers:** the inspector starts 340 wide at a text size of 100%. Then numbers such as -156.01 fit
+  beside each other and beside their name. A number with its last digit cut reads as another number. In a narrower
+  inspector five signs fit, such as -12.5, before the third number goes below the others.
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.

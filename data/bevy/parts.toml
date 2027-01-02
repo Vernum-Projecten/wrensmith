@@ -988,6 +988,44 @@ has = [["bevy_window::window::Window"]]
 "bevy_text::text::LineHeight::RelativeToFont" = "bevy_text::text::LineHeight::RelativeToFont(1.2)"
 "bevy_ui::widget::image::NodeImageMode::Tiled" = "bevy_ui::widget::image::NodeImageMode::Tiled { tile_x: true, tile_y: true, stretch_value: 1.0 }"
 
+# The least of a number, and the most where there is one, in the unit of the file. Bevy says them only in words. Without
+# them a light takes light away, or a camera shows nothing.
+[limits]
+"bevy_light::point_light::PointLight.intensity" = ["0.0"]
+"bevy_light::point_light::PointLight.range" = ["0.0"]
+"bevy_light::point_light::PointLight.radius" = ["0.0"]
+"bevy_light::spot_light::SpotLight.intensity" = ["0.0"]
+"bevy_light::spot_light::SpotLight.range" = ["0.0"]
+"bevy_light::spot_light::SpotLight.radius" = ["0.0"]
+"bevy_light::spot_light::SpotLight.outer_angle" = ["0.0", "1.5707"]
+"bevy_light::spot_light::SpotLight.inner_angle" = ["0.0", "1.5707"]
+"bevy_light::directional_light::DirectionalLight.illuminance" = ["0.0"]
+"bevy_light::rect_light::RectLight.intensity" = ["0.0"]
+"bevy_light::rect_light::RectLight.range" = ["0.0"]
+"bevy_light::rect_light::RectLight.width" = ["0.0"]
+"bevy_light::rect_light::RectLight.height" = ["0.0"]
+"bevy_light::ambient_light::AmbientLight.brightness" = ["0.0"]
+"bevy_light::probe::EnvironmentMapLight.intensity" = ["0.0"]
+"bevy_light::probe::GeneratedEnvironmentMapLight.intensity" = ["0.0"]
+"bevy_light::probe::IrradianceVolume.intensity" = ["0.0"]
+"bevy_light::probe::AtmosphereEnvironmentMapLight.intensity" = ["0.0"]
+"bevy_light::probe::Skybox.brightness" = ["0.0"]
+"bevy_light::cascade::CascadeShadowConfig.overlap_proportion" = ["0.0", "0.99"]
+"bevy_light::cascade::CascadeShadowConfig.minimum_distance" = ["0.0"]
+"bevy_light::volumetric::FogVolume.density_factor" = ["0.0"]
+"bevy_light::volumetric::FogVolume.absorption" = ["0.0"]
+"bevy_light::volumetric::FogVolume.scattering" = ["0.0"]
+"bevy_light::volumetric::FogVolume.light_intensity" = ["0.0"]
+"bevy_camera::projection::Projection.Perspective.0.fov" = ["0.01", "3.13"]
+"bevy_camera::projection::Projection.Perspective.0.near" = ["0.001"]
+"bevy_camera::projection::Projection.Perspective.0.far" = ["0.001"]
+"bevy_post_process::bloom::settings::Bloom.intensity" = ["0.0"]
+"bevy_post_process::bloom::settings::Bloom.low_frequency_boost" = ["0.0", "1.0"]
+"bevy_post_process::dof::DepthOfField.focal_distance" = ["0.0"]
+"bevy_post_process::dof::DepthOfField.aperture_f_stops" = ["0.01"]
+"bevy_post_process::motion_blur::MotionBlur.shutter_angle" = ["0.0"]
+"bevy_anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening.sharpening_strength" = ["0.0", "1.0"]
+
 [choice]
 "bevy_camera::clear_color::ClearColorConfig::Default" = ["As the scene", "The colour behind everything in this scene"]
 "bevy_camera::clear_color::ClearColorConfig::Custom" = ["Its own colour", "Only for this camera"]
@@ -995,6 +1033,8 @@ has = [["bevy_window::window::Window"]]
 "bevy_camera::projection::Projection::Perspective" = ["With depth", "Far things are smaller"]
 "bevy_camera::projection::Projection::Orthographic" = ["Without depth", "For 2D, and for a view from above"]
 "bevy_camera::projection::Projection::Custom" = ["Your own", "A table of numbers from the code"]
+"bevy_mesh::morph::MeshMorphWeights::Value" = ["Its own", "How strong each shape is stands here"]
+"bevy_mesh::morph::MeshMorphWeights::Reference" = ["From another thing", "As strong as on that one"]
 "bevy_pbr::fog::FogFalloff::Linear" = ["Evenly", "From nothing at the start to all at the end"]
 "bevy_pbr::fog::FogFalloff::Exponential" = ["Fast, then slower", "It begins right at the camera"]
 "bevy_pbr::fog::FogFalloff::ExponentialSquared" = ["Slowly, then fast", "What is near stays clear for longer"]
@@ -1171,6 +1211,9 @@ name = "Face shapes in use"
 group = "look"
 use = "with"
 by = "the model"
+first = [
+    ["Reference.0", "Thing"],
+]
 
 [part."bevy_mesh::morph::MorphWeights"]
 name = "Face shapes"

@@ -23,6 +23,7 @@
 mod build;
 mod card;
 mod ended;
+mod first_build;
 mod folder;
 pub(crate) mod library;
 mod moved;
@@ -91,15 +92,23 @@ actions!(
 );
 
 pub(crate) fn add_items(menus: &mut Menus) {
-    menus.item(
+    // As in Godot. On a Mac the keys at the top change the light and the sound, and Command with a point cancels.
+    let (run, stop) = if menus.is_mac() {
+        ("cmd-r", "cmd-.")
+    } else {
+        ("f5", "f8")
+    };
+    menus.item_with_keys(
         Place(MenuName::Game, 20, 10),
         Text::new("game.run"),
         RunGame,
+        run,
     );
-    menus.item(
+    menus.item_with_keys(
         Place(MenuName::Game, 20, 20),
         Text::new("game.stop"),
         StopGame,
+        stop,
     );
     menus.item(
         Place(MenuName::Game, 30, 10),

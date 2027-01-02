@@ -118,6 +118,7 @@ fn looking_at_colours_and_escape_change_nothing(cx: &mut TestAppContext) {
 fn a_colour_in_an_open_picker_is_asked_about(cx: &mut TestAppContext) {
     let (desk, file, window) = open("valued.bsn", cx);
     open_picker(window, cx);
+    shades::click_named(Role::Tab, "Sliders", window, cx);
     let slider = look(window, cx, |window| {
         let all = window.find_all_by_role(Role::Slider);
         let lightness = all.iter().find(|it| it.label() == Some("Lightness"));
@@ -347,6 +348,9 @@ fn a_file_that_is_gone_is_said_and_made_again(cx: &mut TestAppContext) {
     let gone = "The file assets/materials/ff8800.gltf is not there";
     wait_words(gone, cx);
     let made = file.with_file_name("materials").join("ff8800.gltf");
+    type_code("#FF880080", window, cx);
+    wait_words("The opacity does not count for a shape.", cx);
+    press(window, "escape", cx);
     // The same colour, with Enter and with a click beside.
     for with_enter in [true, false] {
         type_code("#FF8800", window, cx);

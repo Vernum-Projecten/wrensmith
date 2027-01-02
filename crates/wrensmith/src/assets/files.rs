@@ -4,7 +4,6 @@
 //! The files of a folder as pictures or as a list, and the keys there. Only the rows in sight are drawn.
 
 use std::ops::Range;
-use std::time::SystemTime;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{ElementExt, LayoutDirection, LogicalStyledExt, TestSupportExt};
@@ -18,39 +17,37 @@ use gpui_kit::{
     KeyDownEvent, MouseButton, ParentElement, Pixels, Role, ScrollStrategy, SharedString, Stateful,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, uniform_list,
 };
-use wrensmith_project::scenes::ASSETS;
+use wrensmith_project::scenes::{ASSETS, AssetsLook, PictureSize};
 
 use super::AssetsPanel;
-use super::states::{how_many, kind_of, says_folder};
+use super::draw::Tile;
+use super::states::says_folder;
 use super::stock::{Item, Order, Stock, TOP, for_the_screen};
-use crate::kinds::Kind;
 use crate::language::Text;
 use crate::messages;
-use crate::moments::{self, Words};
-use crate::pieces::{
-    BESIDE, beside_words, in_two_lines, size_of, text, tip, under_the_mouse, width_of,
-};
+use crate::pieces::{BESIDE, text, under_the_mouse};
 use crate::scenes::manage;
 use crate::theme::{TextSizes, scaled};
 
-/// How wide and high a picture with its name is, and how high a row of the list, at a text size of 100%.
-const PICTURE: f32 = 112.;
+/// How high a row of the list is and one with names beside each other, and how wide such a name is at least, at a text
+/// size of 100%.
 const ROW: f32 = 29.;
+const ROW_OF_NAMES: f32 = 25.;
+const NAME: f32 = 180.;
 
 /// How wide the parts of a row are behind the name.
-const KIND: f32 = 120.;
-const SIZE: f32 = 60.;
-const CHANGED: f32 = 112.;
-
-/// The rows that a page key goes on.
-const PAGE: usize = 5;
+pub(super) const KIND: f32 = 120.;
+pub(super) const SIZE: f32 = 60.;
+pub(super) const CHANGED: f32 = 112.;
 
 impl AssetsPanel {
     fn columns(&self, cx: &App) -> usize {
-        if self.is_list(cx) {
-            return 1;
-        }
-        let fit = (self.width_of_files / scaled(PICTURE, cx)).floor();
+        let least = match self.looks_now(cx) {
+            AssetsLook::List => return 1,
+            AssetsLook::Compact => NAME,
+            _ => self.tile(cx).width,
+        };
+        let fit = (self.room.width / scaled(least, cx)).floor();
         // A window is never so wide that the number does not fit.
         (1..100_u16)
             .take_while(|columns| f32::from(*columns) <= fit)
@@ -58,21 +55,61 @@ impl AssetsPanel {
             .map_or(1, usize::from)
     }
 
+    /// Returns how wide a name is among the others, which share the whole room.
+    pub(super) fn width_of_a_place(&self, cx: &App) -> Pixels {
+        let columns = u16::try_from(self.columns(cx)).unwrap_or(1);
+        self.room.width / f32::from(columns)
+    }
+
+    /// Returns the size of the pictures that fits whole. A low panel has no room for the large ones.
+    pub(super) fn tile(&self, cx: &App) -> Tile {
+        let wanted = Tile::of(self.view.size);
+        // Before the first picture nobody knows the room.
+        if self.room.height == Pixels::ZERO {
+            return wanted;
+        }
+        let smaller = [PictureSize::Medium, PictureSize::Small].map(Tile::of);
+        let fits = |tile: &Tile| scaled(tile.height(), cx) <= self.room.height;
+        let or_less = smaller
+            .into_iter()
+            .filter(|tile| tile.height() < wanted.height());
+        let mut all = std::iter::once(wanted).chain(or_less);
+        let smallest = Tile::of(PictureSize::Small);
+        all.find(fits).unwrap_or(smallest)
+    }
+
+    /// Returns how many rows are in sight as a whole, which is how far a page key goes.
+    fn rows_in_sight(&self, cx: &App) -> usize {
+        let fit = (self.room.height / self.height_of_a_row(cx)).floor();
+        // Rows are never so low that the number does not fit.
+        let rows = (1..1000_u16).take_while(|rows| f32::from(*rows) <= fit);
+        rows.last().map_or(1, usize::from)
+    }
+
     fn height_of_a_row(&self, cx: &App) -> Pixels {
-        scaled(if self.is_list(cx) { ROW } else { PICTURE }, cx)
+        let height = match self.looks_now(cx) {
+            AssetsLook::List => ROW,
+            AssetsLook::Compact => ROW_OF_NAMES,
+            _ => self.tile(cx).height(),
+        };
+        scaled(height, cx)
     }
 
     pub(super) fn files(&self, stock: &Stock, window: &Window, cx: &Context<Self>) -> AnyElement {
         let own = cx.weak_entity();
         let measure = move |bounds: gpui_kit::Bounds<Pixels>, window: &mut Window, cx: &mut App| {
-            let width = bounds.size.width;
+            let room = bounds.size;
             // Fails when the panel is gone.
-            let is_new = own.read_with(cx, |this, _| this.width_of_files != width);
+            let is_new = own.read_with(cx, |this, _| this.room != room);
             if is_new.unwrap_or(false) {
                 let own = own.clone();
                 window.defer(cx, move |_, cx| {
                     drop(own.update(cx, |this, cx| {
-                        this.width_of_files = width;
+                        let before = (this.columns(cx), this.height_of_a_row(cx));
+                        this.room = room;
+                        if before != (this.columns(cx), this.height_of_a_row(cx)) {
+                            this.keep_the_choice_in_sight(cx);
+                        }
                         cx.notify();
                     }));
                 });
@@ -214,7 +251,7 @@ impl AssetsPanel {
     pub(super) fn put_in_order(&mut self, order: Order, is_turned: bool, cx: &mut Context<Self>) {
         (self.wish.order, self.wish.is_turned) = (order, is_turned);
         self.fill(cx);
-        self.scroll_to_the_start();
+        self.scroll_to_the_choice(cx);
     }
 
     fn row_of_files(&self, row: usize, window: &Window, cx: &Context<Self>) -> Div {
@@ -225,10 +262,10 @@ impl AssetsPanel {
             let item = self.shown.get(place)?;
             let stock = self.stock.as_ref()?;
             let part = self.part(place, item, stock, cx)?;
-            let part = if self.is_list(cx) {
-                self.as_row(part, item, stock, cx)
-            } else {
-                self.as_picture(part, item, stock, window, cx)
+            let part = match self.looks_now(cx) {
+                AssetsLook::List => self.as_row(part, item, stock, cx),
+                AssetsLook::Compact => self.as_name(part, item, stock, window, cx),
+                _ => self.as_picture(part, item, stock, window, cx),
             };
             Some(part.test_support())
         });
@@ -292,127 +329,8 @@ impl AssetsPanel {
         )
     }
 
-    fn as_picture(
-        &self,
-        part: Stateful<Div>,
-        item: &Item,
-        stock: &Stock,
-        window: &Window,
-        cx: &App,
-    ) -> Stateful<Div> {
-        let icon = look(item, stock, cx);
-        let name = stock.name(item).cloned().unwrap_or_default();
-        // The same name can stand in many folders.
-        let says = self
-            .folder_of(item, stock)
-            .map_or_else(|| name.clone(), |folder| format!("{folder}/{name}").into());
-        // The edge of the choice and the room beside the name.
-        let room = scaled(PICTURE - 12., cx);
-        let lines = in_two_lines(&name, &|part| width_of(part, window) <= room);
-        let has_tip = self.wish.is_search() || lines.is_cut;
-        part.size(scaled(PICTURE, cx))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .px_1()
-            .pt_2()
-            .gap_1()
-            .when(has_tip, |it| {
-                it.tooltip(move |window, cx| tip(says.clone()).build(window, cx))
-            })
-            .child(
-                h_flex()
-                    .size(scaled(56., cx))
-                    .justify_center()
-                    .child(icon.size(scaled(32., cx))),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .line_height(scaled(16., cx))
-                    .child(lines.text),
-            )
-            .children(Self::count_in(item, stock).map(|count| {
-                div()
-                    .text_small()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(count)
-            }))
-    }
-
-    /// Says how many files are in a folder.
-    fn count_in(item: &Item, stock: &Stock) -> Option<SharedString> {
-        match item {
-            Item::Folder(path) => how_many(stock.folder(path)?, stock.missing),
-            Item::Up | Item::File(_) => None,
-        }
-    }
-
-    fn as_row(&self, part: Stateful<Div>, item: &Item, stock: &Stock, cx: &App) -> Stateful<Div> {
-        let icon = look(item, stock, cx);
-        let muted = cx.theme().muted_foreground;
-        let name = match item {
-            // It says the folder that the person is in, as the way at the top does in a large panel.
-            Item::Up => stock.folder(&self.view.folder).map(|it| it.name.clone()),
-            _ => stock.name(item).cloned(),
-        };
-        let row = part
-            .size_full()
-            .flex()
-            .flex_row_dir(cx)
-            .items_center()
-            .px_2()
-            .gap_2()
-            .child(beside_words(icon))
-            .child(div().flex_1().min_w_0().truncate().children(name));
-        let folder = self.folder_of(item, stock);
-        if self.is_small(cx) {
-            let end = folder.or_else(|| Self::count_in(item, stock));
-            return row
-                .children(end.map(|end| div().min_w_0().truncate().text_color(muted).child(end)));
-        }
-        let (facts, kind) = match item {
-            Item::Up => (None, None),
-            Item::Folder(path) => {
-                let folder = stock.folder(path);
-                let kind = folder.map(|folder| kind_of(folder, stock.missing));
-                (folder.map(|folder| folder.facts), kind)
-            }
-            Item::File(place) => {
-                let file = stock.file(*place);
-                (
-                    file.map(|file| file.facts),
-                    file.map(|file| Kind::of_file(&file.path).of_a_file().into()),
-                )
-            }
-        };
-        let size = facts.and_then(|facts| facts.size).map(size_of);
-        let changed = facts.and_then(|facts| facts.changed);
-        let changed = changed.map(|changed| changed_at(changed, cx));
-        let column = |width: f32, words: Option<SharedString>| {
-            div()
-                .flex_shrink_0()
-                .w(scaled(width, cx))
-                .truncate()
-                .text_color(muted)
-                .children(words)
-        };
-        // What a search found can be anywhere, and then that says more than the kind.
-        let kind = folder.or(kind);
-        let all = [&kind, &size, &changed].into_iter().flatten();
-        let all = all.map(AsRef::as_ref).collect::<Vec<&str>>().join(", ");
-        row.aria_description(all)
-            .child(column(KIND, kind))
-            .child(column(SIZE, size).text_right())
-            .child(column(CHANGED, changed))
-    }
-
     /// Returns where something is that a search found.
-    fn folder_of(&self, item: &Item, stock: &Stock) -> Option<SharedString> {
+    pub(super) fn folder_of(&self, item: &Item, stock: &Stock) -> Option<SharedString> {
         let path = self.wish.is_search().then(|| stock.path(item))??;
         let folder = super::stock::around(path)?;
         Some(if folder == TOP {
@@ -442,8 +360,22 @@ impl AssetsPanel {
         self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
     }
 
-    pub(super) fn scroll_to_the_start(&self) {
+    fn scroll_to_the_start(&self) {
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    pub(super) fn keep_the_choice_in_sight(&self, cx: &App) {
+        if let Some((_, place)) = self.chosen {
+            self.scroll_to(place, cx);
+        }
+    }
+
+    /// Shows what is chosen after the files got another order or look, or else the first ones.
+    pub(super) fn scroll_to_the_choice(&self, cx: &App) {
+        match self.chosen {
+            Some((_, place)) => self.scroll_to(place, cx),
+            None => self.scroll_to_the_start(),
+        }
     }
 
     /// Leaves the search field for what it found.
@@ -466,7 +398,9 @@ impl AssetsPanel {
             LayoutDirection::global(cx).is_rtl(),
         );
         if let Some(way) = way {
-            if let Some(place) = way.from(now, self.shown.len(), self.columns(cx)) {
+            let columns = self.columns(cx);
+            let page = columns.saturating_mul(self.rows_in_sight(cx));
+            if let Some(place) = way.from(now, self.shown.len(), columns, page) {
                 self.choose(place, cx);
             }
             return cx.stop_propagation();
@@ -481,6 +415,7 @@ impl AssetsPanel {
             "escape" if !self.wish.words.is_empty() => {
                 self.end_the_search(window, cx);
                 self.fill(cx);
+                self.scroll_to_the_choice(cx);
                 cx.stop_propagation();
             }
             _ => self.type_on(event, window, cx),
@@ -621,13 +556,13 @@ fn way_of(key: &str, is_list: bool, turns: bool) -> Option<Way> {
 }
 
 impl Way {
-    /// Returns the next place, or nothing when there are no files. The first key chooses the first one.
-    fn from(self, now: Option<usize>, count: usize, columns: usize) -> Option<usize> {
+    /// Returns the next place, or nothing when there are no files. The first key chooses the first one. `page` is how many
+    /// files are in sight.
+    fn from(self, now: Option<usize>, count: usize, columns: usize, page: usize) -> Option<usize> {
         let last = count.checked_sub(1)?;
         let Some(now) = now else {
             return Some(if self == Self::Last { last } else { 0 });
         };
-        let page = columns.saturating_mul(PAGE);
         // Below the last whole row there can be a shorter one.
         let row = |place: usize| place.checked_div(columns);
         let below = if row(now) == row(last) { now } else { last };
@@ -644,32 +579,6 @@ impl Way {
             Self::Last => last,
         })
     }
-}
-
-/// Says when a file changed, such as "Today, 13:20".
-fn changed_at(moment: SystemTime, cx: &App) -> SharedString {
-    match moments::when_by_the_system(moment, SystemTime::now(), cx).words {
-        Words::JustNow => Text::new("assets.changed.now").into(),
-        Words::MinutesAgo(count) => Text::new("assets.changed.minutes").count(count, &[]),
-        Words::Today(time) => Text::new("assets.changed.today").with(&[("time", &time)]),
-        Words::Yesterday(_) => Text::new("assets.changed.yesterday").into(),
-        Words::Day(day) => day.into(),
-    }
-}
-
-fn look(item: &Item, stock: &Stock, cx: &App) -> Icon {
-    let kind = match item {
-        Item::Up => {
-            return Icon::new(IconName::ArrowUp).text_color(cx.theme().muted_foreground);
-        }
-        Item::Folder(path) if path == TOP => Kind::Assets,
-        Item::Folder(_) => Kind::Folder,
-        Item::File(place) => {
-            let file = stock.file(*place);
-            file.map_or(Kind::File, |file| Kind::of_file(&file.path))
-        }
-    };
-    kind.icon(cx)
 }
 
 /// Lets the arrow down leave the search field.
@@ -690,14 +599,15 @@ mod tests {
     #[test]
     fn the_keys_go_through_rows_of_pictures() {
         // Three rows of four, and two in the last one.
-        let from = |way: Way, now| way.from(Some(now), 14, 4).unwrap();
+        let from = |way: Way, now| way.from(Some(now), 14, 4, 8).unwrap();
         assert_eq!([from(Way::Down, 1), from(Way::Up, 5)], [5, 1]);
         assert_eq!([from(Way::Down, 11), from(Way::Down, 12)], [13, 12]);
         assert_eq!([from(Way::Up, 2), from(Way::Back, 0)], [2, 0]);
-        assert_eq!([from(Way::On, 13), from(Way::PageDown, 3)], [13, 13]);
-        assert_eq!(Way::Down.from(None, 14, 4), Some(0));
-        assert_eq!(Way::Last.from(None, 14, 4), Some(13));
-        assert_eq!(Way::Down.from(None, 0, 4), None);
+        assert_eq!([from(Way::On, 13), from(Way::PageDown, 7)], [13, 13]);
+        assert_eq!([from(Way::PageDown, 1), from(Way::PageUp, 10)], [9, 2]);
+        assert_eq!(Way::Down.from(None, 14, 4, 8), Some(0));
+        assert_eq!(Way::Last.from(None, 14, 4, 8), Some(13));
+        assert_eq!(Way::Down.from(None, 0, 4, 8), None);
         assert_eq!(way_of("left", false, true), Some(Way::On));
         assert_eq!(way_of("left", true, false), None);
     }

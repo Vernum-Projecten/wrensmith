@@ -12,7 +12,7 @@ use gpui_kit::component::{ActiveTheme, Sizable, ThemeStyled, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative, rems,
 };
 
 use super::content::{Field, Row};
@@ -35,6 +35,8 @@ pub(super) struct Beside<'a> {
     pub(super) unit: Option<&'a str>,
     /// Three numbers in a line need the room at the sides of a field.
     pub(super) is_narrow: bool,
+    /// Whether the letter is there to drag the number.
+    pub(super) can_drag: bool,
 }
 
 impl Inspector {
@@ -50,6 +52,7 @@ impl Inspector {
         // Three units beside each other take the room of the numbers.
         let unit = row.unit.as_deref();
         let unit = unit.filter(|_| matches!(row.field, Field::Range(_)));
+        let is_four = matches!(row.field, Field::Turn(_)) && self.is_four(key);
         let fields = letters.enumerate().map(|(at, letter)| {
             let key = Key { at, ..key.clone() };
             let spoken = match letter.as_str() {
@@ -63,10 +66,14 @@ impl Inspector {
                 letter: Some(letter),
                 unit,
                 is_narrow: !matches!(row.field, Field::Range(_)),
+                // All four change together, and one alone goes nowhere.
+                can_drag: !is_four,
             };
             div()
                 .flex_1()
                 .min_w(rems(NUMBER))
+                // Two in each line.
+                .when(is_four, |field| field.min_w(relative(0.4)))
                 .child(self.number(&key, name, beside, window, cx))
         });
         h_flex()
@@ -86,6 +93,7 @@ impl Inspector {
             letter,
             unit,
             is_narrow,
+            can_drag,
         }: Beside<'_>,
         window: &Window,
         cx: &Context<Self>,
@@ -105,10 +113,14 @@ impl Inspector {
         let letter = letter.map(|letter| {
             let letter = words()
                 .id("letter")
-                .pe(rems(if is_narrow { 0.125 } else { 0.375 }), cx)
+                .pe(rems(if is_narrow { 0.1875 } else { 0.375 }), cx)
                 .text_color(colour)
                 .child(letter);
-            with_drag(key, letter, cx)
+            if can_drag {
+                with_drag(key, letter, cx)
+            } else {
+                letter.into_any_element()
+            }
         });
         let sign = unit.map(|unit| {
             let sign = texts::sign_of(unit).to_owned();
@@ -129,8 +141,10 @@ impl Inspector {
             .input(text);
         let has_focus = input.focus_handle(cx).is_focused(window);
         let edge = if has_focus { theme.ring } else { theme.input };
-        // `Input` keeps eight pixels free at each side.
-        let room = div().h_full().when(is_narrow, |room| room.mx(-side()));
+        let (before, after) = sides(window.rem_size());
+        let room = div()
+            .h_full()
+            .when(is_narrow, |room| room.ms(before, cx).me(after, cx));
         let field = div()
             .id(("number", key.at))
             .w_full()
@@ -152,11 +166,14 @@ impl Inspector {
     }
 }
 
-/// How much of the room at the sides of a field a letter and its number take.
+/// Returns where the letter begins and the number ends in a narrow field, from its edges.
+///
+/// NOTE: gpui-component 1.2.0, `Input`, keeps 8 pixels free at each side. gpui-base 1.2.0, `TextElement`, moves the text
+/// when the cursor comes within 10 pixels of the end. Those 10 lie behind the edge, so five signs stand still.
 #[expect(
     clippy::disallowed_methods,
     reason = "that room has the same pixels at each size of the text"
 )]
-fn side() -> Pixels {
-    px(7.)
+fn sides(root: Pixels) -> (Pixels, Pixels) {
+    (root * 0.2 - px(8.), root * 0.05 - px(18.))
 }

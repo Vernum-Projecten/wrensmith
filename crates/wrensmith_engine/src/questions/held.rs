@@ -8,12 +8,13 @@ use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     Amount, Asked, Done, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag,
-    FoundGround, FoundPlaceAt, FoundPlaces, Position, ReadSelection, ReadValues, Refusal,
-    ThingMove, ThingNumber,
+    FoundGround, FoundPlaceAt, FoundPlaces, PickThing, Picked, Position, ReadSelection, ReadValues,
+    Refusal, ThingMove, ThingNumber,
 };
 use wrensmith_scene::ThingId;
 
 use super::{answer, viewing, wanted};
+use crate::pace::Redraw;
 use crate::scene::Files;
 use crate::{input, scene, tools, values};
 
@@ -28,6 +29,37 @@ pub(super) struct Values(Vec<(ReadValues, Reply<ReadValues>)>);
 /// The questions about what is selected that wait for the inputs before them. A click selects with those.
 #[derive(Default, Resource)]
 pub(super) struct Selections(Vec<(ReadSelection, Reply<ReadSelection>)>);
+
+/// The question that waits for a click on a thing. The app has one at a time.
+#[derive(Default, Resource)]
+pub(super) struct Picking(Option<(PickThing, Reply<PickThing>)>);
+
+/// Whether the next click is for a question and selects nothing.
+pub(crate) fn is_picking(world: &World) -> bool {
+    let picking = world.get_resource::<Picking>();
+    let question = picking.and_then(|picking| picking.0.as_ref());
+    question.is_some_and(|(_, reply)| !reply.is_cancelled())
+}
+
+/// Answers the question that waits for a click, if there is one.
+pub(crate) fn end_picking(world: &mut World, with: Picked) {
+    let Some(mut picking) = world.get_resource_mut::<Picking>() else {
+        return;
+    };
+    if let Some((_, reply)) = picking.0.take() {
+        reply.give(with);
+        // The handles come back.
+        world.resource_mut::<Redraw>().ask();
+    }
+}
+
+/// Ends the question when its scene is not in the view any more.
+pub(super) fn watch_picking(world: &mut World) {
+    let question = world.resource::<Picking>().0.as_ref();
+    if question.is_some_and(|(question, _)| scene::in_view(world) != Some(&question.scene)) {
+        end_picking(world, Picked::Ended {});
+    }
+}
 
 /// Answers a question about the scene in the view. The app answers those about its scenes itself, so the others are
 /// refused.
@@ -56,6 +88,19 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
         Asked::ReadSelection(question, reply) => {
             world.resource_mut::<Selections>().0.push((question, reply));
         }
+        Asked::PickThing(question, reply) => {
+            if scene::in_view(world) != Some(&question.scene) {
+                return reply.refuse(Refusal::NotInView);
+            }
+            end_picking(world, Picked::Ended {});
+            world.resource_mut::<Picking>().0 = Some((question, reply));
+            // The handles go away.
+            world.resource_mut::<Redraw>().ask();
+        }
+        Asked::EndPick(_, reply) => answer(reply, || {
+            end_picking(world, Picked::Ended {});
+            Ok(Done::new())
+        }),
         Asked::FollowDrag(question, reply) => {
             let mut following = world.resource_mut::<Following>();
             if let Some((_, old)) = following.0.replace((question, reply)) {

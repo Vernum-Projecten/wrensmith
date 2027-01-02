@@ -23,7 +23,7 @@ const MOST: usize = 8;
 /// The things of a few projects stand in one file, and a window shows those of its own.
 const MOST_THINGS: usize = 64;
 
-/// The file `components.toml` or `things.toml` in the data folder. It is the same for every project.
+/// The file `components.toml`, `things.toml` or `colours.toml` in the data folder. It is the same for every project.
 ///
 /// Every call reads or writes it, so make them in a background task.
 #[derive(Debug)]
@@ -44,6 +44,12 @@ impl UsedFile {
     #[must_use]
     pub fn things(folders: &Folders) -> Self {
         Self::new(folders, "things", MOST_THINGS)
+    }
+
+    /// Names the file with the colours that somebody chose, by their codes. This does not read it.
+    #[must_use]
+    pub fn colours(folders: &Folders) -> Self {
+        Self::new(folders, "colours", MOST)
     }
 
     fn new(folders: &Folders, name: &str, most: usize) -> Self {

@@ -7,6 +7,7 @@
 //! - `stock`: the folders and files in the order in which a person sees them
 //! - `folders`: the tree
 //! - `files`: the pictures or the list, and their keys
+//! - `draw`: one file in each of the looks
 //! - `bar`: where the person is, the search, and what shows in which order
 //! - `states`: what stands there when no file does
 //! - `used`: in how many scenes the chosen file is
@@ -14,6 +15,7 @@
 
 mod bar;
 pub(crate) mod commands;
+mod draw;
 mod files;
 mod folders;
 mod kept;
@@ -101,11 +103,12 @@ struct AssetsPanel {
     on_files: FocusHandle,
     /// The frame around the panel takes this one, and the files get the focus from it.
     focus: FocusHandle,
-    /// How large the whole panel is, and how wide the part with the files.
+    /// How large the whole panel is.
     size: Size<Pixels>,
     /// Whether the list was made for a small panel. The text can grow while the panel keeps its size.
     is_for_small: bool,
-    width_of_files: Pixels,
+    /// The room for the files.
+    room: Size<Pixels>,
     look: Option<Look>,
     /// How often a person asked for a look with the button, which the looks know too.
     asked: Arc<AtomicU64>,
@@ -153,9 +156,8 @@ impl AssetsPanel {
                     |this, search, event, window, cx| match event {
                         InputEvent::Change => {
                             this.wish.words = search.read(cx).value().to_string();
-                            this.chosen = None;
                             this.fill(cx);
-                            this.scroll_to_the_start();
+                            this.scroll_to_the_choice(cx);
                             this.say_how_many();
                         }
                         InputEvent::PressEnter { .. } => this.go_to_the_files(window, cx),
@@ -197,7 +199,7 @@ impl AssetsPanel {
             focus,
             size: Size::default(),
             is_for_small: false,
-            width_of_files: Pixels::ZERO,
+            room: Size::default(),
             look: None,
             asked: Arc::default(),
             waits: false,
@@ -365,10 +367,7 @@ impl AssetsPanel {
         self.chosen = came_from.then(|| (before.into(), 0));
         self.fill(cx);
         self.fill_the_tree(cx);
-        match &self.chosen {
-            Some((_, place)) => self.scroll_to(*place, cx),
-            None => self.scroll_to_the_start(),
-        }
+        self.scroll_to_the_choice(cx);
         self.keep(cx);
     }
 
@@ -460,8 +459,17 @@ impl AssetsPanel {
         size != Size::default() && (size.width < scaled(WIDE, cx) || size.height < scaled(HIGH, cx))
     }
 
+    /// Returns how the files look now. A small panel has room only for the list.
+    fn looks_now(&self, cx: &App) -> AssetsLook {
+        if self.is_small(cx) {
+            AssetsLook::List
+        } else {
+            self.view.look
+        }
+    }
+
     fn is_list(&self, cx: &App) -> bool {
-        self.view.look == AssetsLook::List || self.is_small(cx)
+        self.looks_now(cx) == AssetsLook::List
     }
 
     /// Takes over how large the panel is.

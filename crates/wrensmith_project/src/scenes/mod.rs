@@ -20,7 +20,7 @@ use crate::look::read::is_folder;
 use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
 use wrensmith_place::{PathError, ProjectRoot};
 
-pub use file::{AssetsLook, AssetsView, HiddenOrLocked, SceneFile, WayToThing};
+pub use file::{AssetsLook, AssetsView, HiddenOrLocked, PictureSize, SceneFile, WayToThing};
 #[cfg(test)]
 pub(crate) use kinds::features_for_files;
 pub use kinds::{

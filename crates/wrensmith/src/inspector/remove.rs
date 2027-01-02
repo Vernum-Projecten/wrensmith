@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The menu of a component: takes it off its thing or says why it has to stay, and opens its documentation.
+//! The menu of a component: changes how a rotation shows, takes the component off its thing or says why it has to stay,
+//! and opens its documentation.
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem, ShowContextMenu};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, BorrowAppContext, Context, FocusHandle, InteractiveElement, ParentElement, SharedString,
     Styled, Subscription, WeakEntity, Window, actions, div, rems,
@@ -11,9 +13,9 @@ use gpui_kit::{
 use wrensmith_link::message::{SceneEdit, ThingNumber};
 use wrensmith_ui_open::open_page_of;
 
-use super::content::{Part, Stays};
+use super::content::{Field, Part, Stays};
 use super::documentation::{DOCS, page_of};
-use super::editing::all_by_person;
+use super::editing::{Key, all_by_person};
 use super::view::foreign;
 use super::{Inspector, Shows};
 use crate::engine::Apart;
@@ -178,6 +180,21 @@ impl Inspector {
         };
         let why = self.why_it_stays(part, cx);
         let (this, kind) = (this.clone(), kind.to_owned());
+        let mut rows = part.rows.iter().chain(&part.more);
+        let turn = rows.find(|row| matches!(row.field, Field::Turn(_)));
+        let as_four = turn.map(|row| {
+            let (this, part) = (this.clone(), row.part.clone());
+            PopupMenuItem::new(Text::new("inspector.show_four"))
+                .checked(self.is_four(&Key::of(row, 0)))
+                .on_click(move |_, window, cx| {
+                    let (this, part) = (this.clone(), part.clone());
+                    // The menu gives the focus back first.
+                    window.defer(cx, move |window, cx| {
+                        // Fails when the panel is gone.
+                        drop(this.update(cx, |this, cx| this.change_unit(&part, window, cx)));
+                    });
+                })
+        });
         let remove = PopupMenuItem::new(Text::new("inspector.remove.remove"))
             .disabled(why.is_some())
             .on_click(move |_, window, cx| {
@@ -198,6 +215,7 @@ impl Inspector {
         });
         let menu = menu
             .max_w(rems(WIDEST).to_pixels(window.rem_size()))
+            .when_some(as_four, |menu, item| menu.item(item).separator())
             .item(remove);
         let menu = match why.or(only_one) {
             Some(words) => menu.item(

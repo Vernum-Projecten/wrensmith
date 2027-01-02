@@ -18,7 +18,7 @@ use gpui_kit::{
     Styled, Subscription, WeakEntity, Window, div,
 };
 use wrensmith_project::assets::AssetKind;
-use wrensmith_project::scenes::AssetsLook;
+use wrensmith_project::scenes::{AssetsLook, AssetsView, PictureSize};
 
 use super::AssetsPanel;
 use super::commands::GoUp;
@@ -30,9 +30,17 @@ use crate::pieces::{Flat, WithIcon, WithTip, beside_words, button};
 use crate::theme::scaled;
 
 /// How the files can look, with what the menu calls it.
-const LOOKS: [(AssetsLook, Text); 2] = [
+const LOOKS: [(AssetsLook, Text); 3] = [
     (AssetsLook::Pictures, Text::new("assets.pictures")),
     (AssetsLook::List, Text::new("assets.list")),
+    (AssetsLook::Compact, Text::new("assets.compact")),
+];
+
+/// How large the pictures can be.
+const SIZES: [(PictureSize, Text); 3] = [
+    (PictureSize::Small, Text::new("assets.small")),
+    (PictureSize::Medium, Text::new("assets.medium")),
+    (PictureSize::Large, Text::new("assets.large")),
 ];
 
 impl AssetsPanel {
@@ -130,15 +138,22 @@ impl AssetsPanel {
 
     /// The button for how the files look and in which order they stand.
     fn views(&self, this: WeakEntity<Self>, cx: &App) -> impl IntoElement + use<> {
-        let (now, wish) = (self.view.look, self.wish.clone());
+        let (look, size, wish) = (self.view.look, self.view.size, self.wish.clone());
         button("asset-look", Text::new("assets.view"))
             .flat(cx)
             .small()
             .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
-                let menu = menu.item(PopupMenuItem::label(Text::new("assets.view_as")));
-                let menu = looks_in(menu, now, &this).separator();
-                orders_in(menu, &wish, &this)
+            .dropdown_menu(move |menu, window, cx| {
+                let menu = looks_in(menu, look, &this).separator();
+                // Only pictures have a size.
+                let has_size = look == AssetsLook::Pictures;
+                let menu = menu.item(PopupMenuItem::label(Text::new("assets.sizes")));
+                let menu = sizes_in(menu, size, has_size, &this).separator();
+                let (wish, this) = (wish.clone(), this.clone());
+                let name = Text::new("assets.view_order");
+                menu.submenu(name, window, cx, move |menu, _, _| {
+                    orders_in(menu, &wish, &this)
+                })
             })
     }
 
@@ -147,12 +162,6 @@ impl AssetsPanel {
         self.has_field = true;
         self.search.focus_handle(cx).focus(window, cx);
         cx.notify();
-    }
-
-    fn keep_the_choice_in_sight(&self, cx: &App) {
-        if let Some((_, place)) = self.chosen {
-            self.scroll_to(place, cx);
-        }
     }
 }
 
@@ -173,7 +182,7 @@ fn kinds_in(menu: PopupMenu, now: Option<AssetKind>, this: &WeakEntity<AssetsPan
             drop(this.update(cx, |this, cx| {
                 this.wish.kind = kind;
                 this.fill(cx);
-                this.scroll_to_the_start();
+                this.scroll_to_the_choice(cx);
                 this.say_how_many();
             }));
         }))
@@ -182,19 +191,39 @@ fn kinds_in(menu: PopupMenu, now: Option<AssetKind>, this: &WeakEntity<AssetsPan
 
 fn looks_in(menu: PopupMenu, now: AssetsLook, this: &WeakEntity<AssetsPanel>) -> PopupMenu {
     LOOKS.into_iter().fold(menu, |menu, (look, name)| {
-        let this = this.clone();
         let item = PopupMenuItem::new(name).checked(look == now);
-        menu.item(item.on_click(move |_, _, cx| {
-            // Fails when the panel is gone.
-            drop(this.update(cx, |this, cx| {
-                if this.view.look != look {
-                    this.view.look = look;
-                    this.keep(cx);
-                }
-                this.keep_the_choice_in_sight(cx);
-                cx.notify();
-            }));
-        }))
+        menu.item(shows(item, this, move |view| view.look = look))
+    })
+}
+
+fn sizes_in(
+    menu: PopupMenu,
+    now: PictureSize,
+    can_change: bool,
+    this: &WeakEntity<AssetsPanel>,
+) -> PopupMenu {
+    SIZES.into_iter().fold(menu, |menu, (size, name)| {
+        let item = PopupMenuItem::new(name).checked(size == now);
+        let item = item.disabled(!can_change);
+        menu.item(shows(item, this, move |view| view.size = size))
+    })
+}
+
+/// Lets an item change how the files look. The person keeps the chosen file in sight.
+fn shows(
+    item: PopupMenuItem,
+    this: &WeakEntity<AssetsPanel>,
+    change: impl Fn(&mut AssetsView) + 'static,
+) -> PopupMenuItem {
+    let this = this.clone();
+    item.on_click(move |_, _, cx| {
+        // Fails when the panel is gone.
+        drop(this.update(cx, |this, cx| {
+            change(&mut this.view);
+            this.keep(cx);
+            this.scroll_to_the_choice(cx);
+            cx.notify();
+        }));
     })
 }
 
@@ -209,10 +238,9 @@ fn orders_in(menu: PopupMenu, wish: &Wish, this: &WeakEntity<AssetsPanel>) -> Po
             drop(this.update(cx, |this, cx| this.put_in_order(order, turned, cx)));
         }))
     };
-    let menu = menu.item(PopupMenuItem::label(Text::new("assets.view_order")));
     let menu = Order::ALL.into_iter().fold(menu, |menu, order| {
         let turned = order == now && is_turned;
-        item(menu, order.words(), order, turned, order == now)
+        item(menu, order.title(), order, turned, order == now)
     });
     let ends = [false, true].into_iter().zip(now.ends());
     ends.fold(menu.separator(), |menu, (turned, name)| {
@@ -246,7 +274,7 @@ pub(super) fn beside_the_title(panel: &Entity<AssetsPanel>, cx: &mut App) -> Too
 
 impl Render for Beside {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let row = h_flex().flex_row_dir(cx).gap_1();
+        let row = h_flex().flex_row_dir(cx);
         let Some(panel) = self.panel.upgrade() else {
             return row;
         };
@@ -265,11 +293,13 @@ impl Render for Beside {
         let this = self.panel.clone();
         let view = button("asset-view", Text::new("assets.view"))
             .flat(cx)
-            .small()
+            // With large text the title beside it needs the room.
+            .xsmall()
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
                 let menu = menu.item(PopupMenuItem::label(Text::new("assets.view_kinds")));
                 let menu = kinds_in(menu, wish.kind, &this).separator();
+                let menu = menu.item(PopupMenuItem::label(Text::new("assets.view_order")));
                 orders_in(menu, &wish, &this)
             });
         row.child(search).child(view)

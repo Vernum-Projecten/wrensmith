@@ -25,6 +25,11 @@ pub(super) const WEATHER: &str = "village::Weather";
 pub(super) const SOIL: &str = "village::Soil";
 /// A part with values that name a file.
 pub(super) const SIGN: &str = "village::Sign";
+/// A part of a game whose values are other things.
+pub(super) const FOLLOWS: &str = "village::Follows";
+/// A part of a game with a ready curve of Bevy.
+pub(super) const DOOR: &str = "village::Door";
+const CURVE: &str = "bevy_curve::easing::EaseFunction";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
 /// What stands above the place in the code of Bevy, which goes on for long.
@@ -53,7 +58,7 @@ fn one(text: &str) -> ValueNow {
     ValueNow::One(text.into())
 }
 
-fn field(name: &str, of: &str) -> FieldInfo {
+pub(super) fn field(name: &str, of: &str) -> FieldInfo {
     FieldInfo {
         name: Some(name.into()),
         of: of.into(),
@@ -69,7 +74,7 @@ fn only_file() -> FieldInfo {
     }
 }
 
-fn kind(name: &str, kind: ValueKind, start: Option<ValueNow>) -> (String, TypeInfo) {
+pub(super) fn kind(name: &str, kind: ValueKind, start: Option<ValueNow>) -> (String, TypeInfo) {
     let info = TypeInfo {
         name: name.into(),
         kind,
@@ -88,6 +93,34 @@ fn choices(names: &[&str]) -> ValueKind {
     ValueKind::Choices {
         choices: choices.collect(),
     }
+}
+
+/// Some of the ready curves, in the order of Bevy. One has values of its own.
+fn curves() -> ValueKind {
+    let names = [
+        "Linear",
+        "QuadraticIn",
+        "CubicIn",
+        "CubicOut",
+        "CubicInOut",
+        "SineIn",
+        "ElasticOut",
+        "BackOut",
+        "BounceOut",
+    ];
+    let mut kind = choices(&names);
+    if let ValueKind::Choices { choices } = &mut kind {
+        let value = |of| FieldInfo {
+            name: None,
+            ..field("", of)
+        };
+        choices.push(ChoiceInfo {
+            name: "Steps".into(),
+            fields: vec![value("usize"), value("bevy_curve::easing::JumpAt")],
+            help: None,
+        });
+    }
+    kind
 }
 
 fn three(all: [&str; 3]) -> ValueNow {
@@ -238,6 +271,17 @@ fn types_of_files() -> [(String, TypeInfo); 4] {
     ]
 }
 
+fn types_of_things() -> [(String, TypeInfo); 3] {
+    const THING: &str = "bevy_ecs::entity::Entity";
+    const MAYBE: &str = "core::option::Option<bevy_ecs::entity::Entity>";
+    let fields = vec![field("leader", THING), field("rival", MAYBE)];
+    [
+        kind(THING, ValueKind::Thing, None),
+        kind(MAYBE, ValueKind::Optional { of: THING.into() }, None),
+        kind(FOLLOWS, ValueKind::Fields { fields }, None),
+    ]
+}
+
 /// Returns what the types are.
 pub(super) fn types() -> BTreeMap<String, TypeInfo> {
     let fields = |fields| ValueKind::Fields { fields };
@@ -296,10 +340,13 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         kind(AIR, ValueKind::File { of: None }, None),
         kind(SKY, fields(of_sky), None),
         with_help(kind(PLACE, fields(of_place), Some(place("0.0"))), OF_PLACE),
+        kind(DOOR, fields(vec![field("opens", CURVE)]), None),
+        kind(CURVE, curves(), None),
     ]
     .into_iter()
     .chain(types_of_choices())
     .chain(types_of_files())
+    .chain(types_of_things())
     .collect()
 }
 
@@ -311,6 +358,20 @@ pub(super) fn sky() -> Vec<PartNow> {
         from: PartFrom::File,
         without_file: None,
         value: ValueNow::Fields(values),
+    }]
+}
+
+/// Returns what the engine says about a door that opens with a curve.
+pub(super) fn door() -> Vec<PartNow> {
+    let curve = ValueNow::Choice {
+        name: "CubicInOut".into(),
+        values: Vec::new(),
+    };
+    vec![PartNow {
+        name: DOOR.into(),
+        from: PartFrom::File,
+        without_file: None,
+        value: ValueNow::Fields(vec![curve]),
     }]
 }
 
@@ -441,6 +502,32 @@ pub(super) fn sign(number: u64, picture: &str, sound: &str) -> (ThingContent, Th
         from: PartFrom::File,
         without_file: None,
         value: ValueNow::Fields(vec![picture, one(&format!("\"{sound}\""))]),
+    }];
+    values.left_out = Vec::new();
+    (content, values)
+}
+
+/// The same for a thing that follows another one.
+pub(super) fn follower(number: u64) -> (ThingContent, ThingValues) {
+    let (mut content, mut values) = thing(number);
+    content.parts = [
+        ("#Inn", "#Inn".to_owned()),
+        (FOLLOWS, format!("{FOLLOWS} {{ leader: #Oak }}")),
+    ]
+    .map(|(key, text)| PartInfo {
+        key: key.into(),
+        text: text.into(),
+    })
+    .into();
+    let rival = ValueNow::Choice {
+        name: "None".into(),
+        values: Vec::new(),
+    };
+    values.parts = vec![PartNow {
+        name: FOLLOWS.into(),
+        from: PartFrom::File,
+        without_file: None,
+        value: ValueNow::Fields(vec![ValueNow::Thing(Some(ThingNumber(2))), rival]),
     }];
     values.left_out = Vec::new();
     (content, values)

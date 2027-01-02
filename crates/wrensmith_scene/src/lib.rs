@@ -26,7 +26,8 @@ mod text;
 pub use belongs::{Misplaced, brought_by, is_for_a_camera, is_known, lacking, misplaced};
 pub use command::{Author, Command, CommandName, Edit, Gesture, Holder, Place, RowChange};
 pub use document::{
-    Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView, is_other_scene,
+    Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView, is_common,
+    is_other_scene, says_what_it_is, short_kind,
 };
 pub use edit::{EditError, FieldPath, FieldPathError, MissingValue, Step, Types};
 pub use handover::Handover;

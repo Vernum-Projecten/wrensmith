@@ -6,12 +6,13 @@
 use std::path::{Path, PathBuf};
 
 /// What ends up in the app, or decides how it is built, and stands outside the crates.
-const AROUND: [&str; 7] = [
+const AROUND: [&str; 8] = [
     "../../Cargo.toml",
     "../../Cargo.lock",
     "../../rust-toolchain.toml",
     "../../docs/design/brand",
     "../../data/bevy/0.20.1.json",
+    "../../data/bevy/curves.toml",
     "../../data/bevy/not-in-view.txt",
     "../../data/bevy/parts.toml",
 ];

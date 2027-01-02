@@ -9,13 +9,15 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Aims, Amount, Asked, Button, CameraInGame, CameraMove, DescribeTypes, DescribedTypes, Done,
-    Dragged, DrawsIn, Event, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag,
-    FoundGround, FoundPlaceAt, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key,
-    NamedThing, PathInProject, PixelSize, Position, ReadSelection, ReadValues, Select, SelectWhat,
-    Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow,
-    ViewChange, ViewSide, ViewState, WhyUnseen,
+    Aims, Amount, Asked, Button, CameraInGame, CameraMove, ChangeShown, DescribeTypes,
+    DescribedTypes, Done, Dragged, DrawsIn, Event, FindGround, FindPlaceAt, FindPlaces,
+    FindPlacesIn, FollowDrag, FoundGround, FoundPlaceAt, FoundPlaces, HandleTool, HideAndLock,
+    Input, InputNumber, Key, NamedThing, PathInProject, PickThing, Picked, PixelSize, Position,
+    ReadSelection, ReadValues, Select, SelectWhat, Selection, Text, ThingAt, ThingMove,
+    ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow, ViewChange, ViewSide, ViewState,
+    WhyUnseen,
 };
+use wrensmith_scene::{Document, Handover};
 
 use crate::sample;
 
@@ -58,6 +60,10 @@ pub(crate) struct Hand {
     blank: Vec<Reply<ReadValues>>,
     /// Whether somebody asked for values in a scene with "renewed" or "blank" in its name.
     is_read: bool,
+    /// The question for the next click.
+    picks: Option<Reply<PickThing>>,
+    /// The scene itself, as the real engine reads it.
+    document: Option<Document>,
     /// The fence of a garden, when the person gave it one.
     fence: Option<ValueNow>,
 }
@@ -186,11 +192,18 @@ fn place_at(question: &FindPlaceAt) -> FoundPlaceAt {
 }
 
 impl Hand {
-    /// Takes a scene into the view.
-    pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
+    /// Takes a scene into the view, with its last piece. No test that looks at the text has more than one.
+    pub(crate) fn show(
+        &mut self,
+        scene: &PathInProject,
+        piece: Vec<u8>,
+        link: &Link,
+    ) -> Result<(), NotSent> {
+        self.document = Document::copy_of(&[Handover::from_bytes(piece)]).ok();
         self.tell_late(link)?;
         self.state.through = None;
         self.scene = Some(scene.clone());
+        self.end_pick(Picked::Ended {});
         self.state.is_flat = scene.as_str().contains("flat");
         // No two axes lie over each other from there.
         self.state.camera.at = Position::new(3., 2., 4.).unwrap_or_default();
@@ -209,6 +222,31 @@ impl Hand {
             drop(super::add_line(&program, "inputs", &heard));
         }
         reply.give(Done::new());
+    }
+
+    fn edit(&mut self, question: ChangeShown, link: &Link) -> Result<(), NotSent> {
+        // Every edit repairs it.
+        if !question.scene.as_str().contains("dim") {
+            self.says_why(None, link)?;
+        }
+        let change = question.change.into_bytes();
+        let follows = self.document.as_mut();
+        if follows.is_some_and(|it| it.follow(&Handover::from_bytes(change.clone())).is_err()) {
+            self.document = None;
+        }
+        let change = String::from_utf8_lossy(&change);
+        if change.contains("fence") {
+            let has_one = change.contains("fence: Some(");
+            self.fence = has_one.then(|| ValueNow::Choice {
+                name: "Some".into(),
+                values: vec![ValueNow::One("0.0".into())],
+            });
+        }
+        Ok(())
+    }
+
+    fn end_pick(&mut self, with: Picked) -> bool {
+        self.picks.take().map(|reply| reply.give(with)).is_some()
     }
 
     fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {
@@ -311,19 +349,7 @@ impl Hand {
             }
             // As the real engine. Without this answer the app shows the whole scene anew after each edit.
             FromApp::Asked(Asked::ChangeShown(question, reply)) => {
-                // Every edit repairs it.
-                if !question.scene.as_str().contains("dim") {
-                    self.says_why(None, link)?;
-                }
-                let change = question.change.into_bytes();
-                let change = String::from_utf8_lossy(&change);
-                if change.contains("fence") {
-                    let has_one = change.contains("fence: Some(");
-                    self.fence = has_one.then(|| ValueNow::Choice {
-                        name: "Some".into(),
-                        values: vec![ValueNow::One("0.0".into())],
-                    });
-                }
+                self.edit(question, link)?;
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
@@ -372,6 +398,14 @@ impl Hand {
                     reply.give(place_at(&question));
                 }
             }
+            FromApp::Asked(Asked::PickThing(_, reply)) => {
+                self.end_pick(Picked::Ended {});
+                self.picks = Some(reply);
+            }
+            FromApp::Asked(Asked::EndPick(_, reply)) => {
+                self.end_pick(Picked::Ended {});
+                reply.give(Done::new());
+            }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
                 self.answer();
@@ -402,6 +436,18 @@ impl Hand {
             scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
         if !is_late {
             let mut values = values_in(&scene);
+            if let Some(document) = self
+                .document
+                .as_ref()
+                .filter(|_| scene.as_str().contains("turned"))
+            {
+                values
+                    .parts
+                    .retain(|part| part.name.as_str() == sample::PLACE);
+                for part in &mut values.parts {
+                    part.value = turned(&document.write());
+                }
+            }
             let garden = values.parts.first_mut();
             if let (Some(fence), Some(garden)) = (&self.fence, garden)
                 && let ValueNow::Fields(all) = &mut garden.value
@@ -458,6 +504,7 @@ impl Hand {
                 down: true
             }
         ) && let Some(scene) = self.scene.clone()
+            && !self.end_pick(Picked::Thing(ThingNumber(3)))
         {
             let is_tardy = scene.as_str().contains("tardy");
             if is_tardy {
@@ -556,7 +603,10 @@ impl Hand {
             Input::PointerMoved { .. } if self.is_held => self.moves = self.moves.saturating_add(1),
             Input::Key {
                 key, down: true, ..
-            } if Key::of("escape").as_ref() == Some(key) => self.is_called_off = true,
+            } if Key::of("escape").as_ref() == Some(key) => {
+                self.is_called_off = true;
+                self.end_pick(Picked::Ended {});
+            }
             Input::AllReleased {} => self.is_held = false,
             _ => {}
         }
@@ -640,9 +690,38 @@ impl Hand {
     }
 }
 
+/// Returns a place with the rotation that the scene itself has.
+fn turned(scene: &str) -> ValueNow {
+    let turn = scene.split_once("rotation: glam::Quat {");
+    let turn = turn.and_then(|(_, rest)| rest.split_once('}'));
+    let numbers = turn.map(|(turn, _)| turn.split(',').filter_map(|one| one.split_once(':')));
+    let numbers: Vec<&str> = numbers
+        .into_iter()
+        .flatten()
+        .map(|(_, number)| number.trim())
+        .collect();
+    let turn = if numbers.len() == 4 {
+        &numbers[..]
+    } else {
+        &["0.0", "0.0", "0.0", "1.0"]
+    };
+    let fields = |all: &[&str]| {
+        let all = all.iter().map(|text| ValueNow::One((*text).into()));
+        ValueNow::Fields(all.collect())
+    };
+    ValueNow::Fields(vec![fields(&["0.0"; 3]), fields(turn), fields(&["1.0"; 3])])
+}
+
 fn values_in(scene: &PathInProject) -> ThingValues {
     if scene.as_str().contains("garden") {
         return sample::garden(1).1;
+    }
+    if scene.as_str().contains("follows") {
+        let mut values = sample::follower(1).1;
+        if scene.as_str().contains("painted") {
+            values.parts.extend(sample::thing(1).1.parts);
+        }
+        return values;
     }
     if scene.as_str().contains("sign") {
         let (picture, sound) = if scene.as_str().contains("inside") {
@@ -655,6 +734,9 @@ fn values_in(scene: &PathInProject) -> ThingValues {
     let mut values = sample::thing(1).1;
     if scene.as_str().contains("sky") {
         values.parts = sample::sky();
+    }
+    if scene.as_str().contains("door") {
+        values.parts = sample::door();
     }
     // A shape with a colour whose file nobody made.
     if scene.as_str().contains("coloured") {

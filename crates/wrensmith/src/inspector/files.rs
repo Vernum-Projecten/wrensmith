@@ -3,7 +3,7 @@
 
 //! The field of a value that names a file: a list with the files of its kind, and a mark when its own is not there.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -11,16 +11,12 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
-use gpui_kit::base::actions::SelectDown;
-use gpui_kit::component::IndexPath;
-use gpui_kit::component::searchable_list::{
-    SearchableListDelegate, SearchableListItem, SearchableVec,
-};
+use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::{ActiveTheme, h_flex};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement,
-    SharedString, Styled, Task, Window, div,
+    AnyElement, App, AppContext, Context, Focusable, IntoElement, ParentElement, SharedString,
+    Styled, Task, Window, div,
 };
 use wrensmith_link::message::SceneEdit;
 use wrensmith_project::scenes::{self, AssetFile, FileKind, IsThere};
@@ -29,6 +25,7 @@ use wrensmith_project::{Foreign, ProjectRoot};
 use super::content::Field;
 use super::editing::Key;
 use super::fields::Editor;
+use super::searched::{List, Searched};
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
 use crate::pieces::{beside_words, size_of};
@@ -66,59 +63,6 @@ pub(super) struct Lines {
     /// The look that found them. A closed list has only the line of its value.
     look: Option<u64>,
     is_open: bool,
-}
-
-/// The lines of a list, with what somebody searches there.
-///
-/// NOTE: gpui-component 1.2.0, `SelectState`: new lines stand there without the search, and `set_selected_value`
-/// empties it.
-pub(super) struct FileList {
-    lines: SearchableVec<FileChoice>,
-    search: Rc<RefCell<String>>,
-}
-
-impl FileList {
-    /// Makes the lines, and leaves out what does not fit the search.
-    pub(super) fn new(
-        all: Vec<FileChoice>,
-        search: &Rc<RefCell<String>>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self {
-        let mut lines = SearchableVec::new(all);
-        let words = search.borrow().clone();
-        // It is done when this returns.
-        drop(lines.perform_search(&words, window, cx));
-        Self {
-            lines,
-            search: search.clone(),
-        }
-    }
-}
-
-impl SearchableListDelegate for FileList {
-    type Item = FileChoice;
-
-    fn items_count(&self, section: usize) -> usize {
-        self.lines.items_count(section)
-    }
-
-    fn item(&self, ix: IndexPath) -> Option<&FileChoice> {
-        self.lines.item(ix)
-    }
-
-    fn position<V>(&self, value: &V) -> Option<IndexPath>
-    where
-        FileChoice: SearchableListItem<Value = V>,
-        V: PartialEq,
-    {
-        self.lines.position(value)
-    }
-
-    fn perform_search(&mut self, words: &str, window: &mut Window, cx: &mut App) -> Task<()> {
-        words.clone_into(&mut self.search.borrow_mut());
-        self.lines.perform_search(words, window, cx)
-    }
 }
 
 struct Listed {
@@ -315,7 +259,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Editor {
         let (kind, search) = (lines.kind, Rc::default());
-        let items = FileList::new(all, &search, window, cx);
+        let items = Searched::new(all, &search, window, cx);
         let select = cx.new(|cx| {
             let mut select = SelectState::new(items, None, window, cx).searchable(true);
             select.set_selected_value(&lines.now, window, cx);
@@ -338,7 +282,7 @@ impl Inspector {
         let hears = cx.subscribe_in(
             &select,
             window,
-            move |this, _, event: &SelectEvent<FileList>, window, cx| {
+            move |this, _, event: &SelectEvent<Searched<FileChoice>>, window, cx| {
                 let SelectEvent::Confirm(Some(file)) = event else {
                     return;
                 };
@@ -346,10 +290,12 @@ impl Inspector {
             },
         );
         Editor::File {
-            select,
-            closed,
+            list: List {
+                select,
+                closed,
+                search,
+            },
             lines,
-            search,
             _hears: [turns, hears],
         }
     }
@@ -494,17 +440,6 @@ impl Inspector {
             // Fails when the panel is gone.
             drop(own.update(cx, |this, cx| this.put_back(&key, window, cx)));
         });
-    }
-}
-
-/// Marks the first of the new lines when none is marked, so that Enter takes it. A search does that by itself.
-pub(super) fn choose_the_first(
-    select: &Entity<SelectState<FileList>>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if select.read(cx).selected_index(cx).is_none() {
-        window.dispatch_action(Box::new(SelectDown), cx);
     }
 }
 

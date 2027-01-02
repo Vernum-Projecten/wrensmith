@@ -17,12 +17,16 @@ use wrensmith_link::message::{
     EditScene, PathInProject, SceneAuthor, SceneCommand, SceneEdit, ThingNumber,
 };
 
+use super::chooser::Chooser;
 use super::content::{Field, OneNumber, Part, Row};
+use super::curves;
 pub(super) use super::fields::Editor;
 use super::fields::{Choice, Now};
 use super::texts;
 pub(super) use super::texts::NoValue;
+use super::texts::Number;
 use super::{Inspector, Shows};
+use crate::project::Project;
 
 /// Which field it is: its part, the way to its value, and which one of several beside each other. The name of the
 /// thing has no part.
@@ -52,19 +56,12 @@ impl Key {
     }
 }
 
-/// Why the last change did not work, for the words under its field.
+/// Why the last change did not work, or what became of it, for the words under its field.
 pub(super) struct Refused {
     pub(super) key: Key,
     pub(super) words: SharedString,
-}
-
-/// Degrees that a person typed for a rotation. Several sets of degrees mean the same one.
-pub(super) struct TypedTurn {
-    pub(super) scene: PathInProject,
-    thing: ThingNumber,
-    /// The four numbers that the file got for it.
-    turn: [String; 4],
-    typed: [String; 3],
+    /// The scene has a value for it, such as the limit that it went past.
+    pub(super) is_taken: bool,
 }
 
 impl Inspector {
@@ -86,6 +83,7 @@ impl Inspector {
             for row in part.rows.iter().chain(&part.more) {
                 let count = match &row.field {
                     Field::Numbers(all) => all.len(),
+                    Field::Turn(_) if self.is_four(&Key::of(row, 0)) => 4,
                     Field::Turn(_) => 3,
                     Field::Range(..) => 2,
                     Field::Heading | Field::NotSet | Field::Switch(_) | Field::Locked { .. } => 0,
@@ -95,6 +93,7 @@ impl Inspector {
             }
         }
         self.editors.retain(|key, _| keys.contains(key));
+        self.stop_pointing_without_a_field(cx);
         self.live_ends_alone(window, cx);
         self.typed_in
             .take_if(|typed| is_another || !keys.contains(&typed.key));
@@ -113,41 +112,21 @@ impl Inspector {
                     }
                 }
                 _ => {
-                    let editor = Self::editor(key.clone(), now, window, cx);
+                    let project = self.project.clone();
+                    let editor = Self::editor(key.clone(), now, project, window, cx);
                     self.editors.insert(key, editor);
                 }
             }
         }
     }
 
-    /// Returns the degrees that the person typed for a rotation, when it is still that one.
-    fn typed_degrees(&self, turn: &[String; 4]) -> Option<&[String; 3]> {
-        let Shows::Thing(shown) = &self.shows else {
-            return None;
-        };
-        let mut known = self.turns.iter().rev();
-        let known = known.find(|known| {
-            (&known.scene, known.thing, &known.turn) == (&shown.scene, shown.thing, turn)
-        });
-        known.map(|known| &known.typed)
-    }
-
-    /// Returns the degrees of a rotation for its fields.
-    fn degrees(&self, turn: &[String; 4]) -> [String; 3] {
-        let typed = self.typed_degrees(turn).cloned();
-        typed.unwrap_or_else(|| texts::degrees_for_person(self.exact_degrees(turn)))
-    }
-
-    /// Returns the same with all digits, so that a change around one axis moves nothing around the others.
-    fn exact_degrees(&self, turn: &[String; 4]) -> [f64; 3] {
-        let number = |text: &String| texts::read_number(text).unwrap_or_default();
-        self.typed_degrees(turn).map_or_else(
-            || texts::degrees_of(turn.each_ref().map(number)),
-            |typed| typed.each_ref().map(number),
-        )
-    }
-
-    fn editor(key: Key, now: Now, window: &mut Window, cx: &mut Context<Self>) -> Editor {
+    fn editor(
+        key: Key,
+        now: Now,
+        project: Entity<Project>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Editor {
         match now {
             Now::Line(text) => {
                 // NOTE: gpui-base 1.2.0, `NumberInput`: without a mask of ours it takes a comma and an exponent out
@@ -170,7 +149,12 @@ impl Inspector {
                     &input,
                     window,
                     move |this, _, event: &InputEvent, window, cx| match event {
+                        InputEvent::Blur if this.stays_in_four(&key, window, cx) => {
+                            this.typed_in.take_if(|typed| typed.key == key);
+                            cx.notify();
+                        }
                         InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                            let key = this.one_of_four(&key, cx);
                             this.send(&key, window, cx);
                         }
                         InputEvent::Change => this.is_changed(&key, cx),
@@ -237,7 +221,10 @@ impl Inspector {
             Now::File(lines, all) => {
                 Self::file_editor(key, lines, all.unwrap_or_default(), window, cx)
             }
-            Now::Colour(was) => Self::colour_editor(key, was, window, cx),
+            Now::Thing(lines, all) => {
+                Self::thing_editor(key, lines, all.unwrap_or_default(), window, cx)
+            }
+            Now::Colour(was) => Self::colour_editor(key, was, project, window, cx),
         }
     }
 
@@ -261,6 +248,7 @@ impl Inspector {
             return;
         };
         self.refused = None;
+        let beyond = self.beyond(key, cx);
         let edit = match self.new_colour(key, cx) {
             Ok(Some(colour)) => return self.send_colour(key, colour, window, cx),
             Ok(None) => self.edit(key, cx),
@@ -273,14 +261,36 @@ impl Inspector {
             Err(why) if window.has_active_dialog(cx) => {
                 self.refused = Some(Refused {
                     key: key.clone(),
-                    words: why.words().into(),
+                    words: why.words(),
+                    is_taken: false,
                 });
             }
             Err(why) => {
-                self.refuse(key.clone(), why.words().into(), window, cx);
+                self.refuse(key.clone(), why.words(), window, cx);
             }
         }
+        if let Some(words) = beyond.filter(|_| self.refused.is_none()) {
+            self.refused = Some(Refused {
+                key: key.clone(),
+                words,
+                is_taken: true,
+            });
+        }
         cx.notify();
+    }
+
+    /// Says which limit the typed number went past.
+    fn beyond(&self, key: &Key, cx: &App) -> Option<SharedString> {
+        let row = self.row(key)?;
+        let one = match &row.field {
+            Field::Number(one) => one,
+            Field::Numbers(all) => &all.get(key.at)?.1,
+            Field::Range(ends) => ends.numbers.get(key.at)?,
+            _ => return None,
+        };
+        let typed = self.editors.get(key)?.typed(cx)?;
+        let typed = texts::plain(&typed, row.unit.as_deref())?;
+        texts::beyond(&typed, one.number, of_one(row), &one.limits)
     }
 
     /// Returns the edit for a typed text, or nothing when the value stays the same.
@@ -293,7 +303,7 @@ impl Inspector {
         let Some(typed) = self.editors.get(key).and_then(|editor| editor.typed(cx)) else {
             return Ok(None);
         };
-        let (scene, thing) = (shown.scene.clone(), shown.thing);
+        let thing = shown.thing;
         if key.is_name() {
             let typed = typed.trim();
             let name = (!typed.is_empty()).then(|| typed.into());
@@ -340,28 +350,15 @@ impl Inspector {
                 (key.way.clone(), is_new.then(|| new.join(sign)))
             }
             Field::Turn(before) => {
-                let mut degrees = self.exact_degrees(before);
-                let mut typed = self.degrees(before);
-                for (at, (degrees, typed)) in degrees.iter_mut().zip(&mut typed).enumerate() {
-                    let beside = Key { at, ..key.clone() };
-                    // Another axis can be on its way, and then only its field has it.
-                    let shown = self.editors.get(&beside).and_then(|editor| editor.line(cx));
-                    if let Some(new) = shown.filter(|shown| shown != typed) {
-                        let new = texts::plain(&new, row.unit.as_deref());
-                        *typed = new.ok_or(NoValue::Number)?;
-                        *degrees = texts::read_number(typed).ok_or(NoValue::Number)?;
-                    }
-                }
-                let turn = texts::turn_for_file(degrees).ok_or(NoValue::Number)?;
+                let before = before.clone();
+                let turn = if self.is_four(key) {
+                    self.typed_four(key, &before, cx)?
+                } else {
+                    self.typed_turn(key, &before, cx)?
+                };
                 let [x, y, z, w] = &turn;
                 let value = format!("glam::Quat {{ x: {x}, y: {y}, z: {z}, w: {w} }}");
-                let is_new = is_live || turn != *before;
-                self.turns.push(TypedTurn {
-                    scene,
-                    thing,
-                    turn,
-                    typed,
-                });
+                let is_new = is_live || turn != before;
                 (key.way.clone(), is_new.then_some(value))
             }
             Field::Text(before) => {
@@ -485,7 +482,7 @@ impl Inspector {
         self.change(key, reset, window, cx);
     }
 
-    fn change(
+    pub(super) fn change(
         &mut self,
         key: &Key,
         edit: impl FnOnce(ThingNumber) -> SceneEdit,
@@ -531,14 +528,22 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) {
         self.put_back(&key, window, cx);
-        self.refused = Some(Refused { key, words });
+        self.refused = Some(Refused {
+            key,
+            words,
+            is_taken: false,
+        });
         cx.notify();
     }
 
     pub(super) fn is_not_painted(&mut self, key: Key, words: SharedString, cx: &mut Context<Self>) {
         // The next look at the thing gives the field its old colour.
         self.asked = None;
-        self.refused = Some(Refused { key, words });
+        self.refused = Some(Refused {
+            key,
+            words,
+            is_taken: false,
+        });
         cx.notify();
     }
 
@@ -547,33 +552,44 @@ impl Inspector {
         if let Some(Editor::Colour {
             picker, was, chose, ..
         }) = self.editors.get_mut(key)
-            && picker.read(cx).is_open()
+            && picker.read(cx).is_open(cx)
         {
+            if picker.read(cx).takes_from_view {
+                picker.update(cx, Chooser::turn_pipette);
+                cx.stop_propagation();
+                return;
+            }
             *chose = false;
+            self.refused.take_if(|refused| refused.key == *key);
             let was = *was;
             picker.update(cx, |picker, cx| {
-                picker.set_value(was, window, cx);
+                picker.show(was, window, cx);
                 picker.set_open(false, cx);
             });
             cx.stop_propagation();
         }
     }
 
-    /// Shows the value as it is again. Returns whether somebody had typed something else.
+    /// Shows the value as it is again, and all four numbers of a rotation, because only together they are one. Returns
+    /// whether somebody had typed something else.
     pub(super) fn put_back(
         &mut self,
         key: &Key,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let typed = self.editors.get(key).and_then(|editor| editor.typed(cx));
-        self.typed_in.take_if(|typed| typed.key == *key);
-        // A new field gets the value as it is.
-        let now = self.now(key, cx);
-        if let (Some(editor), Some(now)) = (self.editors.get_mut(key), now) {
-            editor.show(now, window, cx);
+        let mut was_typed = false;
+        for key in self.that_go_together(key) {
+            let typed = self.editors.get(&key).and_then(|editor| editor.typed(cx));
+            was_typed |= typed.is_some();
+            self.typed_in.take_if(|typed| typed.key == key);
+            // A new field gets the value as it is.
+            let now = self.now(&key, cx);
+            if let (Some(editor), Some(now)) = (self.editors.get_mut(&key), now) {
+                editor.show(now, window, cx);
+            }
         }
-        typed.is_some()
+        was_typed
     }
 
     /// Returns what a field shows when nobody types in it.
@@ -588,13 +604,19 @@ impl Inspector {
         Some(match &row.field {
             Field::Number(one) => Now::Line(number(one, row)),
             Field::Numbers(all) => Now::Line(number(&all.get(key.at)?.1, row)),
+            Field::Turn(turn) if self.is_four(key) => {
+                let number = turn.get(key.at)?;
+                Now::Line(texts::number_for_person(number, Number::Single, 1.))
+            }
             Field::Turn(turn) => Now::Line(self.degrees(turn).get(key.at)?.clone()),
             Field::Text(text) => Now::Text(text.clone()),
             Field::Choice {
                 of, choices, now, ..
             } => {
-                let names = choices.iter().map(|(name, _)| Choice::new(of, name));
-                Now::Choice(names.collect(), now.clone())
+                let mut names: Vec<_> = choices.iter().map(|(name, _)| name).collect();
+                names.sort_by_key(|name| curves::place(of, name));
+                let all = names.into_iter().map(|name| Choice::new(of, name));
+                Now::Choice(all.collect(), now.clone())
             }
             field @ Field::File { .. } => {
                 let lines = self.lines_of(key, field, cx)?;
@@ -602,6 +624,13 @@ impl Inspector {
                 let is_same = editor.is_some_and(|it| it.lines() == Some(&lines));
                 let all = (!is_same).then(|| self.file_choices(&lines));
                 Now::File(lines, all)
+            }
+            field @ Field::Thing { .. } => {
+                let lines = self.thing_lines_of(field)?;
+                let editor = self.editors.get(key);
+                let is_same = editor.is_some_and(|it| it.thing_lines() == Some(&lines));
+                let all = (!is_same).then(|| self.thing_choices(lines));
+                Now::Thing(lines, all)
             }
             Field::Colour(colour) => Now::Colour(*colour),
             Field::Range(ends) => Now::Line(number(ends.numbers.get(key.at)?, row)),

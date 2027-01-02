@@ -25,10 +25,9 @@ use wrensmith_link::message::{ChangedBy, ComparedScene, FileAnswer, FoundClash};
 
 use super::Comparing;
 use super::words::{self, Kind};
-use crate::inspector::colour_piece;
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{WithTip, button, card, heading, is_tight, mark, muted, text};
+use crate::pieces::{WithTip, button, card, colour_square, heading, is_tight, mark, muted, text};
 use crate::scenes::name;
 use crate::scenes::unsaved::words_of_a_question;
 use crate::theme::{TextSizes as _, scaled};
@@ -325,7 +324,7 @@ fn marked(side: &words::Side, cx: &App) -> Div {
     if side.differs.is_empty() {
         let colour = side
             .colour
-            .map(|colour| colour_piece(colour, cx).size_3p5());
+            .map(|colour| colour_square(colour, cx).size_3p5());
         let words = div().flex_1().min_w_0().child(words);
         let row = h_flex().flex_row_dir(cx).gap_2().font_semibold();
         return row.children(colour).child(words);

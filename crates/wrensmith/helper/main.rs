@@ -99,7 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 for problem in problems(&question.scene) {
                     link.tell(problem)?;
                 }
-                hand.show(&question.scene, &link)?;
+                hand.show(&question.scene, question.piece.into_bytes(), &link)?;
                 if scene.contains("fading") {
                     fading = Some(question.scene.clone());
                 }

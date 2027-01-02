@@ -3,8 +3,9 @@
 
 //! What a button that is down does.
 //!
-//! - Left: a click selects, and a drag draws a box around more. On a handle it moves what is
-//!   selected, and with Shift a copy of it. With Alt it turns the camera.
+//! - Left: a click selects, or answers a question of the app for a thing. A drag draws a box around
+//!   more. On a handle it moves what is selected, and with Shift a copy of it. With Alt it turns the
+//!   camera.
 //! - Middle: the camera slides. In a flat scene the right button does that too.
 //! - Right: the camera looks around, and flies with W, A, S, D, Q and E. With Alt it comes nearer.
 //! - The wheel comes nearer, slides with Shift, and sets the speed of a flight.
@@ -21,11 +22,12 @@ use bevy::input::mouse::{MouseButton, MouseScrollUnit, MouseWheel};
 use bevy::input::{ButtonInput, ButtonState};
 use bevy::math::{Vec2, Vec3, ops};
 use bevy::window::WindowEvent;
-use wrensmith_link::message::SelectHow;
+use wrensmith_link::message::{Picked, SelectHow, ThingNumber};
 
 use super::handles;
 use crate::gaze::{BeforeMoving, Drag, Eye, Flight, Journey, has_no_nearer, now};
 use crate::pace::Redraw;
+use crate::questions::{end_picking, is_picking};
 use crate::select::{self, Picker};
 use crate::view::ViewCamera;
 
@@ -126,6 +128,9 @@ fn follow(world: &mut World, mut read: Local<MessageCursor<WindowEvent>>, mut la
             },
             WindowEvent::MouseWheel(wheel) => roll(world, &wheel, *last),
             WindowEvent::KeyboardInput(key) if key.key_code == KeyCode::Escape => {
+                if key.state.is_pressed() {
+                    end_picking(world, Picked::Ended {});
+                }
                 let hand = *world.resource::<Hand>();
                 match hand {
                     Hand::Handles(_) => handles::cancel(world),
@@ -226,6 +231,8 @@ fn press(world: &mut World, button: MouseButton, at: Vec2) {
 
 fn moves(world: &mut World, to: Vec2) {
     let hand = match *world.resource::<Hand>() {
+        // A drag is no answer to a question, and it selects nothing while one waits.
+        Hand::Pressed(from) if from.distance(to) > DRAG && is_picking(world) => Hand::Idle,
         Hand::Pressed(from) if from.distance(to) > DRAG => Hand::Around(from, to),
         Hand::Around(from, _) => Hand::Around(from, to),
         Hand::Handles(_) => Hand::Handles(to),
@@ -246,8 +253,14 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
     let hand = *world.resource::<Hand>();
     match (hand, button) {
         (Hand::Pressed(from), MouseButton::Left) => {
-            let how = how(world);
-            select::select_at(world, from, how);
+            if is_picking(world) {
+                if let Some(thing) = select::thing_at(world, from) {
+                    end_picking(world, Picked::Thing(ThingNumber(thing.number())));
+                }
+            } else {
+                let how = how(world);
+                select::select_at(world, from, how);
+            }
         }
         (Hand::Around(from, _), MouseButton::Left) => {
             // A box adds to what is there, because switching many things at once helps nobody.

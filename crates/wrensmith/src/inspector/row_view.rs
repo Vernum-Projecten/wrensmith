@@ -20,7 +20,7 @@ use gpui_kit::{
 };
 
 use super::colour_field::colour_field;
-use super::content::{Field, MATERIAL, Part, Row, Shown as Words, Why};
+use super::content::{Field, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
 use super::fields::Choice;
 use super::files::Gone;
@@ -29,12 +29,12 @@ use super::number_field::Beside;
 use super::view::foreign;
 use super::{Inspector, texts};
 use crate::language::Text;
-use crate::pieces::{Flat, WithIcon, WithTip, beside_words, muted, text, tip};
+use crate::pieces::{Flat, WithIcon, WithTip, beside_words, icon_in_row, muted, text, tip};
 use crate::theme::TextSizes;
 
 /// The room for the names of the values, in root sizes. "Thickness" fits on one line, and three numbers such as -156.01 fit
 /// beside it in an inspector of the usual width.
-const NAMES: f32 = 5.75;
+const NAMES: f32 = 5.875;
 
 /// The least room for a field. With less, it goes below its name.
 const FIELD: f32 = 9.;
@@ -46,7 +46,7 @@ pub(super) const NUMBER: f32 = 4.;
 const GAP: f32 = 0.25;
 
 /// The room for the button that brings a value back. It is always there, so nothing moves when the button comes.
-const BACK: f32 = 1.5;
+const BACK: Rems = icon_in_row();
 
 /// The width of a list with long lines, which is wider than its field.
 const LIST: f32 = 20.;
@@ -122,19 +122,16 @@ impl Inspector {
         let is_locked = matches!(row.field, Field::Locked { .. }) && switch.is_none();
         let back = (!is_locked).then(|| {
             div()
-                .size(rems(BACK))
+                .size(BACK)
                 .flex_shrink_0()
                 .children(row.is_changed.then(|| back(&key, &name, cx)))
         });
         let (beside_name, behind) = if has_name { (back, None) } else { (None, back) };
         let least = if has_three {
-            (NUMBER + GAP).mul_add(3., if has_name { 0. } else { BACK })
+            (NUMBER + GAP).mul_add(3., if has_name { 0. } else { BACK.0 })
         } else {
             FIELD
         };
-        let refusal = self.refusal(&key, cx);
-        let colour_trouble = self.colour_trouble(row.file.as_deref());
-        let colour_trouble = colour_trouble.filter(|_| refusal.is_none());
         line.child(
             h_flex()
                 .flex_row_dir(cx)
@@ -163,13 +160,25 @@ impl Inspector {
                         .children(behind),
                 ),
         )
-        .children(refusal)
-        .children(colour_trouble.map(|words| {
-            text("colour-trouble", words)
-                .text_small()
-                .text_color(cx.theme().warning)
-        }))
+        .children(self.words_below(&key, row, cx))
         .into_any_element()
+    }
+
+    /// What a field says below it: what is special about its numbers, and why a change did not work.
+    fn words_below(&self, key: &Key, row: &Row, cx: &Context<Self>) -> Vec<AnyElement> {
+        let is_four = matches!(row.field, Field::Turn(_)) && self.is_four(key);
+        let four = is_four.then(|| {
+            let words = Text::new("inspector.four_make_one");
+            let words = muted("four-numbers", words, cx).text_small();
+            words.into_any_element()
+        });
+        let refusal = self.refusal(key, cx).map(IntoElement::into_any_element);
+        let colour = self.colour_trouble(row.file.as_deref());
+        let colour = colour.filter(|_| refusal.is_none()).map(|words| {
+            let words = text("colour-trouble", words).text_small();
+            words.text_color(cx.theme().warning).into_any_element()
+        });
+        [four, refusal, colour].into_iter().flatten().collect()
     }
 
     fn field(
@@ -208,6 +217,7 @@ impl Inspector {
                     letter: None,
                     unit: row.unit.as_deref(),
                     is_narrow: false,
+                    can_drag: false,
                 };
                 self.number(key, name.clone(), beside, window, cx)
             }
@@ -222,10 +232,15 @@ impl Inspector {
                 self.numbers(key, row, name, all.into_iter(), (window, cx))
             }
             Field::Turn(_) => {
-                let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
-                self.numbers(key, row, name, all, (window, cx))
+                let count = if self.is_four(key) { 4 } else { 3 };
+                let all = ["X", "Y", "Z", "W"].map(ToOwned::to_owned).into_iter();
+                self.numbers(key, row, name, all.take(count), (window, cx))
             }
-            Field::Text(_) | Field::Choice { .. } | Field::File { .. } | Field::Colour(_) => {
+            Field::Text(_)
+            | Field::Choice { .. }
+            | Field::File { .. }
+            | Field::Thing { .. }
+            | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
                     Some(Editor::Text { input, .. }) => left_with_tab(
                         Textarea::new(input)
@@ -242,13 +257,16 @@ impl Inspector {
                         })
                         .accessibility_label(name.clone())
                         .into_any_element(),
-                    Some(Editor::File { select, lines, .. }) => {
+                    Some(Editor::Thing { list, lines, .. }) => {
+                        self.thing_field(key, name, list, *lines, cx)
+                    }
+                    Some(Editor::File { list, lines, .. }) => {
                         let name = if self.is_gone(row.asset.as_deref()) {
                             Text::new("inspector.files.gone").with(&[("name", name)])
                         } else {
                             name.clone()
                         };
-                        Select::new(select)
+                        Select::new(&list.select)
                             .id("file")
                             .small()
                             .bg_field(cx)
@@ -264,8 +282,7 @@ impl Inspector {
                             .into_any_element()
                     }
                     Some(Editor::Colour { picker, .. }) => {
-                        // Light goes through no simple shape.
-                        let field = colour_field(picker, name, key.part != MATERIAL, cx);
+                        let field = colour_field(picker, name, cx);
                         return with_old_colour(key, field, cx);
                     }
                     _ => div().into_any_element(),
@@ -292,7 +309,7 @@ impl Inspector {
         )
     }
 
-    /// Says why the last change of a field did not work.
+    /// Says why the last change of a field did not work, or what became of it.
     pub(super) fn refusal(&self, key: &Key, cx: &App) -> Option<impl IntoElement + use<>> {
         let refused = self.refused.as_ref()?;
         let is_here = refused.key.part == key.part && refused.key.way == key.way;
@@ -302,7 +319,11 @@ impl Inspector {
                 .test_support()
                 .w_full()
                 .text_small()
-                .text_color(cx.theme().danger)
+                .text_color(if refused.is_taken {
+                    cx.theme().muted_foreground
+                } else {
+                    cx.theme().danger
+                })
                 .child(LiveRegion::new("words", refused.words.clone()).w_full())
         })
     }

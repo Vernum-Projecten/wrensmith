@@ -37,6 +37,9 @@ pub struct Parts {
     pub thing: BTreeMap<String, Thing>,
     /// What a choice begins with, by its whole name.
     pub begins: BTreeMap<String, String>,
+    /// The least of a number and sometimes the most, by its part and the way to it.
+    #[serde(default)]
+    pub limits: BTreeMap<String, Vec<String>>,
     /// Our name for a choice, and sometimes what it does, by its whole name.
     pub choice: BTreeMap<String, Vec<String>>,
     /// What Bevy makes of a whole file. A test loads one of each.
@@ -198,6 +201,20 @@ pub enum Read {
     NotBuilt,
 }
 
+/// Whether a type of Bevy has this way to a value, also through the types inside it.
+fn has_way(bevy: &Snapshot, ty: &str, way: &str) -> bool {
+    let Some(kind) = bevy.types.get(ty) else {
+        return false;
+    };
+    kind.fields.iter().any(|(name, field)| {
+        let rest = way.strip_prefix(name.as_str());
+        rest.is_some_and(|rest| {
+            let inside = rest.strip_prefix('.');
+            rest.is_empty() || inside.is_some_and(|rest| has_way(bevy, &field.ty, rest))
+        })
+    })
+}
+
 impl Parts {
     /// Says what is missing, unknown or written wrong.
     #[must_use]
@@ -235,6 +252,20 @@ impl Parts {
             let choices = bevy.types.get(ty).map(|it| &it.choices);
             if !choices.is_some_and(|all| all.iter().any(|it| it == choice)) {
                 out.push(format!("a choice of our list is not in Bevy: {name}"));
+            }
+        }
+        for (name, limits) in &self.limits {
+            let mut ways = bevy.types.keys().filter_map(|ty| {
+                let way = name.strip_prefix(ty.as_str())?;
+                Some((ty, way.strip_prefix('.')?))
+            });
+            if !ways.any(|(ty, way)| has_way(bevy, ty, way)) {
+                out.push(format!("a limit of our list is not in Bevy: {name}"));
+            }
+            let numbers = limits.iter().map(|it| it.parse::<f64>());
+            let numbers: Result<Vec<f64>, _> = numbers.collect();
+            if !numbers.is_ok_and(|all| matches!(all.len(), 1 | 2) && all.is_sorted()) {
+                out.push(format!("a limit of our list is no number: {name}"));
             }
         }
         for (name, text) in &self.begins {

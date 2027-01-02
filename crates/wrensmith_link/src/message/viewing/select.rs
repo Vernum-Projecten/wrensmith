@@ -79,6 +79,31 @@ impl Selection {
     }
 }
 
+/// Asks for the thing that the person clicks next in the view. The click selects nothing.
+///
+/// It waits until then, and a click beside everything ends nothing. Meanwhile the camera moves as always, and the
+/// handles are away. Hidden and locked things are never the answer, as with every click.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PickThing {
+    /// The file of the scene, which has to be in the view.
+    pub scene: PathInProject,
+}
+
+/// What came of [`PickThing`].
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Picked {
+    /// The thing of this scene that was clicked, or that holds what was clicked.
+    Thing(ThingNumber),
+    /// The person pressed Escape, another scene came into the view, or another question took its place.
+    Ended {},
+}
+
+/// Ends [`PickThing`], for a field that closes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct EndPick {}
+
 /// Hides and locks things in the view while a person works, with everything inside them. What was hidden or locked in
 /// this scene before and is not named here is neither any more.
 ///

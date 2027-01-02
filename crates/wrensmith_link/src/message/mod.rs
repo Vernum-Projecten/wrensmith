@@ -70,8 +70,8 @@ pub use values::{
 };
 pub use view::{MOST_PIXELS, PixelArea, PixelSize, Point, ViewSize};
 pub use viewing::{
-    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn,
+    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn, EndPick,
     HandleSpace, HandleTool, HelperKind, HideAndLock, LineUp, MoveCamera, MoveThings, NamedThing,
-    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Selection, Shading,
-    SnapSteps, ThingMove, ViewChange, ViewSide, ViewState, WhyUnseen,
+    PickThing, Picked, Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Selection,
+    Shading, SnapSteps, ThingMove, ViewChange, ViewSide, ViewState, WhyUnseen,
 };

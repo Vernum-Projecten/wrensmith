@@ -66,6 +66,21 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     choose(&mut scene, "Map camera", MouseButton::Right)?;
     scene.draw_usual("camera-menu", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    // Two things can be lined up, and it is the eighth entry.
+    choose(&mut scene, "Cube", MouseButton::Left)?;
+    pointer(&mut scene, |window, cx| window.press("shift-down", cx))?;
+    scene.settle()?;
+    pointer(&mut scene, |window, cx| window.press("shift-f10", cx))?;
+    for _ in 0..8 {
+        pointer(&mut scene, |window, cx| window.press("down", cx))?;
+    }
+    pointer(&mut scene, |window, cx| window.press("right", cx))?;
+    scene.draw_usual("line-up-menu", to)?;
+    // The first one closes the inner menu.
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    choose(&mut scene, "Map camera", MouseButton::Left)?;
+    scene.settle()?;
     scene.run("scene::PutCameraWhereILook", None)?;
     scene.settle()?;
     scene.draw("camera-where-i-look", to)?;

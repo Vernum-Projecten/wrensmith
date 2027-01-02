@@ -43,7 +43,8 @@ pub(crate) struct Arrangement {
 pub(crate) fn usual_size(side: Side) -> Pixels {
     pixels(match side {
         Side::Left => 280.,
-        Side::Right => 328.,
+        // Three numbers such as -156.01 fit beside their name in the inspector.
+        Side::Right => 340.,
         Side::Bottom | Side::Middle => 220.,
     })
 }

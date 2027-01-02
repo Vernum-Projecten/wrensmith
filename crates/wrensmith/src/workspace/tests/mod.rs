@@ -246,7 +246,7 @@ fn the_keys_move_the_edges(cx: &mut TestAppContext) {
     resize_window(window, 1440., 900., cx);
     act(window, toggle("agent"), cx);
     act(window, panels::Wider, cx);
-    assert_eq!(width(Side::Right, cx), Some(px(360.)));
+    assert_eq!(width(Side::Right, cx), Some(px(372.)));
     assert!(!can(window, &panels::Taller, cx), "nothing is below it");
     for _ in 0..40 {
         act(window, panels::Wider, cx);
@@ -320,7 +320,7 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     resize_window(window, 1440., 900., cx);
     // What did not fit was never forgotten.
     let widths = [Side::Left, Side::Right, Side::Bottom].map(|side| width(side, cx));
-    assert_eq!(widths, [280., 328., 220.].map(|size| Some(px(size))));
+    assert_eq!(widths, [280., 340., 220.].map(|size| Some(px(size))));
 }
 
 /// A view that another layout uses too keeps what is in it, such as a running terminal.

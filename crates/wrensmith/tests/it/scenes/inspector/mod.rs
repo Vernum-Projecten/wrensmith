@@ -11,7 +11,10 @@ mod files;
 mod icons;
 mod remove;
 mod room;
+mod shades;
+mod things;
 mod tips;
+mod turns;
 
 use super::kept::wait_without;
 use super::playing::wait_until_it_can_run;
@@ -258,7 +261,7 @@ fn no_game_starts_while_a_field_has_no_value(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
     wait_until_it_can_run(cx);
     type_in("Position X", "abc", window, cx);
-    act(window, "wrensmith::RunGame", cx);
+    press(window, keys("cmd-r", "f5"), cx);
     wait_words("The game did not start", cx);
     wait_words(
         "“abc” for Position X is no value. Change it, and run the game again.",
@@ -271,6 +274,41 @@ fn no_game_starts_while_a_field_has_no_value(cx: &mut TestAppContext) {
     act(window, "wrensmith::RunGame", cx);
     wait_in_file("x: 6.0", &file, cx);
     wait_without("The game did not start", cx);
+}
+
+/// It is the same for a sum without a result, and for what stands in the open field of a colour.
+#[gpui_kit::test]
+fn no_game_starts_with_half_a_sum_or_a_colour_that_is_none(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open("valued.bsn", cx);
+    wait_until_it_can_run(cx);
+    let says = |typed: &str, name: &str, cx: &mut TestAppContext| {
+        act(window, "wrensmith::RunGame", cx);
+        wait_words("The game did not start", cx);
+        let why = format!("“{typed}” for {name} is no value. Change it, and run the game again.");
+        wait_words(&why, cx);
+        assert_eq!(fs::read_to_string(&file).unwrap(), INN);
+    };
+    // The notice would cover the switch, so this one is first.
+    for (field, typed, right) in [
+        ("How many times as bright", "0", "4"),
+        ("Code of the colour", "#12", "#FF0000"),
+        ("Red", "999", "255"),
+    ] {
+        shades::click_named(Role::Button, "Paint, #FF0000", window, cx);
+        wait_id("colour-parts", cx);
+        if field.starts_with("How") {
+            shades::click_named(Role::Switch, "Brighter than white", window, cx);
+        }
+        type_in(field, typed, window, cx);
+        says(typed, "Paint", cx);
+        type_in(field, right, window, cx);
+        press(window, "escape", cx);
+        wait_without("Code of the colour", cx);
+        let reason = look(window, cx, |window| window.find_all("refused").len());
+        assert_eq!(reason, Some(0), "{field}");
+    }
+    type_in("Position X", "5/", window, cx);
+    says("5/", "Position X", cx);
 }
 
 #[gpui_kit::test]

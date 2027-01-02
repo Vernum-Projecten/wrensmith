@@ -21,6 +21,7 @@ const ASSETS: &str = "assets";
 const FOLDER_IN_ASSETS: &str = "shows";
 const OPEN: &str = "open";
 const LOOK: &str = "look";
+const SIZE: &str = "size";
 
 /// The scenes of this many games are remembered.
 const MOST: usize = 200;
@@ -46,6 +47,8 @@ pub struct AssetsView {
     pub open: BTreeSet<String>,
     /// How the files look.
     pub look: AssetsLook,
+    /// How large the pictures are.
+    pub size: PictureSize,
 }
 
 /// How the files of a game look in their panel.
@@ -57,6 +60,8 @@ pub enum AssetsLook {
     Pictures,
     /// A row for each file, with what the disk says of it.
     List,
+    /// The names alone, with as many beside each other as fit.
+    Compact,
 }
 
 impl AssetsLook {
@@ -64,14 +69,44 @@ impl AssetsLook {
         match self {
             Self::Pictures => "pictures",
             Self::List => "list",
+            Self::Compact => "compact",
         }
     }
 
     /// Takes the usual look for a name that this version does not know.
     fn named(name: &str) -> Self {
-        let all = [Self::Pictures, Self::List];
+        let all = [Self::Pictures, Self::List, Self::Compact];
         let mut all = all.into_iter();
         all.find(|look| look.name() == name).unwrap_or_default()
+    }
+}
+
+/// How large the pictures of the files are.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum PictureSize {
+    /// Many of them fit.
+    Small,
+    /// The usual size.
+    #[default]
+    Medium,
+    /// Large enough for models that look alike.
+    Large,
+}
+
+impl PictureSize {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+        }
+    }
+
+    /// Takes the usual size for a name that this version does not know.
+    fn named(name: &str) -> Self {
+        let mut all = [Self::Small, Self::Medium, Self::Large].into_iter();
+        all.find(|size| size.name() == name).unwrap_or_default()
     }
 }
 
@@ -144,10 +179,12 @@ impl SceneFile {
             let open = open.into_iter().flatten().filter_map(Value::as_str);
             let folder = view.get(FOLDER_IN_ASSETS).and_then(Item::as_str);
             let look = view.get(LOOK).and_then(Item::as_str);
+            let size = view.get(SIZE).and_then(Item::as_str);
             AssetsView {
                 folder: folder.unwrap_or_default().to_owned(),
                 open: open.map(ToOwned::to_owned).collect(),
                 look: look.map_or_default(AssetsLook::named),
+                size: size.map_or_default(PictureSize::named),
             }
         }))
     }
@@ -163,6 +200,7 @@ impl SceneFile {
             table.insert(FOLDER_IN_ASSETS, value(view.folder.as_str()));
             table.insert(OPEN, value(view.open.iter().collect::<Array>()));
             table.insert(LOOK, value(view.look.name()));
+            table.insert(SIZE, value(view.size.name()));
             own.insert(ASSETS, Item::Table(table));
         })
     }

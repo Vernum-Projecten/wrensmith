@@ -148,6 +148,26 @@ impl Rows<'_> {
         })
     }
 
+    /// Returns the field of a value that is another thing.
+    fn thing(&self, kind: &str, now: &ValueNow) -> Option<Field> {
+        let is_thing = |kind: &ValueKind| matches!(kind, ValueKind::Thing);
+        let is_optional = match &self.types.get(kind)?.kind {
+            ValueKind::Optional { of } => is_thing(&self.types.get(of.as_str())?.kind),
+            kind if is_thing(kind) => false,
+            _ => return None,
+        };
+        let now = match now {
+            ValueNow::Thing(thing) => *thing,
+            ValueNow::Choice { values, .. } => match &values[..] {
+                [] => None,
+                [ValueNow::Thing(thing)] => *thing,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Field::Thing { now, is_optional })
+    }
+
     fn is_written(&self, way: &str) -> bool {
         self.written
             .is_some_and(|fields| way.is_empty() || is_written(fields, way))
@@ -162,8 +182,9 @@ impl Rows<'_> {
         start: Option<&ValueNow>,
     ) -> bool {
         let kind = self.types.get(of).map(|info| &info.kind);
-        let is_file = matches!(kind, Some(ValueKind::File { .. }));
-        let Some(begins) = starts::of_type(self.types, of).filter(|_| !is_file && !self.is_by_game)
+        let has_list = matches!(kind, Some(ValueKind::File { .. } | ValueKind::Thing));
+        let Some(begins) =
+            starts::of_type(self.types, of).filter(|_| !has_list && !self.is_by_game)
         else {
             return false;
         };
@@ -301,7 +322,15 @@ impl Rows<'_> {
         kind != TURN && beside_each_other(fields, values, self.types).is_none()
     }
 
-    fn row(&self, place: &Place, what: &What<'_>, field: Field) -> Row {
+    fn row(&self, place: &Place, what: &What<'_>, mut field: Field) -> Row {
+        // Bevy only writes these down in words.
+        if let Field::Number(one) = &mut field
+            && let Some((least, most)) = names::limits(self.part, &place.known)
+        {
+            let limits = &mut one.limits;
+            limits.least = limits.least.take().or_else(|| Some(least.into()));
+            limits.most = limits.most.take().or_else(|| most.map(Into::into));
+        }
         Row {
             part: self.part.to_owned(),
             way: place.way.clone(),
@@ -387,6 +416,9 @@ impl Rows<'_> {
         }
         if let Some(file) = self.file(what.kind, now) {
             return file;
+        }
+        if let Some(thing) = self.thing(what.kind, now) {
+            return thing;
         }
         let known = match (&info.kind, now) {
             (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {

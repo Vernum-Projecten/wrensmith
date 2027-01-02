@@ -4,15 +4,17 @@
 //! Values between the form of a scene file and the form in which a person reads and types them.
 
 use glam::{DQuat, DVec3, EulerRot};
+use gpui_kit::SharedString;
 use gpui_kit::base::step_value;
 use gpui_kit::component::Colorize;
 use gpui_kit::component::input::StepAction;
 use gpui_kit::{Hsla, Rgba};
 use wrensmith_bsn::{Fields, Limits, ValueKind, quote, read_value};
 use wrensmith_link::message::ValueLimits;
-
 use wrensmith_project::{colours, shapes};
 
+use super::light::{Light, light_of, times_for_person};
+use super::sums;
 use crate::language::Text;
 
 /// A type of numbers.
@@ -49,22 +51,35 @@ pub(super) fn of_one(unit: Option<&str>) -> f64 {
 }
 
 /// Why something that a person typed is no value.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum NoValue {
     Number,
     WholeNumber,
     Colour,
     Share,
+    Turn,
+    /// A number of a colour, or how many times its light is there.
+    Part {
+        least: f32,
+        most: f32,
+    },
 }
 
 impl NoValue {
-    pub(super) const fn words(self) -> Text {
-        match self {
+    pub(super) fn words(self) -> SharedString {
+        let words = match self {
+            Self::Part { least, most } => {
+                let [least, most] = [least, most].map(times_for_person);
+                let words = Text::new("inspector.colour_parts.wrong");
+                return words.with(&[("least", &least), ("most", &most)]);
+            }
             Self::Colour => Text::new("inspector.refused.no_colour"),
             Self::Number => Text::new("inspector.refused.no_number"),
+            Self::Turn => Text::new("inspector.refused.no_turn"),
             Self::Share => Text::new("inspector.refused.no_share"),
             Self::WholeNumber => Text::new("inspector.refused.no_whole_number"),
-        }
+        };
+        words.into()
     }
 }
 
@@ -87,11 +102,22 @@ pub(super) fn sign_of(unit: &str) -> &str {
 }
 
 /// Returns a typed number as Rust reads it: with a point for a comma, a hyphen for the longer sign of minus, and
-/// without the unit of its field. With a point and a comma, or with two commas, nobody knows which number it is.
+/// without the unit of its field. A sum becomes its result. With a point and a comma, or with two commas, nobody knows
+/// which number it is.
 pub(super) fn plain(typed: &str, unit: Option<&str>) -> Option<String> {
     let typed = typed.trim().replace('\u{2212}', "-");
-    let short = unit.and_then(|unit| typed.strip_suffix(sign_of(unit)));
-    let typed = short.unwrap_or(&typed).trim_end();
+    let sign = unit.map(sign_of);
+    let short = sign.and_then(|sign| typed.strip_suffix(sign));
+    let short = short.unwrap_or(&typed).trim_end();
+    // A number by itself keeps every digit.
+    let is_sum = |typed: &str| typed.contains(['+', '-', '*', '/', '(', '×', '÷']);
+    if short.parse::<f64>().is_err()
+        && is_sum(short)
+        && let Some(result) = sums::work_out(&typed, sign)
+    {
+        return Some(result.to_string());
+    }
+    let typed = short;
     match typed.matches(',').count() {
         0 => Some(typed.to_owned()),
         1 if !typed.contains('.') => Some(typed.replace(',', ".")),
@@ -155,6 +181,29 @@ pub(super) fn number_for_file(
     };
     let text = written(fraction, number).ok_or(NoValue::Number)?;
     Ok(text)
+}
+
+/// Says which limit a typed number went past, when the file gets that limit for it.
+pub(super) fn beyond(
+    typed: &str,
+    number: Number,
+    of_one: f64,
+    limits: &ValueLimits,
+) -> Option<SharedString> {
+    let inside = number_for_file(typed, number, of_one, limits).ok()?;
+    let free = number_for_file(typed, number, of_one, &ValueLimits::default()).ok()?;
+    let is_below = typed.trim().starts_with('-') && number == Number::Time;
+    if inside == free && !is_below {
+        return None;
+    }
+    let shown = number_for_person(&inside, number, of_one);
+    let [asked, given] = [typed, &shown].map(read_number);
+    let words = if asked? < given? {
+        Text::new("inspector.at_least")
+    } else {
+        Text::new("inspector.at_most")
+    };
+    Some(words.with(&[("number", &shown)]))
 }
 
 /// Whether the ends of a range go up, and stay from 0 to 1.
@@ -286,6 +335,21 @@ pub(super) fn turn_for_file(degrees: [f64; 3]) -> Option<[String; 4]> {
     Some([x?, y?, z?, w?])
 }
 
+/// Returns four numbers that are a rotation, as a scene file writes them. Together they make 1, whatever somebody
+/// typed. Four times 0 is no rotation.
+pub(super) fn four_for_file(four: [f64; 4]) -> Option<[String; 4]> {
+    let turn = DQuat::from_array(four);
+    let length = turn.length();
+    if !length.is_finite() || length == 0. {
+        return None;
+    }
+    let turn = turn.normalize();
+    let [x, y, z, w] = turn
+        .to_array()
+        .map(|part| written(part + 0., Number::Single));
+    Some([x?, y?, z?, w?])
+}
+
 /// Returns what stands inside the quotes of a text in a scene file.
 pub(super) fn text_for_person(text: &str) -> Option<String> {
     match read_value(text, Limits::default()).ok()?.kind {
@@ -299,11 +363,23 @@ pub(super) fn text_for_file(text: &str) -> String {
 }
 
 /// Returns a colour for the screen from a kind of colour in Bevy and its numbers. Returns nothing for a kind that
-/// we do not know, and for light that is brighter than white, which the picker would cut off.
-pub(super) fn colour_for_person(kind: &str, numbers: &[f64]) -> Option<Hsla> {
+/// we do not know.
+pub(super) fn colour_for_person(kind: &str, numbers: &[f64]) -> Option<Light> {
     let &[a, b, c, alpha] = numbers else {
         return None;
     };
+    if matches!(kind, "LinearRgba" | "Srgba")
+        && [a, b, c].iter().any(|part| *part > 1.)
+        && (0. ..=1.).contains(&alpha)
+    {
+        let amounts = [a, b, c].map(single);
+        let amounts = if kind == "Srgba" {
+            light_of(amounts)
+        } else {
+            amounts
+        };
+        return Light::of_amounts(amounts, single(alpha));
+    }
     let parts = match kind {
         "LinearRgba" => [of_linear(a), of_linear(b), of_linear(c), alpha],
         "Hsla" => [a / 360., b, c, alpha],
@@ -314,7 +390,7 @@ pub(super) fn colour_for_person(kind: &str, numbers: &[f64]) -> Option<Hsla> {
         return None;
     }
     let [a, b, c, alpha] = parts.map(single);
-    Some(match kind {
+    let colour = match kind {
         "Hsla" => Hsla {
             h: a,
             s: b,
@@ -328,11 +404,16 @@ pub(super) fn colour_for_person(kind: &str, numbers: &[f64]) -> Option<Hsla> {
             a: alpha,
         }
         .into(),
-    })
+    };
+    Some(colour.into())
 }
 
 /// Returns the colour that a value in a scene file is, where [`colour_for_person`] knows its kind.
 pub(crate) fn colour_in_file(text: &str) -> Option<Hsla> {
+    Some(glow_in_file(text)?.colour)
+}
+
+fn glow_in_file(text: &str) -> Option<Light> {
     let mut value = read_value(text, Limits::default()).ok()?;
     loop {
         let ValueKind::Type { path, fields } = value.kind else {
@@ -361,8 +442,16 @@ pub(crate) fn colour_in_file(text: &str) -> Option<Hsla> {
 }
 
 /// Returns a colour as a scene file writes it.
-pub(super) fn colour_for_file(colour: Hsla) -> String {
-    let Rgba { r, g, b, a } = colour.into();
+pub(super) fn colour_for_file(light: Light) -> String {
+    let Rgba { r, g, b, a } = light.colour.into();
+    if light.has_glow() {
+        // Times are about amounts of light, which this kind of colour has.
+        let [red, green, blue] = light.amounts();
+        return format!(
+            "bevy_color::color::Color::LinearRgba(bevy_color::linear_rgba::LinearRgba {{ red: {red:?}, \
+             green: {green:?}, blue: {blue:?}, alpha: {a:?} }})"
+        );
+    }
     format!(
         "bevy_color::color::Color::Srgba(bevy_color::srgba::Srgba {{ red: {r:?}, green: {g:?}, blue: {b:?}, \
          alpha: {a:?} }})"
@@ -378,13 +467,16 @@ const OF_SHAPES: [u8; 3] = [0xcb; 3];
 /// Returns the colour of a simple shape by the path of its material. Any other material has more than a colour.
 pub(super) fn colour_of_material(path: &str) -> Option<Hsla> {
     let file = path.strip_suffix(IN_FILE)?;
-    let [red, green, blue] = if file == shapes::FILE_IN_ASSETS {
+    colour_of_shape(if file == shapes::FILE_IN_ASSETS {
         OF_SHAPES
     } else {
         colours::colour_of(file)?
-    };
+    })
+}
+
+pub(super) fn colour_of_shape([red, green, blue]: [u8; 3]) -> Option<Hsla> {
     let part = |part: u8| f64::from(part) / 255.;
-    colour_for_person("Srgba", &[part(red), part(green), part(blue), 1.])
+    Some(colour_for_person("Srgba", &[part(red), part(green), part(blue), 1.])?.colour)
 }
 
 /// Returns red, green and blue of a colour. A shape lets nothing through, so the rest is left out.
@@ -433,6 +525,36 @@ mod tests {
     }
 
     #[test]
+    fn a_sum_is_a_number_and_a_number_keeps_its_digits() {
+        let unit = Some("deg");
+        for (typed, number) in [
+            ("90/2", "45"),
+            ("90°/2", "45"),
+            ("1,5*2", "3"),
+            ("-5", "-5"),
+            ("\u{2212}5 - 1", "-6"),
+            ("1e-3", "1e-3"),
+            ("0.10", "0.10"),
+            ("18446744073709551615", "18446744073709551615"),
+            ("a-b", "a-b"),
+        ] {
+            assert_eq!(plain(typed, unit).as_deref(), Some(number), "{typed}");
+        }
+        assert_eq!(plain("1,5,2", unit), None);
+    }
+
+    /// Bevy takes only four numbers that make 1 together.
+    #[test]
+    fn four_numbers_become_a_rotation() {
+        let four = four_for_file([0., 2., 0., 0.]).unwrap();
+        assert_eq!(four, ["0.0", "1.0", "0.0", "0.0"]);
+        let half = four_for_file([1., 1., 1., 1.]).unwrap();
+        assert_eq!(half, ["0.5"; 4]);
+        assert_eq!(four_for_file([0.; 4]), None);
+        assert_eq!(four_for_file([1e200, 0., 0., 1.]), None);
+    }
+
+    #[test]
     fn a_typed_number_becomes_one_of_the_file() {
         let none = ValueLimits::default();
         let file = |typed, number| number_for_file(typed, number, 1., &none);
@@ -449,6 +571,32 @@ mod tests {
             assert_eq!(file(wrong, Number::Single), Err(NoValue::Number));
         }
         assert_eq!(file("1e39", Number::Single), Err(NoValue::Number));
+    }
+
+    #[test]
+    fn a_number_past_its_limits_says_which_one() {
+        let say = |typed: &str, number, of_one, limits: &ValueLimits| {
+            beyond(typed, number, of_one, limits).map(|words| words.to_string())
+        };
+        let some = |words: &str| Some(words.to_owned());
+        let edge = limits("0.0", "1.5707");
+        let degree = of_one(Some("deg"));
+        assert_eq!(
+            say("95", Number::Single, degree, &edge),
+            some("At most 89.99.")
+        );
+        assert_eq!(
+            say("-5", Number::Single, degree, &edge),
+            some("At least 0.")
+        );
+        assert_eq!(say("45", Number::Single, degree, &edge), None);
+        assert_eq!(
+            say("300", Number::Whole, 1., &limits("1", "255")),
+            some("At most 255.")
+        );
+        let none = ValueLimits::default();
+        assert_eq!(say("-2", Number::Time, 1., &none), some("At least 0."));
+        assert_eq!(say("-2", Number::Single, 1., &none), None);
     }
 
     #[test]
@@ -568,8 +716,18 @@ mod tests {
         assert!(colour_for_file(red).contains("red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0"));
         let linear = colour_for_person("LinearRgba", &[1., 0., 0., 1.]).unwrap();
         assert_eq!(linear, red);
-        let glow = colour_for_person("LinearRgba", &[4., 0., 0., 1.]);
-        assert_eq!(glow, None, "the picker would cut it");
+        for (kind, numbers) in [
+            ("LinearRgba", [4., 0.5, 0.25, 0.5]),
+            ("Srgba", [1.5, 0.2, 0., 1.]),
+        ] {
+            let glow = colour_for_person(kind, &numbers).unwrap();
+            assert!(glow.has_glow());
+            let text = colour_for_file(glow);
+            assert!(text.contains("LinearRgba"), "{text}");
+            let back = glow_in_file(&text).unwrap();
+            assert!(back.looks_like(glow), "{back:?} {glow:?}");
+        }
+        assert_eq!(colour_for_person("LinearRgba", &[4., -1., 0., 1.]), None);
         assert_eq!(colour_for_person("Oklcha", &[0.5; 4]), None);
     }
 

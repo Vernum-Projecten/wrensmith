@@ -1183,6 +1183,14 @@ build:
     building_without_total:
       one: "%{count} part is done"
       other: "%{count} parts are done"
+  # In the bar at the bottom until the game is finished for the first time. One of the last two stands behind the others,
+  # and goes when there is no room.
+  in_the_bar:
+    begins: "Building."
+    building: "Building, %{done} of %{total}."
+    then: "You can run the game after it."
+    # When the person already asked for the game.
+    then_it_starts: "The game starts after it."
   now: "Now: %{name}"
   minutes:
     one: "Busy for %{count} minute"
@@ -1273,7 +1281,7 @@ reason:
   others_can_move: "Other things in it can stand elsewhere now."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
-  name_is_taken: "Another thing has this name already."
+  name_is_taken: "Two things have this name in the file of the scene, and a value points to it. Change one of the two names there first."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
   nothing_to_see: "This model shows nothing."
   thing_without_place: "%{value} has no Transform, so nothing was lined up."
@@ -1415,6 +1423,12 @@ inspector:
     other: "%{count} more"
   fewer: "Fewer values"
   reset: "Let %{name} be as at the start"
+  # In the menu of a component with a rotation. It has a check mark while x, y, z and w show, and not degrees.
+  show_four: "Show the four numbers of Bevy"
+  # Below a field, when somebody typed a number past its limit and the value got the limit.
+  at_least: "At least %{number}."
+  at_most: "At most %{number}."
+  four_make_one: "Together they always make 1. They are corrected when you leave them or press Enter."
   many:
     one: "%{count} value"
     other: "%{count} values"
@@ -1442,7 +1456,35 @@ inspector:
     another: "Somebody changed the file assets/%{file}, so this shape can look different from the colour here. Choose another colour for a plain one. The file stays as it is."
   # What opens below the field of a colour.
   colour_parts:
+    # Three ways to choose a colour: in a square, with sliders, or from ready ones.
+    field: "Field"
+    sliders: "Sliders"
+    colours: "Colours"
+    # For a screen reader. The arrow keys move in the square with all shades of a hue.
+    square: "Saturation and brightness"
+    square_now: "Saturation %{saturation}, brightness %{brightness}"
     code: "Code of the colour"
+    copy: "Copy the code"
+    pipette: "Take a colour from the 3D view"
+    # The picture has everything that the view draws, so a click on the grid takes the colour of its line.
+    pipette_tip: "Take a colour from the picture, with its light and shadow.\nLines and marks in the view count too."
+    # Stands in place of the sliders until the click.
+    click: "Click on a colour in the 3D view."
+    no_view: "To take a colour, open a scene in the 3D view."
+    # %{kind} is RGB or HSL.
+    kind: "Numbers as %{kind}"
+    other_kind: "Show other numbers"
+    # Such a colour glows, when the camera has bloom.
+    glow: "Brighter than white"
+    times: "How many times as bright"
+    # Below the switch, when a dark colour is not brighter than white with this number.
+    dark: "Too dark to glow. Raise the number."
+    # %{least} and %{most} are numbers, such as 0 and 255.
+    wrong: "This has to be a number from %{least} to %{most}."
+    # For a simple shape, when the code of the colour has an opacity.
+    no_opacity: "The opacity does not count for a shape."
+    here: "In this project"
+    lately: "Used last"
     hue: "Hue"
     saturation: "Saturation"
     lightness: "Lightness"
@@ -1456,6 +1498,7 @@ inspector:
     no_colour: "This has to be the code of a colour, such as #FF8800."
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
+    no_turn: "Four times 0 is no rotation. One of them has to be another number."
     no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
   # For a value without a name in the code, such as "Value 1".
   value_at: "Value %{number}"
@@ -1472,6 +1515,15 @@ inspector:
     no_file: "The folder assets has no file that fits."
     # For a screen reader, which cannot see the red name. %{name} is the name of the value, such as Picture.
     gone: "%{name}. This file is not there."
+  # The list of things for a value, such as what a camera follows.
+  things:
+    none: "No thing of this scene"
+    nothing: "Nothing"
+    search: "Search things"
+    point: "Point at it in the 3D view"
+    # For a screen reader. %{name} is the name of the value, such as Follows.
+    point_for: "%{name}, point at it in the 3D view"
+    no_view: "The 3D view has to show this scene first."
   # Why a person can read a value and not change it.
   air_of_earth: "Of the earth"
   locked:
@@ -1480,7 +1532,7 @@ inspector:
     no_field: "You can see this value here. To change it, use the file of the scene."
     air: "Bevy has no file for another air, so only the code of a game can change it."
     list: "A scene file has no way to write a list, so you can only see how long it is."
-    colour: "This colour is brighter than white or of a kind that the colour field does not have. To change it, use the file of the scene."
+    colour: "This colour is of a kind that the colour field does not have. To change it, use the file of the scene."
     no_text: "Bevy has no way to write this value in a file."
     no_number: "This is no number, or it has no end, so it cannot be in a file."
     by_game: "The game makes this while it runs, so it is not in the file of the scene."
@@ -1652,12 +1704,7 @@ assets:
     sounds: "Sounds"
     fonts: "Fonts"
     others: "Other files"
-  order:
-    name: "Name"
-    kind: "Type"
-    size: "Size"
-    changed: "Last changed"
-  # The titles over the list.
+  # The titles over the list, and what the menu sorts by.
   title:
     name: "Name"
     kind: "Kind"
@@ -1685,6 +1732,12 @@ assets:
     yesterday: "Yesterday"
   pictures: "Pictures"
   list: "List"
+  compact: "Compact"
+  # The heading over the three sizes.
+  sizes: "Size of the pictures"
+  small: "Small"
+  medium: "Medium"
+  large: "Large"
   # With which end the order begins.
   ends:
     a_to_z: "A to Z"
@@ -1693,9 +1746,8 @@ assets:
     smallest: "Smallest first"
     newest: "Newest first"
     oldest: "Oldest first"
-  # The menu with the looks and the order, and its headings. In a small panel it has the types too.
+  # The menu with the looks, the sizes and the order. In a small panel it has the types and the order, with headings.
   view: "View"
-  view_as: "Show as"
   view_kinds: "Show"
   view_order: "Sort by"
   # Only a screen reader says these five.
@@ -2121,6 +2173,9 @@ small_picture:
   # For one of two players beside each other, or a small map.
   part: "It draws in a part of the window."
   elsewhere: "It draws into an image or another window."
+  # The line over the view when the small picture has no room, and the same for a very small view.
+  no_room: "Make the 3D view larger to see what this camera sees."
+  no_room_short: "No room to show what it sees."
 
 # While the 3D view looks through a camera of the scene.
 through:
@@ -2180,6 +2235,10 @@ scene:
   save: "Save"
   # Below the words that two scenes are inside each other. %{name} is the file of the one in this scene that leads there.
   take_out: "Take %{name} out"
+  # While the next click is for a value in the inspector. %{name} is its name, such as Follows.
+  pointing:
+    text: "Click the thing for “%{name}”. Escape ends it."
+    stop: "Cancel"
   # While everything in a scene is hidden. Players see it all.
   all_hidden:
     text: "Everything in this scene is hidden here. Players still see it."

@@ -147,7 +147,7 @@ impl SceneView {
                 compare::show(&this.comparing, &this.focus, window, cx);
             }),
         );
-        if self.width.get() < rems(ROOM_FOR_ALL).to_pixels(window.rem_size()) {
+        if self.room.get().width < rems(ROOM_FOR_ALL).to_pixels(window.rem_size()) {
             return vec![compare];
         }
         let comparing = self.comparing.read(cx);

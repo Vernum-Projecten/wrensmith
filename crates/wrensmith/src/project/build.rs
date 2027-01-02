@@ -6,6 +6,7 @@
 //! `wrensmith_build` works in threads of its own. This looks ten times a second what it has to
 //! tell, and never waits for it.
 
+use std::env::consts::EXE_SUFFIX;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -100,8 +101,10 @@ pub(crate) enum Why {
 /// What the build told so far, and what the person wants to see of it.
 #[derive(Debug, Default)]
 pub(super) struct Told {
-    /// Whether nothing of the project was built before.
+    /// Whether the project has no finished game yet, also after a build that was stopped or failed.
     pub(super) is_first: bool,
+    /// The program of the last good build, as Cargo named it.
+    program: Option<PathBuf>,
     pub(super) messages: Vec<BuildMessage>,
     pub(super) errors: u64,
     pub(super) warnings: u64,
@@ -124,6 +127,7 @@ impl Project {
         self.report(cx);
         self.build = Told {
             shows_details: self.build.shows_details,
+            program: self.build.program.take(),
             ..Told::default()
         };
         self.stage = Stage::Checking;
@@ -165,10 +169,12 @@ impl Project {
         // It also begins here, when somebody installed what was missing.
         self.report_a_build(cx);
         let programs = tools::programs(cx);
-        let folder = self.root.folder().join("target");
-        // NOTE: no specification governs this: our own design. Cargo can be told to build
-        // elsewhere, and then the window only calls a later build the first one.
-        let was_built = tasks::on_own_thread("look", move || folder.is_dir(), cx);
+        let places = self.places_of_the_game();
+        let was_built = tasks::on_own_thread(
+            "look",
+            move || places.iter().any(|place| place.is_file()),
+            cx,
+        );
         self.work = Some(cx.spawn(async move |this, cx| {
             let was_built = was_built.await;
             let programs = programs.await;
@@ -204,6 +210,16 @@ impl Project {
                 goes_on = this.update(cx, super::Project::hear).unwrap_or(false);
             }
         }));
+    }
+
+    /// Returns where a finished game can be. Cargo puts it there last, so an unfinished build leaves none.
+    fn places_of_the_game(&self) -> Vec<PathBuf> {
+        // NOTE: <https://doc.rust-lang.org/cargo/reference/build-cache.html>. Cargo can be told to build elsewhere. It
+        // names that place at the end of a good build, so only the first one after a start of the app is not known.
+        let folder = self.root.folder().join("target").join("debug");
+        let names = self.game.iter().flat_map(|game| &game.programs);
+        let usual = names.map(|name| folder.join(format!("{}{EXE_SUFFIX}", name.raw())));
+        usual.chain(self.build.program.clone()).collect()
     }
 
     /// Takes what the build told since the last look, and says whether it goes on.
@@ -245,6 +261,12 @@ impl Project {
         self.build.warnings = running.progress.warnings;
         // Cargo can be done before it hears that it has to stop.
         let is_stopping = running.is_stopping;
+        if let Outcome::Succeeded {
+            program: Some(program),
+        } = &outcome
+        {
+            self.build.program = Some(program.clone());
+        }
         self.stage = end(outcome, cx);
         // The game can start right after this, and the list tells about the build.
         self.report(cx);

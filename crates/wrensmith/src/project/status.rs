@@ -13,6 +13,7 @@ use gpui_kit::{
 use wrensmith_project::trust::TrustEnded;
 
 use super::build::AtWork;
+use super::first_build::FirstBuild;
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
@@ -69,9 +70,12 @@ impl Render for Status {
         let project = of.read(cx);
         match self.part {
             Part::Game => game(of, cx).into_any_element(),
-            Part::State => match state(project) {
-                Some(words) => StatusWords::new("project-state", words).into_any_element(),
-                None => div().into_any_element(),
+            Part::State => match (state(project), project.stage()) {
+                (Some(words), _) => StatusWords::new("project-state", words).into_any_element(),
+                (None, Stage::Building(running)) if project.build.is_first => {
+                    FirstBuild::of(running, project.build.runs_after).into_any_element()
+                }
+                (None, _) => div().into_any_element(),
             },
             Part::Errors => count(
                 "errors-count",
@@ -104,7 +108,7 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
             .only_icon(IconName::Square)
             .flat(cx)
             .accessibility_label(name)
-            .with_name_or_reason(name, why_not(Box::new(StopGame)), cx)
+            .with_name_or_reason(name, &StopGame, why_not(Box::new(StopGame)), cx)
             .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
     }
     let icon = Icon::new(IconName::Play);
@@ -117,7 +121,7 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
         .only_icon(icon)
         .flat(cx)
         .accessibility_label(name)
-        .with_name_or_reason(name, why_not(Box::new(RunGame)), cx)
+        .with_name_or_reason(name, &RunGame, why_not(Box::new(RunGame)), cx)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 

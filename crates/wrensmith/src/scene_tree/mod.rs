@@ -17,12 +17,13 @@ mod rows;
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
-use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -34,14 +35,16 @@ use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 use crate::engine::{Aim, Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
-use crate::pieces::{beside_words, muted};
+use crate::pieces::{Flat, WithIcon, WithTip, beside_words, muted};
 use crate::project::Project;
+use crate::scenes::add::{self, Add};
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened, Sent};
 use crate::scenes::things::{self, Choice, Delete, DeleteFromMenu, Rename, RenameFromMenu, Wants};
-use crate::theme::TextSizes;
+use crate::theme::{TextSizes, of_design};
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
+pub(crate) use rows::title_of;
 use rows::{Rows, SCENE};
 
 /// The name of the panel. It is that of the tabs of scenes too, so the panel comes to the front with each of them.
@@ -528,6 +531,42 @@ impl SceneTree {
     }
 }
 
+impl SceneTree {
+    /// The search, and what opens the window for adding beside it.
+    fn top(&self, cx: &App) -> impl IntoElement + use<> {
+        h_flex()
+            .flex_row_dir(cx)
+            .flex_shrink_0()
+            .p_1()
+            .gap_1()
+            .child(
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.search)
+                        .id("find-thing")
+                        .small()
+                        .prefix(beside_words(IconName::Search))
+                        .cleanable(true)
+                        .bg_field(cx)
+                        .aria_label(Text::new("scene_tree.search")),
+                ),
+            )
+            .child(self.add_button(cx))
+    }
+
+    /// Opens the window with what can go into the scene.
+    fn add_button(&self, cx: &App) -> Button {
+        let (name, project) = (Text::new("add.command"), self.project.clone());
+        Button::new("add-to-scene")
+            .only_icon(IconName::Plus)
+            .w(of_design(32.))
+            .flat(cx)
+            .flex_shrink_0()
+            .accessibility_label(name)
+            .with_name_or_reason(name, &Add, move |cx| add::why_not(&Add, &project, cx), cx)
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(Add), cx))
+    }
+}
+
 impl Focusable for SceneTree {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -587,17 +626,7 @@ impl Render for SceneTree {
                     .on_action(move |_: &MoveIn, window, cx| inside(window, cx))
                     .on_action(move |_: &MoveOut, window, cx| out(window, cx))
             })
-            .child(
-                div().flex_shrink_0().p_1().child(
-                    Input::new(&self.search)
-                        .id("find-thing")
-                        .small()
-                        .prefix(beside_words(IconName::Search))
-                        .cleanable(true)
-                        .bg_field(cx)
-                        .aria_label(Text::new("scene_tree.search")),
-                ),
-            )
+            .child(self.top(cx))
             .children(finds_nothing.then(|| {
                 let text = Text::new("scene_tree.no_match");
                 div().px_3().py_1().child(muted("no-match", text, cx))

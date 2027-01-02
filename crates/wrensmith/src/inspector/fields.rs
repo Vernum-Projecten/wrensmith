@@ -3,24 +3,24 @@
 
 //! The state of each field, and what it shows when nobody types in it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use gpui_kit::component::Colorize;
-use gpui_kit::component::color_picker::ColorPickerState;
+use gpui_kit::Focusable;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::SelectState;
-use gpui_kit::component::{ActiveTheme, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
-    App, Entity, FocusHandle, Focusable, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, Window, div,
+    App, Entity, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div,
 };
 
+use super::chooser::Chooser;
 use super::colour::colour_in;
-use super::files::{self, FileChoice, FileList, Lines};
+use super::curves;
+use super::files::{FileChoice, Lines};
+use super::light::Light;
+use super::searched::List;
 use super::texts::NoValue;
-use crate::bevy_names as names;
+use super::things::{ThingChoice, ThingLines};
+use crate::bevy_names::{self as names, Curve};
 use crate::theme::TextSizes;
 
 /// The state of a field of GPUI Kit, with what it had when nobody typed. That is what the field made of the value,
@@ -42,20 +42,23 @@ pub(super) enum Editor {
         _hears: Subscription,
     },
     File {
-        select: Entity<SelectState<FileList>>,
-        /// Has the keyboard while the list is closed.
-        closed: FocusHandle,
+        list: List<FileChoice>,
         /// What its lines were made of.
         lines: Lines,
-        search: Rc<RefCell<String>>,
+        _hears: [Subscription; 2],
+    },
+    Thing {
+        list: List<ThingChoice>,
+        /// What its lines were made of.
+        lines: ThingLines,
         _hears: [Subscription; 2],
     },
     Colour {
-        picker: Entity<ColorPickerState>,
-        was: Hsla,
+        picker: Entity<Chooser>,
+        was: Light,
         /// Somebody chose a colour, perhaps the same one.
         chose: bool,
-        _hears: [Subscription; 3],
+        _hears: [Subscription; 2],
     },
 }
 
@@ -66,6 +69,8 @@ pub(super) struct Choice {
     title: SharedString,
     /// What it does, when our list says it.
     says: Option<&'static str>,
+    /// How it goes, when it is a ready curve.
+    curve: Option<&'static Curve>,
 }
 
 impl Choice {
@@ -76,11 +81,13 @@ impl Choice {
             name: name.to_owned(),
             title: title.into(),
             says,
+            curve: curves::curve(of, name),
         }
     }
 
+    /// Whether its line in the list needs more room than its name.
     pub(super) fn says_more(&self) -> bool {
-        self.says.is_some()
+        self.says.is_some() || self.curve.is_some()
     }
 }
 
@@ -98,7 +105,11 @@ impl SearchableListItem for Choice {
                 .text_color(cx.theme().muted_foreground)
                 .child(says)
         });
-        v_flex().child(self.title()).children(says)
+        let words = v_flex().child(self.title()).children(says);
+        let picture = self
+            .curve
+            .map(|curve| curves::picture(curve, cx.theme().blue, cx));
+        h_flex().gap_2().children(picture).child(words)
     }
 
     fn value(&self) -> &String {
@@ -113,7 +124,8 @@ pub(super) enum Now {
     Choice(Vec<Choice>, String),
     /// What the lines are made of, and the lines when that is new.
     File(Lines, Option<Vec<FileChoice>>),
-    Colour(Hsla),
+    Thing(ThingLines, Option<Vec<ThingChoice>>),
+    Colour(Light),
 }
 
 impl Editor {
@@ -121,6 +133,7 @@ impl Editor {
         match (self, now) {
             (Self::Line { .. }, Now::Line(_))
             | (Self::Text { .. }, Now::Text(_))
+            | (Self::Thing { .. }, Now::Thing(..))
             | (Self::Colour { .. }, Now::Colour(_)) => true,
             (Self::Choice { all, .. }, Now::Choice(other, _)) => all == other,
             (Self::File { lines, .. }, Now::File(other, _)) => lines.kind == other.kind,
@@ -136,9 +149,16 @@ impl Editor {
             Self::Colour { .. } => {
                 return self.colour(false, cx).transpose().map(|_| String::new());
             }
-            Self::Choice { .. } | Self::File { .. } => return None,
+            Self::Choice { .. } | Self::File { .. } | Self::Thing { .. } => return None,
         };
         (now.as_ref() != was).then(|| now.to_string())
+    }
+
+    pub(super) fn has_focus(&self, window: &Window, cx: &App) -> bool {
+        match self {
+            Self::Line { input, .. } => input.focus_handle(cx).is_focused(window),
+            _ => false,
+        }
     }
 
     pub(super) const fn lines(&self) -> Option<&Lines> {
@@ -148,9 +168,16 @@ impl Editor {
         }
     }
 
+    pub(super) const fn thing_lines(&self) -> Option<&ThingLines> {
+        match self {
+            Self::Thing { lines, .. } => Some(lines),
+            _ => None,
+        }
+    }
+
     pub(super) fn is_file_list_open(&self, cx: &App) -> bool {
         match self {
-            Self::File { select, closed, .. } => select.focus_handle(cx) != *closed,
+            Self::File { list, .. } => list.is_open(cx),
             _ => false,
         }
     }
@@ -164,7 +191,7 @@ impl Editor {
     }
 
     /// Returns another colour than before, which no scene has yet. The same one counts when its file is not right.
-    pub(super) fn colour(&self, is_file_wrong: bool, cx: &App) -> Result<Option<Hsla>, NoValue> {
+    pub(super) fn colour(&self, is_file_wrong: bool, cx: &App) -> Result<Option<Light>, NoValue> {
         let Self::Colour {
             picker, was, chose, ..
         } = self
@@ -172,7 +199,7 @@ impl Editor {
             return Ok(None);
         };
         let now = colour_in(picker, cx)?;
-        let is_new = |now: &Hsla| now.to_hex() != was.to_hex() || (*chose && is_file_wrong);
+        let is_new = |now: &Light| !now.reads_like(*was) || (*chose && is_file_wrong);
         Ok(now.filter(is_new))
     }
 
@@ -201,31 +228,13 @@ impl Editor {
                     }
                 });
             }
-            (
-                Self::File {
-                    select,
-                    closed,
-                    lines,
-                    search,
-                    ..
-                },
-                Now::File(new, all),
-            ) => {
-                let is_open = select.focus_handle(cx) != *closed;
-                if let Some(all) = all {
-                    let list = FileList::new(all, search, window, cx);
-                    select.update(cx, |select, cx| select.set_items(list, window, cx));
-                    // Without a search, the first line can be "Nothing", and nobody asked for that.
-                    if is_open && !search.borrow().is_empty() {
-                        files::choose_the_first(select, window, cx);
-                    }
-                }
+            (Self::File { list, lines, .. }, Now::File(new, all)) => {
+                list.show(all, &new.now, window, cx);
                 *lines = new;
-                if !is_open && select.read(cx).selected_value() != Some(&lines.now) {
-                    select.update(cx, |select, cx| {
-                        select.set_selected_value(&lines.now, window, cx);
-                    });
-                }
+            }
+            (Self::Thing { list, lines, .. }, Now::Thing(new, all)) => {
+                list.show(all, &new.now, window, cx);
+                *lines = new;
             }
             (
                 Self::Colour {
@@ -234,11 +243,12 @@ impl Editor {
                 Now::Colour(colour),
             ) => {
                 // While it is open the person moves it.
-                let is_open = picker.read(cx).is_open();
-                let is_shown = || matches!(colour_in(picker, cx), Ok(Some(now)) if now == colour);
-                if !is_open && (*was != colour || !is_shown()) {
+                let is_open = picker.read(cx).is_open(cx);
+                let is_shown =
+                    || matches!(colour_in(picker, cx), Ok(Some(now)) if now.looks_like(colour));
+                if !is_open && (!was.looks_like(colour) || !is_shown()) {
                     (*was, *chose) = (colour, false);
-                    picker.update(cx, |picker, cx| picker.set_value(colour, window, cx));
+                    picker.update(cx, |picker, cx| picker.show(colour, window, cx));
                 }
             }
             _ => {}

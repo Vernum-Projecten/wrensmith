@@ -44,6 +44,21 @@ impl Work<'_> {
                 field,
                 value,
             } => self.set_values(things, part, field, Some(value)),
+            Edit::PointTo {
+                things,
+                part,
+                field,
+                to,
+                is_optional,
+            } => {
+                let name = self.name_for_values(*to)?;
+                let value = if *is_optional {
+                    format!("Some(#{name})")
+                } else {
+                    format!("#{name}")
+                };
+                self.set_values(things, part, field, Some(&value))
+            }
             Edit::ResetValue {
                 things,
                 part,

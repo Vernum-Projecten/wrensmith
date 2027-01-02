@@ -9,7 +9,9 @@ use std::ops::Range;
 use wrensmith_bsn::{Limits, Mistake, PartKind, Related, Sink, is_name, quote, read_into};
 
 use super::{EditError, Work};
-use crate::document::{Kind, Numbers, Part, ThingId, is_name_part, name_in, pointers, pointers_in};
+use crate::document::{
+    Kind, Numbers, Part, ThingId, is_name_part, name_in, pointers, pointers_in, says_what_it_is,
+};
 
 /// The type for names, as Bevy registers it.
 const NAME: &str = "bevy_ecs::name::Name";
@@ -26,6 +28,13 @@ pub(crate) fn replace_all(text: &str, mut places: Vec<(Range<usize>, String)>) -
     }
     new.push_str(text.get(done..).unwrap_or_default());
     new
+}
+
+/// Joins the words of a name, such as `Kestrel41` for `Kestrel 41`.
+fn one_word(name: &str) -> String {
+    name.chars()
+        .filter(|letter| letter.is_alphanumeric() || *letter == '_')
+        .collect()
 }
 
 /// Collects the names in a text, and what points to them.
@@ -130,6 +139,37 @@ impl Work<'_> {
         } else {
             self.set_long_name(thing, name)
         }
+    }
+
+    /// Returns a name behind `#` that only this thing has, so that a value can point to it. A thing without one gets
+    /// it, and people still see the name that they know.
+    pub(crate) fn name_for_values(&mut self, thing: ThingId) -> Result<String, EditError> {
+        let short = self.short_names(thing)?.pop();
+        if let Some(name) = &short
+            && self.tree.names().other_with(thing, name).is_none()
+        {
+            return Ok(name.clone());
+        }
+        let parts = &self.thing(thing)?.parts;
+        let seen = parts.iter().rev().find_map(name_in);
+        // The tree shows the same for a thing without a name.
+        let keys = parts.iter().filter(|part| part.list().is_none());
+        let keys: Vec<_> = keys.map(Part::key).collect();
+        let of_part = says_what_it_is(keys.iter().map(String::as_str));
+        let known = seen.as_deref().or(of_part).map(one_word);
+        let word = known.filter(|word| is_name(word));
+        let word = word.unwrap_or_else(|| "Thing".to_owned());
+        let known = self.tree.names();
+        let name = if known.has(&word) || known.is_pointed_to(&word) {
+            known.free_name(&word, &Numbers::default())
+        } else {
+            word
+        };
+        self.set_short_name(thing, &name, short)?;
+        if let Some(seen) = seen.filter(|seen| *seen != name) {
+            self.set_long_name(thing, &seen)?;
+        }
+        Ok(name)
     }
 
     /// Returns the names of a thing behind `#`. The last one counts.

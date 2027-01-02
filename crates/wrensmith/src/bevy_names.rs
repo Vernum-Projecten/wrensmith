@@ -24,8 +24,46 @@ static NAMES: LazyLock<Names> = LazyLock::new(|| {
         Some(kind.to_owned())
     });
     names.order = headings.collect();
+    for curve in curves() {
+        let whole = format!("{CURVE}::{}", curve.name);
+        names.choice.insert(whole.clone(), vec![curve.ours.clone()]);
+        if let Some(begins) = &curve.begins {
+            names.begins.insert(whole, begins.clone());
+        }
+    }
     names
 });
+
+/// The choice of a ready curve. No component of Bevy 0.20.1 has one, and those of a game can.
+pub(crate) const CURVE: &str = "bevy_curve::easing::EaseFunction";
+
+/// A ready curve, from `data/bevy/curves.toml`. A test of the engine holds that list against Bevy.
+#[derive(Debug, Deserialize, PartialEq)]
+pub(crate) struct Curve {
+    pub(crate) name: String,
+    /// Our name for it.
+    ours: String,
+    begins: Option<String>,
+    /// How far it is at each moment, which are all equally long.
+    pub(crate) goes: Vec<f32>,
+}
+
+/// Returns the ready curves, with the usual ones first.
+pub(crate) fn curves() -> &'static [Curve] {
+    #[derive(Default, Deserialize)]
+    struct Curves {
+        curve: Vec<Curve>,
+    }
+    static CURVES: LazyLock<Vec<Curve>> = LazyLock::new(|| {
+        let list = include_str!("../../../data/bevy/curves.toml");
+        let curves: Curves = toml::from_str(list).unwrap_or_else(|error| {
+            tracing::error!(%error, "the curves cannot be read");
+            Curves::default()
+        });
+        curves.curve
+    });
+    &CURVES
+}
 
 /// The parts that the 3D view is built without. A test of the engine holds the list against it.
 static NOT_IN_VIEW: LazyLock<BTreeSet<&str>> = LazyLock::new(|| {
@@ -56,6 +94,8 @@ struct Names {
     begins: BTreeMap<String, String>,
     /// Our name for a choice and sometimes what it does, by its whole name in Bevy.
     choice: BTreeMap<String, Vec<String>>,
+    /// The least of a number and sometimes the most, by its part and the way to it.
+    limits: BTreeMap<String, Vec<String>>,
     /// What Bevy makes of a whole file: the kind of file, and sometimes what a value names in it.
     file: BTreeMap<String, Vec<String>>,
 }
@@ -167,6 +207,12 @@ pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
 /// Returns what a choice of Bevy begins with, when its smallest values make no sense.
 pub(crate) fn start_of(choice: &str) -> Option<&'static str> {
     NAMES.begins.get(choice).map(String::as_str)
+}
+
+/// Returns the least that a number of Bevy can be, and sometimes the most, as a scene file writes them.
+pub(crate) fn limits(part: &str, way: &str) -> Option<(&'static str, Option<&'static str>)> {
+    let (least, most) = NAMES.limits.get(&format!("{part}.{way}"))?.split_first()?;
+    Some((least, most.first().map(String::as_str)))
 }
 
 /// Returns our name for a choice of a type, and what it does.
@@ -360,6 +406,18 @@ mod tests {
         let fog = part("bevy_pbr::fog::DistanceFog").unwrap();
         let start = fog.below("falloff.Linear.start").unwrap();
         assert_eq!((start.name, start.unit), ("Start", Some("m")));
+    }
+
+    #[test]
+    fn a_number_of_bevy_has_its_limits() {
+        let spot = "bevy_light::spot_light::SpotLight";
+        assert_eq!(limits(spot, "intensity"), Some(("0.0", None)));
+        assert_eq!(limits(spot, "outer_angle"), Some(("0.0", Some("1.5707"))));
+        assert_eq!(limits(spot, "color"), None);
+        for (name, all) in &NAMES.limits {
+            let all: Vec<f64> = all.iter().map(|it| it.parse().unwrap()).collect();
+            assert!(matches!(all.len(), 1 | 2) && all.is_sorted(), "{name}");
+        }
     }
 
     #[test]

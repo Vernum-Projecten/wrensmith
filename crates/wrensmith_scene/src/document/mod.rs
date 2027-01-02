@@ -6,6 +6,7 @@
 mod build;
 mod change;
 mod known;
+mod says;
 mod tree;
 mod view;
 mod weight;
@@ -15,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, PartKind, not_yet, quote};
 
 pub use change::{Broken, Changes, PartsChanged};
+pub use says::{is_common, says_what_it_is, short_kind};
 pub use tree::ThingId;
 pub use view::{ListView, PartView, ThingView, is_other_scene};
 

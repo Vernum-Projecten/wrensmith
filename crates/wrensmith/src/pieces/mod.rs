@@ -6,6 +6,7 @@
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
 mod change;
+mod colour;
 mod icons;
 mod name;
 mod size;
@@ -30,12 +31,14 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
+use crate::menus::WINDOW_CONTEXT;
 use crate::theme::{TextSizes, has_chosen_colours};
 use crate::window::reading;
 
 pub(crate) use change::change;
-pub(crate) use icons::{BESIDE, WithIcon, beside_words};
-pub(crate) use name::{in_two_lines, width_of};
+pub(crate) use colour::{colour_square, see_through_ground};
+pub(crate) use icons::{BESIDE, WithIcon, beside_words, icon_in_row};
+pub(crate) use name::{in_one_line, in_two_lines, width_of};
 pub(crate) use size::size_of;
 pub(crate) use summary::Summary;
 
@@ -130,10 +133,12 @@ pub(crate) trait WithTip: Sized {
     ) -> Self;
 
     /// Does the same as [`Self::off_because`], or shows the name without a reason. An open tip reads the reason
-    /// again each time it is drawn, for a button that changes while the pointer rests on it.
+    /// again each time it is drawn, for a button that changes while the pointer rests on it. The keys of the action stand
+    /// behind the words.
     fn with_name_or_reason(
         self,
         name: Text,
+        action: &dyn Action,
         reason: impl Fn(&App) -> Option<Text> + 'static,
         cx: &App,
     ) -> Self;
@@ -185,6 +190,7 @@ impl WithTip for Button {
     fn with_name_or_reason(
         mut self,
         name: Text,
+        action: &dyn Action,
         reason: impl Fn(&App) -> Option<Text> + 'static,
         cx: &App,
     ) -> Self {
@@ -192,9 +198,11 @@ impl WithTip for Button {
             self = self.disabled(true).described(reason);
         }
         let words = Rc::new(move |cx: &App| reason(cx).unwrap_or(name));
+        let action = action.boxed_clone();
         self.interactivity().tooltip(move |window, cx| {
             let words = Rc::clone(&words);
             let tip = Tooltip::element(move |_, cx| div().child(SharedString::from(words(cx))));
+            let tip = tip.action(action.as_ref(), Some(WINDOW_CONTEXT));
             tip.max_w(rems(TIP)).build(window, cx)
         });
         self
@@ -501,6 +509,8 @@ pub(crate) fn short_line(
             div()
                 .id("short-words")
                 .test_support()
+                // As in a [`line`]. Two lines of words leave the tools over the view free.
+                .line_height(relative(1.3))
                 .flex_1()
                 .min_w_0()
                 .child(short)
@@ -590,6 +600,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::project::RunGame;
     use crate::theme::{InterfaceSize, Look, set_look};
 
     #[test]
@@ -690,7 +701,7 @@ mod tests {
             let is_off = Rc::clone(&self.0);
             let reason = move |_: &App| is_off.get().then(|| Text::new("game.run_after_trust"));
             let button = Button::new("changes").child("Run");
-            let button = button.with_name_or_reason(Text::new("game.run"), reason, cx);
+            let button = button.with_name_or_reason(Text::new("game.run"), &RunGame, reason, cx);
             div().size_full().p_8().child(button)
         }
     }
