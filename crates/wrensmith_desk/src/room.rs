@@ -26,7 +26,7 @@ use crate::disk::Disk;
 use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
 use crate::project::{self, DragSlot, ProjectNumber, UnsavedScene};
-use crate::questions::Questions;
+use crate::questions::{Circles, Questions};
 use crate::view::View;
 
 /// The most news that waits for an app that is busy.
@@ -60,6 +60,7 @@ pub(crate) struct Room {
     pub(crate) disk: Disk,
     pub(crate) view: View,
     pub(crate) questions: Questions,
+    pub(crate) circles: Circles,
     pub(crate) drag: Option<Drag>,
     /// Those that began before the engine told the end of the one before.
     pub(crate) next_drags: VecDeque<Drag>,
@@ -78,6 +79,7 @@ impl Room {
             disk: Disk::new(folder, bell.clone()),
             view: View::default(),
             questions: Questions::default(),
+            circles: Circles::default(),
             drag: None,
             next_drags: VecDeque::new(),
             waker: Waker::from(Arc::new(bell.clone())),
@@ -169,6 +171,7 @@ impl Room {
     pub(crate) fn project_closed(&mut self) {
         self.project = None;
         self.waiting.clear();
+        self.circles = Circles::default();
         // A press after the question to close has no scene any more.
         self.drag = None;
         self.next_drags.clear();
@@ -229,6 +232,7 @@ impl Room {
             }
         }
         self.watch_the_files();
+        self.look_for_circles();
         self.tell_the_app();
     }
 
@@ -276,6 +280,7 @@ impl Room {
             Err(error) => (Err(error), Done::default()),
         };
         self.view.follow(path, opened.scene.document(), &done);
+        self.circles.hear(&done.changes);
         if opened.state() != before || !done.changes.is_empty() {
             self.tell_changes(path, to_message(&done.changes));
         }

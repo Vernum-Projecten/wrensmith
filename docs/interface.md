@@ -612,7 +612,10 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   the eye on again.
   Without a reason there is no line, and none comes while the camera moves.
 - **A line about the scene lies over the bottom of the picture,** such as "island.bsn is not on the disk any more" with
-  "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0.
+  "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0. When two scenes are inside each
+  other, perhaps through others, a game shows nothing of them. An undo can bring that back, and a file written by hand can
+  have it. The line then names both, and "Take the other scene out" removes the part of this scene that leads there, as
+  one step for undo.
 - **The button Play** says in its tip which scene it starts, such as "Play from title_menu, the first scene".
   The arrow beside it has a menu: from the first scene, this scene, or in its own window. Play builds by
   itself, so "Build" and "Run the game" do not stand beside it once it works. It is off only when the scene

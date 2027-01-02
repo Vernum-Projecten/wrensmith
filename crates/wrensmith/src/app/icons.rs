@@ -57,6 +57,7 @@ icon_assets!(
         Terminal,
         Torus,
         Type,
+        Unlink,
         Video,
         Volume2,
         Wrench,

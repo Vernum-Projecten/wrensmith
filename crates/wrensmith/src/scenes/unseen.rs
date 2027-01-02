@@ -205,7 +205,7 @@ impl Unseen {
     }
 }
 
-fn edit_of(scene: PathInProject, edit: SceneEdit) -> EditScene {
+pub(super) fn edit_of(scene: PathInProject, edit: SceneEdit) -> EditScene {
     EditScene {
         scene,
         command: SceneCommand {

@@ -203,6 +203,11 @@ pub enum ReasonCode {
     IntoItself,
     /// A scene would be inside itself, perhaps through others. Its value is the file of that scene.
     SceneInItself,
+    /// Two scenes are inside each other, perhaps through others, so a game shows nothing of the scene. The first value is
+    /// the file of the one that has the other in it again, and the second one is that other. Then comes the key of the
+    /// part in the scene that leads there, and the numbers of the things that have it. The engine gives only the
+    /// first value.
+    ScenesInCircle,
     /// The command names nothing to change.
     NothingNamed,
     /// The list of undo did not fit the scene and is empty now. The scene is whole.

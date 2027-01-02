@@ -11,6 +11,7 @@ use wrensmith_desk::DeskError;
 use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
 use wrensmith_project::Foreign;
 
+use super::circle;
 use crate::engine::Problem;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
@@ -94,6 +95,9 @@ pub(crate) fn note(reason: &Reason) -> SharedString {
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
+    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
+        return circle::words(reason).into();
+    }
     let known = reason.and_then(|reason| Some((reason, sentence_of(reason)?)));
     let Some((reason, sentence)) = known else {
         return shown(english);
