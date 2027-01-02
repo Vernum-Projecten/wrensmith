@@ -160,7 +160,7 @@ fn a_process_that_dies_while_saving_leaves_a_whole_file() -> Outcome {
     Ok(())
 }
 
-fn names(folder: &Path) -> std::io::Result<Vec<String>> {
+pub(crate) fn names(folder: &Path) -> std::io::Result<Vec<String>> {
     let entries = fs::read_dir(folder)?;
     let mut names = entries
         .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
