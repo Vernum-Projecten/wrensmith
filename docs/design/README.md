@@ -174,9 +174,9 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ### Look from a side, and the speed of the camera
 
-The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. Requirements: SCN-13.
+The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. In a narrow view the second bar becomes the button "View". Requirements: SCN-13.
 
-![The two open menus, the view from the top, a flat scene, the mark over a dark and a light scene, and both bars in a narrow view, in the dark and the light](view-states.jpg)
+![The two open menus, the view from the top, a flat scene, the mark over a dark and a light scene, and the button View in a narrow view, in the dark and the light](view-states.jpg)
 
 ### Groups, the eye and the lock in the tree
 
@@ -507,13 +507,13 @@ The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ### The smallest window
 
-What stays when the window is 800 by 500 pixels. The last places go behind the three dots. Requirements: DSK-7.
+What stays when the window is 800 by 500 pixels. The last places go behind the three dots, and Perspective, Lit, Show and the speed behind the button "View". Requirements: DSK-7.
 
 ![The smallest window screen: what stays when the window is 800 by 500 pixels](small-window.jpg)
 
 ### Large text
 
-The editor in the smallest window with its text at 200%. One button at the top has every place with its name. Requirements: DSK-7, DSK-15.
+The editor in the smallest window with its text at 200%. One button at the top has every place with its name. The tools take two lines, and the button "View" has the rest of the view. Requirements: DSK-7, DSK-15.
 
 ![Large text screen: the smallest window with text at 200%, and the open menu with the places](large-text.jpg)
 

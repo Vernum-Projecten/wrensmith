@@ -270,6 +270,9 @@ Two buttons in the bar have the steps: one for moving, with those for scaling in
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
 take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
 
+The second bar says how you look: Perspective, Lit, Show and the speed of the camera. When both do not
+fit beside each other, it becomes one button, "View", and each of the four opens its own menu from there.
+
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
 
@@ -316,9 +319,10 @@ same.
 - They stand at the left, at the right, at the bottom, and in the middle. The left and right
   side have the full height, and the bottom is as wide as the middle. In the pictures the assets
   also lie under the tree. A side of its own can close, open and keep its size.
-- You drag a tab to another place, or an edge to make a side larger. The palette has a command
-  for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
-  mouse can split an area into a new one.
+- You drag a tab or the title of a panel to another place, or an edge to make a side larger. A right-click on the
+  title, or `Shift+F10`, has the same as commands: move, fill the window and hide. They stand in the View menu too, and
+  the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse can split an area
+  into a new one.
 - The parts of a split keep their shares in every window. A hidden part keeps its share too, and
   the others divide its room.
 - A part is at least 100 pixels. When you drop a panel where there is less, its side gets larger as
@@ -338,9 +342,9 @@ same.
 - A command works on the panel with the focus, and also while its tab has the focus.
 - **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
   of the height in a smaller window. The sides get smaller first. When both would become less
-  than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes to
-  its tabs. These sizes grow with the text. With more room everything comes back. The picture of
-  the smallest window shows both sides there, and the app closes one of them.
+  than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes
+  whole and leaves no strip, because its buttons stand in the bar at the left. These sizes grow with the text. With more
+  room everything comes back. The picture of the smallest window shows none of the sides and no bottom.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
@@ -380,6 +384,8 @@ which place.
 - It shows icons. The name comes as a tip, for the pointer and for the keyboard. A right-click on the bar, the View menu
   and the command palette have **Show names**, which puts the names below the icons at both sides. The names are hidden at
   first, and the choice stays.
+- The bars at both sides are equally wide: 48 pixels, or 72 with names. An icon is 20 pixels in a button of 40 by 36, or
+  64 by 46 with its name.
 - **Three things say what an icon means** without its name: the tip, the name that a screen reader says, and the list
   of all places with their names in the View menu and the palette ("Go to Materials"). Each new place comes with all
   three.
@@ -389,7 +395,7 @@ which place.
 - To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
   arrow keys go through it. `F6` goes to the bar as to a panel.
 - A second click on an open panel hides it, and the view gets the room. An open panel has its name and a minus at its
-  top. A click on the chosen place changes nothing.
+  top, in a row of 32 pixels, as high as the tabs. A click on the chosen place changes nothing.
 - **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the
   tip "Hide", because they come back as they were. The tab of a file, a tab of the terminal and a window have an x.
 
