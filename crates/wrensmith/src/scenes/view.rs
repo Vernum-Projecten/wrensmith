@@ -30,6 +30,9 @@ use crate::pieces::LINE_ROOM;
 use crate::project::Project;
 use crate::window::reading;
 
+/// The name of the view for its keys. A tip asks with this one, and never with a condition.
+pub(super) const KEY_NAME: &str = "SceneView";
+
 /// Where the keys of the view count. A text field over it keeps its own.
 pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
 
@@ -256,7 +259,7 @@ impl Render for SceneView {
             }
         });
         let view = things::handle_clipboard(div(), &self.project, cx)
-            .key_context("SceneView")
+            .key_context(KEY_NAME)
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
                 this.open_menu_with_a_key(window, cx);

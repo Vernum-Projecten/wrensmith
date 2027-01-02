@@ -12763,7 +12763,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wrensmith"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "async-channel",
  "embed-resource",
@@ -12812,7 +12812,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_bsn"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "memchr",
  "nom 8.0.0",
@@ -12823,7 +12823,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_build"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "cargo_metadata",
  "image",
@@ -12839,7 +12839,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_checkpoint"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "ignore",
  "proptest",
@@ -12857,7 +12857,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_desk"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "async-channel",
  "ktx2",
@@ -12871,7 +12871,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_desktop"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "ashpd 0.14.3",
  "async-channel",
@@ -12898,7 +12898,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_engine"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "base64 0.23.1",
  "bevy",
@@ -12926,7 +12926,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_git"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "proptest",
  "serde",
@@ -12944,7 +12944,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_link"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "dhat",
  "getrandom 0.4.4",
@@ -12964,7 +12964,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_loader"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "async-channel",
  "bevy",
@@ -12979,7 +12979,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_moment"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "ashpd 0.14.3",
  "async-io",
@@ -12996,7 +12996,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_place"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "cap-std",
  "icu_properties",
@@ -13011,7 +13011,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_process"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "alacritty_terminal",
  "miow",
@@ -13036,7 +13036,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_project"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "cap-std",
  "deunicode",
@@ -13068,7 +13068,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_scene"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "dhat",
  "proptest",
@@ -13086,7 +13086,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_terminal"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
@@ -13108,14 +13108,14 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_test_disks"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "wrensmith_ui_open"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "gpui-kit",
  "tracing",
@@ -13124,7 +13124,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_update"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flate2",
  "jiff 1.1.1",
@@ -13149,7 +13149,7 @@ dependencies = [
 
 [[package]]
 name = "wrensmith_windows"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",

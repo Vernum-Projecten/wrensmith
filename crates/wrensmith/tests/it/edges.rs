@@ -201,7 +201,7 @@ fn point_at(at: Point<Pixels>, window: AnyWindowHandle, cx: &mut TestAppContext)
 }
 
 /// Rests the pointer on each button, and says how many tips came.
-fn show_each_tip(window: AnyWindowHandle, at: &str, cx: &mut TestAppContext) -> usize {
+pub(crate) fn show_each_tip(window: AnyWindowHandle, at: &str, cx: &mut TestAppContext) -> usize {
     let everywhere = whole(window, cx);
     show_each_tip_in(everywhere, window, at, cx)
 }

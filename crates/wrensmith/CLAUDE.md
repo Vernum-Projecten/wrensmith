@@ -85,6 +85,9 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
   from right to left work.
 - One primary button in a place where someone decides: the one that Enter presses. A
   `Link` only opens something outside the app.
+- A tooltip with keys gets the plain name of a part, such as `SceneView`. With a condition such as
+  `SceneView && !Input`, GPUI 0.3.0 calls itself until the app is gone.
+- A test rests the pointer on each button of a new screen, also with a scene open (`show_each_tip`).
 - Show what is selected with the fill of the item itself, never with a bar at its side.
 - No action is only visible while the mouse is over it.
 - Every button with only an icon has an `accessibility_label`, and every field has its own

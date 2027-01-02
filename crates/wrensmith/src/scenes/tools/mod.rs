@@ -38,7 +38,7 @@ pub(crate) use ground::PutOnTheGround;
 pub(crate) use looks::Wireframe;
 use wrensmith_link::message::{HandleTool, ViewChange};
 
-use super::view::{KEY_CONTEXT, SceneView};
+use super::view::{KEY_CONTEXT, KEY_NAME, SceneView};
 use crate::engine::{Engine, Eye, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
@@ -417,7 +417,7 @@ fn choice(now: Tools, cx: &Context<SceneView>) -> ToolbarGroup {
             .size(scaled(28., cx))
             .icon(icon)
             .accessibility_label(tool.name)
-            .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
+            .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_NAME)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let tool = ViewChange::Tool(tool.does);
                 this.engine
