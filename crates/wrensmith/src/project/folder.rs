@@ -175,6 +175,7 @@ impl Project {
             Err(TrustEnded::TookTooLong) if self.is_busy() || self.is_playing() => {}
             Err(why) if can_pass(why) => {
                 self.follows.gone = Some(why);
+                self.saves_first = None;
                 if self.is_busy() || self.is_playing() || self.misses_the_folder() {
                     let stage = match self.stage {
                         Stage::Building(_) => Stage::CutOff(AtWork::Build, why),
@@ -261,6 +262,7 @@ impl Project {
         cx: &mut Context<Self>,
     ) -> Option<LeftWork> {
         self.let_go_of_the_build();
+        self.saves_first = None;
         let left = self.engine.update(cx, Engine::forbid);
         self.agreed = None;
         self.stage = Stage::NotTrusted(why);
@@ -273,13 +275,13 @@ impl Project {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
     use std::time::Duration;
 
     use futures_lite::future::block_on;
-    use gpui_kit::{AppContext, TestAppContext};
+    use gpui_kit::{AppContext, Entity, TestAppContext};
 
     use wrensmith_project::look::{Found as Finds, Game, look_at, look_while};
     use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
@@ -290,26 +292,42 @@ mod tests {
     use crate::scenes::open::tests::{game, load, path};
     use crate::scenes::open::{Opened, Sent};
 
-    /// A busy computer stops no build and takes back no answer.
-    #[gpui_kit::test]
-    fn a_look_that_took_too_long_ends_nothing(cx: &mut TestAppContext) {
+    /// Makes a project that the person trusts. Its game is known, and nothing is built.
+    pub(crate) fn trusted(cx: &mut TestAppContext) -> (tempfile::TempDir, Entity<Project>) {
         let around = tempfile::tempdir().unwrap();
         let game = around.path().join("game");
-        std::fs::create_dir_all(&game).unwrap();
-        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        std::fs::create_dir_all(game.join("src")).unwrap();
+        let manifest = "[package]\nname = \"game\"\n[dependencies]\nbevy = \"0.20\"\n";
+        std::fs::write(game.join("Cargo.toml"), manifest).unwrap();
+        std::fs::write(game.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let look = look_at(&game).unwrap();
         let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
-        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let question = TrustQuestion::about(&look, &OwnFolders::default());
         let agreed = Agreed {
             project: file.user_trusts(&question).unwrap().project,
             git: Git::NoAnswer,
             question: question.clone().into(),
             new_ai_files: Vec::new(),
         };
+        let Finds::Game(game) = &look.found else {
+            panic!("there is no game");
+        };
         cx.update(crate::start);
         let project = cx.update(|cx| cx.new(|cx| Project::new(question.root.clone(), cx)));
+        project.update(cx, |project, _| {
+            project.agreed = Some(agreed);
+            project.game = Some(Game::clone(game));
+            project.stage = Stage::Built;
+        });
+        (around, project)
+    }
+
+    /// A busy computer stops no build and takes back no answer.
+    #[gpui_kit::test]
+    fn a_look_that_took_too_long_ends_nothing(cx: &mut TestAppContext) {
+        let (_around, project) = trusted(cx);
         let late = TrustEnded::TookTooLong;
         project.update(cx, |project, cx| {
-            project.agreed = Some(agreed);
             project.stage = Stage::Checking;
             project.saw(Err(late), cx);
             assert!(project.is_busy() && project.gone().is_none());

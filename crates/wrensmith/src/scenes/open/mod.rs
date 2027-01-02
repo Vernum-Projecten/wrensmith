@@ -667,8 +667,17 @@ impl OpenScenes {
         if matches!(self.saving.get(scene), Some(Saving::IsOnItsWay { .. })) {
             return;
         }
+        drop(self.save_newest(scene, cx));
+    }
+
+    /// Does the same also while an older save is on its way, which can have been too early for the last edit.
+    pub(crate) fn save_newest(
+        &mut self,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) -> Receiver<Result<(), Rc<NotSaved>>> {
         let saved = self.save(scene, cx);
-        self.follow_the_save(scene, saved, cx);
+        self.follow_the_save(scene, saved, cx)
     }
 
     fn follow_the_save(
@@ -676,14 +685,16 @@ impl OpenScenes {
         scene: &PathInProject,
         saved: Task<Result<SceneState, NotSaved>>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Receiver<Result<(), Rc<NotSaved>>> {
         let number = self.new_gesture();
         let (tells, answer) = async_channel::bounded(1);
+        let (tells_too, for_the_caller) = async_channel::bounded(1);
         let path = scene.clone();
         cx.spawn(async move |this, cx| {
             let saved = saved.await.map(|state| state.revision).map_err(Rc::new);
             // Fails when nobody wants to know it.
             drop(tells.try_send(saved.clone().map(|_revision| ())));
+            drop(tells_too.try_send(saved.clone().map(|_revision| ())));
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
                 let now = this.saving.get(&path);
@@ -702,6 +713,7 @@ impl OpenScenes {
         let scene = scene.clone();
         cx.emit(Saves { scene, answer });
         cx.notify();
+        for_the_caller
     }
 
     /// Writes a scene over what another program made of its file.

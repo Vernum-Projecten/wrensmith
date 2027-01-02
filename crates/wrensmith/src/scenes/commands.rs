@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Save, undo and redo for the scene in the view: in the menus, by key and in the bar at the top.
+//! Save, undo and redo for the scene in the view: in the menus and by key. Undo and redo are in the bar at the top too.
 //!
 //! The whole window hears them. A text that has the focus takes undo and redo for itself first.
 
@@ -330,7 +330,7 @@ impl Render for EditBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
         let project = self.project.as_ref().filter(|_| !is_narrow);
-        // Without a scene there is nothing to save, and a bar shows only what works.
+        // Without a scene there is nothing to undo, and a bar shows only what works.
         let Some((project, can)) = project.and_then(|it| Some((it, Can::of(it, cx)?))) else {
             return div().into_any_element();
         };
@@ -344,22 +344,11 @@ impl Render for EditBar {
                 Some(_) => button.off_because(off),
             }
         };
-        let save = save_in_view(project);
         let undo = act(project, Way::Back);
         let redo = act(project, Way::On);
         let off = |can: bool, why| (!can).then_some(why);
         h_flex()
             .flex_row_dir(cx)
-            .child(
-                button(
-                    "bar-save",
-                    IconName::Save,
-                    Text::new("scene.save"),
-                    &Save,
-                    off(can.save, Text::new("scene.all_saved")),
-                )
-                .on_click(move |_, window, cx| save(window, cx)),
-            )
             .child(
                 button(
                     "bar-undo",

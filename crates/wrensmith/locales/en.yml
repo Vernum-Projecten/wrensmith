@@ -1091,6 +1091,24 @@ game:
   # Why the game cannot run or stop now.
   run_after_trust: "You can run the game after you trust this project."
   runs_already: "The game runs already."
+  # For a moment after the click on "Run the game".
+  saves_first: "Your scenes are being saved first."
+  # In the corner, under "The game did not start". The reason comes after the names, as a sentence of its own.
+  not_started:
+    not_saved:
+      one: "%{names} is not saved, so the game would not show it as you see it."
+      other: "%{names} are not saved, so the game would not show them as you see them."
+    # The line above the scene has the buttons for it.
+    changed_outside: "Another program changed its file. Decide above the scene which one counts, and run the game again."
+    gone: "Its file is not on the disk any more. Decide above the scene what happens, and run the game again."
+    # %{sentence} is such as: “abc” for Position X is no value.
+    no_value: "%{sentence} Change it, and run the game again."
+    show_field: "Show the field"
+    # Another message says what it was and why.
+    not_taken: "A scene did not take your last change, so the game would start without it. Another message says why. Look at the scene, and run the game again."
+    unclear: "Wrensmith could not find out whether your scenes are saved. Try again."
+    still_coming: "Your last change is still on its way into its scene, because the 3D view or the disk is busy. Try again in a moment."
+    show: "Show the scene"
   none_runs: "No game runs now."
   run_after_build: "You can run the game when the build is done."
   run_after_the_stop: "You can run the game when the build has stopped."
@@ -1409,8 +1427,8 @@ inspector:
   to: "To"
   misfits: "The file has values that do not fit. They stay in the file, and the game does not use them."
   mesh_and_material: "Mesh and material"
-  # In the question before something closes. %{name} is the value, such as Position X.
-  no_value_for: "“%{text}” for %{name} is no value. It cannot be saved, and goes when this closes."
+  # %{name} is the value, such as Position X. In the question before something closes, and when a game cannot start.
+  no_value_for: "“%{text}” for %{name} is no value."
   # In the same question, for a value that the scene refused.
   not_taken: "The scene did not take “%{text}” for %{name}. Choose Cancel and try it again. It is lost when this closes."
   # Below the colour of a simple shape. %{file} is a file below the folder assets of the game.
@@ -2073,6 +2091,8 @@ unsaved:
     repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
   still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
   not_taken: "Nothing closed, because a change did not work."
+  # %{sentence} is such as: “abc” for Position X is no value.
+  no_value: "%{sentence} It cannot be saved, and goes when this closes."
   # %{reason} is one or more whole sentences, which can name something that only works after Cancel.
   did_not_work: "%{reason} Choose Cancel to try it again. It is lost when this closes."
   # A change that is not one of a field with a name.

@@ -4,6 +4,7 @@
 //! A scene that takes long to open, in the list of background work (DSK-10).
 
 use super::kept::wait_without;
+use super::playing::wait_until_it_can_run;
 use super::*;
 
 /// Opens the list of background work, or closes it.
@@ -118,6 +119,29 @@ fn a_thing_that_waits_for_its_file_stands_in_the_list(cx: &mut TestAppContext) {
         let text = fs::read_to_string(folder.join("assets/island.bsn")).unwrap();
         text.matches("#Cube").count() == 2
     });
+}
+
+/// The disk gives no answer for the file of the cube, so the game would start without it.
+#[gpui_kit::test]
+fn no_game_starts_while_a_new_thing_waits_for_its_file(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    wait_until_it_can_run(cx);
+    write(&desk.path("silent"), "").unwrap();
+    add_a_cube(window, cx);
+    act(window, "wrensmith::RunGame", cx);
+    wait_words("The game did not start", cx);
+    wait_words("Your last change is still on its way into its scene", cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words("island.bsn, Not saved yet", cx);
+    act(window, "wrensmith::RunGame", cx);
+    wait_without("The game did not start", cx);
+    wait_until_it_can_run(cx);
+    let text = fs::read_to_string(folder.join("assets/island.bsn")).unwrap();
+    assert_eq!(text.matches("#Cube").count(), 1);
 }
 
 /// A first cube needs a file too, and then closing waits for it.

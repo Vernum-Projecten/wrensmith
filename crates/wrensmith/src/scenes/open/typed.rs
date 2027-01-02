@@ -82,6 +82,14 @@ impl OpenScenes {
         self.typed.0.values().any(|fields| fields.can_redo)
     }
 
+    /// Returns the scene for which a text stands in a field.
+    pub(crate) fn typed_in(&self) -> Option<&PathInProject> {
+        self.typed
+            .0
+            .values()
+            .find_map(|fields| fields.scene.as_ref())
+    }
+
     /// Whether a field has a text that this scene does not have yet.
     pub(crate) fn has_typed(&self, scene: &PathInProject) -> bool {
         let mut all = self.typed.0.values();
