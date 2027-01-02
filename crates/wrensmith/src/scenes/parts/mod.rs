@@ -269,10 +269,12 @@ fn used(cx: &App) -> Task<Vec<String>> {
         return Task::ready(Vec::new());
     };
     let read = move || {
-        UsedFile::new(&folders).read().unwrap_or_else(|error| {
-            tracing::warn!(%error, "nobody knows which components were used");
-            Vec::new()
-        })
+        UsedFile::components(&folders)
+            .read()
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "nobody knows which components were used");
+                Vec::new()
+            })
     };
     tasks::on_own_thread("the used components", read, cx)
 }
@@ -282,7 +284,7 @@ fn remember(kind: &'static str, cx: &App) {
         return;
     };
     let write = move || {
-        if let Err(error) = UsedFile::new(&folders).add(kind) {
+        if let Err(error) = UsedFile::components(&folders).add(kind) {
             tracing::warn!(%error, "a used component was not kept");
         }
     };

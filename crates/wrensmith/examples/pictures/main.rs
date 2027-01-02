@@ -15,7 +15,7 @@
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
 //! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
-//! with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
+//! with `add` only the window for adding, with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
 //! with `files` those about making and renaming scenes, with `gone` those of a file that went, with
 //! `folders` those of a folder that went or was replaced and with
 //! `circle` those of scenes inside each other, and with `cameras` those of the cameras of a scene.
@@ -23,6 +23,7 @@
 //!
 //! Only `disks` connects a test disk to this computer, on macOS, and nothing else draws those pictures.
 
+mod add;
 mod cameras;
 mod contrast;
 mod desk;
@@ -192,6 +193,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "disks" => folders::disks(folder),
         "coming" => scenes::coming(folder),
         "tree" => scenes::tree(folder),
+        "add" => add::draw_all(folder),
         "cameras" => cameras::draw_all(folder),
         "add-component" => inspector::add_component(folder),
         "sky" => inspector::sky(folder),

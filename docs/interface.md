@@ -682,15 +682,21 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
   them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
   and a tool for tiles takes the place of terrain.
-- **The add window** opens with groups at the left and pictures at the right. It keeps its size,
-  however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
-  The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
-  scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
+- **The add window** opens with groups at the left and pictures at the right, four in a row. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches with a heading for each group, and an empty
+  field brings the groups back. The groups are Used lately, Shapes, Lights, Cameras, Sky and From this project, which has
+  the models and the other scenes. "Empty thing" stands below them. "Used lately" has at most eight things, also after
+  the next start, and a file stands there only in its own project.
+  The focus stays in the field. The arrow keys move among the pictures, and the left one goes from the first picture of a
+  row to the groups. Enter adds what is chosen. Tab goes from the field to the groups and then to the pictures, and a
+  letter searches from everywhere. In a small window one button has the groups: the up arrow goes to it from the first
+  row, and Enter or the down arrow opens it.
+  Everything in it is for a scene in 3D, and a flat scene says so. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
   on top of what stands there, also of a roof that you look down on,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
-  button that opens the list.
+  button that opens the window.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
   such as the timeline in Animation and the mixer in Sound.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a

@@ -1,10 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The window "Add": a list of what a person can put into the scene in the view. It comes where they look.
+//! The window "Add": what a person can put into the scene in the view. It comes where they look.
 
 mod another;
+mod browse;
+mod draw;
 mod files;
+mod lately;
+#[cfg(test)]
+mod tests;
 mod things;
 
 use std::cell::Cell;
@@ -14,15 +19,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::assets::IconName;
+use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::actions::Confirm;
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
-    Action, App, AppContext, AsyncApp, Div, Entity, Focusable, Global, InteractiveElement,
-    ParentElement, SharedString, Styled, WeakEntity, Window, WindowId, actions, div,
+    Action, AnyElement, App, AppContext, AsyncApp, Div, Entity, FocusHandle, FutureExt, Global,
+    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
+    WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -38,17 +44,15 @@ use super::parts::sky;
 use super::reasons;
 use super::report::{Change, Changes};
 use crate::language::Text;
-use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
-use crate::palette;
 use crate::pieces::{button, spoken, text};
 use crate::project::Project;
-use crate::theme::{TextSizes, scaled};
+use crate::theme::TextSizes;
 use crate::{tasks, tools};
 pub(super) use another::choose_another;
 use files::{File, Shelf};
-use things::{Ground, Group, Thing};
+use things::{Ground, Thing};
 pub(super) use things::{cube, material};
 
 actions!(
@@ -61,6 +65,9 @@ actions!(
 
 /// How long the view has for an answer. Without one, the thing comes to the middle of the scene.
 pub(super) const ANSWERS: Duration = Duration::from_secs(2);
+
+/// How long the window waits for what was used before.
+const LATELY: Duration = Duration::from_millis(500);
 
 /// The most things that the desk names at once.
 const MOST: u32 = 1000;
@@ -97,20 +104,50 @@ struct OnItsWay(BTreeSet<WindowId>);
 
 impl Global for OnItsWay {}
 
-/// What a person chose.
+/// What a person can add.
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Chosen {
     Thing(Thing),
     File(File),
+    /// Only a place, for others to go into.
+    Empty,
     /// A camera for a scene without depth.
     FlatCamera,
 }
 
 impl Chosen {
+    /// Returns its whole name. A file has its path, which also tells two files with one name apart.
+    fn name(&self) -> SharedString {
+        match self {
+            Self::Thing(thing) => thing.name().into(),
+            Self::File(file) => file.label(),
+            Self::Empty => Text::new("add.empty_thing").into(),
+            Self::FlatCamera => Thing::Camera.name().into(),
+        }
+    }
+
+    /// Returns what stands below its picture.
+    fn short_name(&self) -> SharedString {
+        match self {
+            Self::File(file) => file.short_label(),
+            _ => self.name(),
+        }
+    }
+
+    const fn icon(&self) -> IconName {
+        match self {
+            Self::Thing(thing) => thing.icon(),
+            Self::File(file) => file.icon(),
+            Self::Empty => IconName::Box,
+            Self::FlatCamera => Thing::Camera.icon(),
+        }
+    }
+
     /// Returns where it goes: on what stands there already, or on the ground.
     fn place(&self, target: &Target) -> Ground {
         let stands = match self {
             Self::Thing(thing) => thing.stands(),
-            Self::File(_) => true,
+            Self::File(_) | Self::Empty => true,
             Self::FlatCamera => false,
         };
         let height = target.height.get().filter(|_| stands);
@@ -122,6 +159,7 @@ impl Chosen {
         match self {
             Self::Thing(thing) => thing.written(on, has_camera),
             Self::File(file) => file.written(on),
+            Self::Empty => things::empty(on),
             Self::FlatCamera => "bevy_camera::components::Camera2d".into(),
         }
     }
@@ -179,6 +217,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
     let files = look_for_files(project, &scene, cx);
+    let lately = lately::read(project.read(cx).game_folder(), scene.clone(), cx);
     let project = project.downgrade();
     window
         .spawn(cx, async move |cx| {
@@ -190,6 +229,9 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 (Some(link), Some(view)) => ask_for_height(link, &scene, view, cx),
                 _ => Height::default(),
             };
+            let clock = cx.background_executor().clone();
+            // A disk that gives no answer does not keep the window away.
+            let lately = lately.with_timeout(LATELY, &clock).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
                 cx.default_global::<OnItsWay>().0.remove(&id);
@@ -200,7 +242,9 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                     ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
                     height,
                 };
-                show(target, files, view, window, cx);
+                let is_flat = view.is_some_and(|view| view.is_flat);
+                let lately = lately.unwrap_or_default();
+                browse::show(Rc::new(target), files, lately, is_flat, window, cx);
             }));
         })
         .detach();
@@ -216,200 +260,55 @@ fn look_for_files(project: &Entity<Project>, scene: &PathInProject, cx: &mut App
     })
 }
 
-fn show(
-    target: Target,
-    files: Entity<Shelf>,
-    view: Option<ViewState>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    // Everything in the list is for a scene with depth.
-    let is_flat = view.is_some_and(|view| view.is_flat);
-    let list = cx.new(|cx| CommandState::new(window, cx));
-    let target = Rc::new(target);
-    let state = list.clone();
-    in_dialog(&list, window, cx, move |window, cx| {
-        command(&state, &files, is_flat, Rc::clone(&target), window, cx)
-    });
-}
-
-/// Opens a list where a person looks, and gives the focus back when it closes.
-fn in_dialog(
-    list: &Entity<CommandState>,
-    window: &mut Window,
-    cx: &mut App,
-    build: impl Fn(&mut Window, &mut App) -> Command + 'static,
-) {
-    let (before, build) = (window.focused(cx), Rc::new(build));
-    let field = list.downgrade();
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let build = Rc::clone(&build);
-        dialog
-            .close_button(false)
-            .on_close(give_back(before.clone()))
-            .p_0()
-            .width(scaled(560., cx))
-            .margin_top(palette::top(window, cx))
-            .content(move |content, window, cx| {
-                let list = build(window, cx);
-                content.child(div().id("add").test_support().child(list))
-            })
-    });
-    // The dialog takes the focus when it is there.
-    window.on_next_frame(move |window, cx| {
-        if let Some(field) = field.upgrade() {
-            field.focus_handle(cx).focus(window, cx);
-        }
-    });
-}
-
-/// Builds a list without anything in it. Below it stands what is known about the files. The two words are what it asks
-/// and what Enter does.
-fn list_of(
-    list: &Entity<CommandState>,
-    files: &Entity<Shelf>,
-    is_flat: bool,
-    [asks, enter]: [Text; 2],
-    window: &Window,
-    cx: &App,
-) -> Command {
-    let found = files.read(cx).found.as_ref().filter(|_| !is_flat);
-    let missing = found.and_then(|found| found.missing);
-    let about_files = match found {
-        _ if is_flat => None,
+/// Says below the window what is known about the files, with a button for another look. `field` gets the focus when that
+/// button goes. When all files are known, only a screen reader hears it.
+fn about_files(files: &Entity<Shelf>, field: &FocusHandle, cx: &App) -> AnyElement {
+    let shelf = files.read(cx);
+    let missing = shelf.found.as_ref().map(|found| found.missing);
+    let words = match missing {
         None => Some(Text::new("add.looks")),
-        Some(_) => missing.map(|missing| files::about(Some(missing))),
+        Some(missing) => missing.map(|missing| files::about(Some(missing))),
     };
-    let news = files.read(cx).news.map_or_default(SharedString::from);
-    let looks_again = matches!(missing, Some(Missing::TookTooLong { .. })).then(|| files.clone());
-    // The list keeps its line below, so that line does not keep the list.
-    let field = list.downgrade();
-    // What is said below the list needs room too, also with large text in a small window.
-    let said = scaled(if missing.is_some() { 90. } else { 0. }, cx);
-    let height = (palette::height(window, cx) - said).max(scaled(40., cx));
-    Command::new(list)
-        .large()
-        .bordered(false)
-        .rounded(cx.theme().radius_lg)
-        .highlight_matches(true)
-        .placeholder(asks)
-        .aria_label(asks)
-        .max_h(height)
-        .footer(move |_, _, cx| {
-            let words = [Text::new("add.arrows"), enter];
-            h_flex()
-                .flex_wrap()
-                .gap_x_4()
-                .gap_y_2()
-                .px_4()
-                .py_2()
-                .border_t_1()
-                .border_color(cx.theme().border)
-                .text_small()
-                .text_color(cx.theme().muted_foreground)
-                .children(words.map(SharedString::from))
-                .children(about_files.map(|words| text("about-files", words)))
-                .children(
-                    looks_again
-                        .clone()
-                        .map(|files| look_again(files, &field, cx)),
-                )
-                .child(spoken("files-news", news.clone()))
-        })
-}
-
-fn items(files: &[File]) -> impl Iterator<Item = CommandItem> {
-    files.iter().map(|file| {
-        CommandItem::new()
-            .label(file.label())
-            .icon(file.icon())
-            .keywords([SharedString::from(Text::new("add.from_project"))])
-    })
+    let news = spoken("files-news", shelf.news.map_or_default(SharedString::from));
+    let Some(words) = words else {
+        return news.into_any_element();
+    };
+    let looks_again = matches!(missing, Some(Some(Missing::TookTooLong { .. })));
+    h_flex()
+        .flex_row_dir(cx)
+        .flex_shrink_0()
+        .flex_wrap()
+        .gap_x_4()
+        .gap_y_2()
+        .px_4()
+        .py_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .text_small()
+        .text_color(cx.theme().muted_foreground)
+        .child(text("about-files", words).min_w_0())
+        .children(looks_again.then(|| look_again(files.clone(), field, cx)))
+        .child(news)
+        .into_any_element()
 }
 
 /// What a list says while nothing in it fits.
-fn nothing(words: Text) -> impl Fn(&CommandState, &mut Window, &mut App) -> Div {
-    move |_, _, _| {
-        v_flex()
-            .items_center()
-            .p_6()
-            .text_normal()
-            .child(LiveRegion::new("nothing", words))
-    }
-}
-
-/// Builds the list with a heading for each group. GPUI Kit searches in it, also by the name of a group.
-fn command(
-    list: &Entity<CommandState>,
-    files: &Entity<Shelf>,
-    is_flat: bool,
-    target: Rc<Target>,
-    window: &Window,
-    cx: &App,
-) -> Command {
-    let of = move |group: Group| {
-        let all = Thing::ALL.into_iter();
-        all.filter(move |thing| !is_flat && thing.group() == group)
-    };
-    let groups = Group::ALL.map(|group| {
-        let items = of(group).map(|thing| {
-            CommandItem::new()
-                .label(thing.name())
-                .icon(thing.icon())
-                .keywords([SharedString::from(group.name())])
-                .keywords(thing.other_names().iter().copied())
-        });
-        CommandGroup::new().label(group.name()).items(items)
-    });
-    let found = files.read(cx).found.as_ref().filter(|_| !is_flat);
-    let from_project = found.map(|found| {
-        CommandGroup::new()
-            .label(Text::new("add.from_project"))
-            .items(items(&found.all))
-    });
-    let files = files.clone();
-    let nothing_here = if is_flat {
-        Text::new("add.only_with_depth")
-    } else {
-        Text::new("add.nothing")
-    };
-    let words = [Text::new("add.placeholder"), Text::new("add.enter")];
-    let command = list_of(list, &files, is_flat, words, window, cx)
-        .on_confirm(move |index, window, cx| {
-            let chosen = match Group::ALL.get(index.section) {
-                Some(group) => of(*group).nth(index.row).map(Chosen::Thing),
-                // The files stand below the groups of the app.
-                None => files.read(cx).found.as_ref().and_then(|files| {
-                    let file = files.all.get(index.row)?;
-                    Some(Chosen::File(file.clone()))
-                }),
-            };
-            if let Some(chosen) = chosen {
-                window.close_dialog(cx);
-                if matches!(chosen, Chosen::Thing(Thing::Sky)) {
-                    if let Some(project) = target.project.upgrade() {
-                        sky::add(project, target.scene.clone(), window, cx);
-                    }
-                    return;
-                }
-                add(chosen, &target, cx);
-            }
-        })
-        .empty(nothing(nothing_here));
-    let groups = groups.into_iter().chain(from_project);
-    groups.fold(command, Command::group)
+fn nothing(words: Text) -> Div {
+    v_flex()
+        .items_center()
+        .p_6()
+        .text_normal()
+        .child(LiveRegion::new("nothing", words))
 }
 
 /// Makes the button for another look at the files.
-fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) -> Div {
+fn look_again(files: Entity<Shelf>, field: &FocusHandle, cx: &App) -> Div {
     let looks = files.read(cx).looks;
     let field = field.clone();
     let again = move |window: &mut Window, cx: &mut App| {
         files.update(cx, Shelf::look);
         // This button goes, and the person goes on with the list.
-        if let Some(field) = field.upgrade() {
-            field.focus_handle(cx).focus(window, cx);
-        }
+        field.focus(window, cx);
     };
     let presses = again.clone();
     let button = button("look-again", Text::new("opening.look_again"))
@@ -419,6 +318,19 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
     div()
         .on_action(move |_: &Confirm, window, cx| presses(window, cx))
         .child(button)
+}
+
+/// Adds what a person chose in the window, and keeps it for the next time.
+fn choose(chosen: Chosen, target: &Rc<Target>, window: &mut Window, cx: &mut App) {
+    let Some(project) = target.project.upgrade() else {
+        return;
+    };
+    lately::remember(&chosen, project.read(cx).game_folder(), cx);
+    if matches!(chosen, Chosen::Thing(Thing::Sky)) {
+        sky::add(project, target.scene.clone(), window, cx);
+    } else {
+        add(chosen, target, cx);
+    }
 }
 
 /// Puts a thing into the scene and selects it.
@@ -581,167 +493,4 @@ async fn bring_and_edit(
     let edited = edited.answer().await;
     let edited = edited.map_err(|error| reasons::not_changed(&error))?;
     Ok(edited.things)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::Path;
-    use std::time::{Duration, Instant};
-
-    use gpui_kit::component::WindowExt;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        AnyWindowHandle, AppContext, Entity, SharedString, TestAppContext, VisualTestContext,
-    };
-    use wrensmith_link::message::PathInProject;
-    use wrensmith_project::ProjectRoot;
-
-    use super::files::{Files, Shelf};
-    use super::{Ground, Height, Missing, Target, Thing, show};
-    use crate::MainWindow;
-    use crate::messages::tests::{click, has, live_words, nodes, settle};
-    use crate::project::Project;
-
-    fn wait(files: &Entity<Shelf>, cx: &mut TestAppContext) {
-        let begun = Instant::now();
-        while files.read_with(cx, |files, _| files.looks) {
-            assert!(begun.elapsed() < Duration::from_secs(20), "it never ends");
-            std::thread::sleep(Duration::from_millis(10));
-            cx.run_until_parked();
-        }
-        cx.run_until_parked();
-    }
-
-    /// Opens the list for a scene of a game in this folder.
-    fn open(around: &Path, cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Shelf>) {
-        cx.executor().allow_parking();
-        cx.update(crate::start);
-        // A dialog that moves stays until it is out of sight.
-        cx.update(|cx| cx.set_reduce_motion(true));
-        cx.update(MainWindow::open).detach();
-        cx.run_until_parked();
-        let window = cx.windows()[0];
-        let scene = PathInProject::try_from("assets/a.bsn".to_owned()).unwrap();
-        let root = ProjectRoot::open(around).unwrap();
-        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
-        let game = Some(around.to_owned());
-        let files = cx.new(|_| Shelf::new(game, scene.clone()));
-        let target = Target {
-            project: project.downgrade(),
-            scene,
-            link: None,
-            ground: Ground::default(),
-            height: Height::default(),
-        };
-        let shown = files.clone();
-        cx.update_window(window, |_, window, cx| {
-            show(target, shown, None, window, cx);
-        })
-        .unwrap();
-        (window, files)
-    }
-
-    /// The table has the names as Bevy spells them, and words of other programs.
-    #[gpui_kit::test]
-    fn the_search_finds_each_thing_by_all_its_names(cx: &mut TestAppContext) {
-        let around = tempfile::tempdir().unwrap();
-        let (window, _files) = open(around.path(), cx);
-        settle(cx);
-        let rows = |cx: &mut TestAppContext| {
-            let nodes = nodes(window, cx);
-            let rows = nodes.values().map(|node| &node["aria"]);
-            let rows = rows.filter(|aria| aria["role"] == "ListBoxOption");
-            let names = rows.filter_map(|aria| Some(aria["label"].as_str()?.to_owned()));
-            names.collect::<Vec<_>>()
-        };
-        let all = rows(cx).len();
-        for thing in Thing::ALL {
-            let own = SharedString::from(thing.name());
-            for name in thing.other_names() {
-                let mut visual = VisualTestContext::from_window(window, cx);
-                visual.simulate_keystrokes("secondary-a");
-                visual.simulate_input(name);
-                let found = rows(cx);
-                assert!(found.iter().any(|it| *it == own), "{name}: {found:?}");
-                assert!(found.len() < all, "{name} finds everything");
-            }
-        }
-    }
-
-    /// A busy computer is no folder that cannot be read, and the next look finds the rest.
-    #[gpui_kit::test]
-    fn a_look_for_files_that_took_too_long_says_so_and_looks_again(cx: &mut TestAppContext) {
-        let around = tempfile::tempdir().unwrap();
-        fs::create_dir_all(around.path().join("assets")).unwrap();
-        fs::write(around.path().join("assets/stone.glb"), "").unwrap();
-        let (window, files) = open(around.path(), cx);
-        for (missing, says) in [
-            (Missing::NotRead, "A folder could not be read"),
-            (Missing::TooMuch, "There is too much in the folder assets"),
-        ] {
-            files.update(cx, |files, cx| {
-                files.found = Some(Files {
-                    all: Vec::new(),
-                    missing: Some(missing),
-                });
-                cx.notify();
-            });
-            assert!(!has("look-again", window, cx));
-            let words = format!("{:?}", nodes(window, cx));
-            assert!(words.contains(says), "{says}: {words}");
-            let is_unread = words.contains("could not be read");
-            assert_eq!(is_unread, missing == Missing::NotRead, "{words}");
-        }
-        files.update(cx, |files, cx| {
-            files.found = None;
-            files.patience.first = Duration::ZERO;
-            files.look(cx);
-        });
-        wait(&files, cx);
-        let too_long = "Wrensmith did not finish its look at the files";
-        let words = format!("{:?}", nodes(window, cx));
-        assert!(words.contains(too_long), "{words}");
-        assert!(!words.contains("could not be read"), "{words}");
-        let heard = |cx: &mut TestAppContext| live_words(window, cx).join(" ");
-        assert!(!heard(cx).contains(too_long), "nobody asked for it");
-        click("look-again", window, cx);
-        wait(&files, cx);
-        assert!(heard(cx).contains(too_long));
-        files.update(cx, |files, _| {
-            files.patience.first = Duration::from_secs(60);
-        });
-        // The button has the focus, and Enter is for it and not for the chosen row.
-        let mut visual = VisualTestContext::from_window(window, cx);
-        let has_focus = |visual: &mut VisualTestContext| {
-            visual.update(|window, cx| {
-                window.render_frame(cx);
-                window.find("look-again").focused() == Some(true)
-            })
-        };
-        let tabs = (0..20).find(|_| {
-            visual.simulate_keystrokes("tab");
-            has_focus(&mut visual)
-        });
-        assert!(tabs.is_some(), "the keyboard does not reach the button");
-        visual.simulate_keystrokes("enter");
-        wait(&files, cx);
-        assert!(has("add", window, cx), "Enter added the chosen thing");
-        files.read_with(cx, |files, _| {
-            let found = files.found.as_ref().unwrap();
-            assert_eq!((found.missing, found.all.len()), (None, 1));
-        });
-        assert!(!has("look-again", window, cx));
-        assert!(heard(cx).contains("found all files"));
-        // A look ends when its list is gone, so nothing holds the files any longer.
-        let held = files.downgrade();
-        drop(files);
-        cx.update_window(window, |_, window, cx| window.close_dialog(cx))
-            .unwrap();
-        settle(cx);
-        cx.update_window(window, |_, window, cx| window.render_frame(cx))
-            .unwrap();
-        cx.run_until_parked();
-        held.assert_released();
-    }
 }

@@ -15,22 +15,51 @@ use crate::language::Text;
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 const CAMERA: &str = "bevy_camera::components::Camera3d";
 
-/// A heading of the list.
+/// A group of things, and a heading of the list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Group {
+    /// What this person added last. Each of them has another group too.
+    Lately,
     Shapes,
     Lights,
     Cameras,
+    Sky,
+    Project,
+    /// What needs no group, such as an empty thing.
+    Others,
 }
 
 impl Group {
-    pub(super) const ALL: [Self; 3] = [Self::Shapes, Self::Lights, Self::Cameras];
+    pub(super) const ALL: [Self; 7] = [
+        Self::Lately,
+        Self::Shapes,
+        Self::Lights,
+        Self::Cameras,
+        Self::Sky,
+        Self::Project,
+        Self::Others,
+    ];
 
     pub(super) fn name(self) -> Text {
         match self {
+            Self::Lately => Text::new("add.lately"),
             Self::Shapes => Text::new("add.shapes"),
             Self::Lights => Text::new("add.lights"),
             Self::Cameras => Text::new("add.cameras"),
+            Self::Sky => Text::new("add.sky"),
+            Self::Project => Text::new("add.from_project"),
+            Self::Others => Text::new("add.others"),
+        }
+    }
+
+    pub(super) const fn icon(self) -> IconName {
+        match self {
+            Self::Lately => IconName::Clock,
+            Self::Shapes | Self::Others => IconName::Box,
+            Self::Lights => IconName::Sun,
+            Self::Cameras => IconName::Video,
+            Self::Sky => IconName::CloudSun,
+            Self::Project => IconName::Folder,
         }
     }
 }
@@ -90,7 +119,8 @@ impl Thing {
 
     pub(super) const fn group(self) -> Group {
         match self {
-            Self::Sky | Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
+            Self::Sky => Group::Sky,
+            Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
             Self::Camera => Group::Cameras,
             _ => Group::Shapes,
         }
@@ -208,6 +238,12 @@ pub(in crate::scenes) fn cube() -> String {
 pub(in crate::scenes) fn material() -> String {
     let file = shapes::FILE_IN_ASSETS;
     format!("{MATERIAL}(\"{file}#Material0/std\")")
+}
+
+/// Writes a thing that only has a place. Others can go into it, and they show.
+pub(super) fn empty(on: Ground) -> SceneText {
+    let place = on.written(0., "");
+    format!("#Empty {place} bevy_camera::visibility::Visibility::Inherited").into()
 }
 
 /// Whether a thing of a scene with these parts is a camera.

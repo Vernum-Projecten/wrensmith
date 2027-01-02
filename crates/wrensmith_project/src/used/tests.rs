@@ -7,7 +7,7 @@ use crate::{Build, Folders};
 #[test]
 fn the_last_ones_come_first_and_each_one_once() {
     let around = tempfile::tempdir().unwrap();
-    let file = UsedFile::new(&Folders::inside(around.path(), Build::Release));
+    let file = UsedFile::components(&Folders::inside(around.path(), Build::Release));
     assert_eq!(file.read().unwrap(), Vec::<String>::new());
     for name in ["a", "b", "a"] {
         file.add(name).unwrap();

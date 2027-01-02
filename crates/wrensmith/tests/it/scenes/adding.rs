@@ -21,7 +21,7 @@ fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContex
     choose("herd.bsn", window, cx);
     wait_for("the picture", cx, draws("herd.bsn"));
     open_add(window, cx);
-    wait_words("Spotlight", cx);
+    wait_words("Cylinder", cx);
     for key in ["c", "u", "b", "enter"] {
         press(window, key, cx);
     }
@@ -70,6 +70,34 @@ fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAp
         wait_without("Not saved yet", cx);
         assert_eq!(text(), HUT);
     }
+}
+
+/// The second time, the same thing is the first one.
+#[gpui_kit::test]
+fn a_picture_is_added_with_the_keys_and_stands_first_the_next_time(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    open_add(window, cx);
+    press(window, "right", cx);
+    press(window, "enter", cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    let kept = desk.folders().unwrap().data().join("things.toml");
+    wait_so("the used thing", cx, |_| kept.is_file());
+    open_add(window, cx);
+    wait_words("Used lately", cx);
+    press(window, "enter", cx);
+    open_add(window, cx);
+    for key in ["e", "m", "p", "t", "y", "enter"] {
+        press(window, key, cx);
+    }
+    wait_so("all three in the file", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(folder.join("assets/herd.bsn")).unwrap();
+        text.matches("#Ball").count() == 2 && text.contains("#Empty")
+    });
 }
 
 /// The view takes its time, and the person presses again meanwhile.

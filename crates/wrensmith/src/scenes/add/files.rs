@@ -158,6 +158,20 @@ impl File {
         })
     }
 
+    /// Returns a file that somebody added before, when it is still there and can come into this scene.
+    pub(super) fn there(path: &str, scene: &PathInProject, game: &ProjectRoot) -> Option<Self> {
+        let whole = game.resolve(Path::new(scenes::ASSETS).join(path)).ok()?;
+        let whole = PathInProject::new(&whole).ok()?;
+        let is_scene = Path::new(path).extension().is_some_and(|it| it == "bsn");
+        let kind = if is_scene { Kind::Scene } else { Kind::Model };
+        let file = (whole != *scene).then(|| Self::new(&whole, kind))??;
+        file.is_in(game).then_some(file)
+    }
+
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
     /// Whether it is still on the disk.
     fn is_in(&self, game: &ProjectRoot) -> bool {
         let file = game.resolve(Path::new(scenes::ASSETS).join(&self.path));
@@ -182,6 +196,13 @@ impl File {
         Foreign::<String>::from(self.path.as_str())
             .to_string()
             .into()
+    }
+
+    /// Returns the name of the file without its folder and its ending, for a place with little room.
+    pub(super) fn short_label(&self) -> SharedString {
+        let stem = Path::new(&self.path).file_stem().unwrap_or_default();
+        let stem = Foreign::<String>::from(&*stem.to_string_lossy());
+        stem.to_string().into()
     }
 
     pub(super) const fn icon(&self) -> IconName {

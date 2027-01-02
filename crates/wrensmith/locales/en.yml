@@ -1533,8 +1533,19 @@ add:
   shapes: "Shapes"
   lights: "Lights"
   cameras: "Cameras"
+  # What this person added last, as the first group.
+  lately: "Used lately"
   # The models and scenes in the folder of the game.
   from_project: "From this project"
+  # It stands in the place of the pictures of that group.
+  none_in_project: "Models and other scenes in the folder assets show up here."
+  # The heading in the list for what needs no group.
+  others: "Something else"
+  # A thing with a place and nothing else.
+  empty_thing: "Empty thing"
+  # Only a screen reader says these two. The second one is the button with the open group in a small window.
+  groups: "Groups"
+  group: "Group: %{name}"
   looks: "Wrensmith still looks for the files of this project."
   # Only a screen reader says this, after "Look again".
   complete: "Wrensmith found all files."
@@ -1555,9 +1566,11 @@ add:
   spotlight: "Spotlight"
   camera: "Camera"
   nothing: "Nothing here has this name."
-  only_with_depth: "Everything in this list is for a scene in 3D, and this one is in 2D."
+  only_with_depth: "Everything here is for a scene in 3D, and this one is in 2D."
   arrows: "Arrow keys choose"
   enter: "Enter adds it where you look"
+  type: "Type to search everything"
+  escape: "Escape goes back to the groups"
   failed:
     title: "Nothing was added"
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
