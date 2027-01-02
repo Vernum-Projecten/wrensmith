@@ -365,6 +365,36 @@ fn two_presses_open_one_window(cx: &mut TestAppContext) {
     wait_id("add-component", cx);
 }
 
+/// The 3D view draws something large and answers nothing. The window does not wait for it.
+#[gpui_kit::test]
+fn a_busy_view_holds_up_no_component(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["busy.bsn"]);
+    let file = folder.join("assets/busy.bsn");
+    write(&file, LAMP).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("busy.bsn", window, cx);
+    wait_for("the picture", cx, draws("busy.bsn"));
+    click("view", cx);
+    wait_so("a thing that is selected", cx, move |cx| {
+        cx.update_window(window, |_, window, cx| {
+            let action = cx.build_action("scene::AddComponent", None).unwrap();
+            window.is_action_available(action.as_ref(), cx)
+        })
+        .unwrap()
+    });
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    press(window, "enter", cx);
+    wait_words("busy.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    assert!(fs::read_to_string(&file).unwrap().contains("FogVolume"));
+}
+
 #[gpui_kit::test]
 fn a_thing_that_went_in_the_meantime_gets_nothing_and_the_app_says_it(cx: &mut TestAppContext) {
     let (_desk, _file, window) = select(cx);

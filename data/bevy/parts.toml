@@ -7,7 +7,7 @@
 #      with   beside another part that brings it along
 #      scene  in the settings of the scene
 #      play   while the game plays
-# says: what it does, in our own words. Without it, the app shows what Bevy says
+# says: what it does, in our own words. Each part with `add` that the 3D view can show has it
 # on: a key of `thing`, which it does nothing without. The app says so, and `prove` tries the part on such a thing.
 #     Without it, the part works on everything. Each key for a camera begins with that word, because the app asks then
 #     which camera gets the part
@@ -3035,6 +3035,7 @@ first = [
 
 [part."bevy_gizmos::retained::Gizmo"]
 name = "Drawn lines"
+says = "Shows lines that the code of a game drew once and kept, such as the way of an enemy."
 group = "tests"
 use = "add"
 first = [
@@ -3073,6 +3074,7 @@ first = [
 
 [part."bevy_gizmos::skinned_mesh_bounds::ShowSkinnedMeshBoundsGizmo"]
 name = "Show the box of a skin"
+says = "Draws the box around a shape with bones, as the bones hold it now."
 group = "tests"
 use = "add"
 on = "shape with bones"

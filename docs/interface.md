@@ -920,15 +920,15 @@ These rules hold for every component:
   button adds a camera there.
 - **Not now:** what the thing has already stays in the list with a mark. So does what neither the 3D view nor our list can write yet,
   and what needs a value first that the app cannot give. Below the list stands why, and a screen reader says it
-  with the name. Without a 3D view nothing can be added, because only the view knows what it can read.
+  with the name. The window opens at once, also while the 3D view is busy: what the view can read stands in
+  `data/bevy/not-in-view.txt`, and a test of the engine keeps that list right.
 - **Not yet, for a whole group:** the menus of a game, sound and the states of a game come later. Their groups
   stand below the others, and one sentence above the list says what they wait for.
 - **More than one thing:** when several things are selected, all of them get the component in one step of undo, and
   the title says how many they are. Those that have it already stay as they are. When only some can take it, such as
   the cameras among them, the app says so before it comes.
 - **Used lately:** the last eight components that the person added, in any project, are the first group.
-- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`. Without them,
-  the first words of Bevy stand there.
+- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`.
 - **Needs another computer:** a part such as light with rays says before you add it that not every computer can
   show it, and what it needs. You can add it all the same, for players with another computer. For some
   parts Bevy ends the whole game on a computer without it, and the text says so.

@@ -8,6 +8,7 @@
 | File | Holds | Written by |
 | --- | --- | --- |
 | `parts.toml` | The plain name, group and first values of every part that a person sees, on which thing it works, and the list of what Bevy keeps for itself | A person |
+| `not-in-view.txt` | The parts of `parts.toml` that the 3D view is built without. The window "Add component" goes by it | A person, from what the test of the engine prints |
 | `features.toml` | The features of Bevy that our tool is not built with, each with a reason. A game may use each of them | A person |
 | `<version>.json` | Every public component, resource and asset of that version, with values and start values. `unlisted` holds what we read from the source | `save` |
 | `moves/<version>.toml` | How a project comes along to that version | A person |

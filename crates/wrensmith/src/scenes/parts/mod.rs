@@ -17,7 +17,7 @@ mod missing;
 mod question;
 pub(super) mod sky;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui_kit::component::WindowExt;
@@ -28,8 +28,8 @@ use gpui_kit::{
 };
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
-    DescribeTypes, EditScene, PathInProject, ReadTree, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, ThingInfo, ThingNumber, TypeInfo,
+    EditScene, PathInProject, ReadTree, SceneAuthor, SceneCommand, SceneEdit, SceneText, ThingInfo,
+    ThingNumber,
 };
 use wrensmith_project::Foreign;
 use wrensmith_project::used::UsedFile;
@@ -111,8 +111,6 @@ struct Target {
     project: Entity<Project>,
     scene: PathInProject,
     chosen: Rc<Chosen>,
-    /// What the engine knows of the parts, or nothing when it does not run.
-    known: Option<BTreeMap<String, TypeInfo>>,
 }
 
 /// What a person chose.
@@ -168,29 +166,22 @@ impl Target {
             project,
             scene,
             chosen: Rc::default(),
-            known: None,
         }
     }
+}
 
-    /// Whether Bevy in the 3D view can read a part, or nothing while there is no 3D view.
-    fn can_read(&self, kind: &str) -> Option<bool> {
-        let known = self.known.as_ref()?;
-        Some(known.contains_key(kind))
-    }
+/// Whether a part that can come shows in the game alone, because the 3D view is built without it.
+fn is_only_in_game(kind: &str, part: &PartName) -> bool {
+    part.needs_more() && !bevy_names::is_in_view(kind)
+}
 
-    /// Whether a part that can come shows in the game alone, because the 3D view is built without it.
-    fn is_only_in_game(&self, kind: &str, part: &PartName) -> bool {
-        part.needs_more() && self.can_read(kind) == Some(false)
-    }
-
-    /// Whether a person can add a part with this window.
-    fn can_add(&self, kind: &str) -> bool {
-        let part = bevy_names::to_add().find(|(other, _)| *other == kind);
-        let is_read = |part: &PartName| self.can_read(kind) == Some(true) || part.needs_more();
-        part.is_some_and(|(_, part)| {
-            !part.is_not_built() && part.to_choose().is_empty() && is_read(part)
-        })
-    }
+/// Whether a person can add a part with this window.
+fn can_add(kind: &str) -> bool {
+    let part = bevy_names::to_add().find(|(other, _)| *other == kind);
+    let is_read = |part: &PartName| bevy_names::is_in_view(kind) || part.needs_more();
+    part.is_some_and(|(_, part)| {
+        !part.is_not_built() && part.to_choose().is_empty() && is_read(part)
+    })
 }
 
 fn shown(name: Option<&SceneText>) -> Option<SharedString> {
@@ -198,7 +189,8 @@ fn shown(name: Option<&SceneText>) -> Option<SharedString> {
     Some(name.to_string().into())
 }
 
-/// Asks what the things have and what the engine can read, and shows the window.
+/// Asks the desk what the things have, and shows the window. The 3D view can be busy for long, so nothing here waits
+/// for it.
 fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     let Some((scene, chosen)) = selected(project, cx) else {
         return;
@@ -214,8 +206,6 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     let tree = engine.scenes().read(cx).ask(ReadTree {
         scene: scene.clone(),
     });
-    let types = bevy_names::to_add().map(|(kind, _)| kind.into()).collect();
-    let known = engine.ask_about(&scene, DescribeTypes { types });
     let lately = used(cx);
     let project = project.clone();
     window
@@ -225,21 +215,11 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 None => Vec::new(),
             };
             let chosen = Chosen::new(tree, &chosen.into_iter().collect());
-            let known = match known {
-                Some(known) => known.await.ok(),
-                None => None,
-            };
             let lately = lately.await;
             let target = Target {
                 project,
                 scene,
                 chosen: Rc::new(chosen),
-                known: known.map(|known| {
-                    let types = known.types.into_iter();
-                    types
-                        .map(|one| (one.name.as_str().to_owned(), one))
-                        .collect()
-                }),
             };
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {

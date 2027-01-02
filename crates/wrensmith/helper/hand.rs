@@ -45,6 +45,8 @@ pub(crate) struct Hand {
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
     numb: Vec<Reply<ReadSelection>>,
+    /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
+    busy: Vec<Reply<DescribeTypes>>,
     /// Whether somebody asked for values in a scene with "renewed" in its name.
     is_read: bool,
 }
@@ -169,6 +171,11 @@ impl Hand {
             }
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
                 self.give_values(question, reply, link)?;
+            }
+            FromApp::Asked(Asked::DescribeTypes(_, reply))
+                if (self.scene.as_ref()).is_some_and(|it| it.as_str().contains("busy")) =>
+            {
+                self.busy.push(reply);
             }
             FromApp::Asked(Asked::DescribeTypes(question, reply)) => {
                 reply.give(describe(question));

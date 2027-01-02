@@ -18,7 +18,6 @@ use gpui_kit::{
     Overflow, ParentElement, Point, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, rems,
 };
-use wrensmith_project::Foreign;
 
 use super::{Target, choose};
 use crate::bevy_names::{self, PartName};
@@ -53,7 +52,6 @@ struct Entry {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum WhyNot {
     IsThere,
-    NoView,
     NotRead,
     /// A game with it does not build yet.
     NotBuilt,
@@ -113,13 +111,13 @@ impl Entry {
         } else if part.is_not_built() {
             Some(WhyNot::NotBuilt)
         } else {
-            match target.can_read(kind) {
-                None => Some(WhyNot::NoView),
-                // Our list says enough about it to write it, and the game has it.
-                Some(false) if !part.needs_more() || later(&part.group).is_some() => {
-                    Some(WhyNot::NotRead)
-                }
-                Some(_) => (!part.to_choose().is_empty()).then_some(WhyNot::NeedsValue),
+            // Our list says enough about what a game has after it gets more of Bevy.
+            let is_known =
+                bevy_names::is_in_view(kind) || (part.needs_more() && later(&part.group).is_none());
+            if is_known {
+                (!part.to_choose().is_empty()).then_some(WhyNot::NeedsValue)
+            } else {
+                Some(WhyNot::NotRead)
             }
         };
         let name = format!("{} {} {of_bevy}", part.name, split(of_bevy));
@@ -138,7 +136,6 @@ impl Entry {
                 Text::new("add_component.are_there").into()
             }
             WhyNot::IsThere => Text::new("add_component.is_there").into(),
-            WhyNot::NoView => Text::new("add_component.no_view").into(),
             WhyNot::NotRead => later(&self.part.group)
                 .unwrap_or(Text::new("add_component.not_read"))
                 .into(),
@@ -200,20 +197,6 @@ fn icon(group: &str) -> IconName {
         "tests" => IconName::Search,
         _ => IconName::Settings,
     }
-}
-
-/// Returns the first paragraph of what Bevy says, without the marks of its text.
-fn first_words(help: &str) -> String {
-    let first = help.trim().split("\n\n").next().unwrap_or_default();
-    let mut words = String::new();
-    let mut rest = first;
-    while let Some((text, link)) = rest.split_once("](") {
-        words.push_str(text);
-        rest = link.split_once(')').map_or("", |(_, rest)| rest);
-    }
-    words.push_str(rest);
-    words.retain(|sign| !matches!(sign, '`' | '[' | ']'));
-    words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl PartList {
@@ -429,12 +412,7 @@ impl PartList {
             return about.into_any_element();
         };
         let part = entry.part;
-        let known = self.target.known.as_ref();
-        let help = known.and_then(|known| known.get(entry.kind)?.help.as_ref());
-        let help = part.says.clone().or_else(|| {
-            let help = Foreign::<String>::from(first_words(help?.as_str()));
-            Some(help.to_string())
-        });
+        let help = part.says.clone();
         let brings = bevy_names::brings(entry.kind).join(", ");
         let mut needs = Vec::new();
         let missing = self.target.chosen.missing(entry.kind, part);
@@ -442,7 +420,7 @@ impl PartList {
         if part.is_for_camera() && self.target.chosen.has_no_camera(entry.kind) {
             needs.push(Text::new("add_component.for_camera"));
         }
-        if entry.why_not.is_none() && self.target.is_only_in_game(entry.kind, part) {
+        if entry.why_not.is_none() && super::is_only_in_game(entry.kind, part) {
             needs.push(Text::new("add_component.only_in_game"));
         }
         if !part.needs.is_empty() || !part.code.is_empty() {
@@ -635,7 +613,7 @@ fn update(
 
 #[cfg(test)]
 mod tests {
-    use super::{first_words, split};
+    use super::split;
 
     #[test]
     fn a_name_of_bevy_is_found_by_its_words() {
@@ -644,12 +622,5 @@ mod tests {
             "Screen Space Reflections"
         );
         assert_eq!(split("Camera3d").trim(), "Camera3d");
-    }
-
-    #[test]
-    fn the_words_of_bevy_lose_their_marks() {
-        let help = "A [`Lamp`](crate::Lamp) that\nshines. See [`Sun`].\n\nMore of it.";
-        assert_eq!(first_words(help), "A Lamp that shines. See Sun.");
-        assert_eq!(first_words(""), "");
     }
 }
