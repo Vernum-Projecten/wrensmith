@@ -165,6 +165,8 @@ fn the_view_shows_the_sky_of_the_scene() -> Outcome {
         { size: glam::UVec2 { x: 256, y: 128 } }";
     let app = App::with(&format!("{sky} -- {sun} -- {camera}"))?;
     let drawing = app.draws()?;
+    // A scene that comes into the view places the camera, so it has to be there before this moves it.
+    app.wait_for_view()?;
     // Above the horizon, and away from the grid.
     let at = (320, 60);
     let place = |y, z| Position::new(0.0, y, z).ok_or("a place");
@@ -196,5 +198,6 @@ fn the_view_shows_the_sky_of_the_scene() -> Outcome {
         field: "rotation".into(),
         value: "glam::Quat { x: 0.70710677, w: 0.70710677 }".into(),
     })?;
-    drawing.wait_for(at, "the night", |colour| colour.iter().all(|one| *one < 40))
+    // The day is blue, and so is the grey of a view without a sky. What is left at night is darker and brown.
+    drawing.wait_for(at, "the night", |[red, _, blue]| blue < red && red < 60)
 }
