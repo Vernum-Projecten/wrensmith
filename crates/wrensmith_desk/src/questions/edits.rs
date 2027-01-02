@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::task::{Poll, Waker};
 
 use tracing::warn;
+use wrensmith_bsn::LIST;
 use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
@@ -21,6 +22,7 @@ use wrensmith_scene::{
 use super::moving::view_is_busy;
 use super::words;
 use crate::ask::Reply;
+use crate::project::ReadsLists;
 use crate::room::Room;
 use crate::view::Values;
 
@@ -36,6 +38,8 @@ pub(super) struct Editing {
     scene: PathInProject,
     command: Command,
     found: FoundValues,
+    /// The first edit for which the engine wrote a list of values.
+    found_list: Option<usize>,
     reply: Reply<SceneEdited>,
 }
 
@@ -53,18 +57,31 @@ impl Editing {
             scene,
             command,
             found: FoundValues::default(),
+            found_list: None,
             reply,
         }
     }
 
     /// Carries out the command. Returns it when it needs values that only the engine knows.
     pub(super) fn run(self, room: &mut Room) -> Option<Asking> {
+        let opened = room.scenes.get(&self.scene);
+        let first_list = opened.and_then(|opened| first_list(&opened.scene, &self));
+        let note = match (room.reads_lists(), first_list) {
+            (ReadsLists::Yes, _) | (_, None) => None,
+            (ReadsLists::No, Some((edit, FirstList::Written))) => {
+                self.reply.refuse(list_needs_library(edit));
+                return None;
+            }
+            (ReadsLists::No, Some(_)) => Some(ReasonCode::ListNeedsLibrary),
+            (ReadsLists::Unknown, Some(_)) => Some(ReasonCode::ListMayNeedLibrary),
+        };
         let outcome = room.edit(&self.scene, |opened| {
             let done = opened.scene.run_knowing(&self.command, &self.found)?;
             let mut edited = answer(&opened.scene, &done);
             edited
                 .notes
                 .extend(what_is_misplaced(&opened.scene, &self.command, &done));
+            edited.notes.extend(note.map(Reason::new));
             Ok::<_, CommandError>((edited, done))
         });
         let error = match outcome {
@@ -130,7 +147,14 @@ impl Asking {
                 // A value without an answer is not known, so each round knows more.
                 let mut wholes = whole_texts(completed);
                 for missing in self.missing {
-                    editing.found.add(missing, wholes.next().flatten());
+                    let whole = wholes.next().flatten();
+                    if editing.found_list.is_none()
+                        && whole.as_ref().is_some_and(|it| it.contains(LIST))
+                    {
+                        // A part can be spelled in another way than its key. A wrong number is better than no refusal.
+                        editing.found_list = edit_about(&editing.command, &missing).or(Some(0));
+                    }
+                    editing.found.add(missing, whole);
                 }
                 editing.run(room)
             }
@@ -146,6 +170,17 @@ impl Asking {
             }
         }
     }
+}
+
+/// Returns the edit that needs a value.
+fn edit_about(command: &Command, missing: &MissingValue) -> Option<usize> {
+    command.edits.iter().position(|edit| match edit {
+        Edit::SetValue { part, field, .. } | Edit::ChangeList { part, field, .. } => {
+            // The type of a part that is a choice stands at the start of its key.
+            *field == missing.field && missing.part.starts_with(part)
+        }
+        _ => false,
+    })
 }
 
 fn whole_texts(completed: CompletedValues) -> impl Iterator<Item = Option<String>> {
@@ -164,7 +199,44 @@ fn to_message(missing: &MissingValue) -> ValueInside {
             .collect(),
         field: missing.field.to_string().into(),
         outer: words::count(missing.outer),
-        value: missing.value.as_str().into(),
+        value: missing.value.as_deref().map(Into::into),
+    }
+}
+
+/// How a command brings a list of values into a scene that has none yet.
+#[derive(Clone, Copy, Debug)]
+enum FirstList {
+    /// It writes one.
+    Written,
+    /// It was in something that was copied, and nothing of that may be lost.
+    Copied,
+}
+
+/// Returns the edit that brings it.
+fn first_list(scene: &OpenScene, editing: &Editing) -> Option<(usize, FirstList)> {
+    let has_one = |text: &str| text.split_whitespace().collect::<String>().contains(LIST);
+    let mut edits = editing.command.edits.iter().enumerate();
+    let found = edits.find_map(|(at, edit)| match edit {
+        Edit::SetValue { value: text, .. }
+        | Edit::Add { things: text, .. }
+        | Edit::AddPart { part: text, .. }
+        | Edit::ReplacePart { new: text, .. } => has_one(text).then_some((at, FirstList::Written)),
+        Edit::Paste { things, .. } => has_one(things).then_some((at, FirstList::Copied)),
+        _ => None,
+    });
+    let found = found.or_else(|| editing.found_list.map(|at| (at, FirstList::Written)));
+    found.filter(|_| !has_one(&scene.document().write()))
+}
+
+fn list_needs_library(edit: usize) -> Refusal {
+    let problem = "The Wrensmith library of this game is too old for a list of values, so nothing \
+                   was written. The person can take the newer one in the menu Game.";
+    let trouble = Trouble::new(ReasonCode::ListNeedsLibrary, problem);
+    Refusal::EditRefused {
+        edit: words::count(edit),
+        problem: Text::shortened(&trouble.text),
+        line: None,
+        reason: Some(trouble.into_reason()),
     }
 }
 

@@ -105,6 +105,14 @@ const SCENE: &[&str] = &[
     "Move out of the thing around it",
     "Hide or show",
     "Lock or unlock",
+    "Left",
+    "Centre",
+    "Right",
+    "Top",
+    "Middle",
+    "Bottom",
+    "Even gaps",
+    "Same turn",
     "Put on the ground",
     "Put this camera where I look",
     "Put this light where I look",
@@ -130,6 +138,9 @@ const VIEW: &[&str] = &[
     "Cameras",
     "Empty things",
     "Sky",
+    "What the camera sees",
+    "Look through this camera",
+    "Back to my view",
     "Fly at 0.5 m/s",
     "Fly at 1 m/s",
     "Fly at 2 m/s",
@@ -256,10 +267,25 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn a_menu_inside_a_menu_keeps_the_lines_between_its_groups() {
+    let menus = menus(OperatingSystem::Linux).native().into_iter();
+    let items = menus.flat_map(|menu| menu.items);
+    let inside = items.filter_map(|item| match item {
+        MenuItem::Submenu(menu) if menu.name == "Line up" => Some(menu),
+        _ => None,
+    });
+    let inside = texts(inside.collect()).pop().unwrap().1;
+    assert_eq!(
+        inside.join("|"),
+        "Left|Centre|Right|-|Top|Middle|Bottom|-|Even gaps|Same turn"
+    );
+}
+
+#[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|Put this camera where I look|Put this light where I look";
-    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|Put this camera where I look|Put this light where I look|-|Settings…";
-    let view = "Find a command…|-|Side of the view|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|Sky|-|Speed of the camera|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Line up|Put on the ground|Put this camera where I look|Put this light where I look";
+    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Line up|Put on the ground|Put this camera where I look|Put this light where I look|-|Settings…";
+    let view = "Find a command…|-|Side of the view|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|Sky|What the camera sees|-|Look through this camera|Back to my view|-|Speed of the camera|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.
@@ -760,7 +786,10 @@ mod bar {
             let depth = before.iter().map(|row| row.depth).max().unwrap();
             let rows = shown(window, cx).into_iter();
             let rows: Vec<_> = rows.filter(|row| row.depth > depth).collect();
-            assert_eq!(rows.len(), inside.items.len(), "{}", inside.name);
+            // The lines between groups are no rows.
+            let items = inside.items.iter();
+            let items = items.filter(|item| !matches!(item, OwnedMenuItem::Separator));
+            assert_eq!(rows.len(), items.count(), "{}", inside.name);
             let enabled = rows.iter().filter(|row| !row.is_grey).count();
             let first = chosen(window, cx).unwrap();
             // All of it is grey, such as the steps of the handles without a scene. Then the keys choose nothing in it.

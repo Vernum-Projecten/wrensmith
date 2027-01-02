@@ -22,7 +22,7 @@ use async_channel::{Receiver, Sender};
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, SharedString, Task};
 use wrensmith_desk::{
     Ask, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project, ProjectNews,
-    SceneCopy, Unsaved, UnsavedScene, kept_scenes,
+    ReadsLists, SceneCopy, Unsaved, UnsavedScene, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -142,6 +142,7 @@ pub(crate) struct OpenScenes {
     wanted: Option<PathInProject>,
     /// Those who want the project itself as soon as it is open.
     waits: Vec<Sender<Project>>,
+    reads_lists: ReadsLists,
 }
 
 /// A change that waits for its file.
@@ -444,6 +445,7 @@ impl OpenScenes {
         let Some(held) = &mut self.held else {
             return;
         };
+        project.game_reads_lists(self.reads_lists);
         for waits in self.waits.drain(..) {
             drop(waits.try_send(project.clone()));
         }
@@ -573,6 +575,14 @@ impl OpenScenes {
         }
     }
 
+    /// Keeps whether the game reads the lists of values in a scene.
+    pub(crate) fn game_reads_lists(&mut self, now: ReadsLists) {
+        self.reads_lists = now;
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.game_reads_lists(now);
+        }
+    }
+
     /// Gives the scene in front to an engine, or to none.
     pub(crate) fn draw_with(&self, engine: Option<Arc<Link>>) {
         let project = self.held.as_ref().and_then(|held| held.project.as_ref());
@@ -657,8 +667,17 @@ impl OpenScenes {
         if matches!(self.saving.get(scene), Some(Saving::IsOnItsWay { .. })) {
             return;
         }
+        drop(self.save_newest(scene, cx));
+    }
+
+    /// Does the same also while an older save is on its way, which can have been too early for the last edit.
+    pub(crate) fn save_newest(
+        &mut self,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) -> Receiver<Result<(), Rc<NotSaved>>> {
         let saved = self.save(scene, cx);
-        self.follow_the_save(scene, saved, cx);
+        self.follow_the_save(scene, saved, cx)
     }
 
     fn follow_the_save(
@@ -666,14 +685,16 @@ impl OpenScenes {
         scene: &PathInProject,
         saved: Task<Result<SceneState, NotSaved>>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Receiver<Result<(), Rc<NotSaved>>> {
         let number = self.new_gesture();
         let (tells, answer) = async_channel::bounded(1);
+        let (tells_too, for_the_caller) = async_channel::bounded(1);
         let path = scene.clone();
         cx.spawn(async move |this, cx| {
             let saved = saved.await.map(|state| state.revision).map_err(Rc::new);
             // Fails when nobody wants to know it.
             drop(tells.try_send(saved.clone().map(|_revision| ())));
+            drop(tells_too.try_send(saved.clone().map(|_revision| ())));
             // Fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
                 let now = this.saving.get(&path);
@@ -692,6 +713,7 @@ impl OpenScenes {
         let scene = scene.clone();
         cx.emit(Saves { scene, answer });
         cx.notify();
+        for_the_caller
     }
 
     /// Writes a scene over what another program made of its file.

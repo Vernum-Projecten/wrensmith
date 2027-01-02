@@ -94,7 +94,8 @@ impl Menus {
         }
     }
 
-    /// Adds an item to a menu inside a menu. Those of one name stand together, in one group.
+    /// Adds an item to a menu inside a menu. Those of one name stand together, and their
+    /// groups have a line in between.
     pub(crate) fn item_in(
         &mut self,
         under: Text,
@@ -284,7 +285,8 @@ impl Menus {
                     items.extend(inside.take().map(submenu));
                 }
                 if last_group.is_some_and(|last| last != group) {
-                    items.push(MenuItem::separator());
+                    let inside = inside.as_mut().map(|(_, inside)| inside);
+                    inside.unwrap_or(&mut items).push(MenuItem::separator());
                 }
                 last_group = Some(group);
                 match item.under {

@@ -35,7 +35,8 @@ use bevy::world_serialization::{WorldAsset, WorldAssetRoot, WorldSerializationPl
 use proptest::prelude::*;
 use wrensmith_link::message::PathInProject;
 use wrensmith_scene::{
-    Author, Command, Done, Edit, FoundValues, Holder, OpenScene, Place, StepId, ThingId, Types as _,
+    Author, Command, Done, Edit, FoundValues, Holder, OpenScene, Place, RowChange, StepId, ThingId,
+    Types as _,
 };
 
 use super::{ShownScene, show, take};

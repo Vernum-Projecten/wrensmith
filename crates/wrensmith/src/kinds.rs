@@ -43,6 +43,8 @@ pub(crate) enum Kind {
     Assets,
     // Things in a scene.
     Empty,
+    /// One with components that no other kind here stands for, such as a fog.
+    Thing,
     OfTheGame,
     Sun,
     Lamp,
@@ -103,17 +105,17 @@ impl Kind {
     /// Tells it from a type of Bevy, by its name without the modules. Only those that say what the whole thing is.
     pub(crate) fn of_a_type(name: &str) -> Option<Self> {
         match name {
-            "Camera" | "Camera2d" | "Camera3d" => Some(Kind::Camera),
-            "DirectionalLight" => Some(Kind::Sun),
-            "PointLight" => Some(Kind::Lamp),
-            "SpotLight" => Some(Kind::Spotlight),
-            "RectLight" => Some(Kind::AreaLight),
-            "Atmosphere" => Some(Kind::Sky),
-            "AudioPlayer" => Some(Kind::Sound),
-            "Sprite" | "ImageNode" => Some(Kind::Picture),
-            "Text" | "Text2d" => Some(Kind::Text),
-            "Node" => Some(Kind::Interface),
-            "WorldAssetRoot" => Some(Kind::Model),
+            "Camera" | "Camera2d" | "Camera3d" => Some(Self::Camera),
+            "DirectionalLight" => Some(Self::Sun),
+            "PointLight" => Some(Self::Lamp),
+            "SpotLight" => Some(Self::Spotlight),
+            "RectLight" => Some(Self::AreaLight),
+            "Atmosphere" => Some(Self::Sky),
+            "AudioPlayer" => Some(Self::Sound),
+            "Sprite" | "ImageNode" => Some(Self::Picture),
+            "Text" | "Text2d" => Some(Self::Text),
+            "Node" => Some(Self::Interface),
+            "WorldAssetRoot" => Some(Self::Model),
             _ => None,
         }
     }
@@ -205,6 +207,7 @@ impl IconNamed for Kind {
             Self::File => IconName::File,
             Self::Folder => IconName::Folder,
             Self::Empty => IconName::SquareDashed,
+            Self::Thing => IconName::Component,
             Self::OfTheGame => IconName::CodeXml,
             Self::Sun => IconName::Sun,
             Self::Lamp => IconName::Lightbulb,

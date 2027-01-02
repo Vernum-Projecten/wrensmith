@@ -55,6 +55,12 @@ pub enum CameraMove {
         /// How many times larger things get.
         factor: Amount,
     },
+    /// Through this camera of the scene, with its place and its lens. It goes along with every move after that, in the
+    /// picture only, and [`Event::CameraMoved`](crate::message::Event::CameraMoved) says each place where it comes to
+    /// rest. A locked one stays, and the view with it. Every other way to a place leaves the camera first.
+    Through(ThingNumber),
+    /// Back to where the view looked before that.
+    Back {},
 }
 
 /// Where a camera stands, and the place that it looks at.

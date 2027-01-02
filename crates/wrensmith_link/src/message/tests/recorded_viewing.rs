@@ -4,10 +4,10 @@
 //! The messages about the view and the selection, for `recorded.rs`.
 
 use super::super::{
-    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
-    HelperKind, HideAndLock, MoveCamera, NamedThing, Position, ReadSelection, ReadView, Refusal,
-    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, Text, ThingMove, ThingNumber,
-    ViewChange, ViewSide, ViewState, WhyUnseen,
+    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn, Event,
+    HandleSpace, HandleTool, HelperKind, HideAndLock, LineUp, MoveCamera, NamedThing, PixelSize,
+    Position, ReadSelection, ReadView, Refusal, Select, SelectHow, SelectWhat, Selection, Shading,
+    SnapSteps, Text, ThingAt, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -66,7 +66,19 @@ fn camera() -> Vec<Sample> {
         CameraMove::Zoom {
             factor: amount(2.0),
         },
+        CameraMove::Through(DOOR),
+        CameraMove::Back {},
     ];
+    let rests = Event::CameraMoved {
+        scene: path("scenes/island.bsn"),
+        camera: ThingAt {
+            thing: DOOR,
+            translation: Some([1.0, 2.0, 3.0]),
+            rotation: Some([0.0, 0.0, 0.0, 1.0]),
+            scale: None,
+        },
+        without_transform: vec![WALL],
+    };
     moves.extend(sides.map(CameraMove::Side));
     vec![
         question(MoveCamera {
@@ -74,6 +86,7 @@ fn camera() -> Vec<Sample> {
             number: 7,
         }),
         sample("camera_moves", Kind::Question, &moves),
+        sample("camera_moved", Kind::Event, &rests),
     ]
 }
 
@@ -158,8 +171,17 @@ fn selection() -> Vec<Sample> {
         thing: DOOR,
         name: None,
     };
+    let over = CameraInGame {
+        thing: WALL,
+        name: by.name.clone(),
+        is_on: false,
+        over: Some(by.clone()),
+        under: Some(by.clone()),
+        draws: DrawsIn::PartOfWindow,
+        part: PixelSize::new(960, 1080),
+    };
     let of_scene = Aims {
-        cameras: vec![WALL, DOOR],
+        cameras: vec![over, CameraInGame::new(DOOR)],
         lights: vec![ThingNumber(9)],
         first: Some(WALL),
         same_order: Some([by.clone(), other]),
@@ -210,6 +232,12 @@ fn handles() -> Vec<Sample> {
         ThingMove::Scale(position(1.0, 2.0, 1.0)),
         ThingMove::ToTheGround {},
         ThingMove::ToTheView {},
+        ThingMove::To {
+            translation: Some([1.0, 2.0, 3.0]),
+            rotation: None,
+            without_transform: vec![WALL],
+        },
+        ThingMove::LineUp(LineUp::EvenGaps),
     ];
     vec![sample("ways_to_move", Kind::Question, &ways.to_vec())]
 }

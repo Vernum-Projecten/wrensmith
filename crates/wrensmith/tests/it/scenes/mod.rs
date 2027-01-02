@@ -19,6 +19,7 @@ pub(crate) mod kept;
 mod left;
 mod long;
 mod manage;
+mod playing;
 mod refused;
 mod saving;
 mod small;

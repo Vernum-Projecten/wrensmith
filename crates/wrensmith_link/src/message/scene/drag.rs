@@ -156,6 +156,9 @@ pub struct FoundPlaces {
     /// these get one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub without_transform: Vec<ThingNumber>,
+    /// What has no `Transform` and keeps one of the things from moving, when all of them have to. Then nothing moves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without_place: Vec<ThingNumber>,
     /// Where the new thing stands in the one that it is in, when there is one.
     pub middle: Option<[f32; 3]>,
 }

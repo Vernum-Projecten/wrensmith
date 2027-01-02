@@ -20,6 +20,7 @@ use super::texts::{self, Number};
 pub(super) use crate::bevy_names::MATERIAL;
 use crate::bevy_names::{self as names, MESH, PartName};
 use crate::language::Text;
+use crate::pieces::Summary;
 pub(super) use coming::coming;
 
 mod rows;
@@ -51,7 +52,7 @@ pub(super) struct Part {
     /// The whole name of its type, or what the file has.
     pub(super) kind: String,
     pub(super) title: String,
-    pub(super) help: Option<String>,
+    pub(super) help: Option<Summary>,
     pub(super) is_in_file: bool,
     /// What a command calls it in the file. The material below its mesh has its own.
     pub(super) keys: Vec<SceneText>,
@@ -102,7 +103,7 @@ pub(super) struct Row {
     known: String,
     pub(super) label: String,
     pub(super) unit: Option<String>,
-    pub(super) help: Option<String>,
+    pub(super) help: Option<Summary>,
     /// How many others it stands in.
     pub(super) depth: usize,
     pub(super) field: Field,
@@ -283,7 +284,11 @@ pub(super) fn content(
     Content {
         name,
         parts,
-        misfits: values.misfits.iter().map(raw).collect(),
+        misfits: values
+            .misfits
+            .iter()
+            .map(|text| text.as_str().to_owned())
+            .collect(),
     }
 }
 
@@ -399,10 +404,6 @@ pub(super) fn wanted<'v>(values: &'v ThingValues, types: &Types) -> Vec<&'v Scen
         .collect()
 }
 
-fn raw(text: &SceneText) -> String {
-    text.as_str().to_owned()
-}
-
 fn without_values(kind: &str) -> Part {
     let name = names::part(kind);
     Part {
@@ -501,8 +502,9 @@ fn part(now: &PartNow, thing: &ThingContent, types: &Types) -> Part {
     Part {
         // Our own words come before those of Bevy.
         help: name
-            .and_then(|name| name.says.clone())
-            .or_else(|| info.and_then(|info| info.help.as_ref().map(raw))),
+            .and_then(|name| name.says.as_deref())
+            .or_else(|| info?.help.as_ref().map(SceneText::as_str))
+            .and_then(Summary::of),
         is_in_file: written.is_some(),
         note: is_empty.then_some(Note::NoValues),
         rows: first,
@@ -545,7 +547,7 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
         } else {
             if let Some((ours, says)) = name.seldom(&row.known) {
                 ours.clone_into(&mut row.label);
-                row.help = Some(says.to_owned());
+                row.help = Summary::of(says);
                 has_seldom = true;
             }
             more.push(row);

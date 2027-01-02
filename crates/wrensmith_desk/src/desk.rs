@@ -17,7 +17,7 @@ use crate::bell::Bell;
 use crate::closing::{Closing, Writes};
 use crate::copy::SceneCopy;
 use crate::drag::END;
-use crate::project::{Asker, Opening, ProjectNumber, Unsaved, UnsavedScene};
+use crate::project::{Asker, Opening, ProjectNumber, ReadsLists, Unsaved, UnsavedScene};
 use crate::questions::{Order, Wish};
 use crate::room::Room;
 
@@ -82,6 +82,7 @@ impl std::fmt::Debug for Look {
 pub(crate) enum Message {
     Order(Order),
     Engine(ProjectNumber, Option<Arc<Engine>>),
+    ReadsLists(ProjectNumber, ReadsLists),
     DragBegins {
         project: ProjectNumber,
         press: InputNumber,
@@ -255,6 +256,7 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
             match next {
                 Ok(Message::Order(order)) => room.add_question(order),
                 Ok(Message::Engine(project, engine)) => room.draw_with(project, engine),
+                Ok(Message::ReadsLists(project, now)) => room.game_reads_lists(project, now),
                 Ok(Message::DragBegins {
                     project,
                     press,

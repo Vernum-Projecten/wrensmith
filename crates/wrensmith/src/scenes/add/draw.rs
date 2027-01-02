@@ -29,7 +29,9 @@ use super::things::Group;
 use super::{Chosen, about_files, nothing};
 use crate::language::Text;
 use crate::palette;
-use crate::pieces::{button, in_two_lines, spoken, tip, under_the_mouse, width_of};
+use crate::pieces::{
+    WithIcon, beside_words, button, in_two_lines, spoken, tip, under_the_mouse, width_of,
+};
 use crate::theme::{TextSizes, scaled};
 
 /// The keys of such a list in GPUI Kit: up, down, Enter and Escape.
@@ -280,14 +282,14 @@ impl Browser {
                 it.hover(|style| style.bg(under_the_mouse(cx)))
             })
             .edge_of_choice(is_chosen, cx)
-            .child(icon.small().flex_shrink_0())
+            .child(beside_words(icon))
             .child(div().flex_1().min_w_0().truncate().child(name))
     }
 
     fn small(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let name = SharedString::from(self.group.name());
         let opener = button("add-group", name.clone())
-            .icon(self.group.icon(cx))
+            .icon_first(self.group.icon(cx))
             .dropdown_caret(true)
             .track_focus(&self.on_groups)
             .accessibility_label(Text::new("add.group").with(&[("name", &name)]));
@@ -614,7 +616,7 @@ impl Browser {
                         .justify_center()
                         .child(match picture.clone() {
                             Some(picture) => img(picture).size_full().into_any_element(),
-                            None => sign.icon(cx).small().into_any_element(),
+                            None => beside_words(sign.icon(cx)).into_any_element(),
                         }),
                 )
                 .child(Label::new(name.clone()).highlights(typed.clone()).min_w_0())

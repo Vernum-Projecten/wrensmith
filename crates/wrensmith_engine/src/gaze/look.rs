@@ -15,7 +15,7 @@ use wrensmith_link::message::ViewSide;
 
 /// How far a camera without depth stands from what it looks at, and sees behind it. More makes the
 /// places of things less exact on a graphics card.
-const BACK: f32 = 2000.0;
+pub(super) const BACK: f32 = 2000.0;
 
 /// The height of a view that has no picture yet, in units of the interface.
 const USUAL_HEIGHT: f32 = 600.0;

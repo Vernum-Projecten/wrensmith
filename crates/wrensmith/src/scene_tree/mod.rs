@@ -21,7 +21,7 @@ use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
-use gpui_kit::component::{ActiveTheme, Icon, SelectionChange, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -32,11 +32,11 @@ use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 use crate::engine::{Aim, Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
-use crate::pieces::muted;
+use crate::pieces::{beside_words, muted};
 use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened, Sent};
-use crate::scenes::things::{self, Delete, DeleteFromMenu, Rename, RenameFromMenu, Wants};
+use crate::scenes::things::{self, Choice, Delete, DeleteFromMenu, Rename, RenameFromMenu, Wants};
 use crate::theme::TextSizes;
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
 use row::Drop;
@@ -331,6 +331,15 @@ impl SceneTree {
         engine.aim_of(scene, thing).filter(|_| is_alone)
     }
 
+    /// Returns how many things the menu of this row is about.
+    fn count_from(&self, thing: ThingNumber) -> usize {
+        if self.chosen.contains(&thing) {
+            self.chosen.len()
+        } else {
+            1
+        }
+    }
+
     /// Whether the game starts with this camera.
     fn is_first(&self, thing: ThingNumber) -> bool {
         self.first == Some(thing)
@@ -542,19 +551,30 @@ impl Render for SceneTree {
         })
         .context_menu({
             let this = this.clone();
-            move |_, entry, menu, _, cx| {
+            move |_, entry, menu, window, cx| {
                 let thing = rows::thing(&entry.item().id);
                 if !thing.is_some_and(|thing| this.read(cx).can_choose(thing)) {
                     return menu;
                 }
                 let menu = menu.action_context(this.read(cx).tree.focus_handle(cx));
                 let aim = thing.and_then(|thing| this.read(cx).aim_from(thing, cx));
-                things::on_a_thing(aim)
+                let count = thing.map_or(0, |thing| this.read(cx).count_from(thing));
+                things::on_a_thing(count, aim)
                     .into_iter()
                     .fold(menu, |menu, group| {
                         let choices = group.into_iter();
-                        choices.fold(menu.separator(), |menu, (name, action)| {
-                            menu.menu(name, action)
+                        choices.fold(menu.separator(), |menu, choice| match choice {
+                            Choice::Does(name, action) => menu.menu(name, action),
+                            Choice::Inside(name, groups) => {
+                                menu.submenu(name, window, cx, move |menu, _, _| {
+                                    groups.iter().fold(menu, |menu, group| {
+                                        group.iter().fold(menu.separator(), |menu, item| {
+                                            let action = item.action.boxed_clone();
+                                            menu.menu_with_disabled(item.name, action, item.is_off)
+                                        })
+                                    })
+                                })
+                            }
                         })
                     })
             }
@@ -595,7 +615,7 @@ impl Render for SceneTree {
                     Input::new(&self.search)
                         .id("find-thing")
                         .small()
-                        .prefix(Icon::new(IconName::Search).small())
+                        .prefix(beside_words(IconName::Search))
                         .cleanable(true)
                         .bg_field(cx)
                         .aria_label(Text::new("scene_tree.search")),

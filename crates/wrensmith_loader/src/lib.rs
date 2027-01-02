@@ -79,6 +79,7 @@ mod place;
 mod relation;
 mod reload;
 mod required;
+mod settings;
 mod size;
 #[cfg(test)]
 mod tests;
@@ -90,6 +91,7 @@ use bevy::asset::AssetApp as _;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 
 pub use loader::{BsnLoader, BsnLoaderError};
+pub use settings::SceneSettings;
 pub use size::TooLarge;
 
 /// Loads `.bsn` files as scenes of Bevy. Add it after `DefaultPlugins`.
@@ -100,6 +102,7 @@ impl Plugin for BsnPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<build::Unfinished>()
             .init_resource::<reload::Missing>()
+            .register_type::<SceneSettings>()
             .init_asset_loader::<BsnLoader>()
             .add_systems(
                 SpawnScene,

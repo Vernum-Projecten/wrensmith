@@ -14,8 +14,8 @@ use wrensmith_link::app::{Door, Engine, Expected, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
     Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FindPlacesIn, FollowDrag,
-    FoundPlaces, InputNumber, Loaded, PathInProject, Refusal, SelectWhat, Selection, ShowScene,
-    ThingAt, ThingMove, ThingNumber,
+    FoundPlaces, InputNumber, LineUp, Loaded, PathInProject, Refusal, SelectWhat, Selection,
+    ShowScene, ThingAt, ThingMove, ThingNumber,
 };
 use wrensmith_project::{Build, Folders};
 use wrensmith_scene::{Document, Handover, ThingId};
@@ -210,7 +210,14 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 let mut completed = CompletedValues::default();
                 let values = question.values.iter();
                 let values = values.map(|value| {
-                    let whole = format!("Vec3 {{ x: {}, y: 0.0, z: 0.0 }}", value.value.as_str());
+                    // Without a value it is about a list.
+                    if value.value.is_none() {
+                        return Some("wrensmith_loader::List(1, 2)".into());
+                    }
+                    let whole = format!(
+                        "Vec3 {{ x: {}, y: 0.0, z: 0.0 }}",
+                        value.value.as_ref().map_or("0.0", |it| it.as_str())
+                    );
                     (manner == Manner::Good).then(|| whole.into())
                 });
                 completed.values = values.collect();
@@ -254,6 +261,10 @@ fn places(question: &FindPlaces) -> FoundPlaces {
             scale: None,
         });
         found.places = places.collect();
+    }
+    // With even gaps, everything stands there already.
+    if question.by == ThingMove::LineUp(LineUp::Left) {
+        found.without_place.extend(question.things.last());
     }
     found
 }

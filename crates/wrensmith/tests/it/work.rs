@@ -94,6 +94,14 @@ fn to_the_front(window: AnyWindowHandle, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// Whether the button or the list shows that something runs.
+fn turns(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    let found = look(window, cx, |window| {
+        !window.find_all("work-turns").is_empty()
+    });
+    found.unwrap()
+}
+
 /// The list is the same in every window, so work can be stopped from each of them.
 #[gpui_kit::test]
 fn the_build_of_another_window_can_be_stopped(cx: &mut TestAppContext) {
@@ -101,6 +109,7 @@ fn the_build_of_another_window_can_be_stopped(cx: &mut TestAppContext) {
     start(&desk, cx);
     let (herd, first) = build_that_waits("herd", &desk, cx);
     wait_says(first, "Background work, 1 running", cx);
+    assert!(turns(first, cx));
     act(first, "wrensmith::ShowProjects", cx);
     let (flock, second) = build_that_waits("flock", &desk, cx);
     wait_says(second, "Background work, 2 running", cx);
@@ -122,10 +131,12 @@ fn the_build_of_another_window_can_be_stopped(cx: &mut TestAppContext) {
     fs::write(flock.join("go"), "").unwrap();
     wait_work("The game is built", cx);
     wait_says(second, "flock, in ", cx);
+    assert!(!turns(second, cx), "it ended well");
     assert!(!herd.join("go").exists());
 
     click("clear-work", cx);
     wait_says(second, "Nothing is running", cx);
+    assert!(!turns(first, cx) && !turns(second, cx), "nothing loads");
     press(second, "escape", cx);
     assert!(!says(second, cx).contains("Nothing is running"));
 
@@ -149,6 +160,7 @@ fn a_failure_waits_until_somebody_looks_and_leads_to_its_place(cx: &mut TestAppC
     to_the_front(window, cx);
     wait_work("The build failed", cx);
     wait_says(window, "Background work, 1 failed", cx);
+    assert!(!turns(window, cx), "it failed");
     // The page of the game says it, and a screen reader hears it only from there.
     assert_eq!(news(window, cx), "");
     turn_list(window, cx);
@@ -184,6 +196,7 @@ fn a_closed_window_leaves_its_build_in_the_list(cx: &mut TestAppContext) {
     let home = wait_id("home", cx);
     turn_list(home, cx);
     wait_says(home, "The build has stopped", cx);
+    assert!(!turns(home, cx));
     assert!(!says(home, cx).contains("You stopped the build"));
 }
 

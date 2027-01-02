@@ -4,7 +4,7 @@
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, Selectable, Side as Edge, Sizable, h_flex};
+use gpui_kit::component::{Selectable, Side as Edge, Sizable, h_flex};
 use gpui_kit::{
     Anchor, App, AppContext, Context, Empty, Entity, IntoElement, ParentElement, Render,
     SharedString, Styled, Subscription, Window, div,
@@ -14,7 +14,7 @@ use super::sides::{self, SideBar};
 use crate::kinds::Kind;
 use crate::language::Text;
 use crate::panels::{Side, Toggle};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithTip, beside_words};
 use crate::workspace::Workspace;
 
 /// The button that stands in for the bars at the sides in a window that is too small for them. Its menu has what they
@@ -74,7 +74,7 @@ impl Render for PlaceButton {
                     .child(
                         div()
                             .relative()
-                            .child(Icon::new(Kind::Scene).small())
+                            .child(beside_words(Kind::Scene))
                             .children(is_unsaved.then(|| sides::dot([-2., -5.], cx))),
                     )
                     .child(name),
@@ -100,7 +100,7 @@ fn fill(
 ) -> PopupMenu {
     let go = workspace.clone();
     let place = PopupMenuItem::new(place)
-        .icon(Kind::Scene)
+        .icon(beside_words(Kind::Scene))
         .checked(true)
         .on_click(move |_, window, cx| {
             go.update(cx, |it, cx| it.work_in_place(window, cx));
@@ -113,7 +113,7 @@ fn fill(
             panel: kind.name().into(),
         };
         let item = PopupMenuItem::new(kind.title())
-            .icon(kind.its_icon())
+            .icon(beside_words(kind.its_icon()))
             .checked(is_open);
         menu.item(item.action(Box::new(toggle)))
     })

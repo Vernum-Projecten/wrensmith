@@ -10,7 +10,7 @@ use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{DragPanel, PanelHandle, PanelId, TabGroupContext};
 use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
-use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, IconName, Selectable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement,
@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::Slots;
 use super::slot::Slot;
-use crate::pieces::Flat;
+use crate::pieces::{Flat, WithIcon, beside_words};
 use crate::theme::{self, TextSizes};
 
 /// The room before the first tab when a line says which one is open.
@@ -185,7 +185,7 @@ fn tab(
     let menu = slot.clone();
     let part = |id| div().id(id).test_support().flex_shrink_0();
     let icon = slot.read(cx).icon(cx);
-    let icon = icon.map(|icon| part("tab-icon").child(icon.small()));
+    let icon = icon.map(|icon| part("tab-icon").child(beside_words(icon)));
     let words = h_flex()
         .flex_row_dir(cx)
         .gap(theme::scaled(6., cx))
@@ -216,9 +216,10 @@ fn tab(
             })
             .suffix(
                 Button::new(("close-tab", index))
-                    .icon(IconName::Close)
+                    .only_icon_in_row(IconName::Close)
+                    // The tab has less room than a row.
+                    .size(rems(1.25))
                     .accessibility_label(words)
-                    .xsmall()
                     .flat(cx)
                     .me(rems(0.5), cx)
                     .tab_stop(false)

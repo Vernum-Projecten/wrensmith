@@ -17,6 +17,7 @@
 mod colour;
 mod colour_field;
 mod content;
+mod documentation;
 mod dragged;
 mod editing;
 mod fields;

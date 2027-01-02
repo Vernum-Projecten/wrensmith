@@ -6,16 +6,16 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListSteps, ListThings, MoveThings,
-    PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor,
-    SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove, ThingNumber,
-    ThingPlace, Undo, UngroupThings,
+    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListChange, ListSteps, ListThings,
+    MoveThings, PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal,
+    SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove,
+    ThingNumber, ThingPlace, Undo, UngroupThings,
 };
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, Outcome, Place, command, scene};
-use crate::DeskError;
 use crate::read::parse;
+use crate::{DeskError, ReadsLists};
 
 const TEXT: &str = "#House
 bevy_ecs::hierarchy::Children [
@@ -473,6 +473,46 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     Ok(())
 }
 
+/// A component can bring the `Transform` that the file does not name, and only the engine knows that.
+#[test]
+fn a_named_place_changes_nothing_else_in_the_file() -> Outcome {
+    let transform = "bevy_transform::components::transform::Transform";
+    let text = format!("#House\nbevy_ecs::hierarchy::Children [\n    #Eye\n    {transform}\n]\n");
+    for gets_one in [false, true] {
+        let place = Place::with(&text)?;
+        let app = place.start()?;
+        let all = app.ask(ReadTree { scene: scene() })?;
+        let [house, eye] = [0, 1].map(|at| all[at].info.thing);
+        // No engine runs, and somebody else is named too.
+        app.ask(MoveThings {
+            scene: scene(),
+            things: vec![eye],
+            by: ThingMove::To {
+                translation: Some([1.0, 2.0, 3.0]),
+                rotation: None,
+                without_transform: if gets_one {
+                    vec![house, eye]
+                } else {
+                    vec![eye]
+                },
+            },
+            space: HandleSpace::World,
+            author: SceneAuthor::Person,
+            gesture: None,
+        })?;
+        let at = "translation: glam::Vec3 { x: 1.0, y: 2.0, z: 3.0 }";
+        let moved = text.replace(transform, &format!("{transform} {{ {at} }}"));
+        if gets_one {
+            assert_eq!(app.text().matches(transform).count(), 2, "{}", app.text());
+        } else {
+            assert_eq!(app.text(), moved);
+        }
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), text);
+    }
+    Ok(())
+}
+
 /// Another scene can bring things that this file does not name.
 #[test]
 fn only_a_holder_with_other_things_says_that_they_can_move() -> Outcome {
@@ -709,6 +749,205 @@ fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
     assert_eq!(add(gate, LINES)?.notes, [], "the game knows what it brings");
     for thing in [home, door] {
         assert_eq!(add(thing, LINES)?.notes, [], "the house can have a shape");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_agent_changes_the_rows_of_a_list() -> Outcome {
+    let text = "#Cart village::Way(wrensmith_loader::List(1, 2, 3)) // mine\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let cart = list(&app, ThingHolder::Top)?[0].0;
+    let change = |field: &str, change| {
+        let edit = SceneEdit::ChangeList {
+            things: vec![cart],
+            part: "village::Way".into(),
+            field: field.into(),
+            change,
+        };
+        app.edit(edit)
+    };
+    let add = |at| ListChange::Add {
+        at,
+        value: "9".into(),
+    };
+    let remove = |at, row: &str| ListChange::Remove {
+        at,
+        row: row.into(),
+    };
+    for (wanted, rows) in [
+        (add(3), "1, 2, 3, 9"),
+        (add(1), "1, 9, 2, 3"),
+        (
+            ListChange::Move {
+                from: 0,
+                to: 2,
+                row: "1".into(),
+            },
+            "2, 3, 1",
+        ),
+        (remove(1, "2"), "1, 3"),
+    ] {
+        change("0", wanted)?;
+        assert_eq!(app.text(), text.replace("1, 2, 3", rows));
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), text);
+    }
+    for (field, wanted, code, row) in [
+        ("0", add(4), ReasonCode::RowChanged, "4"),
+        (
+            "0",
+            remove(u32::MAX, "1"),
+            ReasonCode::RowChanged,
+            "4294967295",
+        ),
+        // Somebody changed the list since the agent read it.
+        ("0", remove(1, "3"), ReasonCode::RowChanged, "1"),
+        ("0.1", add(0), ReasonCode::NoSuchValue, "0"),
+    ] {
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = change(field, wanted)
+        else {
+            return Err("it is refused".into());
+        };
+        let reason = reason.ok_or("a reason")?;
+        assert_eq!((reason.code, reason.values[0].as_str()), (code, row));
+        assert_eq!(app.text(), text);
+    }
+    // A thing that is named twice loses one row.
+    let twice = SceneEdit::ChangeList {
+        things: vec![cart, cart],
+        part: "village::Way".into(),
+        field: "0".into(),
+        change: remove(0, "1"),
+    };
+    app.edit(twice)?;
+    assert_eq!(app.text(), text.replace("1, 2, 3", "2, 3"));
+    Ok(())
+}
+
+/// The rows of a list that the file leaves out come from the engine, and then the whole list stands in the scene.
+#[test]
+fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
+    let text = "#Cart village::Way { speed: 1 }\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let cart = list(&app, ThingHolder::Top)?[0].0;
+    let add_to = |part: &str| {
+        app.edit(SceneEdit::ChangeList {
+            things: vec![cart],
+            part: part.into(),
+            field: "stops".into(),
+            change: ListChange::Add {
+                at: 2,
+                value: "3".into(),
+            },
+        })
+    };
+    app.project.game_reads_lists(ReadsLists::No);
+    for part in ["village::Way", "::village::Way", "village :: Way"] {
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = add_to(part) else {
+            return Err(format!("{part} is not refused").into());
+        };
+        assert_eq!(
+            reason.map(|reason| reason.code),
+            Some(ReasonCode::ListNeedsLibrary),
+            "{part}"
+        );
+        assert_eq!(app.text(), text);
+    }
+    // The refusal names the edit that brings the list.
+    let set = |field: &str| SceneEdit::SetValue {
+        things: vec![cart],
+        part: "village::Way".into(),
+        field: field.into(),
+        value: "3".into(),
+    };
+    let row = SceneEdit::ChangeList {
+        things: vec![cart],
+        part: "village::Way".into(),
+        field: "stops".into(),
+        change: ListChange::Add {
+            at: 2,
+            value: "3".into(),
+        },
+    };
+    let both = command(scene(), vec![set("speed"), set("place.x"), row]);
+    let Err(DeskError::Refused(Refusal::EditRefused { edit, .. })) = app.ask(both) else {
+        return Err("it is refused".into());
+    };
+    assert_eq!(edit, 2);
+    assert_eq!(app.text(), text);
+    for (reads, notes) in [
+        (ReadsLists::Yes, vec![]),
+        (ReadsLists::Unknown, vec![ReasonCode::ListMayNeedLibrary]),
+    ] {
+        app.project.game_reads_lists(reads);
+        let edited = add_to("village::Way")?;
+        let found: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+        assert_eq!(found, notes);
+        let list = "stops: wrensmith_loader::List(1, 2, 3)";
+        assert!(app.text().contains(list), "{}", app.text());
+        app.ask(Undo { scene: scene() })?;
+    }
+    Ok(())
+}
+
+/// A game with an older library would leave the list out.
+#[test]
+fn the_first_list_of_a_scene_is_not_written_and_a_copied_one_stays_whole() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    app.project.game_reads_lists(ReadsLists::No);
+    let house = list(&app, ThingHolder::Top)?[0].0;
+    let door = list(&app, children(house))?[0].0;
+    let (things, size) = (vec![door], "village::Size");
+    let row = "wrensmith_loader :: List(1, 2)";
+    let way = format!("village::Way({row})");
+    let set = SceneEdit::SetValue {
+        things: things.clone(),
+        part: size.into(),
+        field: "0".into(),
+        value: row.into(),
+    };
+    let add = SceneEdit::AddPart {
+        things: things.clone(),
+        part: way.as_str().into(),
+    };
+    let replace = SceneEdit::ReplacePart {
+        things,
+        part: size.into(),
+        new: way.as_str().into(),
+    };
+    let new = SceneEdit::Add {
+        place: ThingPlace::LastIn(ThingHolder::Top),
+        things: format!("#Cart {way}").into(),
+    };
+    for edit in [&set, &add, &replace, &new] {
+        let refused = app.edit(edit.clone());
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = refused else {
+            return Err("it is refused".into());
+        };
+        assert_eq!(
+            reason.map(|reason| reason.code),
+            Some(ReasonCode::ListNeedsLibrary)
+        );
+        assert_eq!(app.text(), TEXT);
+    }
+    let cart = format!("#Cart {way}");
+    let paste = SceneEdit::Paste {
+        place: ThingPlace::LastIn(ThingHolder::Top),
+        things: cart.as_str().into(),
+    };
+    let edited = app.edit(paste.clone())?;
+    let notes: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+    assert_eq!(notes, [ReasonCode::ListNeedsLibrary]);
+    assert!(app.text().contains(&cart));
+    // The scene has one now, so the next one changes nothing for the game.
+    for edit in [set, paste] {
+        assert_eq!(app.edit(edit)?.notes, []);
     }
     Ok(())
 }

@@ -62,6 +62,8 @@ percent-encoding = "2.3.2"
 polling = "3.12"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 proptest = "1.12"
+# It reads the documentation in the code of a game, as rustdoc does.
+pulldown-cmark = { version = "0.13.6", default-features = false }
 rmp-serde = "1.3.1"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.
 rust-i18n = "=4.2.4"
@@ -85,6 +87,7 @@ tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-log = { version = "0.2.0", default-features = false, features = ["log-tracer", "std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
 unicode-ident = "1.0.27"
+unicode-segmentation = "1.14"
 unicode-width = "0.2.3"
 ureq = { version = "3.6.1", default-features = false, features = ["platform-verifier", "rustls"] }
 # The version of Bevy.

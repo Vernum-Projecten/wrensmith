@@ -4,7 +4,7 @@
 # 0062: A list of values stands in a scene as a type of our library
 
 Status: accepted, 2027-01-02, for [#404](https://github.com/Vernum-Projecten/wrensmith/issues/404). The library reads and
-writes it. The app does not write one yet. Adds to point 3 of [ADR 0042](0042-scene-document.md).
+writes it, and commands change its rows. No screen does that yet. Adds to point 3 of [ADR 0042](0042-scene-document.md).
 
 ## Context
 
@@ -43,11 +43,17 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
 5. **A row that does not fit is left out, and the log names its place.** An array needs all of its rows, so there the
    whole array is left out.
 6. **Only our library makes a list of it.** A game without the library, or with an older one, leaves the list out and says
-   so. Before the app writes the first list into a project, it offers the newer library
-   ([#443](https://github.com/Vernum-Projecten/wrensmith/issues/443)). Until it does, an edit that would write a list
-   along with the value beside it is refused.
+   so. So when the library of a game is older than the first one that reads lists, no command writes the first list of a
+   scene, and the app names the newer library ([#443](https://github.com/Vernum-Projecten/wrensmith/issues/443)).
+   Something that is pasted keeps its list, and the app says what the game needs. When nobody knows the version, because
+   `Cargo.toml` names a branch or a folder, the list is written and the app says the same.
 7. **When Bevy gets a form of its own, that one is written.** The library then reads both, and the app rewrites the lists
    in the step that moves a project to that version of Bevy.
+8. **A row is added, moved or removed by a command of its own,** as one step of undo. The other rows keep their text, and
+   the comments right above a row and behind it go with it. A comment with an empty line behind it stays. A list that the
+   file leaves out is written first, with the rows that it has now. When another scene brings it and left a row out there,
+   it is not written. The command names the value of the row that it means, and does nothing when another one stands there
+   by now.
 
 ## Consequences
 

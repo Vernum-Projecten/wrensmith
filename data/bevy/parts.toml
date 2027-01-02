@@ -628,6 +628,10 @@ parts = [
 ]
 
 [[not_offered]]
+because = "It marks the thing in a scene file that holds the settings of the whole scene, such as its background. They belong to the scene and to no single thing, so nobody adds it to one by hand."
+parts = ["wrensmith_loader::SceneSettings"]
+
+[[not_offered]]
 because = "Bevy made these buttons, fields and lists for editors, and says that they are not meant for the menus of a game. For a game, take the parts under \"Buttons and fields\"."
 parts = [
     "bevy_feathers::ColorInputSettings",

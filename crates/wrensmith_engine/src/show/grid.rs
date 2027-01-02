@@ -10,7 +10,7 @@
 use bevy::app::{App, Startup, Update};
 use bevy::asset::{Asset, Assets, RenderAssetUsages, embedded_asset};
 use bevy::camera::Camera3d;
-use bevy::camera::visibility::{NoFrustumCulling, Visibility};
+use bevy::camera::visibility::{NoFrustumCulling, RenderLayers, Visibility};
 use bevy::color::{Color, LinearRgba};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::component::Component;
@@ -28,7 +28,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 
-use super::{AXES, Helper, Shown};
+use super::{AXES, Helper, LAYER, Shown};
 use crate::view::ViewCamera;
 
 const SHADER: &str = "embedded://wrensmith_engine/show/grid.wesl";
@@ -127,6 +127,7 @@ fn lay(
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(looks.add(look)),
         Visibility::Hidden,
+        RenderLayers::layer(LAYER),
         NoFrustumCulling,
         NoWireframe,
         NotShadowCaster,

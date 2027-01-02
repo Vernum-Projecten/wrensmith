@@ -110,9 +110,14 @@ pub(super) fn bar(now: Amount, focus: &FocusHandle, cx: &App) -> impl IntoElemen
         .map(|speed| words(speed.speed()))
         .into_iter()
         .chain([words(8.8)]);
-    button("speed", steady(short, longest), name, cx)
-        .icon(IconName::Video)
-        .dropdown_menu(move |menu, _, _| items(menu.action_context(focus.clone()), now))
+    button(
+        "speed",
+        Some(IconName::Video),
+        steady(short, longest),
+        name,
+        cx,
+    )
+    .dropdown_menu(move |menu, _, _| items(menu.action_context(focus.clone()), now))
 }
 
 #[cfg(test)]

@@ -11,7 +11,8 @@ use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, FindPlacesIn, FoundPlaces, GroupThings, MoveThings, PathInProject, PlaceThings,
-    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingNumber, UngroupThings,
+    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingAt, ThingMove, ThingNumber,
+    UngroupThings,
 };
 use wrensmith_scene::{
     Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId, ThingView,
@@ -140,6 +141,42 @@ impl Wanted {
         }
     }
 
+    /// Returns the place that the question itself names, which needs no engine.
+    fn says_where(&self, room: &Room) -> Option<Result<FoundPlaces, Refusal>> {
+        let Self::By(question) = self else {
+            return None;
+        };
+        let ThingMove::To {
+            translation,
+            rotation,
+            without_transform,
+        } = &question.by
+        else {
+            return None;
+        };
+        let find = || {
+            let opened = room.scenes.get(&question.scene);
+            let document = opened.ok_or(Refusal::SceneNotOpen)?.scene.document();
+            let [thing] = question.things.as_slice() else {
+                return Err(Refusal::NotUnderstood);
+            };
+            let id = ThingId::from_number(thing.0);
+            document.thing(id).ok_or(Refusal::NoSuchThing)?;
+            let mut found = FoundPlaces::default();
+            found.places.push(ThingAt {
+                thing: *thing,
+                translation: *translation,
+                rotation: *rotation,
+                scale: None,
+            });
+            let around = std::iter::successors(owner(document, id), |it| owner(document, *it));
+            let around = around.map(words::number);
+            found.without_transform = around.filter(|it| without_transform.contains(it)).collect();
+            Ok(found)
+        };
+        Some(find())
+    }
+
     /// Whether the things only get another order, which needs no engine.
     fn stays_in_its_list(&self, room: &Room) -> bool {
         let Some(opened) = room.scenes.get(self.scene()) else {
@@ -209,6 +246,11 @@ impl Moving {
         // Another order in the same list changes no place.
         if self.asked.is_none() && self.question.stays_in_its_list(room) {
             let done = run(room, &self.question, &FoundPlaces::default());
+            self.reply.send(done.map_err(Into::into));
+            return None;
+        }
+        if let Some(found) = self.question.says_where(room) {
+            let done = found.and_then(|found| run(room, &self.question, &found));
             self.reply.send(done.map_err(Into::into));
             return None;
         }
@@ -292,7 +334,7 @@ impl Moving {
                 scene: scene.clone(),
                 version,
                 things: question.things.clone(),
-                by: question.by,
+                by: question.by.clone(),
                 space: question.space,
             })
         } else {
@@ -319,6 +361,9 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
         return Err(refused_because(ReasonCode::NoPlaceInside, problem));
     }
     let scene = question.scene();
+    if let Some(thing) = found.without_place.first() {
+        return Err(has_no_place(room, scene, *thing));
+    }
     let author = words::author(question.author()).ok_or(Refusal::NotUnderstood)?;
     let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
     let goes = question.goes(opened.scene.document(), found)?;
@@ -328,11 +373,15 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
         things: holders.clone(),
         part: drag::TRANSFORM.to_owned(),
     });
-    let mut edits: Vec<Edit> = gives.into_iter().chain(first).collect();
+    let moved = drag::edits(opened.scene.document(), &found.places);
+    if matches!(question, Wanted::By(_)) && gives.is_none() && moved.is_empty() {
+        // Everything stands there already.
+        return Ok(SceneEdited::default());
+    }
+    let before = gives.into_iter().chain(first);
+    let edits: Vec<Edit> = before.chain(moved).chain(last).collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {
-        edits.extend(drag::edits(opened.scene.document(), &found.places));
-        edits.extend(last);
         let command = Command::new(author, edits);
         let command = match question {
             Wanted::By(_) | Wanted::To(_) => command,
@@ -408,6 +457,21 @@ fn has_others(document: &Document, holders: &[ThingId], moved: &[ThingNumber]) -
     })
 }
 
+/// Names a thing that cannot move, because it has no `Transform`.
+fn has_no_place(room: &Room, scene: &PathInProject, thing: ThingNumber) -> Refusal {
+    let opened = room.scenes.get(scene);
+    let name = opened.and_then(|opened| {
+        let id = ThingId::from_number(thing.0);
+        Some(opened.scene.document().thing(id)?.name()?.to_string())
+    });
+    let problem = "A thing without a Transform cannot be lined up, so nothing moved.";
+    let trouble = Trouble::new(ReasonCode::ThingWithoutPlace, problem);
+    refused(match name {
+        Some(name) => trouble.with(&name),
+        None => trouble,
+    })
+}
+
 /// Says that the same edit works when an engine runs.
 fn view_has_to_run() -> Refusal {
     let problem = "The 3D view has to run for this. Only the view knows where things stand in the \
@@ -422,7 +486,10 @@ pub(super) fn view_is_busy() -> Refusal {
 }
 
 fn refused_because(code: ReasonCode, problem: &str) -> Refusal {
-    let trouble = Trouble::new(code, problem);
+    refused(Trouble::new(code, problem))
+}
+
+fn refused(trouble: Trouble) -> Refusal {
     Refusal::EditRefused {
         edit: 0,
         problem: Text::shortened(&trouble.text),

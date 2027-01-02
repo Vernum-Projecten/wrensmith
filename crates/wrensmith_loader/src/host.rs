@@ -23,6 +23,7 @@ pub use crate::left_out::{LeftOut, Why};
 pub use crate::loader::server_of;
 pub use crate::place::{Nowhere, forget_old_places, note_written_place, remove_place};
 pub use crate::relation::know_relationships;
+pub use crate::settings::{Setting, set};
 pub use crate::size::{Size, check_depth};
 
 pub use crate::build::is_relationship;
@@ -134,11 +135,36 @@ impl LoadedScene {
         inside: &Inside,
         files: &Files,
     ) -> Option<Box<dyn PartialReflect>> {
+        Some(self.make(kind, registry, inside, files)?.0)
+    }
+
+    /// Whether a component of the first thing has all that its files say, so that nothing is lost when it is written.
+    #[must_use]
+    pub fn is_whole(
+        &self,
+        kind: TypeId,
+        registry: &TypeRegistry,
+        inside: &Inside,
+        files: &Files,
+    ) -> bool {
+        let made = self.make(kind, registry, inside, files);
+        made.is_none_or(|(_, left_out)| left_out.list.is_empty())
+    }
+
+    fn make(
+        &self,
+        kind: TypeId,
+        registry: &TypeRegistry,
+        inside: &Inside,
+        files: &Files,
+    ) -> Option<(Box<dyn PartialReflect>, Notes)> {
         let components = &self.0.things.first()?.components;
         let component = components.iter().find(|component| component.kind == kind)?;
         let find = |at: usize| inside.entities.get(at).copied().flatten();
-        let mut told_already = Notes::default();
-        self.0
-            .make(registry, component, files, &find, &mut told_already)
+        let mut left_out = Notes::default();
+        let made = self
+            .0
+            .make(registry, component, files, &find, &mut left_out)?;
+        Some((made, left_out))
     }
 }

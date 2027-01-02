@@ -14,6 +14,35 @@ pub struct PixelSize {
     height: u32,
 }
 
+/// A part of the view, in whole pixels from the left and from the top. It can lie over an edge.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct PixelArea {
+    /// How many pixels of the view are left of it.
+    pub left: u32,
+    /// How many are above it.
+    pub top: u32,
+    /// How large it is.
+    pub size: PixelSize,
+}
+
+impl PixelArea {
+    /// Returns the area with this corner at the upper left.
+    #[must_use]
+    pub const fn new(left: u32, top: u32, size: PixelSize) -> Self {
+        Self { left, top, size }
+    }
+
+    /// Whether all of it lies in a picture of this size.
+    #[must_use]
+    pub fn is_in(self, picture: PixelSize) -> bool {
+        let fits =
+            |from: u32, length, whole| from.checked_add(length).is_some_and(|end| end <= whole);
+        fits(self.left, self.size.width, picture.width)
+            && fits(self.top, self.size.height, picture.height)
+    }
+}
+
 /// The view in the window of the app.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(try_from = "RawView")]
@@ -22,6 +51,8 @@ pub struct ViewSize {
     pixels: PixelSize,
     /// How many pixels of the screen are one unit of the interface, such as 2 on a fine screen.
     scale: f32,
+    /// Where the small picture of the selected camera goes, when there is room for it.
+    camera: Option<PixelArea>,
 }
 
 /// A place in the view, or a distance in it, in pixels from the left and from the top.
@@ -57,9 +88,26 @@ impl ViewSize {
     /// Returns the size, or nothing when the scale is not between 0.1 and 16.
     #[must_use]
     pub fn new(pixels: PixelSize, scale: f32) -> Option<Self> {
-        (0.1..=16.0)
-            .contains(&scale)
-            .then_some(Self { pixels, scale })
+        (0.1..=16.0).contains(&scale).then_some(Self {
+            pixels,
+            scale,
+            camera: None,
+        })
+    }
+
+    /// Returns the same view with a small picture of what the selected camera sees, or without one.
+    ///
+    /// The engine draws it over that part of the view while one camera is selected, and only when it lies in the view.
+    #[must_use]
+    pub const fn with_camera(mut self, camera: Option<PixelArea>) -> Self {
+        self.camera = camera;
+        self
+    }
+
+    /// Returns where the small picture of the selected camera goes.
+    #[must_use]
+    pub const fn camera(self) -> Option<PixelArea> {
+        self.camera
     }
 
     /// Returns how many pixels the next pictures should have.
@@ -107,6 +155,8 @@ struct RawSize {
 struct RawView {
     pixels: PixelSize,
     scale: f32,
+    #[serde(default)]
+    camera: Option<PixelArea>,
 }
 
 #[derive(Deserialize)]
@@ -127,7 +177,8 @@ impl TryFrom<RawView> for ViewSize {
     type Error = &'static str;
 
     fn try_from(raw: RawView) -> Result<Self, Self::Error> {
-        Self::new(raw.pixels, raw.scale).ok_or("no scale of a screen")
+        let view = Self::new(raw.pixels, raw.scale).ok_or("no scale of a screen")?;
+        Ok(view.with_camera(raw.camera))
     }
 }
 

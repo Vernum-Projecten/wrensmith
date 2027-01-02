@@ -190,6 +190,9 @@ pub enum ReasonCode {
     NameIsTaken,
     /// Something points to the thing by its name. Its value is the number of the thing.
     NameIsNeeded,
+    /// A thing has no `Transform`, so it cannot be lined up with others. Its value is the name of the thing, when it has
+    /// one.
+    ThingWithoutPlace,
     /// The part has no values, because it is a name or another scene.
     NoValues,
     /// The way to a value leads to nothing. Its value is how many steps of it are right.
@@ -197,6 +200,12 @@ pub enum ReasonCode {
     /// The file leaves out the values around this one, and the engine does not know them, because it
     /// does not know the type. Its value is how many steps are there.
     ValuesAroundUnknown,
+    /// A row of a list is another one now, or it is gone. Its value is the number.
+    RowChanged,
+    /// The library of the game is too old for the first list of values in a scene.
+    ListNeedsLibrary,
+    /// The first list of values came into a scene, and nobody knows whether the library of the game reads one.
+    ListMayNeedLibrary,
     /// Only the last value without a name can be left out.
     NotTheLast,
     /// A thing cannot move into itself.

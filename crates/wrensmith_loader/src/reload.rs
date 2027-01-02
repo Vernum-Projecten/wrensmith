@@ -27,7 +27,7 @@ use bevy::world_serialization::{
 };
 use tracing::info;
 
-use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
+use crate::build::{FileThing, FromFile, insert, mark, point, set_all, spawn};
 use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
 use crate::place::{forget_old_places, forget_written_place, note_what_stands_nowhere};
 use crate::relation::{Relation, know_relationships};
@@ -203,6 +203,7 @@ impl Old {
             *place = Some(first);
         }
         mark(world, new, &entities, &by_code);
+        set_all(world, new, &entities);
     }
 }
 

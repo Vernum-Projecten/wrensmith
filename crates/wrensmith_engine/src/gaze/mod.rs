@@ -18,6 +18,7 @@ mod kept;
 mod look;
 #[cfg(test)]
 mod tests;
+mod through;
 mod travel;
 
 use std::time::Duration;
@@ -42,10 +43,11 @@ use crate::view::ViewCamera;
 pub(crate) use fly::{Flight, SPEEDS, Speed, UpIsDown};
 pub(crate) use kept::{Kept, bring_back, keep};
 pub(crate) use look::{Eye, EyeItem, Gaze, Look, turn_of};
+pub(crate) use through::{Through, has_no_nearer, leave, look_through, tell_camera};
 pub(crate) use travel::{Journey, go, go_at_once, go_on, now};
 
 /// How far away a camera looks at first, when nobody knows what it shows.
-const FIRST_DISTANCE: f64 = 10.0;
+const FIRST_DISTANCE: f32 = 10.0;
 
 /// The camera goes the way of the hand in the same round.
 ///
@@ -90,6 +92,7 @@ impl Plugin for GazePlugin {
                     .after(BeforeMoving),
             );
         fly::add_to(app);
+        through::add_to(app);
     }
 }
 
@@ -130,7 +133,7 @@ pub(crate) fn controls(lens: &Projection) -> impl Bundle {
         momentum: NO_MOMENTUM,
         ..PanOrbitCamera::default()
     }
-    .with_initial_anchor_depth(FIRST_DISTANCE);
+    .with_initial_anchor_depth(f64::from(FIRST_DISTANCE));
     (gaze, control, fly::wings())
 }
 

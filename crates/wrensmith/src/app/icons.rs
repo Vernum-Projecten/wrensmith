@@ -25,6 +25,7 @@ icon_assets!(
         CloudSun,
         CodeXml,
         Columns2,
+        Component,
         Cone,
         CornerLeftUp,
         Cylinder,

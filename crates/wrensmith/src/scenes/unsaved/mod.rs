@@ -268,7 +268,8 @@ fn open(
         let refused = scenes.read(cx).refused_edits();
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         // A colour stands in the list below, which knows its scene.
-        no_value.extend(sent.no_value);
+        let goes = |one: SharedString| Text::new("unsaved.no_value").with(&[("sentence", &one)]);
+        no_value.extend(sent.no_value.into_iter().map(goes));
         waits.extend(still_coming(&project, &scenes, &closes, cx));
         let Some(deciding) = scenes.read(cx).deciding() else {
             no_desk.push(project);
@@ -353,8 +354,8 @@ fn open(
         .detach();
 }
 
-/// Waits for what the desk of a project does not have yet: a change whose file comes first, and what the person did right
-/// behind a click. Nothing when it has everything.
+/// Waits for what the desk of a project does not have yet: a change whose file comes first, what the person did right
+/// behind a click, and a move of the camera that the view looks through. Nothing when it has everything.
 fn still_coming(
     project: &Entity<Project>,
     scenes: &Entity<OpenScenes>,
@@ -363,6 +364,9 @@ fn still_coming(
 ) -> Option<Task<()>> {
     let engine = project.read(cx).engine().clone();
     let mut all = vec![when_all_went(&engine, cx)];
+    all.extend(engine.update(cx, |engine, cx| {
+        engine.end_the_move(|scene| closes.has(scene), cx)
+    }));
     let coming = scenes.read(cx).coming().filter(|it| closes.has(&it.scene));
     all.extend(coming.map(|it| it.ends.clone()));
     all.retain(|it| !it.is_closed());

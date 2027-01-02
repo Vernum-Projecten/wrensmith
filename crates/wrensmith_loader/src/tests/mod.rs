@@ -13,6 +13,7 @@ mod limits;
 mod models;
 mod random;
 mod reload;
+mod settings;
 mod values;
 
 use std::fs;

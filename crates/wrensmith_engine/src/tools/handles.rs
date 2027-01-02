@@ -43,6 +43,7 @@ use super::hand::Hand;
 use super::outside::go_on_outside;
 use super::preview;
 use super::shift::{Group, Shift};
+use crate::gaze::Through;
 use crate::pace::Redraw;
 use crate::scene;
 use crate::select::{self, DeepOutline, Selected};
@@ -175,7 +176,10 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
         let scene = scene::in_view(world);
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
         // The mouse leaves hidden and locked ones alone.
-        let is_free = |thing: &_| !select::is_hidden_or_locked(world, *thing);
+        // Those of the camera that the view looks through would lie around the eye.
+        let through = world.resource::<Through>().thing();
+        let is_free =
+            |thing: &_| Some(*thing) != through && !select::is_hidden_or_locked(world, *thing);
         (!things.is_empty() && things.iter().all(is_free))
             .then(|| Group::of(world, &things, &preview::aside(world)))
             .flatten()

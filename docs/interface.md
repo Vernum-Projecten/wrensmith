@@ -127,7 +127,7 @@ of each.
 
 ```text
 +--------------------------------------------------------------------+
-| Home Project Branch | Save Undo Redo ... | Play Stop | Find ...    |
+| Home Project Branch | Undo Redo ...      | Play Stop | Find ...    |
 +---+-----------+-------------------------------+----------------+---+
 | S | Scenes |  | island.bsn                    | Inspector      | I |
 | M | In this   | Move Turn Scale      Lit View | Transform      | A |
@@ -219,8 +219,10 @@ again". When that fails, the reason stands there. When the file comes back with 
 still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
-Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
-view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
+Save, Undo and Redo are in the menus and on their usual keys, and Undo and Redo in the bar at the top too. To start the
+game saves every open scene first. When one cannot be saved, its file is gone or a field has no value, no game starts. The
+corner says which one and why, with a button that shows it. "Stop the game" calls off a start that waits for the disk.
+Save, Undo and Redo are about the scene in the 3D view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
 select what the step was about, so you see what came back. When a click loses two or more selected things, undo first
 selects them again, until the next edit. When a save fails, the same line over the picture gives the reason. With large
 text in a small window the words of such a line have the whole width, and the button stands below them with its name.
@@ -404,13 +406,38 @@ Order. Its tip says that code can choose another one. Two cameras that are on wi
 Bevy can draw either of them over the other, and a line over the bottom of the view names them, unless one of them draws
 in a part of the window only. When no camera of a scene is on, a line says to switch one on, unless the
 code brings one. That line stays away when the scene has a component of the game or of an add-on, or another
-scene, because those can switch a camera on.
+scene, because those can switch a camera on. In a small window both lines have a few words only, so that the tools stay
+in sight, and a screen reader gets the whole sentence.
 
-At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
-colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
-has the grid, the marks of lights, cameras and empty things, and the sky. What you hide there stays hidden at the next
-start of the app, and the look begins with "Lit". Nothing of it changes the scene. A flat scene has only "Show". The
-View menu has all of it.
+While one camera is selected, a small picture in the lower left corner shows what it sees, with the sky, the fog and
+every other part of that camera, and without the grid and the marks. It is 16 to 9, the form of the usual window, and
+it stays above the line at the bottom. A camera that is off says so in it. So does one that draws over another camera
+or under one, one for a part of the window, and one that draws into an image or another window. For a part of the
+window it has the form of that part, and the rest of the card stays plain. A camera that draws into an image is shown
+16 to 9, whatever form the image has. The picture goes when it would cover more than 60 per cent of the width of the
+view or half of its height. What you hide in the 3D view is missing in it too, and so is the light while the view
+shows "Unlit". Effects that change with time are not in it, such as eyes that get used to the light, and neither are
+effects that the code of the game adds.
+
+"Look through this camera" shows the scene with the place and the lens of the selected camera. The button in the title of
+the small picture has it, and so have the right-click menu, the View menu and the palette. When you move the view, the
+camera moves too, and each move is one step of undo. Moves that follow each other within half a second are one, such as
+the lines of a wheel. Nearer means that the camera goes there, and its lens stays. For a camera without depth
+nothing gets larger that way, so the wheel does nothing there. A change of the camera from elsewhere
+takes the view along, such as an undo or a value in the inspector. A locked camera does not move, and neither does the
+view. A blue frame and a line with the name of the camera say where you are, and a small window has only the name and the
+button there, as it has below a line about the file.
+
+"Back to my view" in that line, `Escape`, `F`, a straight side, another tab and the end of the camera lead back to where
+you looked before, and the camera stays where you put it. Closing the scene or the app ends a move first, so the
+question about unsaved work knows it. The app never starts in a camera. The view has the sky of that
+camera. Its fog and its effects show in the small picture only.
+
+At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the
+own colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those.
+"Show" has the grid, the marks of lights, cameras and empty things, the sky, and "What the camera sees". What you hide
+there stays hidden at the next start of the app, and the look begins with "Lit". Nothing of it changes the scene. A
+flat scene has only "Show". The View menu has all of it.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
@@ -554,6 +581,7 @@ asks it: the assets, the scene and its tab, the window "Add something", the comp
 | The folder `assets` | Folder with two signs, ours | Folders |
 | Any other folder, and a thing that only holds others | `folder` | Folders |
 | Empty thing | `square-dashed` | Others |
+| Thing with something else in it, such as a fog | `component` | Others |
 | Thing or component from your code | `code-xml` | Code |
 | Sun | `sun` | Lights |
 | Lamp | `lightbulb` | Lights |
@@ -617,9 +645,9 @@ says which release brings which place.
 - It keeps its tabs, the sizes of its panels and its layout, for each project. Choosing it brings back what was open
   last.
 - Its tools belong to it. Move, Turn and Scale stand above a scene and never above a material.
-- Undo, Redo and Save are about what is open in the place, and their tips name it: "Undo in creature_skin". Save all is
-  in the File menu.
-- Play plays the game from every place, and the view of the place stays.
+- Undo, Redo and Save are about what is open in the place, and the tips of the first two name it: "Undo in
+  creature_skin". Save and Save all are in the File menu.
+- Play saves the open scenes and plays the game from every place, and the view of the place stays.
 - **Every place except Scene and Git has a row with the way here** below its tabs: Back, then `island.bsn`, `Kestrel
   41` and `creature_skin`. Back selects Kestrel 41 in the scene again. A file that you open from the assets has its
   folder there and no Back. The row is always there, so nothing moves.
@@ -678,7 +706,7 @@ says which release brings which place.
 once, and Check for updates. Project settings and AI tools come with their pages. Each entry also stands in one of the
 [menus](menus.md), so nothing is only there.
 
-**In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
+**In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Undo
 and Redo, which the menus and keys still have. Last the bars at both sides go: when the window is
 less than 480 pixels wide at 100%, or too low for the longer bar. A button at the top then has the name of the place, and
 the dot of unsaved work. Its menu has the places with a mark at the one where you are, and below a line the panels of
@@ -1059,6 +1087,10 @@ These rules hold for every component:
   to set it back. Neither moves or resizes a field.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
+  A text from the code shows only its first paragraph, which is the summary in Rust, in six lines at most. Names of code
+  have the font for code, and a link shows its words and leads nowhere. The rest is one right-click on the title
+  away, with "Open the documentation". It leads to the search of docs.rs, because many names of types have no page under
+  the name that the code gives them.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
 - **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
   A new component stands there by its name, and a line says that its values come. What was there before stays with
@@ -1077,7 +1109,9 @@ These rules hold for every component:
 - **Large lengths** of a planet are in kilometres, and the file keeps metres. The ground of the sky is a colour that Bevy
   keeps as three numbers from 0 to 1, so its fields are R, G and B, and a screen reader says the words.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
-  when you select the scene in the tree. Bevy calls them resources.
+  when you select the scene in the tree. Bevy calls them resources. They stand in the file of the scene and go with it
+  ([ADR 0060](adr/0060-settings-of-a-scene.md)). The 3D view shows the background, the light from everywhere and the sharpness of shadows,
+  up to 4096 points. The others would change the editor itself, such as the speed of time, so only the game has them.
 - **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
   are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
@@ -1202,9 +1236,15 @@ look different.
   shortcuts.
 - **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
   a view is a defect, and the compiler check refuses it.
-- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. A button with only
-  an icon has an icon of 20 px. Nothing that you read or click is smaller, except the keys
-  beside an item in a menu that GPUI Kit draws, which are 11.1 px.
+- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. No text is smaller, except the
+  keys beside an item in a menu that GPUI Kit draws, which are 11.1 px.
+- **Icons at 100%:** a button with only an icon has an icon of 20 px, in a button of 28 px. An icon beside a
+  word has 16 px. So has a button inside a row, such as the eye in the tree, the arrow back in the inspector
+  and the x of a tab, because a row of 24 to 29 px has no room for more. Such a button is 24 px, and the one in
+  a tab about 19. A button in the bar at the bottom is about 22 px, as high as one with words, and its icon
+  has 20 px when it stands alone. Only the small arrows are smaller:
+  those that open something, and the one of a link that leaves the app. All icons follow the text size, with
+  `only_icon`, `only_icon_in_row` and `beside_words` in `pieces/icons.rs`.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts

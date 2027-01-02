@@ -25,14 +25,14 @@ pub(crate) struct Style<'a> {
 }
 
 /// The values between two brackets, or the place where they can come.
-enum Inside<'v, 't> {
+pub(super) enum Inside<'v, 't> {
     None { end: usize },
     Named(Range<usize>, &'v [NamedValue<'t>]),
     Listed(Range<usize>, &'v [ListedValue<'t>]),
 }
 
 /// A value that is there, or the place for one that is not.
-enum Place<'v, 't> {
+pub(super) enum Place<'v, 't> {
     Value(&'v Value<'t>),
     Missing(Inside<'v, 't>, &'v Step),
 }
@@ -89,6 +89,12 @@ pub(crate) fn is_bare(text: &str) -> bool {
 pub(crate) fn has(text: &str, steps: &[Step]) -> bool {
     let part = read_part(text, Limits::default());
     part.is_ok_and(|part| matches!(find(&part, steps), Ok(Place::Value(_))))
+}
+
+/// Returns how many steps of a way lead to values that the text has.
+pub(crate) fn steps_there(text: &str, steps: &[Step]) -> usize {
+    let ways = (1..=steps.len()).filter_map(|count| steps.get(..count));
+    ways.take_while(|way| has(text, way)).count()
 }
 
 /// Leaves a value out, so that the type or an earlier part gives it.
@@ -177,27 +183,40 @@ fn cut(text: &str, spans: &[Span], at: usize, newline: &str) -> Option<String> {
 }
 
 /// Goes behind the comments that end the line of a value.
-fn behind_comment(text: &str, from: usize) -> usize {
+pub(super) fn behind_comment(text: &str, from: usize) -> usize {
+    // When the line goes on, the comments may belong to what follows.
+    comments_behind(text, from).unwrap_or(from)
+}
+
+/// Goes behind the comments that end the line of the last value, or that stand before the bracket.
+pub(super) fn behind_last(text: &str, from: usize) -> usize {
+    comments_behind(text, from).unwrap_or_else(|end| end)
+}
+
+/// Returns the place behind the comments of this line. It is an error when something else follows on the line.
+fn comments_behind(text: &str, from: usize) -> Result<usize, usize> {
     let (mut at, mut end) = (from, from);
     while let Some(found) = next_piece(text, at) {
         let piece = text.get(at..found.end).unwrap_or_default();
         match found.piece {
-            Piece::Space if piece.contains('\n') => return end,
+            Piece::Space if piece.contains('\n') => return Ok(end),
             Piece::Space => {}
             Piece::LineComment | Piece::BlockComment => end = found.end,
-            // The line goes on, so the comments may belong to what follows.
-            Piece::Quoted | Piece::Other => return from,
+            Piece::Quoted | Piece::Other => return Err(end),
         }
         at = found.end;
     }
-    end
+    Ok(end)
 }
 
-const fn end_of(value: &Value<'_>) -> usize {
+pub(super) const fn end_of(value: &Value<'_>) -> usize {
     value.start.saturating_add(value.text.len())
 }
 
-fn find<'v, 't>(part: &'v Part<'t>, steps: &'v [Step]) -> Result<Place<'v, 't>, EditError> {
+pub(super) fn find<'v, 't>(
+    part: &'v Part<'t>,
+    steps: &'v [Step],
+) -> Result<Place<'v, 't>, EditError> {
     let (last, outer) = steps.split_last().ok_or(EditError::Nothing)?;
     let inside = inside_of(part, outer)?;
     step(inside, last, outer.len())
@@ -277,7 +296,7 @@ fn step<'v, 't>(
 }
 
 /// Moves the lines of a new value to the line on which it will stand.
-fn fit(value: &str, text: &str, at: usize, style: Style<'_>) -> String {
+pub(super) fn fit(value: &str, text: &str, at: usize, style: Style<'_>) -> String {
     let before = text.get(..at).unwrap_or_default();
     let indent = line_indent(before).unwrap_or(style.indent);
     reindent(value, &common_indent(value), indent, style.newline)

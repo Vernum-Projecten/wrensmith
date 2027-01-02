@@ -126,6 +126,21 @@ pub(crate) fn part(kind: &str) -> Option<&'static PartName> {
     NAMES.part.get(kind)
 }
 
+/// Whether a crate is one of Bevy itself. Others begin with `bevy_` too.
+pub(crate) fn is_crate_of_bevy(name: &str) -> bool {
+    let mut kinds = NAMES.part.keys().chain(&NAMES.inside_bevy);
+    kinds.any(|kind| kind.split("::").next() == Some(name))
+}
+
+/// Returns every text of ours that says what something does.
+#[cfg(test)]
+pub(crate) fn own_texts() -> Vec<&'static str> {
+    let of_values = |part: &'static PartName| part.seldom.iter().map(|[_, _, says]| says.as_str());
+    let parts = NAMES.part.values();
+    let all = parts.flat_map(|part| part.says.as_deref().into_iter().chain(of_values(part)));
+    all.collect()
+}
+
 /// Returns the features that the crates of the game need for some parts, each once.
 pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
     let all = |of: fn(&PartName) -> &Vec<String>| {

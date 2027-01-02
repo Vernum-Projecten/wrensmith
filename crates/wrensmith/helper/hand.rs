@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Aims, Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
-    FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaceAt,
-    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
-    Position, ReadSelection, ReadValues, Select, SelectWhat, Selection, Text, ThingAt, ThingMove,
-    ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow, ViewChange, ViewSide, ViewState,
-    WhyUnseen,
+    Aims, Amount, Asked, Button, CameraInGame, CameraMove, DescribeTypes, DescribedTypes, Done,
+    Dragged, DrawsIn, Event, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag,
+    FoundGround, FoundPlaceAt, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key,
+    NamedThing, PathInProject, PixelSize, Position, ReadSelection, ReadValues, Select, SelectWhat,
+    Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow,
+    ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -33,6 +33,10 @@ pub(crate) struct Hand {
     /// How often the pointer moved since the press, and how much of that the app knows.
     moves: u8,
     told: u8,
+    /// How often the camera moved with the view.
+    places: u8,
+    /// The last place of the camera in a scene with "late" in its name, until the view leaves it.
+    late: Option<Event>,
     /// How many steps the app asked for.
     steps: u8,
     asked: Option<(FollowDrag, Reply<FollowDrag>)>,
@@ -106,7 +110,23 @@ fn aims(scene: &str) -> Aims {
         aims.lights = vec![FIRST];
     }
     if scene.contains("camera") {
-        aims.cameras = vec![FIRST];
+        let mut camera = CameraInGame::new(FIRST);
+        camera.name = Some(Text::shortened("Game camera"));
+        camera.is_on = !scene.contains("cameras_off");
+        camera.over = scene
+            .contains("cameras_top")
+            .then(|| named(ThingNumber(2), "Map camera"));
+        camera.under = scene
+            .contains("cameras_low")
+            .then(|| named(ThingNumber(2), "Map camera"));
+        if scene.contains("cameras_part") {
+            camera.draws = DrawsIn::PartOfWindow;
+            camera.part = PixelSize::new(960, 1080);
+        }
+        if scene.contains("cameras_image") {
+            camera.draws = DrawsIn::Elsewhere;
+        }
+        aims.cameras = vec![camera];
         aims.first = Some(FIRST);
     }
     if scene.contains("cameras_over") {
@@ -168,6 +188,8 @@ fn place_at(question: &FindPlaceAt) -> FoundPlaceAt {
 impl Hand {
     /// Takes a scene into the view.
     pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
+        self.tell_late(link)?;
+        self.state.through = None;
         self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
         // No two axes lie over each other from there.
@@ -192,6 +214,58 @@ impl Hand {
     fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {
         let state = self.state;
         link.tell(Event::ViewChanged { scene, state })
+    }
+
+    fn tell_late(&mut self, link: &Link) -> Result<(), NotSent> {
+        self.late.take().map_or(Ok(()), |late| link.tell(late))
+    }
+
+    fn move_camera(&mut self, to: &CameraMove, link: &Link) -> Result<(), NotSent> {
+        match *to {
+            CameraMove::Side(side) => self.state.side = side,
+            CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
+            CameraMove::Return(place) => self.state.side = place.side,
+            _ => {}
+        }
+        let before = self.state.through;
+        self.state.through = match to {
+            CameraMove::Through(camera) => Some(*camera),
+            CameraMove::Orbit { .. } | CameraMove::Pan { .. } | CameraMove::Zoom { .. } => before,
+            _ => None,
+        };
+        if let (Some(camera), true) = (before, self.state.through == before)
+            && let Some(scene) = self.scene.clone()
+            && !matches!(to, CameraMove::Through(_))
+        {
+            self.places = self.places.saturating_add(1);
+            let camera = ThingAt {
+                thing: camera,
+                translation: Some([3.0, 2.0, 3.0 + f32::from(self.places)]),
+                rotation: Some([1.0, 0.0, 0.0, 0.0]),
+                scale: None,
+            };
+            let is_late = scene.as_str().contains("late");
+            let moved = Event::CameraMoved {
+                scene,
+                camera,
+                without_transform: Vec::new(),
+            };
+            if is_late {
+                self.late = Some(moved);
+            } else {
+                link.tell(moved)?;
+            }
+        }
+        if self.state.through != before {
+            self.tell_late(link)?;
+            self.tell(self.scene.clone(), link)?;
+        }
+        // A test reads where the camera went, and with how many things selected.
+        if let Ok(program) = std::env::current_exe() {
+            let to = format!("{:?} {}", to, self.selected.len());
+            drop(std::fs::write(program.with_file_name("camera"), to));
+        }
+        Ok(())
     }
 
     fn change_view(&mut self, change: &ViewChange) {
@@ -228,17 +302,7 @@ impl Hand {
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
                 self.state.after = question.number;
-                match question.to {
-                    CameraMove::Side(side) => self.state.side = side,
-                    CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
-                    CameraMove::Return(place) => self.state.side = place.side,
-                    _ => {}
-                }
-                // A test reads where the camera went, and with how many things selected.
-                if let Ok(program) = std::env::current_exe() {
-                    let to = format!("{:?} {}", question.to, self.selected.len());
-                    drop(std::fs::write(program.with_file_name("camera"), to));
-                }
+                self.move_camera(&question.to, link)?;
                 self.tell(self.scene.clone(), link)?;
                 reply.give(self.state);
             }
@@ -286,7 +350,7 @@ impl Hand {
                 let is_behind = question.scene.as_str().contains("behind");
                 let mut found = FoundPlaces::default();
                 for thing in question.things {
-                    found.places.push(self.after_a_step(thing, question.by));
+                    found.places.push(self.after_a_step(thing, &question.by));
                 }
                 if is_behind {
                     self.behind.push((found, reply));
@@ -546,7 +610,7 @@ impl Hand {
     }
 
     /// Goes to another place with each step, and never to one where a drag ends.
-    fn after_a_step(&self, thing: ThingNumber, by: ThingMove) -> ThingAt {
+    fn after_a_step(&self, thing: ThingNumber, by: &ThingMove) -> ThingAt {
         let far = 10.0 + f32::from(self.steps);
         ThingAt {
             thing,
@@ -554,6 +618,7 @@ impl Hand {
                 ThingMove::Move(_) => Some([far, 0.0, 0.0]),
                 ThingMove::ToTheGround {} => Some([0.0, 0.5, 0.0]),
                 ThingMove::ToTheView {} => Some([3.0, 2.0, 4.0]),
+                ThingMove::LineUp(_) => Some([7.0, 0.0, 0.0]),
                 _ => None,
             },
             rotation: matches!(by, ThingMove::Turn { .. } | ThingMove::ToTheView {})

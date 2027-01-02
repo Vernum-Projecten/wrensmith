@@ -32,9 +32,12 @@ mod pictures;
 mod project;
 mod scenes;
 mod second_try;
+mod settings;
 mod small;
+mod small_camera;
 mod sprites;
 mod templates;
+mod through;
 mod tools;
 
 /// The engine that Cargo built for these tests.

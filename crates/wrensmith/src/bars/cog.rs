@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use gpui_kit::component::IconName;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{IconName, Sizable};
 use gpui_kit::{
     Action, Anchor, App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Window,
     div,
@@ -13,7 +13,7 @@ use crate::editor_settings::{EditorSettings, KeyboardShortcuts};
 use crate::language::Text;
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::Menus;
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::theme::{Dark, FollowSystem, Larger, Light, NormalSize, Smaller, StrongContrast};
 use crate::updates::CheckForUpdates;
 use crate::workspace::Workspace;
@@ -35,8 +35,7 @@ impl Render for Cog {
         let workspace = self.workspace.clone();
         let button = Button::new("cog")
             .flat(cx)
-            .small()
-            .icon(IconName::Settings)
+            .only_icon(IconName::Settings)
             .accessibility_label(text)
             .with_tip(text)
             .dropdown_menu(move |menu, window, cx| {

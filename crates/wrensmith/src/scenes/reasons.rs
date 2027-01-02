@@ -49,7 +49,7 @@ pub(crate) fn not_changed(error: &DeskError) -> SharedString {
 }
 
 /// Says it in the corner, for an edit that has no place of its own on the screen.
-pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
+pub(crate) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     // Nobody waits for it any more.
     if matches!(error, DeskError::OtherProject | DeskError::Closed) {
         return;
@@ -153,6 +153,9 @@ fn sentence_of(reason: &Reason) -> Option<Text> {
         (ReasonCode::GotTransform, _) if !has_names() => {
             Some(Text::new("reason.what_is_around_got_transform"))
         }
+        (ReasonCode::ThingWithoutPlace, _) if reason.values.is_empty() => {
+            Some(Text::new("reason.one_without_place"))
+        }
         (ReasonCode::GotTransform, Some(_)) => Some(Text::new("reason.several_got_transform")),
         (ReasonCode::PictureOfWrongShape, Some("cube")) => {
             Some(Text::new("reason.picture_without_six_sides"))
@@ -226,6 +229,9 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
         ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
+        ReasonCode::ListNeedsLibrary => Text::new("reason.list_needs_library"),
+        ReasonCode::RowChanged => Text::new("reason.row_changed"),
+        ReasonCode::ListMayNeedLibrary => Text::new("reason.list_may_need_library"),
         ReasonCode::GotTransform => Text::new("reason.got_transform"),
         ReasonCode::OthersCanMove => Text::new("reason.others_can_move"),
         ReasonCode::NotAGroup => Text::new("reason.not_a_group"),
@@ -235,6 +241,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
         ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),
         ReasonCode::NothingToSee => Text::new("reason.nothing_to_see"),
+        ReasonCode::ThingWithoutPlace => Text::new("reason.thing_without_place"),
         _ => return None,
     })
 }

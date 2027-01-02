@@ -26,7 +26,7 @@ pub(super) fn add_items(menus: &mut Menus) {
     menus.shortcut("end", Box::new(PutOnTheGround), KEY_CONTEXT);
     // A text needs this key.
     menus.item_without_keys(
-        Place(MenuName::Edit, 46, 10),
+        Place(MenuName::Edit, 48, 10),
         Text::new("tools.to_the_ground"),
         PutOnTheGround,
         PutOnTheGroundFromMenu,

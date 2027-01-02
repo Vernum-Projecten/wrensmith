@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::OpenScene;
-use crate::command::Command;
+use crate::command::{Command, Edit};
 use crate::edit::{EditError, MissingValue, Types, Work};
 
 /// Whole values that somebody worked out, for [`OpenScene::run_knowing`].
@@ -61,7 +61,19 @@ impl OpenScene {
         };
         let mut work = Work::start(&mut self.document.tree).knowing(&asking);
         for edit in &command.edits {
-            if work.run(edit).is_err() {
+            let done = match edit {
+                // Nobody knows its rows yet, so only the list is asked for, and for all things at once.
+                Edit::ChangeList {
+                    things,
+                    part,
+                    field,
+                    ..
+                } => work.each(things, |work, thing| {
+                    work.write_list(thing, part, field.steps()).map(drop)
+                }),
+                edit => work.run(edit),
+            };
+            if done.is_err() {
                 break;
             }
         }

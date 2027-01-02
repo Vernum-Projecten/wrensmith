@@ -20,6 +20,7 @@ use super::AssetsPanel;
 use super::states::{how_many, says_folder};
 use super::stock::{Item, Stock, TOP};
 use crate::kinds::Kind;
+use crate::pieces::beside_words;
 use crate::theme::{TextSizes, scaled};
 
 /// What the rows were made from.
@@ -133,7 +134,7 @@ fn row(panel: &Entity<AssetsPanel>, entry: &TreeEntry, cx: &App) -> ListItem {
         .text_normal()
         .child(div().flex_shrink_0().w(rems(f32::from(depth))))
         .child(arrow(panel, entry))
-        .child(folder_icon.small().flex_shrink_0())
+        .child(beside_words(folder_icon))
         .child(div().flex_1().min_w_0().truncate().child(name))
         .child(
             div()

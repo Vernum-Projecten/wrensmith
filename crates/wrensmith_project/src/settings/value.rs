@@ -206,6 +206,8 @@ pub struct Show {
     pub empty: bool,
     /// The sky of the scene.
     pub sky: bool,
+    /// The small picture of what the selected camera sees.
+    pub camera_picture: bool,
 }
 
 impl Default for Show {
@@ -216,6 +218,7 @@ impl Default for Show {
             cameras: true,
             empty: true,
             sky: true,
+            camera_picture: true,
         }
     }
 }
@@ -229,6 +232,7 @@ impl Show {
             ("cameras", self.cameras),
             ("empty", self.empty),
             ("sky", self.sky),
+            ("camera_picture", self.camera_picture),
         ] {
             table.insert(name, is_on.into());
         }
@@ -248,6 +252,7 @@ pub(super) fn read_show(item: &Item) -> Result<Show, ValueProblem> {
         cameras: is_on("cameras"),
         empty: is_on("empty"),
         sky: is_on("sky"),
+        camera_picture: is_on("camera_picture"),
     })
 }
 

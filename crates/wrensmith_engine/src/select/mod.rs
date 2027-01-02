@@ -220,6 +220,12 @@ pub(crate) fn is_hidden_or_locked(world: &World, thing: ThingId) -> bool {
     entity.is_some_and(|entity| world.resource::<HiddenOrLocked>().has(entity))
 }
 
+/// Whether a thing of the scene in the view is locked.
+pub(crate) fn is_locked(world: &World, thing: ThingId) -> bool {
+    let entity = world.resource::<ShownScene>().entity_of(thing);
+    entity.is_some_and(|entity| world.resource::<HiddenOrLocked>().is_locked(entity))
+}
+
 /// Selects what is at a place in the view, given in units of the interface.
 ///
 /// The same place once more finds what is behind the thing that is selected there.

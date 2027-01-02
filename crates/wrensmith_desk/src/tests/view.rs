@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    Event, ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
-    ReasonCode, Redo, Refusal, SaveScene, SceneAuthor, SceneChanges, SceneEdit, Select, SelectHow,
-    SelectWhat, ThingMove, ThingNumber, Undo,
+    Event, ForgetScene, HandleSpace, LineUp, ListSteps, LoadScene, MoveThings, PathInProject,
+    Position, ReasonCode, Redo, Refusal, SaveScene, SceneAuthor, SceneChanges, SceneEdit, Select,
+    SelectHow, SelectWhat, Text, ThingMove, ThingNumber, Undo,
 };
 use wrensmith_scene::{Author, Broken, Command, CommandError, Edit};
 
@@ -194,6 +194,49 @@ fn move_door() -> MoveThings {
         author: SceneAuthor::Person,
         gesture: None,
     }
+}
+
+/// One thing without a place stops all of them, and the answer names it.
+#[test]
+fn nothing_is_lined_up_when_one_has_no_place() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n--\n#Rules\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(text))?;
+    let mut question = move_door();
+    question.things.push(ThingNumber(2));
+    question.by = ThingMove::LineUp(LineUp::Left);
+    let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = app.ask(question) else {
+        return Err("it has to refuse".into());
+    };
+    let reason = reason.ok_or("a reason")?;
+    assert_eq!(reason.code, ReasonCode::ThingWithoutPlace);
+    let names: Vec<_> = reason.values.iter().map(Text::as_str).collect();
+    assert_eq!(names, ["Rules"]);
+    assert_eq!(app.text(), text);
+    Ok(())
+}
+
+#[test]
+fn a_scene_that_is_in_line_already_stays_as_it_is() -> Outcome {
+    let text = "#Door bevy_transform::components::transform::Transform\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(text))?;
+    let mut question = move_door();
+    question.by = ThingMove::LineUp(LineUp::EvenGaps);
+    assert_eq!(app.ask(question)?.step, None);
+    let steps = ListSteps {
+        scene: scene(),
+        from: 0,
+        most: 1,
+    };
+    assert_eq!(app.ask(steps)?.all, 0);
+    Ok(())
 }
 
 /// The places belong to the scene as it was, so the engine is asked once more.

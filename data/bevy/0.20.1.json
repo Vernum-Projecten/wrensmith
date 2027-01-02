@@ -16258,6 +16258,10 @@
     },
     "wgpu_types::BlendState": {
       "kind": "opaque"
+    },
+    "wrensmith_loader::SceneSettings": {
+      "kind": "struct",
+      "role": "component"
     }
   },
   "unlisted": {

@@ -101,6 +101,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     unseen(to)?;
     choices(to)?;
     titles(to)?;
+    tips(to)?;
     files(to)?;
     add_component(to)?;
     others(to)
@@ -551,6 +552,64 @@ bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 
         } else {
             scene.draw_usual(name, to)?;
             type_keys(&mut scene.cx, window, "escape");
+        }
+    }
+    Ok(())
+}
+
+/// What the code says about a component and a value, first in a real scene and then for a component of a game.
+pub(crate) fn tips(to: &Path) -> Made {
+    // The middle of the view has the mark of this thing.
+    let eye = sample::deep_scene(1)?.replace(
+        "#Sun",
+        "#Eye bevy_camera::components::Camera3d bevy_camera::camera::Camera { is_active: false }",
+    );
+    for (by, text, tips) in [
+        (
+            "wrensmith_engine",
+            eye.as_str(),
+            &[
+                (None, "Transform", "tip-transform"),
+                (Some("value-order"), "Camera", "tip-field-of-camera"),
+            ][..],
+        ),
+        (
+            "wrensmith_stand_in",
+            INN,
+            &[
+                (None, "House", "tip-of-game"),
+                (Some("value-rooms"), "House", "tip-field-of-game"),
+            ],
+        ),
+    ] {
+        let (desk, folder) = game(by, &[("tips.bsn", text)])?;
+        let assets = folder.join("assets");
+        std::fs::create_dir_all(assets.join("models"))?;
+        sample::write_cube(&assets, [0.3, 0.6, 0.2])?;
+        colours::bring(&ProjectRoot::open(&folder)?, Path::new("assets"), [0xcb; 3])?;
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, "tips.bsn")?;
+        wait_for_the_picture(&mut scene)?;
+        scene.has_view = by == "wrensmith_engine";
+        scene.settle()?;
+        scene.click("view")?;
+        scene.wait_for("parts")?;
+        scene.settle()?;
+        for (row, title, name) in tips {
+            scene.draw_each_tip(name, to, &|window| {
+                let found = if let Some(row) = row {
+                    window.find_all(*row).first().map(ElementSnapshot::bounds)
+                } else {
+                    let all = window.elements();
+                    let mut titles = all.iter();
+                    let title = titles
+                        .find(|it| it.label() == Some(title) && it.role() == Some(Role::Button));
+                    title.map(ElementSnapshot::bounds)
+                };
+                let place = found?;
+                let inside = rems(2.).to_pixels(window.rem_size());
+                Some(point(place.left() + inside, place.center().y))
+            })?;
         }
     }
     Ok(())

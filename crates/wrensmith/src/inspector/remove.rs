@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Takes a component off a thing, or says why it has to stay.
+//! The menu of a component: takes it off its thing or says why it has to stay, and opens its documentation.
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem, ShowContextMenu};
 use gpui_kit::{
@@ -9,8 +9,10 @@ use gpui_kit::{
     Styled, Subscription, WeakEntity, Window, actions, div, rems,
 };
 use wrensmith_link::message::{SceneEdit, ThingNumber};
+use wrensmith_ui_open::open_page_of;
 
 use super::content::{Part, Stays};
+use super::documentation::{DOCS, page_of};
 use super::editing::all_by_person;
 use super::view::foreign;
 use super::{Inspector, Shows};
@@ -197,7 +199,7 @@ impl Inspector {
         let menu = menu
             .max_w(rems(WIDEST).to_pixels(window.rem_size()))
             .item(remove);
-        match why.or(only_one) {
+        let menu = match why.or(only_one) {
             Some(words) => menu.item(
                 PopupMenuItem::element({
                     let words = words.clone();
@@ -206,6 +208,16 @@ impl Inspector {
                 .accessibility_label(words)
                 .disabled(true),
             ),
+            None => menu,
+        };
+        let project = self.project.read(cx);
+        match page_of(&part.kind, project.bevy_version()) {
+            Some(page) => {
+                let words = Text::new("inspector.documentation");
+                let open = PopupMenuItem::new(words)
+                    .on_click(move |_, _, cx| open_page_of(DOCS, &page, cx));
+                menu.separator().item(open)
+            }
             None => menu,
         }
     }

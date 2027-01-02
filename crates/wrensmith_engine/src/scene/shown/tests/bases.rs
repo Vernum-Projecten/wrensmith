@@ -918,3 +918,54 @@ fn a_list_goes_over_the_one_of_the_scene_inside_as_in_the_game() -> Outcome {
     assert_eq!(scene(&both.view).document().write(), text);
     Ok(())
 }
+
+/// The file of the scene says nothing of the list, so its rows come from the scene inside before one changes.
+#[test]
+fn a_row_of_a_list_from_the_scene_inside_changes_as_in_the_game() -> Outcome {
+    let inner = format!("#Nest {WAY} {{ points: wrensmith_loader::List(1, 2, 3) }}");
+    let text = "#Top :\"nest.bsn\"";
+    let more = |view: &mut App| {
+        view.register_type::<Way>();
+    };
+    let mut both = Both::with(&[("a.bsn", text), ("nest.bsn", &inner)], more)?;
+    let top = named(&both.view, "Top");
+    let change = |change| -> Outcome<Edit> {
+        Ok(Edit::ChangeList {
+            things: vec![top],
+            part: WAY.to_owned(),
+            field: "points".parse()?,
+            change,
+        })
+    };
+    let points = |both: &Both| {
+        let way = both.view.world().get::<Way>(entity(&both.view, top));
+        way.map(|way| way.points.clone())
+    };
+    // The scene inside changed since somebody looked.
+    let other = change(RowChange::Remove {
+        at: 1,
+        row: "3".to_owned(),
+    })?;
+    assert!(!run(&mut both.view, other));
+    both.run(change(RowChange::Remove {
+        at: 1,
+        row: "2.0".to_owned(),
+    })?)?;
+    both.check()?;
+    assert_eq!(points(&both), Some(vec![1, 3]));
+    assert!(change_back(&mut both.view));
+    let set = Edit::SetValue {
+        things: vec![top],
+        part: WAY.to_owned(),
+        field: "points.2".parse()?,
+        value: "9".to_owned(),
+    };
+    both.run(set)?;
+    both.check()?;
+    assert_eq!(points(&both), Some(vec![1, 2, 9]));
+    Ok(())
+}
+
+fn change_back(view: &mut App) -> bool {
+    change(view, |scene| scene.undo().ok().flatten())
+}

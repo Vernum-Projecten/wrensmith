@@ -3,12 +3,13 @@
 
 //! The pictures of the engine on their way to the tab that shows them.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use wrensmith_link::app::{Picture, PixelFormat};
-use wrensmith_link::message::{InputNumber, PathInProject};
+use wrensmith_link::message::{InputNumber, PathInProject, PixelArea};
 
 /// The newest picture of the scene in the view.
 ///
@@ -18,9 +19,14 @@ pub(crate) struct Screen {
     scene: Option<PathInProject>,
     /// Pictures before this input still show another scene, or nothing.
     from: Option<InputNumber>,
-    picture: Option<Arc<RenderImage>>,
+    picture: Option<NewPicture>,
+    /// Where the small picture of a camera goes, from each of these inputs on.
+    small: VecDeque<(InputNumber, Option<PixelArea>)>,
     is_live: bool,
 }
+
+/// A picture of the view, and where in it the small one of a camera is.
+pub(crate) type NewPicture = (Arc<RenderImage>, Option<PixelArea>);
 
 impl Screen {
     /// Waits for the pictures of a scene, which begin with this input.
@@ -29,13 +35,34 @@ impl Screen {
             scene: Some(scene),
             from,
             picture: None,
+            small: std::mem::take(&mut self.small),
             is_live: false,
         };
     }
 
     /// Takes no picture until the next [`show`](Self::show).
     pub(super) fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            small: std::mem::take(&mut self.small),
+            ..Self::default()
+        };
+    }
+
+    /// Notes where the small picture of a camera goes from this input on. Another engine counts from the start.
+    pub(super) fn note_small(&mut self, from: InputNumber, at: Option<PixelArea>) {
+        self.small.retain(|(number, _)| *number < from);
+        if self.small.back().map(|(_, last)| *last) != Some(at) {
+            self.small.push_back((from, at));
+        }
+    }
+
+    /// Returns where a picture with this input has it. What only older ones had is not needed any more.
+    fn small_in(&mut self, input: InputNumber) -> Option<PixelArea> {
+        while self.small.get(1).is_some_and(|(from, _)| *from <= input) {
+            self.small.pop_front();
+        }
+        let (from, at) = self.small.front()?;
+        at.filter(|_| *from <= input)
     }
 
     /// Notes an input of the view. A scene that opened before the view had a size begins with it.
@@ -50,14 +77,15 @@ impl Screen {
         if self.from.is_none_or(|from| picture.input() < from) {
             return false;
         }
-        let number = picture.input().get();
+        let input = picture.input();
+        let number = input.get();
         let Some(picture) = image(picture) else {
             tracing::error!("a picture of the engine has a form that the app does not know");
             return false;
         };
         // `pictures --speed` in the examples times these.
         tracing::trace!(number, "a picture came with this input");
-        self.picture = Some(Arc::new(picture));
+        self.picture = Some((Arc::new(picture), self.small_in(input)));
         self.is_live = true;
         true
     }
@@ -68,7 +96,7 @@ impl Screen {
     }
 
     /// Hands over the newest picture when it shows this scene.
-    pub(crate) fn picture_of(&mut self, scene: &PathInProject) -> Option<Arc<RenderImage>> {
+    pub(crate) fn picture_of(&mut self, scene: &PathInProject) -> Option<NewPicture> {
         if self.scene.as_ref() != Some(scene) {
             return None;
         }

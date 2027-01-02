@@ -16,6 +16,7 @@ use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::{Has, With, Without};
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Query};
+use bevy::ecs::world::World;
 use bevy::light::{
     Atmosphere, AtmosphereEnvironmentMapLight, EnvironmentMapLight, GeneratedEnvironmentMapLight,
 };
@@ -24,6 +25,9 @@ use bevy::pbr::AtmosphereSettings;
 use bevy::reflect::PartialReflect;
 
 use super::Shown;
+use wrensmith_link::message::PixelSize;
+
+use crate::gaze::Through;
 use crate::pace::Redraw;
 use crate::scene::ShownScene;
 use crate::select::HiddenOrLocked;
@@ -53,6 +57,18 @@ pub(crate) struct SkyLightInGame(pub(crate) AtmosphereEnvironmentMapLight);
 #[derive(Clone, Component)]
 pub(crate) struct IsOnInGame(pub(crate) bool);
 
+/// How large the part of the window is that a camera of the scene draws in, as the scene says it. Bevy cuts the one of
+/// the camera to the view.
+#[derive(Clone, Component)]
+pub(crate) struct PartInGame(pub(crate) Option<PixelSize>);
+
+impl PartInGame {
+    pub(crate) fn of(camera: &Camera) -> Self {
+        let part = camera.viewport.as_ref().map(|part| part.physical_size);
+        Self(part.and_then(|part| PixelSize::new(part.x, part.y)))
+    }
+}
+
 type Eye = (
     Entity,
     &'static Camera,
@@ -80,7 +96,7 @@ type InGame = (
 fn show(
     shown: Res<Shown>,
     scene: Res<ShownScene>,
-    apart: Res<HiddenOrLocked>,
+    (apart, through): (Res<HiddenOrLocked>, Res<Through>),
     skies: Query<Entity, With<Atmosphere>>,
     in_game: Query<InGame, Without<ViewCamera>>,
     parents: Query<&ChildOf>,
@@ -94,13 +110,14 @@ fn show(
     let mut seen = skies.iter().filter(|sky| !apart.is_hidden(*sky));
     // Bevy panics for the light of a sky before a camera drew a sky.
     let is_wanted = shown.sky && camera.is_active && seen.next().is_some();
-    // The one that the view begins at, as in `first_stand`.
+    // The one that the view looks through, or the one that it begins at, as in `first_stand`.
     let first = in_game
         .iter()
         .min_by_key(|(entity, camera, _, _, is_on, ..)| {
             let thing = scene.thing_of(*entity, &parents);
             let is_on = is_on.is_none_or(|is_on| is_on.0);
-            (!is_on, camera.order, thing, *entity)
+            let is_looked_through = thing.is_some() && thing == through.thing();
+            (!is_looked_through, !is_on, camera.order, thing, *entity)
         });
     // Without a camera that asks for it, the view shows the sky that "Add" would give it.
     let (wanted, wanted_light) = match first {
@@ -134,6 +151,33 @@ fn show(
                 .remove::<AtmosphereEnvironmentMapLight>(),
         };
     }
+}
+
+/// Returns how a camera of the scene shows the sky in the game. Without a sky in the scene it shows none.
+pub(crate) fn of_a_camera(
+    world: &mut World,
+    camera: Entity,
+) -> (
+    Option<AtmosphereSettings>,
+    Option<AtmosphereEnvironmentMapLight>,
+) {
+    let mut skies = world.query_filtered::<(), With<Atmosphere>>();
+    if skies.iter(world).next().is_none() {
+        return (None, None);
+    }
+    let Ok(camera) = world.get_entity(camera) else {
+        return (None, None);
+    };
+    let sky = camera.get::<SkyInGame>();
+    let has_own = camera.contains::<EnvironmentMapLight>()
+        || camera.contains::<GeneratedEnvironmentMapLight>();
+    // Bevy panics for the light of a sky that no camera draws.
+    let light = camera.get::<SkyLightInGame>();
+    let light = light.filter(|_| sky.is_some() && !has_own);
+    (
+        sky.map(|sky| within_reach(&sky.0)),
+        light.map(|light| light_within_reach(&light.0)),
+    )
 }
 
 /// The sizes of the pictures that Bevy keeps of a sky.

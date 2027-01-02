@@ -172,6 +172,17 @@ pub enum SceneEdit {
         /// The way to the value.
         field: SceneText,
     },
+    /// Adds, moves or removes a row in a list of values of each thing. The other rows keep their text.
+    ChangeList {
+        /// The things.
+        things: Vec<ThingNumber>,
+        /// The key of the part.
+        part: SceneText,
+        /// The way to the list.
+        field: SceneText,
+        /// What happens to its rows.
+        change: ListChange,
+    },
     /// Adds a component, a template or another scene to each thing.
     AddPart {
         /// The things.
@@ -194,6 +205,36 @@ pub enum SceneEdit {
         part: SceneText,
         /// The new part.
         new: SceneText,
+    },
+}
+
+/// What happens to the rows of a list of values. They count from 0.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ListChange {
+    /// Adds a row.
+    Add {
+        /// Its number in the new list. The number of the rows makes it the last one.
+        at: u32,
+        /// The value, such as `glam::Vec3 { x: 1.0 }`.
+        value: SceneText,
+    },
+    /// Moves a row.
+    Move {
+        /// Its number now.
+        from: u32,
+        /// Its number in the new list.
+        to: u32,
+        /// Its value, as the scene has it. When another one stands there by now, nothing moves.
+        row: SceneText,
+    },
+    /// Removes a row.
+    Remove {
+        /// Its number.
+        at: u32,
+        /// Its value, as the scene has it. When another one stands there by now, nothing goes.
+        row: SceneText,
     },
 }
 

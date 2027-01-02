@@ -8,13 +8,14 @@ use std::sync::Arc;
 
 use bevy::asset::AssetPath;
 use bevy::ecs::name::Name;
-use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::reflect::{TypeRegistration, TypeRegistry};
 use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
 use crate::left_out::{LeftOut, Notes, Why};
 use crate::parts::missing_feature;
 use crate::relation::Relation;
+use crate::settings::SceneSettings;
 use crate::size::Size;
 use crate::values::Files;
 use crate::values::find_type;
@@ -42,12 +43,16 @@ pub(crate) struct SourceThing {
     pub(crate) name: Option<Arc<str>>,
     pub(crate) base: Option<Base>,
     pub(crate) components: Vec<SourceComponent>,
+    /// The resources beside [`SceneSettings`].
+    pub(crate) settings: Vec<SourceComponent>,
+    has_settings: bool,
 }
 
 impl SourceThing {
     /// Counts itself, its names and its parts, with their text.
     pub(crate) fn size(&self) -> Size {
-        let parts = self.components.iter().flat_map(|it| &it.parts);
+        let all = self.components.iter().chain(&self.settings);
+        let parts = all.flat_map(|it| &it.parts);
         let texts = parts.map(|part| &part.text).chain(&self.marks);
         // Every use of the thing gets a copy of its name.
         let name = self.name.as_ref().map_or(0, |name| name.len());
@@ -160,6 +165,7 @@ impl Reader<'_> {
     fn thing(&mut self, thing: &Thing<'_>, owner: Option<(usize, Relation)>) {
         let mut made = SourceThing {
             owner,
+            has_settings: self.has_settings(thing),
             ..SourceThing::default()
         };
         for part in &thing.parts {
@@ -197,6 +203,17 @@ impl Reader<'_> {
         self.source.things.push(made);
     }
 
+    fn has_settings(&self, thing: &Thing<'_>) -> bool {
+        thing.parts.iter().any(|part| {
+            let PartKind::Component { path, .. } = &part.kind else {
+                return false;
+            };
+            let name = path.type_path();
+            let kind = find_type(self.registry, &name);
+            kind.is_some_and(|(kind, _)| kind.type_id() == TypeId::of::<SceneSettings>())
+        })
+    }
+
     fn component(
         &mut self,
         thing: &mut SourceThing,
@@ -222,14 +239,20 @@ impl Reader<'_> {
                 None => self.leave_out(path.start, &name, Why::Name),
             };
         }
-        if let Err(why) = is_component(kind) {
+        let is_setting = thing.has_settings && kind.data::<ReflectResource>().is_some();
+        if !is_setting && let Err(why) = is_component(kind) {
             return self.leave_out(path.start, &name, why);
         }
         let kind = kind.type_id();
-        let known = thing.components.iter_mut();
+        let all = if is_setting {
+            &mut thing.settings
+        } else {
+            &mut thing.components
+        };
+        let known = all.iter_mut();
         match known.into_iter().find(|known| known.kind == kind) {
             Some(known) => known.parts.push(text),
-            None => thing.components.push(SourceComponent {
+            None => all.push(SourceComponent {
                 kind,
                 parts: vec![text],
             }),

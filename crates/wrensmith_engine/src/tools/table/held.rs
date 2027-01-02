@@ -170,7 +170,10 @@ impl Table {
         };
         let found = find_places(self.app.world_mut(), &question).expect("places");
         let edits = edits_of(self.document(), &found.places);
-        self.edits(edits);
+        // Like the desk, which makes no step when everything stands there already.
+        if !edits.is_empty() {
+            self.edits(edits);
+        }
         self.rounds(2);
     }
 

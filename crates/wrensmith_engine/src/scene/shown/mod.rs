@@ -12,6 +12,7 @@ mod left_out;
 mod lost;
 mod names;
 mod place;
+mod settings;
 mod stand;
 #[cfg(test)]
 mod tests;
@@ -44,8 +45,8 @@ use build::Builder;
 use left_out::LeftOut;
 use names::Names;
 pub(super) use stand::stand_again;
-pub(super) use values::{look, start_of, values_of};
-use wrensmith_loader::host::{Size, forget_old_places, know_relationships, server_of};
+pub(super) use values::{look, start_is_whole, start_of, values_of};
+use wrensmith_loader::host::{Size, forget_old_places, know_relationships, server_of, set};
 use wrensmith_loader::values::{file_path, texts_in};
 
 /// Lets go of models that come too late.
@@ -64,6 +65,8 @@ pub(crate) struct ShownScene {
     places: HashMap<ThingId, Transform>,
     /// The thing that each one moves along with.
     parents: HashMap<ThingId, ThingId>,
+    /// The things that hold the settings of the scene.
+    settings: BTreeSet<ThingId>,
     /// The other scenes that things start from.
     bases: HashMap<ThingId, Base>,
     /// How large these are together.
@@ -223,6 +226,7 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
 pub(super) fn take(world: &mut World) {
     let loading = world.resource::<Files>().loading().clone();
     loading.show(None, &BTreeSet::new());
+    set(world, None, Vec::new());
     let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
     let bases: Vec<ThingId> = shown.bases.keys().copied().collect();
     for thing in bases {
@@ -283,6 +287,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
                 made_again.push(thing);
             }
         }
+        builder.follow_settings(world, &mut shown, changes);
         builder.left_out
     };
     place::remove(world, &mut shown, document, &changes.removed);

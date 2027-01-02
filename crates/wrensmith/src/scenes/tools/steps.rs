@@ -8,7 +8,7 @@ use wrensmith_link::message::{
     HandleTool, MoveThings, PathInProject, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use super::{PutOnTheGround, aim};
+use super::{PutOnTheGround, aim, line_up};
 use crate::engine::{Apart, Engine, Needs, in_order, refuse, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -133,7 +133,10 @@ fn why_still(engine: &Engine, scene: &PathInProject) -> Option<Text> {
 /// Says why a step that the window hears does nothing.
 pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
     let is_step = all().iter().any(|step| step.action.partial_eq(action));
-    let moves = is_step || action.partial_eq(&PutOnTheGround) || aim::is_one(action);
+    let moves = is_step
+        || action.partial_eq(&PutOnTheGround)
+        || aim::is_one(action)
+        || line_up::is_one(action);
     let scene = engine.scene_in_view().filter(|_| moves)?;
     why_still(engine, scene)
 }
@@ -176,7 +179,7 @@ pub(super) fn handle<E: InteractiveElement>(
             return element;
         };
         super::on(element, step.action.as_ref(), engine, move |engine, cx| {
-            take(engine, by, cx);
+            take(engine, by.clone(), cx);
         })
     })
 }
@@ -221,7 +224,7 @@ mod tests {
 
     use super::{Way, all, by};
 
-    fn numbers(by: Option<ThingMove>) -> [f32; 3] {
+    fn numbers(by: Option<&ThingMove>) -> [f32; 3] {
         match by {
             Some(ThingMove::Move(by) | ThingMove::Scale(by)) => by.get(),
             _ => [0.; 3],
@@ -234,8 +237,8 @@ mod tests {
         for pair in all().chunks(2) {
             let [there, back] = pair else { continue };
             let both = |tool| {
-                let there = numbers(by(tool, there.way, steps)).into_iter();
-                there.zip(numbers(by(tool, back.way, steps)))
+                let there = numbers(by(tool, there.way, steps).as_ref()).into_iter();
+                there.zip(numbers(by(tool, back.way, steps).as_ref()))
             };
             if matches!(there.way, Way::Axis(_)) {
                 assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));

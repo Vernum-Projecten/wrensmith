@@ -57,6 +57,7 @@ has no date.
 | A scene inside itself, or 64 scenes in a row | The file is refused |
 | Too much with the scenes in it: 1,000,000 things and parts, 64 MiB of text, or more than 256 things inside each other | The file is refused. Names and texts count for each use of a file, because each use has its own |
 | The same mistake many times | The log says it once, with how often it is there. It names up to 1,000 different ones, and how many more there are |
+| A resource, such as the background | On a thing with `SceneSettings` it is a setting of the whole scene ([ADR 0060](0060-settings-of-a-scene.md)). Anywhere else it is left out, and the log says so |
 | Several things at the top | They stand in one thing that the game spawns, with a place |
 | A part of Bevy that the program runs without | It is left out. That is a note in the log and no error, because the server of a game uses the same scenes |
 | A file that nothing in the program loads | The value is left out, and a warning in the log names the file |

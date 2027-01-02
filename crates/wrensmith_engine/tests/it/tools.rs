@@ -21,7 +21,7 @@ use crate::app_side::{Outcome, QUIET, Running, pixel, pointer, start, view};
 use crate::measure::save;
 use crate::project::{Project, deep_scene, place, scene, write_cube};
 
-const SCENE: &str = "assets/a.bsn";
+pub(crate) const SCENE: &str = "assets/a.bsn";
 
 /// Nine cubes with a sun, a lamp and a camera.
 fn furnished() -> Outcome<String> {

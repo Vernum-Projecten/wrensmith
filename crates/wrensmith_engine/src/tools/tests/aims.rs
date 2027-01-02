@@ -8,8 +8,8 @@ use bevy::camera::{Camera, RenderTarget, Viewport};
 use bevy::math::Vec3;
 use bevy::window::WindowRef;
 use wrensmith_link::message::{
-    Aims, Amount, CameraMove, FindPlaces, HandleSpace, NamedThing, Refusal, Text, ThingMove,
-    ThingNumber, ViewSide,
+    Aims, Amount, CameraMove, DrawsIn, FindPlaces, HandleSpace, NamedThing, Refusal, Text,
+    ThingMove, ThingNumber, ViewSide,
 };
 use wrensmith_scene::Edit;
 
@@ -156,7 +156,20 @@ fn the_game_starts_with_the_lowest_camera_that_is_on_and_draws_in_the_window() {
     let number = |table: &Table, name| ThingNumber(table.thing(name).number());
     assert_eq!(found.first, Some(number(&table, "Player")));
     assert!(found.same_order.is_none() && !found.all_off);
-    assert_eq!(found.cameras.len(), 3);
+    let of = |name| {
+        let camera = found
+            .cameras
+            .iter()
+            .find(|it| it.thing == number(&table, name));
+        camera.map(|it| {
+            let thing = |of: &Option<NamedThing>| of.as_ref().map(|it| it.thing);
+            (it.is_on, thing(&it.over), thing(&it.under))
+        })
+    };
+    let (map, player) = (number(&table, "Map"), number(&table, "Player"));
+    assert_eq!(of("Map"), Some((true, Some(player), None)));
+    assert_eq!(of("Player"), Some((true, None, Some(map))));
+    assert_eq!(of("Off"), Some((false, None, None)));
     assert_eq!(found.lights, [number(&table, "Lamp")]);
 
     let edits = ["Player", "Map"].map(|name| Edit::SetValue {
@@ -212,6 +225,9 @@ fn cameras_with_a_part_of_the_window_each_draw_over_nothing() {
     let path = table.path.clone();
     let found = select::aims_of(table.app.world_mut(), &path).expect("the cameras");
     assert_eq!((found.same_order, found.all_off), (None, false));
+    let draws: Vec<_> = found.cameras.iter().map(|it| it.draws).collect();
+    assert_eq!(draws, [DrawsIn::Window, DrawsIn::PartOfWindow]);
+    assert!(found.cameras.iter().all(|it| it.under.is_none()));
 }
 
 #[test]
@@ -220,14 +236,26 @@ fn a_camera_for_a_picture_or_another_window_is_not_the_first_one() {
     let (mirror, player) = (table.thing("Mirror"), table.thing("Player"));
     let (entity, path) = (table.entity(mirror), table.path.clone());
     let window = table.app.world_mut().spawn_empty().id();
-    for (target, first) in [
-        (RenderTarget::Window(WindowRef::Primary), mirror),
-        (RenderTarget::Window(WindowRef::Entity(window)), player),
-        (RenderTarget::Image(Handle::default().into()), player),
+    let (here, elsewhere) = (DrawsIn::Window, DrawsIn::Elsewhere);
+    for (target, first, draws) in [
+        (RenderTarget::Window(WindowRef::Primary), mirror, here),
+        (
+            RenderTarget::Window(WindowRef::Entity(window)),
+            player,
+            elsewhere,
+        ),
+        (
+            RenderTarget::Image(Handle::default().into()),
+            player,
+            elsewhere,
+        ),
     ] {
         table.app.world_mut().entity_mut(entity).insert(target);
         let found = select::aims_of(table.app.world_mut(), &path).expect("the cameras");
         assert_eq!(found.first, Some(ThingNumber(first.number())));
+        let number = ThingNumber(mirror.number());
+        let mirror = found.cameras.iter().find(|it| it.thing == number);
+        assert_eq!(mirror.map(|it| it.draws), Some(draws));
     }
 }
 

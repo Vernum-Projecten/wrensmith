@@ -9,9 +9,11 @@
 mod area;
 mod clicked;
 mod colours;
+mod edges;
 mod ground;
 mod hand;
 mod handles;
+mod line_up;
 mod outside;
 mod preview;
 mod shift;
@@ -30,8 +32,12 @@ pub(crate) use colours::{darker, lighter};
 pub(crate) use ground::{ground_at, places_below};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
+pub(crate) use line_up::{Sides, places_in_line};
 pub(crate) use preview::{end_drag, news, note_press};
-pub(crate) use shift::{Aside, Group, Shift, place_at_view, places_in};
+pub(crate) use shift::{
+    Aside, Group, Shift, around_without_place, inner_place, outer_place, place_at_view, places_in,
+    what_differs, without_place,
+};
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ToolsPlugin;

@@ -85,7 +85,7 @@ pub struct MoveThings {
 }
 
 /// How things move.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ThingMove {
@@ -107,4 +107,50 @@ pub enum ThingMove {
     /// depth has no such place, and then it goes so far away that it sees as much from top to bottom. In a flat scene it
     /// keeps its turn and its Z.
     ToTheView {},
+    /// To this place in what it is in, such as one from [`Event::CameraMoved`](crate::message::Event::CameraMoved). What
+    /// is left out stays. It is for one thing, and needs no view.
+    To {
+        /// The place.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        translation: Option<[f32; 3]>,
+        /// The turn, as x, y, z and w.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation: Option<[f32; 4]>,
+        /// What the thing is in that has no `Transform`, as the engine says it. Each of them gets one, because nothing
+        /// reaches through it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        without_transform: Vec<ThingNumber>,
+    },
+    /// Beside each other. When one of the things has no place, none moves.
+    LineUp(LineUp),
+}
+
+/// How things come to stand beside each other.
+///
+/// Left and right are those of the view, along the nearest axis of the world. Up is the Y axis, except in a view straight
+/// from the top or the bottom, which shows another one upwards.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum LineUp {
+    /// The left edge of each comes to the one that is furthest to the left.
+    Left,
+    /// The middle of each comes to the middle between the outermost edges at the left and the right.
+    Centre,
+    /// The right edge of each comes to the one that is furthest to the right.
+    Right,
+    /// The upper edge of each comes to the highest one.
+    Top,
+    /// The middle of each comes to the middle between the highest and the lowest edge.
+    Middle,
+    /// The lower edge of each comes to the lowest one.
+    Bottom,
+    /// The gaps between them become equal, along the axis on which they are furthest apart. The outer two stay. With
+    /// fewer than three nothing moves.
+    EvenGaps,
+    /// Each gets the turn of the last one in the list, where it stands.
+    SameTurn,
+    /// A way that this version does not know.
+    #[serde(other)]
+    Unknown,
 }

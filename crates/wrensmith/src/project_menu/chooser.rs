@@ -13,7 +13,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::list::{List, ListDelegate, ListState};
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, SharedString,
@@ -25,7 +25,7 @@ use crate::home::{NewProject, ShowProjects};
 use crate::language::Text;
 use crate::menus::{self, WINDOW_CONTEXT};
 use crate::opening::{self, OpenProject};
-use crate::pieces::{Flat, muted, text, when_focus_goes};
+use crate::pieces::{Flat, beside_words, muted, text, when_focus_goes};
 use crate::projects::{self, Projects, Recent};
 use crate::theme::{TextSizes, top_bar_height};
 
@@ -220,10 +220,7 @@ fn note(recent: &Recent, cx: &App) -> Option<impl IntoElement + use<>> {
         ),
         Recent::Known(_) | Recent::Loading => return None,
     };
-    let sign = Icon::new(IconName::TriangleAlert)
-        .small()
-        .flex_shrink_0()
-        .text_color(cx.theme().warning);
+    let sign = beside_words(IconName::TriangleAlert).text_color(cx.theme().warning);
     let both = v_flex()
         .flex_1()
         .min_w_0()
@@ -278,8 +275,7 @@ impl Render for Chooser {
                             .bg_field(cx)
                             .aria_label(Text::new("projects.search"))
                             .prefix(
-                                Icon::new(IconName::Search)
-                                    .small()
+                                beside_words(IconName::Search)
                                     .text_color(cx.theme().muted_foreground),
                             ),
                     ),

@@ -17,8 +17,8 @@ mod text;
 mod time;
 
 pub use command::{
-    EditScene, GoToStep, GroupThings, PlaceThings, Redo, SceneAuthor, SceneCommand, SceneEdit,
-    SceneEdited, StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
+    EditScene, GoToStep, GroupThings, ListChange, PlaceThings, Redo, SceneAuthor, SceneCommand,
+    SceneEdit, SceneEdited, StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
 };
 pub use compare::{
     ChangedBy, ChangedTopic, ChosenSide, CompareWithFile, ComparedMoment, ComparedScene,

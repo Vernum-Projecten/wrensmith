@@ -44,7 +44,7 @@ impl App {
     }
 
     /// Finds a thing at the top of the scene by its name.
-    fn thing(&self, name: &str) -> Outcome<ThingNumber> {
+    pub(crate) fn thing(&self, name: &str) -> Outcome<ThingNumber> {
         let question = ListThings {
             scene: scene(SCENE),
             of: ThingHolder::Top,

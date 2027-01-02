@@ -121,8 +121,22 @@ pub(crate) fn find_places(
     found.places = if question.by == (ThingMove::ToTheGround {}) {
         let group = viewing::group_of(world, &question.scene, &question.things)?;
         tools::places_below(world, &group)
+    } else if let ThingMove::LineUp(how) = question.by {
+        found.without_place = viewing::without_place(world, &question.scene, &question.things)?;
+        if !found.without_place.is_empty() {
+            return Ok(found);
+        }
+        let group = viewing::group_of(world, &question.scene, &question.things)?;
+        let sides = tools::Sides::of(&viewing::state(world));
+        let last = question.things.last().ok_or(Refusal::NoSuchThing)?;
+        let last = ThingId::from_number(last.0);
+        tools::places_in_line(world, (&group, last), how, sides)
     } else {
-        let asked = (question.things.as_slice(), question.by, question.space);
+        let asked = (
+            question.things.as_slice(),
+            question.by.clone(),
+            question.space,
+        );
         let (group, by) = viewing::work_out(world, &question.scene, asked)?;
         group.places(by)
     };

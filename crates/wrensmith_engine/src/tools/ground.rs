@@ -3,7 +3,6 @@
 
 //! How far things fall until they stand on what is below them.
 
-use bevy::asset::Assets;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
@@ -11,19 +10,18 @@ use bevy::ecs::query::With;
 use bevy::ecs::system::{In, Query, SystemParam};
 use bevy::ecs::world::World;
 use bevy::math::{Dir3, Vec3};
-use bevy::mesh::{Mesh, Mesh3d, VertexAttributeValues};
 use bevy::picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings, RayCastVisibility};
 use bevy::shape::Ray3d;
-use bevy::transform::components::GlobalTransform;
 use bevy::transform::systems::{
     mark_dirty_trees, propagate_parent_transforms, sync_simple_transforms,
 };
 use wrensmith_link::message::ThingAt;
 use wrensmith_scene::ThingId;
 
+use super::edges::Edges;
 use super::{Aside, Group, Shift};
 use crate::scene::ShownScene;
-use crate::select::{Bodies, Twin};
+use crate::select::Twin;
 
 /// How far from the edge of a thing it looks for the ground, so that a wall beside it is none.
 pub(super) const INSET: f32 = 0.01;
@@ -76,7 +74,7 @@ fn ground_here(
         .map(|(entity, hit)| (hit.point.y, shown.thing_of(*entity, parents)))
 }
 
-/// Returns where these things stand on what is below them.
+/// Returns where these things stand on what is below them. What stands there already is left out.
 pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
     let things = group.things().collect();
     let ways = if knows_all_places(world) {
@@ -87,7 +85,7 @@ pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
     let ways = ways.unwrap_or_default();
     let places = ways.into_iter().filter_map(|(thing, way)| {
         let one = Group::of(world, &[thing], &Aside::new())?;
-        Some(one.places(Shift::Move(Vec3::Y * way)))
+        Some(one.new_places(Shift::Move(Vec3::Y * way)))
     });
     places.flatten().collect()
 }
@@ -96,9 +94,7 @@ pub(crate) fn places_below(world: &mut World, group: &Group) -> Vec<ThingAt> {
 struct Falling<'w, 's> {
     shown: Res<'w, ShownScene>,
     parents: Query<'w, 's, &'static ChildOf>,
-    bodies: Bodies<'w, 's>,
-    forms: Query<'w, 's, (&'static Mesh3d, &'static GlobalTransform)>,
-    meshes: Res<'w, Assets<Mesh>>,
+    edges: Edges<'w, 's>,
     twins: Query<'w, 's, (), With<Twin>>,
     rays: MeshRayCast<'w, 's>,
 }
@@ -133,26 +129,12 @@ fn fall(In(things): In<Vec<ThingId>>, mut all: Falling) -> Vec<(ThingId, f32)> {
 impl Falling<'_, '_> {
     fn one(&self, thing: ThingId) -> Option<One> {
         let entity = self.shown.entity_of(thing)?;
-        let (from, to) = self.bodies.body(entity)?.corners();
-        // The box of a turned ball is lower than the ball.
-        let lowest = self.bodies.parts(entity).map(|part| {
-            let (mesh, place) = self.forms.get(part).ok()?;
-            let points = self.meshes.get(&mesh.0)?;
-            match points.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()? {
-                VertexAttributeValues::Float32x3(points) => points
-                    .iter()
-                    .map(|point| place.transform_point(Vec3::from(*point)).y)
-                    .min_by(f32::total_cmp),
-                _ => None,
-            }
-        });
-        // One part without points, such as a skeleton, leaves only the box.
-        let lowest: Option<Vec<f32>> = lowest.collect();
-        let lowest = lowest.and_then(|all| all.into_iter().min_by(f32::total_cmp));
+        let (from, to) = self.edges.bodies.body(entity)?.corners();
+        let lowest = self.edges.corners(entity)?.0.y;
         Some(One {
             thing,
             entity,
-            lowest: lowest.unwrap_or(from.y),
+            lowest,
             from,
             to,
         })

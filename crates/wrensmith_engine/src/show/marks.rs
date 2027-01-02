@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 
 use bevy::app::{App, PostUpdate};
-use bevy::camera::visibility::VisibilitySystems;
+use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::camera::{Camera, Projection};
 use bevy::color::{Alpha as _, Color};
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
@@ -27,7 +27,7 @@ use bevy::reflect::Reflect;
 use bevy::transform::TransformSystems;
 use bevy::transform::components::GlobalTransform;
 
-use super::Shown;
+use super::{LAYER, Shown};
 use crate::pace::Redraw;
 use crate::select::{Bodies, COLOUR, EDGE, Mark, Marks, SelectedHere};
 use crate::view::{View, ViewCamera};
@@ -60,6 +60,8 @@ pub(super) fn add_to(app: &mut App) {
     // So the edges are a little farther away, and still in front of the whole scene.
     let lines = |depth_bias| GizmoConfig {
         depth_bias,
+        // The small picture of a camera shows the scene alone.
+        render_layers: RenderLayers::layer(LAYER),
         ..GizmoConfig::default()
     };
     app.insert_gizmo_config(MarkEdges, lines(-0.99))

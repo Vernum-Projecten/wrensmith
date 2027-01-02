@@ -25,7 +25,7 @@ use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows};
 use crate::kinds;
 use crate::language::Text;
-use crate::pieces::{Flat, button_with_icon, mark, muted, text, tip};
+use crate::pieces::{Flat, beside_words, button_with_icon, mark, muted, text};
 use crate::scenes::commands::{self, Save};
 use crate::scenes::open::Opened;
 use crate::scenes::parts::AddComponent;
@@ -338,15 +338,14 @@ impl Inspector {
                                     .flex_row_dir(cx)
                                     .items_center()
                                     .gap_2()
-                                    .child(sign.small().flex_shrink_0())
+                                    .child(beside_words(sign))
                                     .child(div().min_w_0().font_semibold().child(title))
                                     // The title has the whole room without it. Only another component brings it,
                                     // and its sentence comes below the title then.
                                     .children(part.belongs_on.map(|_| warning_mark(cx)))
                                     .when_some(help, |title, help| {
-                                        title.tooltip(move |window, cx| {
-                                            tip(foreign(&help)).build(window, cx)
-                                        })
+                                        title
+                                            .tooltip(move |window, cx| help.tip().build(window, cx))
                                     })
                                     .children(handles.map(|it| div().track_focus(&it.menu)))
                                     .context_menu(menu),
@@ -413,6 +412,6 @@ pub(super) fn foreign(text: &str) -> SharedString {
 }
 
 fn warning_mark(cx: &App) -> Icon {
-    let mark = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
+    let mark = beside_words(IconName::TriangleAlert);
     mark.text_color(cx.theme().warning)
 }

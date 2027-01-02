@@ -70,7 +70,7 @@ ball itself. `Ctrl+Shift+Z` brings them back, one by one.
 Press `Ctrl+S`. The dot before "first.bsn" in its tab goes away, and your scene is in the file
 `assets/scenes/first.bsn` of your project.
 
-When you forget it, Wrensmith asks before it closes.
+When you forget it, Wrensmith asks before it closes. It also saves every open scene when you start the game.
 
 ## 8. Run your game
 

@@ -1091,6 +1091,24 @@ game:
   # Why the game cannot run or stop now.
   run_after_trust: "You can run the game after you trust this project."
   runs_already: "The game runs already."
+  # For a moment after the click on "Run the game".
+  saves_first: "Your scenes are being saved first."
+  # In the corner, under "The game did not start". The reason comes after the names, as a sentence of its own.
+  not_started:
+    not_saved:
+      one: "%{names} is not saved, so the game would not show it as you see it."
+      other: "%{names} are not saved, so the game would not show them as you see them."
+    # The line above the scene has the buttons for it.
+    changed_outside: "Another program changed its file. Decide above the scene which one counts, and run the game again."
+    gone: "Its file is not on the disk any more. Decide above the scene what happens, and run the game again."
+    # %{sentence} is such as: “abc” for Position X is no value.
+    no_value: "%{sentence} Change it, and run the game again."
+    show_field: "Show the field"
+    # Another message says what it was and why.
+    not_taken: "A scene did not take your last change, so the game would start without it. Another message says why. Look at the scene, and run the game again."
+    unclear: "Wrensmith could not find out whether your scenes are saved. Try again."
+    still_coming: "Your last change is still on its way into its scene, because the 3D view or the disk is busy. Try again in a moment."
+    show: "Show the scene"
   none_runs: "No game runs now."
   run_after_build: "You can run the game when the build is done."
   run_after_the_stop: "You can run the game when the build has stopped."
@@ -1226,6 +1244,10 @@ reason:
   part_is_there: "The thing has this component already."
   no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
   values_around_unknown: "Wrensmith cannot write the values that belong to this one into the scene, so it cannot change it here."
+  row_changed: "The list has changed in the meantime, so nothing happened to this row. Look at the list again."
+  list_needs_library: "The Wrensmith library of this game is too old for a list of values. Choose “Use the newer library…” in the menu Game."
+  # The line of the library in Cargo.toml names no version.
+  list_may_need_library: "The scene has a list of values now. The game reads it when it has the library of this Wrensmith."
   view_has_to_run: "The 3D view has to run for this. Try again when it runs."
   view_too_busy: "The 3D view was too busy for this. Try again in a moment."
   into_itself: "A thing cannot move into itself."
@@ -1249,6 +1271,9 @@ reason:
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
   nothing_to_see: "This model shows nothing."
+  thing_without_place: "%{value} has no Transform, so nothing was lined up."
+  # The same for a thing without a name.
+  one_without_place: "Something that is selected has no Transform, so nothing was lined up."
   file_missing: "The scene uses this file, and it is not there."
   file_outside: "The scene uses this file, and it is outside the project. Copy it into the folder assets."
   file_too_large: "This file is larger than %{value} MB, so the 3D view leaves it out."
@@ -1402,8 +1427,8 @@ inspector:
   to: "To"
   misfits: "The file has values that do not fit. They stay in the file, and the game does not use them."
   mesh_and_material: "Mesh and material"
-  # In the question before something closes. %{name} is the value, such as Position X.
-  no_value_for: "“%{text}” for %{name} is no value. It cannot be saved, and goes when this closes."
+  # %{name} is the value, such as Position X. In the question before something closes, and when a game cannot start.
+  no_value_for: "“%{text}” for %{name} is no value."
   # In the same question, for a value that the scene refused.
   not_taken: "The scene did not take “%{text}” for %{name}. Choose Cancel and try it again. It is lost when this closes."
   # Below the colour of a simple shape. %{file} is a file below the folder assets of the game.
@@ -1455,6 +1480,8 @@ inspector:
     no_number: "This is no number, or it has no end, so it cannot be in a file."
     by_game: "The game makes this while it runs, so it is not in the file of the scene."
     too_much: "This value is too large to show here."
+  # In the menu of a component of Bevy. It opens a page in the browser.
+  documentation: "Open the documentation"
   # Taking a component off a thing. The menu of its title says in a second line why it has to stay.
   remove:
     remove: "Remove"
@@ -1909,6 +1936,16 @@ tools:
   steps_for_turning: "Steps for turning: %{now}"
   world_axes: "Use the axes of the world"
   own_axes: "Use the axes of the thing"
+  # The eight below it are in this menu. Left is where the person sees it in the 3D view.
+  line_up: "Line up"
+  line_up_left: "Left"
+  line_up_centre: "Centre"
+  line_up_right: "Right"
+  line_up_top: "Top"
+  line_up_middle: "Middle"
+  line_up_bottom: "Bottom"
+  even_gaps: "Even gaps"
+  same_turn: "Same turn"
   to_the_ground: "Put on the ground"
   # Both are for the selected thing. It goes to the place from which the person looks at the scene.
   camera_here: "Put this camera where I look"
@@ -1969,6 +2006,8 @@ tools:
   why_not_to_the_ground: "Select a thing in a 3D scene first."
   why_no_camera_here: "Select one camera first."
   why_no_light_here: "Select one light first that shines to one side, such as a spotlight."
+  why_no_line: "Choose two things or more in the scene first."
+  why_no_gaps: "Choose three things or more in the scene first."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
@@ -2052,6 +2091,8 @@ unsaved:
     repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
   still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
   not_taken: "Nothing closed, because a change did not work."
+  # %{sentence} is such as: “abc” for Position X is no value.
+  no_value: "%{sentence} It cannot be saved, and goes when this closes."
   # %{reason} is one or more whole sentences, which can name something that only works after Cancel.
   did_not_work: "%{reason} Choose Cancel to try it again. It is lost when this closes."
   # A change that is not one of a field with a name.
@@ -2061,9 +2102,38 @@ unsaved:
 
 # The tab of one scene, with its 3D view.
 # One line over the inspector, for the thing that is selected.
+# The small picture in a corner of the 3D view while one camera is selected.
+small_picture:
+  # Also the name of its switch, in the menu "Show".
+  title: "What the camera sees"
+  off: "This camera is off when the game starts."
+  # For a camera that draws on top of another one in the game.
+  alone: "What this camera alone sees"
+  over: "The game draws it over %{name}."
+  over_another: "The game draws it over another camera."
+  under: "The game draws %{name} over it."
+  under_another: "The game draws another camera over it."
+  # For one of two players beside each other, or a small map.
+  part: "It draws in a part of the window."
+  elsewhere: "It draws into an image or another window."
+
+# While the 3D view looks through a camera of the scene.
+through:
+  look: "Look through this camera"
+  back: "Back to my view"
+  moves: "You look through %{name}. When you move the view, the camera moves too."
+  locked: "You look through %{name}. It is locked, so the view does not move."
+  # For a camera without a name, in the two sentences above.
+  a_camera: "a camera"
+  why_no_camera: "Select one camera first that you do not look through yet."
+  why_not_back: "You look from your own view already."
+
 # The line over the 3D view about the cameras of the scene. "Order" and "on" are names in the inspector.
 cameras:
   all_off: "No camera of this scene is on. Switch one on, unless your code brings one."
+  # For a small window. A screen reader gets the whole sentence.
+  all_off_short: "No camera is on."
+  same_order_short: "Cameras share an Order."
   same_order: "%{one} and %{other} are both on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
   same_order_without_names: "Two cameras are on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
 

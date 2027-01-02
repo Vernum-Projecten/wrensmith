@@ -35,7 +35,7 @@ pub(crate) fn item(aim: Aim) -> (Text, Box<dyn Action>) {
 pub(super) fn add_items(menus: &mut Menus) {
     for (order, aim) in [(20, Aim::Camera), (30, Aim::Light)] {
         let (name, action) = item(aim);
-        menus.boxed_item(Place(MenuName::Edit, 46, order), name, action);
+        menus.boxed_item(Place(MenuName::Edit, 48, order), name, action);
     }
 }
 

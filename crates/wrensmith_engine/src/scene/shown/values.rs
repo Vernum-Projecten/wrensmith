@@ -134,6 +134,18 @@ pub(in crate::scene) fn start_of(
     }
 }
 
+/// Whether a part that another scene brings has all that the files of that scene say.
+pub(in crate::scene) fn start_is_whole(
+    world: &World,
+    (registry, files): (&TypeRegistry, &Files),
+    thing: ThingId,
+    kind: &TypeRegistration,
+) -> bool {
+    let base = world.resource::<ShownScene>().bases.get(&thing);
+    let scene = base.and_then(|base| Some((base, base.scene.as_ref()?)));
+    scene.is_none_or(|(base, scene)| scene.is_whole(kind.type_id(), registry, &base.inside, files))
+}
+
 /// What the world has of a part.
 enum InWorld<'w> {
     AsItIs(&'w dyn PartialReflect),

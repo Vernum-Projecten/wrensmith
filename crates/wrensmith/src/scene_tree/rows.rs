@@ -17,7 +17,7 @@ use crate::language::Text;
 pub(super) const SCENE: &str = "scene";
 
 /// Parts that nearly every thing has, so they do not say what it is.
-const COMMON: [&str; 3] = ["Transform", "Visibility", "Children"];
+const COMMON: [&str; 4] = ["Transform", "Visibility", "Children", "Name"];
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Rows {
@@ -208,18 +208,23 @@ pub(super) fn thing(id: &str) -> Option<ThingNumber> {
     id.parse().ok().map(ThingNumber)
 }
 
+fn keys(row: &ThingInTree) -> impl Iterator<Item = &str> {
+    let keys = row.info.parts.iter().map(SceneText::as_str);
+    keys.filter(|key| !key.starts_with('#'))
+}
+
 /// Returns the names of the types of a thing, without the modules that they are in.
 fn kinds(row: &ThingInTree) -> impl Iterator<Item = &str> {
-    let keys = row.info.parts.iter().map(SceneText::as_str);
-    let keys = keys.filter(|key| !key.starts_with('#'));
-    keys.map(|key| {
-        let key = key.split('<').next().unwrap_or(key);
-        let mut names = key.rsplit("::");
-        let last = names.next().unwrap_or(key);
-        // A value such as `Visibility::Inherited` has its type before it.
-        let is_type = |name: &&str| name.starts_with(char::is_uppercase);
-        names.next().filter(is_type).unwrap_or(last)
-    })
+    keys(row).map(name_of_type)
+}
+
+fn name_of_type(key: &str) -> &str {
+    let key = key.split('<').next().unwrap_or(key);
+    let mut names = key.rsplit("::");
+    let last = names.next().unwrap_or(key);
+    // A value such as `Visibility::Inherited` has its type before it.
+    let is_type = |name: &&str| name.starts_with(char::is_uppercase);
+    names.next().filter(is_type).unwrap_or(last)
 }
 
 fn name(row: &ThingInTree) -> SharedString {
@@ -233,18 +238,27 @@ fn name(row: &ThingInTree) -> SharedString {
 
 /// Says what a thing is, for the icon before its name.
 fn look(row: &ThingInTree) -> Kind {
-    let looks = kinds(row).find_map(Kind::of_a_type);
-    let keys = || row.info.parts.iter().map(SceneText::as_str);
-    looks.unwrap_or_else(|| {
+    // A type of the game can have the name of one of Bevy.
+    let of_bevy = || {
+        keys(row)
+            .filter(|key| !is_of_the_game(key))
+            .map(name_of_type)
+    };
+    let looks = || of_bevy().filter_map(Kind::of_a_type);
+    // Bevy writes a picture or a text of an interface with its place there, and that is only the place.
+    let says = looks().find(|kind| *kind != Kind::Interface);
+    says.or_else(|| looks().next()).unwrap_or_else(|| {
         let holds_others = row.info.lists.iter().any(|list| list.things > 0);
         let is_plain = kinds(row).all(|kind| COMMON.contains(&kind));
-        if let Some(file) = keys().find_map(of_another_file) {
+        if let Some(file) = keys(row).find_map(of_another_file) {
             file
-        } else if kinds(row).any(|kind| matches!(kind, "Mesh3d" | "Mesh2d")) {
+        } else if of_bevy().any(|kind| matches!(kind, "Mesh3d" | "Mesh2d")) {
             Kind::Cube
-        } else if keys().any(is_of_the_game) {
+        } else if keys(row).any(is_of_the_game) {
             Kind::OfTheGame
-        } else if holds_others && is_plain {
+        } else if !is_plain {
+            Kind::Thing
+        } else if holds_others {
             Kind::Folder
         } else {
             Kind::Empty
@@ -352,6 +366,33 @@ mod tests {
         assert_eq!(look(&["@\"oak.bsn\"", place], 2), Kind::Scene);
         let mesh = "bevy_mesh::components::Mesh3d";
         assert_eq!(look(&["#Body", mesh, "village::House"], 0), Kind::Cube);
+    }
+
+    #[test]
+    fn a_thing_shows_what_it_is_in_every_order_of_its_components() {
+        let place = "bevy_transform::components::transform::Transform";
+        let node = "bevy_ui::ui_node::Node";
+        for (one, other, wanted) in [
+            (node, "bevy_ui::widget::image::ImageNode", Kind::Picture),
+            (node, "bevy_ui::widget::text::Text", Kind::Text),
+            (node, place, Kind::Interface),
+            (
+                "bevy_mesh::components::Mesh3d",
+                "bevy_light::point_light::PointLight",
+                Kind::Lamp,
+            ),
+            // The game can have types with the names of those of Bevy.
+            ("village::Node", place, Kind::OfTheGame),
+            ("village::Text", node, Kind::Interface),
+            ("@village::Mesh3d", place, Kind::OfTheGame),
+            ("bevy_light::volumetric::FogVolume", place, Kind::Thing),
+            ("bevy_ecs::name::Name", place, Kind::Empty),
+        ] {
+            for parts in [[one, other], [other, one]] {
+                let rows = Rows::new(vec![row(1, 0, Some("It"), &parts)]);
+                assert_eq!(rows.look(ThingNumber(1)), wanted, "{parts:?}");
+            }
+        }
     }
 
     #[test]

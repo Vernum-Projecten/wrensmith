@@ -19,8 +19,10 @@ use wrensmith_link::message::{
 };
 
 use super::commands::is_in_text;
+pub(crate) use super::menu::Choice;
 use super::open::{OpenScenes, Opened};
-use super::tools::{FocusOnSelection, PutOnTheGround, item_for};
+use super::tools;
+use super::tools::{FocusOnSelection, PutOnTheGround, item_for, to_line_up};
 use super::{hidden, list, reasons, view};
 use crate::engine::{Aim, Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
@@ -108,33 +110,36 @@ pub(crate) fn add_items(menus: &mut Menus) {
     );
 }
 
-/// The choices of a menu that stand together.
-pub(crate) type Choices = Vec<(Text, Box<dyn Action>)>;
-
 /// Returns the groups in the menu of a right click on a thing, in the tree and in the 3D view.
-pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Choices> {
-    let mut goes: Choices = vec![
-        (Text::new("tools.focus"), Box::new(FocusOnSelection)),
-        (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
+/// So many are selected.
+pub(crate) fn on_a_thing(count: usize, aim: Option<Aim>) -> Vec<Vec<Choice>> {
+    let does = |name, action: Box<dyn Action>| Choice::Does(name, action);
+    let mut goes = vec![
+        does(Text::new("tools.focus"), Box::new(FocusOnSelection)),
+        to_line_up(count),
+        does(Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
     ];
-    goes.extend(aim.map(item_for));
+    goes.extend(aim.map(item_for).map(|(name, action)| does(name, action)));
+    if aim == Some(Aim::Camera) {
+        goes.push(does(tools::LOOK, Box::new(tools::LookThroughCamera)));
+    }
     vec![
         vec![
-            (Text::new("menu.edit.cut"), Box::new(Cut)),
-            (Text::new("menu.edit.copy"), Box::new(Copy)),
-            (Text::new("menu.edit.paste"), Box::new(Paste)),
-            (Text::new("things.duplicate"), Box::new(Duplicate)),
-            (Text::new("things.group"), Box::new(Group)),
-            (Text::new("things.ungroup"), Box::new(Ungroup)),
+            does(Text::new("menu.edit.cut"), Box::new(Cut)),
+            does(Text::new("menu.edit.copy"), Box::new(Copy)),
+            does(Text::new("menu.edit.paste"), Box::new(Paste)),
+            does(Text::new("things.duplicate"), Box::new(Duplicate)),
+            does(Text::new("things.group"), Box::new(Group)),
+            does(Text::new("things.ungroup"), Box::new(Ungroup)),
         ],
         goes,
         vec![
-            (Text::new("things.hide_or_show"), Box::new(HideOrShow)),
-            (Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock)),
+            does(Text::new("things.hide_or_show"), Box::new(HideOrShow)),
+            does(Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock)),
         ],
         vec![
-            (Text::new("things.rename"), Box::new(Rename)),
-            (Text::new("things.delete"), Box::new(Delete)),
+            does(Text::new("things.rename"), Box::new(Rename)),
+            does(Text::new("things.delete"), Box::new(Delete)),
         ],
     ]
 }

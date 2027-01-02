@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::message::ThingNumber;
+
 use super::{Amount, CameraStand, HandleSpace, HandleTool, Position, SnapSteps, ViewSide};
 
 /// Asks how the view stands.
@@ -136,6 +138,9 @@ pub struct ViewState {
     /// The number of the last [`ChangeView`] or [`MoveCamera`](super::MoveCamera) that the engine had before this. What
     /// comes from before the newest one is old.
     pub after: u64,
+    /// The camera of the scene that the view looks through, when it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<ThingNumber>,
 }
 
 impl Default for ViewState {
@@ -161,6 +166,7 @@ impl Default for ViewState {
             speed: Amount::new(4.0).unwrap_or_default(),
             up_is_down: false,
             after: 0,
+            through: None,
         }
     }
 }

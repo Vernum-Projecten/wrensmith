@@ -12,22 +12,25 @@ use bevy::MinimalPlugins;
 use bevy::app::App;
 use bevy::asset::io::{AssetReader as _, AssetReaderError, Reader as _};
 use bevy::asset::{AssetApp as _, AssetServer};
-use bevy::camera::{Camera, Camera2d, Camera3d, Projection};
+use bevy::camera::{Camera, Camera2d, Camera3d, ClearColor, Projection};
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
 use bevy::ecs::query::Without;
 use bevy::ecs::reflect::ReflectResource;
 use bevy::ecs::resource::Resource;
 use bevy::image::Image;
+use bevy::light::{DirectionalLightShadowMap, GlobalAmbientLight, PointLightShadowMap};
 use bevy::math::Vec3;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{Reflect, TypePath as _};
 use bevy::tasks::block_on;
+use bevy::time::{Time, Virtual};
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::Transform;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode, Text};
 use wrensmith_project::ProjectRoot;
+use wrensmith_scene::{Author, Command, Edit, OpenScene, Place};
 
 use super::files::Files;
 use super::{Problems, ScenePlugin, forget, forget_all};
@@ -463,4 +466,100 @@ fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
     };
     assert_eq!(reason, Reason::new(reason.code).with("../../out.png"));
     Ok(())
+}
+
+#[test]
+fn a_scene_keeps_its_settings_for_itself() {
+    let mut app = app();
+    app.register_type::<ClearColor>()
+        .register_type::<GlobalAmbientLight>()
+        .register_type::<DirectionalLightShadowMap>()
+        .register_type::<Time<Virtual>>()
+        .init_resource::<ClearColor>()
+        .init_resource::<GlobalAmbientLight>()
+        .init_resource::<DirectionalLightShadowMap>();
+    let look = |app: &App| {
+        let world = app.world();
+        (
+            world.resource::<ClearColor>().0.to_srgba().red,
+            world.resource::<GlobalAmbientLight>().brightness,
+            world.resource::<DirectionalLightShadowMap>().size,
+            world.resource::<Time<Virtual>>().relative_speed(),
+        )
+    };
+    let text = format!(
+        "#S {} bevy_camera::clear_color::ClearColor(bevy_color::color::Color::Srgba(
+            bevy_color::srgba::Srgba {{ red: 0.9 }}))
+        bevy_light::ambient_light::GlobalAmbientLight {{ brightness: 7.0 }}
+        bevy_light::directional_light::DirectionalLightShadowMap {{ size: 99999999 }}
+        bevy_time::time::Time<bevy_time::virt::Virtual> {{
+            context: bevy_time::virt::Virtual {{ relative_speed: 2.0 }} }}",
+        wrensmith_loader::SceneSettings::type_path()
+    );
+    let start = look(&app);
+    show(&mut app, &path("assets/a.bsn"), &text);
+    app.update();
+    assert_eq!(look(&app), (0.9, 7.0, 4096, 1.0));
+    assert_eq!(problems(&app), Vec::<String>::new());
+    show(&mut app, &path("assets/b.bsn"), "#Plain");
+    app.update();
+    assert_eq!(look(&app), start);
+    show(&mut app, &path("assets/a.bsn"), &text);
+    forget_all(app.world_mut());
+    app.update();
+    assert_eq!(look(&app), start);
+}
+
+#[test]
+fn the_view_shows_what_several_things_of_a_scene_set() {
+    let mut app = app();
+    app.register_type::<GlobalAmbientLight>()
+        .register_type::<PointLightShadowMap>()
+        .init_resource::<GlobalAmbientLight>()
+        .init_resource::<PointLightShadowMap>();
+    let mark = wrensmith_loader::SceneSettings::type_path();
+    let light = "bevy_light::ambient_light::GlobalAmbientLight";
+    let text = format!(
+        "#One {mark} {light} {{ brightness: 7.0 }}
+            bevy_light::point_light::PointLightShadowMap {{ size: 4096 }}
+        --
+        #Two {mark} {light} {{ color: bevy_color::color::Color::Srgba(
+            bevy_color::srgba::Srgba {{ red: 0.9 }}) }}"
+    );
+    show(&mut app, &path("assets/a.bsn"), &text);
+    app.update();
+    let world = app.world();
+    let light = world.resource::<GlobalAmbientLight>();
+    assert_eq!((light.brightness, light.color.to_srgba().red), (7.0, 0.9));
+    assert_eq!(world.resource::<PointLightShadowMap>().size, 2048);
+}
+
+/// The last one in the file wins, also after somebody gave them another order.
+#[test]
+fn another_order_of_the_settings_shows_at_once() {
+    let mut app = app();
+    app.register_type::<GlobalAmbientLight>()
+        .init_resource::<GlobalAmbientLight>();
+    let mark = wrensmith_loader::SceneSettings::type_path();
+    let light = "bevy_light::ambient_light::GlobalAmbientLight";
+    let text = format!(
+        "#One {mark} {light} {{ brightness: 7.0 }} -- #Two {mark} {light} {{ brightness: 9.0 }}"
+    );
+    let (file, mut held) = (path("assets/a.bsn"), Held::new(&text));
+    held.show(app.world_mut(), &file);
+    app.update();
+    let brightness = |app: &App| app.world().resource::<GlobalAmbientLight>().brightness;
+    assert_eq!(brightness(&app), 9.0);
+    let change = |scene: &mut OpenScene| {
+        let [one, two] = scene.document().all_things()[..] else {
+            return None;
+        };
+        let (things, place) = (vec![one], Place::After(two));
+        let edit = Edit::Move { things, place };
+        scene.run(&Command::new(Author::Person, vec![edit])).ok()
+    };
+    held.change(app.world_mut(), &file, change)
+        .expect("an edit");
+    app.update();
+    assert_eq!(brightness(&app), 7.0);
 }

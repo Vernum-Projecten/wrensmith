@@ -5,7 +5,8 @@
 
 use std::error::Error;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use minisign::PublicKey;
 use wrensmith_update::{Asked, Keeper, Keys, Next, State};
@@ -89,6 +90,16 @@ fn a_test_version_comes_and_goes_with_the_wish_for_it() -> Answer {
         None
     );
     assert_eq!(world.installed()?, "0.1.0");
+    // Its files go a moment later, and the next start would still find them.
+    let ready = world
+        .folders()
+        .cache()
+        .join("update/eu-wrensmith-update-ready.json");
+    let begin = Instant::now();
+    while ready.exists() {
+        assert!(begin.elapsed() < Duration::from_mins(1), "the files stay");
+        thread::sleep(Duration::from_millis(20));
+    }
     drop(app);
 
     let app = wanted(true)?;

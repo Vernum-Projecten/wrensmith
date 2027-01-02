@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Save, undo and redo for the scene in the view: in the menus, by key and in the bar at the top.
+//! Save, undo and redo for the scene in the view: in the menus and by key. Undo and redo are in the bar at the top too.
 //!
 //! The whole window hears them. A text that has the focus takes undo and redo for itself first.
 
@@ -11,8 +11,8 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Context, Entity, FutureExt as _, InteractiveElement, IntoElement, KeyContext,
@@ -27,7 +27,7 @@ use crate::engine::{Engine, Needs, in_order, in_order_with};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::project::Project;
 use crate::projects;
 
@@ -330,37 +330,25 @@ impl Render for EditBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_narrow = window.viewport_size().width < rems(NARROW).to_pixels(window.rem_size());
         let project = self.project.as_ref().filter(|_| !is_narrow);
-        // Without a scene there is nothing to save, and a bar shows only what works.
+        // Without a scene there is nothing to undo, and a bar shows only what works.
         let Some((project, can)) = project.and_then(|it| Some((it, Can::of(it, cx)?))) else {
             return div().into_any_element();
         };
         let button = |id, icon, name: Text, keys: &dyn Action, off: Option<Text>| {
             let button = Button::new(id)
                 .flat(cx)
-                .small()
-                .icon(icon)
+                .only_icon(icon)
                 .accessibility_label(name);
             match off {
                 None => button.with_tip_and_keys(name, keys, WINDOW_CONTEXT),
                 Some(_) => button.off_because(off),
             }
         };
-        let save = save_in_view(project);
         let undo = act(project, Way::Back);
         let redo = act(project, Way::On);
         let off = |can: bool, why| (!can).then_some(why);
         h_flex()
             .flex_row_dir(cx)
-            .child(
-                button(
-                    "bar-save",
-                    IconName::Save,
-                    Text::new("scene.save"),
-                    &Save,
-                    off(can.save, Text::new("scene.all_saved")),
-                )
-                .on_click(move |_, window, cx| save(window, cx)),
-            )
             .child(
                 button(
                     "bar-undo",

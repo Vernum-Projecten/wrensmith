@@ -177,6 +177,12 @@ fn tell(path: &AssetPath<'_>, left_out: &Notes) {
         warn!("{path}: nothing in this program loads {files:?}, so they are left out");
     }
     let notes = notes.into_iter();
+    // A scene can be used in both ways, so this is no mistake.
+    let (inside, notes): (Vec<_>, Vec<_>) = notes.partition(|it| it.why == Why::InsideAnotherScene);
+    for left_out in inside {
+        info!("{left_out}");
+    }
+    let notes = notes.into_iter();
     let (of_bevy, others): (Vec<_>, Vec<_>) = notes.partition(|it| it.is_part_of_bevy());
     for left_out in others {
         // The server of a game can go without the part, and the game itself cannot.

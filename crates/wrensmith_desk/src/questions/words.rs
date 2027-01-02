@@ -5,17 +5,19 @@
 //!
 //! An agent can be of another version, and the scene is not. So each has its own.
 
+use std::collections::HashSet;
+
 use wrensmith_bsn::MistakeKind;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
-    PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, StepInfo, StepNumber, Text, ThingContent, ThingHolder, ThingInfo, ThingNumber,
-    ThingPlace,
+    ListChange, PartInfo, Reason, ReasonCode, Refusal, RelatedInfo, SceneAuthor, SceneCommand,
+    SceneEdit, SceneText, StepInfo, StepNumber, Text, ThingContent, ThingHolder, ThingInfo,
+    ThingNumber, ThingPlace,
 };
 use wrensmith_project::Foreign;
 use wrensmith_scene::{
     Author, Command, CommandError, CommandName, Edit, EditError, FieldPath, Gesture, Holder, Place,
-    StepView, ThingId, ThingView,
+    RowChange, StepView, ThingId, ThingView,
 };
 
 use crate::read::explain_mistake;
@@ -27,8 +29,11 @@ pub(super) fn thing(number: ThingNumber) -> ThingId {
     ThingId::from_number(number.0)
 }
 
+/// Returns each thing once, because a command does its work for each that it gets.
 pub(super) fn things(numbers: &[ThingNumber]) -> Vec<ThingId> {
-    numbers.iter().copied().map(thing).collect()
+    let mut seen = HashSet::new();
+    let numbers = numbers.iter().filter(|number| seen.insert(**number));
+    numbers.copied().map(thing).collect()
 }
 
 pub(super) const fn number(thing: ThingId) -> ThingNumber {
@@ -116,6 +121,22 @@ fn edit(wanted: SceneEdit) -> Result<Option<Edit>, Trouble> {
             part: part.into_string(),
             field: way(&field)?,
         },
+        SceneEdit::ChangeList {
+            things: all,
+            part,
+            field,
+            change,
+        } => {
+            let Some(change) = rows(change) else {
+                return Ok(None);
+            };
+            Edit::ChangeList {
+                things: things(&all),
+                part: part.into_string(),
+                field: way(&field)?,
+                change,
+            }
+        }
         SceneEdit::AddPart { things: all, part } => Edit::AddPart {
             things: things(&all),
             part: part.into_string(),
@@ -141,6 +162,32 @@ fn way(field: &SceneText) -> Result<FieldPath, Trouble> {
     field.as_str().parse().map_err(|_error| {
         let text = "The way to a value has names and numbers with points between them.";
         Trouble::new(ReasonCode::NoSuchValue, text).with("0")
+    })
+}
+
+/// Returns nothing for a change of a newer app.
+fn rows(wanted: ListChange) -> Option<RowChange> {
+    // A number that does not fit is behind every list.
+    let row = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
+    Some(match wanted {
+        ListChange::Add { at, value } => RowChange::Add {
+            at: row(at),
+            value: value.into_string(),
+        },
+        ListChange::Move {
+            from,
+            to,
+            row: meant,
+        } => RowChange::Move {
+            from: row(from),
+            to: row(to),
+            row: meant.into_string(),
+        },
+        ListChange::Remove { at, row: meant } => RowChange::Remove {
+            at: row(at),
+            row: meant.into_string(),
+        },
+        _ => return None,
     })
 }
 
@@ -224,6 +271,10 @@ fn explain(error: &EditError) -> Trouble {
             plain(ReasonCode::ValuesAroundUnknown).with(&steps.to_string())
         }
         EditError::WrongStep(steps) => plain(ReasonCode::NoSuchValue).with(&steps.to_string()),
+        EditError::NotAList => plain(ReasonCode::NoSuchValue).with("0"),
+        EditError::NoRow(row) | EditError::OtherRow(row) => {
+            plain(ReasonCode::RowChanged).with(&row.to_string())
+        }
         EditError::NotTheLast => plain(ReasonCode::NotTheLast),
         EditError::IntoItself => plain(ReasonCode::IntoItself),
         EditError::Nothing => plain(ReasonCode::NothingNamed),

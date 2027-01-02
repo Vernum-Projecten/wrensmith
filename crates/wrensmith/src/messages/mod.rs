@@ -37,6 +37,8 @@ pub(crate) enum Topic {
     LayoutNotSaved,
     /// A scene did not take an edit.
     NotChanged,
+    /// The game did not start, because a scene is not saved.
+    GameWaits,
     /// The file of a scene went to the trash, or did not do what a person wanted.
     SceneFile,
     /// A part of the app stopped, and the rest goes on.

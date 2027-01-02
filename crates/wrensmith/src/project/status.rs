@@ -5,7 +5,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::{
     Action, App, Context, Entity, IntoElement, Render, SharedString, Styled, Subscription, Window,
     div,
@@ -16,7 +16,7 @@ use super::build::AtWork;
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{Flat, WithTip, bar_button};
+use crate::pieces::{Flat, WithIcon, WithTip, bar_button};
 use crate::projects;
 
 /// One part of a bar.
@@ -101,9 +101,8 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
     if project.is_playing() {
         let name = Text::new("game.stop");
         return Button::new("bar-stop")
-            .icon(IconName::Square)
+            .only_icon(IconName::Square)
             .flat(cx)
-            .small()
             .accessibility_label(name)
             .with_name_or_reason(name, why_not(Box::new(StopGame)), cx)
             .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
@@ -115,9 +114,8 @@ fn game(of: &Entity<Project>, cx: &App) -> Button {
     };
     let name = Text::new("game.run");
     Button::new("bar-run")
-        .icon(icon)
+        .only_icon(icon)
         .flat(cx)
-        .small()
         .accessibility_label(name)
         .with_name_or_reason(name, why_not(Box::new(RunGame)), cx)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
@@ -143,8 +141,7 @@ pub(super) fn state(project: &Project) -> Option<SharedString> {
 /// Shows a number of problems. A click goes to them.
 fn count(id: &'static str, icon: IconName, words: SharedString, cx: &App) -> Button {
     bar_button(id, cx)
-        .icon(icon)
-        .label(words.clone())
+        .icon_and_words(icon, words.clone())
         .accessibility_label(words)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
 }

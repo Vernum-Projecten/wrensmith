@@ -88,7 +88,7 @@ fn questions() -> Vec<Sample> {
                 parts: vec![TRANSFORM.into()],
                 field: "translation.x".into(),
                 outer: 1,
-                value: "2.0".into(),
+                value: Some("2.0".into()),
                 thing: Some(DOOR),
                 part: TRANSFORM.into(),
             }],
@@ -122,6 +122,7 @@ fn answers() -> Vec<Sample> {
         slanted: vec![ThingNumber(3)],
         lost: vec![ThingNumber(4)],
         without_transform: vec![ThingNumber(2)],
+        without_place: vec![ThingNumber(6)],
         middle: None,
     };
     vec![
