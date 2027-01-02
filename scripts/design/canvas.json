@@ -2294,6 +2294,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "KindsV2.dc.html": {
+   "x": 63840,
+   "y": 5760,
+   "w": 1600,
+   "h": 1000,
+   "title": "5.39 An icon for each kind of file and thing",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2524,7 +2534,8 @@
   "GameViewStatesV2.dc.html",
   "OwnCodeStatesV2.dc.html",
   "ListStatesV2.dc.html",
-  "OwnCodeSmallV2.dc.html"
+  "OwnCodeSmallV2.dc.html",
+  "KindsV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2564,7 +2575,7 @@
    "y": 5500,
    "text": "Everywhere",
    "kind": "title1",
-   "maxW": 63760,
+   "maxW": 65440,
    "page": "updated"
   },
   "t5u": {

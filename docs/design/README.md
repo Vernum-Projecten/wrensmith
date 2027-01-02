@@ -468,6 +468,12 @@ Earlier states, and going back. Requirements: CHK-1 to CHK-4.
 
 ## Everywhere
 
+### An icon for each kind
+
+Each kind of file, folder, code and thing has one icon, the same in every list. Kinds beside each other differ by their shape. There are three colours: orange for Rust and Cargo, blue for scenes and what Bevy knows in code, yellow for lights. In strong contrast all have the colour of the text. Below each name stands the icon of Lucide, and "ours" stands for four drawings in `scripts/design/icons.html`. Issue #510.
+
+![Every kind with its icon at 16 px and larger, in the dark, the light and in strong contrast, and a list of files](kinds.jpg)
+
 ### Find
 
 Search the scene, assets and commands. Requirements: DSK-6.
