@@ -18,7 +18,7 @@ use super::view::SceneView;
 use super::{name, reasons};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{WithTip, button, line, line_button, spoken};
+use crate::pieces::{WithTip, button, button_with_icon, line, spoken};
 use crate::project::Project;
 use crate::projects;
 
@@ -107,12 +107,12 @@ impl SceneView {
                 .icon(Spinner::new().small())
                 .off_because(Some(Text::new("scene.file_gone.is_saving")))
         } else {
-            line_button("save-again", IconName::Save, save_name, window, cx)
+            button_with_icon("save-again", IconName::Save, save_name, cx)
                 .on_click(cx.listener(move |this, _, window, cx| this.do_it(save, window, cx)))
         };
         let take = (file == SceneFile::Changed && !is_saving).then(|| {
             let take = Text::new("scene.file_changed.take");
-            line_button("take-file", IconName::RefreshCw, take, window, cx).on_click(
+            button_with_icon("take-file", IconName::RefreshCw, take, cx).on_click(
                 cx.listener(|this, _, window, cx| this.do_it(OpenScenes::take_file, window, cx)),
             )
         });

@@ -6,7 +6,8 @@
 
 use super::kept::wait_without;
 use super::*;
-use gpui_kit::{Bounds, Pixels};
+use gpui_kit::{Bounds, OperatingSystem, Pixels};
+use wrensmith::menus::Menus;
 
 #[gpui_kit::test]
 fn a_line_says_why_nobody_can_see_a_thing_and_repairs_it(cx: &mut TestAppContext) {
@@ -53,6 +54,49 @@ fn a_thing_from_another_scene_shows_too(cx: &mut TestAppContext) {
     wait_without("hidden.bsn, Not saved yet", cx);
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("Visibility::Inherited"), "{text}");
+}
+
+/// The line scrolls in the smallest window, and the keyboard brings each of its buttons into sight.
+#[gpui_kit::test]
+fn the_keyboard_reaches_both_buttons_with_large_text(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Menus::new(OperatingSystem::Linux)));
+    let (desk, folder) = prepare(&["no_model.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("no_model.bsn", window, cx);
+    wait_for("the picture", cx, draws("no_model.bsn"));
+    click("view", cx);
+    wait_id("another-file", cx);
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    // There is room for one side.
+    let inspector = serde_json::json!({ "tab": "inspector" });
+    act_with(window, "panel::Open", inspector, cx);
+    wait_id("another-file", cx);
+    // Backwards, because Tab types in a text with more than one line.
+    for id in ["repair-unseen", "another-file"] {
+        let has_focus = |window: &Window| window.find(id).focused() == Some(true);
+        for _ in 0..80 {
+            if look(window, cx, has_focus) == Some(true) {
+                break;
+            }
+            press(window, "shift-tab", cx);
+        }
+        assert_eq!(look(window, cx, has_focus), Some(true), "{id}");
+        read(cx);
+        let [panel, button] = ["view", id]
+            .map(|id| look(window, cx, move |window| window.find(id).bounds()).unwrap());
+        // Both panels end at the same height, and the line has the lower half.
+        assert!(
+            button.bottom() <= panel.bottom(),
+            "{id}: {button:?} {panel:?}"
+        );
+        assert!(
+            button.top() >= panel.center().y - px(1.),
+            "{id}: {button:?} {panel:?}"
+        );
+    }
 }
 
 /// Both values are of one model, so they change together.

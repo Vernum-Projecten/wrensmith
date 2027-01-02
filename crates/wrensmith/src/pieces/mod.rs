@@ -21,8 +21,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, ParentElement, Rems, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
+    Interactivity, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, relative, rems,
 };
 
 use crate::language::Text;
@@ -444,41 +444,18 @@ fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
     path.split_inclusive(['/', '\\'])
 }
 
-/// Whether the window has so little room for its text that a line shows its buttons as pictures.
+/// Whether the window has so little room for its text that the buttons of a line stand below its words.
 fn is_tight(window: &Window) -> bool {
     window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
 }
 
-/// Returns the height that the words of a [`line`] can have: two lines in a tight window, and three in any other.
-const fn words_height(is_tight: bool) -> f32 {
-    if is_tight { 3. } else { 4.5 }
-}
-
-/// Returns the most room that a [`line`] takes. Between two panels a button can go below the words.
-pub(crate) fn line_room(window: &Window) -> Rems {
-    rems(if is_tight(window) { 3.75 } else { 7.25 })
-}
-
-/// Makes a button for a [`line`]. Its name is a tip where there is no room for it.
-pub(crate) fn line_button(
-    id: impl Into<ElementId>,
-    icon: IconName,
-    name: impl Into<SharedString>,
-    window: &Window,
-    cx: &App,
-) -> Button {
-    let name = name.into();
-    if !is_tight(window) {
-        return button_with_icon(id, icon, name, cx);
-    }
-    Button::new(id)
-        .icon(icon)
-        .accessibility_label(name.clone())
-        .with_tip(name)
-}
+/// The most room that a [`line`] takes beside something that has to stay in sight, in root sizes. Between two panels a
+/// button can go below the words.
+pub(crate) const LINE_ROOM: f32 = 7.25;
 
 /// Makes a line that says what is wrong, with the buttons that repair it. Put it over something, so that nothing moves
-/// when it comes. Words that are long scroll, and what is behind it hears no pointer.
+/// when it comes, and in a column that says how high it may become. Words that do not fit scroll, and the buttons stay
+/// in sight. What is behind it hears no pointer.
 pub(crate) fn line(
     id: &'static str,
     (colour, icon): (Hsla, IconName),
@@ -488,37 +465,48 @@ pub(crate) fn line(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let is_tight = is_tight(window);
-    let words = reading::text("line-words", scroll, [words.w_full().into_any_element()]);
-    let words = h_flex()
-        .flex_row_dir(cx)
-        .flex_1()
-        .min_w(rems(if is_tight { 4. } else { 10. }))
-        .max_w_full()
-        .gap_2()
-        .child(mark(icon).text_color(colour))
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .max_h(rems(words_height(is_tight)))
-                .child(words),
-        );
-    let line = h_flex()
+    let words = div()
+        .id("line-text")
+        .test_support()
+        .w_full()
+        // As in the designs. The usual distance between lines takes a quarter more room.
+        .line_height(relative(1.3))
+        .child(words);
+    let words = reading::text("line-words", scroll, [words.into_any_element()]);
+    let words = v_flex().flex_1().min_w_0().min_h_0().child(words);
+    let mark = mark(icon).text_color(colour);
+    let row = h_flex().flex_row_dir(cx).gap_2();
+    let line = if is_tight(window) {
+        // The height of one line of words at least, and the mark is in the first one.
+        let row = row.items_stretch().w_full().min_h(rems(1.25));
+        let buttons = h_flex()
+            .flex_row_dir(cx)
+            .flex_wrap()
+            .gap_2()
+            .children(buttons);
+        v_flex()
+            .min_h_0()
+            .child(row.child(mark).child(words))
+            .child(buttons.w_full().flex_shrink_0())
+    } else {
+        let words = words.max_h(rems(4.5));
+        let words = h_flex().flex_row_dir(cx).gap_2().child(mark).child(words);
+        row.flex_wrap()
+            .flex_shrink_0()
+            .child(words.flex_1().min_w(rems(10.)).max_w_full())
+            .children(buttons)
+    };
+    let line = line
         .id(id)
         .test_support()
         .occlude()
-        .flex_row_dir(cx)
-        .when(!is_tight, Styled::flex_wrap)
         .w_full()
         .gap_2()
         .px_3()
         .py_1()
         .bg(cx.theme().background.blend(colour.opacity(0.1)))
         .border_t_1()
-        .border_color(colour)
-        .child(words)
-        .children(buttons);
+        .border_color(colour);
     reading::scrolls_with_keys(line, scroll).into_any_element()
 }
 

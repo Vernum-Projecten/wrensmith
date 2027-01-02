@@ -9,6 +9,9 @@ use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
+use gpui_kit::OperatingSystem;
+use wrensmith::menus::Menus;
+
 use super::*;
 use crate::desk::{LONG, wait_until};
 
@@ -135,6 +138,47 @@ fn the_line_about_a_file_covers_no_button_of_the_card(cx: &mut TestAppContext) {
     let button = bounds("open-again", window, cx);
     let line = bounds("file-gone", window, cx);
     assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
+}
+
+/// Somebody who needs large text reads all of it, and the name of the button too.
+#[gpui_kit::test]
+fn a_line_is_whole_in_the_smallest_window_with_large_text(cx: &mut TestAppContext) {
+    see_the_whole_line(cx);
+}
+
+/// Windows and Linux have their menus in the window, which takes a row from the view.
+#[gpui_kit::test]
+fn a_line_is_whole_below_a_row_of_menus_too(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Menus::new(OperatingSystem::Linux)));
+    see_the_whole_line(cx);
+}
+
+fn see_the_whole_line(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    fs::remove_file(folder.join("assets/island.bsn")).unwrap();
+    wait_id("file-gone", cx);
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    read(cx);
+    let view = bounds("view", window, cx);
+    let line = bounds("file-gone", window, cx);
+    let button = bounds("save-again", window, cx);
+    let shown = bounds("line-words", window, cx);
+    let words = bounds("line-text", window, cx);
+    assert!(line.top() >= view.top(), "{line:?} {view:?}");
+    assert!(button.bottom() <= view.bottom(), "{button:?} {view:?}");
+    assert!(button.top() >= shown.bottom(), "{button:?} {shown:?}");
+    assert!(
+        button.size.width > button.size.height * 2.,
+        "it has its name"
+    );
+    let end = shown.bottom() + px(0.5);
+    let is_whole = words.top() >= shown.top() && words.bottom() <= end;
+    assert!(is_whole, "{words:?} {shown:?} {line:?} {view:?}");
 }
 
 /// The view is narrow between its panels, so a button of the line goes below its words.

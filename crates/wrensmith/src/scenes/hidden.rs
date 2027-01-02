@@ -18,7 +18,7 @@ use super::view::SceneView;
 use crate::engine::{Apart, Engine, refuse};
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic};
-use crate::pieces::{line, line_button};
+use crate::pieces::{button_with_icon, line};
 
 /// Says why the keys of the view leave the selection alone. What nobody sees is not changed there by accident.
 pub(super) fn why_not(engine: &Engine, scene: &PathInProject, how: &[Apart]) -> Option<Text> {
@@ -94,7 +94,7 @@ impl SceneView {
             return None;
         }
         let name = Text::new("scene.all_hidden.show");
-        let show = line_button("show-all", IconName::Eye, name, window, cx);
+        let show = button_with_icon("show-all", IconName::Eye, name, cx);
         let show = show.on_click(cx.listener(|this, _, window, cx| {
             // The button goes, and the keyboard stays in the view.
             this.focus.focus(window, cx);
