@@ -1241,6 +1241,8 @@ reason:
   # %{value} are several names.
   several_got_transform: "%{value} have a Transform now, so that what is in them keeps its place."
   what_is_around_got_transform: "What is around it has a Transform now, so that it keeps its place."
+  # Right behind one of the three above.
+  others_can_move: "Other things in it can stand elsewhere now."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."

@@ -251,6 +251,8 @@ pub enum ReasonCode {
     /// What is around the new place of a thing got a `Transform` in the same edit, because the thing would jump without
     /// it. Its values are the names, and one without a name is empty.
     GotTransform,
+    /// Other things are in what got a `Transform`. They can stand elsewhere now, where the file has them.
+    OthersCanMove,
     /// A thing cannot keep its place in another one, because something is scaled to nothing there.
     NoPlaceInside,
     /// This thing has more than a group has, and that would be lost.

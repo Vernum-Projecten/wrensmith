@@ -17,6 +17,7 @@ use crate::messages;
 use crate::panels::documents::Open;
 use crate::pieces::{muted, text};
 use crate::projects;
+use crate::scenes::open::send_typed;
 use crate::window::reading;
 
 /// The panel about the game: its build, and what to know.
@@ -94,7 +95,10 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     }
     if is_trusted {
         let project = of(project);
-        element = element.on_action(move |_: &StopTrusting, _, cx| {
+        element = element.on_action(move |_: &StopTrusting, window, cx| {
+            // What a person only typed so far belongs to their work.
+            let scenes = project.read(cx).engine.read(cx).scenes().clone();
+            drop(send_typed(&scenes, Some(window), cx));
             project.update(cx, super::Project::stop_trusting);
         });
     }

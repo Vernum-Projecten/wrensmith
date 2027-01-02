@@ -444,7 +444,8 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     let notes = app.ask(into)?.notes;
     let codes: Vec<_> = notes.iter().map(|note| note.code).collect();
-    assert_eq!(codes, [ReasonCode::GotTransform]);
+    // The door and the window are in the house already.
+    assert_eq!(codes, [ReasonCode::GotTransform, ReasonCode::OthersCanMove]);
     let names: Vec<_> = notes[0].values.iter().map(Text::as_str).collect();
     assert_eq!(names, ["House"]);
     let house_has_one = |app: &App| app.text().matches("transform::Transform").count() == 2;
@@ -454,6 +455,10 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     app.ask(Undo { scene: scene() })?;
     assert_eq!(tree(&app)?, ["House", ".Window", ".Door", "Sun"]);
     assert!(!app.text().contains("x: 5.0") && !house_has_one(&app));
+    let again = app.ask(Redo { scene: scene() })?;
+    assert_eq!(again.things, [sun], "the house is not what it is about");
+    assert!(app.text().contains("x: 5.0") && house_has_one(&app));
+    app.ask(Undo { scene: scene() })?;
     let (_, code, _) = refused(app.ask(goes(&[house], ThingPlace::LastIn(children(door)))));
     assert_eq!(code, ReasonCode::IntoItself);
     let note = app
@@ -465,6 +470,33 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     let (_, code, _) = refused(app.ask(goes(&[sun], ThingPlace::LastIn(children(window)))));
     assert_eq!(code, ReasonCode::NoPlaceInside);
     assert_eq!(tree(&app)?, before);
+    Ok(())
+}
+
+/// Another scene can bring things that this file does not name.
+#[test]
+fn only_a_holder_with_other_things_says_that_they_can_move() -> Outcome {
+    let got = ReasonCode::GotTransform;
+    for (holder, says) in [
+        ("#House", vec![got]),
+        ("#House\n:\"hut.bsn\"", vec![got, ReasonCode::OthersCanMove]),
+    ] {
+        let place = Place::with(&format!("{holder}\n--\n#Sun\n"))?;
+        let app = place.start()?;
+        let engine = FakeEngine::start(Manner::Good)?;
+        app.project.draw_with(Some(Arc::clone(&engine.app)));
+        let all = app.ask(ReadTree { scene: scene() })?;
+        let [house, sun] = [0, 1].map(|at| all[at].info.thing);
+        let edited = app.ask(PlaceThings {
+            scene: scene(),
+            things: vec![sun],
+            place: ThingPlace::LastIn(children(house)),
+            author: SceneAuthor::Person,
+        })?;
+        let codes: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+        assert_eq!(codes, says, "{holder}");
+        assert!(app.text().starts_with("#House"), "{}", app.text());
+    }
     Ok(())
 }
 

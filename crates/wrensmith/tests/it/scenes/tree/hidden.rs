@@ -298,6 +298,22 @@ fn the_arrows_leave_alone_what_is_locked(cx: &mut TestAppContext) {
     wait_so("the step", cx, can_undo);
 }
 
+/// The lock is for clicks in the view, and the tree still puts things in there.
+#[gpui_kit::test]
+fn a_locked_thing_still_takes_others_in(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("holder.bsn", TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "l", cx);
+    wait_rows("holder.bsn *House, locked Sun PointLight", cx);
+    carry("Sun", ("House, locked", 0.5), window, cx);
+    wait_words("Other things in it can stand elsewhere now.", cx);
+    undo(window, cx);
+    wait_rows(
+        "holder.bsn House, locked Door, locked Window, locked *Sun PointLight",
+        cx,
+    );
+}
+
 #[gpui_kit::test]
 fn an_empty_view_says_that_everything_is_hidden(cx: &mut TestAppContext) {
     let (desk, window) = open("#House\n--\n#Sun\n", cx);

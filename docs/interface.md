@@ -308,7 +308,7 @@ says so in a message. A group stays when a value in the scene points to it by it
 
 A thing without a `Transform`, such as one that only holds others, moves nothing that is in it. When something with a place
 goes into it, or into a group there, the same step gives it a `Transform`, so the thing stays where it is. A note says so
-with its name. A menu gets none, because a 3D thing has no place there.
+with its name. When other things are in it, the note adds that they can stand elsewhere now, where the file has them. A menu gets none, because a 3D thing has no place there.
 
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
@@ -817,7 +817,7 @@ window with nothing running. Its page then says why.
 When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
 copy elsewhere…" below it. The focus starts there, and the question scrolls so far that the button is in sight, also with large text in a small window. A text that you still typed in a field is in the copy. What you do not
 save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
-another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. The question after any other reason names the scenes too, when their work could not be kept. When that
+another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. The question after any other reason names the scenes too, when their work could not be kept, and only then one comes when you stop trusting the project yourself. When that
 data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a
 copy or "Close without saving" does. While a copy is on its way to a disk that gives no answer, you can choose another
 place. Nothing of this reads or changes the new folder, unless you choose a

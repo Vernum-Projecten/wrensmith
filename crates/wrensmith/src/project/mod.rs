@@ -243,7 +243,7 @@ impl Project {
             self.look_at_the_library(cx);
             cx.notify();
         } else {
-            self.forbid(None, cx);
+            self.stop_without_trust(cx);
         }
     }
 
@@ -345,7 +345,7 @@ impl Project {
     }
 
     fn stop_trusting(&mut self, cx: &mut Context<Self>) {
-        self.forbid(None, cx);
+        self.stop_without_trust(cx);
         opening::forget(self.root.clone(), cx);
     }
 

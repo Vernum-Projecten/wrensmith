@@ -227,6 +227,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
         ReasonCode::GotTransform => Text::new("reason.got_transform"),
+        ReasonCode::OthersCanMove => Text::new("reason.others_can_move"),
         ReasonCode::NotAGroup => Text::new("reason.not_a_group"),
         ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),

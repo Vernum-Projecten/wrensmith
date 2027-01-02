@@ -792,7 +792,7 @@ fn a_group_in_something_without_a_transform_gives_it_one_and_says_so(cx: &mut Te
     click_row("Window", Modifiers::default(), window, cx);
     press(window, keys("cmd-g", "ctrl-g"), cx);
     wait_words(
-        "House has a Transform now, so that what is in it keeps its place. It looks different in there",
+        "House has a Transform now, so that what is in it keeps its place. Other things in it can stand elsewhere now. It looks different in there",
         cx,
     );
     let saved = |cx: &mut TestAppContext| {

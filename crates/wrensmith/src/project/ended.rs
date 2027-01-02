@@ -37,6 +37,8 @@ use crate::window::reading;
 pub(super) enum Why {
     /// `ran` says that a build or a game can have worked in the folder that is there now.
     Ended { why: TrustEnded, ran: bool },
+    /// The person does not trust the project any more.
+    Wanted,
     /// The person opened the same folder at its new place, and some work could not go along.
     Moved,
 }
@@ -51,12 +53,22 @@ struct Says {
 
 impl Says {
     fn of(why: Why, left: Option<&Left>) -> Self {
-        let Why::Ended { why, ran } = why else {
-            return Self {
-                title: Text::new("trust.ended.moved_title"),
-                what: moved(left).into_iter().collect(),
-                look: None,
-            };
+        let (why, ran) = match why {
+            Why::Ended { why, ran } => (why, ran),
+            Why::Wanted => {
+                return Self {
+                    title: Text::new("project.not_trusted_now"),
+                    what: vec![Text::new("trust.ended.stopped")],
+                    look: None,
+                };
+            }
+            Why::Moved => {
+                return Self {
+                    title: Text::new("trust.ended.moved_title"),
+                    what: moved(left).into_iter().collect(),
+                    look: None,
+                };
+            }
         };
         if why == TrustEnded::AnotherFolder {
             return Self {
@@ -116,7 +128,9 @@ pub(super) fn ask(
                 let is_another =
                     matches!(why, Why::Ended { why, .. } if why == TrustEnded::AnotherFolder);
                 let left = Some(left).filter(|left| is_another || left.read(cx).can_be_lost());
-                show(&project, why, left, focus, window, cx);
+                if left.is_some() || !matches!(why, Why::Wanted) {
+                    show(&project, why, left, focus, window, cx);
+                }
             }));
         })
         .detach();

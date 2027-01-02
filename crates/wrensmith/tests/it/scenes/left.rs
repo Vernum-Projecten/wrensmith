@@ -379,6 +379,35 @@ fn work_that_could_not_be_kept_is_named_when_the_programs_changed(cx: &mut TestA
     }
 }
 
+/// The person wanted it, so a question comes only when their work would be gone.
+#[gpui_kit::test]
+fn who_stops_trusting_is_asked_about_work_that_could_not_be_kept(cx: &mut TestAppContext) {
+    for is_kept in [true, false] {
+        let mut app = cx.new_app();
+        let cx = &mut app;
+        let (desk, _, window) = inspector::open("valued.bsn", cx);
+        if !is_kept {
+            write(&Recovery::folder(&desk.folders().unwrap()), "").unwrap();
+        }
+        type_in("Position X", "7", window, cx);
+        act(window, "wrensmith::StopTrusting", cx);
+        wait_words("This project is not trusted", cx);
+        if is_kept {
+            for _ in 0..40 {
+                step(cx);
+            }
+            assert!(!has("folder-question", window, cx));
+        } else {
+            wait_words("Wrensmith could not keep this work for later", cx);
+            let copy = desk.path("copy.bsn");
+            save_to(Some(copy.clone()), cx);
+            wait_words("Everything is safe now.", cx);
+            assert!(fs::read_to_string(&copy).unwrap().contains("x: 7.0"));
+        }
+        cx.quit();
+    }
+}
+
 /// The place answers only when another program writes to the pipe, as a disk that hangs.
 #[cfg(unix)]
 #[expect(clippy::disallowed_types, reason = "the test needs a real pipe")]

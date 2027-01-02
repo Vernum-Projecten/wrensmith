@@ -11,7 +11,7 @@ use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, FindPlacesIn, FoundPlaces, GroupThings, MoveThings, PathInProject, PlaceThings,
-    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, UngroupThings,
+    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingNumber, UngroupThings,
 };
 use wrensmith_scene::{
     Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId, ThingView,
@@ -324,11 +324,11 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
     let goes = question.goes(opened.scene.document(), found)?;
     let (first, last) = goes.map_or((None, Vec::new()), |goes| (Some(goes.first), goes.last));
     let (holders, got) = without_transform(opened.scene.document(), found);
-    let holders = got.is_some().then(|| Edit::AddPartAround {
-        things: holders,
+    let gives = got.is_some().then(|| Edit::AddPartAround {
+        things: holders.clone(),
         part: drag::TRANSFORM.to_owned(),
     });
-    let mut edits: Vec<Edit> = holders.into_iter().chain(first).collect();
+    let mut edits: Vec<Edit> = gives.into_iter().chain(first).collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {
         edits.extend(drag::edits(opened.scene.document(), &found.places));
@@ -344,12 +344,15 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
             None => command,
         };
         let done = opened.scene.run(&command)?;
-        Ok::<_, CommandError>((answer(&opened.scene, &done), done))
+        let mut edited = answer(&opened.scene, &done);
+        let others = has_others(opened.scene.document(), &holders, &edited.things);
+        edited.notes = got.into_iter().chain(others).collect();
+        Ok::<_, CommandError>((edited, done))
     });
     let done = done.ok_or(Refusal::SceneNotOpen)?;
     let mut edited = done.map_err(|error| words::refused(&error))?;
     let slanted = (!found.slanted.is_empty()).then(|| Reason::new(ReasonCode::ShapeChanged));
-    edited.notes = got.into_iter().chain(slanted).collect();
+    edited.notes.extend(slanted);
     Ok(edited)
 }
 
@@ -384,6 +387,25 @@ fn without_transform(document: &Document, found: &FoundPlaces) -> (Vec<ThingId>,
         });
     let got = (!all.is_empty()).then(|| got.into_reason());
     (all.iter().map(ThingView::id).collect(), got)
+}
+
+/// Says when what got a `Transform` holds other things than the ones that moved. Without it they stood elsewhere than the
+/// file says.
+fn has_others(document: &Document, holders: &[ThingId], moved: &[ThingNumber]) -> Option<Reason> {
+    let mut all = holders.iter().filter_map(|holder| document.thing(*holder));
+    let is_other = |thing: ThingView<'_>| {
+        let thing = thing.id();
+        !holders.contains(&thing) && !moved.contains(&words::number(thing))
+    };
+    let has_others = all.any(|holder| {
+        let mut inside = holder.lists().flat_map(|list| list.things());
+        // What another scene brings is not in this file.
+        holder.parts().any(|part| part.is_other_scene()) || inside.any(is_other)
+    });
+    has_others.then(|| {
+        let text = "Other things in it can stand elsewhere now.";
+        Trouble::new(ReasonCode::OthersCanMove, text).into_reason()
+    })
 }
 
 /// Says that the same edit works when an engine runs.
