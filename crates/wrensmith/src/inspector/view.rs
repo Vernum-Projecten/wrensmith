@@ -14,11 +14,12 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, ThemeStyled, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
+    AnyElement, App, Context, Div, ElementId, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, div, px, rems,
 };
 use wrensmith_project::Foreign;
 
@@ -36,14 +37,18 @@ use crate::scenes::parts::AddComponent;
 use crate::theme::TextSizes;
 use crate::window::reading;
 
-/// The room for the names of the values, in root sizes.
-const NAMES: f32 = 5.5;
+/// The room for the names of the values, in root sizes. "Thickness" fits on one line, and three numbers such as -156.01 fit
+/// beside it in an inspector of the usual width.
+const NAMES: f32 = 5.75;
 
 /// The least room for a field. With less, it goes below its name.
 const FIELD: f32 = 9.;
 
 /// The least room for one of several numbers beside each other.
 const NUMBER: f32 = 4.;
+
+/// So many signs have room in one of several numbers, such as -156.01. A tip shows all of a longer one.
+const FITS: usize = 7;
 
 /// The room between parts of a line.
 const GAP: f32 = 0.25;
@@ -109,7 +114,7 @@ impl Render for Inspector {
                     .content
                     .parts
                     .iter()
-                    .map(|part| self.draw_part(part, cx));
+                    .map(|part| self.draw_part(part, window, cx));
                 let parts = v_flex()
                     .id("parts")
                     .test_support()
@@ -275,14 +280,21 @@ impl Inspector {
         })
     }
 
-    fn draw_part(&self, part: &Part, cx: &Context<Self>) -> AnyElement {
+    fn draw_part(&self, part: &Part, window: &Window, cx: &Context<Self>) -> AnyElement {
         let kind = part.kind.clone();
         let is_open = !self.folded.contains(&kind);
         let title = foreign(&part.title);
-        let rows = part.rows.iter().map(|row| self.draw_row(part, row, cx));
+        let rows = part
+            .rows
+            .iter()
+            .map(|row| self.draw_row(part, row, window, cx));
         let is_long = self.unfolded.contains(&kind);
         let more = Self::more_of(part, is_long, cx);
-        let others = is_long.then(|| part.more.iter().map(|row| self.draw_row(part, row, cx)));
+        let others = is_long.then(|| {
+            part.more
+                .iter()
+                .map(|row| self.draw_row(part, row, window, cx))
+        });
         let help = part.help.clone();
         let does_nothing = part
             .belongs_on
@@ -354,7 +366,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn draw_row(&self, part: &Part, row: &Row, cx: &Context<Self>) -> AnyElement {
+    fn draw_row(&self, part: &Part, row: &Row, window: &Window, cx: &Context<Self>) -> AnyElement {
         let key = Key::of(row, 0);
         let of = if row.part == part.kind {
             ""
@@ -395,7 +407,7 @@ impl Inspector {
         if row.field == Field::Heading {
             return line.child(label).into_any_element();
         }
-        let field = self.field(&key, row, &name, cx);
+        let field = self.field(&key, row, &name, window, cx);
         // Three numbers need the whole line in a narrow panel.
         let has_three = match &row.field {
             Field::Turn(_) => true,
@@ -454,7 +466,14 @@ impl Inspector {
         .into_any_element()
     }
 
-    fn field(&self, key: &Key, row: &Row, name: &SharedString, cx: &Context<Self>) -> AnyElement {
+    fn field(
+        &self,
+        key: &Key,
+        row: &Row,
+        name: &SharedString,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         match &row.field {
             Field::Heading => div().into_any_element(),
             Field::Locked { shown, why } => locked(shown, *why, cx),
@@ -473,15 +492,17 @@ impl Inspector {
                     )
                     .into_any_element()
             }
-            Field::Number(_) => self.number(key, name.clone(), None, row.unit.as_deref(), cx),
+            Field::Number(_) => {
+                self.number(key, name.clone(), None, row.unit.as_deref(), (window, cx))
+            }
             Field::Numbers(all) => {
                 let unit = row.unit.as_deref();
                 let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
-                self.numbers(key, row, name, all, cx)
+                self.numbers(key, row, name, all, (window, cx))
             }
             Field::Turn(_) => {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
-                self.numbers(key, row, name, all, cx)
+                self.numbers(key, row, name, all, (window, cx))
             }
             Field::Text(_) | Field::Choice { .. } | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
@@ -515,7 +536,7 @@ impl Inspector {
         row: &Row,
         name: &SharedString,
         letters: impl Iterator<Item = String>,
-        cx: &Context<Self>,
+        (window, cx): (&Window, &Context<Self>),
     ) -> AnyElement {
         let fields = letters.enumerate().map(|(at, letter)| {
             let key = Key { at, ..key.clone() };
@@ -533,7 +554,7 @@ impl Inspector {
                 name,
                 Some(letter),
                 unit,
-                cx,
+                (window, cx),
             ))
         });
         h_flex()
@@ -551,7 +572,7 @@ impl Inspector {
         name: SharedString,
         letter: Option<String>,
         unit: Option<&str>,
-        cx: &Context<Self>,
+        (window, cx): (&Window, &Context<Self>),
     ) -> AnyElement {
         let Some(Editor::Line { input, .. }) = self.editors.get(key) else {
             return div().into_any_element();
@@ -564,14 +585,17 @@ impl Inspector {
         };
         let has_letter = letter.is_some();
         let letter = letter.map(|letter| {
-            let letter = div().id("letter").text_color(colour).child(letter);
+            let letter = div()
+                .id("letter")
+                .pe(rems(0.125), cx)
+                .text_color(colour)
+                .child(letter);
             with_drag(key, letter, cx)
         });
         let sign = unit.map(|unit| texts::sign_of(unit).to_owned());
         let sign = sign.filter(|_| !has_letter);
         let field = NumberInput::new(input)
             .small()
-            .bg_field(cx)
             .font_family(cx.theme().mono_font_family.clone())
             .stepper(false)
             .accessibility_label(name)
@@ -580,7 +604,35 @@ impl Inspector {
                 field.suffix(div().text_color(cx.theme().muted_foreground).child(sign))
             });
         let id = ElementId::from(("number", key.at));
-        with_escape(key, div().id(id).w_full().child(field), cx)
+        if !has_letter {
+            let field = field.bg_field(cx);
+            return with_escape(key, div().id(id).w_full().child(field), cx);
+        }
+        // The same frame as around every other field. `Input` of GPUI Kit 1.2.0 keeps eight pixels free at each side,
+        // and three numbers in a line need most of them.
+        let has_focus = input.focus_handle(cx).is_focused(window);
+        let theme = cx.theme();
+        let edge = if has_focus { theme.ring } else { theme.input };
+        let field = div()
+            .id(id)
+            .w_full()
+            .h_6()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(edge)
+            .bg_field(cx)
+            .child(
+                div()
+                    .h_full()
+                    .mx(-side())
+                    .child(field.appearance(false).h_full()),
+            )
+            .when(has_focus, |field| field.focus_ring_style(window, cx));
+        let whole = input.read(cx).value();
+        let field = field.when(whole.chars().count() > FITS, |field| {
+            field.tooltip(move |window, cx| tip(whole.clone()).build(window, cx))
+        });
+        with_escape(key, field, cx)
     }
 
     /// Says why the last change of a field did not work.
@@ -597,6 +649,15 @@ impl Inspector {
                 .child(LiveRegion::new("words", refused.words.clone()).w_full())
         })
     }
+}
+
+/// How much of the room at the sides of a field a letter and its number take.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "that room has the same pixels at each size of the text"
+)]
+fn side() -> Pixels {
+    px(7.)
 }
 
 /// The button that brings the value back with which the part starts.

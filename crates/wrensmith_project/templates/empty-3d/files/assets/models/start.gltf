@@ -37,8 +37,7 @@
             "NORMAL": 1,
             "TEXCOORD_0": 2
           },
-          "indices": 3,
-          "material": 0
+          "indices": 3
         }
       ]
     },
@@ -51,38 +50,9 @@
             "NORMAL": 5,
             "TEXCOORD_0": 6
           },
-          "indices": 7,
-          "material": 1
+          "indices": 7
         }
       ]
-    }
-  ],
-  "materials": [
-    {
-      "name": "Ground",
-      "pbrMetallicRoughness": {
-        "baseColorFactor": [
-          0.0612,
-          0.0648,
-          0.0762,
-          1.0
-        ],
-        "metallicFactor": 0.0,
-        "roughnessFactor": 0.5
-      }
-    },
-    {
-      "name": "Cube",
-      "pbrMetallicRoughness": {
-        "baseColorFactor": [
-          0.5776,
-          0.5029,
-          0.3712,
-          1.0
-        ],
-        "metallicFactor": 0.0,
-        "roughnessFactor": 0.5
-      }
     }
   ],
   "accessors": [
