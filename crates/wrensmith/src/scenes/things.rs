@@ -21,9 +21,9 @@ use wrensmith_link::message::{
 use super::add::Add;
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
-use super::tools::{FocusOnSelection, PutOnTheGround};
+use super::tools::{FocusOnSelection, PutOnTheGround, item_for};
 use super::{hidden, list, reasons, view};
-use crate::engine::{Apart, Engine, Needs, in_order_with, refuse};
+use crate::engine::{Aim, Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self as corner, Topic};
@@ -110,7 +110,12 @@ pub(crate) fn add_items(menus: &mut Menus) {
 }
 
 /// Returns the groups in the menu of a right click on a thing, in the tree and in the 3D view.
-pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
+pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Vec<(Text, Box<dyn Action>)>> {
+    let mut goes: Vec<(Text, Box<dyn Action>)> = vec![
+        (Text::new("tools.focus"), Box::new(FocusOnSelection)),
+        (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
+    ];
+    goes.extend(aim.map(item_for));
     vec![
         vec![
             (Text::new("menu.edit.cut"), Box::new(Cut)),
@@ -120,10 +125,7 @@ pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
             (Text::new("things.group"), Box::new(Group)),
             (Text::new("things.ungroup"), Box::new(Ungroup)),
         ],
-        vec![
-            (Text::new("tools.focus"), Box::new(FocusOnSelection)),
-            (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
-        ],
+        goes,
         vec![
             (Text::new("things.hide_or_show"), Box::new(HideOrShow)),
             (Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock)),

@@ -111,6 +111,10 @@ pub(crate) fn find_places(
     if !scene::has_version(world, &question.scene, question.version) {
         return Err(Refusal::OtherVersion);
     }
+    if question.by == (ThingMove::ToTheView {}) {
+        let thing = viewing::one_of(world, &question.scene, &question.things)?;
+        return Ok(tools::place_at_view(world, thing));
+    }
     let mut found = FoundPlaces::default();
     found.places = if question.by == (ThingMove::ToTheGround {}) {
         let group = viewing::group_of(world, &question.scene, &question.things)?;

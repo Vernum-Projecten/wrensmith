@@ -147,6 +147,8 @@ pub(super) fn row(
             .child(thing.map_or_else(|| entry.item().label.clone(), |thing| this.rows.name(thing)))
             .into_any_element(),
     };
+    let first = thing.filter(|thing| is_free && this.is_first(*thing));
+    let first = first.map(|_| flag(cx));
     let marks = thing.filter(|_| is_free).map(|thing| {
         [
             mark(tree, thing, Apart::Locked, is_chosen, cx),
@@ -184,6 +186,7 @@ pub(super) fn row(
         .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
         .child(words)
         .children(count)
+        .children(first)
         .children(marks.into_iter().flatten())
         .when(side == Some(Side::Into), |it| it.bg(theme.drop_target))
         .children(line.map(|line| line.bg(theme.drag_border)))
@@ -212,8 +215,19 @@ pub(super) fn row(
         .child(content)
 }
 
-/// Makes the eye or the lock of a row. It shows below the pointer, on a chosen row, and always when it is on. It is about the thing itself,
-/// so that a person sees which one hides what is in it.
+/// Marks the camera that the game starts with. It is no button.
+fn flag(cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id("first-camera")
+        .test_support()
+        .flex_shrink_0()
+        .text_color(cx.theme().muted_foreground)
+        .child(Icon::new(IconName::Flag).small())
+        .tooltip(|window, cx| tip(Text::new("scene_tree.first_camera")).build(window, cx))
+}
+
+/// Makes the eye or the lock of a row. It shows below the pointer, on a chosen row, and always when it is on. It is
+/// about the thing itself, so that a person sees which one hides what is in it.
 fn mark(
     tree: &Entity<SceneTree>,
     thing: ThingNumber,

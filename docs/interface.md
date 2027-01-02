@@ -355,6 +355,18 @@ itself, the lowest one first, until it stands on what is below it. What is in on
 anything below, it comes to stand at the height 0. A thing that stands partly in the ground goes up, and one that is
 wholly below everything goes up to the height 0.
 
+"Put this camera where I look" gives the selected camera the place and the direction of the view, and keeps its own lens. A
+light that shines to one side has the same, and both are in the Edit menu, the right-click menu and the palette. It is one
+step of undo. From a straight side, which has no depth, the camera goes so far away that it sees as much from top to
+bottom. In a flat scene it keeps its turn and its depth. A camera without a Transform gets one, and so does what is
+around it, and a message names that.
+
+The tree marks the camera that the game starts with by a flag: the one that is on, draws in the window and has the lowest
+Order. Its tip says that code can choose another one. Two cameras that are on with the same Order have no flag, because
+Bevy can draw either of them over the other, and a line over the bottom of the view names them. When no camera of a scene
+is on, a line says that a player sees nothing. It stays away when the scene has a component of the game or of an add-on,
+or another scene, because those can switch a camera on.
+
 At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
 colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
 has the grid, the marks of lights, cameras and empty things, and the sky. What you hide there stays hidden at the next

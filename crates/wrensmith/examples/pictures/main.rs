@@ -18,11 +18,12 @@
 //! with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
 //! with `files` those about making and renaming scenes, with `gone` those of a file that went, with
 //! `folders` those of a folder that went or was replaced and with
-//! `circle` those of scenes inside each other.
+//! `circle` those of scenes inside each other, and with `cameras` those of the cameras of a scene.
 //! These need the engine: `cargo build -p wrensmith_engine`.
 //!
 //! Only `disks` connects a test disk to this computer, on macOS, and nothing else draws those pictures.
 
+mod cameras;
 mod contrast;
 mod desk;
 mod editor_settings;
@@ -191,6 +192,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "disks" => folders::disks(folder),
         "coming" => scenes::coming(folder),
         "tree" => scenes::tree(folder),
+        "cameras" => cameras::draw_all(folder),
         "add-component" => inspector::add_component(folder),
         "sky" => inspector::sky(folder),
         "inspector" => inspector::draw_all(folder),

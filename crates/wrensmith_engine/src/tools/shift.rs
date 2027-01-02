@@ -5,14 +5,18 @@
 
 use std::collections::{HashMap, HashSet};
 
+use bevy::camera::{PerspectiveProjection, Projection};
 use bevy::ecs::change_detection::DetectChangesMut as _;
+use bevy::ecs::query::With;
 use bevy::ecs::world::World;
-use bevy::math::{Affine3A, Quat, Vec3};
+use bevy::math::{Affine3A, Quat, Vec3, ops};
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{FoundPlaces, ThingAt, ThingNumber};
 use wrensmith_scene::ThingId;
 
+use crate::gaze::{self, Eye};
 use crate::scene::ShownScene;
+use crate::view::ViewCamera;
 
 /// How things change together, around one place in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -355,6 +359,74 @@ pub(crate) fn places_in(
             scale: (!new.scale.abs_diff_eq(now.scale, 1e-5)).then(|| tidy(new.scale).to_array()),
         });
     }
+    found
+}
+
+/// Returns where a thing comes to stand so that it looks as the view does.
+///
+/// It gets a `Transform` when it has none, and the answer names what is around it without one.
+pub(crate) fn place_at_view(world: &mut World, thing: ThingId) -> FoundPlaces {
+    let mut found = FoundPlaces::default();
+    let Some((look, side)) = gaze::now(world) else {
+        return found;
+    };
+    let own = world.resource::<ShownScene>().entity_of(thing);
+    let own = own.and_then(|own| world.get::<Projection>(own)).cloned();
+    let mut eyes = world.query_filtered::<Eye, With<ViewCamera>>();
+    let Ok(eye) = eyes.single_mut(world) else {
+        return found;
+    };
+    let is_flat = eye.is_flat;
+    let lens = if eye.is_without_depth_from(side) {
+        own
+    } else {
+        Some(eye.gaze.free.clone())
+    };
+    let angle = match lens {
+        Some(Projection::Perspective(lens)) => lens.fov,
+        _ => PerspectiveProjection::default().fov,
+    };
+    let shown = world.resource::<ShownScene>();
+    let aside = Aside::new();
+    let standing = Standing {
+        shown,
+        aside: &aside,
+    };
+    let around: Vec<_> = standing.around(thing).skip(1).collect();
+    let parent = around.first();
+    let parent = parent.map_or(GlobalTransform::IDENTITY, |it| standing.filled(*it));
+    let into = parent.affine().inverse();
+    let now = standing.place(thing);
+    let mut new = now.unwrap_or_default();
+    if is_flat {
+        let at = standing.filled(thing).translation();
+        let at = Vec3::new(look.target.x, look.target.y, at.z);
+        new.translation = into.transform_point3(at);
+    } else {
+        let ahead = look.turn * Vec3::NEG_Z;
+        let distance = look.height / (2.0 * ops::tan(angle / 2.0));
+        let at = look.target - ahead * distance;
+        // Something around it can be scaled unevenly, and then only the directions say how it is turned in there.
+        let up = into.transform_vector3(look.turn * Vec3::Y);
+        new = new.looking_to(into.transform_vector3(ahead), up);
+        new.translation = into.transform_point3(at);
+    }
+    let number = ThingNumber(thing.number());
+    if !new.is_finite() {
+        found.lost.push(number);
+        return found;
+    }
+    let old = now.unwrap_or_default();
+    let moves = now.is_none() || !new.translation.abs_diff_eq(old.translation, 1e-5);
+    let turns = new.rotation.angle_between(old.rotation) > 1e-3;
+    found.places.push(ThingAt {
+        thing: number,
+        translation: moves.then(|| tidy(new.translation).to_array()),
+        rotation: turns.then(|| new.rotation.to_array()),
+        scale: None,
+    });
+    let without = around.iter().filter(|it| standing.place(**it).is_none());
+    found.without_transform = without.map(|it| ThingNumber(it.number())).collect();
     found
 }
 

@@ -4,7 +4,7 @@
 //! The messages about the view and the selection, for `recorded.rs`.
 
 use super::super::{
-    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
+    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
     HelperKind, HideAndLock, MoveCamera, NamedThing, Position, ReadSelection, ReadView, Refusal,
     Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, Text, ThingMove, ThingNumber,
     ViewChange, ViewSide, ViewState, WhyUnseen,
@@ -151,8 +151,23 @@ fn selection() -> Vec<Sample> {
         WhyUnseen::NoMaterial {},
         WhyUnseen::OutOfView {},
         WhyUnseen::TooFar {},
-        WhyUnseen::NoPlace { by },
+        WhyUnseen::NoPlace { by: by.clone() },
     ];
+    let other = NamedThing {
+        thing: DOOR,
+        name: None,
+    };
+    let of_scene = Aims {
+        cameras: vec![WALL, DOOR],
+        lights: vec![ThingNumber(9)],
+        first: Some(WALL),
+        same_order: Some([by.clone(), other]),
+        all_off: true,
+    };
+    let aims = Event::AimsChanged {
+        scene: scene.clone(),
+        aims: of_scene,
+    };
     let unseen = Event::Unseen {
         scene: scene.clone(),
         thing: DOOR,
@@ -180,6 +195,7 @@ fn selection() -> Vec<Sample> {
         sample("selection_changed", Kind::Event, &changed),
         sample("reasons_why_unseen", Kind::Event, &reasons.to_vec()),
         sample("unseen", Kind::Event, &unseen),
+        sample("aims_changed", Kind::Event, &aims),
     ]
 }
 
@@ -192,6 +208,7 @@ fn handles() -> Vec<Sample> {
         },
         ThingMove::Scale(position(1.0, 2.0, 1.0)),
         ThingMove::ToTheGround {},
+        ThingMove::ToTheView {},
     ];
     vec![sample("ways_to_move", Kind::Question, &ways.to_vec())]
 }

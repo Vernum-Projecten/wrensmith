@@ -103,4 +103,8 @@ pub enum ThingMove {
     /// Straight down until each thing stands on what is below it, or at the height 0 when nothing is. The lowest one
     /// goes first. A thing that stands partly in the ground goes up.
     ToTheGround {},
+    /// To where the view looks from, and in the same direction. It is for one thing, such as a camera. A view without
+    /// depth has no such place, and then it goes so far away that it sees as much from top to bottom. In a flat scene it
+    /// keeps its turn and its Z.
+    ToTheView {},
 }

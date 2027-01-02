@@ -17,7 +17,7 @@ fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
 }
 
 /// Does the same, and says where the file of the scene is.
-fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+pub(super) fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);

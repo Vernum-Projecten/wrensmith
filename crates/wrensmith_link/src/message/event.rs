@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text, ThingNumber,
-    ViewState, WhyUnseen,
+    Aims, PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text,
+    ThingNumber, ViewState, WhyUnseen,
 };
 
 /// What the engine tells by itself.
@@ -71,6 +71,13 @@ pub enum Event {
         scene: PathInProject,
         /// Everything that is selected now.
         selection: Selection,
+    },
+    /// The scene has other cameras or lights than before, or its game starts with another one.
+    AimsChanged {
+        /// The file of the scene, which is the one in the view.
+        scene: PathInProject,
+        /// What it has now.
+        aims: Aims,
     },
     /// Whether somebody can see the thing that was selected last, when that is new. It waits while the camera moves.
     Unseen {

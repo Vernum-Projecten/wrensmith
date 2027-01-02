@@ -246,6 +246,7 @@ impl Render for SceneView {
         let line = self
             .about_the_file(window, cx)
             .or_else(|| self.about_the_circle(window, cx))
+            .or_else(|| self.about_the_cameras(window, cx))
             .or_else(|| self.about_the_hidden(window, cx));
         let card = self.card(line.is_some(), window, cx);
         let has_card = card.is_some();

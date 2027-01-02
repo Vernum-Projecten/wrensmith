@@ -6,6 +6,7 @@
 //! A selection is no edit. It belongs to the scene, so it is still there when another scene was in
 //! the view meanwhile.
 
+mod aims;
 mod body;
 mod coming;
 mod hidden;
@@ -31,6 +32,9 @@ use wrensmith_scene::{Document, ThingId};
 
 use crate::pace::Redraw;
 use crate::scene::{self, SceneCopy, ShownScene};
+#[cfg(test)]
+pub(crate) use aims::of as aims_of;
+pub(crate) use aims::tell as tell_aims;
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
 pub(crate) use hidden::HiddenOrLocked;

@@ -8,7 +8,7 @@ use wrensmith_link::message::{
     HandleTool, MoveThings, PathInProject, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use super::PutOnTheGround;
+use super::{PutOnTheGround, aim};
 use crate::engine::{Apart, Engine, Needs, in_order, refuse, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -133,7 +133,7 @@ fn why_still(engine: &Engine, scene: &PathInProject) -> Option<Text> {
 /// Says why a step that the window hears does nothing.
 pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
     let is_step = all().iter().any(|step| step.action.partial_eq(action));
-    let moves = is_step || action.partial_eq(&PutOnTheGround);
+    let moves = is_step || action.partial_eq(&PutOnTheGround) || aim::is_one(action);
     let scene = engine.scene_in_view().filter(|_| moves)?;
     why_still(engine, scene)
 }
@@ -193,7 +193,9 @@ pub(super) fn take(engine: &mut Engine, by: ThingMove, cx: &mut Context<Engine>)
         in_order(&own.clone(), needs, cx, move |cx| {
             let engine = own.read(cx);
             let things = engine.selected(&scene).to_vec();
-            if things.is_empty() {
+            // A click before it can have chosen something else, and a shape would lie around the eye.
+            let has_no_aim = by == (ThingMove::ToTheView {}) && engine.aim(&scene).is_none();
+            if things.is_empty() || has_no_aim {
                 return;
             }
             if let Some(why) = why_still(engine, &scene) {

@@ -66,8 +66,8 @@ pub use values::{
 };
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
 pub use viewing::{
-    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
-    HideAndLock, MoveCamera, MoveThings, NamedThing, Position, ReadSelection, ReadView, Select,
-    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide,
+    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool,
+    HelperKind, HideAndLock, MoveCamera, MoveThings, NamedThing, Position, ReadSelection, ReadView,
+    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide,
     ViewState, WhyUnseen,
 };
