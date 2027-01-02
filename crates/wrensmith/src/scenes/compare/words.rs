@@ -323,11 +323,17 @@ pub(super) fn values(found: &ComparedScene, clash: &FoundClash) -> Values {
 
 /// Returns what happened to a thing that one of the two deleted.
 fn of_the_thing(found: &ComparedScene, clash: &FoundClash, by: ChangedBy) -> SharedString {
+    let its = match by {
+        ChangedBy::Yours => &clash.yours,
+        ChangedBy::File => &clash.file,
+    };
+    if its.is_none() {
+        return Text::new("scene.compare.is_deleted").into();
+    }
     let mut all = changed_by(found, by).iter();
     // What only came into it is another change of the same thing.
     let change = all.find(|it| it.thing == Some(clash.thing));
     let changes = match change.map(|it| &it.what) {
-        Some(WhatChanged::Deleted) => return Text::new("scene.compare.is_deleted").into(),
         Some(WhatChanged::Changed { changes }) => &changes[..],
         // Something in it changed, or only a comment.
         _ => return Text::new("scene.compare.stays").into(),
@@ -509,6 +515,11 @@ mod tests {
 
     /// Returns what a person sees of two values.
     fn seen(was: &str, yours: &str, file: &str) -> Values {
+        let (clash, found) = question(was, yours, file);
+        values(&found, &clash)
+    }
+
+    fn question(was: &str, yours: &str, file: &str) -> (FoundClash, ComparedScene) {
         let clash = FoundClash {
             thing: ThingNumber(1),
             name: None,
@@ -535,7 +546,7 @@ mod tests {
             clashes: Vec::new(),
             brings_back: false,
         };
-        values(&found, &clash)
+        (clash, found)
     }
 
     fn colour(blue: f32) -> String {
@@ -543,6 +554,25 @@ mod tests {
             "bevy_color::color::Color::Srgba(bevy_color::srgba::Srgba {{ red: 1.0, green: 0.5, blue: {blue:?}, \
              alpha: 1.0 }})"
         )
+    }
+
+    /// The list of changes has only the outermost thing that is gone, which can be another one.
+    #[test]
+    fn a_thing_that_one_side_lacks_is_deleted_there() {
+        let (mut clash, found) = question("", "", "");
+        clash.topic = ChangedTopic::Exists;
+        clash.yours = None;
+        let shown = values(&found, &clash);
+        assert_eq!(
+            (&*shown.yours.words, &*shown.file.words),
+            ("Deleted", "Still there")
+        );
+        std::mem::swap(&mut clash.yours, &mut clash.file);
+        let shown = values(&found, &clash);
+        assert_eq!(
+            (&*shown.yours.words, &*shown.file.words),
+            ("Still there", "Deleted")
+        );
     }
 
     #[test]

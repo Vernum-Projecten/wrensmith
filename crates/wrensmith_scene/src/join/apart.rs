@@ -71,10 +71,6 @@ impl<'v, 'a> Apart<'v, 'a> {
         self.version.has(row)
     }
 
-    pub(super) fn owner(&self, row: Row) -> Option<Row> {
-        self.version.owner(row)
-    }
-
     /// Returns what a thing is in, as far up as it takes, from the outside to the inside.
     pub(super) fn inside(&self, row: Row) -> Option<String> {
         let (steps, _) = self.shared.get(&row)?;

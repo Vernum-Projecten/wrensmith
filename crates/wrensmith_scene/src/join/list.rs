@@ -110,19 +110,23 @@ fn texts_of(
     topic: &Topic,
 ) -> Three<Option<Foreign<String>>> {
     match topic {
-        Topic::Exists | Topic::Name => versions
+        // One without a name is there too.
+        Topic::Exists => versions.each_ref().map(|version| {
+            let name = || Foreign::from(version.name(row).unwrap_or_default());
+            version.has(row).then(name)
+        }),
+        Topic::Name => versions
             .each_ref()
             .map(|version| version.name(row).map(Foreign::from)),
-        Topic::Place => all.each_ref().map(|version| {
-            let owner = version.owner(row)?;
-            Some(Foreign::from(version.whole(owner)))
-        }),
-        Topic::Order => versions.each_ref().map(|version| {
-            let list = version.lists.get(version.spot(row)?)?;
-            let at = list.iter().position(|other| *other == row)?;
-            let before = list.get(at.checked_sub(1)?)?;
-            version.name(*before).map(Foreign::from)
-        }),
+        Topic::Place => names_of(all, versions.each_ref().map(|version| version.owner(row))),
+        Topic::Order => {
+            let before = versions.each_ref().map(|version| {
+                let list = version.lists.get(version.spot(row)?)?;
+                let at = list.iter().position(|other| *other == row)?;
+                list.get(at.checked_sub(1)?).copied()
+            });
+            names_of(all, before)
+        }
         Topic::Part(_) | Topic::Value { .. } => {
             let changes = plan.changes.get(&row);
             let mut changes = changes.into_iter().flatten();
@@ -139,6 +143,30 @@ fn texts_of(
             })
         }
     }
+}
+
+/// Names a thing of each version, so that two different ones have different names.
+fn names_of(
+    all: &Three<Apart<'_, '_>>,
+    rows: Three<Option<Row>>,
+) -> Three<Option<Foreign<String>>> {
+    let [start, yours, file] = all;
+    let [was, mine, its] = rows;
+    let mut names = [
+        was.map(|row| start.whole(row)),
+        mine.map(|row| yours.whole(row)),
+        its.map(|row| file.whole(row)),
+    ];
+    let [_, one, two] = &mut names;
+    if mine != its && one == two {
+        // Each version counts from 1, and another order gives another one the same number. The start has one for both.
+        for (name, row) in [(one, mine), (two, its)] {
+            if let Some(row) = row.filter(|row| start.has(*row)) {
+                *name = Some(start.whole(row));
+            }
+        }
+    }
+    names.map(|name| name.map(Foreign::from))
 }
 
 /// A change of one side, before the names come.

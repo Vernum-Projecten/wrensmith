@@ -235,7 +235,7 @@ impl Comparing {
     }
 
     /// Takes the file, or keeps the scene and saves it. It counts only for what the person saw here.
-    fn answer(&mut self, answer: FileAnswer, cx: &mut Context<Self>) {
+    pub(super) fn answer(&mut self, answer: FileAnswer, cx: &mut Context<Self>) {
         let question = AnswerFileChange {
             scene: self.scene.clone(),
             answer,
@@ -260,6 +260,10 @@ impl Comparing {
     ) where
         Q::Answer: Send + 'static,
     {
+        // A second one would drop the answer to the first.
+        if self.keeps.is_some() {
+            return;
+        }
         let Some(answer) = self.scenes.read(cx).ask(question) else {
             return;
         };

@@ -3,6 +3,9 @@
 
 //! The bar and the window about a scene that another program changed too (SAV-4).
 
+use std::thread;
+
+use gpui_kit::test::TestEventExt;
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{InProject, Recovery, SceneName};
@@ -10,6 +13,7 @@ use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::kept::{bounds, focus_with_keys};
 use super::*;
+use crate::desk::{LONG, wait_until};
 
 /// The hut and the tower, with their sizes.
 fn scene(hut: u8, tower: u8) -> String {
@@ -232,5 +236,104 @@ fn a_project_closes_while_the_window_is_open(cx: &mut TestAppContext) {
     wait_so("the start screen", cx, |cx| {
         !is_there("project", cx) && !is_there("compare", cx)
     });
+    assert_eq!(fs::read_to_string(&file).unwrap(), scene(5, 1));
+}
+
+/// Deletes a thing of the scene, and gives no time to the clock. The comparison in the bar is then an old one.
+fn delete(thing: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let tree = serde_json::json!({ "tab": "scene" });
+    act_with(window, "panel::Open", tree, cx);
+    let has_row = |window: &Window| {
+        let rows = window.find_all_by_role(Role::TreeItem);
+        rows.iter().any(|row| row.label() == Some(thing))
+    };
+    wait_for("the thing", cx, has_row);
+    tree::click_row(thing, Modifiers::default(), window, cx);
+    wait_until_on("keep-both-in-line", window, cx);
+    press(window, "delete", cx);
+    let is_gone = wait_until(
+        LONG,
+        || cx.run_until_parked(),
+        || look(window, &mut cx.clone(), has_row) == Some(false),
+    );
+    assert!(is_gone, "{thing} is still there");
+}
+
+/// The bar offers it from before the last edit, and that edit is not lost.
+#[gpui_kit::test]
+fn keeping_both_right_after_an_edit_takes_the_edit_along(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(1, 5), cx);
+    delete("Hut", window, cx);
+    click("keep-both-in-line", cx);
+    wait_until_gone("file-changed", cx);
+    assert!(!is_there("compare", cx), "there was nothing to choose");
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_words("herd.bsn is saved.", cx);
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.trim(), "#Tower\nvillage::Size(5)");
+}
+
+#[gpui_kit::test]
+fn keeping_both_right_after_an_edit_asks_when_both_changed_the_same(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(1, 5), cx);
+    delete("Tower", window, cx);
+    click("keep-both-in-line", cx);
+    wait_words("1 left to choose", cx);
+    assert!(is_there("file-changed", cx), "nothing is joined yet");
+    assert_eq!(fs::read_to_string(&file).unwrap(), scene(1, 5));
+}
+
+#[gpui_kit::test]
+fn a_closed_comparison_waits_for_a_pause_of_the_person(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = both_changed(&scene(1, 5), cx);
+    delete("Tower", window, cx);
+    cx.executor().advance_clock(Duration::from_millis(500));
+    // Long enough for an answer, if somebody asked.
+    for _ in 0..20 {
+        cx.run_until_parked();
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(is_there("keep-both-in-line", cx), "it compared too early");
+    // Both changed the tower, so the bar can only say so after it compared again.
+    wait_until_gone("keep-both-in-line", cx);
+}
+
+/// The file changes once more right before the person presses. Nobody saw that one.
+#[gpui_kit::test]
+fn saving_over_the_file_replaces_only_what_the_bar_is_about(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(1, 5), cx);
+    wait_until_on("keep-both-in-line", window, cx);
+    fs::write(&file, scene(1, 7)).unwrap();
+    click("save-again", cx);
+    wait_id("compare", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), scene(1, 7));
+    wait_until_on("save-over", window, cx);
+    click("save-over", cx);
+    wait_words("herd.bsn is saved.", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), scene(2, 1));
+}
+
+#[gpui_kit::test]
+fn the_window_takes_one_answer_at_a_time(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(5, 1), cx);
+    click("compare-file", cx);
+    wait_words("1 left to choose", cx);
+    read(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find("use-the-file").bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+    })
+    .unwrap();
+    // No task ran since, so the answer is still on its way.
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        for id in ["use-the-file", "save-over", "keep-both"] {
+            assert_eq!(window.find(id).disabled(), Some(true), "{id}");
+        }
+    })
+    .unwrap();
+    wait_until_gone("file-changed", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), scene(5, 1));
 }

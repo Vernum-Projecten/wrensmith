@@ -13,7 +13,7 @@ use gpui_kit::{
     rems,
 };
 use wrensmith_desk::DeskError;
-use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
+use wrensmith_link::message::{FileAnswer, PathInProject, Refusal, SceneFile};
 
 use super::compare::{self, Comparing};
 use super::open::{NotSaved, OpenScenes, Opened, Saving};
@@ -108,16 +108,27 @@ impl SceneView {
             }
             _ => (Text::new("scene.file_gone.save"), OpenScenes::save_shown),
         };
+        let is_changed = file == SceneFile::Changed;
         let save = if is_saving {
             button("save-again", Text::new("scene.file_gone.saving"))
                 .icon(Spinner::new().small())
                 .off_because(Some(Text::new("scene.file_gone.is_saving")))
         } else {
-            button_with_icon("save-again", IconName::Save, save_name, cx)
-                .on_click(cx.listener(move |this, _, window, cx| this.do_it(save, window, cx)))
+            button_with_icon("save-again", IconName::Save, save_name, cx).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    if is_changed {
+                        // It counts only for the file that was compared.
+                        this.focus.focus(window, cx);
+                        let over = FileAnswer::KeepScene;
+                        this.comparing.update(cx, |it, cx| it.answer(over, cx));
+                    } else {
+                        this.do_it(save, window, cx);
+                    }
+                },
+            ))
         };
         let (looks, scroll) = ((colour, icon), &self.words);
-        let buttons = if file == SceneFile::Changed && !is_saving {
+        let buttons = if is_changed && !is_saving {
             self.about_both(save, window, cx)
         } else {
             vec![save]

@@ -279,6 +279,68 @@ fn a_change_inside_a_deleted_thing_belongs_to_its_question() {
     }
 }
 
+/// The list names only the outermost thing that is gone. The question about one in it still says so.
+#[test]
+fn a_question_says_which_side_deleted_the_thing() {
+    let delete = |scene: &mut OpenScene| remove(scene, "Barn");
+    let take_out = |scene: &mut OpenScene| {
+        let edit = Edit::Move {
+            things: vec![named(scene, "Door")],
+            place: Place::After(named(scene, "Rock")),
+        };
+        run(scene, vec![edit]);
+    };
+    for (by, side) in [
+        (Side::Yours, Side::Yours),
+        (Side::Yours, Side::File),
+        (Side::File, Side::Yours),
+        (Side::File, Side::File),
+    ] {
+        let (mut scene, file) = match by {
+            Side::Yours => both(take_out, delete),
+            Side::File => both(delete, take_out),
+        };
+        let compared = scene.compare(&file, &Choices::new()).unwrap();
+        let [door] = &compared.clashes[..] else {
+            panic!("{compared:?}");
+        };
+        assert_eq!(door.topic, Topic::Exists);
+        let has_it = [door.yours.is_some(), door.file.is_some()];
+        assert_eq!(has_it, [by == Side::Yours, by == Side::File]);
+        let text = joined(&mut scene, &file, &choose(&compared, side));
+        assert_eq!(text.contains("#Door\n"), side == by, "{text}");
+    }
+}
+
+/// Each version counts its rocks from 1, and the two have another order.
+#[test]
+fn a_question_about_an_order_names_two_different_things() {
+    let rock = |size: u8| format!("bevy_ecs::name::Name(\"Rock\")\nSize({size})");
+    let order = |all: [&str; 5]| all.join("\n--\n") + "\n";
+    let (one, two) = (rock(1), rock(2));
+    let [lamp, gate, well] = ["#Lamp\nSize(7)", "#Gate\nSize(8)", "#Well\nSize(9)"];
+    let first = order([lamp, gate, well, &one, &two]);
+    let mut scene = OpenScene::from_file(&first).unwrap();
+    let all = scene.document().all_things();
+    let edit = Edit::Move {
+        things: vec![all[0]],
+        place: Place::After(all[3]),
+    };
+    run(&mut scene, vec![edit]);
+    let file = order([&two, lamp, &one, gate, well]);
+    let compared = scene.compare(&file, &Choices::new()).unwrap();
+    let orders = compared
+        .clashes
+        .iter()
+        .filter(|it| it.topic == Topic::Order);
+    let text = |text: &Option<Foreign<String>>| text.as_ref().map(|text| text.raw().clone());
+    let orders: Vec<_> = orders.map(|it| [text(&it.yours), text(&it.file)]).collect();
+    assert!(!orders.is_empty(), "{compared:?}");
+    for [yours, file] in orders {
+        assert_ne!(yours, file, "{compared:?}");
+    }
+}
+
 #[test]
 fn things_with_the_same_name_are_told_apart() {
     const ROCK: &str = "bevy_ecs::name::Name(\"Rock\") Size(1)";
