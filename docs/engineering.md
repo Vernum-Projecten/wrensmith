@@ -233,6 +233,9 @@ The project is large, so everyone has to find their way without a search.
 - Run the tests with `cargo nextest run`. It gives each test its own process. With `cargo test`
   the tests share one, and the language is one value for a whole process in `rust-i18n`, so
   tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
+- The temporary folders of all tests stand in one folder: `/tmp/editor-tests-<your number>` on macOS and Linux, and
+  `%TEMP%\editor-tests` on Windows. A test removes its own, also when it fails. One that is killed leaves it, so you can
+  delete the whole folder when no test runs.
 - A test that hangs is ended after five minutes and shows what it wrote. The limit is in
   `.config/nextest.toml`, and a test that waits for something has a shorter one of its own.
 - The run at night sets `PROPTEST_CASES`, and that is stronger than the number that a test gives. So a random

@@ -29,7 +29,8 @@ pub(crate) enum There {
 pub(crate) struct World {
     around: PathBuf,
     /// Removes the folder, unless another program made it.
-    _folder: Option<tempfile::TempDir>,
+    #[cfg_attr(windows, expect(dead_code, reason = "it only has to live"))]
+    own: Option<tempfile::TempDir>,
 }
 
 /// Goes on to the end, and tells nobody.
@@ -93,22 +94,40 @@ pub(crate) fn has_time(start: Instant) -> bool {
     has_time
 }
 
+/// Some tests close a folder, and nobody can remove what is in a closed one.
+#[cfg(unix)]
+impl Drop for World {
+    fn drop(&mut self) {
+        if self.own.is_some() {
+            open_all(&self.around);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn open_all(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let _opened = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            open_all(&entry.path());
+        }
+    }
+}
+
 impl World {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("game"))?;
         Ok(Self {
             around: folder.path().to_owned(),
-            _folder: Some(folder),
+            own: Some(folder),
         })
     }
 
     /// Uses the folder of a world that another program made.
     pub(crate) fn of(around: PathBuf) -> Self {
-        Self {
-            around,
-            _folder: None,
-        }
+        Self { around, own: None }
     }
 
     pub(crate) fn around(&self) -> &Path {

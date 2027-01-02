@@ -72,6 +72,7 @@ impl Scene {
         cx.update(wrensmith::start);
         let (folders, outside) = (desk.folders()?, desk.outside());
         cx.update(|cx| {
+            desk.is_used_by(cx);
             cx.set_reduce_motion(true);
             wrensmith::open_with(&folders, Ok(outside), cx);
         });

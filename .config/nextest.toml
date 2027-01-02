@@ -1,6 +1,27 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
+# https://nexte.st/docs/configuration/setup-scripts/
+experimental = ["setup-scripts"]
+
+# The temporary folders of all tests stand in one folder. A test that is killed leaves its own there, and everybody can
+# delete it. It is not below `target/`, because Git would find our repository from there. The path of a socket has room
+# for about 100 letters, and the temporary folder of macOS takes half of them, so this one is in `/tmp`.
+# Its name is no word that a test searches for, because a search also finds the path of a project.
+[scripts.setup.one-folder]
+command = ["sh", "-c", 'd="/tmp/editor-tests-$(id -u)" && mkdir -p -m 700 "$d" && echo "TMPDIR=$d" >> "$NEXTEST_ENV"']
+
+[scripts.setup.one-folder-windows]
+command = ["powershell", "-NoProfile", "-Command", '$d = Join-Path $env:TEMP "editor-tests"; $null = New-Item -ItemType Directory -Force $d; [IO.File]::AppendAllText($env:NEXTEST_ENV, "TEMP=$d`nTMP=$d`n")']
+
+[[profile.default.scripts]]
+platform = { host = "cfg(unix)" }
+setup = "one-folder"
+
+[[profile.default.scripts]]
+platform = { host = "cfg(windows)" }
+setup = "one-folder-windows"
+
 # https://nexte.st/docs/features/slow-tests/
 
 # A test that hangs ends by itself and shows what it wrote. Without this the whole job is cut off,

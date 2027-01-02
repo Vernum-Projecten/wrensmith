@@ -256,9 +256,7 @@ fn crash() -> ! {
 }
 
 fn join(program: &Path) -> Result<Link, Box<dyn Error>> {
-    if program.with_file_name("mute").exists() {
-        thread::sleep(LONG);
-    }
+    wait_while(|| program.with_file_name("mute").exists());
     let bevy = match fs::read_to_string(program.with_file_name("bevy")) {
         Ok(other) => other,
         Err(_usual) => "0.20.1".to_owned(),
@@ -358,8 +356,12 @@ fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn
 
 /// Hangs until the test makes this file.
 fn wait(file: &Path) {
+    wait_while(|| !file.exists());
+}
+
+fn wait_while(is_so: impl Fn() -> bool) {
     let start = Instant::now();
-    while !file.exists() && start.elapsed() < LONG {
+    while is_so() && start.elapsed() < LONG {
         thread::sleep(Duration::from_millis(10));
     }
 }
