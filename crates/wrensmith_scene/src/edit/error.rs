@@ -54,6 +54,12 @@ pub enum EditError {
     /// A value without a name in front of others can not be left out, only the last one can.
     #[error("only the last value without a name can be left out")]
     NotTheLast,
+    /// The value is no list, so it has no rows.
+    #[error("this value is no list")]
+    NotAList,
+    /// The list has no row with this number, counted from 0.
+    #[error("the list has no row {0}")]
+    NoRow(usize),
     /// A thing would be inside itself.
     #[error("a thing cannot move into itself")]
     IntoItself,

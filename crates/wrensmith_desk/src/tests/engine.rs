@@ -210,7 +210,10 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 let mut completed = CompletedValues::default();
                 let values = question.values.iter();
                 let values = values.map(|value| {
-                    let whole = format!("Vec3 {{ x: {}, y: 0.0, z: 0.0 }}", value.value.as_str());
+                    let whole = format!(
+                        "Vec3 {{ x: {}, y: 0.0, z: 0.0 }}",
+                        value.value.as_ref().map_or("0.0", |it| it.as_str())
+                    );
                     (manner == Manner::Good).then(|| whole.into())
                 });
                 completed.values = values.collect();

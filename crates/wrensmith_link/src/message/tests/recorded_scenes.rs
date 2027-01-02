@@ -88,7 +88,7 @@ fn questions() -> Vec<Sample> {
                 parts: vec![TRANSFORM.into()],
                 field: "translation.x".into(),
                 outer: 1,
-                value: "2.0".into(),
+                value: Some("2.0".into()),
                 thing: Some(DOOR),
                 part: TRANSFORM.into(),
             }],

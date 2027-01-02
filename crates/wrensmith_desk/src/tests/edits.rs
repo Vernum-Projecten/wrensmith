@@ -6,10 +6,10 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListSteps, ListThings, MoveThings,
-    PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor,
-    SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove, ThingNumber,
-    ThingPlace, Undo, UngroupThings,
+    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListChange, ListSteps, ListThings,
+    MoveThings, PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal,
+    SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove,
+    ThingNumber, ThingPlace, Undo, UngroupThings,
 };
 
 use super::engine::{FakeEngine, Manner};
@@ -749,6 +749,105 @@ fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
     assert_eq!(add(gate, LINES)?.notes, [], "the game knows what it brings");
     for thing in [home, door] {
         assert_eq!(add(thing, LINES)?.notes, [], "the house can have a shape");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_agent_changes_the_rows_of_a_list() -> Outcome {
+    let text = "#Cart village::Way(wrensmith_loader::List(1, 2, 3)) // mine\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let cart = list(&app, ThingHolder::Top)?[0].0;
+    let change = |field: &str, change| {
+        let edit = SceneEdit::ChangeList {
+            things: vec![cart],
+            part: "village::Way".into(),
+            field: field.into(),
+            change,
+        };
+        app.edit(edit)
+    };
+    let add = |at| ListChange::Add {
+        at,
+        value: "9".into(),
+    };
+    for (wanted, rows) in [
+        (add(3), "1, 2, 3, 9"),
+        (add(1), "1, 9, 2, 3"),
+        (ListChange::Move { from: 0, to: 2 }, "2, 3, 1"),
+        (ListChange::Remove { at: 1 }, "1, 3"),
+    ] {
+        change("0", wanted)?;
+        assert_eq!(app.text(), text.replace("1, 2, 3", rows));
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), text);
+    }
+    for (field, wanted, row) in [
+        ("0", add(4), "4"),
+        ("0", ListChange::Remove { at: u32::MAX }, "4294967295"),
+        ("0.1", add(0), "0"),
+    ] {
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = change(field, wanted)
+        else {
+            return Err("it is refused".into());
+        };
+        let reason = reason.ok_or("a reason")?;
+        assert_eq!(reason.code, ReasonCode::NoSuchValue);
+        assert_eq!(reason.values[0].as_str(), row);
+        assert_eq!(app.text(), text);
+    }
+    Ok(())
+}
+
+/// A game with an older library would leave the list out, and the app cannot offer the newer one here yet.
+#[test]
+fn the_first_list_of_a_scene_is_not_written_and_a_copied_one_stays_whole() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let house = list(&app, ThingHolder::Top)?[0].0;
+    let door = list(&app, children(house))?[0].0;
+    let (things, size) = (vec![door], "village::Size");
+    let row = "wrensmith_loader::List(1, 2)";
+    let way = format!("village::Way({row})");
+    let set = SceneEdit::SetValue {
+        things: things.clone(),
+        part: size.into(),
+        field: "0".into(),
+        value: row.into(),
+    };
+    let add = SceneEdit::AddPart {
+        things: things.clone(),
+        part: way.as_str().into(),
+    };
+    let replace = SceneEdit::ReplacePart {
+        things,
+        part: size.into(),
+        new: way.as_str().into(),
+    };
+    for edit in [&set, &add, &replace] {
+        let refused = app.edit(edit.clone());
+        let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = refused else {
+            return Err("it is refused".into());
+        };
+        assert_eq!(
+            reason.map(|reason| reason.code),
+            Some(ReasonCode::ListNeedsLibrary)
+        );
+        assert_eq!(app.text(), TEXT);
+    }
+    let cart = format!("#Cart {way}");
+    let paste = SceneEdit::Paste {
+        place: ThingPlace::LastIn(ThingHolder::Top),
+        things: cart.as_str().into(),
+    };
+    let edited = app.edit(paste.clone())?;
+    let notes: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+    assert_eq!(notes, [ReasonCode::ListNeedsLibrary]);
+    assert!(app.text().contains(&cart));
+    // The scene has one now, so the next one changes nothing for the game.
+    for edit in [set, paste] {
+        assert_eq!(app.edit(edit)?.notes, []);
     }
     Ok(())
 }

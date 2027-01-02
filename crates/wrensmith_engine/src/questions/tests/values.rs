@@ -239,7 +239,7 @@ fn edit(desk: &mut Desk, held: &mut Held, edit: Edit) -> Outcome<Option<String>>
             parts: one.parts.iter().map(|part| part.as_str().into()).collect(),
             field: one.field.to_string().into(),
             outer: u32::try_from(one.outer).expect("a few steps"),
-            value: one.value.as_str().into(),
+            value: one.value.as_deref().map(Into::into),
         });
         let question = CompleteValues {
             values: values.collect(),

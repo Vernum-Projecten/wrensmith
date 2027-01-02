@@ -288,7 +288,7 @@ fn complete_one(types: &KnownTypes<'_>, value: &ValueInside) -> Option<SceneText
         parts: parts.collect(),
         field: value.field.as_str().parse().ok()?,
         outer: usize::try_from(value.outer).ok()?,
-        value: value.value.as_str().to_owned(),
+        value: value.value.as_ref().map(|it| it.as_str().to_owned()),
     };
     Some(types.whole_value(&missing)?.into())
 }

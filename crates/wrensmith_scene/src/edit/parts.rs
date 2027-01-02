@@ -8,7 +8,8 @@ use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
 
 use super::error::{FieldPath, Step};
 use super::fields::{self, Style};
-use super::{EditError, MissingValue, Work};
+use super::{EditError, MissingValue, Work, rows};
+use crate::command::RowChange;
 use crate::document::{Broken, Change, Frame, Kind, ListId, Listed, Part, ThingId, key_of};
 use crate::text::{Text, common_indent, glue, has_comment, reindent};
 
@@ -53,42 +54,28 @@ impl Work<'_> {
         value: Option<&str>,
     ) -> Result<(), EditError> {
         let mut at = match (self.find_part(thing, key), value) {
-            (Err(EditError::NoPart(_)), Some(value)) => {
+            (Err(EditError::NoPart(_)), Some(_)) => {
                 return self.add_with_value(thing, key, steps, value);
             }
             (found, _) => found?,
         };
         let key = self.part(thing, at)?.key();
-        // Of two parts with the same key, the last one that has the value counts.
-        let parts = &self.thing(thing)?.parts;
-        let same = parts.iter().enumerate().rev();
-        let same = same.filter(|(_, part)| part.key() == key);
-        let has_value = |part: &Part| fields::has(part.core(), steps);
-        if let Some((found, _)) = same.into_iter().find(|(_, part)| has_value(part)) {
-            at = found;
-        }
+        at = self.part_with(thing, &key, steps)?.unwrap_or(at);
         let part = self.part(thing, at)?;
         if matches!(part.kind, Kind::List(_)) {
             return Err(EditError::NoValues);
         }
-        // A bare name can stand for one of the choices of its type, and then the value needs that choice written.
-        // Only the type says so.
-        if let Some(value) = value.filter(|_| self.types.is_some() && fields::is_bare(part.core()))
+        if value.is_some()
+            && self.types.is_some()
+            && fields::is_bare(part.core())
+            && let Some(choice) = self.choice_of_bare(thing, &key, steps, value)?
         {
-            let whole = self.whole_value(thing, &key, steps, 0, value)?;
-            let whole = whole.ok_or(EditError::ValueNotWritten(0))?;
-            if key_of(&whole).is_some_and(|choice| is_choice(&choice, &key)) {
-                return self.set_core(thing, at, &whole);
-            }
+            return self.set_core(thing, at, &choice);
         }
         let core = match value {
             Some(value) => {
                 let indent = self.tree.part_indent(thing, at);
-                let style = Style {
-                    newline: self.tree.newline,
-                    indent: &indent,
-                    unit: &self.tree.unit,
-                };
+                let style = self.style(&indent);
                 match fields::set(part.core(), steps, value, style) {
                     Err(EditError::ValueNotWritten(there)) => {
                         let outer = there.saturating_add(1);
@@ -96,7 +83,7 @@ impl Work<'_> {
                             .get(..outer)
                             .ok_or(EditError::ValueNotWritten(there))?;
                         let whole = self
-                            .whole_value(thing, &key, steps, outer, value)?
+                            .whole_value(thing, &key, steps, outer, Some(value))?
                             .ok_or(EditError::ValueNotWritten(there))?;
                         fields::set(part.core(), way, &whole, style)?
                     }
@@ -108,6 +95,105 @@ impl Work<'_> {
         self.set_core(thing, at, &core)
     }
 
+    /// Returns the choice that a bare name stands for, when its type has choices. A value in it needs that choice written,
+    /// and only the type says so.
+    fn choice_of_bare(
+        &self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+        value: Option<&str>,
+    ) -> Result<Option<String>, EditError> {
+        let whole = self.whole_value(thing, key, steps, 0, value)?;
+        let whole = whole.ok_or(EditError::ValueNotWritten(0))?;
+        let is_one = key_of(&whole).is_some_and(|choice| is_choice(&choice, key));
+        Ok(is_one.then_some(whole))
+    }
+
+    /// Finds the part that has a value. Of two parts with the same key, the last one counts.
+    fn part_with(
+        &self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+    ) -> Result<Option<usize>, EditError> {
+        let has_it = |part: &Part| part.key() == key && fields::has(part.core(), steps);
+        Ok(self.thing(thing)?.parts.iter().rposition(has_it))
+    }
+
+    /// Changes the rows of a list.
+    pub(crate) fn change_list(
+        &mut self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+        change: &RowChange,
+    ) -> Result<(), EditError> {
+        let at = self.write_list(thing, key, steps)?;
+        let (part, indent) = (self.part(thing, at)?, self.tree.part_indent(thing, at));
+        let core = rows::change(part.core(), steps, change, self.style(&indent))?;
+        self.set_core(thing, at, &core)
+    }
+
+    /// Writes a list as it is now, when the file leaves it out. Returns the place of its part.
+    pub(crate) fn write_list(
+        &mut self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+    ) -> Result<usize, EditError> {
+        let known = match self.find_part(thing, key) {
+            Ok(at) => self.part(thing, at)?.key(),
+            Err(EditError::NoPart(_)) => key.to_owned(),
+            Err(error) => return Err(error),
+        };
+        match self.part_with(thing, &known, steps)? {
+            Some(at) => Ok(at),
+            None => self.write_out(thing, &known, steps),
+        }
+    }
+
+    /// Writes a value as it is now into a part that leaves it out. Returns the place of the part.
+    fn write_out(&mut self, thing: ThingId, key: &str, steps: &[Step]) -> Result<usize, EditError> {
+        let missing = || EditError::ValueNotWritten(steps.len().saturating_sub(1));
+        let at = match self.find_part(thing, key) {
+            Ok(at) => at,
+            Err(EditError::NoPart(_)) => {
+                self.add_with_value(thing, key, steps, None)?;
+                return self.find_part(thing, key);
+            }
+            Err(error) => return Err(error),
+        };
+        let part = self.part(thing, at)?;
+        if matches!(part.kind, Kind::List(_)) {
+            return Err(EditError::NoValues);
+        }
+        if self.types.is_some()
+            && fields::is_bare(part.core())
+            && let Some(choice) = self.choice_of_bare(thing, key, steps, None)?
+        {
+            self.set_core(thing, at, &choice)?;
+            return Ok(at);
+        }
+        let there = fields::steps_there(self.part(thing, at)?.core(), steps);
+        let outer = there.saturating_add(1);
+        let way = steps.get(..outer).ok_or_else(missing)?;
+        let whole = self.whole_value(thing, key, steps, outer, None)?;
+        let whole = whole.ok_or(EditError::ValueNotWritten(there))?;
+        let indent = self.tree.part_indent(thing, at);
+        let core = fields::set(part.core(), way, &whole, self.style(&indent))?;
+        self.set_core(thing, at, &core)?;
+        Ok(at)
+    }
+
+    fn style<'s>(&'s self, indent: &'s str) -> Style<'s> {
+        Style {
+            newline: self.tree.newline,
+            indent,
+            unit: &self.tree.unit,
+        }
+    }
+
     /// Asks for the value around one that the file leaves out, which is the part itself after no step.
     fn whole_value(
         &self,
@@ -115,7 +201,7 @@ impl Work<'_> {
         key: &str,
         steps: &[Step],
         outer: usize,
-        value: &str,
+        value: Option<&str>,
     ) -> Result<Option<String>, EditError> {
         let all = &self.thing(thing)?.parts;
         let parts = all.iter().filter(|part| part.key() == key);
@@ -130,7 +216,7 @@ impl Work<'_> {
             parts,
             field: FieldPath::from_steps(steps.to_vec()),
             outer,
-            value: value.to_owned(),
+            value: value.map(ToOwned::to_owned),
         };
         Ok(self.types.and_then(|types| types.whole_value(&missing)))
     }
@@ -141,7 +227,7 @@ impl Work<'_> {
         thing: ThingId,
         key: &str,
         steps: &[Step],
-        value: &str,
+        value: Option<&str>,
     ) -> Result<(), EditError> {
         if self.types.is_none()
             || !matches!(
@@ -151,7 +237,9 @@ impl Work<'_> {
         {
             return Err(EditError::NoPart(thing));
         }
-        read_value(value, Limits::default())?;
+        if let Some(value) = value {
+            read_value(value, Limits::default())?;
+        }
         let part = self.whole_value(thing, key, steps, 0, value)?;
         self.add_part(thing, &part.ok_or(EditError::NoPart(thing))?)
     }

@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::task::{Poll, Waker};
 
 use tracing::warn;
+use wrensmith_bsn::LIST;
 use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
@@ -59,12 +60,24 @@ impl Editing {
 
     /// Carries out the command. Returns it when it needs values that only the engine knows.
     pub(super) fn run(self, room: &mut Room) -> Option<Asking> {
+        let first_list = room
+            .scenes
+            .get(&self.scene)
+            .and_then(|opened| first_list(&opened.scene, &self.command));
+        if let Some((edit, FirstList::Written)) = first_list {
+            self.reply.refuse(list_needs_library(edit));
+            return None;
+        }
         let outcome = room.edit(&self.scene, |opened| {
             let done = opened.scene.run_knowing(&self.command, &self.found)?;
             let mut edited = answer(&opened.scene, &done);
             edited
                 .notes
                 .extend(what_is_misplaced(&opened.scene, &self.command, &done));
+            if first_list.is_some() {
+                let note = Reason::new(ReasonCode::ListNeedsLibrary);
+                edited.notes.push(note);
+            }
             Ok::<_, CommandError>((edited, done))
         });
         let error = match outcome {
@@ -164,7 +177,44 @@ fn to_message(missing: &MissingValue) -> ValueInside {
             .collect(),
         field: missing.field.to_string().into(),
         outer: words::count(missing.outer),
-        value: missing.value.as_str().into(),
+        value: missing.value.as_deref().map(Into::into),
+    }
+}
+
+/// How a command brings a list of values into a scene that has none yet. A game with an older library leaves it out.
+#[derive(Clone, Copy, Debug)]
+enum FirstList {
+    /// It writes one. The app has to offer the newer library before that (#443).
+    Written,
+    /// It was in something that was copied, and nothing of that may be lost.
+    Copied,
+}
+
+/// Returns the edit that brings it.
+fn first_list(scene: &OpenScene, command: &Command) -> Option<(usize, FirstList)> {
+    let has_one = |text: &str| text.contains(LIST);
+    let mut edits = command.edits.iter().enumerate();
+    let found = edits.find_map(|(at, edit)| match edit {
+        Edit::SetValue { value: text, .. }
+        | Edit::AddPart { part: text, .. }
+        | Edit::ReplacePart { new: text, .. } => has_one(text).then_some((at, FirstList::Written)),
+        Edit::Add { things, .. } | Edit::Paste { things, .. } => {
+            has_one(things).then_some((at, FirstList::Copied))
+        }
+        _ => None,
+    });
+    found.filter(|_| !has_one(&scene.document().write()))
+}
+
+fn list_needs_library(edit: usize) -> Refusal {
+    let problem = "This would be the first list of values in the scene. A game reads one only with \
+                   the newest library of Wrensmith, and the app cannot offer that here yet.";
+    let trouble = Trouble::new(ReasonCode::ListNeedsLibrary, problem);
+    Refusal::EditRefused {
+        edit: words::count(edit),
+        problem: Text::shortened(&trouble.text),
+        line: None,
+        reason: Some(trouble.into_reason()),
     }
 }
 

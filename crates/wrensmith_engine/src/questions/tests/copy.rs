@@ -181,7 +181,7 @@ fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
         parts: vec![part.into()],
         field: field.into(),
         outer: 1,
-        value: "2.0".into(),
+        value: Some("2.0".into()),
         thing: None,
         part: part.into(),
     };

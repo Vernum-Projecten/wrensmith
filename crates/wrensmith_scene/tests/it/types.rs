@@ -5,9 +5,14 @@
 
 use std::cell::RefCell;
 
-use wrensmith_scene::{Author, Command, Edit, EditError, MissingValue, OpenScene, Step, Types};
+use wrensmith_scene::{
+    Author, Command, Edit, EditError, FoundValues, MissingValue, OpenScene, RowChange, Step, Types,
+};
 
 use crate::{named, run, set};
+
+/// The rows that a `Way` starts with.
+const STOPS: &str = "wrensmith_loader::List(1, 2)";
 
 /// Knows that a `Transform` has a `translation`, and notes what it was asked.
 #[derive(Default)]
@@ -17,12 +22,14 @@ impl Types for Known {
     fn whole_value(&self, missing: &MissingValue) -> Option<String> {
         self.0.borrow_mut().push(missing.clone());
         let way = missing.field.steps().get(..missing.outer)?;
-        let value = &missing.value;
+        let value = missing.value.as_deref().unwrap_or("1.0");
         match way {
             [] if missing.part == "Shape" => Some(format!("Shape::Round {{ radius: {value} }}")),
             [] if missing.part == "Transform" => Some(format!(
                 "Transform {{ translation: Vec3 {{ y: {value} }} }}"
             )),
+            [] if missing.part == "Way" => Some(format!("Way {{ stops: {STOPS} }}")),
+            [Step::Name(name)] if name == "stops" => Some(STOPS.to_owned()),
             [Step::Name(name)] if name == "translation" => Some(format!("Vec3 {{ y: {value} }}")),
             _ => None,
         }
@@ -198,5 +205,54 @@ fn a_value_without_a_name_keeps_its_form() {
         part: "village::Other { 0: village::State::Open }".to_owned(),
     };
     run(&mut scene, refused).unwrap_err();
+    assert_eq!(scene.document().write(), before);
+}
+
+/// The file says all rows of a list or none. So the ones of the type are written before one of them changes.
+#[test]
+fn a_list_that_the_file_leaves_out_is_written_before_a_row_changes() {
+    let before = "#A Way // mine\n--\n#B Way { stops: wrensmith_loader::List(7), speed: 1 }\n--\n#C :\"way.bsn\"\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let change = |change| {
+        let edit = Edit::ChangeList {
+            things: scene.document().all_things(),
+            part: "Way".to_owned(),
+            field: "stops".parse().unwrap(),
+            change,
+        };
+        Command::new(Author::Person, vec![edit])
+    };
+    let add = change(RowChange::Add {
+        at: 0,
+        value: "9".to_owned(),
+    });
+    let (gone, moved) = (
+        change(RowChange::Remove { at: 1 }),
+        change(RowChange::Move { from: 1, to: 0 }),
+    );
+    let known = Known::default();
+    // One question is enough for all of them.
+    let mut found = FoundValues::default();
+    for missing in scene.missing_values(&add, &found) {
+        let whole = known.whole_value(&missing);
+        found.add(missing, whole);
+    }
+    assert_eq!(scene.missing_values(&add, &found), []);
+    scene.run_knowing(&add, &found).unwrap();
+    let after = "#A Way { stops: wrensmith_loader::List(9, 1, 2) } // mine\n--\n\
+                 #B Way { stops: wrensmith_loader::List(9, 7), speed: 1 }\n--\n\
+                 #C :\"way.bsn\" Way { stops: wrensmith_loader::List(9, 1, 2) }\n";
+    assert_eq!(scene.document().write(), after);
+    scene.undo().unwrap();
+    assert_eq!(scene.document().write(), before);
+    // One of them has no such row, so nothing changes.
+    for command in [&gone, &moved] {
+        let refused = scene.run_knowing(command, &known).unwrap_err();
+        assert_eq!(refused.reason, EditError::NoRow(1));
+        assert_eq!(scene.document().write(), before);
+    }
+    // Without somebody who knows the type, nobody knows its rows.
+    let refused = scene.run(&add).unwrap_err();
+    assert_eq!(refused.reason, EditError::ValueNotWritten(0));
     assert_eq!(scene.document().write(), before);
 }

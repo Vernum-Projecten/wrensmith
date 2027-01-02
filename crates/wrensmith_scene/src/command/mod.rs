@@ -114,6 +114,8 @@ pub enum CommandName {
     SetValue,
     /// A value was left out, so that the default counts.
     ResetValue,
+    /// A row of a list came, went or moved.
+    ChangeList,
     /// A component, a template or another scene came.
     AddPart,
     /// A component, a template or another scene was removed.
@@ -129,7 +131,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::Add,
         Self::Remove,
         Self::Cut,
@@ -141,6 +143,7 @@ impl CommandName {
         Self::Ungroup,
         Self::SetValue,
         Self::ResetValue,
+        Self::ChangeList,
         Self::AddPart,
         Self::RemovePart,
         Self::ReplacePart,
@@ -164,6 +167,7 @@ impl CommandName {
             Self::Ungroup => "ungroup",
             Self::SetValue => "set-value",
             Self::ResetValue => "reset-value",
+            Self::ChangeList => "change-list",
             Self::AddPart => "add-part",
             Self::RemovePart => "remove-part",
             Self::ReplacePart => "replace-part",
@@ -257,6 +261,18 @@ pub enum Edit {
         /// The way to the value.
         field: FieldPath,
     },
+    /// Adds, moves or removes a row in a list of each thing. The other rows keep their text. A list that the file leaves
+    /// out is written first, with the rows that it has now.
+    ChangeList {
+        /// The things.
+        things: Vec<ThingId>,
+        /// The key of the part.
+        part: String,
+        /// The way to the list.
+        field: FieldPath,
+        /// What happens to its rows.
+        change: RowChange,
+    },
     /// Adds a component, a template or another scene to each thing.
     AddPart {
         /// The things.
@@ -314,6 +330,7 @@ impl Edit {
             Self::Gather { .. } => CommandName::Group,
             Self::SetValue { .. } => CommandName::SetValue,
             Self::ResetValue { .. } => CommandName::ResetValue,
+            Self::ChangeList { .. } => CommandName::ChangeList,
             Self::AddPart { .. } | Self::AddPartAround { .. } => CommandName::AddPart,
             Self::RemovePart { .. } => CommandName::RemovePart,
             Self::ReplacePart { .. } => CommandName::ReplacePart,
@@ -323,15 +340,39 @@ impl Edit {
     /// Returns the part and the value that it is about, such as `Transform.translation.x`.
     pub(crate) fn detail(&self) -> Option<String> {
         match self {
-            Self::SetValue { part, field, .. } | Self::ResetValue { part, field, .. } => {
-                Some(format!("{part}.{field}"))
-            }
+            Self::SetValue { part, field, .. }
+            | Self::ResetValue { part, field, .. }
+            | Self::ChangeList { part, field, .. } => Some(format!("{part}.{field}")),
             Self::RemovePart { part, .. } | Self::ReplacePart { part, .. } => Some(part.clone()),
             Self::AddPart { part, .. } => crate::document::key_of(part),
             Self::Rename { name, .. } => name.clone(),
             _ => None,
         }
     }
+}
+
+/// What happens to the rows of a list of values. They count from 0.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RowChange {
+    /// Adds a row.
+    Add {
+        /// Its number in the new list. The number of the rows makes it the last one.
+        at: usize,
+        /// The value, such as `glam::Vec3 { x: 1.0 }`.
+        value: String,
+    },
+    /// Moves a row.
+    Move {
+        /// Its number now.
+        from: usize,
+        /// Its number in the new list.
+        to: usize,
+    },
+    /// Removes a row.
+    Remove {
+        /// Its number.
+        at: usize,
+    },
 }
 
 /// A place for things in the tree of a scene.

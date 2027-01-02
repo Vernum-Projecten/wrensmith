@@ -45,9 +45,12 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
 6. **Only our library makes a list of it.** A game without the library, or with an older one, leaves the list out and says
    so. Before the app writes the first list into a project, it offers the newer library
    ([#443](https://github.com/Vernum-Projecten/wrensmith/issues/443)). Until it does, an edit that would write a list
-   along with the value beside it is refused.
+   along with the value beside it is refused. So is one that gives the first list of a scene. Something that is
+   pasted keeps its list, and the app says that the game needs the newest library.
 7. **When Bevy gets a form of its own, that one is written.** The library then reads both, and the app rewrites the lists
    in the step that moves a project to that version of Bevy.
+8. **A row is added, moved or removed by a command of its own,** as one step of undo. The other rows keep their text with
+   their comments. A list that the file leaves out is written first, with the rows that it has now.
 
 ## Consequences
 

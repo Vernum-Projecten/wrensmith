@@ -280,6 +280,7 @@ const REASONS: [ReasonCode; 87] = [
     ReasonCode::NoValues,
     ReasonCode::NoSuchValue,
     ReasonCode::ValuesAroundUnknown,
+    ReasonCode::ListNeedsLibrary,
     ReasonCode::NotTheLast,
     ReasonCode::IntoItself,
     ReasonCode::SceneInItself,

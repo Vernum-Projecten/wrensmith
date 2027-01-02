@@ -1226,6 +1226,7 @@ reason:
   part_is_there: "The thing has this component already."
   no_such_value: "The file of the scene writes this value in another form, so Wrensmith cannot change it."
   values_around_unknown: "Wrensmith cannot write the values that belong to this one into the scene, so it cannot change it here."
+  list_needs_library: "A game reads a list of values in a scene only with the newest library of Wrensmith."
   view_has_to_run: "The 3D view has to run for this. Try again when it runs."
   view_too_busy: "The 3D view was too busy for this. Try again in a moment."
   into_itself: "A thing cannot move into itself."

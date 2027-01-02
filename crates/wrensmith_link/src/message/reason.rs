@@ -200,6 +200,8 @@ pub enum ReasonCode {
     /// The file leaves out the values around this one, and the engine does not know them, because it
     /// does not know the type. Its value is how many steps are there.
     ValuesAroundUnknown,
+    /// A list of values came into a scene that had none. A game reads one only with the newest library of Wrensmith.
+    ListNeedsLibrary,
     /// Only the last value without a name can be left out.
     NotTheLast,
     /// A thing cannot move into itself.

@@ -81,8 +81,9 @@ pub struct ValueInside {
     pub field: SceneText,
     /// How many steps of that way lead to the value that is asked for. It is the part itself after none.
     pub outer: u32,
-    /// The value at the end of the way.
-    pub value: SceneText,
+    /// The value at the end of the way. Nothing asks for the one that is there now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<SceneText>,
 }
 
 /// The values as a scene file needs them, in the order of the question. They leave out what the file can leave out.

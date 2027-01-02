@@ -9,6 +9,7 @@ mod names;
 mod parts;
 mod paste;
 mod place;
+mod rows;
 
 use std::collections::BTreeSet;
 
@@ -45,8 +46,8 @@ pub struct MissingValue {
     pub field: FieldPath,
     /// How many steps of that way lead to the value that is asked for. It is the part itself after none.
     pub outer: usize,
-    /// The value at the end of the way.
-    pub value: String,
+    /// The value at the end of the way. Nothing asks for the one that is there now.
+    pub value: Option<String>,
 }
 
 /// The answer of an edit, the way back, and what is different now for a view and for a copy.

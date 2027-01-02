@@ -55,12 +55,12 @@ pub use scene::{
     ComparedMoment, ComparedScene, CompleteValues, CompletedValues, CopiedThings, CopyThings,
     Dragged, EditScene, EndDrag, FileAnswer, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn,
     FollowDrag, ForgetScene, ForgetWork, FoundChange, FoundClash, FoundDifference, FoundGround,
-    FoundPlaceAt, FoundPlaces, GoToStep, GroupThings, KeepBoth, ListSteps, ListThings, LookAtScene,
-    PartInfo, PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor,
-    SceneBytes, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState,
-    SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent, ThingHolder,
-    ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, ToldApart, Undo,
-    UngroupThings, UnixMillis, ValueInside, WhatChanged,
+    FoundPlaceAt, FoundPlaces, GoToStep, GroupThings, KeepBoth, ListChange, ListSteps, ListThings,
+    LookAtScene, PartInfo, PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo, SaveScene,
+    SceneAuthor, SceneBytes, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile,
+    SceneState, SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent,
+    ThingHolder, ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, ToldApart,
+    Undo, UngroupThings, UnixMillis, ValueInside, WhatChanged,
 };
 pub use small::{DrawSmallPicture, SmallPicture};
 pub use text::{Text, TextTooLong};

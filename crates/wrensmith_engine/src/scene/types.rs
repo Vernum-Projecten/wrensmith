@@ -66,11 +66,13 @@ impl Types for KnownTypes<'_> {
         let mut component = maker.component(kind, &found, start)?;
         let (way, inside) = missing.field.steps().split_at_checked(missing.outer)?;
         let outer = follow(&mut *component, way)?;
-        maker.misfits.clear();
-        let value = read_value(&missing.value, Limits::default()).ok()?;
-        maker.write_value(follow(outer, inside)?, &value).ok()?;
-        if !maker.misfits.is_empty() {
-            return None;
+        if let Some(value) = &missing.value {
+            maker.misfits.clear();
+            let value = read_value(value, Limits::default()).ok()?;
+            maker.write_value(follow(outer, inside)?, &value).ok()?;
+            if !maker.misfits.is_empty() {
+                return None;
+            }
         }
         let text = write_around(&registry, &files, outer, inside)?;
         // A game with an older library would leave out all that stands around a list. So the app has to offer the newer

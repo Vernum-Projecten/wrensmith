@@ -49,6 +49,14 @@ impl Work<'_> {
                 part,
                 field,
             } => self.set_values(things, part, field, None),
+            Edit::ChangeList {
+                things,
+                part,
+                field,
+                change,
+            } => self.each(things, |work, thing| {
+                work.change_list(thing, part, field.steps(), change)
+            }),
             Edit::AddPart { things, part } => {
                 self.each(things, |work, thing| work.add_part(thing, part))
             }
@@ -67,7 +75,7 @@ impl Work<'_> {
         }
     }
 
-    fn each(
+    pub(crate) fn each(
         &mut self,
         things: &[ThingId],
         edit: impl Fn(&mut Self, ThingId) -> Result<(), EditError>,
