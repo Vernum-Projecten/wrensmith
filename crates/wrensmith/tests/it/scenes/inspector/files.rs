@@ -49,8 +49,10 @@ fn a_file_comes_from_the_list_of_its_kind(cx: &mut TestAppContext) {
     press(window, "enter", cx);
     let has_focus = look(window, cx, |window| {
         let all = window.elements();
-        let mut all = all.iter().filter(|it| it.focused() == Some(true));
-        all.any(|it| it.label().is_some_and(|name| name.starts_with("Picture")))
+        // The menu bar in the window of Windows and Linux cannot say whether it has the keyboard.
+        let named = |name: &str| name.starts_with("Picture");
+        let mut fields = all.iter().filter(|it| it.label().is_some_and(named));
+        fields.any(|it| it.focused() == Some(true))
     });
     assert_eq!(has_focus, Some(true), "the field has the keyboard again");
     let part = "picture: Some(\"walls/wood.png\")";
@@ -117,6 +119,7 @@ fn a_file_that_the_game_cannot_read_asks_first(cx: &mut TestAppContext) {
         fs::read_to_string(&file).unwrap(),
         fs::read_to_string(&game).unwrap(),
     );
+    wait_words("Picture. This file is not there.", cx);
     add_files(&file);
     for answer in ["cancel", "add-it"] {
         click_field("Picture. This file is not there.", window, cx);
