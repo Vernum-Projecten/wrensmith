@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A long name in two lines.
+//! A long name in the room that there is.
 
 use gpui_kit::{Pixels, SharedString, Window, rems};
 
@@ -37,6 +37,32 @@ pub(crate) fn in_two_lines(name: &str, fits: &dyn Fn(&str) -> bool) -> Lines {
     }
 }
 
+/// Shortens a name that is too long in its middle, so that its ending stays.
+pub(crate) fn in_one_line(name: &str, fits: &dyn Fn(&str) -> bool) -> Lines {
+    /// So many signs stay at the end, which has room for most endings and a number before them.
+    const END: usize = 8;
+    if fits(name) {
+        return Lines::whole(name.to_owned());
+    }
+    let (start, _) = name
+        .char_indices()
+        .rev()
+        .take(END)
+        .last()
+        .unwrap_or_default();
+    let (before, after) = name.split_at(start);
+    let starts: Vec<_> = before
+        .char_indices()
+        .filter_map(|(at, _)| before.get(..at))
+        .collect();
+    let some = starts.partition_point(|start| fits(&format!("{start}…{after}")));
+    let before = starts.get(some.saturating_sub(1)).unwrap_or(&"");
+    Lines {
+        text: format!("{before}…{after}").into(),
+        is_cut: true,
+    }
+}
+
 /// A name in at most two lines.
 pub(crate) struct Lines {
     pub(crate) text: SharedString,
@@ -64,7 +90,7 @@ pub(crate) fn width_of(name: &str, window: &Window) -> Pixels {
 
 #[cfg(test)]
 mod tests {
-    use super::in_two_lines;
+    use super::{in_one_line, in_two_lines};
 
     #[test]
     fn a_long_name_breaks_between_its_words_and_keeps_its_ending() {
@@ -81,5 +107,17 @@ mod tests {
         assert_eq!(long, ("a_picture_of_t\n…de_island.png".to_owned(), true));
         let strange = lines("ééééééééééééééééééééééééééééééééé");
         assert_eq!(strange.0, "éééééééééééééé\n…ééééééééééééé");
+    }
+
+    #[test]
+    fn a_long_name_in_one_line_keeps_its_start_and_its_ending() {
+        let line = |name: &str| {
+            let line = in_one_line(name, &|part| part.chars().count() <= 14);
+            (line.text.to_string(), line.is_cut)
+        };
+        assert_eq!(line("forager.glb"), ("forager.glb".to_owned(), false));
+        let long = line("fast_creature_02.glb");
+        assert_eq!(long, ("fast_…e_02.glb".to_owned(), true));
+        assert_eq!(line(&"é".repeat(20)).0.chars().count(), 14);
     }
 }

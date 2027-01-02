@@ -262,7 +262,54 @@ fn the_titles_of_the_list_sort_it(cx: &mut TestAppContext) {
     wait_words("No scene uses b.png", cx);
     wait_words("3 files, 1 chosen", cx);
     click("asset-look", cx);
+    click_on("Sort by", Role::MenuItem, window, cx);
     wait_words("Largest first", cx);
+}
+
+/// The keys follow the rows, and what the person chose is there after the next start.
+#[gpui_kit::test]
+fn names_stand_beside_each_other_and_pictures_have_three_sizes(cx: &mut TestAppContext) {
+    let files: Vec<_> = (10..50).map(|at| format!("rock_{at}.glb")).collect();
+    let files: Vec<_> = files.iter().map(String::as_str).collect();
+    let (_desk, folder, window) = open(&files, cx);
+    wait_words("rock_10.glb", cx);
+    let size = |window: AnyWindowHandle, cx: &mut TestAppContext| {
+        let of_first = look(window, cx, |window| {
+            let all = window.find_all_by_role(Role::ListBoxOption);
+            all.first().map(|one| one.bounds().size)
+        });
+        of_first.flatten().unwrap()
+    };
+    let show = |name: &str, cx: &mut TestAppContext| {
+        let window = click("asset-look", cx);
+        click_on(name, Role::MenuItem, window, cx);
+        step(cx);
+        size(window, cx)
+    };
+    click_on("rock_10.glb", Role::ListBoxOption, window, cx);
+    let medium = size(window, cx);
+    let [small, large] = ["Small", "Large"].map(|name| show(name, cx));
+    assert!(small.height < medium.height && medium.height < large.height);
+    assert!(small.width <= medium.width && medium.width < large.width);
+    let name = show("Compact", cx);
+    assert!(name.height < small.height && name.width > small.width);
+    press(window, "right", cx);
+    wait_for("the next name", cx, |window| {
+        shown(window).contains("*rock_11.glb")
+    });
+    // Only pictures have a size, so this does nothing.
+    show("Small", cx);
+    press(window, "escape", cx);
+    assert_eq!(show("Pictures", cx), large);
+    show("Compact", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    wait_id("assets", cx);
+    // It can be another window.
+    let window = wait_words("rock_10.glb", cx);
+    assert_eq!(size(window, cx), name);
+    assert_eq!(show("Pictures", cx), large);
 }
 
 #[gpui_kit::test]
@@ -402,11 +449,19 @@ fn ten_thousand_files_stay_quick(cx: &mut TestAppContext) {
     press(window, "down", cx);
     let arrow = time(&mut |cx| press(window, "down", cx), cx);
     println!("first {first:?}, a letter {letter:?}, an arrow {arrow:?}");
-    let drawn = look(window, cx, |window| {
-        window.find_all_by_role(Role::ListBoxOption).len()
-    });
-    assert!(drawn.unwrap() < 200, "only what is in sight is drawn");
     // Generous, because a busy computer runs this with many others.
     let limit = Duration::from_secs(1);
     assert!(letter < limit && arrow < limit, "{letter:?} {arrow:?}");
+    for name in ["Pictures", "List", "Compact"] {
+        click("asset-look", cx);
+        let change = time(&mut |cx| click_on(name, Role::MenuItem, window, cx), cx);
+        let arrow = time(&mut |cx| press(window, "down", cx), cx);
+        println!("{name}: {change:?}, an arrow {arrow:?}");
+        let drawn = look(window, cx, |window| {
+            window.find_all_by_role(Role::ListBoxOption).len()
+        });
+        let drawn = drawn.unwrap();
+        assert!(drawn > 0 && drawn < 300, "{name} draws {drawn} files");
+        assert!(change < limit && arrow < limit, "{change:?} {arrow:?}");
+    }
 }

@@ -35,7 +35,7 @@ use crate::window::reading;
 
 pub(crate) use change::change;
 pub(crate) use icons::{BESIDE, WithIcon, beside_words};
-pub(crate) use name::{in_two_lines, width_of};
+pub(crate) use name::{in_one_line, in_two_lines, width_of};
 pub(crate) use size::size_of;
 pub(crate) use summary::Summary;
 

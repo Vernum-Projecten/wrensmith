@@ -128,22 +128,13 @@ impl Order {
         }
     }
 
-    /// Returns the title over the list.
+    /// Returns the title over the list, which the menu has too.
     pub(super) const fn title(self) -> Text {
         match self {
             Self::Name => Text::new("assets.title.name"),
             Self::Kind => Text::new("assets.title.kind"),
             Self::Size => Text::new("assets.title.size"),
             Self::Changed => Text::new("assets.title.changed"),
-        }
-    }
-
-    pub(super) const fn words(self) -> Text {
-        match self {
-            Self::Name => Text::new("assets.order.name"),
-            Self::Kind => Text::new("assets.order.kind"),
-            Self::Size => Text::new("assets.order.size"),
-            Self::Changed => Text::new("assets.order.changed"),
         }
     }
 }

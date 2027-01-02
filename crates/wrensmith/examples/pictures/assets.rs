@@ -64,6 +64,24 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw_now("assets-view-menu", to)?;
     keys(&mut scene, "down enter")?;
     scene.draw_usual("assets-list", to)?;
+    for (look, name) in [
+        ("Compact", "assets-compact"),
+        ("Pictures", ""),
+        ("Small", "assets-pictures-small"),
+        ("Large", "assets-pictures-large"),
+        ("Medium", ""),
+        ("List", ""),
+    ] {
+        scene.click("asset-look")?;
+        press_on(&mut scene, look)?;
+        if !name.is_empty() {
+            scene.draw_usual(name, to)?;
+        }
+    }
+    scene.click("asset-look")?;
+    press_on(&mut scene, "Sort by")?;
+    scene.draw_now("assets-sort-menu", to)?;
+    keys(&mut scene, "escape escape")?;
     scene.draw_strong("assets-list", to)?;
     press_on(&mut scene, "forager.glb")?;
     keys(&mut scene, "d r a g o n")?;
@@ -124,7 +142,12 @@ pub(crate) fn bottom(to: &Path) -> Made {
 fn press_on(scene: &mut Scene, name: &str) -> Made {
     let is_it = |window: &Window| {
         let mut all = window.find_all_by_label(name);
-        all.retain(|one| matches!(one.role(), Some(Role::TreeItem | Role::ListBoxOption)));
+        all.retain(|one| {
+            matches!(
+                one.role(),
+                Some(Role::TreeItem | Role::ListBoxOption | Role::MenuItem)
+            )
+        });
         // One click in the tree opens a folder. The scene stands in a tree of its own too.
         let row = if name.contains(", ") {
             Role::TreeItem

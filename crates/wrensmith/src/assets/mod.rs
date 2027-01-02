@@ -7,6 +7,7 @@
 //! - `stock`: the folders and files in the order in which a person sees them
 //! - `folders`: the tree
 //! - `files`: the pictures or the list, and their keys
+//! - `draw`: one file in each of the looks
 //! - `bar`: where the person is, the search, and what shows in which order
 //! - `states`: what stands there when no file does
 //! - `used`: in how many scenes the chosen file is
@@ -14,6 +15,7 @@
 
 mod bar;
 pub(crate) mod commands;
+mod draw;
 mod files;
 mod folders;
 mod kept;
@@ -460,8 +462,17 @@ impl AssetsPanel {
         size != Size::default() && (size.width < scaled(WIDE, cx) || size.height < scaled(HIGH, cx))
     }
 
+    /// Returns how the files look now. A small panel has room only for the list.
+    fn looks_now(&self, cx: &App) -> AssetsLook {
+        if self.is_small(cx) {
+            AssetsLook::List
+        } else {
+            self.view.look
+        }
+    }
+
     fn is_list(&self, cx: &App) -> bool {
-        self.view.look == AssetsLook::List || self.is_small(cx)
+        self.looks_now(cx) == AssetsLook::List
     }
 
     /// Takes over how large the panel is.

@@ -1652,12 +1652,7 @@ assets:
     sounds: "Sounds"
     fonts: "Fonts"
     others: "Other files"
-  order:
-    name: "Name"
-    kind: "Type"
-    size: "Size"
-    changed: "Last changed"
-  # The titles over the list.
+  # The titles over the list, and what the menu sorts by.
   title:
     name: "Name"
     kind: "Kind"
@@ -1685,6 +1680,10 @@ assets:
     yesterday: "Yesterday"
   pictures: "Pictures"
   list: "List"
+  compact: "Compact"
+  small: "Small"
+  medium: "Medium"
+  large: "Large"
   # With which end the order begins.
   ends:
     a_to_z: "A to Z"
@@ -1693,9 +1692,8 @@ assets:
     smallest: "Smallest first"
     newest: "Newest first"
     oldest: "Oldest first"
-  # The menu with the looks and the order, and its headings. In a small panel it has the types too.
+  # The menu with the looks, the sizes and the order. In a small panel it has the types and the order, with headings.
   view: "View"
-  view_as: "Show as"
   view_kinds: "Show"
   view_order: "Sort by"
   # Only a screen reader says these five.

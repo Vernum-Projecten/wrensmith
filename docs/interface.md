@@ -294,10 +294,13 @@ The panel "Assets" at the bottom shows every file below `assets`, and only once 
 reads the folder. Hidden files stay out.
 
 - **Folders and files.** At the left is the tree of the folders, each with the number of files in it and below it. At the
-  right is the open folder, as pictures or as a list. A double click or Enter opens a folder here and a scene in its tab.
+  right is the open folder, as pictures, as a list or as names. A double click or Enter opens a folder here and a scene
+  in its tab.
   The path at the top goes back to each folder around it. The back and forward buttons of a mouse work, and so do the keys of the file manager:
   `Cmd+Up`, `Cmd+[` and `Cmd+]`, or `Alt` with the arrows on Windows and Linux. Whoever goes up sees where they were.
-- **"View"** in the bar has pictures or the list, what the files are sorted by, and with which end they begin.
+- **"View"** in the bar has the looks: pictures, the list, or "Compact" with only the icons and names, as many beside each
+  other as fit. Pictures come in Small, Medium and Large, and the other looks have these in grey. "Sort by" has what the
+  files are sorted by, and with which end they begin.
 - **The list** has Name, Kind, Size and Changed. A click on a title sorts by it, and the next click turns the order.
 - **Search** begins with a letter while the files have the focus. While the folders have it, the letters go to the folder
   with that name. It looks in the open folder and everything below it, and
@@ -312,7 +315,7 @@ reads the folder. Hidden files stay out.
   a folder. The search is a button beside the title, the types and orders are in "View", and a button lets the panel
   fill the window.
 
-Each project remembers its open folders, the folder in front, and whether you want pictures or the list.
+Each project remembers its open folders, the folder in front, how the files look and how large the pictures are.
 
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
