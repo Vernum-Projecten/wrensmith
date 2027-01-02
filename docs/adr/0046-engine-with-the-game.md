@@ -210,6 +210,8 @@ It asks which crates are built again when somebody builds the game with the feat
 - **Two causes are known and pass.** `windows-sys` has the pipes of Windows, above. `rustix` on macOS and Linux, and `windows-sys` too, get more
   features from `cap-std`. That crate opens files only inside the folder that a person trusted, and we write no such code of our own.
   The engine also has parts of `wrensmith_loader` that the game may not have. Any other crate fails the check.
+- **Its versions are fixed,** in `built-twice.lock` beside it, so nothing turns red by chance. Every night it also runs with the newest ones, which a new
+  game gets. Clippy reads the engine as a game gets it in each pull request that changes it.
 - **The option is [unstable](https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph),** so the job needs `RUSTC_BOOTSTRAP=1`. It first
   proves itself with a crate that is built twice on purpose.
 

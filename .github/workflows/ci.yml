@@ -505,6 +505,9 @@ jobs:
       - name: Clippy
         if: startsWith(matrix.slice, '1/')
         run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
+      - name: Clippy for the engine inside a game
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked -p wrensmith_engine --lib --no-default-features -- -D warnings
       - name: The first picture
         if: matrix.slice != '1/2'
         run: |

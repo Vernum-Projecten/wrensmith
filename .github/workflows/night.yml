@@ -208,6 +208,9 @@ jobs:
           run=(cargo nextest run --locked -p wrensmith_build --run-ignored only --no-fail-fast -E "$tests")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run --auto-servernum "${run[@]}"); fi
           "${run[@]}"
+      - name: What our engine makes a new game build twice
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.part == 'play' }}
+        run: scripts/checks/built-twice.sh --newest
 
   # Every version of macOS that GitHub has. On FAT the older ones say that they exchanged two files, and
   # then one of them is gone (ADR 0007). A pull request tries only one version.

@@ -4,7 +4,9 @@
 # Finds what our engine makes a game build twice (ADR 0046). The app builds a game with the engine in it, and a person
 # who types `cargo run` builds it without. Cargo takes a crate from the first build for the second one only when both ask
 # for the same features of it, and nearly all of a game stands on a few crates.
-#   built-twice.sh              ask for a new game, on the three systems
+#   built-twice.sh              ask for a new game, on the three systems, with the versions in built-twice.lock
+#   built-twice.sh --newest     ask with the newest versions, which a new game gets. This can turn red by itself
+#   built-twice.sh --update     write built-twice.lock again, with the newest versions
 #   built-twice.sh --self-test  prove that a crate with another feature is found
 # It builds nothing: https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph
 # Needs cargo and jq.
@@ -46,12 +48,21 @@ if [[ "${1:-}" = "--self-test" ]]; then
 fi
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
+versions="$here/scripts/checks/built-twice.lock"
+case "${1:-}" in
+  # Cargo changes only what it has to, such as the version of our own crates after a release.
+  "") lock="$versions" ;;
+  # What we have too stays at our version, because a game gets the same Bevy.
+  --newest | --update) lock="$here/Cargo.lock" ;;
+  *) echo "usage: built-twice.sh [--newest | --update | --self-test]" >&2; exit 1 ;;
+esac
 folder="$(mktemp -d)"
 trap 'find "$folder" -delete' EXIT
 mkdir -p "$folder/game/src"
 echo 'fn main() {}' > "$folder/game/src/main.rs"
 touch "$folder/game/src/lib.rs"
-cp "$here/rust-toolchain.toml" "$here/Cargo.lock" "$folder/game/"
+cp "$here/rust-toolchain.toml" "$folder/game/"
+cp "$lock" "$folder/game/Cargo.lock"
 bevy="$(sed -n 's/^bevy = { version = "=\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
 engine="wrensmith_engine = { path = \"$here/crates/wrensmith_engine\", default-features = false, optional = true }"
 # A new game as the app makes it, with the engine behind a feature.
@@ -60,6 +71,13 @@ sed -e 's/{{name}}/a-game/; s/{{crate}}/a_game/; s/{{title in TOML}}/"A game"/' 
 $engine#" -e 's/^\[features\]$/[features]\
 wrensmith = ["dep:wrensmith_engine"]/' \
   "$here/crates/wrensmith_project/templates/every/Cargo.toml.template" > "$folder/game/Cargo.toml"
+
+if [[ "${1:-}" = "--update" ]]; then
+  (cd "$folder/game" && cargo metadata --format-version 1 > /dev/null)
+  cp "$folder/game/Cargo.lock" "$versions"
+  echo "built-twice: wrote the newest versions"
+  exit 0
+fi
 
 graph() {
   (cd "$folder/game" && RUSTC_BOOTSTRAP=1 cargo build --unit-graph -Z unstable-options --target "$1" --features "$2")
