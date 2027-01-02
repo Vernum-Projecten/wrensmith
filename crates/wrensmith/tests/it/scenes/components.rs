@@ -756,6 +756,23 @@ fn a_component_that_only_the_game_shows_can_come(cx: &mut TestAppContext) {
     wait_words("cannot give here yet: Shape", cx);
 }
 
+/// Light with rays needs a card that can follow them, and the person reads that before it comes.
+#[gpui_kit::test]
+fn a_component_that_not_every_computer_shows_says_so_first(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("solarilighting", window, cx);
+    wait_words("Not every computer can show it.", cx);
+    press(window, "enter", cx);
+    wait_id("add-component-question", cx);
+    wait_words("It needs a graphics card that can follow rays of light", cx);
+    wait_words("features = [\"bevy_solari\"]", cx);
+    click("cancel", cx);
+    wait_gone("add-component-question", window, cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), LAMP);
+}
+
 /// A game with this one does not build without the SDK of NVIDIA.
 #[gpui_kit::test]
 fn a_component_that_no_game_can_build_yet_says_so(cx: &mut TestAppContext) {
